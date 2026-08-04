@@ -636,6 +636,136 @@ nonisolated enum AdaptiveCacheBudgetStabilityPolicy {
     }
 }
 
+// MARK: - Pure interaction-critical hold policy
+
+/// Interaction-critical ENTRY must stay immediate — background parallel width
+/// has to narrow before the gesture starts its heavy work — but the EXIT is
+/// what churns. Build 34, portrait session `55E074CA`: 92 aggregate toggles in
+/// 43 s of touching, 20 gaps under 20 ms, minimum 2 ms, and every one of them
+/// republished the budget and wrote a log line while the only field that moved
+/// was `analysis_worker_count` (6↔2).
+///
+/// Holding the critical state for a settle window after the LAST source ends
+/// collapses that churn. Replayed over the same session: 0.5 s → 20 publishes,
+/// 0.75 s → 16, 0.9 s–1.5 s → 14, 2 s → 12. `exitHoldSeconds` sits at the left
+/// edge of that 14-publish plateau, so a longer hold buys nothing; it also
+/// covers the measured p90 inter-toggle gap (809 ms) so one continuous editing
+/// burst yields exactly one enter and one exit, and it matches the governor's
+/// existing one-second environment resample cadence so interaction is never
+/// its fastest signal. At one tenth of
+/// `AdaptiveResourceRecoveryPolicy.sustainedNominalSeconds` it cannot perturb
+/// staged thermal/memory recovery.
+///
+/// The hold narrows only the analysis *budget*. `BackgroundAnalysisInteractionGate`
+/// keeps releasing workers at their next checkpoint the instant the gesture
+/// ends, so nothing user-visible waits on this window.
+nonisolated enum AdaptiveInteractionCriticalHoldPolicy {
+    static let exitHoldSeconds: TimeInterval = 1
+    /// Absorbs uptime/timer skew when a wake lands a hair before its deadline.
+    static let wakeToleranceSeconds: TimeInterval = 0.005
+    /// Keeps the published `interaction_critical_suppressed_toggles` field
+    /// bounded even in a pathological session.
+    static let maximumSuppressedToggleCount = 9_999
+
+    nonisolated struct State: Equatable, Sendable {
+        var isCritical = false
+        /// Uptime at which a pending exit becomes effective. Non-nil only while
+        /// the critical state is being held after the last source ended.
+        var exitDeadlineUptime: TimeInterval?
+        /// Deadline of the single outstanding wake, if one is already armed.
+        var pendingWakeUptime: TimeInterval?
+        /// Begin/end transitions absorbed since the last published change.
+        var suppressedToggleCount = 0
+    }
+
+    nonisolated enum Event: Equatable, Sendable {
+        /// Aggregate interaction sources went from none to at least one.
+        case interactionBegan
+        /// The last aggregate interaction source ended.
+        case interactionEnded
+        /// A previously armed hold wake fired.
+        case holdWakeFired
+    }
+
+    nonisolated struct Decision: Equatable, Sendable {
+        var state: State
+        /// Non-nil only when the governor must republish the budget.
+        var publishesCritical: Bool?
+        /// Toggles absorbed since the last published change; reported with it.
+        var publishedSuppressedToggleCount = 0
+        /// Non-nil when the governor must arm a wake this far in the future.
+        var schedulesWakeAfterSeconds: TimeInterval?
+    }
+
+    /// Pure `(state, event, now) -> (state, actions)`. No timers, no clock and
+    /// no sampling: entering an already-critical state, ending while idle and
+    /// waking during an extended hold all resolve to zero actions.
+    static func decide(
+        state: State,
+        event: Event,
+        now: TimeInterval,
+        holdSeconds: TimeInterval = exitHoldSeconds
+    ) -> Decision {
+        var next = state
+        switch event {
+        case .interactionBegan:
+            guard state.isCritical else {
+                next.isCritical = true
+                next.exitDeadlineUptime = nil
+                next.suppressedToggleCount = 0
+                return Decision(
+                    state: next,
+                    publishesCritical: true,
+                    publishedSuppressedToggleCount: state.suppressedToggleCount
+                )
+            }
+            // Already critical, held or live: continue with zero work.
+            next.exitDeadlineUptime = nil
+            next.suppressedToggleCount = incremented(state.suppressedToggleCount)
+            return Decision(state: next)
+
+        case .interactionEnded:
+            guard state.isCritical else { return Decision(state: state) }
+            next.suppressedToggleCount = incremented(state.suppressedToggleCount)
+            guard state.exitDeadlineUptime == nil else { return Decision(state: next) }
+            let holdSeconds = max(0, holdSeconds)
+            next.exitDeadlineUptime = now + holdSeconds
+            // A wake that is already armed re-arms itself for the remaining
+            // window when it fires, so never stack a second one.
+            guard state.pendingWakeUptime == nil else { return Decision(state: next) }
+            next.pendingWakeUptime = next.exitDeadlineUptime
+            return Decision(state: next, schedulesWakeAfterSeconds: holdSeconds)
+
+        case .holdWakeFired:
+            next.pendingWakeUptime = nil
+            guard state.isCritical,
+                  let deadline = state.exitDeadlineUptime else {
+                return Decision(state: next)
+            }
+            guard now >= deadline - wakeToleranceSeconds else {
+                // A re-begin extended the hold: re-arm for what is left.
+                next.pendingWakeUptime = deadline
+                return Decision(
+                    state: next,
+                    schedulesWakeAfterSeconds: deadline - now
+                )
+            }
+            next.isCritical = false
+            next.exitDeadlineUptime = nil
+            next.suppressedToggleCount = 0
+            return Decision(
+                state: next,
+                publishesCritical: false,
+                publishedSuppressedToggleCount: state.suppressedToggleCount
+            )
+        }
+    }
+
+    private static func incremented(_ count: Int) -> Int {
+        min(maximumSuppressedToggleCount, max(0, count) + 1)
+    }
+}
+
 // MARK: - Runtime governor
 
 /// App-wide REAL-TIME resource governor (owner mandate 2026-07-11, items
@@ -656,6 +786,10 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         var memoryRecoveryState: AdaptiveResourceRecoveryState
         var lastRecoveryUpdateUptime: TimeInterval
         var interactionCriticalSources: Set<String> = []
+        var interactionHold = AdaptiveInteractionCriticalHoldPolicy.State()
+        /// Toggles absorbed by the hold before the most recent published
+        /// interaction-critical change; logged with every budget event.
+        var suppressedInteractionToggles = 0
         var cacheTrims: [UUID: @Sendable (AdaptiveCacheSheddingLevel) -> Void] = [:]
         var started = false
     }
@@ -664,14 +798,29 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     private let signalQueue = DispatchQueue(label: "taption.adaptive_resource_governor", qos: .utility)
     private let forcedMemoryStage: String?
     private let forcedThermalState: ProcessInfo.ThermalState?
+    private let interactionHoldClock: @Sendable () -> TimeInterval
+    /// Injected only by tests so the settle window resolves without real time;
+    /// runtime wakes go through `signalQueue`, the governor's existing
+    /// scheduling lane.
+    private let interactionHoldScheduler: (
+        @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
+    )?
     // Retained so the kernel sources stay alive for the app's lifetime. Written
     // exactly once by the single start() caller that wins the `started` gate.
     private var retainedSources: [any DispatchSourceProtocol] = []
 
     init(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        performanceTier: DevicePerformanceTier = .medium
+        performanceTier: DevicePerformanceTier = .medium,
+        interactionHoldClock: @escaping @Sendable () -> TimeInterval = {
+            ProcessInfo.processInfo.systemUptime
+        },
+        interactionHoldScheduler: (
+            @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
+        )? = nil
     ) {
+        self.interactionHoldClock = interactionHoldClock
+        self.interactionHoldScheduler = interactionHoldScheduler
         forcedMemoryStage = AdaptiveResourceBudgetPolicy.forcedMemoryStage(
             fromEnvironment: environment["AISS_FORCE_RESOURCE_STAGE"]
         )
@@ -854,23 +1003,84 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         logBudget(reason: "start")
     }
 
-    /// Source-counted interaction gate. Begin/end is synchronous so background
-    /// workers yield and recover before the owning input lifecycle callback
-    /// continues; one playback source cannot clear an active touch source.
+    /// Source-counted interaction gate. Entry is synchronous so background
+    /// parallel width narrows before the owning input lifecycle callback
+    /// continues; the exit is held for
+    /// `AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds` after the last
+    /// source ends so a gesture burst cannot resample and republish the budget
+    /// per touch. One playback source cannot clear an active touch source, and
+    /// a source added while the state is already critical does no work at all.
     func noteInteractionCritical(
         _ isActive: Bool,
         source: String = "legacy"
     ) {
         let source = source.isEmpty ? "legacy" : source
-        refreshState(reason: "interaction_critical_changed") { mutableState in
+        let now = interactionHoldClock()
+        let decision: AdaptiveInteractionCriticalHoldPolicy.Decision? = state.withLock { mutableState in
+            let wasActive = !mutableState.interactionCriticalSources.isEmpty
             if isActive {
                 mutableState.interactionCriticalSources.insert(source)
             } else {
                 mutableState.interactionCriticalSources.remove(source)
             }
-            mutableState.signals.isInteractionCritical =
-                !mutableState.interactionCriticalSources.isEmpty
+            let isNowActive = !mutableState.interactionCriticalSources.isEmpty
+            guard wasActive != isNowActive else { return nil }
+            let decision = AdaptiveInteractionCriticalHoldPolicy.decide(
+                state: mutableState.interactionHold,
+                event: isNowActive ? .interactionBegan : .interactionEnded,
+                now: now
+            )
+            mutableState.interactionHold = decision.state
+            return decision
         }
+        applyInteractionHold(decision)
+    }
+
+    /// Suppressed toggle count carried by the most recent published
+    /// interaction-critical change.
+    var lastPublishedSuppressedInteractionToggles: Int {
+        state.withLock { $0.suppressedInteractionToggles }
+    }
+
+    private func applyInteractionHold(
+        _ decision: AdaptiveInteractionCriticalHoldPolicy.Decision?
+    ) {
+        guard let decision else { return }
+        if let seconds = decision.schedulesWakeAfterSeconds {
+            scheduleInteractionHoldWake(afterSeconds: seconds)
+        }
+        guard let publishesCritical = decision.publishesCritical else { return }
+        let suppressed = decision.publishedSuppressedToggleCount
+        refreshState(reason: "interaction_critical_changed") { mutableState in
+            mutableState.signals.isInteractionCritical = publishesCritical
+            mutableState.suppressedInteractionToggles = suppressed
+        }
+    }
+
+    private func scheduleInteractionHoldWake(afterSeconds seconds: TimeInterval) {
+        let seconds = max(0, seconds)
+        let fire: @Sendable () -> Void = { [weak self] in
+            self?.resolveInteractionHoldWake()
+        }
+        if let interactionHoldScheduler {
+            interactionHoldScheduler(seconds, fire)
+        } else {
+            signalQueue.asyncAfter(deadline: .now() + seconds, execute: fire)
+        }
+    }
+
+    private func resolveInteractionHoldWake() {
+        let now = interactionHoldClock()
+        let decision: AdaptiveInteractionCriticalHoldPolicy.Decision = state.withLock { mutableState in
+            let decision = AdaptiveInteractionCriticalHoldPolicy.decide(
+                state: mutableState.interactionHold,
+                event: .holdWakeFired,
+                now: now
+            )
+            mutableState.interactionHold = decision.state
+            return decision
+        }
+        applyInteractionHold(decision)
     }
 
     func noteContinuedProcessingActive(_ isActive: Bool) {
@@ -1066,7 +1276,8 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 budget: $0.budget,
                 recovery: $0.recoveryState,
                 memoryRecovery: $0.memoryRecoveryState,
-                interactionSourceCount: $0.interactionCriticalSources.count
+                interactionSourceCount: $0.interactionCriticalSources.count,
+                suppressedInteractionToggles: $0.suppressedInteractionToggles
             )
         }
         // Budget transitions are infrequent. Capture the same raw memory
@@ -1140,6 +1351,12 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 "interaction_critical": .bool(snapshot.signals.isInteractionCritical),
                 "interaction_critical_source_count": .int(
                     snapshot.interactionSourceCount
+                ),
+                // Begin/end transitions the settle hold absorbed since the last
+                // published interaction-critical change: the device log proves
+                // the per-touch republish collapse without extra events.
+                "interaction_critical_suppressed_toggles": .int(
+                    snapshot.suppressedInteractionToggles
                 ),
                 "app_active": .bool(snapshot.signals.isAppActive),
                 "continued_processing_active": .bool(snapshot.signals.isContinuedProcessingActive),

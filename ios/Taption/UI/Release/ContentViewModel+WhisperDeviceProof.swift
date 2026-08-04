@@ -68,7 +68,7 @@ extension ContentViewModel {
         proofLogger.log(
             "whisper_device_proof_requested",
             fields: [
-                "media_path": .string(mediaURL.path),
+                "media_path": .string(DiagnosticsUserContentMask.path(mediaURL)),
                 "model_base_path": .string(modelBaseURL.path),
                 "device_tier": .string(resourceProfile.performanceTier.rawValue),
                 "worker_count": .int(performanceProfile.transcriptionWorkerCount),

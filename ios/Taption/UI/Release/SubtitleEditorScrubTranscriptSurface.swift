@@ -362,14 +362,16 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
 
         if let primary = presentation.gapPrimaryActionText {
-            drawGapActions(
+            // Owner 2026-08-04 #6/#5: the "+" is drawn in the WARNING column,
+            // the same rectangle the shipping SwiftUI silence row lays its
+            // button into. Before this it was drawn at the leading edge of the
+            // free text lane — ~52pt left of the live button — so the visible
+            // control could never be the one that fires.
+            drawGapAddControl(
                 primary: primary,
-                color: presentation.gapActionTextColor,
-                availableFrame: CGRect(
-                    x: contentX,
-                    y: 0,
-                    width: max(0, trailingX - contentX),
-                    height: rect.height
+                presentation: presentation,
+                in: SubtitleEditorSilenceAddControlSlot.columnFrame(
+                    deleteControlFrame: deleteFrame
                 )
             )
         } else {
@@ -696,27 +698,29 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     // Owner batch 2026-08-04 #1: the labeled "Row"/"Cap" pills are replaced by
     // the single red "+" circle, mirroring the SwiftUI silence row so the
     // scrub-time retained surface stays pixel-consistent with it.
-    private func drawGapActions(
+    //
+    // Owner 2026-08-04 #6: `column` is the warning triangle's reserved column,
+    // resolved from the delete control by the shared slot metric. Fill, stroke
+    // and opacity now match the shipping button too — that button renders
+    // `isEnabled: true` unconditionally, so a selection-dependent dim here was
+    // the retained surface disagreeing with the control it stands in for.
+    private func drawGapAddControl(
         primary: String,
-        color: UIColor,
-        availableFrame: CGRect
+        presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        in column: CGRect
     ) {
-        let diameter = SubtitleEditorDeleteControlVisualContract.visualDiameter
-        let frame = CGRect(
-            x: max(availableFrame.minX, availableFrame.maxX - diameter),
-            y: availableFrame.midY - diameter / 2,
-            width: diameter,
-            height: diameter
+        let frame = SubtitleEditorSilenceAddControlSlot.visualFrame(
+            inColumn: column
         )
         let path = UIBezierPath(ovalIn: frame)
-        color.setStroke()
+        presentation.deleteFillColor.setFill()
+        path.fill()
+        presentation.gapActionTextColor.setStroke()
         path.lineWidth = 1
         path.stroke()
         drawCenteredText(
             primary,
-            color: color.withAlphaComponent(
-                showsFocusChrome ? 1 : 0.55
-            ),
+            color: presentation.gapActionTextColor,
             font: .systemFont(
                 ofSize: SubtitleEditorDeleteControlVisualContract.symbolSize,
                 weight: .bold

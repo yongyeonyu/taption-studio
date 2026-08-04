@@ -362,9 +362,19 @@ import Testing
                 "subtitle_editor"
             ]
         )
+        // Owner (build 34) expanded the trackpad badge into a full gesture
+        // reference. The three control items the 07-29 list named keep their
+        // slots (and their screenshot names); the gesture slots between them
+        // are the shipped policies the widget actually runs.
         #expect(
             ContextHelpBadgePolicy.Surface.trackpad.coveredItemSlugs == [
                 "touch_widget",
+                "precise_scrub",
+                "shuttle",
+                "two_finger",
+                "taps",
+                "subtitle_split",
+                "keyboard",
                 "playback_menu",
                 "special_buttons",
                 "zoom_buttons"

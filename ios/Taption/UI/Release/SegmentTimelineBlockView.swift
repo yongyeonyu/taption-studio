@@ -530,7 +530,11 @@ struct SegmentTimelineBlockView: View, Equatable {
         if drawsCanvasChrome {
             if isSliceDeleteActive {
                 RoundedRectangle(cornerRadius: 0)
-                    .strokeBorder(editorInterfaceSettings.palette.timingEditAccent, lineWidth: 2)
+                    .strokeBorder(
+                        editorInterfaceSettings.palette.timingEditAccent,
+                        lineWidth: SubtitleSegmentVisualContract
+                            .emphasizedSegmentOutlineWidth
+                    )
             } else {
                 let overlapBorderOpacity: CGFloat = isSelected ? 1.0 : 0.5
                 let overlayColor: Color = if isOverlappingSegment {
@@ -544,13 +548,12 @@ struct SegmentTimelineBlockView: View, Equatable {
             } else {
                 isActive ? editorInterfaceSettings.palette.accentPrimaryStroke : editorInterfaceSettings.palette.inactiveSegmentStroke
             }
-            let overlayLineWidth: CGFloat = if isOverlappingSegment || isBoundaryDragAdjustedSegment {
-                2
-            } else if isActive {
-                2
-            } else {
-                1
-            }
+            let overlayLineWidth = SubtitleSegmentVisualContract
+                .segmentOutlineWidth(
+                    isEmphasized: isOverlappingSegment
+                        || isBoundaryDragAdjustedSegment
+                        || isActive
+                )
             if isBoundaryDragAdjustedSegment {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(

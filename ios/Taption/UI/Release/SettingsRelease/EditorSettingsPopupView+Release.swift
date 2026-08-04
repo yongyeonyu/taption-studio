@@ -552,6 +552,56 @@ extension EditorSettingsPopupView {
         }
     }
 
+    /// Owner batch 2026-08-04 stage 1: offline 문제 신고. Builds the same log
+    /// package as Send Logs and hands it to the system share sheet, so a public
+    /// user can mail/AirDrop it without any backend. The detail line carries the
+    /// screen-recording guidance.
+    var bugReportRow: some View {
+        Group {
+            if showsDiagnosticsLogExport {
+                menuSettingRow(
+                    title: uiText(AppUIStrings.settingsBugReportTitle),
+                    detail: uiText(AppUIStrings.settingsBugReportDetail)
+                        + " " + uiText(AppUIStrings.bugReportScreenRecordingGuidance)
+                ) {
+                    Button {
+                        onShareBugReport(bugReportShareAnchor)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.bubble")
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.standardIconSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+
+                            Text(uiText(AppUIStrings.settingsBugReportActionTitle))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    // iPad anchors the activity popover to this exact rect.
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .global)
+                    } action: { frame in
+                        bugReportShareAnchor = frame
+                    }
+                    .accessibilityIdentifier("button.settings.report_problem")
+                }
+            }
+        }
+    }
+
     var subtitleLearningRow: some View {
         menuSettingRow(
             title: uiText("Subtitle Learning"),
@@ -795,6 +845,7 @@ extension EditorSettingsPopupView {
             temporaryStorageRow
             modelStorageRow
             diagnosticsLogExportRow
+            bugReportRow
             speakerSettingsSection
             videoExportSettingsSection
         }

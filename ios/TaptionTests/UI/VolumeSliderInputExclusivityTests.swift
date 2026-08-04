@@ -455,6 +455,184 @@ struct VideoSurfaceDragOwnershipPolicyTests {
         }
     }
 
+    // MARK: - Live-stage claim (owner 2026-08-04, 3rd report)
+
+    /// Two `VideoPlayerPanelView` instances coexist across every layout-mode
+    /// transition — build 34's device log shows the ownership stage frame
+    /// flipping between `(596,66,428×411)` and `(0,32,408×230)` while the stage
+    /// pan never once reached `began`, and every editor scroll write in that
+    /// session came from the timeline-trackpad center-follow instead. The gate
+    /// answered from ONE bound stage, so the finger on the other stage fell
+    /// through to the sibling subtitle editor's scroll view.
+    private func stage(
+        touchAt point: CGPoint,
+        frame: CGRect,
+        isEnabled: Bool = true,
+        trailingExclusionWidth: CGFloat = 50,
+        bottomCornerExclusionSize: CGFloat = 44
+    ) -> VideoSurfaceDragOwnershipPolicy.StageProbe {
+        VideoSurfaceDragOwnershipPolicy.StageProbe(
+            localPoint: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY),
+            bounds: CGRect(origin: .zero, size: frame.size),
+            isEnabled: isEnabled,
+            trailingExclusionWidth: trailingExclusionWidth,
+            bottomCornerExclusionSize: bottomCornerExclusionSize
+        )
+    }
+
+    private static let keyboardEditStageFrame =
+        CGRect(x: 0, y: 32, width: 408, height: 230)
+    private static let normalStageFrame =
+        CGRect(x: 596, y: 66, width: 428, height: 411)
+
+    @Test func verticalDragOnVideoCenterIsClaimedWhileASecondStageIsLive() {
+        let touch = CGPoint(x: 810, y: 270) // centre of the visible stage
+        let staleStage = stage(
+            touchAt: touch,
+            frame: Self.keyboardEditStageFrame
+        )
+        let visibleStage = stage(
+            touchAt: touch,
+            frame: Self.normalStageFrame
+        )
+
+        // The bound-stage regression: asking only the other instance refuses
+        // the touch, which is exactly what handed the drag to the editor.
+        #expect(VideoSurfaceDragOwnershipPolicy.claimIndex(among: [staleStage]) == nil)
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.claimIndex(
+                among: [staleStage, visibleStage]
+            ) == 1
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.claimIndex(
+                among: [visibleStage, staleStage]
+            ) == 0
+        )
+    }
+
+    /// The stage container is the owned surface, not the `AVPlayerLayer`: a
+    /// drag that begins on a letterbox bar is still a drag on the video player.
+    @Test func letterboxAreaInsideTheStageIsClaimed() {
+        let frame = Self.normalStageFrame
+        let topBar = CGPoint(x: frame.midX, y: frame.minY + 4)
+        let bottomBar = CGPoint(x: frame.midX, y: frame.maxY - 4)
+        let leadingBar = CGPoint(x: frame.minX + 2, y: frame.midY)
+
+        for point in [topBar, bottomBar, leadingBar] {
+            #expect(
+                VideoSurfaceDragOwnershipPolicy.claimIndex(
+                    among: [stage(touchAt: point, frame: frame)]
+                ) == 0
+            )
+        }
+    }
+
+    /// A flick is decided before any translation has accumulated, so the begin
+    /// gate falls back to velocity.
+    @Test func fastFlickIsOwnedBeforeTranslationAccumulates() {
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 0, y: 2_400),
+                isEnabled: true
+            )
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: -1_800, y: 12),
+                isEnabled: true
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: .zero,
+                isEnabled: true
+            )
+        )
+    }
+
+    /// Control case: a drag that begins on the subtitle editor must scroll it.
+    @Test func editorOriginDragIsNeverClaimed() {
+        let editorTouch = CGPoint(x: 300, y: 700)
+        let stages = [
+            stage(touchAt: editorTouch, frame: Self.normalStageFrame),
+            stage(touchAt: editorTouch, frame: Self.keyboardEditStageFrame)
+        ]
+
+        #expect(VideoSurfaceDragOwnershipPolicy.claimIndex(among: stages) == nil)
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.refusal(among: stages)
+                == .outsideStage
+        )
+    }
+
+    @Test func refusalNamesTheRuleThatAnsweredForDeviceProof() {
+        let frame = Self.normalStageFrame
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.refusal(among: []) == .noLiveStage
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.refusal(
+                among: [
+                    stage(
+                        touchAt: CGPoint(x: frame.midX, y: frame.midY),
+                        frame: frame,
+                        isEnabled: false
+                    )
+                ]
+            ) == .disabledStage
+        )
+        // Volume column: the slider keeps its own input lane.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.refusal(
+                among: [
+                    stage(
+                        touchAt: CGPoint(x: frame.maxX - 10, y: frame.midY),
+                        frame: frame
+                    )
+                ]
+            ) == .excludedControl
+        )
+    }
+
+    /// A disabled stage (canvas controls / adjust mode own the surface) must
+    /// not shadow a live sibling stage that does own the touch.
+    @Test func disabledStageDoesNotShadowTheLiveOne() {
+        let frame = Self.normalStageFrame
+        let touch = CGPoint(x: frame.midX, y: frame.midY)
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.claimIndex(
+                among: [
+                    stage(touchAt: touch, frame: frame, isEnabled: false),
+                    stage(touchAt: touch, frame: frame)
+                ]
+            ) == 1
+        )
+    }
+
+    /// The registry is only load-bearing if the manager asks it for every gate.
+    @Test func stageGateAsksEveryLiveStageAndProvesItOnDevice() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/VideoPlayerPanelView.swift"
+                ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.claimIndex("))
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.refusal("))
+        #expect(source.contains("private let liveStages = NSHashTable<"))
+        #expect(source.contains("func claimingStage("))
+        #expect(source.contains("video_stage_drag_claimed"))
+        // The single-bound-stage gate is what handed the drag to the editor.
+        #expect(!source.contains("ownerView.convert(windowPoint, from: window)"))
+        #expect(!source.contains("func uninstall(owner: UUID)"))
+    }
+
     @Test func stageRecognizerWiresTheScrollMaskAndEventGate() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)

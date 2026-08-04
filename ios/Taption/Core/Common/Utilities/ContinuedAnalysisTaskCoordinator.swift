@@ -245,7 +245,7 @@ final class ContinuedAnalysisTaskCoordinator {
             fields: [
                 "progress_fraction": .double(fraction),
                 "pending_components": .string(componentList(pendingComponents)),
-                "display_title": .string(activeDisplayTitle),
+                "display_title": .string(DiagnosticsUserContentMask.displayName(activeDisplayTitle)),
                 "status": .string("running")
             ]
         )
@@ -289,7 +289,7 @@ final class ContinuedAnalysisTaskCoordinator {
         var fields: [String: AutomationLogValue] = [
             "identifier": .string(identifier),
             "components": .string(componentList(pendingComponents)),
-            "display_title": .string(activeDisplayTitle),
+            "display_title": .string(DiagnosticsUserContentMask.displayName(activeDisplayTitle)),
             "route": .string(route),
             "status": .string(status)
         ]

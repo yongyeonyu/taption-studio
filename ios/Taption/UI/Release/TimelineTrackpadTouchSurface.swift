@@ -666,7 +666,7 @@ final class TimelineTrackpadUIView: UIView {
         pinchStartDistance = max(1, sample.distance)
         lastPinchMagnification = 1
         logTouchMode("pinch")
-        onPinchBegan()
+        emitMeasuredPinchBegan()
     }
 
     private func ensureTwoFingerPendingMode() {
@@ -711,7 +711,7 @@ final class TimelineTrackpadUIView: UIView {
         TimelineTrackpadGestureSuppression.suppressHistoryForCurrentPinchSession()
         lastPinchMagnification = currentPinchMagnification()
         logTouchMode("pinch")
-        onPinchBegan()
+        emitMeasuredPinchBegan()
         logFirstPreviewLatencyIfNeeded(kind: "pinch_initial")
         onPinchChanged(lastPinchMagnification)
         recordVisualDragCallback()
@@ -749,14 +749,60 @@ final class TimelineTrackpadUIView: UIView {
     /// retained-surface preview. Build 23 proved this unmeasured interval could
     /// hide a 99.10 ms pause, so keep it inside the same stall attribution and
     /// drag trace used by changed callbacks.
+    ///
+    /// Portrait+editing begin callbacks then stalled 13-112 ms while landscape
+    /// stayed clean, leaving two candidate causes that wall time alone cannot
+    /// separate. The paired wall/CPU reads below decide it from one device log:
+    /// - `cpu ≈ wall` -> the callback ran the whole time: synchronous app work.
+    /// - `cpu ≈ 0` with `descheduled ≈ wall` -> main-thread starvation by
+    ///   background workers (waveform extraction), not app work.
+    ///
+    /// `pan_begin_callback_wall_ms` now measures exactly the interval the
+    /// `trackpad_pan_begin_callback` stall scope used to cover, and reports it
+    /// on every gesture instead of only when that scope happened to win the
+    /// worst pass. Re-opening a scope here would make the whole callback the
+    /// widest scope of its pass forever, and `MainActorStallProbe` reports only
+    /// the widest one — the `pan_begin_*` scopes inside `beginPan` could then
+    /// never reach the log, which is the question this build has to answer.
     private func emitMeasuredPanBegan(_ location: CGPoint) {
         let trace = TimelineDragPerformanceTrace.begin(
             "touch_surface_pan_begin_callback"
         )
-        MainActorStallProbe.measure("trackpad_pan_begin_callback") {
+        measuringBeginCallbackCost {
             onPanBegan(location)
         }
         TimelineDragPerformanceTrace.end(trace)
+    }
+
+    /// Pinch's twin of `emitMeasuredPanBegan`: the same two candidate causes,
+    /// the same four summary fields, the same decision rule.
+    private func emitMeasuredPinchBegan() {
+        let trace = TimelineDragPerformanceTrace.begin(
+            "touch_surface_pinch_begin_callback"
+        )
+        measuringBeginCallbackCost {
+            onPinchBegan()
+        }
+        TimelineDragPerformanceTrace.end(trace)
+    }
+
+    /// Four clock reads, at begin only. Nothing here runs on the 240 Hz move
+    /// path. `CLOCK_THREAD_CPUTIME_ID` counts only this thread's on-CPU time,
+    /// so `wall - cpu` is exactly the interval the main thread was not running.
+    private func measuringBeginCallbackCost(_ body: () -> Void) {
+        let wallStart = CACurrentMediaTime()
+        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        body()
+        let cpuEnd = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let wallEnd = CACurrentMediaTime()
+        // A failed CPU-clock read returns 0. Reporting that as "0 ms of CPU"
+        // would fabricate the starvation verdict, so leave the row
+        // `not_observed` instead.
+        guard cpuStart > 0, cpuEnd >= cpuStart else { return }
+        dragSummaryDiagnostic?.recordBeginCallbackCost(
+            wallMilliseconds: (wallEnd - wallStart) * 1_000,
+            cpuMilliseconds: Double(cpuEnd - cpuStart) / 1_000_000
+        )
     }
 
     private func beginPlayheadDragFromSingleFingerPending(at point: CGPoint, emitCurrentLocation: Bool) {

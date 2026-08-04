@@ -102,9 +102,13 @@ enum TaptionDiagnosticsLogPackageBuilder {
             "device_model=\(UIDevice.current.model)",
             "system_name=\(UIDevice.current.systemName)",
             "system_version=\(UIDevice.current.systemVersion)",
+            "locale=\(Locale.current.identifier)",
+            "free_disk_bytes=\(BugReportEnvironment.freeDiskBytes(fileManager: fileManager).map(String.init) ?? "unavailable")",
+            "user_content_masking=\(DiagnosticsUserContentMaskPolicy.isEnabled ? "on" : "off")",
             ""
         ]
 
+        appendMetricKitSection(fileManager: fileManager, to: &lines)
         appendLogSection(
             title: "automation_latest_jsonl",
             url: automationLogURL,
@@ -119,6 +123,26 @@ enum TaptionDiagnosticsLogPackageBuilder {
         )
         appendStorageAudit(fileManager: fileManager, to: &lines)
         return lines.joined(separator: "\n")
+    }
+
+    /// Crash / hang / CPU-exception evidence Apple delivered through MetricKit.
+    /// The subscriber persists compact JSON summaries into the diagnostics
+    /// directory, so every package produced after a delivery carries them
+    /// automatically — no extra user step and no network.
+    private static func appendMetricKitSection(fileManager: FileManager, to lines: inout [String]) {
+        lines.append("## metrickit_diagnostics")
+        let summaries = MetricKitDiagnosticsStore.storedSummaryLines(fileManager: fileManager)
+        guard !summaries.isEmpty else {
+            lines.append("status=empty")
+            lines.append("")
+            return
+        }
+        lines.append("status=ok")
+        lines.append("summary_count=\(summaries.count)")
+        lines.append("```jsonl")
+        lines.append(contentsOf: summaries)
+        lines.append("```")
+        lines.append("")
     }
 
     /// Reports the on-disk byte footprint of the app's data container so an
@@ -169,7 +193,13 @@ enum TaptionDiagnosticsLogPackageBuilder {
             for case let url as URL in enumerator {
                 guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
                       values.isRegularFile == true, let size = values.fileSize else { continue }
-                files.append((url.path.replacingOccurrences(of: containerRoot.path, with: "~"), size))
+                // The largest files in the container are usually the user's
+                // imported media and project folders, so the leaf name (and any
+                // user-named folder above it) is masked. The top-level bucket
+                // plus extension and size still identify what is growing.
+                let relative = url.path.replacingOccurrences(of: containerRoot.path, with: "")
+                let topLevel = relative.split(separator: "/").first.map(String.init) ?? ""
+                files.append(("~/\(topLevel) \(DiagnosticsUserContentMask.path(relative))", size))
             }
         }
         for entry in files.sorted(by: { $0.size > $1.size }).prefix(15) {

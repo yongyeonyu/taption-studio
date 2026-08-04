@@ -83,6 +83,9 @@ struct EditorSettingsPopupView: View {
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () -> Void
+    /// Offline 문제 신고 share sheet. The rect is the tapped button's frame in
+    /// global coordinates, which iPad needs to anchor the popover.
+    var onShareBugReport: (CGRect) -> Void = { _ in }
     let onOpenSubtitleLearning: () -> Void
     let onDismiss: () -> Void
 
@@ -102,6 +105,7 @@ struct EditorSettingsPopupView: View {
     // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
     // only the slider's immediate SwiftUI presentation value.
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.defaultRate
+    @State var bugReportShareAnchor: CGRect = .zero
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.

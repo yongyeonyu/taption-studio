@@ -11,6 +11,15 @@ struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
         SubtitleTextSlice.parts(in: originalText, at: textCursor)
     }
 
+    /// What the touch widget needs to drag this draft's handle. Reading the
+    /// live cursor here keeps the pad and the dialog's diamond on one value.
+    var trackpadHandleState: SubtitleSplitTrackpadHandleState {
+        SubtitleSplitTrackpadHandleState(
+            cursor: textCursor,
+            textLength: originalText.count
+        )
+    }
+
     var preview: SubtitleSegmentSplitPreview {
         let parts = textParts
         return SubtitleSegmentSplitPreview(

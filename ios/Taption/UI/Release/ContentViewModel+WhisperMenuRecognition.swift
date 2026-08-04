@@ -484,6 +484,10 @@ extension ContentViewModel {
             rejectWhisperMenuAction("download_model", modelID: modelID, reason: "model_gate")
             return
         }
+        if let shortfall = whisperMenuModelDownloadSpaceShortfall(modelID) {
+            reportWhisperMenuModelDownloadSpaceShortfall(modelID: modelID, shortfall: shortfall)
+            return
+        }
 
         updateWhisperRecognitionMenuState(
             downloadingModelID: modelID,
@@ -1157,12 +1161,21 @@ extension ContentViewModel {
 
     @discardableResult
     func rollbackWhisperMenuModelDownloadFailure(modelID: WhisperRecognitionModelID) -> Int {
-        let removedCount = cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "download_failed")
+        let resumableByteCount = Self.whisperMenuModelResumableDownloadByteCount(
+            for: modelID,
+            fileManager: .default
+        )
+        let removedCount = cleanupWhisperMenuPartialDownload(
+            modelID: modelID,
+            reason: "download_failed",
+            preservesResumableDownload: true
+        )
         logAutomation(
             "whisper_menu_model_download_rollback_completed",
             fields: [
                 "model_id": .string(modelID.rawValue),
                 "removed_artifact_count": .int(removedCount),
+                "resumable_byte_count": .int(Int(resumableByteCount)),
                 "reason": .string("download_failed"),
                 "status": .string("ok")
             ]
@@ -1212,10 +1225,37 @@ extension ContentViewModel {
     @discardableResult
     func cleanupWhisperMenuPartialDownload(
         modelID: WhisperRecognitionModelID,
-        reason: String = "partial_download"
+        reason: String = "partial_download",
+        preservesResumableDownload: Bool = false
     ) -> Int {
         guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return 0 }
         let fileManager = FileManager.default
+        // KPD-241: a FAILED attempt must keep whatever the transfer already
+        // earned. The delete candidates include the HuggingFace staging tree
+        // (`.cache/huggingface/download/<variant>`), which is the only state
+        // `HubApi` can resume from, and the partial model tree whose completed
+        // files it skips on the next pass. Purging both turned every transient
+        // interruption of the 1.53 GB Medium artifact into a restart from byte
+        // 0, so the download could never converge. A user cancel and a delete
+        // still reclaim everything.
+        if preservesResumableDownload {
+            let resumableByteCount = Self.whisperMenuModelResumableDownloadByteCount(
+                for: modelID,
+                fileManager: fileManager
+            )
+            if resumableByteCount > 0 {
+                logAutomation(
+                    "whisper_menu_model_partial_download_preserved",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "reason": .string(reason),
+                        "resumable_byte_count": .int(Int(resumableByteCount)),
+                        "status": .string("preserved")
+                    ]
+                )
+                return 0
+            }
+        }
         let directoryURL = Self.whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
         let deleteURLs = Self.whisperMenuModelDeleteCandidateURLs(
             for: modelID,
@@ -1875,6 +1915,56 @@ extension ContentViewModel {
         WhisperRecognitionModelCatalog.descriptor(for: modelID)?.displayName ?? modelID.rawValue
     }
 
+    /// KPD-241: free-space preflight for the current device. Returns `nil` when
+    /// the download may start.
+    func whisperMenuModelDownloadSpaceShortfall(
+        _ modelID: WhisperRecognitionModelID
+    ) -> ContentViewModel.WhisperMenuModelDownloadSpaceShortfall? {
+        Self.whisperMenuModelDownloadSpaceShortfall(
+            for: modelID,
+            availableByteCount: Self.whisperMenuModelStoreAvailableByteCount(fileManager: .default),
+            resumableByteCount: Self.whisperMenuModelResumableDownloadByteCount(
+                for: modelID,
+                fileManager: .default
+            )
+        )
+    }
+
+    private func reportWhisperMenuModelDownloadSpaceShortfall(
+        modelID: WhisperRecognitionModelID,
+        shortfall: ContentViewModel.WhisperMenuModelDownloadSpaceShortfall
+    ) {
+        let requiredText = ByteCountFormatter.string(
+            fromByteCount: shortfall.requiredByteCount,
+            countStyle: .file
+        )
+        let availableText = ByteCountFormatter.string(
+            fromByteCount: shortfall.availableByteCount,
+            countStyle: .file
+        )
+        updateWhisperRecognitionMenuState(
+            phase: .failed,
+            progressFraction: 0,
+            detailText: AppUIStrings.speechModelDownloadNeedsFreeSpaceMessage(
+                model: whisperMenuModelDisplayName(modelID),
+                requiredSize: requiredText,
+                availableSize: availableText
+            )
+        )
+        var fields = whisperMenuModelAvailabilityFields(modelID)
+        fields.merge(
+            [
+                "model_id": .string(modelID.rawValue),
+                "reason": .string("insufficient_free_space"),
+                "required_byte_count": .int(Int(shortfall.requiredByteCount)),
+                "available_byte_count": .int(Int(shortfall.availableByteCount)),
+                "status": .string("blocked")
+            ],
+            uniquingKeysWith: { _, new in new }
+        )
+        logAutomation("whisper_menu_model_download_space_blocked", fields: fields)
+    }
+
     private func whisperMenuDownloadFailureDetail(
         modelID: WhisperRecognitionModelID,
         error: Error
@@ -1887,10 +1977,35 @@ extension ContentViewModel {
             case .artifactManifestMissing:
                 return "\(displayName) download failed · artifact manifest missing"
             case .artifactIntegrityMismatch:
-                return "\(displayName) download failed · artifact verification failed"
+                return AppUIStrings.speechModelDownloadVerificationFailedMessage(model: displayName)
             }
         }
+        // KPD-241: name the real failure category. The transfer keeps its
+        // resumable staging now, so an interrupted multi-gigabyte download
+        // continues where it stopped instead of restarting.
+        if Self.whisperMenuDownloadErrorIsOutOfSpace(error) {
+            return AppUIStrings.speechModelDownloadOutOfSpaceMessage(model: displayName)
+        }
+        if error is URLError {
+            return AppUIStrings.speechModelDownloadInterruptedMessage(model: displayName)
+        }
         return "\(displayName) download failed"
+    }
+
+    nonisolated static func whisperMenuDownloadErrorIsOutOfSpace(_ error: Error) -> Bool {
+        if let cocoaError = error as? CocoaError,
+           cocoaError.code == .fileWriteOutOfSpace || cocoaError.code == .fileWriteVolumeReadOnly {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOSPC) {
+            return true
+        }
+        if nsError.domain == NSCocoaErrorDomain,
+           nsError.code == NSFileWriteOutOfSpaceError {
+            return true
+        }
+        return false
     }
 
     private func whisperMenuModelGateDetail(_ modelID: WhisperRecognitionModelID) -> String {

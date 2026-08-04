@@ -251,6 +251,11 @@ enum AppUIStrings {
     static let settingsDiagnosticsLogExportTitle = "Send Logs"
     static let settingsDiagnosticsLogExportDetail = "Save current automation and interaction logs to iCloud Drive > TaptionLogs."
     static let settingsDiagnosticsLogExportActionTitle = "Upload"
+    static let settingsBugReportTitle = "Report a Problem"
+    static let settingsBugReportDetail = "Share the diagnostics log package by Mail, Messages, or AirDrop. Nothing leaves the device until you send it."
+    static let settingsBugReportActionTitle = "Share"
+    static let bugReportScreenRecordingGuidance = "Send a screen recording of the problem together with this report and it will be fixed much faster."
+    static let bugReportShareSubject = "Taption problem report"
     static let settingsRecordingQualityLowTitle = "Low"
     static let settingsRecordingQualityStandardTitle = "Standard"
     static let settingsRecordingQualityHighTitle = "High"
@@ -407,7 +412,11 @@ enum AppUIStrings {
     static let subtitleSplitMessage = "Subtitle split."
     static let subtitleSplitUnavailableMessage = "Subtitle split unavailable."
     static let splitSubtitleTitle = "Split Subtitle"
-    static let splitSubtitleConfirmTitle = "Split"
+    /// Owner (build 34): the 자막 분할 dialog's primary button is the app's
+    /// standard confirm. `"Split"` also had to go because the accent-theme entry
+    /// of the same source owned the catalog's `"Split"` lookup, which is what
+    /// rendered this button as `반반` in Korean.
+    static let splitSubtitleConfirmTitle = "OK"
     static let mergeProposalMerge1Title = "Merge 1"
     static let mergeProposalMerge2Title = "Merge N"
     static let segmentSelectionActionOverwriteTitle = "Overwrite"
@@ -623,6 +632,10 @@ enum AppUIStrings {
     static let srtExportRequestedMessage = "Preparing subtitle save."
     static let srtExportCancelledMessage = "Subtitle save cancelled."
     static let temporaryStorageClearedTemplate = "Temporary files and recent projects cleared: {bytes} across {count} files."
+    static let speechModelDownloadNeedsFreeSpaceTemplate = "{model} needs {required} of free space. Only {available} is available. Free up space and try again."
+    static let speechModelDownloadOutOfSpaceTemplate = "{model} download stopped: the device ran out of space. Free up space and tap Download to resume."
+    static let speechModelDownloadInterruptedTemplate = "{model} download was interrupted. Tap Download to resume where it stopped."
+    static let speechModelDownloadVerificationFailedTemplate = "{model} download failed verification. Tap Download to fetch the model again."
     static let diagnosticsLogPackagePreparedMessage = "Log package ready."
     static let diagnosticsLogPackageCompletedTitle = "Log Queued"
     // Owner batch 2026-08-04 #7: iCloud finishes the transfer in the
@@ -1065,6 +1078,33 @@ enum AppUIStrings {
             ],
             to: temporaryStorageClearedTemplate
         )
+    }
+
+    static func speechModelDownloadNeedsFreeSpaceMessage(
+        model: String,
+        requiredSize: String,
+        availableSize: String
+    ) -> String {
+        applyingReplacements(
+            [
+                "{model}": model,
+                "{required}": requiredSize,
+                "{available}": availableSize
+            ],
+            to: speechModelDownloadNeedsFreeSpaceTemplate
+        )
+    }
+
+    static func speechModelDownloadOutOfSpaceMessage(model: String) -> String {
+        applyingReplacements(["{model}": model], to: speechModelDownloadOutOfSpaceTemplate)
+    }
+
+    static func speechModelDownloadInterruptedMessage(model: String) -> String {
+        applyingReplacements(["{model}": model], to: speechModelDownloadInterruptedTemplate)
+    }
+
+    static func speechModelDownloadVerificationFailedMessage(model: String) -> String {
+        applyingReplacements(["{model}": model], to: speechModelDownloadVerificationFailedTemplate)
     }
 
     private static func applyingReplacements(

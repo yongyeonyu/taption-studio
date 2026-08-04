@@ -285,8 +285,10 @@ extension ContentViewModel {
         return [
             "project_open_trace_id": .string(context.traceID),
             "project_open_entry_id": .string(context.entryID),
-            "project_open_path": .string(context.projectPath),
-            "project_open_display_name": .string(context.displayName),
+            "project_open_path": .string(DiagnosticsUserContentMask.path(context.projectPath)),
+            "project_open_display_name": .string(
+                DiagnosticsUserContentMask.displayName(context.displayName)
+            ),
             "project_open_surface": .string(context.surface),
             "source_kind": .string(context.sourceKind)
         ]

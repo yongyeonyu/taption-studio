@@ -590,13 +590,257 @@ struct AdaptiveResourceGovernorTests {
         #expect(recorder.values.withLock { $0 } == [true, false])
     }
 
-    @Test func governorInteractionSourcesYieldAndRecoverWorkersSynchronously() {
-        let governor = AdaptiveResourceGovernor(
+    // MARK: Interaction-critical settle hold
+
+    /// Drives the governor's hold wakes without real time.
+    private final class ManualInteractionHoldClock: @unchecked Sendable {
+        private struct Wake: Sendable {
+            let fireAtUptime: TimeInterval
+            let fire: @Sendable () -> Void
+        }
+
+        private let uptime = OSAllocatedUnfairLock(initialState: TimeInterval(1_000))
+        private let wakes = OSAllocatedUnfairLock(initialState: [Wake]())
+
+        var now: TimeInterval { uptime.withLock { $0 } }
+        var pendingWakeCount: Int { wakes.withLock { $0.count } }
+
+        func schedule(
+            afterSeconds seconds: TimeInterval,
+            fire: @escaping @Sendable () -> Void
+        ) {
+            let fireAtUptime = now + seconds
+            wakes.withLock {
+                $0.append(Wake(fireAtUptime: fireAtUptime, fire: fire))
+            }
+        }
+
+        /// Advances the clock, then fires every wake whose deadline arrived.
+        func advance(bySeconds seconds: TimeInterval) {
+            uptime.withLock { $0 += seconds }
+            let current = now
+            let due = wakes.withLock { pending -> [Wake] in
+                let due = pending.filter { $0.fireAtUptime <= current }
+                pending.removeAll { $0.fireAtUptime <= current }
+                return due
+            }
+            for wake in due { wake.fire() }
+        }
+    }
+
+    private func governorWithManualHoldClock(
+        _ clock: ManualInteractionHoldClock
+    ) -> AdaptiveResourceGovernor {
+        AdaptiveResourceGovernor(
             environment: [
                 "AISS_FORCE_RESOURCE_STAGE": "normal",
                 "AISS_FORCE_RESOURCE_THERMAL": "nominal"
-            ]
+            ],
+            interactionHoldClock: { clock.now },
+            interactionHoldScheduler: { seconds, fire in
+                clock.schedule(afterSeconds: seconds, fire: fire)
+            }
         )
+    }
+
+    /// Replays a touch burst through the pure policy and returns the published
+    /// interaction-critical changes with their suppressed-toggle counts.
+    private func replayInteractionBurst(
+        gapSecondsBetweenTouches: [TimeInterval],
+        settleSeconds: TimeInterval
+    ) -> (publishes: [Bool], suppressed: [Int]) {
+        var state = AdaptiveInteractionCriticalHoldPolicy.State()
+        var now: TimeInterval = 100
+        var armedWakeUptime: TimeInterval?
+        var publishes: [Bool] = []
+        var suppressed: [Int] = []
+
+        func apply(_ event: AdaptiveInteractionCriticalHoldPolicy.Event) {
+            let decision = AdaptiveInteractionCriticalHoldPolicy.decide(
+                state: state,
+                event: event,
+                now: now
+            )
+            state = decision.state
+            if let publishesCritical = decision.publishesCritical {
+                publishes.append(publishesCritical)
+                suppressed.append(decision.publishedSuppressedToggleCount)
+            }
+            if let seconds = decision.schedulesWakeAfterSeconds {
+                armedWakeUptime = now + seconds
+            }
+        }
+
+        func advance(toUptime target: TimeInterval) {
+            while let wake = armedWakeUptime, wake <= target {
+                now = wake
+                armedWakeUptime = nil
+                apply(.holdWakeFired)
+            }
+            now = max(now, target)
+        }
+
+        apply(.interactionBegan)
+        for gapSeconds in gapSecondsBetweenTouches {
+            apply(.interactionEnded)
+            advance(toUptime: now + gapSeconds)
+            apply(.interactionBegan)
+        }
+        apply(.interactionEnded)
+        advance(toUptime: now + settleSeconds)
+        return (publishes, suppressed)
+    }
+
+    @Test func interactionCriticalEntryPublishesImmediatelyWithoutArmingAWake() {
+        let decision = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: AdaptiveInteractionCriticalHoldPolicy.State(),
+            event: .interactionBegan,
+            now: 10
+        )
+
+        #expect(decision.publishesCritical == true)
+        #expect(decision.publishedSuppressedToggleCount == 0)
+        #expect(decision.state.isCritical)
+        #expect(decision.state.exitDeadlineUptime == nil)
+        #expect(decision.schedulesWakeAfterSeconds == nil)
+    }
+
+    @Test func interactionCriticalReEntryIdleEndAndStaleWakeDoNothing() {
+        let idle = AdaptiveInteractionCriticalHoldPolicy.State()
+        let idleEnd = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: idle,
+            event: .interactionEnded,
+            now: 5
+        )
+        #expect(idleEnd.state == idle)
+        #expect(idleEnd.publishesCritical == nil)
+        #expect(idleEnd.schedulesWakeAfterSeconds == nil)
+
+        let live = AdaptiveInteractionCriticalHoldPolicy.State(isCritical: true)
+        let reEnter = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: live,
+            event: .interactionBegan,
+            now: 6
+        )
+        #expect(reEnter.publishesCritical == nil)
+        #expect(reEnter.schedulesWakeAfterSeconds == nil)
+        #expect(reEnter.state.isCritical)
+
+        let staleWake = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: live,
+            event: .holdWakeFired,
+            now: 7
+        )
+        #expect(staleWake.publishesCritical == nil)
+        #expect(staleWake.schedulesWakeAfterSeconds == nil)
+        #expect(staleWake.state.isCritical)
+    }
+
+    @Test func interactionCriticalHoldCollapsesAGestureBurstToOneEnterAndOneExit() {
+        // Gap sample from build 34 portrait session 55E074CA (min 2 ms,
+        // p50 194 ms, p75 431 ms, p90 809 ms): every one of these republished
+        // the budget and resampled memory before the settle hold existed.
+        let result = replayInteractionBurst(
+            gapSecondsBetweenTouches: [0.002, 0.014, 0.018, 0.080, 0.194, 0.431, 0.809],
+            settleSeconds: AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds + 0.05
+        )
+
+        #expect(result.publishes == [true, false])
+        #expect(result.suppressed == [0, 15])
+    }
+
+    @Test func interactionCriticalHoldStillReleasesAfterATrueIdleGap() {
+        let hold = AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds
+        let result = replayInteractionBurst(
+            gapSecondsBetweenTouches: [hold + 0.25],
+            settleSeconds: hold + 0.05
+        )
+
+        #expect(result.publishes == [true, false, true, false])
+        #expect(result.suppressed == [0, 1, 0, 1])
+    }
+
+    @Test func interactionCriticalHoldExtendsFromTheLastEndAndReArmsOneWake() {
+        let hold = AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds
+        let firstEnd = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: AdaptiveInteractionCriticalHoldPolicy.State(isCritical: true),
+            event: .interactionEnded,
+            now: 100
+        )
+        #expect(firstEnd.publishesCritical == nil)
+        #expect(firstEnd.schedulesWakeAfterSeconds == hold)
+        #expect(firstEnd.state.exitDeadlineUptime == 100 + hold)
+
+        let reBegin = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: firstEnd.state,
+            event: .interactionBegan,
+            now: 100.2
+        )
+        #expect(reBegin.publishesCritical == nil)
+        #expect(reBegin.schedulesWakeAfterSeconds == nil)
+        #expect(reBegin.state.exitDeadlineUptime == nil)
+
+        let secondEnd = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: reBegin.state,
+            event: .interactionEnded,
+            now: 100.4
+        )
+        #expect(secondEnd.state.exitDeadlineUptime == 100.4 + hold)
+        // The wake armed by the first end is still outstanding; never stack a
+        // second one.
+        #expect(secondEnd.schedulesWakeAfterSeconds == nil)
+
+        let earlyWake = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: secondEnd.state,
+            event: .holdWakeFired,
+            now: 100 + hold
+        )
+        #expect(earlyWake.publishesCritical == nil)
+        #expect(abs((earlyWake.schedulesWakeAfterSeconds ?? 0) - 0.4) < 0.001)
+
+        let settledWake = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: earlyWake.state,
+            event: .holdWakeFired,
+            now: 100.4 + hold
+        )
+        #expect(settledWake.publishesCritical == false)
+        #expect(settledWake.publishedSuppressedToggleCount == 3)
+        #expect(!settledWake.state.isCritical)
+        #expect(settledWake.state.suppressedToggleCount == 0)
+    }
+
+    @Test func interactionCriticalSettleHoldMatchesTheMeasuredToggleEvidence() {
+        let hold = AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds
+        // Build 34 portrait session 55E074CA: 92 interaction-critical budget
+        // republishes in 43 s. Replaying that exact toggle stream settles to 20
+        // publishes at 0.5 s, 16 at 0.75 s and 14 at 0.9 s-1.5 s: one second is
+        // the left edge of that plateau, so a longer hold throttles background
+        // width for nothing.
+        #expect(hold == 1)
+        // Covers the measured p90 inter-toggle gap so a continuous editing
+        // burst produces exactly one enter and one exit.
+        #expect(hold > 0.809)
+        // Stays a tenth of the staged recovery window it must not perturb.
+        #expect(hold <= AdaptiveResourceRecoveryPolicy.sustainedNominalSeconds / 10)
+
+        let saturated = AdaptiveInteractionCriticalHoldPolicy.decide(
+            state: AdaptiveInteractionCriticalHoldPolicy.State(
+                isCritical: true,
+                suppressedToggleCount: AdaptiveInteractionCriticalHoldPolicy
+                    .maximumSuppressedToggleCount
+            ),
+            event: .interactionBegan,
+            now: 1
+        )
+        #expect(
+            saturated.state.suppressedToggleCount
+                == AdaptiveInteractionCriticalHoldPolicy.maximumSuppressedToggleCount
+        )
+    }
+
+    @Test func governorInteractionSourcesYieldSynchronouslyAndRecoverAfterTheHold() {
+        let clock = ManualInteractionHoldClock()
+        let governor = governorWithManualHoldClock(clock)
         let idleWorkers = governor.currentBudget.analysisWorkerCount
 
         governor.noteInteractionCritical(true, source: "touch")
@@ -604,8 +848,47 @@ struct AdaptiveResourceGovernorTests {
         governor.noteInteractionCritical(true, source: "playback")
         governor.noteInteractionCritical(false, source: "touch")
         #expect(governor.currentBudget.analysisWorkerCount <= 2)
+
         governor.noteInteractionCritical(false, source: "playback")
+        #expect(governor.currentBudget.analysisWorkerCount <= 2)
+        clock.advance(
+            bySeconds: AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds / 2
+        )
+        #expect(governor.currentBudget.analysisWorkerCount <= 2)
+
+        clock.advance(
+            bySeconds: AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds
+        )
         #expect(governor.currentBudget.analysisWorkerCount == idleWorkers)
+        #expect(clock.pendingWakeCount == 0)
+    }
+
+    @Test func governorGestureBurstKeepsOneCriticalWindowAndReportsSuppressedToggles() {
+        let clock = ManualInteractionHoldClock()
+        let governor = governorWithManualHoldClock(clock)
+        let idleWorkers = governor.currentBudget.analysisWorkerCount
+
+        governor.noteInteractionCritical(true, source: "touch")
+        #expect(governor.currentBudget.analysisWorkerCount <= 2)
+        #expect(governor.lastPublishedSuppressedInteractionToggles == 0)
+
+        for gapSeconds in [0.002, 0.018, 0.194, 0.431] {
+            governor.noteInteractionCritical(false, source: "touch")
+            clock.advance(bySeconds: gapSeconds)
+            governor.noteInteractionCritical(true, source: "touch")
+            #expect(governor.currentBudget.analysisWorkerCount <= 2)
+        }
+        governor.noteInteractionCritical(false, source: "touch")
+
+        // The wake armed by the first end fires inside the extended window and
+        // re-arms itself instead of releasing.
+        clock.advance(bySeconds: 0.4)
+        #expect(governor.currentBudget.analysisWorkerCount <= 2)
+
+        clock.advance(bySeconds: AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds)
+        #expect(governor.currentBudget.analysisWorkerCount == idleWorkers)
+        #expect(governor.lastPublishedSuppressedInteractionToggles == 9)
+        #expect(clock.pendingWakeCount == 0)
     }
 
     @Test func cacheTrimRegistryFiresRegisteredTrimsAndHonorsUnregister() {

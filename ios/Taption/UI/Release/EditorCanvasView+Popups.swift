@@ -756,6 +756,14 @@ extension EditorCanvasView {
         updateSubtitleSplitCursor(cursor, source: "subtitle_split_popup")
     }
 
+    /// Owner (build 34): a touch-widget drag moves the 자막 분할 handle. It runs
+    /// through the dialog's own cursor path, so a pad drag and a diamond drag are
+    /// the same mutation with the same clamping — only the diagnostics source
+    /// differs, and neither commits anything.
+    func updateSubtitleSplitCursorFromTrackpad(_ cursor: Int) {
+        updateSubtitleSplitCursor(cursor, source: "timeline_trackpad")
+    }
+
     private func updateSubtitleSplitCursor(_ cursor: Int, source: String) {
         guard let draft = pendingSubtitleSplitDraft else { return }
         let cursorUpdatedDraft = draft.updatingTextCursor(cursor)
@@ -1159,6 +1167,55 @@ extension EditorCanvasView {
         }
     }
 
+    /// Offline 문제 신고: builds the same diagnostics package the iCloud upload
+    /// uses, prepends a short device header, and hands both to the system share
+    /// sheet. No network call is made by this path.
+    func shareBugReportPackage(anchor: CGRect) {
+        Task { @MainActor in
+            do {
+                let packageURL = try await onPrepareBugReportLogPackage()
+                let headerText = BugReportHeaderBuilder.headerText(
+                    BugReportEnvironment.current(packageFilename: packageURL.lastPathComponent),
+                    subject: appUILocalization.text(AppUIStrings.bugReportShareSubject),
+                    guidance: appUILocalization.text(AppUIStrings.bugReportScreenRecordingGuidance)
+                )
+                BugReportShareSheetPresenter.present(
+                    activityItems: [
+                        BugReportShareItemSource(
+                            headerText: headerText,
+                            subject: appUILocalization.text(AppUIStrings.bugReportShareSubject)
+                        ),
+                        packageURL
+                    ],
+                    anchor: anchor
+                ) { presented in
+                    AutomationLogger.shared.log(
+                        "bug_report_share_sheet_presented",
+                        fields: [
+                            "package_filename": .string(
+                                DiagnosticsUserContentMask.filename(packageURL.lastPathComponent)
+                            ),
+                            "anchor_width": .double(Double(anchor.width)),
+                            "anchor_height": .double(Double(anchor.height)),
+                            "status": .string(presented ? "ok" : "no_presenter")
+                        ]
+                    )
+                }
+            } catch {
+                let reason = error.localizedDescription
+                diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)
+                isDiagnosticsLogExportErrorPresented = true
+                AutomationLogger.shared.log(
+                    "bug_report_share_failed",
+                    fields: [
+                        "reason": .string(reason),
+                        "status": .string("failed")
+                    ]
+                )
+            }
+        }
+    }
+
     @ViewBuilder
     func popupOverlays() -> some View {
         Group {
@@ -1319,6 +1376,9 @@ extension EditorCanvasView {
                     onClearTemporaryWorkspace: onClearTemporaryWorkspace,
                     onPrepareDiagnosticsLogPackage: {
                         prepareDiagnosticsLogPackageForSharing()
+                    },
+                    onShareBugReport: { anchor in
+                        shareBugReportPackage(anchor: anchor)
                     },
                     onOpenSubtitleLearning: {
                         guard SubtitleLearningFeature.isEnabled else {

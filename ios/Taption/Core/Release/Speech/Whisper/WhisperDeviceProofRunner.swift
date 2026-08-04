@@ -111,7 +111,7 @@ actor WhisperDeviceProofRunner {
         eventLogger?.log(
             "whisper_device_proof_audio_extract_started",
             fields: [
-                "media_filename": .string(request.mediaURL.lastPathComponent),
+                "media_filename": .string(DiagnosticsUserContentMask.filename(request.mediaURL.lastPathComponent)),
                 "clip_limit_sec": .double(request.performanceProfile.firstProofClipLimit),
                 "status": .string("started")
             ]
@@ -131,8 +131,8 @@ actor WhisperDeviceProofRunner {
         eventLogger?.log(
             "whisper_device_proof_audio_extracted",
             fields: [
-                "audio_filename": .string(audioResult.audioURL.lastPathComponent),
-                "raw_audio_filename": .string(audioResult.rawAudioURL.lastPathComponent),
+                "audio_filename": .string(DiagnosticsUserContentMask.filename(audioResult.audioURL.lastPathComponent)),
+                "raw_audio_filename": .string(DiagnosticsUserContentMask.filename(audioResult.rawAudioURL.lastPathComponent)),
                 "audio_file_type": .string(audioResult.outputFileType),
                 "audio_sample_rate": .int(audioResult.outputSampleRate),
                 "audio_channel_count": .int(audioResult.channelCount),

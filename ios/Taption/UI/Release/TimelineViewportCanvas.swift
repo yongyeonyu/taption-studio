@@ -1048,6 +1048,16 @@ struct TimelineViewportCanvas<Content: View>: View {
     let diagnosticSurfaceRole: String
     let canonicalLaneViewportWidth: CGFloat?
     let contentInvalidationID: AnyHashable?
+    /// The owning lane's content identity, forwarded verbatim into
+    /// `TimelineLiveSurfaceMaterializationIdentity.ownerIdentity`.
+    ///
+    /// IMPORTANT!! This is the ONLY channel a lane has for "re-host the page
+    /// even though the project frame did not move". The subtitle lane carries
+    /// its live whole-move suppression set here
+    /// (`SubtitleFrameTrackRetainedContentIdentity`), because a gesture that
+    /// changes only which segments the retained node replaces moves no other
+    /// identity member and would otherwise leave the hosted page frozen with
+    /// pre-gesture props for the whole drag.
     let retainedContentIdentity: AnyHashable?
     let content: (TimelineViewportLayout, CGSize) -> Content
     /// A separately retained interactive page for artwork that must be hidden

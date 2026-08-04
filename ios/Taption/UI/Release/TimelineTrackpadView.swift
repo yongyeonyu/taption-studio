@@ -26,10 +26,14 @@ struct TimelineTrackpadView: View {
     let allowsTwoFingerSlice: Bool
     let preservesKeyboardOnTouch: Bool
     let subtitleSplitDividerFrame: Int?
+    /// Live position of the 자막 분할 dialog's diamond handle. Present only while
+    /// that dialog is up, which is exactly when a pad drag may claim it.
+    let subtitleSplitHandle: SubtitleSplitTrackpadHandleState?
     let touchPointEdgeInset: CGFloat
     let onTouchShouldDismissEditing: () -> Bool
     let onCanonicalPlayheadFrameChanged: (Int, Bool) -> Void
     let onSubtitleSplitDividerFrameChanged: (Int, Bool) -> Void
+    let onSubtitleSplitHandleCursorChanged: (Int) -> Void
     let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
@@ -51,6 +55,7 @@ struct TimelineTrackpadView: View {
     @State private var lastNotifiedFocusCommandFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
+    @State private var splitHandleDragAnchor: (cursor: Int, x: CGFloat)?
     @State private var preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
     @State private var trackpadPinchAnchor: (projectFrame: Int, baseScale: Double)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
@@ -445,18 +450,102 @@ struct TimelineTrackpadView: View {
         publishTrackpadFrame(settledFrame, finished: true)
     }
 
+    /// Owner (build 34): while 자막 분할 is presented, a pad drag IS the dialog's
+    /// diamond handle. Anchoring on touch-down (not on the first move) keeps the
+    /// very first delivered sample measured from where the finger actually
+    /// landed, the same way `beginPlayheadDrag` anchors the precise scrub.
+    ///
+    /// Returns `true` once the drag belongs to the handle, so the shipped frame
+    /// paths never also run for the same input. Falls through when the draft has
+    /// no text to split, which leaves the shipped divider scrub exactly as it is.
+    private func armSubtitleSplitHandleDragAnchorIfNeeded(
+        at location: CGPoint,
+        touchSurfaceWidth: CGFloat
+    ) -> Bool {
+        guard let handle = routedSubtitleSplitHandle else { return false }
+        splitHandleDragAnchor = (
+            cursor: handle.cursor,
+            x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
+        )
+        return true
+    }
+
+    private var routedSubtitleSplitHandle: SubtitleSplitTrackpadHandleState? {
+        guard SubtitleSplitTrackpadHandleRoutingPolicy.routesDragToSplitHandle(
+            isSplitDialogPresented: interactionState.routesTrackpadToIsolatedSubtitleSplit
+        ),
+              let subtitleSplitHandle,
+              subtitleSplitHandle.textLength > 0 else {
+            return nil
+        }
+        return subtitleSplitHandle
+    }
+
+    /// Publishes the handle position for one input sample. Transient dialog
+    /// state only — the drag itself commits nothing, exactly like dragging the
+    /// diamond, and confirming the split stays the single undoable mutation.
+    private func routeDragToSubtitleSplitHandleIfNeeded(
+        at location: CGPoint,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout,
+        finished: Bool
+    ) -> Bool {
+        guard let handle = routedSubtitleSplitHandle else { return false }
+        let touchX = Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
+        let anchor = splitHandleDragAnchor ?? (cursor: handle.cursor, x: touchX)
+        if splitHandleDragAnchor == nil {
+            splitHandleDragAnchor = anchor
+        }
+        // The same signed transform pan, precise scrub and the shuttle use, so
+        // the direction-inversion setting reaches the handle unchanged and a
+        // rightward drag moves the handle right.
+        let translationX = TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: touchX - anchor.x,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth,
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection
+        )
+        if let targetCursor = SubtitleSplitTrackpadHandleRoutingPolicy.targetCursor(
+            anchorCursor: anchor.cursor,
+            translationX: translationX,
+            textLength: handle.textLength
+        ), targetCursor != handle.cursor {
+            onSubtitleSplitHandleCursorChanged(targetCursor)
+        }
+        if finished {
+            splitHandleDragAnchor = nil
+        }
+        return true
+    }
+
     private func beginPan(
         at location: CGPoint,
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
+        if armSubtitleSplitHandleDragAnchorIfNeeded(
+            at: location,
+            touchSurfaceWidth: touchSurfaceWidth
+        ) {
+            return
+        }
+        // The begin callback's wall/CPU split says whether this body ran the
+        // stalled time; these three scopes say which part of it did. They cost
+        // two clock reads each and only while a gesture has armed the probe.
         if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
-            onUserNavigationStarted()
-            viewportState.releasePlaybackFollow()
+            MainActorStallProbe.measure("pan_begin_user_navigation") {
+                onUserNavigationStarted()
+            }
+            MainActorStallProbe.measure("pan_begin_release_playback_follow") {
+                viewportState.releasePlaybackFollow()
+            }
         }
         lastNotifiedFocusFrame = nil
         lastNotifiedFocusCommandFrame = nil
-        guard let anchorFrame = resolvedTrackpadInteractionAnchorFrame() else {
+        let resolvedAnchorFrame = MainActorStallProbe.measure("pan_begin_anchor_frame") {
+            resolvedTrackpadInteractionAnchorFrame()
+        }
+        guard let anchorFrame = resolvedAnchorFrame else {
             panGlobalCanvasAnchor = nil
             return
         }
@@ -628,6 +717,12 @@ struct TimelineTrackpadView: View {
         at location: CGPoint,
         touchSurfaceWidth: CGFloat
     ) {
+        if armSubtitleSplitHandleDragAnchorIfNeeded(
+            at: location,
+            touchSurfaceWidth: touchSurfaceWidth
+        ) {
+            return
+        }
         if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
             onUserNavigationStarted()
             viewportState.releasePlaybackFollow()
@@ -690,6 +785,14 @@ struct TimelineTrackpadView: View {
         finished: Bool,
         layout: TimelineViewportLayout
     ) {
+        if routeDragToSubtitleSplitHandleIfNeeded(
+            at: location,
+            touchSurfaceWidth: touchSurfaceWidth,
+            layout: layout,
+            finished: finished
+        ) {
+            return
+        }
         let resolvedTotalFrames = max(totalFrames, 1)
         let touchX = Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
         guard let resolvedAnchorFrame = resolvedTrackpadInteractionAnchorFrame() else {
@@ -799,6 +902,14 @@ struct TimelineTrackpadView: View {
         finished: Bool,
         layout: TimelineViewportLayout
     ) {
+        if routeDragToSubtitleSplitHandleIfNeeded(
+            at: location,
+            touchSurfaceWidth: touchSurfaceWidth,
+            layout: layout,
+            finished: finished
+        ) {
+            return
+        }
         let trace = TimelineDragPerformanceTrace.begin("trackpad_navigate_global_canvas")
         let resolvedTotalFrames = max(totalFrames, 1)
         guard let anchor = panGlobalCanvasAnchor else {

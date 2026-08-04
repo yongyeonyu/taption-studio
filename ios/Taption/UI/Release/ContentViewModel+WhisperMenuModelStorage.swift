@@ -121,6 +121,89 @@ extension ContentViewModel {
             .appendingPathComponent(folderName, isDirectory: true)
     }
 
+    /// KPD-241: the HuggingFace staging tree (`.cache/huggingface/download/<variant>`)
+    /// holds the `.incomplete` bytes plus the commit/etag metadata that
+    /// `HubApi` needs to resume a partially transferred file with a `Range`
+    /// request. It is the ONLY durable resume state a model download has.
+    /// Slack kept free beyond the artifact itself so the install can land the
+    /// last file, write the sidecar and let CoreML stage its compiled cache.
+    nonisolated static let whisperMenuModelDownloadFreeSpaceHeadroomBytes: Int64 = 256 * 1024 * 1024
+
+    nonisolated struct WhisperMenuModelDownloadSpaceShortfall: Equatable, Sendable {
+        let requiredByteCount: Int64
+        let availableByteCount: Int64
+    }
+
+    /// KPD-241: Medium is 1.53 GB — 3.1x Small. The runtime used to start it
+    /// blind, so a device that could never hold it reported a generic
+    /// "download failed" after a long transfer. Returns the shortfall when the
+    /// download cannot fit, and `nil` when it may proceed (including when the
+    /// volume sample or the artifact size is unknown — never fail closed on a
+    /// missing measurement).
+    nonisolated static func whisperMenuModelDownloadSpaceShortfall(
+        for modelID: WhisperRecognitionModelID,
+        availableByteCount: Int64?,
+        resumableByteCount: Int64 = 0
+    ) -> WhisperMenuModelDownloadSpaceShortfall? {
+        guard let expectedByteCount = WhisperRecognitionModelCatalog
+            .descriptor(for: modelID)?.expectedByteCount,
+            expectedByteCount > 0,
+            let availableByteCount else {
+            return nil
+        }
+        let outstandingByteCount = max(0, Int64(expectedByteCount) - max(0, resumableByteCount))
+        let requiredByteCount = outstandingByteCount + whisperMenuModelDownloadFreeSpaceHeadroomBytes
+        guard availableByteCount < requiredByteCount else { return nil }
+        return WhisperMenuModelDownloadSpaceShortfall(
+            requiredByteCount: requiredByteCount,
+            availableByteCount: availableByteCount
+        )
+    }
+
+    /// KPD-241: the HuggingFace staging tree (`.cache/huggingface/download/<variant>`)
+    /// holds the `.incomplete` bytes plus the commit/etag metadata that
+    /// `HubApi` needs to resume a partially transferred file with a `Range`
+    /// request. It is the ONLY durable resume state a model download has.
+    nonisolated static func whisperMenuModelResumableDownloadStagingURLs(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> [URL] {
+        [
+            whisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager),
+            legacyWhisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager)
+        ]
+        .map(\.standardizedFileURL)
+    }
+
+    /// Bytes currently retained as resumable staging for `modelID`. Zero means
+    /// a retry would restart the transfer from byte 0.
+    nonisolated static func whisperMenuModelResumableDownloadByteCount(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager = .default
+    ) -> Int64 {
+        whisperMenuModelResumableDownloadStagingURLs(for: modelID, fileManager: fileManager)
+            .filter { fileManager.fileExists(atPath: $0.path) }
+            .reduce(0) { total, url in
+                total + directoryAllocatedSize(at: url, fileManager: fileManager)
+            }
+    }
+
+    /// Free bytes on the volume that owns the model store. `nil` when the
+    /// sample is unavailable, which callers must treat as "unknown, proceed"
+    /// rather than "full".
+    nonisolated static func whisperMenuModelStoreAvailableByteCount(
+        fileManager: FileManager = .default
+    ) -> Int64? {
+        var probeURL = whisperMenuModelBaseURL(fileManager: fileManager).standardizedFileURL
+        while !fileManager.fileExists(atPath: probeURL.path), probeURL.pathComponents.count > 1 {
+            probeURL = probeURL.deletingLastPathComponent()
+        }
+        let values = try? probeURL.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+        )
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+
     nonisolated static func whisperMenuModelRepositoryBaseURL(
         for descriptor: WhisperRecognitionModelDescriptor,
         baseURL: URL

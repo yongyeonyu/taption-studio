@@ -405,7 +405,7 @@ extension ContentViewModel {
                     "recent_media_session_video_unavailable",
                     fields: [
                         "filename": .string(entry.displayName),
-                        "video_path": .string(videoPath),
+                        "video_path": .string(DiagnosticsUserContentMask.path(videoPath)),
                         "status": .string("missing")
                     ]
                 )

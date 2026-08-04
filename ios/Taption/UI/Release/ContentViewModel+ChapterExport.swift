@@ -92,7 +92,7 @@ extension ContentViewModel {
             fields: [
                 "marker_id": .string(marker.id),
                 "frame": .int(marker.frame),
-                "chapter_title": .string(title)
+                "chapter_title": .string(DiagnosticsUserContentMask.text(title))
             ]
         )
         return timelineMarkers.marker(withID: marker.id)

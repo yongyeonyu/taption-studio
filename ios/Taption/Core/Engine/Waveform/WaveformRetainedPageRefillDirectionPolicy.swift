@@ -48,10 +48,13 @@ nonisolated struct WaveformRetainedPageRefillDirectionState: Equatable, Sendable
 ///
 /// This policy owns the two pure functions that were missing:
 ///
-/// 1. `advanced(_:contentOffsetX:viewportWidth:contentWidth:)` — the live
-///    direction signal, derived only from the `contentOffsetX` the retained
-///    page already receives on every input frame. No frame→X conversion, no
-///    clock, no gesture coupling, no allocation.
+/// 1. `advanced(_:contentOffsetX:viewportWidth:contentWidth:isInteractionActive:)`
+///    — the live direction signal, derived only from the `contentOffsetX` the
+///    retained page already receives on every input frame. No frame→X
+///    conversion, no clock, no allocation. The one gesture coupling is
+///    deliberate and one-way: while a physical interaction is active the
+///    committed direction is HELD, because the page it places is not being
+///    re-rasterized then (see `advanced`).
 /// 2. `refillWindow(direction:residentViewportCount:)` — the
 ///    `(direction, capacity) -> refill window` table. Trailing padding is
 ///    delegated to `AdaptiveRetainedPageCapacityPolicy` so the biased page and
@@ -81,11 +84,43 @@ nonisolated enum WaveformRetainedPageRefillDirectionPolicy {
 
     /// Pure step function: previous state + this frame's live content offset ->
     /// next state. `state.direction` is the signal the refill window consumes.
+    ///
+    /// ## `isInteractionActive` — sample-and-hold for the whole gesture
+    ///
+    /// Both consumers of this signal place a page whose PIXELS are already
+    /// baked: the waveform/ruler pixel window
+    /// (`WaveformRetainedRenderWindowPolicy.centeredResidentPixelWindow`) and
+    /// the retained content layer's placement AND clip
+    /// (`TimelineRetainedContentLayerGeometry.residentWindow`). A committed
+    /// direction moves that placement discontinuously — the trailing pad jumps
+    /// from the symmetric `(capacity - 1) / 2` to `1` viewport forward, or to
+    /// `capacity - 2` backward, i.e. 0.5 viewports at the four-viewport floor
+    /// and 3.5 viewports at the ten-viewport ceiling — while the commit
+    /// threshold is only 2% of a viewport of travel.
+    ///
+    /// During a physical gesture the retained page is deliberately NOT
+    /// re-rasterized per input frame (that is the whole point of the retained
+    /// path), so a mid-gesture re-placement can only be paid for by a full
+    /// re-raster of a 4–10 viewport page. Build 34 field evidence (owner
+    /// recording `ScreenRecording_08-04-2026 20-46-46_1.mov`, whole-segment
+    /// move drag) shows exactly that cost: the waveform lane rendered nothing
+    /// for 567 ms (frames 533–600 at 120 fps) while the ruler, ruler labels and
+    /// clip lanes — including the ruler that shares the SAME retained page —
+    /// kept rendering unchanged.
+    ///
+    /// So the direction is sampled and held: while an interaction is active the
+    /// committed direction cannot change, and the anchor keeps tracking the
+    /// live offset so gesture travel can never commit late after release. Idle,
+    /// playback-follow and programmatic navigation are untouched — with
+    /// `isInteractionActive == false` this function is byte-identical to the
+    /// shipping step function, so the directional-refill benefit survives
+    /// everywhere a rebuild is actually allowed to happen.
     static func advanced(
         _ state: WaveformRetainedPageRefillDirectionState,
         contentOffsetX: CGFloat,
         viewportWidth: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        isInteractionActive: Bool = false
     ) -> WaveformRetainedPageRefillDirectionState {
         guard contentOffsetX.isFinite,
               viewportWidth.isFinite, viewportWidth > 0,
@@ -100,6 +135,15 @@ nonisolated enum WaveformRetainedPageRefillDirectionPolicy {
                 viewportWidth: viewportWidth,
                 contentWidth: contentWidth
             )
+        }
+        if isInteractionActive {
+            // Hold. The anchor still follows the live offset, so the travel a
+            // gesture performs is consumed here instead of being handed to the
+            // first post-release sample as one late commit.
+            var held = state
+            held.anchorContentOffsetX = contentOffsetX
+            held.idleSampleCount = 0
+            return held
         }
 
         // Every retained-page owner reads the visible left edge as
@@ -182,17 +226,28 @@ nonisolated final class WaveformRetainedPageRefillDirectionTracker {
 
     /// Samples the live content offset for this input frame and returns the
     /// direction the retained page should refill toward.
+    ///
+    /// `isInteractionActive` defaults to the live physical-interaction gate for
+    /// the same reason `AdaptiveRetainedPageCapacityPolicy
+    /// .currentResidentViewportCount()` is a default argument on the window
+    /// policies: every retained lane that samples this tracker must hold the
+    /// same direction for the same gesture, and a lane that had to remember to
+    /// pass the flag would be one edit away from re-placing its page mid-drag
+    /// again. Tests inject the value explicitly.
     @discardableResult
     func direction(
         contentOffsetX: CGFloat,
         viewportWidth: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        isInteractionActive: Bool =
+            BackgroundAnalysisInteractionGate.shared.isInteractionActive
     ) -> SubtitleSegmentMaterializationDirection {
         state = WaveformRetainedPageRefillDirectionPolicy.advanced(
             state,
             contentOffsetX: contentOffsetX,
             viewportWidth: viewportWidth,
-            contentWidth: contentWidth
+            contentWidth: contentWidth,
+            isInteractionActive: isInteractionActive
         )
         return state.direction
     }

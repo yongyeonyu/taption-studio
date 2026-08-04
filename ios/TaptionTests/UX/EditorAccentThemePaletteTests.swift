@@ -47,11 +47,86 @@ struct EditorAccentThemePaletteTests {
         // The raw enum order is persisted.  The visual warm-white hierarchy is
         // explicitly named instead of being inferred from a color literal, so
         // a future palette tweak cannot silently reorder the owner-facing menu.
-        #expect(EditorAccentTheme.warmSand.warmWhiteSurfaceRank == 1)
-        #expect(EditorAccentTheme.lavenderFog.warmWhiteSurfaceRank == 2)
-        #expect(EditorAccentTheme.amberShieldLight.warmWhiteSurfaceRank == 3)
-        #expect(EditorAccentTheme.arcticBlue.warmWhiteSurfaceRank == nil)
+        //
+        // Owner ("화이트 모드 별로 단계별 적용"): the ramp now spans ALL SIX
+        // light-mode choices in picker order, rank 1 nearest pure white.
+        #expect(EditorAccentTheme.arcticBlue.warmWhiteSurfaceRank == 1)
+        #expect(EditorAccentTheme.rosePaper.warmWhiteSurfaceRank == 2)
+        #expect(EditorAccentTheme.sageStudio.warmWhiteSurfaceRank == 3)
+        #expect(EditorAccentTheme.warmSand.warmWhiteSurfaceRank == 4)
+        #expect(EditorAccentTheme.lavenderFog.warmWhiteSurfaceRank == 5)
+        #expect(EditorAccentTheme.amberShieldLight.warmWhiteSurfaceRank == 6)
         #expect(EditorAccentTheme.amberShieldDark.warmWhiteSurfaceRank == nil)
+        #expect(EditorAccentTheme.blue.warmWhiteSurfaceRank == nil)
+        #expect(EditorAccentTheme.monoContrast.warmWhiteSurfaceRank == nil)
+
+        // The declared rank must be the menu order, not a second opinion about
+        // it: the light group is rendered straight from `lightThemes`.
+        #expect(
+            EditorAccentTheme.lightThemes.map(\.warmWhiteSurfaceRank) == [1, 2, 3, 4, 5, 6]
+        )
+    }
+
+    /// Owner: "화이트 테마에서 화이트 색상을 퓨어 화이트 말고 웜 화이트로 …
+    /// 첫번째는 퓨어화이트에 가까우면 6번째는 웜화이트에 가깝게".
+    ///
+    /// Pinned as a measured ramp rather than as six literals: every surface
+    /// slot of every white mode must lose blue and gain red-over-blue warmth
+    /// monotonically as the picker order advances. A retune is free to move any
+    /// single value; it is not free to break the ordering the owner sees.
+    @Test func whiteModeSurfacesWarmMonotonicallyInPickerOrder() {
+        let ordered = EditorAccentTheme.lightThemes
+        #expect(ordered.count == 6)
+        #expect(
+            ordered == [.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog, .amberShieldLight]
+        )
+
+        let palettes = ordered.map {
+            EditorChromePalette(isWhiteModeEnabled: true, accentTheme: $0)
+        }
+        let slots: [(String, (EditorChromePalette) -> Color)] = [
+            ("appBackground", \.appBackground),
+            ("panelBackground", \.panelBackground),
+            ("popupBackground", \.popupBackground),
+            ("toolbarBackground", \.toolbarBackground),
+            ("topMenuBarBackground", \.topMenuBarBackground),
+            ("surfaceRecessed", \.surfaceRecessed),
+            ("touchWidgetBase", \.touchWidgetBase),
+            ("scrollSurface", { $0.scrollSurface(replacingDark: .clear) })
+        ]
+
+        for (slot, resolve) in slots {
+            let channels = palettes.map { ContrastMath.components(resolve($0)) }
+            for index in 1..<channels.count {
+                let previous = channels[index - 1]
+                let current = channels[index]
+                #expect(
+                    current.blue < previous.blue,
+                    "\(slot): \(ordered[index].rawValue) is not less blue than \(ordered[index - 1].rawValue)"
+                )
+                #expect(
+                    (current.red - current.blue) > (previous.red - previous.blue),
+                    "\(slot): \(ordered[index].rawValue) is not warmer than \(ordered[index - 1].rawValue)"
+                )
+            }
+            // Not one of these whites may be THE white (owner rule for the
+            // whole theme batch), and none may go cool.
+            for (theme, channel) in zip(ordered, channels) {
+                #expect(
+                    !(channel.red >= 0.999 && channel.green >= 0.999 && channel.blue >= 0.999),
+                    "\(theme.rawValue).\(slot) is pure white"
+                )
+                #expect(channel.blue < channel.red, "\(theme.rawValue).\(slot) is cool")
+            }
+        }
+
+        // The two endpoints have to be recognisably different kinds of white:
+        // rank 1 a near-neutral bright paper, rank 6 an unmistakable warm one.
+        let first = ContrastMath.components(palettes[0].panelBackground)
+        let last = ContrastMath.components(palettes[5].panelBackground)
+        #expect(first.red - first.blue < 0.02, "rank 1 panel is not near-neutral")
+        #expect(ContrastMath.relativeLuminance(palettes[0].panelBackground) > 0.94)
+        #expect(last.red - last.blue > 0.12, "rank 6 panel is not clearly warm white")
     }
 
     @Test func defaultAccentThemeIsBlue() {

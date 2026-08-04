@@ -119,11 +119,26 @@ struct TimelineSegmentSurfaceHostTests {
         }
     }
 
+    /// Shipping canonical subtitle ink: `palette.primaryText` is never pure
+    /// white (`0xF6F4EE`-class) and the retained node applies it at 0.90, so
+    /// over the black whole-move replacement it composites to a light gray.
+    /// That is the exact colour the owner reports on line 2.
+    ///
+    /// Any whole-move whiteness assertion made against a `.white` canonical
+    /// colour is a tautology: the leaked value and the required value are the
+    /// same pixel, so the test passes whether or not the live-move style was
+    /// applied at all. Keep this distinct from white.
+    static let canonicalGrayInk = UIColor(
+        red: 0.965, green: 0.957, blue: 0.933, alpha: 0.90
+    )
+
     private func config(
         subtitleFill: UIColor,
         selectedSegmentID: UUID? = nil,
         sourceName: String = "",
-        transitionGeneration: UInt64 = 0
+        transitionGeneration: UInt64 = 0,
+        textColor: UIColor = TimelineSegmentSurfaceHostTests.canonicalGrayInk,
+        displayScale: CGFloat = 2
     ) -> TimelineSegmentSurfaceLayerConfig {
         TimelineSegmentSurfaceLayerConfig(
             topY: 10,
@@ -133,7 +148,7 @@ struct TimelineSegmentSurfaceHostTests {
             selectedFillColor: .systemBlue,
             inactiveStrokeColor: .gray,
             selectedStrokeColor: .cyan,
-            textColor: .white,
+            textColor: textColor,
             warningTextColor: .systemYellow,
             recognizedVoiceTextColor: .systemGreen,
             arrowFillColor: UIColor.white.withAlphaComponent(0.56),
@@ -142,7 +157,7 @@ struct TimelineSegmentSurfaceHostTests {
             arrowWidth: 36,
             arrowHeight: 24,
             arrowInset: 6,
-            displayScale: 2,
+            displayScale: displayScale,
             sourceName: sourceName,
             selectedSegmentID: selectedSegmentID,
             editorModeTransitionGenerationDiagnostic: transitionGeneration
@@ -522,7 +537,18 @@ struct TimelineSegmentSurfaceHostTests {
     /// wrapped line below line 0 rendered in canonical gray. Line 0 and every
     /// overflow line share one live-move style, in the live packet and across
     /// every regeneration that can land while the packet is still live.
+    ///
+    /// Owner 00.00.33 (34) re-report: this test shipped with a `.white`
+    /// canonical `textColor`, so "every line is white" held whether or not the
+    /// live-move style was ever applied — it could not fail. It now runs on
+    /// `canonicalGrayInk`, and the first assertion below states that the
+    /// canonical colour really is distinct from white, so the whiteness checks
+    /// carry information.
     @Test func bodyReorderKeepsEveryWrappedLineWhiteAcrossRegenerations() throws {
+        #expect(
+            Self.canonicalGrayInk.cgColor != UIColor.white.cgColor,
+            "the fixture must be able to observe a canonical-colour leak"
+        )
         let movingID = UUID()
         let neighbourID = UUID()
         let wrappedText = "나이가 많은 우리 부모들이 다 이걸 하라고 하는 거 보면"
@@ -671,6 +697,19 @@ struct TimelineSegmentSurfaceHostTests {
         expectEveryLineIsLiveMoveWhite("committed document during live packet")
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        host.applyFrame(snapshot: committedSnapshot, frameInput: frameInput)
+        // The override is bidirectional: releasing the move must hand every
+        // line back to the canonical ink. Without this the whiteness checks
+        // above could be satisfied by a node that is simply always white.
+        let restoredStyles = host.presentedTextLineStylesForTesting(
+            segmentID: movingID
+        )
+        #expect(restoredStyles.count >= 2)
+        #expect(
+            restoredStyles.allSatisfy {
+                $0.color == Self.canonicalGrayInk.cgColor
+            }
+        )
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
@@ -852,6 +891,178 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(
             selectedOutline.strokeColor == UIColor.cyan.cgColor
         )
+    }
+
+    /// Owner 00.00.33 (34): "편집모드에서 자막 세그먼트 테두리 두께 다름".
+    ///
+    /// Border thickness is `lineWidth` AND the inset the stroke is centred on.
+    /// The retained node used a fixed `0.5` inset for every width, which is the
+    /// correct half-inset for the 1 pt inactive border only. Edit mode is what
+    /// promotes a segment to the 2 pt emphasized width (an explicit selection
+    /// exists there), and at 2 pt the fixed inset put 0.5 pt outside the block
+    /// and left 1.5 pt on it — a different painted thickness from the 1 pt
+    /// normal-mode border and from every other owner of the same outline, all
+    /// of which inset by `lineWidth / 2`.
+    ///
+    /// Both modes are driven here on one host and compared at displayScale 2
+    /// and 3: the same segment state must produce the same effective stroke.
+    @Test(arguments: [CGFloat(2), CGFloat(3)])
+    func editAndNormalModeSegmentBordersPaintTheSameEffectiveStroke(
+        displayScale: CGFloat
+    ) throws {
+        let leadingID = UUID()
+        let focusID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 900,
+            fps: 30,
+            segments: [
+                .init(
+                    id: leadingID,
+                    startFrame: 0,
+                    endFrame: 100,
+                    isGap: false,
+                    text: "Leading"
+                ),
+                .init(
+                    id: focusID,
+                    startFrame: 400,
+                    endFrame: 500,
+                    isGap: false,
+                    text: "Focus"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 900, height: 80)
+        )
+        let frameInput = TimelineFrameInput(
+            playheadTime: 0,
+            playheadFrame: 450,
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 900,
+            isPlaying: false
+        )
+
+        // Normal mode: no explicit selection; the playhead-containing segment
+        // carries the emphasized border and its neighbour the inactive one.
+        host.configure(config(subtitleFill: .systemBlue, displayScale: displayScale))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let normalEmphasized = try #require(
+            host.bodyOutlineGeometryForTesting(segmentID: focusID)
+        )
+        let normalInactive = try #require(
+            host.bodyOutlineGeometryForTesting(segmentID: leadingID)
+        )
+
+        // Edit mode: the same segment reaches the same emphasized state
+        // through an explicit selection instead of the playhead.
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: focusID,
+                displayScale: displayScale
+            )
+        )
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let editEmphasized = try #require(
+            host.bodyOutlineGeometryForTesting(segmentID: focusID)
+        )
+        let editInactive = try #require(
+            host.bodyOutlineGeometryForTesting(segmentID: leadingID)
+        )
+
+        for (mode, geometry) in [
+            ("normal.emphasized", normalEmphasized),
+            ("edit.emphasized", editEmphasized)
+        ] {
+            #expect(
+                geometry.lineWidth
+                    == SubtitleSegmentVisualContract
+                        .emphasizedSegmentOutlineWidth,
+                Comment(rawValue: mode)
+            )
+        }
+        for (mode, geometry) in [
+            ("normal.inactive", normalInactive),
+            ("edit.inactive", editInactive)
+        ] {
+            #expect(
+                geometry.lineWidth
+                    == SubtitleSegmentVisualContract.segmentOutlineWidth,
+                Comment(rawValue: mode)
+            )
+        }
+
+        // Same state, same effective stroke, in both modes.
+        #expect(editEmphasized.lineWidth == normalEmphasized.lineWidth)
+        #expect(
+            editEmphasized.strokeCenterInset
+                == normalEmphasized.strokeCenterInset
+        )
+        #expect(
+            editEmphasized.paintedInsideExtent
+                == normalEmphasized.paintedInsideExtent
+        )
+        #expect(editInactive.lineWidth == normalInactive.lineWidth)
+        #expect(
+            editInactive.strokeCenterInset == normalInactive.strokeCenterInset
+        )
+
+        // Every owner of this outline paints it entirely inside the block, so
+        // the visible thickness equals the nominal width instead of leaking
+        // half a point onto the neighbour or the lane background.
+        for (label, geometry) in [
+            ("normal.emphasized", normalEmphasized),
+            ("edit.emphasized", editEmphasized),
+            ("normal.inactive", normalInactive),
+            ("edit.inactive", editInactive)
+        ] {
+            #expect(
+                geometry.paintedOutsideExtent == 0,
+                Comment(rawValue: label)
+            )
+            #expect(
+                geometry.paintedInsideExtent == geometry.lineWidth,
+                Comment(rawValue: label)
+            )
+            #expect(
+                geometry.strokeCenterInset
+                    == SubtitleSegmentVisualContract.outlineStrokeInset(
+                        lineWidth: geometry.lineWidth
+                    ),
+                Comment(rawValue: label)
+            )
+        }
+
+        // The SwiftUI chrome overlay and the localized playback highlight
+        // resolve their width from the same contract, so a segment cannot
+        // change apparent thickness when ownership moves between surfaces.
+        let resolved = SegmentTimelineChromeStyleResolver.resolve(
+            segment: SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "Focus"
+            ),
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(
+                isWhiteModeEnabled: false,
+                accentTheme: .blue
+            ),
+            renderWidth: 240,
+            displayScale: displayScale,
+            segmentHeight: 44
+        )
+        #expect(resolved.lineWidth == editInactive.lineWidth)
     }
 
     @Test func retainedSubtitleLODMatchesTheStaticContinuousPolicy() throws {

@@ -1278,4 +1278,248 @@ struct TimelineTrackpadGesturePolicyTests {
                 == .string("no_mid_sequence_pending_reentry")
         )
     }
+
+    // MARK: - Begin-callback wall/CPU split
+
+    /// The starvation verdict: the begin callback held the main actor for
+    /// 112.5 ms but only spent 3.25 ms of it on CPU.
+    @Test func beginCallbackCostReportsWallCPUAndDescheduledMilliseconds() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 61,
+            beganUptime: 400
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 400.120
+        )
+        diagnostic.recordBeginCallbackCost(
+            wallMilliseconds: 112.5,
+            cpuMilliseconds: 3.25
+        )
+
+        #expect(diagnostic.beginCallbackDescheduledMilliseconds == 109.25)
+
+        let fields = Self.summaryFields(of: diagnostic, endedUptime: 400.200)
+
+        #expect(fields["pan_begin_callback_wall_ms"] == .double(112.5))
+        #expect(fields["pan_begin_callback_cpu_ms"] == .double(3.25))
+        #expect(fields["pan_begin_callback_descheduled_ms"] == .double(109.25))
+        #expect(fields["pan_begin_callback_source"] == .string("measured"))
+    }
+
+    /// The synchronous-work verdict: CPU time accounts for the whole wall
+    /// interval, so nothing descheduled the main thread.
+    @Test func beginCallbackCostReportsNoDescheduledTimeWhenCPUMatchesWall() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 62,
+            beganUptime: 500
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 500.050
+        )
+        diagnostic.recordBeginCallbackCost(
+            wallMilliseconds: 41.004,
+            cpuMilliseconds: 41.0
+        )
+
+        let fields = Self.summaryFields(of: diagnostic, endedUptime: 500.100)
+
+        #expect(fields["pan_begin_callback_wall_ms"] == .double(41.0))
+        #expect(fields["pan_begin_callback_cpu_ms"] == .double(41.0))
+        #expect(fields["pan_begin_callback_descheduled_ms"] == .double(0))
+        #expect(fields["pan_begin_callback_source"] == .string("measured"))
+    }
+
+    /// A gesture with no begin callback must not read as "0 ms, instant".
+    @Test func beginCallbackCostDefaultsToNotObserved() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 63,
+            beganUptime: 600
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 600.010
+        )
+
+        #expect(diagnostic.beginCallbackDescheduledMilliseconds == nil)
+
+        let fields = Self.summaryFields(of: diagnostic, endedUptime: 600.050)
+
+        #expect(fields["pan_begin_callback_wall_ms"] == .double(-1))
+        #expect(fields["pan_begin_callback_cpu_ms"] == .double(-1))
+        #expect(fields["pan_begin_callback_descheduled_ms"] == .double(-1))
+        #expect(fields["pan_begin_callback_source"] == .string("not_observed"))
+    }
+
+    /// One gesture reports one begin sample. A pending re-entry that re-locks
+    /// pan or pinch must not overwrite the measured first begin.
+    @Test func beginCallbackCostKeepsTheFirstBeginOfTheGesture() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 64,
+            beganUptime: 700
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 700.010
+        )
+        diagnostic.recordBeginCallbackCost(
+            wallMilliseconds: 88.0,
+            cpuMilliseconds: 1.5
+        )
+        diagnostic.recordBeginCallbackCost(
+            wallMilliseconds: 0.4,
+            cpuMilliseconds: 0.4
+        )
+        diagnostic.recordBeginCallbackCost(
+            wallMilliseconds: .nan,
+            cpuMilliseconds: .nan
+        )
+
+        let fields = Self.summaryFields(of: diagnostic, endedUptime: 700.200)
+
+        #expect(fields["pan_begin_callback_wall_ms"] == .double(88.0))
+        #expect(fields["pan_begin_callback_cpu_ms"] == .double(1.5))
+        #expect(fields["pan_begin_callback_descheduled_ms"] == .double(86.5))
+        #expect(fields["pan_begin_callback_source"] == .string("measured"))
+    }
+
+    /// Every begin callback the surface can fire is wrapped by exactly one
+    /// clock pair, and the pair exists only on the begin path — never on the
+    /// 240 Hz move path.
+    @Test func beginPathMeasuresEachBeginCallbackExactlyOnce() throws {
+        let source = try Self.sourceFile(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+
+        #expect(Self.occurrences(of: "onPanBegan(location)", in: source) == 1)
+        #expect(Self.occurrences(of: "onPinchBegan()", in: source) == 1)
+        #expect(Self.occurrences(of: "measuringBeginCallbackCost {", in: source) == 2)
+        #expect(
+            Self.occurrences(of: "recordBeginCallbackCost(", in: source) == 1
+        )
+        #expect(
+            Self.occurrences(
+                of: "clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)",
+                in: source
+            ) == 2
+        )
+
+        let panBegin = try Self.sourceSlice(
+            source,
+            from: "private func emitMeasuredPanBegan(",
+            to: "private func emitMeasuredPinchBegan("
+        )
+        #expect(panBegin.contains("measuringBeginCallbackCost {"))
+        #expect(panBegin.contains("onPanBegan(location)"))
+
+        let pinchBegin = try Self.sourceSlice(
+            source,
+            from: "private func emitMeasuredPinchBegan(",
+            to: "private func measuringBeginCallbackCost("
+        )
+        #expect(pinchBegin.contains("measuringBeginCallbackCost {"))
+        #expect(pinchBegin.contains("onPinchBegan()"))
+
+        // `MainActorStallProbe` reports only the widest scope of the worst
+        // pass. A scope wrapping the whole begin callback would outlast every
+        // scope inside `beginPan`, so the finer ones could never reach the log.
+        #expect(!panBegin.contains("MainActorStallProbe.measure"))
+        #expect(!pinchBegin.contains("MainActorStallProbe.measure"))
+
+        let moveHandler = try Self.sourceSlice(
+            source,
+            from: "private func handleSingleFingerMove(",
+            to: "private func resolvedPanVisualTranslationX("
+        )
+        #expect(!moveHandler.contains("clock_gettime_nsec_np"))
+        #expect(!moveHandler.contains("recordBeginCallbackCost"))
+    }
+
+    /// `beginPan` reports its three named scopes through the existing stall
+    /// probe, so a stalled begin names the part of the body that stalled.
+    @Test func beginPanSubdividesItsBodyIntoNamedStallProbeScopes() throws {
+        let source = try Self.sourceFile(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let body = try Self.sourceSlice(
+            source,
+            from: "private func beginPan(",
+            to: "private func resolvedTrackpadInteractionAnchorFrame("
+        )
+
+        try Self.expect(
+            "MainActorStallProbe.measure(\"pan_begin_user_navigation\")",
+            before: "MainActorStallProbe.measure(\"pan_begin_release_playback_follow\")",
+            in: body
+        )
+        try Self.expect(
+            "MainActorStallProbe.measure(\"pan_begin_release_playback_follow\")",
+            before: "MainActorStallProbe.measure(\"pan_begin_anchor_frame\")",
+            in: body
+        )
+        #expect(body.contains("onUserNavigationStarted()"))
+        #expect(body.contains("viewportState.releasePlaybackFollow()"))
+        #expect(body.contains("resolvedTrackpadInteractionAnchorFrame()"))
+    }
+
+    private static func summaryFields(
+        of diagnostic: TimelineTrackpadDragSummaryDiagnostic,
+        endedUptime: CFTimeInterval
+    ) -> [String: AutomationLogValue] {
+        diagnostic.fields(
+            endedUptime: endedUptime,
+            phase: "ended",
+            touchCount: 1,
+            mode: "pan",
+            inputKind: "touch",
+            screenMode: "editor_text_editing",
+            location: CGPoint(x: 40, y: 20),
+            allowsTwoFingerSlice: true,
+            preservesKeyboard: true
+        )
+    }
+
+    private static func occurrences(of needle: String, in source: String) -> Int {
+        source.components(separatedBy: needle).count - 1
+    }
+
+    private static func sourceFile(_ relativePath: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
+    }
+
+    private static func sourceSlice(
+        _ source: String,
+        from startToken: String,
+        to endToken: String
+    ) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
+    }
+
+    private static func expect(
+        _ earlier: String,
+        before later: String,
+        in source: String
+    ) throws {
+        let earlierRange = try #require(source.range(of: earlier))
+        let laterRange = try #require(source.range(of: later))
+        #expect(earlierRange.lowerBound < laterRange.lowerBound)
+    }
 }

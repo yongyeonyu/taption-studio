@@ -22,8 +22,6 @@
 "Chapters" = "Capítulos";
 
 /* Screen: help */
-"helpTouchWidgetSlide1" = "Widget de toque — arraste em qualquer lugar para mover o cursor de reprodução. A visualização permanece centralizada, então um arraste curto percorre toda a linha do tempo. Um toque duplo com um dedo abre Marcador e nota. Gestos com dois dedos dividem e unem, e um toque duplo com dois dedos aplica o tempo no cursor.";
-"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. A one-finger double tap opens Marker & Memo. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "Widget de toque — arraste em qualquer lugar para mover o cursor de reprodução. A visualização permanece centralizada, então um arraste curto percorre toda a linha do tempo. Um toque duplo com um dedo abre Marcador e nota. Gestos com dois dedos dividem e unem, e um toque duplo com dois dedos aplica o tempo no cursor.";
 "markerChapterFieldTitle" = "Capítulo";
 "Chapter" = "Capítulo";
 "markerChapterPlaceholder" = "Título do capítulo do YouTube";

@@ -274,6 +274,9 @@ struct EditorCanvasView: View {
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () async throws -> URL
+    /// Builds the same log package without any upload, for the offline
+    /// 문제 신고 share sheet.
+    let onPrepareBugReportLogPackage: () async throws -> URL
     let onHelp: () -> Void
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?

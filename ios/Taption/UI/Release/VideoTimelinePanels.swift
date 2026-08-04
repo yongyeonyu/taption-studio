@@ -631,6 +631,7 @@ struct SubtitleSegmentsPanelView: View {
                 allowsTwoFingerSlice: context.subtitleSplitDraft == nil,
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                 subtitleSplitDividerFrame: context.subtitleSplitDraft?.splitFrame,
+                subtitleSplitHandle: context.subtitleSplitDraft?.trackpadHandleState,
                 touchPointEdgeInset: shouldHideLandscapeEditingBoundary
                     ? 0
                     : TimelineTrackpadDotPattern.edgeInset,
@@ -646,6 +647,7 @@ struct SubtitleSegmentsPanelView: View {
                     callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
                 },
                 onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
+                onSubtitleSplitHandleCursorChanged: callbacks.onSubtitleSplitHandleCursorScrub,
                 onTrackpadSingleTap: {
                     callbacks.onTrackpadSingleTap()
                 },

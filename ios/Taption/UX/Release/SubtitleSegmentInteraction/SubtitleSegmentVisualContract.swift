@@ -24,6 +24,35 @@ nonisolated enum SubtitleSegmentVisualContract {
     static let overwriteBoundaryZ: CGFloat = 50
     static let inactiveHandleZ: CGFloat = 55
     static let activeHandleZ: CGFloat = 60
+    /// Segment body-outline stroke width, in points.
+    ///
+    /// Four owners stroke the same subtitle-segment body: the retained vector
+    /// node (`TimelineTrackHostView`), the SwiftUI chrome overlay
+    /// (`SegmentTimelineChromeStyleResolver`), the localized playback
+    /// highlight layer (`SubtitleFrameTrackView`) and the interactive block's
+    /// canvas chrome. They each carried their own `2 : 1` literal, so nothing
+    /// stopped one path from drifting away from the others.
+    ///
+    /// The stroke is always drawn INSIDE the block, centred at
+    /// `outlineStrokeInset(lineWidth:)` from the edge. A fixed half-point inset
+    /// is only correct for the 1 pt width: applied to the 2 pt emphasized
+    /// width it puts half a point outside the block and leaves 1.5 pt on it,
+    /// so the same segment state reads as a different thickness depending on
+    /// which owner painted it.
+    static let segmentOutlineWidth: CGFloat = 1
+    static let emphasizedSegmentOutlineWidth: CGFloat = 2
+    static let alertSegmentOutlineWidth: CGFloat = 2.3
+
+    static func segmentOutlineWidth(isEmphasized: Bool) -> CGFloat {
+        isEmphasized ? emphasizedSegmentOutlineWidth : segmentOutlineWidth
+    }
+
+    /// Distance from the block edge to the stroke centre line, so the whole
+    /// stroke lands inside the block for every owner and every display scale.
+    static func outlineStrokeInset(lineWidth: CGFloat) -> CGFloat {
+        max(0, lineWidth) / 2
+    }
+
     static let boundaryDashPattern: [CGFloat] = [4, 3]
     static let diamondGuideDashPattern: [CGFloat] = [2, 4]
     static let boundaryLayerDashPattern: [NSNumber] = boundaryDashPattern.map {

@@ -1221,6 +1221,9 @@ struct ContentView: View {
             onPrepareDiagnosticsLogPackage: {
                 try await model.exportDiagnosticsLogPackageToICloud().destinationURL
             },
+            onPrepareBugReportLogPackage: {
+                try model.prepareDiagnosticsLogPackage()
+            },
             onHelp: { presentHelp() },
             onExit: { model.handleExitRequest(source: "editor_bottom_menu_exit") },
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in

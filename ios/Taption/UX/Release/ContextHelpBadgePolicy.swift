@@ -92,8 +92,26 @@ nonisolated enum ContextHelpBadgePolicy {
                     "global_canvas"
                 ]
             case .trackpad:
+                // Owner (build 34) — "도움말 항목과 터치패드 위젯의 도움말 보고
+                // 수정, 개선": the three original control items keep their slots
+                // and their existing screenshot names, and the widget's own
+                // gestures are broken out so each one is a readable step with a
+                // place for its own picture. The gesture slots are the shipped
+                // contracts, not a wish list: `precise_scrub` is
+                // `TrackpadFrameDetentPolicy`, `shuttle` is
+                // `TrackpadShuttleGesturePolicy`, `two_finger` and `taps` are
+                // `TimelineTrackpadGesturePolicy` plus
+                // `EditorMultiFingerUndoRedoGestureLayer`, `subtitle_split` is
+                // `SubtitleSplitTrackpadHandleRoutingPolicy`, and `keyboard` is
+                // the touch surface's `preservesKeyboardOnTouch` path.
                 return [
                     "touch_widget",
+                    "precise_scrub",
+                    "shuttle",
+                    "two_finger",
+                    "taps",
+                    "subtitle_split",
+                    "keyboard",
                     "playback_menu",
                     "special_buttons",
                     "zoom_buttons"

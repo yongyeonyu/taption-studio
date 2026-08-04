@@ -398,6 +398,7 @@ struct TimelineInteractionCallbacks {
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onSubtitleSplitDividerScrubToFrame: (Int, Bool) -> Void
+    let onSubtitleSplitHandleCursorScrub: (Int) -> Void
     let onSelectNLEClip: (String) -> Void
     let onMoveNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (

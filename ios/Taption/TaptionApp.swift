@@ -43,6 +43,12 @@ struct TaptionApp: App {
         // only; formatting and file I/O never run in the input callback.
         AppWideRealtimeBudgetMonitor.shared.start()
 
+        // Public-release bug collection stage 1: subscribe to MetricKit once so
+        // crash / hang / CPU-exception payloads Apple delivers on the next
+        // launch are summarized into the diagnostics directory the log package
+        // already reads. Local only — no network, no third-party SDK.
+        MetricKitDiagnosticsSubscriber.registerAtStartup()
+
         // Real-time memory/core budget governor (owner mandate: smart adaptive
         // resource usage). Starts the kernel pressure/thermal observers once.
         AdaptiveResourceGovernor.shared.noteBaselinePerformanceTier(

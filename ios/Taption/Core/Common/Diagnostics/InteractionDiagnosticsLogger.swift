@@ -187,10 +187,12 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
             try prepareDirectory()
             var data = Data()
             for pendingRecord in recordsToWrite {
+                // Same user-content mask as AutomationLogger, applied on the
+                // writer queue so the 240 Hz input path is untouched.
                 let record = AutomationLogRecord(
                     event: pendingRecord.event,
                     timestamp: timestampString(pendingRecord.timestamp),
-                    fields: pendingRecord.fields
+                    fields: DiagnosticsUserContentMaskPolicy.applied(to: pendingRecord.fields)
                 )
                 var line = try encoder.encode(record)
                 line.append(0x0A)

@@ -197,6 +197,55 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
 
         return true
     }
+
+    /// One live video stage, with the touch already expressed in that stage's
+    /// own coordinate space so the caller keeps exact per-view conversion.
+    nonisolated struct StageProbe: Equatable, Sendable {
+        let localPoint: CGPoint
+        let bounds: CGRect
+        let isEnabled: Bool
+        let trailingExclusionWidth: CGFloat
+        let bottomCornerExclusionSize: CGFloat
+    }
+
+    /// Why a stage touch was handed back to the rest of the window. Recorded on
+    /// the device so a surviving report names the refusing rule in one line.
+    nonisolated enum StageRefusal: String, Equatable, Sendable {
+        case noLiveStage = "no_live_stage"
+        case outsideStage = "outside_stage"
+        case disabledStage = "disabled_stage"
+        case excludedControl = "excluded_control"
+    }
+
+    /// The stage that owns a touch, chosen across **every** live video stage.
+    ///
+    /// Owner 2026-08-04 (3rd report): the gate answered from a single bound
+    /// stage view. Two `VideoPlayerPanelView` instances coexist across every
+    /// layout-mode transition — the same coexistence `VolumeSliderWindowOverlay`
+    /// documents — so whenever the singleton was bound to the other instance,
+    /// the visible stage was ungated, the window pan refused the touch outright,
+    /// and the sibling subtitle editor's `UIScrollView` resolved the drag. The
+    /// device log for build 34 shows the stage frame flipping between two stages
+    /// while the stage pan never once reached `began`.
+    static func claimIndex(among probes: [StageProbe]) -> Int? {
+        probes.firstIndex { probe in
+            probe.isEnabled
+                && ownsStartPoint(
+                    probe.localPoint,
+                    in: probe.bounds,
+                    trailingExclusionWidth: probe.trailingExclusionWidth,
+                    bottomCornerExclusionSize: probe.bottomCornerExclusionSize
+                )
+        }
+    }
+
+    static func refusal(among probes: [StageProbe]) -> StageRefusal {
+        guard !probes.isEmpty else { return .noLiveStage }
+        let containing = probes.filter { $0.bounds.contains($0.localPoint) }
+        guard !containing.isEmpty else { return .outsideStage }
+        guard containing.contains(where: \.isEnabled) else { return .disabledStage }
+        return .excludedControl
+    }
 }
 
 private final class VideoSurfacePanGestureRecognizer: UIPanGestureRecognizer {
@@ -206,59 +255,44 @@ private final class VideoSurfacePanGestureRecognizer: UIPanGestureRecognizer {
 private final class VideoSurfaceDragOwnershipManager: NSObject {
     static let shared = VideoSurfaceDragOwnershipManager()
 
-    private weak var ownerView: UIView?
+    /// Every live video stage, not just the most recently installed one.
+    ///
+    /// A single bound stage was the defect: the ownership gate answered for one
+    /// instance while the finger was on the other, so the drag fell through to
+    /// the subtitle editor's scroll view.
+    private let liveStages = NSHashTable<VideoSurfaceDragOwnershipProbeView>
+        .weakObjects()
+    private weak var claimedPanStage: VideoSurfaceDragOwnershipProbeView?
+    private weak var claimedTapStage: VideoSurfaceDragOwnershipProbeView?
     private weak var installedWindow: UIWindow?
     private var panGestureRecognizer: UIPanGestureRecognizer?
     private var tapGestureRecognizer: UITapGestureRecognizer?
-    private var isEnabled = false
-    private var trailingExclusionWidth: CGFloat = 0
-    private var bottomCornerExclusionSize: CGFloat = 0
-    private var lastReportedStageFrame = CGRect.null
+    private var installSequence = 0
     /// Scroll views wait for the stage pan to fail. A touch outside the video
     /// is rejected by `shouldReceive` immediately, while a touch inside the
     /// video is owned before any sibling/ancestor scroll view can mutate its
     /// offset. This relationship is stable for the recognizer lifetime and
     /// never toggles `isScrollEnabled` or rewrites a SwiftUI scroll position.
     private let scrollDependencies = NSHashTable<UIScrollView>.weakObjects()
-    private var onTouchBegan: (() -> Void)?
-    private var onTouchEnded: (() -> Void)?
-    private var onTap: (() -> Void)?
-    private(set) var ownerToken: UUID?
+    private var claimDiagnosticCount = 0
+    private var lastClaimDiagnostic: (claimed: Bool, reason: String, at: TimeInterval)?
 
-    func install(
-        ownerView: UIView,
-        owner: UUID,
-        isEnabled: Bool,
-        trailingExclusionWidth: CGFloat,
-        bottomCornerExclusionSize: CGFloat,
-        onTouchBegan: @escaping () -> Void,
-        onTouchEnded: @escaping () -> Void,
-        onTap: @escaping () -> Void,
-        claimsOwnership: Bool
-    ) {
-        if let currentOwner = ownerToken,
-           currentOwner != owner,
-           !claimsOwnership {
-            return
-        }
-        guard let window = ownerView.window else { return }
+    func install(stage: VideoSurfaceDragOwnershipProbeView) {
+        guard let window = stage.window else { return }
 
-        if installedWindow !== window {
+        if installedWindow !== window, !hasLiveStage(in: installedWindow) {
             removeInstalledRecognizer()
         }
 
-        ownerToken = owner
-        self.ownerView = ownerView
-        self.isEnabled = isEnabled
-        self.trailingExclusionWidth = max(0, trailingExclusionWidth)
-        self.bottomCornerExclusionSize = max(0, bottomCornerExclusionSize)
-        self.onTouchBegan = onTouchBegan
-        self.onTouchEnded = onTouchEnded
-        self.onTap = onTap
+        installSequence += 1
+        stage.installSequence = installSequence
+        liveStages.add(stage)
 
-        let stageFrame = ownerView.convert(ownerView.bounds, to: window).integral
-        if stageFrame != lastReportedStageFrame {
-            lastReportedStageFrame = stageFrame
+        let stageFrame = stage.convert(stage.bounds, to: window).integral
+        if stageFrame != stage.lastReportedStageFrame
+            || stage.lastReportedEnablement != stage.isOwnershipEnabled {
+            stage.lastReportedStageFrame = stageFrame
+            stage.lastReportedEnablement = stage.isOwnershipEnabled
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership_geometry_updated",
                 fields: [
@@ -266,7 +300,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                     "stage_y": .double(Double(stageFrame.minY)),
                     "stage_width": .double(Double(stageFrame.width)),
                     "stage_height": .double(Double(stageFrame.height)),
-                    "is_enabled": .bool(isEnabled)
+                    "is_enabled": .bool(stage.isOwnershipEnabled),
+                    "stage_id": .string(stage.stageIdentifier),
+                    "live_stage_count": .int(liveStageViews(in: window).count)
                 ]
             )
         }
@@ -318,29 +354,124 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         AutomationLogger.shared.log(
             "video_surface_drag_ownership_installed",
             fields: [
-                "stage_width": .double(Double(ownerView.bounds.width)),
-                "stage_height": .double(Double(ownerView.bounds.height)),
-                "trailing_exclusion_width": .double(Double(self.trailingExclusionWidth)),
-                "bottom_corner_exclusion_size": .double(Double(self.bottomCornerExclusionSize))
+                "stage_width": .double(Double(stage.bounds.width)),
+                "stage_height": .double(Double(stage.bounds.height)),
+                "trailing_exclusion_width": .double(Double(stage.trailingExclusionWidth)),
+                "bottom_corner_exclusion_size": .double(Double(stage.bottomCornerExclusionSize))
             ]
         )
     }
 
-    func uninstall(owner: UUID) {
-        guard ownerToken == owner else { return }
-        ownerToken = nil
-        ownerView = nil
-        isEnabled = false
-        onTouchBegan = nil
-        onTouchEnded = nil
-        onTap = nil
-        lastReportedStageFrame = .null
+    /// A stage leaving the window only removes itself. The window recognizers
+    /// stay while any other stage is still live, so an outgoing instance can no
+    /// longer disarm the surface the finger is actually on.
+    func unregister(stage: VideoSurfaceDragOwnershipProbeView) {
+        liveStages.remove(stage)
+        if claimedPanStage === stage { claimedPanStage = nil }
+        if claimedTapStage === stage { claimedTapStage = nil }
+        guard !hasLiveStage(in: installedWindow) else { return }
         removeInstalledRecognizer()
         AutomationLogger.shared.log(
             "video_surface_drag_ownership_uninstalled",
             fields: [:]
         )
     }
+
+    private func liveStageViews(
+        in window: UIWindow?
+    ) -> [VideoSurfaceDragOwnershipProbeView] {
+        guard let window else { return [] }
+        return liveStages.allObjects
+            .filter { $0.window === window }
+            // Freshest layout first: it is the one SwiftUI just laid out.
+            .sorted { $0.installSequence > $1.installSequence }
+    }
+
+    private func hasLiveStage(in window: UIWindow?) -> Bool {
+        !liveStageViews(in: window).isEmpty
+    }
+
+    /// Maps every live stage into the pure ownership policy, keeping exact
+    /// per-view coordinate conversion for each stage.
+    private func stageProbes(
+        forWindowPoint windowPoint: CGPoint,
+        in window: UIWindow
+    ) -> (
+        views: [VideoSurfaceDragOwnershipProbeView],
+        probes: [VideoSurfaceDragOwnershipPolicy.StageProbe]
+    ) {
+        let views = liveStageViews(in: window)
+        let probes = views.map { view in
+            VideoSurfaceDragOwnershipPolicy.StageProbe(
+                localPoint: view.convert(windowPoint, from: window),
+                bounds: view.bounds,
+                isEnabled: view.isOwnershipEnabled,
+                trailingExclusionWidth: view.trailingExclusionWidth,
+                bottomCornerExclusionSize: view.bottomCornerExclusionSize
+            )
+        }
+        return (views, probes)
+    }
+
+    private func claimingStage(
+        forWindowPoint windowPoint: CGPoint
+    ) -> VideoSurfaceDragOwnershipProbeView? {
+        guard let window = installedWindow else { return nil }
+        let resolved = stageProbes(forWindowPoint: windowPoint, in: window)
+        guard let index = VideoSurfaceDragOwnershipPolicy.claimIndex(
+            among: resolved.probes
+        ) else {
+            return nil
+        }
+        return resolved.views[index]
+    }
+
+    /// Bounded device proof for the surviving report: one line per physical
+    /// touch-down on or near the stage, naming the begin location and the rule
+    /// that answered. Repeats of the same verdict inside 250 ms and anything
+    /// past the session cap are dropped, so a drag cannot flood the log.
+    private func logClaimDecision(
+        windowPoint: CGPoint,
+        claimed: VideoSurfaceDragOwnershipProbeView?,
+        in window: UIWindow,
+        touchType: UITouch.TouchType
+    ) {
+        guard claimDiagnosticCount < Self.claimDiagnosticSessionCap else { return }
+        let resolved = stageProbes(forWindowPoint: windowPoint, in: window)
+        let reason = claimed == nil
+            ? VideoSurfaceDragOwnershipPolicy.refusal(among: resolved.probes).rawValue
+            : "claimed"
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastClaimDiagnostic,
+           last.claimed == (claimed != nil),
+           last.reason == reason,
+           now - last.at < 0.25 {
+            return
+        }
+        lastClaimDiagnostic = (claimed != nil, reason, now)
+        claimDiagnosticCount += 1
+        let claimedFrame = claimed.map { $0.convert($0.bounds, to: window).integral }
+            ?? .zero
+        AutomationLogger.shared.log(
+            "video_stage_drag_claimed",
+            fields: [
+                "claimed": .bool(claimed != nil),
+                "reason": .string(reason),
+                "begin_x": .double(Double(windowPoint.x)),
+                "begin_y": .double(Double(windowPoint.y)),
+                "live_stage_count": .int(resolved.views.count),
+                "claimed_stage_id": .string(claimed?.stageIdentifier ?? ""),
+                "claimed_stage_x": .double(Double(claimedFrame.minX)),
+                "claimed_stage_y": .double(Double(claimedFrame.minY)),
+                "claimed_stage_width": .double(Double(claimedFrame.width)),
+                "claimed_stage_height": .double(Double(claimedFrame.height)),
+                "touch_type": .int(touchType.rawValue),
+                "subtitle_scroll_forwarded": .bool(claimed == nil)
+            ]
+        )
+    }
+
+    private static let claimDiagnosticSessionCap = 240
 
     private func removeInstalledRecognizer() {
         if let recognizer = panGestureRecognizer {
@@ -397,7 +528,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
             : "touch_drag"
         switch recognizer.state {
         case .began:
-            onTouchBegan?()
+            claimedPanStage?.onTouchBegan()
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership",
                 fields: [
@@ -410,7 +541,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                 ]
             )
         case .ended, .cancelled, .failed:
-            onTouchEnded?()
+            claimedPanStage?.onTouchEnded()
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership",
                 fields: [
@@ -430,14 +561,16 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     }
 
     @objc private func handleWindowTap(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .ended else { return }
+        guard recognizer.state == .ended,
+              let stage = claimedTapStage else { return }
         // Keyboard-preserving mode and normal mode share this exact route.
         // The callbacks are idempotent; wrapping the playback mutation keeps
         // the active editor session alive without giving the subtitle scroll
-        // view any part of the physical tap.
-        onTouchBegan?()
-        onTap?()
-        onTouchEnded?()
+        // view any part of the physical tap. The callbacks come from the stage
+        // the finger is actually on, never from a stale sibling instance.
+        stage.onTouchBegan()
+        stage.onTap()
+        stage.onTouchEnded()
         AutomationLogger.shared.log(
             "video_surface_tap_ownership",
             fields: [
@@ -455,27 +588,22 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer
     ) -> Bool {
         if gestureRecognizer === tapGestureRecognizer {
-            return isEnabled
+            return claimedTapStage?.isOwnershipEnabled == true
         }
         guard gestureRecognizer === panGestureRecognizer,
               let recognizer = gestureRecognizer as? UIPanGestureRecognizer,
-              let ownerView,
-              let window = installedWindow,
-              ownerView.window === window
+              let window = installedWindow
         else {
             return false
         }
 
+        // Re-resolved against every live stage: an indirect scroll reaches this
+        // callback without ever passing through `shouldReceive(touch:)`.
         let windowPoint = recognizer.location(in: window)
-        let localPoint = ownerView.convert(windowPoint, from: window)
-        guard VideoSurfaceDragOwnershipPolicy.ownsStartPoint(
-            localPoint,
-            in: ownerView.bounds,
-            trailingExclusionWidth: trailingExclusionWidth,
-            bottomCornerExclusionSize: bottomCornerExclusionSize
-        ) else {
+        guard let stage = claimingStage(forWindowPoint: windowPoint) else {
             return false
         }
+        claimedPanStage = stage
 
         let translation = recognizer.translation(in: window)
         let direction = abs(translation.x) + abs(translation.y)
@@ -484,7 +612,7 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
             : recognizer.velocity(in: window)
         let ownsPan = VideoSurfaceDragOwnershipPolicy.ownsPan(
             translation: direction,
-            isEnabled: isEnabled
+            isEnabled: stage.isOwnershipEnabled
         )
         return ownsPan
     }
@@ -519,9 +647,9 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         VideoSurfaceDragOwnershipPolicy.ownsEvent(
             ofType: event.type,
             isPanCandidate: gestureRecognizer === panGestureRecognizer
-                && ownerView?.window != nil
-                && ownerView?.window === installedWindow,
-            isEnabled: isEnabled
+                && hasLiveStage(in: installedWindow),
+            isEnabled: liveStageViews(in: installedWindow)
+                .contains(where: \.isOwnershipEnabled)
         )
     }
 
@@ -536,22 +664,25 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
                   isTapCandidate: isTapCandidate
               ),
               gestureRecognizer === panGestureRecognizer || isTapCandidate,
-              isEnabled,
-              let ownerView,
-              let window = installedWindow,
-              ownerView.window === window
+              let window = installedWindow
         else {
             return false
         }
         let windowPoint = touch.location(in: window)
-        let localPoint = ownerView.convert(windowPoint, from: window)
-        guard VideoSurfaceDragOwnershipPolicy.ownsStartPoint(
-            localPoint,
-            in: ownerView.bounds,
-            trailingExclusionWidth: trailingExclusionWidth,
-            bottomCornerExclusionSize: bottomCornerExclusionSize
-        ) else {
-            return false
+        let stage = claimingStage(forWindowPoint: windowPoint)
+        if !isTapCandidate, touch.phase == .began {
+            logClaimDecision(
+                windowPoint: windowPoint,
+                claimed: stage,
+                in: window,
+                touchType: touch.type
+            )
+        }
+        guard let stage else { return false }
+        if isTapCandidate {
+            claimedTapStage = stage
+        } else {
+            claimedPanStage = stage
         }
         return true
     }
@@ -565,6 +696,15 @@ private final class VideoSurfaceDragOwnershipProbeView: UIView {
     var onTouchBegan: (() -> Void) = {}
     var onTouchEnded: (() -> Void) = {}
     var onTap: (() -> Void) = {}
+    /// Manager bookkeeping: freshest layout wins the claim scan, and geometry
+    /// is reported per stage instead of ping-ponging between coexisting ones.
+    var installSequence = 0
+    var lastReportedStageFrame = CGRect.null
+    var lastReportedEnablement: Bool?
+
+    var stageIdentifier: String {
+        String(ownerToken.uuidString.prefix(8))
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -583,34 +723,24 @@ private final class VideoSurfaceDragOwnershipProbeView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil else { return }
-        refreshInstallation(claimsOwnership: true)
+        refreshInstallation()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        refreshInstallation(claimsOwnership: false)
+        refreshInstallation()
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
         if newWindow == nil {
-            VideoSurfaceDragOwnershipManager.shared.uninstall(owner: ownerToken)
+            VideoSurfaceDragOwnershipManager.shared.unregister(stage: self)
         }
         super.willMove(toWindow: newWindow)
     }
 
-    func refreshInstallation(claimsOwnership: Bool) {
+    func refreshInstallation() {
         guard window != nil else { return }
-        VideoSurfaceDragOwnershipManager.shared.install(
-            ownerView: self,
-            owner: ownerToken,
-            isEnabled: isOwnershipEnabled,
-            trailingExclusionWidth: trailingExclusionWidth,
-            bottomCornerExclusionSize: bottomCornerExclusionSize,
-            onTouchBegan: onTouchBegan,
-            onTouchEnded: onTouchEnded,
-            onTap: onTap,
-            claimsOwnership: claimsOwnership
-        )
+        VideoSurfaceDragOwnershipManager.shared.install(stage: self)
     }
 }
 
@@ -649,7 +779,7 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
             onTouchEnded: onTouchEnded,
             onTap: onTap
         )
-        uiView.refreshInstallation(claimsOwnership: false)
+        uiView.refreshInstallation()
     }
 
     private func update(

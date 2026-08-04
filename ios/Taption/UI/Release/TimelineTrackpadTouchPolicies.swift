@@ -304,6 +304,11 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     private var firstTwoFingerDecisionTrace: TimelineTrackpadTwoFingerDecisionTrace?
     private var lockedTwoFingerDecisionTrace: TimelineTrackpadTwoFingerDecisionTrace?
     private var pinchScaleCrossingUptimes: [Int: CFTimeInterval] = [:]
+    /// Wall and main-thread CPU cost of the single begin callback
+    /// (`onPanBegan` or `onPinchBegan`) this gesture ran. See
+    /// `emitMeasuredPanBegan` for what the pair decides.
+    private var beginCallbackWallMilliseconds: Double?
+    private var beginCallbackCPUMilliseconds: Double?
 
     init(sequenceID: Int, beganUptime: CFTimeInterval) {
         self.sequenceID = sequenceID
@@ -387,6 +392,32 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         gestureIntentLockUptime = lockedUptime
     }
 
+    /// Records the begin callback's paired wall/CPU cost. First begin wins: a
+    /// sequence that drops back into a pending mode and re-locks must not
+    /// restate a second begin over the measured first one, so the summary
+    /// carries exactly one begin sample per gesture.
+    mutating func recordBeginCallbackCost(
+        wallMilliseconds: Double,
+        cpuMilliseconds: Double
+    ) {
+        guard beginCallbackWallMilliseconds == nil,
+              wallMilliseconds.isFinite,
+              cpuMilliseconds.isFinite
+        else { return }
+        beginCallbackWallMilliseconds = max(0, wallMilliseconds)
+        beginCallbackCPUMilliseconds = max(0, cpuMilliseconds)
+    }
+
+    /// Wall time the begin callback spent off-CPU. This difference is the only
+    /// quantity that separates synchronous app work from main-thread
+    /// starvation, so it is derived here rather than recomputed per reader.
+    var beginCallbackDescheduledMilliseconds: Double? {
+        guard let beginCallbackWallMilliseconds,
+              let beginCallbackCPUMilliseconds
+        else { return nil }
+        return max(0, beginCallbackWallMilliseconds - beginCallbackCPUMilliseconds)
+    }
+
     mutating func recordTwoFingerPending(at uptime: CFTimeInterval) {
         guard twoFingerPendingUptime == nil else { return }
         twoFingerPendingUptime = uptime
@@ -456,6 +487,10 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         let firstMoveToFirstPreview = intervalMilliseconds(from: firstMoveUptime, to: firstPreviewUptime)
         let firstTrace = firstTwoFingerDecisionTrace
         let lockedTrace = lockedTwoFingerDecisionTrace
+        let beginCallbackWall = roundedMilliseconds(beginCallbackWallMilliseconds)
+        let beginCallbackCPU = roundedMilliseconds(beginCallbackCPUMilliseconds)
+        let beginCallbackDescheduled = roundedMilliseconds(beginCallbackDescheduledMilliseconds)
+        let beginCallbackSource = beginCallbackWallMilliseconds == nil ? "not_observed" : "measured"
         return [
             "touch_sequence_id": .int(sequenceID),
             "phase": .string(phase),
@@ -489,6 +524,12 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "touch_sample_count": .int(touchSampleCount),
             "touch_move_event_count": .int(moveEventCount),
             "gesture_intent_lock_ms": .double(gestureIntentLockMilliseconds ?? -1),
+            // Pan and pinch share these four; `drag_mode`/`touch_window_kind`
+            // in this same row already say which begin was measured.
+            "pan_begin_callback_wall_ms": .double(beginCallbackWall),
+            "pan_begin_callback_cpu_ms": .double(beginCallbackCPU),
+            "pan_begin_callback_descheduled_ms": .double(beginCallbackDescheduled),
+            "pan_begin_callback_source": .string(beginCallbackSource),
             "touch_down_to_two_finger_pending_ms": .double(touchDownToPending),
             "two_finger_pending_to_first_move_ms": .double(pendingToFirstMove),
             "two_finger_pending_to_mode_lock_ms": .double(pendingToModeLock),
@@ -582,6 +623,13 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             let fraction = rank - Double(lower)
             return (target, sorted[lower] + (sorted[upper] - sorted[lower]) * fraction)
         })
+    }
+
+    /// An unobserved millisecond value reports `-1` like every other latency
+    /// field in this row, so a missing sample can never read as "0 ms, instant".
+    private func roundedMilliseconds(_ value: Double?) -> Double {
+        guard let value else { return -1 }
+        return (value * 100).rounded() / 100
     }
 
     private func intervalMilliseconds(

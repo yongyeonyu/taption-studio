@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import os
 
 /// Owner item ("Adaptive retained-page capacity and I/O throughput"): the
 /// retained timeline page was a fixed four-viewport block in three independent
@@ -21,6 +22,11 @@ import Foundation
 ///    to whole viewports, so all lanes that read the same live budget resolve
 ///    the same capacity and no lane can drift a fractional page away from
 ///    another.
+/// 4. **Held for the duration of a physical interaction** — the granted count
+///    is sampled and held while `BackgroundAnalysisInteractionGate` reports an
+///    active interaction, because a capacity change is retained *geometry*:
+///    it fails the reuse gate and forces a full re-raster of a 4–10 viewport
+///    page (see `resolvedResidentViewportCount`).
 ///
 /// The policy owns capacity only. Frame→X conversion, page placement and page
 /// reuse remain with the existing lane owners.
@@ -74,16 +80,79 @@ nonisolated enum AdaptiveRetainedPageCapacityPolicy {
         return clamped(CGFloat(scaled.rounded(.down)))
     }
 
+    /// `(granted, held, interacting, shedding) -> published` capacity.
+    ///
+    /// ## Why a live grant cannot be published mid-gesture
+    ///
+    /// Capacity is not an allocation knob for the retained lanes; it is part of
+    /// the page's GEOMETRY. `WaveformRetainedRenderWindowCache.resolve` (and
+    /// the retained content layer's equivalent) compares the resolved count
+    /// against the count the resident page was built with, so ANY change —
+    /// up or down, by a single viewport — fails `geometryMatches`, discards a
+    /// perfectly valid page and re-rasters a 4–10 viewport surface at the
+    /// current position. Build-34 field evidence: one session's live budget
+    /// moved between 259 MB and 425 MB and produced 42 capacity changes
+    /// (6↔10 viewports), each one an unscheduled full re-raster, some of them
+    /// inside a drag, visible as a several-hundred-ms waveform blank.
+    ///
+    /// So while a physical interaction is active the granted count is HELD:
+    /// the lanes keep resolving the count their resident pixels were baked for.
+    ///
+    /// ## The two exceptions
+    ///
+    /// 1. **Shedding contracts immediately.** With `isShedding` the memory
+    ///    contract outranks the hold, so the page snaps to whatever the grant
+    ///    says in the same call — gesture or not. `min` on purpose: shedding
+    ///    may only ever contract, so it can never become a back door for a
+    ///    mid-gesture increase.
+    /// 2. **Increases are deferred, never dropped.** A grown budget is adopted
+    ///    by the first resolve after the interaction ends, which is exactly
+    ///    when a re-raster is allowed to happen. Nothing is remembered about
+    ///    "when" the gate cleared: adoption is an idle RESOLVE, so an
+    ///    interaction that resumes before any lane resolves keeps the held
+    ///    page instead of paying for a re-raster the user never saw.
+    ///
+    /// `heldCount == nil` is the pre-first-resolve state: there is no resident
+    /// page to protect yet, so the grant passes through even mid-gesture.
+    ///
+    /// Idle is byte-identical to the shipping accessor: `resolved == granted`.
+    static func resolvedResidentViewportCount(
+        grantedCount: CGFloat,
+        heldCount: CGFloat?,
+        isInteractionActive: Bool,
+        isShedding: Bool
+    ) -> CGFloat {
+        let granted = clamped(grantedCount)
+        guard isInteractionActive, let heldCount else { return granted }
+        let held = clamped(heldCount)
+        guard isShedding else { return held }
+        return min(granted, held)
+    }
+
     /// Live current value. Mirrors
     /// `AdaptiveCacheByteAllocationPolicy.currentByteLimit(for:)`: it reads the
     /// same lock-backed governor budget and stays `nonisolated` so the pure
     /// lane policies can use it as a default argument from any isolation.
-    static func currentResidentViewportCount() -> CGFloat {
+    ///
+    /// Both default arguments exist so every retained lane shares one live
+    /// interaction gate and one held grant BY CONSTRUCTION — a lane resolves
+    /// capacity by calling this function and cannot opt a page out of the hold
+    /// without also opting out of the adaptive capacity. Tests inject both.
+    static func currentResidentViewportCount(
+        isInteractionActive: Bool =
+            BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+        hold: AdaptiveRetainedPageCapacityHold = .shared
+    ) -> CGFloat {
         let budget = AdaptiveResourceGovernor.shared.currentBudget
-        return residentViewportCount(
+        let granted = residentViewportCount(
             tier: budget.editorPresentationQuality.effectiveTier,
             cacheBudgetBytes: budget.cacheBudgetBytes,
             sheddingLevel: budget.cacheSheddingLevel
+        )
+        return hold.resolvedResidentViewportCount(
+            grantedCount: granted,
+            isInteractionActive: isInteractionActive,
+            isShedding: budget.cacheSheddingLevel != .none
         )
     }
 
@@ -153,5 +222,65 @@ nonisolated enum AdaptiveRetainedPageCapacityPolicy {
             maximumResidentViewportCount,
             max(minimumResidentViewportCount, count)
         )
+    }
+}
+
+/// The one held grant every retained lane resolves against.
+///
+/// Reference type with a `shared` instance for the same reason
+/// `BackgroundAnalysisInteractionGate` is one: the value has to be identical
+/// for every lane inside the same gesture, and the lanes resolve from SwiftUI
+/// bodies, background diagnostics and the render spine, i.e. from more than one
+/// isolation. Tests own a private instance, so nothing about the hold needs a
+/// production reset hook.
+///
+/// ## Race safety
+///
+/// - The whole read → decide → write is ONE `OSAllocatedUnfairLock` critical
+///   section, so two lanes resolving concurrently can never interleave into
+///   different published counts; they serialize and the second one sees the
+///   first one's held value.
+/// - Nothing is called out to under the lock (`SingleSlotMailbox`'s rule): the
+///   governor budget and the interaction gate — each guarded by its own lock —
+///   are sampled BEFORE this lock is taken, so no lock is ever nested inside
+///   another and no lock-order inversion exists.
+/// - The critical section is a clamp, a comparison and a store: no allocation,
+///   no logging, no `await`, so a 120 Hz resolve cannot be blocked behind it.
+/// - Held values are only ever published counts, so they are always inside the
+///   `4...10` band; a stale read cannot escape the band the pure policy owns.
+nonisolated final class AdaptiveRetainedPageCapacityHold: Sendable {
+    static let shared = AdaptiveRetainedPageCapacityHold()
+
+    private let heldGrant = OSAllocatedUnfairLock<CGFloat?>(initialState: nil)
+
+    /// Last count published to the retained lanes, or `nil` before the first
+    /// resolve of the process. Read-only on purpose: a bounded diagnostics
+    /// field may sample the hold, but may never move a resident page.
+    var heldResidentViewportCount: CGFloat? {
+        heldGrant.withLock { $0 }
+    }
+
+    /// Resolves this lane's capacity against the shared held grant and records
+    /// the published value as the new hold.
+    ///
+    /// Storing the RESOLVED value (not the grant) is what keeps the hold and
+    /// the pixels in agreement: the held count is by definition the count the
+    /// currently resident page was built with.
+    func resolvedResidentViewportCount(
+        grantedCount: CGFloat,
+        isInteractionActive: Bool,
+        isShedding: Bool
+    ) -> CGFloat {
+        heldGrant.withLock { heldCount in
+            let resolved = AdaptiveRetainedPageCapacityPolicy
+                .resolvedResidentViewportCount(
+                    grantedCount: grantedCount,
+                    heldCount: heldCount,
+                    isInteractionActive: isInteractionActive,
+                    isShedding: isShedding
+                )
+            heldCount = resolved
+            return resolved
+        }
     }
 }

@@ -774,9 +774,10 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "standard light themes share a scroll surface: \(seen)"
         )
 
-        // The Ivory Gold default is a warm near-white, never a glowing pure
+        // The Ivory Gold default is warm-white RANK 1: the brightest, most
+        // neutral paper of the six-step ramp, and still never a glowing pure
         // white.
-        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F9F5EC")
+        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F9F7F6")
 
         // The warm themes are warm here too...
         for theme in [EditorAccentTheme.warmSand, .amberShieldLight] {

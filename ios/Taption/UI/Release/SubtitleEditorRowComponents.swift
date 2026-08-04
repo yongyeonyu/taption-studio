@@ -27,6 +27,97 @@ nonisolated enum SubtitleEditorDeleteControlVisualContract {
     }
 }
 
+/// Owner 2026-08-04 #6 — "'+'와 'x' 사이 공백이 넓음. '+'를 경고 아이콘과 같은
+/// 위치로 이동": the silence row's red "+" occupies the WARNING TRIANGLE's
+/// column — the trailing slot of the fixed marker/warning cluster that sits
+/// directly before the delete control — instead of hugging "x".
+///
+/// IMPORTANT!! This column is also what makes the "+" WORK (owner defect #5,
+/// "무음세그먼트 '+' 눌러도 자막세그먼트 생기지 않음"). The promoted retained
+/// transcript (`SubtitleEditorScrubTranscriptSurface`) paints every row opaquely
+/// on top of the shipping SwiftUI list with `isUserInteractionEnabled = false`,
+/// so the "+" the eye sees is a picture and the "+" the finger can activate is
+/// the SwiftUI button underneath. While the two surfaces drew the glyph at
+/// different X the visible control was dead by construction: the retained "+"
+/// sat ~52pt left of the live button, which is the same gap the owner reported
+/// as "'+'와 'x' 사이 공백이 넓음". Both surfaces now derive their geometry from
+/// this one enum, so the picture and the button are the same rectangle.
+nonisolated enum SubtitleEditorSilenceAddControlSlot {
+    /// Layout column — byte-identical to the warning triangle's reserved column.
+    static let columnWidth = SubtitleEditorRowWarningPresentation.reservedWidth
+    /// Gap between the column and the delete control: the shared trailing-lane
+    /// spacing both surfaces already use for the marker/warning cluster.
+    static let spacingToDeleteControl =
+        SubtitleEditorRowTrailingLanePolicy.elementSpacing
+    /// Touch target. The layout slot stays 14pt wide so the column matches the
+    /// warning icon exactly; the finger target keeps the delete control's 28pt
+    /// square, centered on that column. It overflows the column by 7pt per side
+    /// and still clears the 8pt lane gap on both sides.
+    static let hitTargetSize = SubtitleEditorDeleteControlVisualContract.hitTargetSize
+    /// The circular chrome is wider than the 14pt column, so it centers on the
+    /// column instead of being inscribed in it.
+    static let visualDiameter = SubtitleEditorDeleteControlVisualContract.visualDiameter
+
+    /// Warning-column frame for a row whose delete control occupies
+    /// `deleteControlFrame`. The retained transcript draws here; the shipping
+    /// SwiftUI row reaches the identical rectangle through `columnWidth` plus
+    /// the shared lane spacing inside its trailing `HStack`.
+    static func columnFrame(deleteControlFrame: CGRect) -> CGRect {
+        CGRect(
+            x: deleteControlFrame.minX - spacingToDeleteControl - columnWidth,
+            y: deleteControlFrame.midY - columnWidth / 2,
+            width: columnWidth,
+            height: columnWidth
+        )
+    }
+
+    static func visualFrame(inColumn column: CGRect) -> CGRect {
+        CGRect(
+            x: column.midX - visualDiameter / 2,
+            y: column.midY - visualDiameter / 2,
+            width: visualDiameter,
+            height: visualDiameter
+        )
+    }
+}
+
+/// Owner 2026-08-04 #11 — "팝업 창이 선택되는 범위가 타이트한데 마진 추가".
+///
+/// Touch comfort for the row speaker badge and the picker it opens. The badge's
+/// visual box is font-derived and can be barely 20pt across, so the finger
+/// target is grown OUTSIDE the drawn chrome (negative padding + `contentShape`)
+/// and nothing about the rendered badge changes. The picker rows keep their
+/// glyph sizes and gain their margin as row height, which is the only direction
+/// a vertical stack can grow a hit target without two neighbours fighting over
+/// the same point.
+nonisolated enum SubtitleEditorSpeakerPickerHitTargetMetrics {
+    /// Touch margin added around the row badge, outside its visual box.
+    static let badgeHitInset: CGFloat = 6
+
+    /// Vertical margin is bounded by the badge stack. A row with several
+    /// explicit lines carries one badge per line, and two neighbours must never
+    /// claim the same point — an overlap would silently retarget the lower
+    /// badge over the bottom of the upper one's own glyph. Such a row can
+    /// therefore only take back half of the line spacing; a single-badge row
+    /// has the whole row height to itself and takes the full inset.
+    static func badgeVerticalHitInset(
+        lineCount: Int,
+        lineSpacing: CGFloat
+    ) -> CGFloat {
+        guard lineCount > 1 else { return badgeHitInset }
+        return min(badgeHitInset, max(0, lineSpacing) / 2)
+    }
+    /// Vertical padding inside a picker option row. Was 6; the extra 4 per edge
+    /// lifts a 32pt row to a 40pt finger target.
+    static let optionRowVerticalPadding: CGFloat = 10
+    static let optionRowHorizontalPadding: CGFloat = 12
+    /// Option rows abut so no dead 2pt band sits between two targets.
+    static let optionRowSpacing: CGFloat = 0
+    /// Symmetric chrome once the "화자" title is gone (owner #10), so removing
+    /// the title cannot leave an empty band at the top of the card.
+    static let cardVerticalPadding: CGFloat = 8
+}
+
 struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
     var onSingleTap: () -> Void
     var onDoubleTap: () -> Void
@@ -580,21 +671,37 @@ extension SubtitleEditorRowView {
             // a subtitle through the existing "New subtitle" placeholder path,
             // identically to the segments-lane "+".
             // Owner 2026-08-04 2nd pass: "+" converts on tap regardless of row
-            // selection (a disabled-until-selected "+" read as a dead button),
-            // and it sits tight against "x" instead of a lane-spacing gap.
-            HStack(spacing: 2) {
-            SubtitleEditorCircularAddButton(
-                isEnabled: true,
-                accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
-                action: { onAddSubtitleFromSilenceSegment(segment) }
-            )
-            SubtitleEditorCircularDeleteButton(
-                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
-                accessibilityID: "button.silence_segment_delete.\(displayIndex)",
-                action: { onDeleteSilenceSegment(segment) }
-            )
-            .padding(.trailing, 2)
+            // selection (a disabled-until-selected "+" read as a dead button).
+            //
+            // Owner 2026-08-04 #6: the "+" now takes the warning triangle's
+            // column instead of hugging "x", so a silence row and a subtitle row
+            // put their trailing glyph on the same vertical line — and, per
+            // `SubtitleEditorSilenceAddControlSlot`, so the retained transcript's
+            // painted "+" lands exactly on this button (owner defect #5).
+            HStack(spacing: SubtitleEditorRowTrailingLanePolicy.elementSpacing) {
+                // Marker slot of the fixed two-slot cluster. A gap row carries
+                // no marker flag, but the slot stays reserved so the "+" cannot
+                // slide sideways relative to a subtitle row's warning icon.
+                Color.clear
+                    .frame(
+                        width: SubtitleEditorSilenceAddControlSlot.columnWidth,
+                        height: 1
+                    )
+                    .accessibilityHidden(true)
+
+                SubtitleEditorCircularAddButton(
+                    isEnabled: true,
+                    accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
+                    action: { onAddSubtitleFromSilenceSegment(segment) }
+                )
+
+                SubtitleEditorCircularDeleteButton(
+                    isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
+                    accessibilityID: "button.silence_segment_delete.\(displayIndex)",
+                    action: { onDeleteSilenceSegment(segment) }
+                )
             }
+            .padding(.trailing, 2)
         }
     }
 
@@ -634,13 +741,29 @@ extension SubtitleEditorRowView {
             isActive: isActive,
             iconWidth: speakerIconWidth,
             lineHeight: subtitleDisplayLineHeight,
+            lineCount: currentSpeakerAssignments.count,
             subtitleStyleSettings: subtitleStyleSettings,
             isPremiumActive: isPremiumActive,
             action: {
                 // IMPORTANT!! Do not retarget selection/edit mode before
                 // presenting this picker. On iPad that can remove the popover
                 // anchor during presentation and abort the app.
-                speakerPickerLineIndex = lineIndex
+                //
+                // Owner 2026-08-04 #12 — "팝업 반응이 느려 240hz 예산 안에서
+                // 뜨게 수정". The state write was already synchronous on the
+                // tap's own main-actor turn; what the owner saw was UIKit's
+                // popover PRESENTATION animation (~0.3s spring) between that
+                // write and the first visible pixel. `disablesAnimations`
+                // makes SwiftUI present the popover unanimated, so the card is
+                // on screen at the next display refresh instead of easing in
+                // over ~18 frames. No async hop is introduced here: adding one
+                // would move the write off the input frame and break the
+                // callback-visibility contract.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    speakerPickerLineIndex = lineIndex
+                }
             }
         )
         .popover(
@@ -1134,6 +1257,10 @@ struct SubtitleEditorRowWarningPopover: View {
 /// Owner batch 2026-08-04 #1: the red "+" on a silence row. Shares the delete
 /// control's circular contract so the pair reads as one control family; the
 /// glyph and stroke use the theme's destructive red per the owner spec.
+///
+/// Owner 2026-08-04 #6: its LAYOUT slot is the warning triangle's reserved
+/// column (`SubtitleEditorSilenceAddControlSlot.columnWidth`), while the finger
+/// target stays the delete control's 28pt square centered on that column.
 private struct SubtitleEditorCircularAddButton: View {
     let isEnabled: Bool
     let accessibilityID: String
@@ -1164,18 +1291,21 @@ private struct SubtitleEditorCircularAddButton: View {
                     .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
             }
             .frame(
-                width: SubtitleEditorDeleteControlVisualContract.visualDiameter,
-                height: SubtitleEditorDeleteControlVisualContract.visualDiameter
+                width: SubtitleEditorSilenceAddControlSlot.visualDiameter,
+                height: SubtitleEditorSilenceAddControlSlot.visualDiameter
             )
             .frame(
-                width: SubtitleEditorDeleteControlVisualContract.hitTargetSize,
-                height: SubtitleEditorDeleteControlVisualContract.hitTargetSize
+                width: SubtitleEditorSilenceAddControlSlot.hitTargetSize,
+                height: SubtitleEditorSilenceAddControlSlot.hitTargetSize
             )
-            .contentShape(Circle())
+            .contentShape(Rectangle())
             .opacity(isEnabled ? 1 : 0.42)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
+        // The warning triangle's column, so both editor surfaces agree on where
+        // this control lives. The 28pt target above overflows it symmetrically.
+        .frame(width: SubtitleEditorSilenceAddControlSlot.columnWidth)
         .accessibilityLabel(
             appUILocalization.text(AppUIStrings.addSilenceSubtitleTitle)
         )
@@ -1241,6 +1371,10 @@ struct SubtitleRowSpeakerBadgeButton: View {
     let isActive: Bool
     let iconWidth: CGFloat
     let lineHeight: CGFloat
+    /// Number of badges stacked in this row's speaker lane. Owner #11 bounds
+    /// the badge's vertical touch margin by it so two neighbours cannot claim
+    /// the same point.
+    var lineCount: Int = 1
     /// Owner request (이름·이모지 기억): when the speaker style tab has a
     /// custom avatar/emoji for this slot, the badge shows it instead of the
     /// plain "S1" letter code. `nil` settings (rows built without style
@@ -1304,7 +1438,15 @@ struct SubtitleRowSpeakerBadgeButton: View {
                         )
                 }
                 .frame(width: iconWidth, height: lineHeight, alignment: .center)
+                // Owner 2026-08-04 #11: the badge's drawn box is font-derived —
+                // 30pt wide and as little as 18pt tall — which is well under a
+                // finger. Grow the target OUTSIDE the chrome and give the
+                // layout back: the negative inset restores the badge's own
+                // footprint, so the lane width, the line stack and every pixel
+                // of the badge are unchanged and only the live area grows.
+                .padding(badgeHitInsets)
                 .contentShape(Rectangle())
+                .padding(badgeHitInsets.negated)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -1316,6 +1458,31 @@ struct SubtitleRowSpeakerBadgeButton: View {
                 ?? appUILocalization.text(SpeakerPresentation.noneLabel)
         )
         .accessibilityIdentifier("button.subtitle_row.speaker_badge.\(displayIndex).\(lineIndex)")
+    }
+
+    private var badgeHitInsets: EdgeInsets {
+        let vertical = SubtitleEditorSpeakerPickerHitTargetMetrics
+            .badgeVerticalHitInset(
+                lineCount: lineCount,
+                lineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+            )
+        return EdgeInsets(
+            top: vertical,
+            leading: SubtitleEditorSpeakerPickerHitTargetMetrics.badgeHitInset,
+            bottom: vertical,
+            trailing: SubtitleEditorSpeakerPickerHitTargetMetrics.badgeHitInset
+        )
+    }
+}
+
+private extension EdgeInsets {
+    var negated: EdgeInsets {
+        EdgeInsets(
+            top: -top,
+            leading: -leading,
+            bottom: -bottom,
+            trailing: -trailing
+        )
     }
 }
 
@@ -1346,15 +1513,18 @@ struct SubtitleRowSpeakerPickerView: View {
         return stored
     }
 
+    /// Owner 2026-08-04 #10: the "화자" title row is gone. The card opens
+    /// straight on the options, and the height it used to occupy is not left
+    /// behind as an empty band — the card keeps one symmetric
+    /// `cardVerticalPadding` top and bottom.
+    ///
+    /// Owner 2026-08-04 #11: option rows abut (spacing 0) so no dead band sits
+    /// between two adjacent finger targets.
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(appUILocalization.text(AppUIStrings.speakerMenuTitle))
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 4)
-
+        VStack(
+            alignment: .leading,
+            spacing: SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowSpacing
+        ) {
             optionRow(
                 label: appUILocalization.text(SpeakerPresentation.noneLabel),
                 shortLabel: "--",
@@ -1400,7 +1570,7 @@ struct SubtitleRowSpeakerPickerView: View {
                 }
             }
         }
-        .padding(.bottom, 8)
+        .padding(.vertical, SubtitleEditorSpeakerPickerHitTargetMetrics.cardVerticalPadding)
         .frame(width: 210, alignment: .leading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .presentationBackground(Color.clear)
@@ -1453,8 +1623,20 @@ struct SubtitleRowSpeakerPickerView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            // Owner 2026-08-04 #11: the row's glyphs are untouched; the margin
+            // is added as row height, which is the only direction a vertical
+            // stack can grow a target without two neighbours claiming the same
+            // point. `contentShape` then makes the whole 210pt-wide row live,
+            // so a tap slightly off the label still selects.
+            .padding(
+                .horizontal,
+                SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowHorizontalPadding
+            )
+            .padding(
+                .vertical,
+                SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowVerticalPadding
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

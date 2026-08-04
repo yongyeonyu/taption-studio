@@ -1200,6 +1200,323 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    // MARK: - waveform_surface_state (owner: "웨이브폼의 상태를 로그로 확인하게 추가")
+
+    /// The "사라짐" proof field. `0` while the retained page contains the
+    /// visible viewport, and the exact uncovered fraction when it does not.
+    func testUncoveredViewportRatioMeasuresTheBlankFractionOfTheViewport() {
+        let policy = WaveformSurfaceStatePolicy.self
+        // Page [4_400, 8_400) around a 1_000pt viewport at visibleLeft 5_900.
+        XCTAssertEqual(
+            policy.uncoveredViewportRatio(
+                windowOriginX: 4_400,
+                windowWidth: 4_000,
+                contentOffsetX: -5_900,
+                viewportWidth: 1_000,
+                contentWidth: 100_000
+            ),
+            0,
+            accuracy: 0.000_1
+        )
+        // Page ends halfway through the viewport.
+        XCTAssertEqual(
+            policy.uncoveredViewportRatio(
+                windowOriginX: 2_400,
+                windowWidth: 4_000,
+                contentOffsetX: -5_900,
+                viewportWidth: 1_000,
+                contentWidth: 100_000
+            ),
+            0.5,
+            accuracy: 0.000_1
+        )
+        // Page has left the viewport entirely: a blank lane.
+        XCTAssertEqual(
+            policy.uncoveredViewportRatio(
+                windowOriginX: 0,
+                windowWidth: 4_000,
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000
+            ),
+            1,
+            accuracy: 0.000_1
+        )
+        // Degenerate geometry never invents a blank.
+        XCTAssertEqual(
+            policy.uncoveredViewportRatio(
+                windowOriginX: .nan,
+                windowWidth: 4_000,
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000
+            ),
+            0,
+            accuracy: 0.000_1
+        )
+    }
+
+    /// Bounded volume: every state change is recorded, an unchanged idle sample
+    /// is not, and a gesture contributes at most one row per second.
+    func testSurfaceStateEmitsOnChangeAndSamplesAtMostOncePerSecondWhileDragging() {
+        var idle = WaveformSurfaceStateSnapshot()
+        idle.renderer = .metal
+        XCTAssertTrue(
+            WaveformSurfaceStatePolicy.shouldEmit(
+                previous: nil,
+                candidate: idle,
+                now: 10,
+                lastEmittedAt: 0
+            )
+        )
+        XCTAssertFalse(
+            WaveformSurfaceStatePolicy.shouldEmit(
+                previous: idle,
+                candidate: idle,
+                now: 10_000,
+                lastEmittedAt: 0
+            ),
+            "an unchanged idle sample must never write a row"
+        )
+
+        var handedOff = idle
+        handedOff.renderer = .fallbackCanvas
+        handedOff.reason = "interaction_gate"
+        XCTAssertTrue(
+            WaveformSurfaceStatePolicy.shouldEmit(
+                previous: idle,
+                candidate: handedOff,
+                now: 10.001,
+                lastEmittedAt: 10
+            ),
+            "a renderer hand-off is always recorded"
+        )
+
+        var dragging = handedOff
+        dragging.isInteractionActive = true
+        XCTAssertFalse(
+            WaveformSurfaceStatePolicy.shouldEmit(
+                previous: dragging,
+                candidate: dragging,
+                now: 10.5,
+                lastEmittedAt: 10
+            ),
+            "a 120 Hz drag must not write 120 rows a second"
+        )
+        XCTAssertTrue(
+            WaveformSurfaceStatePolicy.shouldEmit(
+                previous: dragging,
+                candidate: dragging,
+                now: 11,
+                lastEmittedAt: 10
+            )
+        )
+        XCTAssertEqual(
+            WaveformSurfaceStatePolicy.interactionSampleInterval,
+            1
+        )
+        XCTAssertEqual(WaveformSurfaceStatePolicy.sessionRecordCap, 400)
+    }
+
+    /// The atomicity field: a page re-placed while a gesture holds the retained
+    /// host frozen advances the raster generation without advancing the placed
+    /// one, and that is `placed_stale=true`.
+    func testPlacedStaleMarksAPageReplacedWhileTheRasterIsHeld() {
+        let ledger = WaveformSurfaceStateLedger()
+        ledger.recordRetainedPage(
+            originX: 4_400,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .stationary,
+            contentOffsetX: -5_900,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: false,
+            now: 100
+        )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.rasterGeneration, 1)
+        XCTAssertEqual(ledger.snapshot.uncoveredViewportRatio, 0)
+
+        // Same page, live drag: no new raster, nothing goes stale.
+        ledger.recordRetainedPage(
+            originX: 4_400,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .stationary,
+            contentOffsetX: -6_100,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: true,
+            now: 100.1
+        )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+
+        // Page re-placed mid-gesture: the defect this batch removes.
+        ledger.recordRetainedPage(
+            originX: 5_400,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .towardLaterFrames,
+            contentOffsetX: -6_400,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: true,
+            now: 100.2
+        )
+        XCTAssertTrue(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.rasterGeneration, 2)
+        XCTAssertEqual(ledger.snapshot.placedGeneration, 1)
+        XCTAssertEqual(ledger.snapshot.refillDirection, "later")
+        XCTAssertEqual(
+            ledger.snapshot.reason,
+            "page_replaced_during_interaction"
+        )
+
+        // Release: the host is free to install the page again.
+        ledger.recordRetainedPage(
+            originX: 5_400,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .towardLaterFrames,
+            contentOffsetX: -6_400,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: false,
+            now: 100.3
+        )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+    }
+
+    /// `renderer=none` has to be reachable, otherwise a blank lane stays
+    /// invisible to the log.
+    func testRendererTransitionsAreRecordedIncludingTheBlankState() {
+        let ledger = WaveformSurfaceStateLedger()
+        ledger.recordRenderer(.metal, reason: "gpu_scene_ready", projectFrame: 10, now: 1)
+        XCTAssertEqual(ledger.snapshot.renderer, .metal)
+
+        ledger.recordRenderer(
+            .fallbackCanvas,
+            reason: "interaction_gate",
+            projectFrame: 11,
+            now: 2
+        )
+        XCTAssertEqual(ledger.snapshot.renderer, .fallbackCanvas)
+        XCTAssertEqual(ledger.snapshot.projectFrame, 11)
+
+        ledger.recordRenderer(
+            .metal,
+            reason: "stranded_exit:"
+                + TimelineWaveformGPUSceneRenderExitReason
+                .drawableUnavailable.logName,
+            projectFrame: 12,
+            now: 3
+        )
+        XCTAssertEqual(
+            ledger.snapshot.reason,
+            "stranded_exit:drawable_unavailable"
+        )
+
+        ledger.recordRenderer(.none, reason: "gpu_scene_not_ready", now: 4)
+        XCTAssertEqual(ledger.snapshot.renderer, .none)
+        XCTAssertEqual(ledger.snapshot.renderer.rawValue, "none")
+        XCTAssertEqual(WaveformSurfaceRenderer.fallbackCanvas.rawValue, "fallback")
+
+        // Four distinct states, four rows: change-gated, not per-call.
+        XCTAssertEqual(ledger.loggedRecordCount, 4)
+    }
+
+    /// A per-session cap keeps the log uploadable even if both gates regress.
+    func testSurfaceStateRecordsAreCappedPerSession() {
+        let ledger = WaveformSurfaceStateLedger()
+        for index in 0..<(WaveformSurfaceStatePolicy.sessionRecordCap + 50) {
+            ledger.recordRetainedPage(
+                originX: CGFloat(index) * 10,
+                width: 4_000,
+                residentViewportCount: 4,
+                direction: .stationary,
+                contentOffsetX: -CGFloat(index) * 10,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isInteractionActive: false,
+                now: TimeInterval(index)
+            )
+        }
+        XCTAssertEqual(
+            ledger.loggedRecordCount,
+            WaveformSurfaceStatePolicy.sessionRecordCap
+        )
+    }
+
+    /// The record must answer all three owner questions in one row.
+    func testSurfaceStateFieldsCarryTheOwnerQuestions() {
+        var snapshot = WaveformSurfaceStateSnapshot()
+        snapshot.renderer = .fallbackCanvas
+        snapshot.reason = "interaction_gate"
+        snapshot.windowOriginX = 5_400
+        snapshot.windowWidth = 4_000
+        snapshot.residentViewportCount = 8
+        snapshot.refillDirection = "earlier"
+        snapshot.rasterGeneration = 7
+        snapshot.placedGeneration = 6
+        snapshot.uncoveredViewportRatio = 0.25
+        snapshot.isInteractionActive = true
+        snapshot.projectFrame = 36_905
+
+        let fields = WaveformSurfaceStatePolicy.fields(snapshot)
+        XCTAssertEqual(fields["renderer"], .string("fallback"))
+        XCTAssertEqual(fields["reason"], .string("interaction_gate"))
+        XCTAssertEqual(fields["window_origin_x"], .double(5_400))
+        XCTAssertEqual(fields["window_width"], .double(4_000))
+        XCTAssertEqual(fields["resident_viewport_count"], .double(8))
+        XCTAssertEqual(fields["refill_direction"], .string("earlier"))
+        XCTAssertEqual(fields["raster_generation"], .int(7))
+        XCTAssertEqual(fields["placed_generation"], .int(6))
+        XCTAssertEqual(fields["placed_stale"], .bool(true))
+        XCTAssertEqual(fields["uncovered_viewport_ratio"], .double(0.25))
+        XCTAssertEqual(fields["interaction_active"], .bool(true))
+        XCTAssertEqual(fields["project_frame"], .int(36_905))
+        XCTAssertEqual(
+            WaveformSurfaceStatePolicy.eventName,
+            "waveform_surface_state"
+        )
+    }
+
+    /// Both owners must actually write into the joint record, otherwise the row
+    /// can never contain a renderer and a page from the same instant.
+    func testBothWaveformSurfaceOwnersFeedTheJointRecord() throws {
+        let sceneSource = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        for reason in [
+            #"reason: "interaction_gate""#,
+            #"reason: "latest_drawable_presented""#,
+            #"reason: "stranded_exit:\(exitReason.logName)""#,
+            #"reason: "pinch""#,
+            #"reason: ready ? "gpu_scene_ready" : "gpu_scene_not_ready""#
+        ] {
+            XCTAssertTrue(
+                sceneSource.contains(reason),
+                "missing renderer transition: \(reason)"
+            )
+        }
+
+        let panelSource = try sourceText(
+            "Taption/UI/Release/WaveformPanelView.swift"
+        )
+        XCTAssertTrue(
+            panelSource.contains(
+                "WaveformSurfaceStateLedger.shared.recordRetainedPage("
+            )
+        )
+        XCTAssertTrue(
+            panelSource.contains(
+                "direction: refillDirectionTracker.currentDirection,"
+            ),
+            "the record must carry the direction the page was placed with"
+        )
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

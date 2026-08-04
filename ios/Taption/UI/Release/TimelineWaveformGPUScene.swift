@@ -956,6 +956,325 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
     }
 }
 
+/// Which owner is presenting the visible waveform pixels right now.
+nonisolated enum WaveformSurfaceRenderer: String, Sendable {
+    /// The persistent Metal scene owns the visible pixels.
+    case metal
+    /// The Metal layer is hidden and the retained Canvas page IS the visible
+    /// waveform (`TimelineWaveformInteractionFallbackPolicy`).
+    case fallbackCanvas = "fallback"
+    /// Neither owner can be presenting a waveform. This is the value that makes
+    /// the owner's "사라짐" symptom observable in a log instead of only in a
+    /// screen recording.
+    case none
+}
+
+/// One joint record of the waveform lane's live state.
+///
+/// Owner request (2026-08-04, "웨이브폼의 상태를 로그로 확인하게 추가"): a single
+/// drag session's device log must answer three questions without a recording.
+///
+/// 1. Did the waveform ever show nothing? -> `renderer == .none`, or
+///    `uncoveredViewportRatio > 0` (the retained page does not cover the
+///    visible viewport).
+/// 2. Did the placement move without the raster that belongs to it? ->
+///    `placedStale`.
+/// 3. Which way was the refill biased when it happened? -> `refillDirection`
+///    with `residentViewportCount`.
+///
+/// Deliberately one record: reading the renderer, the page and the direction
+/// from three separate rows cannot be joined, because all three move between
+/// reads. Value type, no allocation on the sampling path — only the emit path
+/// (change-gated and capped) builds a field dictionary.
+nonisolated struct WaveformSurfaceStateSnapshot: Equatable, Sendable {
+    var renderer: WaveformSurfaceRenderer = .none
+    /// Why the state last changed: a hand-off cause, or a
+    /// `TimelineWaveformGPUSceneRenderExitReason.logName` on an exit.
+    var reason = "initial"
+    var windowOriginX: CGFloat = .nan
+    var windowWidth: CGFloat = .nan
+    var residentViewportCount: CGFloat = .nan
+    var refillDirection = "unknown"
+    /// Generation of the retained waveform page this lane most recently BUILT.
+    /// Every distinct page is a full Canvas re-raster: `DetailedWaveformView`
+    /// keys its Canvas on the window's own render signature.
+    var rasterGeneration: UInt64 = 0
+    /// Generation of the last page built while rebuilds were actually allowed,
+    /// i.e. with no physical interaction holding the retained host frozen. That
+    /// is the newest page the host can be presenting.
+    var placedGeneration: UInt64 = 0
+    var projectFrame = -1
+    var contentOffsetX: CGFloat = .nan
+    var viewportWidth: CGFloat = .nan
+    var contentWidth: CGFloat = .nan
+    /// Fraction of the visible viewport the retained page does not cover.
+    /// `0` when the page fully contains the viewport.
+    var uncoveredViewportRatio: Double = 0
+    var isInteractionActive = false
+
+    /// The atomicity violation: a page was re-placed while the visible raster
+    /// could not follow it.
+    var placedStale: Bool {
+        placedGeneration != rasterGeneration
+    }
+
+    /// Everything that must force a record regardless of the sampling rate.
+    /// The window origin is NOT in here: it moves continuously with the scroll,
+    /// so it is reported as a value and sampled, never used as a trigger.
+    var emitIdentity: String {
+        [
+            renderer.rawValue,
+            reason,
+            refillDirection,
+            String(rasterGeneration),
+            String(placedGeneration),
+            uncoveredViewportRatio > 0 ? "uncovered" : "covered",
+            residentViewportCount.isFinite
+                ? String(format: "%.0f", Double(residentViewportCount))
+                : "nan"
+        ].joined(separator: "|")
+    }
+}
+
+nonisolated enum WaveformSurfaceStatePolicy {
+    /// Hard per-process cap. The record is change-gated and sampled, and this
+    /// guarantees that a regression in either gate still cannot turn an input
+    /// stream into per-frame logging.
+    static let sessionRecordCap = 400
+    /// While a gesture is active the state is sampled at most this often, so a
+    /// 120 Hz drag contributes about one row per second.
+    static let interactionSampleInterval: TimeInterval = 1
+
+    static let eventName = "waveform_surface_state"
+
+    static func directionName(
+        _ direction: SubtitleSegmentMaterializationDirection?
+    ) -> String {
+        switch direction {
+        case .towardLaterFrames: "later"
+        case .towardEarlierFrames: "earlier"
+        case .stationary: "stationary"
+        case nil: "unknown"
+        }
+    }
+
+    /// Fraction of the visible viewport that the retained page does not cover.
+    ///
+    /// Pure geometry, in the same content-space terms both window owners use.
+    /// `0` means the visible viewport is fully inside the page; `1` means the
+    /// page has left the viewport entirely, which is a blank lane.
+    static func uncoveredViewportRatio(
+        windowOriginX: CGFloat,
+        windowWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat
+    ) -> Double {
+        guard windowOriginX.isFinite,
+              windowWidth.isFinite,
+              windowWidth > 0,
+              contentOffsetX.isFinite,
+              viewportWidth.isFinite,
+              viewportWidth > 0,
+              contentWidth.isFinite,
+              contentWidth > 0 else {
+            return 0
+        }
+        let visibleStartX = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        let visibleEndX = min(contentWidth, visibleStartX + viewportWidth)
+        let visibleWidth = max(0, visibleEndX - visibleStartX)
+        guard visibleWidth > 0 else { return 0 }
+        let pageStartX = max(0, windowOriginX)
+        let pageEndX = min(contentWidth, windowOriginX + windowWidth)
+        let covered = max(
+            0,
+            min(visibleEndX, pageEndX) - max(visibleStartX, pageStartX)
+        )
+        return Double(max(0, min(1, 1 - covered / visibleWidth)))
+    }
+
+    /// Emit on any observable state change, otherwise at most once per
+    /// `interactionSampleInterval` while a gesture is in flight, and never on a
+    /// repeated idle sample.
+    static func shouldEmit(
+        previous: WaveformSurfaceStateSnapshot?,
+        candidate: WaveformSurfaceStateSnapshot,
+        now: TimeInterval,
+        lastEmittedAt: TimeInterval
+    ) -> Bool {
+        guard let previous else { return true }
+        if previous.emitIdentity != candidate.emitIdentity { return true }
+        guard candidate.isInteractionActive else { return false }
+        guard now.isFinite, lastEmittedAt.isFinite else { return true }
+        return now - lastEmittedAt >= interactionSampleInterval
+    }
+
+    static func fields(
+        _ snapshot: WaveformSurfaceStateSnapshot
+    ) -> [String: AutomationLogValue] {
+        func number(_ value: CGFloat) -> AutomationLogValue {
+            .double(value.isFinite ? Double(value) : Double.nan)
+        }
+        return [
+            "renderer": .string(snapshot.renderer.rawValue),
+            "reason": .string(snapshot.reason),
+            "window_origin_x": number(snapshot.windowOriginX),
+            "window_width": number(snapshot.windowWidth),
+            "resident_viewport_count": number(snapshot.residentViewportCount),
+            "refill_direction": .string(snapshot.refillDirection),
+            "raster_generation": .int(Int(clamping: snapshot.rasterGeneration)),
+            "placed_generation": .int(Int(clamping: snapshot.placedGeneration)),
+            "placed_stale": .bool(snapshot.placedStale),
+            "uncovered_viewport_ratio": .double(snapshot.uncoveredViewportRatio),
+            "interaction_active": .bool(snapshot.isInteractionActive),
+            "project_frame": .int(snapshot.projectFrame),
+            "content_offset_x": number(snapshot.contentOffsetX),
+            "viewport_width": number(snapshot.viewportWidth),
+            "content_width": number(snapshot.contentWidth)
+        ]
+    }
+}
+
+/// Bounded, change-gated joint emitter for `waveform_surface_state`.
+///
+/// Two owners write into it — the Metal scene (renderer/hand-off reason) and
+/// the retained lane that resolves the page (window, direction, capacity,
+/// coverage) — so one row carries a state both of them agree on at one instant.
+///
+/// `nonisolated` with one uncontended lock, exactly like
+/// `TimelineStaticSurfaceRebuildKeyTracker`: the retained lane writes from a
+/// SwiftUI body and the scene writes from its main-actor presentation path.
+nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
+    static let shared = WaveformSurfaceStateLedger()
+
+    private let lock = NSLock()
+    private var current = WaveformSurfaceStateSnapshot()
+    private var lastEmitted: WaveformSurfaceStateSnapshot?
+    private var lastEmittedAt: TimeInterval = 0
+    private var emittedCount = 0
+    private var lastPageOriginX: CGFloat = .nan
+    private var lastPageWidth: CGFloat = .nan
+
+    init() {}
+
+    var snapshot: WaveformSurfaceStateSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    /// Rows actually written to the log, i.e. after the change gate, the
+    /// sampling gate and the per-session cap.
+    var loggedRecordCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return min(emittedCount, WaveformSurfaceStatePolicy.sessionRecordCap)
+    }
+
+    /// Metal / fallback / none transitions, with the cause.
+    func recordRenderer(
+        _ renderer: WaveformSurfaceRenderer,
+        reason: String,
+        projectFrame: Int? = nil,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        lock.lock()
+        current.renderer = renderer
+        current.reason = reason
+        if let projectFrame {
+            current.projectFrame = projectFrame
+        }
+        let pending = preparedEmissionLocked(now: now)
+        lock.unlock()
+        emit(pending)
+    }
+
+    /// The retained ruler/waveform page this lane just resolved. Called from
+    /// the lane's rebuild closure, which is also the only place the page can
+    /// change.
+    func recordRetainedPage(
+        originX: CGFloat,
+        width: CGFloat,
+        residentViewportCount: CGFloat,
+        direction: SubtitleSegmentMaterializationDirection?,
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        isInteractionActive: Bool,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        lock.lock()
+        let pageChanged = lastPageOriginX != originX || lastPageWidth != width
+        lastPageOriginX = originX
+        lastPageWidth = width
+        if pageChanged {
+            current.rasterGeneration &+= 1
+        }
+        if !isInteractionActive {
+            // Rebuilds are allowed, so the host can install this page.
+            current.placedGeneration = current.rasterGeneration
+        }
+        current.windowOriginX = originX
+        current.windowWidth = width
+        current.residentViewportCount = residentViewportCount
+        current.refillDirection = WaveformSurfaceStatePolicy
+            .directionName(direction)
+        current.contentOffsetX = contentOffsetX
+        current.viewportWidth = viewportWidth
+        current.contentWidth = contentWidth
+        current.isInteractionActive = isInteractionActive
+        current.uncoveredViewportRatio = WaveformSurfaceStatePolicy
+            .uncoveredViewportRatio(
+                windowOriginX: originX,
+                windowWidth: width,
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            )
+        if pageChanged {
+            current.reason = isInteractionActive
+                ? "page_replaced_during_interaction"
+                : "page_replaced"
+        }
+        let pending = preparedEmissionLocked(now: now)
+        lock.unlock()
+        emit(pending)
+    }
+
+    private func preparedEmissionLocked(
+        now: TimeInterval
+    ) -> (WaveformSurfaceStateSnapshot, [String: AutomationLogValue])? {
+        guard WaveformSurfaceStatePolicy.shouldEmit(
+            previous: lastEmitted,
+            candidate: current,
+            now: now,
+            lastEmittedAt: lastEmittedAt
+        ) else {
+            return nil
+        }
+        lastEmitted = current
+        lastEmittedAt = now
+        emittedCount += 1
+        guard emittedCount <= WaveformSurfaceStatePolicy.sessionRecordCap else {
+            return nil
+        }
+        return (current, WaveformSurfaceStatePolicy.fields(current))
+    }
+
+    private func emit(
+        _ pending: (WaveformSurfaceStateSnapshot, [String: AutomationLogValue])?
+    ) {
+        guard let pending else { return }
+        AutomationLogger.shared.log(
+            WaveformSurfaceStatePolicy.eventName,
+            fields: pending.1
+        )
+    }
+}
+
 @MainActor
 struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
     let renderClock: TimelineRenderClock
@@ -1324,6 +1643,14 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     func notifyReadiness(_ ready: Bool) {
         guard ready != isReady else { return }
         isReady = ready
+        // `false` here is the state in which neither owner can be presenting a
+        // complete waveform, which is exactly the symptom the owner sees as
+        // "waveform disappeared" and could not previously read from a log.
+        WaveformSurfaceStateLedger.shared.recordRenderer(
+            ready ? .metal : .none,
+            reason: ready ? "gpu_scene_ready" : "gpu_scene_not_ready",
+            projectFrame: lastPacket?.projectFrame
+        )
         onReadinessChanged?(ready)
     }
 
@@ -1623,6 +1950,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             isInteractionFallbackActive = true
             interactionFallbackBeganAt = CACurrentMediaTime()
             setMetalLayerHidden(true)
+            WaveformSurfaceStateLedger.shared.recordRenderer(
+                .fallbackCanvas,
+                reason: "interaction_gate",
+                projectFrame: packet.projectFrame
+            )
             AutomationLogger.shared.log(
                 "timeline_gpu_waveform_interaction_fallback",
                 fields: [
@@ -1678,6 +2010,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         interactionFallbackBeganAt = nil
         setMetalLayerHidden(false)
         metalLayerVisibleSince = now
+        WaveformSurfaceStateLedger.shared.recordRenderer(
+            .metal,
+            reason: "stranded_exit:\(exitReason.logName)",
+            projectFrame: lastPacket?.projectFrame
+        )
         AutomationLogger.shared.log(
             "timeline_gpu_waveform_interaction_fallback",
             fields: [
@@ -1715,6 +2052,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         interactionFallbackBeganAt = nil
         setMetalLayerHidden(false)
         metalLayerVisibleSince = now
+        WaveformSurfaceStateLedger.shared.recordRenderer(
+            .metal,
+            reason: "latest_drawable_presented",
+            projectFrame: presentedProjectFrame
+        )
         AutomationLogger.shared.log(
             "timeline_gpu_waveform_interaction_fallback",
             fields: [
@@ -1744,6 +2086,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         interactionFallbackBeganAt = nil
         setMetalLayerHidden(false)
         metalLayerVisibleSince = CACurrentMediaTime()
+        WaveformSurfaceStateLedger.shared.recordRenderer(
+            .metal,
+            reason: "pinch",
+            projectFrame: lastPacket?.projectFrame
+        )
         AutomationLogger.shared.log(
             "timeline_gpu_waveform_interaction_fallback",
             fields: [

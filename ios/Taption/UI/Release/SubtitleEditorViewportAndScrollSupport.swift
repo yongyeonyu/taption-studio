@@ -715,7 +715,25 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
         // or it would keep whatever hue it was born with across theme switches.
         uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor)
             .withAlphaComponent(editorInterfaceSettings.whiteModeEnabled ? 1 : 0.98)
+        // Owner 2026-08-04 #8 — "화이트 테마에서 자막에디터 스크롤 배경이 검정인데
+        // 화이트 테마 톤으로 변경". The groove behind the thumb was a raw
+        // `UIColor(red: 17/255, green: 24/255, blue: 28/255)` written into the
+        // view's initializer, so it stayed near-black under every theme and
+        // painted an opaque black bar down the light editor's trailing edge.
+        // It reads the palette's recessed-well token instead: dark themes keep
+        // a carved-in near-black, light themes get their own paper tone.
+        uiView.trackColor = Self.trackColor(
+            palette: editorInterfaceSettings.palette
+        )
         uiView.updateScrollbarAppearance()
+    }
+
+    /// One definition of the groove tone for both the initial UIKit seed and
+    /// every later theme push, so the two can never disagree.
+    static func trackColor(palette: EditorChromePalette) -> UIColor {
+        UIColor(palette.surfaceRecessed).withAlphaComponent(
+            SubtitleEditorPanelLayoutMetrics.scrollbarTrackOpacity
+        )
     }
 
     final class ScrollbarTouchView: UIView {
@@ -728,6 +746,17 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
             didSet {
                 guard thumbColor != oldValue else { return }
                 thumbView.backgroundColor = thumbColor
+            }
+        }
+        /// Seeded from the process-wide theme mirror for the same reason as
+        /// `thumbColor`: init runs with no SwiftUI environment, and
+        /// `updateUIView` overwrites it with the live palette.
+        var trackColor: UIColor = SubtitleEditorScrollbarView.trackColor(
+            palette: .runtimeMirror
+        ) {
+            didSet {
+                guard trackColor != oldValue else { return }
+                trackView.backgroundColor = trackColor
             }
         }
         var onScrollRequest: ((CGFloat) -> Void)?
@@ -756,12 +785,7 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
             isMultipleTouchEnabled = false
 
             trackView.isUserInteractionEnabled = false
-            trackView.backgroundColor = UIColor(
-                red: 17 / 255,
-                green: 24 / 255,
-                blue: 28 / 255,
-                alpha: SubtitleEditorPanelLayoutMetrics.scrollbarTrackOpacity
-            )
+            trackView.backgroundColor = trackColor
             trackView.layer.cornerRadius = SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth / 2
             trackView.layer.cornerCurve = .continuous
             addSubview(trackView)

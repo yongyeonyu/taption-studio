@@ -1520,6 +1520,155 @@ extension ContentViewModelTests {
         #expect(!fileManager.fileExists(atPath: nestedMediumCacheURL.deletingLastPathComponent().path))
     }
 
+    /// KPD-241: a FAILED Medium attempt must keep its HuggingFace resume
+    /// staging. Purging it made every retry restart the 1.53 GB transfer at
+    /// byte 0, so the download could never converge on a real device.
+    @Test func whisperMenuDownloadFailureRollbackPreservesResumableStaging() throws {
+        let fileManager = FileManager.default
+        let partialMediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let stagingURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let incompleteURL = stagingURL
+            .appendingPathComponent("TextDecoder.mlmodelc", isDirectory: true)
+            .appendingPathComponent("weight.bin.etag.incomplete", isDirectory: false)
+
+        try? fileManager.removeItem(at: partialMediumURL)
+        try? fileManager.removeItem(at: stagingURL)
+        try fileManager.createDirectory(at: partialMediumURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(
+            at: incompleteURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data(repeating: 7, count: 64 * 1024).write(to: incompleteURL)
+        defer {
+            try? fileManager.removeItem(at: partialMediumURL)
+            try? fileManager.removeItem(at: stagingURL)
+        }
+
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+
+        let removedCount = model.rollbackWhisperMenuModelDownloadFailure(modelID: .mediumMultilingual)
+
+        #expect(removedCount == 0)
+        #expect(fileManager.fileExists(atPath: incompleteURL.path))
+        #expect(fileManager.fileExists(atPath: partialMediumURL.path))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"] == nil)
+        let preserved = try #require(fieldsByEvent["whisper_menu_model_partial_download_preserved"]?.last)
+        #expect(preserved["reason"] == .string("download_failed"))
+        #expect(preserved["status"] == .string("preserved"))
+        let rollback = try #require(fieldsByEvent["whisper_menu_model_download_rollback_completed"]?.last)
+        #expect(rollback["removed_artifact_count"] == .int(0))
+        if case let .int(resumableBytes)? = rollback["resumable_byte_count"] {
+            #expect(resumableBytes > 0)
+        } else {
+            Issue.record("rollback did not report resumable_byte_count")
+        }
+    }
+
+    /// A user cancel still reclaims everything — preservation is only for a
+    /// failure the user is expected to retry.
+    @Test func whisperMenuCancelPurgesResumableStaging() throws {
+        let fileManager = FileManager.default
+        let partialMediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let stagingURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let incompleteURL = stagingURL.appendingPathComponent("weight.bin.etag.incomplete", isDirectory: false)
+
+        try? fileManager.removeItem(at: partialMediumURL)
+        try? fileManager.removeItem(at: stagingURL)
+        try fileManager.createDirectory(at: partialMediumURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
+        try Data(repeating: 3, count: 8 * 1024).write(to: incompleteURL)
+        defer {
+            try? fileManager.removeItem(at: partialMediumURL)
+            try? fileManager.removeItem(at: stagingURL)
+        }
+
+        let model = ContentViewModel(previewMode: false)
+        let removedCount = model.cleanupWhisperMenuPartialDownload(
+            modelID: .mediumMultilingual,
+            reason: "cancelled"
+        )
+
+        #expect(removedCount > 0)
+        #expect(!fileManager.fileExists(atPath: incompleteURL.path))
+        #expect(!fileManager.fileExists(atPath: partialMediumURL.path))
+    }
+
+    @Test func whisperMenuModelDownloadSpaceShortfallNamesTheRealPrecondition() {
+        let mediumBytes = Int64(1_529_654_233)
+        let headroom = ContentViewModel.whisperMenuModelDownloadFreeSpaceHeadroomBytes
+
+        // Enough room: no shortfall.
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .mediumMultilingual,
+            availableByteCount: mediumBytes + headroom
+        ) == nil)
+
+        // One byte short: blocked before a multi-gigabyte transfer starts.
+        let shortfall = ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .mediumMultilingual,
+            availableByteCount: mediumBytes + headroom - 1
+        )
+        #expect(shortfall?.requiredByteCount == mediumBytes + headroom)
+        #expect(shortfall?.availableByteCount == mediumBytes + headroom - 1)
+
+        // Already-staged bytes reduce what still has to fit.
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .mediumMultilingual,
+            availableByteCount: headroom + 1_000,
+            resumableByteCount: mediumBytes
+        ) == nil)
+
+        // Unknown capacity must never fail closed.
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .mediumMultilingual,
+            availableByteCount: nil
+        ) == nil)
+
+        // Models without a pinned artifact size are not preflighted.
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .smallMultilingual,
+            availableByteCount: 0
+        ) == nil)
+    }
+
+    @Test func whisperMenuDownloadFailureDetailNamesFailureCategory() {
+        #expect(ContentViewModel.whisperMenuDownloadErrorIsOutOfSpace(
+            CocoaError(.fileWriteOutOfSpace)
+        ))
+        #expect(ContentViewModel.whisperMenuDownloadErrorIsOutOfSpace(
+            NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+        ))
+        #expect(!ContentViewModel.whisperMenuDownloadErrorIsOutOfSpace(URLError(.timedOut)))
+
+        let interrupted = AppUIStrings.speechModelDownloadInterruptedMessage(model: "Medium Multilingual")
+        #expect(interrupted.contains("Medium Multilingual"))
+        #expect(!interrupted.contains("{model}"))
+        let needsSpace = AppUIStrings.speechModelDownloadNeedsFreeSpaceMessage(
+            model: "Medium Multilingual",
+            requiredSize: "1.79 GB",
+            availableSize: "400 MB"
+        )
+        #expect(needsSpace.contains("1.79 GB"))
+        #expect(needsSpace.contains("400 MB"))
+        #expect(!needsSpace.contains("{required}"))
+        #expect(!needsSpace.contains("{available}"))
+    }
+
     @Test func whisperMenuMediumCatalogManifestEnablesDownload() throws {
         let descriptor = try #require(
             WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)

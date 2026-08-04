@@ -22,8 +22,6 @@
 "Chapters" = "章节";
 
 /* Screen: help */
-"helpTouchWidgetSlide1" = "触控组件——在任意位置拖动即可移动播放头。它会保持自身视图居中，因此短距离拖动也能覆盖整条时间线。单指双击会打开“标记与备注”。双指手势用于分割和合并，双指双击会在播放头位置应用时间。";
-"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. A one-finger double tap opens Marker & Memo. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "触控组件——在任意位置拖动即可移动播放头。它会保持自身视图居中，因此短距离拖动也能覆盖整条时间线。单指双击会打开“标记与备注”。双指手势用于分割和合并，双指双击会在播放头位置应用时间。";
 "markerChapterFieldTitle" = "章节";
 "Chapter" = "章节";
 "markerChapterPlaceholder" = "YouTube 章节标题";

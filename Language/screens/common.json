@@ -2048,6 +2048,58 @@
       "hin": "अध्याय",
       "zho": "章节",
       "key": "youtube.chapters"
+    },
+    {
+      "variable": "speechModelDownloadInterruptedTemplate",
+      "source": "{model} download was interrupted. Tap Download to resume where it stopped.",
+      "eng": "{model} download was interrupted. Tap Download to resume where it stopped.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speechModelDownloadNeedsFreeSpaceTemplate",
+      "source": "{model} needs {required} of free space. Only {available} is available. Free up space and try again.",
+      "eng": "{model} needs {required} of free space. Only {available} is available. Free up space and try again.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speechModelDownloadOutOfSpaceTemplate",
+      "source": "{model} download stopped: the device ran out of space. Free up space and tap Download to resume.",
+      "eng": "{model} download stopped: the device ran out of space. Free up space and tap Download to resume.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speechModelDownloadVerificationFailedTemplate",
+      "source": "{model} download failed verification. Tap Download to fetch the model again.",
+      "eng": "{model} download failed verification. Tap Download to fetch the model again.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

@@ -153,7 +153,9 @@ struct WaveformPanelView: View {
             cache: cache,
             loadState: loadState,
             timelineTotalFrames: timelineTotalFrames,
-            timelineDuration: authoritativeWaveformDuration
+            timelineDuration: authoritativeWaveformDuration,
+            paletteIdentity: editorInterfaceSettings.accentTheme.rawValue,
+            usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
         )
         let showsTimelineBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
             zoomPercent: zoomState.displayPercent
@@ -467,6 +469,13 @@ struct WaveformPanelView: View {
                             contentWidth: layout.contentWidth
                         )
                     )
+                    // Owner ("웨이브폼의 상태를 로그로 확인하게 추가"): joins this
+                    // page with the Metal/fallback renderer state into one
+                    // bounded `waveform_surface_state` record.
+                    let _ = recordWaveformSurfaceState(
+                        window: retainedPixelWindow,
+                        layout: layout
+                    )
                     // C-2 instrumentation. This closure IS the retained page's
                     // rebuild, so a key change here is exactly one rebuild of
                     // the ruler / waveform surface.
@@ -581,6 +590,34 @@ struct WaveformPanelView: View {
             }
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()
+    }
+
+    /// Records this lane's resolved retained page into the shared waveform
+    /// surface state.
+    ///
+    /// This is the only place the page can change, so it is also the only place
+    /// a new raster generation can begin. The renderer half of the same record
+    /// is written by `TimelineWaveformGPUSceneUIView`; the ledger emits one
+    /// joint row, change-gated and sampled at most once a second while a
+    /// gesture is in flight, with a hard per-session cap.
+    private func recordWaveformSurfaceState(
+        window: WaveformRetainedPixelWindow?,
+        layout: TimelineViewportLayout
+    ) {
+        guard let window else { return }
+        WaveformSurfaceStateLedger.shared.recordRetainedPage(
+            originX: window.startX,
+            width: window.width,
+            residentViewportCount:
+                AdaptiveRetainedPageCapacityPolicy
+                    .currentResidentViewportCount(),
+            direction: refillDirectionTracker.currentDirection,
+            contentOffsetX: layout.contentOffsetX,
+            viewportWidth: layout.viewportWidth,
+            contentWidth: layout.contentWidth,
+            isInteractionActive: BackgroundAnalysisInteractionGate.shared
+                .isInteractionActive
+        )
     }
 
     private func applyLoadingWaveformProgress(_ update: (requestID: UUID, fraction: Double)) {
@@ -1835,13 +1872,33 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
     let loadStateDescription: String
     let timelineTotalFrames: Int
     let timelineDurationMicros: Int64
+    /// IMPORTANT!! The accent theme is part of this lane's identity, not just
+    /// of its environment. This identity is the ruler/waveform page's
+    /// `contentInvalidationID`, so it decides both the SwiftUI `.id()` of the
+    /// retained content and `TimelineLiveSurfaceMaterializationIdentity`.
+    /// While it stayed palette-blind, a theme change could not re-materialize
+    /// the already-rasterized page: `shouldRefreshMaterializedContent` refuses
+    /// a refresh whenever the lane is live (playback, scrub, or an armed
+    /// `BackgroundAnalysisInteractionGate` — a settings/editor touch arms it),
+    /// and every other identity member is constant while the editor is idle.
+    /// The ruler therefore kept the OLD palette until the next drag moved
+    /// `materializationFrame`, which is exactly the owner's portrait report.
+    /// The sibling lanes already carry this: the segment lane through
+    /// `SegmentTimelineStaticSurfaceRebuildKey.paletteIdentity`, the Metal
+    /// waveform through `TimelineWaveformGPUScenePlan.styleRevision`.
+    let paletteIdentity: String
+    let usesWhiteMode: Bool
 
     init(
         cache: WaveformLowResolutionCache,
         loadState: WaveformLoadState,
         timelineTotalFrames: Int,
-        timelineDuration: TimeInterval
+        timelineDuration: TimeInterval,
+        paletteIdentity: String,
+        usesWhiteMode: Bool
     ) {
+        self.paletteIdentity = paletteIdentity
+        self.usesWhiteMode = usesWhiteMode
         sourceID = cache.descriptor.sourceID
         durationMicros = Int64((cache.descriptor.duration * 1_000_000).rounded())
         fpsMilliframe = Int64(

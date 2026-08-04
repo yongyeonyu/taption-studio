@@ -197,17 +197,61 @@ final class WaveformColumnRenderCacheTests: XCTestCase {
             cache: progressCache,
             loadState: loadState,
             timelineTotalFrames: 1_800,
-            timelineDuration: 60
+            timelineDuration: 60,
+            paletteIdentity: EditorAccentTheme.blue.rawValue,
+            usesWhiteMode: false
         )
         let second = WaveformPanelRenderIdentity(
             cache: loadedCache,
             loadState: loadState,
             timelineTotalFrames: 1_800,
-            timelineDuration: 60
+            timelineDuration: 60,
+            paletteIdentity: EditorAccentTheme.blue.rawValue,
+            usesWhiteMode: false
         )
 
         XCTAssertNotEqual(first, second)
         XCTAssertNotEqual(first.contentFingerprint, second.contentFingerprint)
+    }
+
+    /// Owner defect 7 (build 34, portrait): changing the theme left the
+    /// timeline ruler painted in the OLD palette until the user dragged. The
+    /// ruler lives inside the retained `waveform_panel` page, whose only
+    /// content-side invalidation input is this identity; a palette-blind
+    /// identity cannot re-materialize that page on its own.
+    @MainActor
+    func testWaveformPanelRenderIdentityChangesWhenOnlyTheAccentThemeChanges() {
+        let cache = makeWaveformCache(
+            peaks: (0..<600).map { Float($0 % 40) / 40 },
+            sourceID: "palette-identity.mov"
+        )
+        let loadState = WaveformLoadState.loaded(
+            requestID: UUID(),
+            peakCount: 600,
+            cacheLevelCount: cache.levels.count
+        )
+
+        func identity(for theme: EditorAccentTheme) -> WaveformPanelRenderIdentity {
+            WaveformPanelRenderIdentity(
+                cache: cache,
+                loadState: loadState,
+                timelineTotalFrames: 1_800,
+                timelineDuration: 60,
+                paletteIdentity: theme.rawValue,
+                usesWhiteMode: theme.prefersLightAppearance
+            )
+        }
+
+        // Every shipped theme has to produce its own page identity, otherwise
+        // switching between two of them leaves the retained ruler untouched.
+        let identities = EditorAccentTheme.allCases.map(identity(for:))
+        XCTAssertEqual(Set(identities).count, EditorAccentTheme.allCases.count)
+        // Same media, same frames, same load state — only the palette moved.
+        XCTAssertNotEqual(identity(for: .blue), identity(for: .arcticBlue))
+        XCTAssertEqual(
+            identity(for: .blue).contentFingerprint,
+            identity(for: .arcticBlue).contentFingerprint
+        )
     }
 
     private func makeWaveformCache(

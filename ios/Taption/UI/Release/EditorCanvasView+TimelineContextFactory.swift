@@ -268,6 +268,7 @@ extension EditorCanvasView {
                     finished: finished
                 )
             },
+            onSubtitleSplitHandleCursorScrub: updateSubtitleSplitCursorFromTrackpad,
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,

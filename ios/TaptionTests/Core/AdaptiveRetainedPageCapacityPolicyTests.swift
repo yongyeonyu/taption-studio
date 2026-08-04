@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 
 @testable import Taption
@@ -245,4 +246,287 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
         #expect(live <= Policy.maximumResidentViewportCount)
         #expect(live == live.rounded(.down))
     }
+
+    // MARK: - gesture hold: (granted, held, interacting, shedding) -> published
+
+    private static func resolved(
+        granted: CGFloat,
+        held: CGFloat?,
+        interacting: Bool,
+        shedding: Bool = false
+    ) -> CGFloat {
+        Policy.resolvedResidentViewportCount(
+            grantedCount: granted,
+            heldCount: held,
+            isInteractionActive: interacting,
+            isShedding: shedding
+        )
+    }
+
+    /// Idle is the shipping behavior, byte for byte: the live grant passes
+    /// straight through whatever is held and whatever the pressure state is.
+    @Test func anIdleResolveAlwaysPublishesTheLiveGrant() {
+        for granted in Self.capacityBand {
+            for held in Self.heldValues {
+                for shedding in [false, true] {
+                    #expect(
+                        Self.resolved(
+                            granted: granted,
+                            held: held,
+                            interacting: false,
+                            shedding: shedding
+                        ) == granted
+                    )
+                }
+            }
+        }
+    }
+
+    /// The build-34 defect: the live budget moved 259–425 MB and re-granted
+    /// 6↔10 viewports 42 times in one session. Every one of those changes fails
+    /// `geometryMatches` and re-rasters the resident page, so during a gesture
+    /// the page keeps the capacity its pixels were baked for — in BOTH
+    /// directions, since a shrink re-rasters exactly as expensively as a grow.
+    @Test func anInteractionHoldsTheCapacityItsPixelsWereBakedFor() {
+        #expect(Self.resolved(granted: 10, held: 6, interacting: true) == 6)
+        #expect(Self.resolved(granted: 6, held: 10, interacting: true) == 10)
+        #expect(Self.resolved(granted: 4, held: 10, interacting: true) == 10)
+        #expect(Self.resolved(granted: 10, held: 10, interacting: true) == 10)
+    }
+
+    /// Exception 1 — the memory contract survives the hold. Shedding grants the
+    /// four-viewport floor, and that contraction lands in the same call, mid
+    /// gesture included. `min` also means shedding can never be a back door for
+    /// an increase.
+    @Test func sheddingContractsImmediatelyEvenMidInteraction() {
+        for tier in DevicePerformanceTier.allCases {
+            for shedding in [AdaptiveCacheSheddingLevel.trimHalf, .purgeAll] {
+                let granted = Self.capacity(tier, 4_096, shedding: shedding)
+                #expect(granted == Policy.minimumResidentViewportCount)
+                #expect(
+                    Self.resolved(
+                        granted: granted,
+                        held: 10,
+                        interacting: true,
+                        shedding: true
+                    ) == 4
+                )
+            }
+        }
+        // A shedding grant that is somehow larger than the held page still
+        // cannot grow it mid-gesture.
+        #expect(
+            Self.resolved(
+                granted: 10,
+                held: 6,
+                interacting: true,
+                shedding: true
+            ) == 6
+        )
+    }
+
+    /// Nothing is resident before the first resolve, so there is no page to
+    /// protect and the grant passes through even inside a gesture.
+    @Test func theFirstResolveOfTheProcessAdoptsTheGrant() {
+        #expect(Self.resolved(granted: 10, held: nil, interacting: true) == 10)
+        #expect(
+            Self.resolved(
+                granted: 4,
+                held: nil,
+                interacting: true,
+                shedding: true
+            ) == 4
+        )
+    }
+
+    /// The complete decision table, exhaustively.
+    @Test func theHoldTableIsExhaustiveOverGrantHeldInteractionAndShedding() {
+        for granted in Self.capacityBand {
+            for held in Self.heldValues {
+                for interacting in [false, true] {
+                    for shedding in [false, true] {
+                        let value = Self.resolved(
+                            granted: granted,
+                            held: held,
+                            interacting: interacting,
+                            shedding: shedding
+                        )
+                        #expect(value >= Policy.minimumResidentViewportCount)
+                        #expect(value <= Policy.maximumResidentViewportCount)
+                        #expect(value == value.rounded(.down))
+
+                        guard interacting, let held else {
+                            #expect(value == granted)
+                            continue
+                        }
+                        // An interaction never grows a resident page...
+                        #expect(value <= held)
+                        // ...and only pressure is allowed to shrink one.
+                        #expect(value == (shedding ? min(granted, held) : held))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func degenerateHoldInputsFallBackToTheBaseline() {
+        #expect(
+            Self.resolved(granted: .nan, held: 10, interacting: false) == 4
+        )
+        #expect(Self.resolved(granted: 10, held: .nan, interacting: true) == 4)
+        #expect(Self.resolved(granted: 10, held: 1_000, interacting: true) == 10)
+        #expect(Self.resolved(granted: 1_000, held: nil, interacting: false) == 10)
+    }
+
+    // MARK: - gesture hold: the shared held-grant carrier
+
+    /// Idle resolves adopt the latest grant, which is where a grown budget
+    /// becomes a bigger page — the one moment a re-raster is free.
+    @Test func idleResolvesAdoptTheLatestGrant() {
+        let hold = AdaptiveRetainedPageCapacityHold()
+
+        #expect(hold.heldResidentViewportCount == nil)
+        #expect(Self.publish(6, to: hold) == 6)
+        #expect(hold.heldResidentViewportCount == 6)
+        #expect(Self.publish(10, to: hold) == 10)
+        #expect(Self.publish(4, to: hold) == 4)
+        #expect(hold.heldResidentViewportCount == 4)
+    }
+
+    /// The field series, replayed: one gesture, a budget flapping across the
+    /// 6↔10 boundary, and exactly one published capacity for the whole gesture.
+    @Test func oneGesturePublishesExactlyOneCapacity() {
+        let hold = AdaptiveRetainedPageCapacityHold()
+        #expect(Self.publish(6, to: hold) == 6)
+
+        let duringGesture = [10, 6, 10, 10, 4, 8, 10, 6].map {
+            Self.publish(CGFloat($0), to: hold, interacting: true)
+        }
+
+        #expect(Set(duringGesture) == [6])
+        #expect(hold.heldResidentViewportCount == 6)
+        // The grant is deferred, never dropped: the first idle resolve after
+        // the gesture adopts it.
+        #expect(Self.publish(10, to: hold) == 10)
+    }
+
+    /// Exception 1 end to end: pressure shrinks the page during the gesture,
+    /// and a budget that recovers before release still cannot re-expand it.
+    @Test func sheddingShrinksMidGestureAndCannotReExpandBeforeRelease() {
+        let hold = AdaptiveRetainedPageCapacityHold()
+        #expect(Self.publish(10, to: hold) == 10)
+
+        #expect(Self.publish(10, to: hold, interacting: true) == 10)
+        #expect(
+            Self.publish(4, to: hold, interacting: true, shedding: true) == 4
+        )
+        #expect(hold.heldResidentViewportCount == 4)
+        #expect(Self.publish(10, to: hold, interacting: true) == 4)
+        #expect(Self.publish(10, to: hold) == 10)
+    }
+
+    /// Adoption is a resolve, not a clock. A gesture that resumes before any
+    /// lane resolved keeps the held page instead of paying for a re-raster
+    /// nobody would have seen.
+    @Test func reInteractionBeforeAnIdleResolveKeepsTheHeldPage() {
+        let hold = AdaptiveRetainedPageCapacityHold()
+        #expect(Self.publish(6, to: hold) == 6)
+        #expect(Self.publish(10, to: hold, interacting: true) == 6)
+
+        // Gate clears and re-engages with no resolve in between.
+        #expect(Self.publish(10, to: hold, interacting: true) == 6)
+        #expect(hold.heldResidentViewportCount == 6)
+
+        #expect(Self.publish(10, to: hold) == 10)
+    }
+
+    /// The two retained lanes (waveform/ruler/clip pixel window and the
+    /// retained content layer) resolve independently and may sample different
+    /// live grants. One carrier means they cannot diverge.
+    @Test func everyLaneInTheSameGesturePublishesTheSameCapacity() {
+        let hold = AdaptiveRetainedPageCapacityHold()
+        #expect(Self.publish(6, to: hold) == 6)
+
+        let waveformLane = Self.publish(10, to: hold, interacting: true)
+        let contentLayerLane = Self.publish(4, to: hold, interacting: true)
+        let diagnosticsLane = Self.publish(8, to: hold, interacting: true)
+
+        #expect(waveformLane == 6)
+        #expect(contentLayerLane == 6)
+        #expect(diagnosticsLane == 6)
+    }
+
+    /// The live accessor must resolve THROUGH the carrier; a lane that read the
+    /// governor directly would re-place its page mid-drag again.
+    @Test func theLiveAccessorPublishesThroughTheHeldGrant() {
+        let hold = AdaptiveRetainedPageCapacityHold()
+
+        let idle = Policy.currentResidentViewportCount(
+            isInteractionActive: false,
+            hold: hold
+        )
+        #expect(hold.heldResidentViewportCount == idle)
+
+        let duringGesture = Policy.currentResidentViewportCount(
+            isInteractionActive: true,
+            hold: hold
+        )
+        #expect(duringGesture == idle)
+        #expect(hold.heldResidentViewportCount == idle)
+    }
+
+    /// Every retained-page lane resolves capacity through the shared accessor
+    /// with no arguments, so all of them inherit the same gate and the same
+    /// held grant by construction.
+    @Test func everyRetainedPageLaneResolvesCapacityThroughTheSharedHold() throws {
+        for path in [
+            "Taption/Core/Engine/Waveform/WaveformRetainedRenderWindowPolicy.swift",
+            "Taption/UI/Release/TimelineTrackHostView.swift",
+            "Taption/UI/Release/WaveformPanelView.swift",
+            "Taption/UI/Release/SubtitleFrameTrackView.swift",
+            "Taption/UI/Release/SegmentTimelineRenderDiagnostics.swift"
+        ] {
+            let source = try retainedCapacityLaneSourceText(path)
+            let calls = source.components(
+                separatedBy: "currentResidentViewportCount("
+            ).count - 1
+            let sharedCalls = source.components(
+                separatedBy: "currentResidentViewportCount()"
+            ).count - 1
+
+            #expect(calls > 0)
+            // A lane that supplied its own gate or its own carrier could opt a
+            // page out of the hold, which is the exact build-34 defect.
+            #expect(calls == sharedCalls)
+        }
+    }
+
+    private static let capacityBand: [CGFloat] = [4, 5, 6, 7, 8, 9, 10]
+
+    private static let heldValues: [CGFloat?] =
+        [nil] + capacityBand.map { Optional($0) }
+
+    private static func publish(
+        _ granted: CGFloat,
+        to hold: AdaptiveRetainedPageCapacityHold,
+        interacting: Bool = false,
+        shedding: Bool = false
+    ) -> CGFloat {
+        hold.resolvedResidentViewportCount(
+            grantedCount: granted,
+            isInteractionActive: interacting,
+            isShedding: shedding
+        )
+    }
+}
+
+private func retainedCapacityLaneSourceText(_ path: String) throws -> String {
+    let iosRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+    return try String(
+        contentsOf: iosRoot.appendingPathComponent(path),
+        encoding: .utf8
+    )
 }

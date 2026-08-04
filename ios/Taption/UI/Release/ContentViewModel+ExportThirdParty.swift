@@ -204,7 +204,9 @@ extension ContentViewModel {
                         "luma_project_inspected",
                         fields: [
                             "status": .string("ok"),
-                            "project_title": .string(inspectedProject.summary.projectTitle),
+                            "project_title": .string(
+                                DiagnosticsUserContentMask.displayName(inspectedProject.summary.projectTitle)
+                            ),
                             "empty_overlay_count": .int(inspectedProject.summary.emptyOverlayTrackOffsets.count),
                             "occupied_overlay_count": .int(inspectedProject.summary.occupiedOverlayTrackOffsets.count)
                         ]

@@ -2,12 +2,65 @@ import SwiftUI
 import Combine
 import UIKit
 
-private struct SubtitleFrameTrackRetainedContentIdentity: Hashable {
+/// Everything about the subtitle lane's hosted SwiftUI page that must force a
+/// re-host while the retained lane is live.
+///
+/// IMPORTANT!! `TimelineRetainedContentTranslationHost.updateUIViewController`
+/// skips `updateRootView` for the whole of a live gesture unless
+/// `TimelineLiveSurfacePresentationPolicy.shouldRefreshMaterializedContent`
+/// sees this identity change. A member that is missing here does not merely
+/// update late — the hosted page keeps its PRE-GESTURE props for the entire
+/// drag, so every body-derived gate inside it is structurally dead.
+///
+/// `wholeSegmentMoveSuppressedSegmentIDs` is that missing member for a whole
+/// subtitle move. The page's own suppression gate
+/// (`SegmentTimelineBlockView.suppressesCanonicalPixels`) already existed, but
+/// none of the frame/selection/edit members above move when a move begins, so
+/// the page never learned the moved segment had a live retained replacement:
+/// builds 27-34 logged 111 `subtitle_whole_move_packet_fanout` records against
+/// 0 `subtitle_whole_move_swiftui_suppression_reconciled` records. The frozen
+/// page kept drawing the editing-session target's OPAQUE cover tile plus its
+/// single-ink `palette.primaryText` text copy above the retained node — the
+/// gray second row the owner reported three times.
+///
+/// Cost: the set changes when a segment enters or leaves the live replacement
+/// set (move begin, an accumulated mid-drag crossing, release/cancel) — never
+/// per input frame. Ordinary movement stays a CALayer translation.
+struct SubtitleFrameTrackRetainedContentIdentity: Hashable {
     let subtitlesRevision: Int
     let selectedSubtitleID: UUID?
     let activeSubtitleID: UUID?
     let editingSubtitleID: UUID?
     let focusedEditingSubtitleID: UUID?
+    /// Exactly the segment IDs whose canonical SwiftUI pixels the hosted page
+    /// must suppress. The page reads this member instead of recomputing the
+    /// policy, so "the identity that re-hosts" and "the set that suppresses"
+    /// cannot drift apart.
+    let wholeSegmentMoveSuppressedSegmentIDs: Set<UUID>
+
+    @MainActor
+    static func make(
+        subtitlesRevision: Int,
+        selectedSubtitleID: UUID?,
+        activeSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        focusedEditingSubtitleID: UUID?,
+        gestureManager: SubtitleFrameTrackGestureManager
+    ) -> SubtitleFrameTrackRetainedContentIdentity {
+        SubtitleFrameTrackRetainedContentIdentity(
+            subtitlesRevision: subtitlesRevision,
+            selectedSubtitleID: selectedSubtitleID,
+            activeSubtitleID: activeSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            focusedEditingSubtitleID: focusedEditingSubtitleID,
+            wholeSegmentMoveSuppressedSegmentIDs:
+                SubtitleWholeSegmentMoveCanonicalPixelPolicy.hiddenSegmentIDs(
+                    visualKind: gestureManager.activeSegmentMoveVisualKind,
+                    replacementSegmentIDs: gestureManager
+                        .liveWholeSegmentMoveReplacementSegmentIDs
+                )
+        )
+    }
 }
 
 private struct SubtitleModeTransitionPresentationOwnershipSignature:
@@ -1249,7 +1302,9 @@ private final class SubtitleFrameTrackLocalizedHighlightHostView: UIView {
         to highlightLayer: CAShapeLayer
     ) {
         highlightLayer.frame = presentation.rect
-        let inset = style.lineWidth / 2
+        let inset = SubtitleSegmentVisualContract.outlineStrokeInset(
+            lineWidth: style.lineWidth
+        )
         highlightLayer.path = CGPath(
             rect: highlightLayer.bounds.insetBy(dx: inset, dy: inset),
             transform: nil
@@ -1716,6 +1771,19 @@ struct SubtitleFrameTrackView: View, Equatable {
             TimelineSegmentSurfaceSnapshotVersion.resolve(
                 segments: spineSegments
             )
+        // Built once per body evaluation and consumed twice: as the retained
+        // page's materialization identity (which re-hosts the page) and, inside
+        // the content closure below, as the page's suppression set. One value,
+        // so a suppressed segment is always a re-hosted segment.
+        let retainedContentIdentity =
+            SubtitleFrameTrackRetainedContentIdentity.make(
+                subtitlesRevision: context.subtitlesRevision,
+                selectedSubtitleID: context.selectedSubtitleID,
+                activeSubtitleID: context.activeSubtitleID,
+                editingSubtitleID: context.editingSubtitleID,
+                focusedEditingSubtitleID: context.focusedEditingSubtitleID,
+                gestureManager: gestureManager
+            )
 
         TimelineViewportCanvas(
             videoState: context.videoState,
@@ -1745,15 +1813,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             diagnosticSurfaceRole: "subtitle_frame_track",
             canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-            retainedContentIdentity: AnyHashable(
-                SubtitleFrameTrackRetainedContentIdentity(
-                    subtitlesRevision: context.subtitlesRevision,
-                    selectedSubtitleID: context.selectedSubtitleID,
-                    activeSubtitleID: context.activeSubtitleID,
-                    editingSubtitleID: context.editingSubtitleID,
-                    focusedEditingSubtitleID: context.focusedEditingSubtitleID
-                )
-            ),
+            retainedContentIdentity: AnyHashable(retainedContentIdentity),
             playTimePublisher: context.playTimePublisher,
             spineSegments: spineSegments,
             spineDocumentVersion: spineSegmentVersion,
@@ -2019,13 +2079,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 return ids
             }()
+            // Read from the materialization identity, never recomputed here.
+            // This page only exists on screen in the version the identity
+            // materialized, so any set the identity does not carry would be a
+            // suppression the retained host never re-hosts for.
             let wholeSegmentMoveCanonicalHiddenSegmentIDs =
-                SubtitleWholeSegmentMoveCanonicalPixelPolicy.hiddenSegmentIDs(
-                    visualKind: gestureManager.activeSegmentMoveVisualKind,
-                    replacementSegmentIDs:
-                        gestureManager
-                        .liveWholeSegmentMoveReplacementSegmentIDs
-                )
+                retainedContentIdentity.wholeSegmentMoveSuppressedSegmentIDs
             // Owner P0-2 (device 00.00.27 (28)): the STATIC raster bakes the
             // long-press selection band into its primitives, and the baked
             // band at the ORIGINAL frame range survived the whole-move
@@ -4452,6 +4511,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                 "chrome_rendered_hidden_segment_count": .int(0),
                 "boundary_handle_source_hidden_segment_ids": .string(
                     AutomationLogger.sortedIDList(boundaryHandleHiddenIDs)
+                ),
+                // The editing-session target is the ONE block that still draws
+                // an opaque cover tile plus its own text copy above the
+                // retained node, so a device log has to say whether the moved
+                // segment was that block. Without these two fields a
+                // suppressed record cannot distinguish the reported gray-row
+                // world from an ordinary move of a non-editing segment.
+                "editing_target_id": .string(
+                    context.editingSubtitleID?.uuidString ?? ""
+                ),
+                "editing_target_in_replacement": .bool(
+                    context.editingSubtitleID.map(hiddenIDs.contains) ?? false
                 ),
                 "swiftui_page_builds_base_artwork": .bool(
                     swiftUIPageBuildsBaseArtwork

@@ -61,14 +61,20 @@ enum SegmentTimelineChromeStyleResolver {
                 : palette.inactiveSegmentStroke
         }()
 
+        // One shared width per state for every outline owner: the retained
+        // vector node, this SwiftUI overlay, the localized playback highlight
+        // and the interactive block's canvas chrome.
         let lineWidth: CGFloat = {
             if isOverlap || isBoundaryAdjusted {
-                return 2.3
+                return SubtitleSegmentVisualContract.alertSegmentOutlineWidth
             }
             if isMergePreview {
-                return 2
+                return SubtitleSegmentVisualContract
+                    .emphasizedSegmentOutlineWidth
             }
-            return active ? 2 : 1
+            return SubtitleSegmentVisualContract.segmentOutlineWidth(
+                isEmphasized: active
+            )
         }()
 
         return SegmentTimelineChromeStyle(
@@ -143,7 +149,9 @@ struct SegmentTimelineChromeOverlayView: View {
                 displayScale: displayScale,
                 segmentHeight: proxy.size.height
             )
-            let inset = style.lineWidth / 2
+            let inset = SubtitleSegmentVisualContract.outlineStrokeInset(
+                lineWidth: style.lineWidth
+            )
             let minX = inset
             let maxX = max(inset, proxy.size.width - inset)
             let minY = inset

@@ -164,10 +164,16 @@ struct HelpContentTests {
         #expect(text.contains("재생") || text.contains("일시정지"))
     }
 
+    // Build 34: the zoom row's fit controls are text buttons — a seconds label
+    // ("8s") and a percent label — not the retired triangle/square glyphs, so
+    // the help must name what is actually printed on them.
     @Test func helpTimelineNavigationMentionsCanvasZoomAndTouch() async throws {
         let text = topicText("help-timeline-navigation")
         #expect(text.contains("보라색") || text.contains("파란색"))
-        #expect(text.contains("세모") || text.contains("네모"))
+        #expect(text.contains("초 버튼"))
+        #expect(text.contains("% 버튼"))
+        #expect(!text.contains("세모"))
+        #expect(!text.contains("네모"))
         #expect(text.contains("루프") || text.contains("이전") || text.contains("다음"))
     }
 
@@ -187,6 +193,46 @@ struct HelpContentTests {
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
         #expect(koreanText.contains("한 손가락 더블 탭"))
         #expect(koreanText.contains("두 손가락 더블 탭"))
+    }
+
+    /// Build 34: the trackpad badge is the widget's complete gesture reference.
+    /// Each expectation below names one SHIPPED contract, so a policy that is
+    /// renamed or dropped without touching the help fails here rather than
+    /// leaving the popup describing a gesture the widget no longer runs.
+    @Test func touchWidgetHelpCoversEveryShippedTrackpadGesture() async throws {
+        let korean = try #require(
+            HelpLanguage.korean
+                .immediateLocalizedTopics(from: HelpContent.topics)
+                .first(where: { $0.id == "help-touch-widget" })
+        )
+        let koreanText = korean.slides.map(\.description).joined(separator: " ")
+
+        // TrackpadFrameDetentPolicy — held precise scrub with a per-frame detent.
+        #expect(koreanText.contains("정밀 탐색"))
+        // TrackpadShuttleGesturePolicy — held double-tap tail, 1x…6x ladder.
+        #expect(koreanText.contains("셔틀"))
+        #expect(koreanText.contains("6배속"))
+        // TimelineTrackpadGesturePolicy — two-finger pinch and vertical slice.
+        #expect(koreanText.contains("확대·축소"))
+        #expect(koreanText.contains("50% 지점"))
+        // EditorMultiFingerUndoRedoGestureLayer — 2 = undo, 3 = redo.
+        #expect(koreanText.contains("두 손가락 탭은 실행 취소"))
+        #expect(koreanText.contains("세 손가락 탭은 다시 실행"))
+        // SubtitleSplitTrackpadHandleRoutingPolicy — drag moves the handle and
+        // the dialog's primary button is the app-standard confirm.
+        #expect(koreanText.contains("분할 손잡이"))
+        #expect(koreanText.contains("확인"))
+        #expect(!koreanText.contains("반반"))
+        // preservesKeyboardOnTouch — the keyboard survives a pad touch.
+        #expect(koreanText.contains("키보드가 사라지지 않습니다"))
+
+        let englishText = try #require(
+            HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
+        ).slides.map(\.description).joined(separator: " ").lowercased()
+        #expect(englishText.contains("shuttle"))
+        #expect(englishText.contains("precise scrub"))
+        #expect(englishText.contains("three-finger tap"))
+        #expect(englishText.contains("split handle"))
     }
 
     @Test func helpSubtitleEditingMentionsColorsHandlesAndShortcuts() async throws {

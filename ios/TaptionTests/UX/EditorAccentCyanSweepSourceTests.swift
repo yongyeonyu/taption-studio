@@ -106,6 +106,49 @@ struct EditorAccentCyanSweepSourceTests {
         #expect(editorRow.contains("lhs.accentTheme == rhs.accentTheme"))
     }
 
+    /// Owner defect 7 (build 34, portrait): "세로모드에서 테마 변경시 룰러 부분은
+    /// 드래그 한 이후에 바뀜" — the timeline ruler kept the previous palette until
+    /// the user dragged.
+    ///
+    /// The `.equatable()` surfaces above are only half of the contract. The
+    /// ruler is not one of them: it lives inside the RETAINED `waveform_panel`
+    /// page, a `UIHostingController` whose root view is replaced only when
+    /// `TimelineLiveSurfacePresentationPolicy.shouldRefreshMaterializedContent`
+    /// says so. That gate refuses a refresh whenever the lane is live and the
+    /// materialization identity is unchanged, and the only content-side input
+    /// to that identity is `WaveformPanelRenderIdentity` (media + frames +
+    /// load state). A theme change moved none of those, so the rasterized page
+    /// survived until an unrelated identity member (`materializationFrame`)
+    /// moved — i.e. until the first drag.
+    ///
+    /// The two sibling lanes already carry the palette in their own rebuild
+    /// authority; this pins all three together so no retained timeline surface
+    /// can go palette-blind again.
+    @Test func themeChangesInvalidateRetainedTimelineLaneIdentities() throws {
+        let waveformPanel = try fileText(appSource("UI/Release/WaveformPanelView.swift"))
+        // The ruler/waveform page identity carries the palette...
+        #expect(waveformPanel.contains("let paletteIdentity: String"))
+        #expect(waveformPanel.contains("paletteIdentity: editorInterfaceSettings.accentTheme.rawValue"))
+        #expect(waveformPanel.contains("usesWhiteMode: editorInterfaceSettings.whiteModeEnabled"))
+        // ...and that identity is exactly what invalidates the retained page
+        // and the SwiftUI content subtree the ruler is built in.
+        #expect(waveformPanel.contains("contentInvalidationID: AnyHashable(waveformRenderIdentity)"))
+        #expect(waveformPanel.contains(".id(waveformRenderIdentity)"))
+        // The Metal waveform on the same lane keys its style the same way.
+        #expect(waveformPanel.contains("accentThemeRawValue:"))
+
+        // Sibling retained lane: the subtitle-segment static surface.
+        let subtitleTrack = try fileText(appSource("UI/Release/SubtitleFrameTrackView.swift"))
+        #expect(subtitleTrack.contains("paletteIdentity: editorInterfaceSettings.accentTheme.rawValue"))
+
+        // And the rebuild authority that classifies a palette move as a real
+        // rebuild rather than a placement update.
+        let rebuildPolicy = try fileText(
+            appSource("Core/Engine/Presentation/SegmentTimelineStaticSurfaceRebuildPolicy.swift")
+        )
+        #expect(rebuildPolicy.contains("if previous.paletteIdentity != current.paletteIdentity"))
+    }
+
     // MARK: - Helpers
 
     private func appRoot() -> URL {

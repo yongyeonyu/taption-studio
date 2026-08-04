@@ -127,7 +127,10 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
         // interaction budget.
         let timestamp = clock()
         writeQueue.async { [self] in
-            var resolvedFields = fields
+            // Mask user content (media/project names, free text, paths) before
+            // anything reaches disk, so a shared log package can never carry it.
+            // Runs on the writer queue, never in the input callback.
+            var resolvedFields = DiagnosticsUserContentMaskPolicy.applied(to: fields)
             if resolvedFields["automation_session_id"] == nil {
                 resolvedFields["automation_session_id"] = .string(Self.automationSessionID)
             }

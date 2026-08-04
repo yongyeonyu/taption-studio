@@ -148,18 +148,30 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     static let splitThemes = Self.allCases.filter { $0.appearanceFamily == .split }
 
-    /// The final three light-mode choices stay in their persisted/menu order,
-    /// but form one intentional warm-white ramp.  Do not infer this from raw
-    /// values: settings persistence relies on those identifiers staying put.
-    /// `nil` means the palette keeps its own established surface family.
+    /// Owner ("화이트 테마에서 화이트 색상을 퓨어 화이트 말고 웜 화이트로, 화이트
+    /// 모드 별로 단계별 적용"): all six light-mode choices stay in their
+    /// persisted/menu order and form ONE warm-white ramp across that order.
+    /// Rank 1 is the near-neutral paper white (never `#FFFFFF`); each step
+    /// lowers the blue channel and raises the red-minus-blue warmth of every
+    /// surface slot, so rank 6 is the fully warm low-blue paper.
+    ///
+    /// Do not infer this from raw values: settings persistence relies on those
+    /// identifiers staying put, and the ramp is menu order, not enum spelling.
+    /// `nil` means the palette is not a light-mode surface at all.
     var warmWhiteSurfaceRank: Int? {
         switch self {
-        case .warmSand:
+        case .arcticBlue:
             return 1
-        case .lavenderFog:
+        case .rosePaper:
             return 2
-        case .amberShieldLight:
+        case .sageStudio:
             return 3
+        case .warmSand:
+            return 4
+        case .lavenderFog:
+            return 5
+        case .amberShieldLight:
+            return 6
         default:
             return nil
         }
@@ -223,48 +235,54 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .arcticBlue:
             return EditorThemeSurfaceDesign(
-                // Ivory Gold: warm ivory paper with umber ink; the gold accent
-                // is darkened for white mode. No slot is pure white.
-                app: 0xF6F2E9, panel: 0xFCF9F2, elevated: 0xFDFBF5,
-                recessed: 0xE9E2D2, toolbar: 0xF0EBDF, topRail: 0xF3EEE3,
-                scroll: 0xF9F5EC, touchWidget: 0xF9F5EC,
+                // Ivory Gold under warm-white RANK 1: the coolest, brightest
+                // paper of the ramp — the closest the menu gets to pure white
+                // while never being it. The gold accent still carries the
+                // theme's identity; the surface only holds a 3-step
+                // red-over-blue warmth so the ramp has somewhere to climb.
+                app: 0xF4F4F1, panel: 0xFBFAF8, elevated: 0xFDFBFA,
+                recessed: 0xE9E8E5, toolbar: 0xF0EDEC, topRail: 0xF1F1EE,
+                scroll: 0xF9F7F6, touchWidget: 0xF9F7F6,
                 primaryInk: 0x211E18, secondaryInk: 0x453F35, mutedInk: 0x615A4C
             )
         case .rosePaper:
             return EditorThemeSurfaceDesign(
-                // BWT Pink: warm white with a faint rose cast under the deep
-                // pink signature. No slot is pure white.
-                app: 0xF9F3F1, panel: 0xFDFAF8, elevated: 0xFCF8F5,
-                recessed: 0xEFE3DE, toolbar: 0xF4ECE8, topRail: 0xF6EFEB,
-                scroll: 0xFBF6F3, touchWidget: 0xFBF6F3,
+                // BWT Pink, warm-white RANK 2: one step warmer than rank 1,
+                // with the rose cast kept as red-over-green on the deeper
+                // slots. No slot is pure white.
+                app: 0xF8F3EF, panel: 0xFCFAF4, elevated: 0xFDFBF6,
+                recessed: 0xEEE7E3, toolbar: 0xF4ECEA, topRail: 0xF5F0EC,
+                scroll: 0xFAF7F2, touchWidget: 0xFAF7F2,
                 primaryInk: 0x231A1E, secondaryInk: 0x4A3D42, mutedInk: 0x655157
             )
         case .sageStudio:
             return EditorThemeSurfaceDesign(
-                // Racing Green: warm white with a faint sage cast under the
-                // racing green signature. No slot is pure white.
-                app: 0xF3F6F0, panel: 0xFBFCF8, elevated: 0xFAFBF6,
-                recessed: 0xE3E9DD, toolbar: 0xEDF1E8, topRail: 0xF0F3EB,
-                scroll: 0xF8FAF4, touchWidget: 0xF8FAF4,
+                // Racing Green, warm-white RANK 3: warmer paper that keeps the
+                // sage identity as green-over-red while the blue channel keeps
+                // dropping. No slot is pure white.
+                app: 0xF2F6E3, panel: 0xF9FCEB, elevated: 0xFAFDEE,
+                recessed: 0xE8EAD4, toolbar: 0xECF0DB, topRail: 0xEFF3E0,
+                scroll: 0xF6F9E9, touchWidget: 0xF6F9E9,
                 primaryInk: 0x1B231D, secondaryInk: 0x3E4A41, mutedInk: 0x59665C
             )
         case .warmSand:
             return EditorThemeSurfaceDesign(
-                // Bull Navy: white and near-black with the navy accent.
-                // Keep this as warm-white rank 1 in the persisted menu.
-                app: 0xF7F7F6, panel: 0xFEFEFD, elevated: 0xFBFAF7,
-                recessed: 0xE8E8E6, toolbar: 0xF1F1EF, topRail: 0xF3F3F1,
-                scroll: 0xFAFAF9, touchWidget: 0xFAFAF9,
+                // Bull Navy, warm-white RANK 4: the paper is now clearly warm
+                // sand rather than neutral white, which is what makes the navy
+                // accent read as ink on paper.
+                app: 0xF9F4E2, panel: 0xFDFAE7, elevated: 0xFDFBEB,
+                recessed: 0xEDE9D0, toolbar: 0xF3EED9, topRail: 0xF6F1DF,
+                scroll: 0xFBF8E7, touchWidget: 0xFBF8E7,
                 primaryInk: 0x202327, secondaryInk: 0x464B51, mutedInk: 0x62686F
             )
         case .lavenderFog:
             return EditorThemeSurfaceDesign(
-                // Enstone Blue: neutral porcelain editor with graphite
-                // controls under the azure signature.
-                // Keep this as warm-white rank 2 in the persisted menu.
-                app: 0xF6F6F2, panel: 0xFEFEFB, elevated: 0xFBFBF6,
-                recessed: 0xE5E5E0, toolbar: 0xF0F0EC, topRail: 0xF2F2EE,
-                scroll: 0xFAFAF7, touchWidget: 0xFAFAF7,
+                // Enstone Blue, warm-white RANK 5: cream paper under the azure
+                // signature and graphite controls — the last step before the
+                // low-blue rank 6.
+                app: 0xF8F5D9, panel: 0xFDFBE0, elevated: 0xFDFCE4,
+                recessed: 0xEFE9C7, toolbar: 0xF5EED1, topRail: 0xF5F2D6,
+                scroll: 0xFCF8E1, touchWidget: 0xFCF8E1,
                 primaryInk: 0x202428, secondaryInk: 0x464B50, mutedInk: 0x60666B
             )
         case .auroraContrast:
@@ -297,8 +315,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .amberShieldLight:
             return EditorThemeSurfaceDesign(
                 // Kannapolis Red: warm paper white under the racing-red
-                // signature. This is the low-blue white option and remains
-                // warm-white rank 3 in the persisted menu.
+                // signature. This is the low-blue white option and the top of
+                // the ramp — warm-white RANK 6 in the persisted menu. Its
+                // surfaces are unchanged; every lighter rank was tuned to
+                // approach them monotonically.
                 app: 0xF8E9D0, panel: 0xFFF3D9, elevated: 0xFFF5DF,
                 recessed: 0xE9D3B5, toolbar: 0xF2DFC4, topRail: 0xF5E5CD,
                 scroll: 0xFBEED8, touchWidget: 0xFBEED8,

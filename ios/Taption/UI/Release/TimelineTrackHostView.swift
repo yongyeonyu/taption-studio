@@ -3724,10 +3724,29 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             /// while the node carries the live-move style. Counting is pure
             /// layer-property arithmetic; it never measures glyphs.
             let uncontainedTextLineCount: Int
+            /// Per-line paint accounting for the replacement.
+            ///
+            /// `presentedTextIsWhite` collapses every line into one bit, which
+            /// cannot answer the owner's actual report ("line 2 is still
+            /// gray"): it says a line is wrong without saying which, and it
+            /// cannot separate "the retained node painted the canonical colour"
+            /// from "another surface painted over the node". These two counters
+            /// name the failing lines and their applied colour, so the next
+            /// device log either convicts this node or exonerates it and points
+            /// at a surface above it.
+            let whiteTextLineCount: Int
+            let nonWhiteTextLineCount: Int
+            /// Bounded, line-ordered `index:RRGGBBAA` for lines that are NOT
+            /// pure white. Empty in the healthy pass; capped at four entries.
+            let nonWhiteTextLineDigest: String
             let frame: CGRect
 
             var hasVisibleCanonicalOutline: Bool {
                 isVisible && bodyOutlineOpacity > 0.001
+            }
+
+            var hasNonWhiteReplacementTextLine: Bool {
+                isVisible && usesLiveMoveStyle && nonWhiteTextLineCount > 0
             }
 
             var hasUncontainedTextLine: Bool {
@@ -3759,6 +3778,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     "preview=\(previewOutlineVisible ? 1 : 0)",
                     "red=\(previewOutlineIsRed ? 1 : 0)",
                     "white=\(presentedTextIsWhite ? 1 : 0)",
+                    "line_paint=\(whiteTextLineCount)/\(nonWhiteTextLineCount)",
+                    "line_other=\(nonWhiteTextLineDigest)",
                     "arrows=\(visibleArrowCount)",
                     "diamonds=\(visibleDiamondCount)",
                     "uncontained=\(uncontainedTextLineCount)",
@@ -3866,6 +3887,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var appliedStyledLineLayerCount: Int?
         private var appliedPresentedLineCount: Int?
         private var appliedHidesCanonicalBodyOutline = false
+        /// Stroke width the body-outline path was built for. The path is inset
+        /// by half of it, so a width change invalidates the geometry.
+        private var appliedBodyOutlineLineWidth: CGFloat?
         private var appliedVisualLOD: SegmentTimelineSubtitleVisualLODStyle?
         /// Body/text emphasis is live interaction state, independent from
         /// geometry, arrow and handle chrome. Keeping it on the retained node
@@ -4038,13 +4062,28 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }.filter {
                 !$0.isHidden && $0.string != nil
             }
+            func isSharpWhite(_ layer: CATextLayer) -> Bool {
+                layer.foregroundColor == UIColor.white.cgColor
+                    && layer.opacity
+                        == SubtitleSegmentVisualContract.sharpSegmentOpacity
+            }
             let presentedTextIsWhite = presentedLines.isEmpty
-                || presentedLines.allSatisfy {
-                    $0.foregroundColor == UIColor.white.cgColor
-                        && $0.opacity
-                            == SubtitleSegmentVisualContract
-                                .sharpSegmentOpacity
+                || presentedLines.allSatisfy(isSharpWhite)
+            var whiteTextLineCount = 0
+            var nonWhiteTextLineCount = 0
+            var nonWhiteTextLineEntries: [String] = []
+            for (index, layer) in presentedLines.enumerated() {
+                if isSharpWhite(layer) {
+                    whiteTextLineCount += 1
+                    continue
                 }
+                nonWhiteTextLineCount += 1
+                guard nonWhiteTextLineEntries.count < 4 else { continue }
+                nonWhiteTextLineEntries.append(
+                    "\(index):\(Self.hexDigest(layer.foregroundColor))"
+                        + "@\(String(format: "%.2f", layer.opacity))"
+                )
+            }
             let nodeWidth = rootLayer.bounds.width
             let uncontainedTextLineCount = presentedLines.reduce(into: 0) {
                 count, layer in
@@ -4074,7 +4113,29 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 visibleArrowCount: fixedArrowNodeCount,
                 visibleDiamondCount: fixedDiamondNodeCount,
                 uncontainedTextLineCount: uncontainedTextLineCount,
+                whiteTextLineCount: whiteTextLineCount,
+                nonWhiteTextLineCount: nonWhiteTextLineCount,
+                nonWhiteTextLineDigest:
+                    nonWhiteTextLineEntries.joined(separator: ","),
                 frame: rootLayer.frame
+            )
+        }
+
+        /// Compact `RRGGBBAA` for a diagnostic colour. Unconvertible colours
+        /// report their component count instead of allocating a description.
+        private static func hexDigest(_ color: CGColor?) -> String {
+            guard let color,
+                  let components = color.components,
+                  components.count >= 3 else {
+                return "none"
+            }
+            let byte: (CGFloat) -> Int = { Int((max(0, min(1, $0)) * 255).rounded()) }
+            return String(
+                format: "%02X%02X%02X%02X",
+                byte(components[0]),
+                byte(components[1]),
+                byte(components[2]),
+                byte(components.count >= 4 ? components[3] : 1)
             )
         }
 
@@ -4158,6 +4219,55 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 lineWidth: bodyOutlineLayer.lineWidth,
                 opacity: bodyOutlineLayer.opacity,
                 strokeColor: bodyOutlineLayer.strokeColor
+            )
+        }
+
+        /// Effective painted extent of the body outline, in points, measured
+        /// from the body primitive's own edges.
+        ///
+        /// `strokeCenterInset` is where the centre line sits and
+        /// `paintedOutsideExtent` is how much of the stroke falls outside the
+        /// block. Two owners agree on border thickness only when both the
+        /// width and this pair agree; comparing `lineWidth` alone hides an
+        /// inset that was never derived from it.
+        var bodyOutlineGeometryForTesting: (
+            lineWidth: CGFloat,
+            strokeCenterInset: CGFloat,
+            paintedOutsideExtent: CGFloat,
+            paintedInsideExtent: CGFloat
+        )? {
+            guard let path = bodyOutlineLayer.path, !path.isEmpty else {
+                return nil
+            }
+            guard let appliedRect, let appliedVisualLOD else { return nil }
+            let bodyRect = Self.bodyPrimitiveRect(
+                size: appliedRect.size,
+                visualLOD: appliedVisualLOD
+            )
+            let lineWidth = bodyOutlineLayer.lineWidth
+            // The seam verticals run the block's full height, so the path's
+            // bounding box is pinned to the block edge and says nothing about
+            // the horizontal edges. Take the lowest point strictly below the
+            // top edge instead: that is the top border's own centre line.
+            var topEdgeY: CGFloat?
+            path.applyWithBlock { element in
+                switch element.pointee.type {
+                case .moveToPoint, .addLineToPoint:
+                    let y = element.pointee.points[0].y
+                    guard y > bodyRect.minY + 0.0001 else { return }
+                    topEdgeY = min(topEdgeY ?? y, y)
+                default:
+                    break
+                }
+            }
+            guard let topEdgeY else { return nil }
+            let strokeCenterInset = topEdgeY - bodyRect.minY
+            let paintedOutsideExtent = max(0, lineWidth / 2 - strokeCenterInset)
+            return (
+                lineWidth: lineWidth,
+                strokeCenterInset: strokeCenterInset,
+                paintedOutsideExtent: paintedOutsideExtent,
+                paintedInsideExtent: lineWidth - paintedOutsideExtent
             )
         }
 
@@ -4451,6 +4561,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             // size-derived child geometry is no longer valid for the currently
             // applied rect. The next `apply` must write the full set.
             appliedRect = nil
+            appliedBodyOutlineLineWidth = nil
             appliedShowsBoundaryArrows = nil
             appliedShowsStartDiamond = nil
             appliedShowsEndDiamond = nil
@@ -4684,12 +4795,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let seamPresentationChanged =
                 appliedOwnsStartSeam != ownsStartSeam
                 || appliedOwnsEndSeam != ownsEndSeam
+            // `applyHighlight` above has already written the target stroke
+            // width, and the outline path is inset by half of it. Selection or
+            // playhead emphasis can change that width with an unchanged rect,
+            // arrow, diamond and seam set, so the path has to be rebuilt for
+            // the new inset or an emphasized border keeps the inactive one.
+            let outlineStrokeWidthChanged =
+                appliedBodyOutlineLineWidth != bodyOutlineLayer.lineWidth
             if let previousRect,
                previousRect == rect,
                appliedTextLayoutGeneration == textLayoutGeneration,
                !arrowPresentationChanged,
                !diamondPresentationChanged,
                !seamPresentationChanged,
+               !outlineStrokeWidthChanged,
                !bodyContentPresentationChanged {
                 #if DEBUG
                 Self.skippedApplyCount &+= 1
@@ -4701,6 +4820,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 || arrowPresentationChanged
                 || diamondPresentationChanged
                 || seamPresentationChanged
+                || outlineStrokeWidthChanged
                 || visualLODChanged
                 || liveMoveStyleChanged
             appliedTextLayoutGeneration = textLayoutGeneration
@@ -4993,6 +5113,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
         }
 
+        /// The body outline is centred at
+        /// `SubtitleSegmentVisualContract.outlineStrokeInset(lineWidth:)`, so
+        /// the whole stroke lands inside the block for every width.
+        ///
+        /// This used to inset by a fixed `0.5` regardless of
+        /// `bodyOutlineLayer.lineWidth`. That is the correct half-inset for the
+        /// 1 pt inactive width only: at the 2 pt emphasized width the stroke
+        /// ran from `-0.5` to `1.5`, painting 1.5 pt on the block and half a
+        /// point outside it, over the neighbouring block or the lane
+        /// background. Every other owner of the same outline — the SwiftUI
+        /// chrome overlay and the localized playback highlight — insets by
+        /// `lineWidth / 2`, so the identical segment state reported a different
+        /// on-block thickness depending on which surface painted it, and an
+        /// edit-mode selection (which is what promotes the width to 2 pt) never
+        /// reached its nominal border.
         private func applyBodyOutline(
             rect: CGRect,
             ownsStartSeam: Bool,
@@ -5002,26 +5137,30 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let height = max(1, rect.height)
             let minX = rect.minX
             let minY = rect.minY
+            let inset = SubtitleSegmentVisualContract.outlineStrokeInset(
+                lineWidth: bodyOutlineLayer.lineWidth
+            )
             let path = CGMutablePath()
-            path.move(to: CGPoint(x: minX, y: minY + 0.5))
-            path.addLine(to: CGPoint(x: minX + width, y: minY + 0.5))
-            path.move(to: CGPoint(x: minX, y: minY + max(0.5, height - 0.5)))
+            path.move(to: CGPoint(x: minX, y: minY + inset))
+            path.addLine(to: CGPoint(x: minX + width, y: minY + inset))
+            path.move(to: CGPoint(x: minX, y: minY + max(inset, height - inset)))
             path.addLine(
                 to: CGPoint(
                     x: minX + width,
-                    y: minY + max(0.5, height - 0.5)
+                    y: minY + max(inset, height - inset)
                 )
             )
             if ownsStartSeam {
-                path.move(to: CGPoint(x: minX + 0.5, y: minY))
-                path.addLine(to: CGPoint(x: minX + 0.5, y: minY + height))
+                path.move(to: CGPoint(x: minX + inset, y: minY))
+                path.addLine(to: CGPoint(x: minX + inset, y: minY + height))
             }
             if ownsEndSeam {
-                let x = minX + max(0.5, width - 0.5)
+                let x = minX + max(inset, width - inset)
                 path.move(to: CGPoint(x: x, y: minY))
                 path.addLine(to: CGPoint(x: x, y: minY + height))
             }
             bodyOutlineLayer.path = path
+            appliedBodyOutlineLineWidth = bodyOutlineLayer.lineWidth
         }
 
         private static func bodyPrimitiveRect(
@@ -5180,7 +5319,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             bodyOutlineLayer.strokeColor = strokeColor.cgColor
             bodyOutlineLayer.lineWidth = usesDenseLine
                 ? min(visualLOD.lineThickness, 1 / max(1, config.displayScale))
-                : (highlighted ? 2 : 1)
+                : SubtitleSegmentVisualContract.segmentOutlineWidth(
+                    isEmphasized: highlighted
+                )
             // Reorder-affected canonical nodes relinquish their body outline.
             // Only the selected moving node receives the red live-preview
             // outline, avoiding both doubled edges and red crossed neighbours.
@@ -5747,6 +5888,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         nodesBySegmentID[segmentID]?.bodyOutlineStyleForTesting
     }
 
+    func bodyOutlineGeometryForTesting(
+        segmentID: UUID
+    ) -> (
+        lineWidth: CGFloat,
+        strokeCenterInset: CGFloat,
+        paintedOutsideExtent: CGFloat,
+        paintedInsideExtent: CGFloat
+    )? {
+        nodesBySegmentID[segmentID]?.bodyOutlineGeometryForTesting
+    }
+
     /// Presented geometry of every visible node, in presentation order. Two
     /// hosts showing the same projection must produce the same digest no
     /// matter how they arrived there.
@@ -6087,7 +6239,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     coexistingHosts.values.map(\.editorMode)
                         .sorted().joined(separator: ",")
                 ),
-                "source_name": .string(config?.sourceName ?? ""),
+                "source_name": .string(
+                    DiagnosticsUserContentMask.displayName(
+                        config?.sourceName ?? ""
+                    )
+                ),
                 "selected_segment_id": .string(
                     config?.selectedSegmentID?.uuidString ?? ""
                 ),
@@ -6319,7 +6475,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         AutomationLogger.shared.log(
             "subtitle_segment_live_selection_applied",
             fields: [
-                "source_name": .string(transaction.sourceName),
+                "source_name": .string(
+                    DiagnosticsUserContentMask.displayName(
+                        transaction.sourceName
+                    )
+                ),
                 "presentation_source": .string(
                     String(describing: transaction.presentationSource)
                 ),
@@ -7091,6 +7251,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         var visibleNonExclusiveStyleIDs: Set<UUID> = []
         var uncontainedTextLineIDs: Set<UUID> = []
         var uncontainedTextLineCount = 0
+        var nonWhiteTextLineIDs: Set<UUID> = []
+        var whiteTextLineTotal = 0
+        var nonWhiteTextLineTotal = 0
         var canonicalRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
         var presentedRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
         var layerStates: [String] = []
@@ -7142,6 +7305,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 uncontainedTextLineIDs.insert(segmentID)
                 uncontainedTextLineCount += state.uncontainedTextLineCount
             }
+            whiteTextLineTotal += state.whiteTextLineCount
+            nonWhiteTextLineTotal += state.nonWhiteTextLineCount
+            if state.hasNonWhiteReplacementTextLine {
+                nonWhiteTextLineIDs.insert(segmentID)
+            }
             if layerStates.count < 32 {
                 layerStates.append(
                     "\(segmentID.uuidString):\(state.compactValue)"
@@ -7161,6 +7329,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             || !visibleCanonicalOutlineIDs.isEmpty
             || !visibleNonExclusiveStyleIDs.isEmpty
             || !uncontainedTextLineIDs.isEmpty
+            || !nonWhiteTextLineIDs.isEmpty
             || sourceGhostVisible
             || !packet.sourceGhostFrameRanges.isEmpty
             || replacementIDs.isEmpty
@@ -7230,6 +7399,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 "text_layer_exceeds_bounds": .int(uncontainedTextLineCount),
                 "text_layer_exceeds_bounds_ids": .string(
                     AutomationLogger.sortedIDList(uncontainedTextLineIDs)
+                ),
+                // Per-line paint accounting for the replacement set. Zero
+                // `line_paint_other` with the owner still seeing a gray line
+                // means the retained node is NOT the painter and a surface
+                // above it owns those pixels; non-zero convicts this node and
+                // `visible_layer_states` names the exact line and colour.
+                "line_paint_white": .int(whiteTextLineTotal),
+                "line_paint_other": .int(nonWhiteTextLineTotal),
+                "line_paint_other_ids": .string(
+                    AutomationLogger.sortedIDList(nonWhiteTextLineIDs)
                 ),
                 "visible_layer_states": .string(
                     layerStates.sorted().joined(separator: ",")

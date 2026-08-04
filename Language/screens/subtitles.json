@@ -1238,9 +1238,9 @@
     },
     {
       "variable": "splitSubtitleConfirmTitle",
-      "source": "Split",
-      "eng": "Split",
-      "kor": "분할",
+      "source": "OK",
+      "eng": "OK",
+      "kor": "확인",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

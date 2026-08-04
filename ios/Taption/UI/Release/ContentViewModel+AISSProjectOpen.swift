@@ -166,7 +166,7 @@ extension ContentViewModel {
                 "project_loaded",
                 fields: fieldsWithProjectOpenTrace([
                     "filename": .string(AutomationLogger.pathTail(url)),
-                    "title": .string(mapped.title),
+                    "title": .string(DiagnosticsUserContentMask.displayName(mapped.title)),
                     "final_srt": .string(AutomationLogger.pathTail(result.trackURL)),
                     "segment_count": .int(subtitles.count),
                     "reference_track_count": .int(mapped.referenceTextTracks.count),
