@@ -110,12 +110,25 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
         var lastUseTick: UInt64
     }
 
+    /// Survives the mode-transition host swap so a newly mounted lane adopts
+    /// the outgoing raster instead of paying a `first_render` pass. Bounded by
+    /// the same adaptive byte policy as the per-instance cache.
+    private static let carryOver = SubtitleTimelineStaticSurfaceCarryOverStore<
+        CacheKey, CachedTile
+    >()
+
     private var cache: [CacheKey: CachedTile] = [:]
     private let inactiveByteBudgetOverride: Int?
     private var useTick: UInt64 = 0
+    /// Adoption is limited to the first pass of a freshly mounted host, so pan,
+    /// zoom and eviction behaviour after that is byte-identical to before.
+    private var hasCompletedFirstResolvePass = false
     /// Bytes currently held by this cache (active + retained inactive).
     /// Measurement input only; not part of any render decision.
     private(set) var residentByteCount = 0
+    /// Tiles this instance adopted from the shared carry-over store instead of
+    /// rasterising. Measurement input only.
+    private(set) var carryOverAdoptionCount = 0
 
     init(
         inactiveByteBudget: Int? = nil
@@ -128,6 +141,14 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
             ?? AdaptiveCacheByteAllocationPolicy.currentByteLimit(
                 for: .rasterTextTiles
             )
+    }
+
+    /// The carry-over never exceeds what this instance is already allowed to
+    /// hold as inactive bytes, so the adaptive limits stay authoritative.
+    private var carryOverByteBudget: Int {
+        SubtitleTimelineStaticSurfaceCarryOverPolicy.carryOverByteBudget(
+            roleByteLimit: inactiveByteBudget
+        )
     }
 
     func resolveTiles(
@@ -185,6 +206,28 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 if inactiveByteBudget > 0 {
                     cache[key]?.lastUseTick = tick
                 }
+            } else if let carried = Self.carryOver.value(
+                for: key,
+                isFirstResolvePass: !hasCompletedFirstResolvePass,
+                byteBudget: carryOverByteBudget
+            ) {
+                // A mode transition mounts a new lane instance with an empty
+                // cache. The carried tile belongs to this exact key, so the
+                // incoming host adopts it instead of re-rasterising the page.
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: PerfSignpost.Cache.staticTextRaster.rawValue,
+                    hit: true
+                )
+                hitCount += 1
+                cachedTile = CachedTile(
+                    cgImage: carried.cgImage,
+                    cacheKey: carried.cacheKey,
+                    byteCount: carried.byteCount,
+                    lastUseTick: tick
+                )
+                cache[key] = cachedTile
+                residentByteCount += cachedTile.byteCount
+                carryOverAdoptionCount += 1
             } else if let rendered = renderTile(
                 primitive: primitive,
                 fontSize: fontSize,
@@ -204,6 +247,12 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 )
                 cache[key] = cachedTile
                 residentByteCount += cachedTile.byteCount
+                Self.carryOver.store(
+                    cachedTile,
+                    byteCount: cachedTile.byteCount,
+                    for: key,
+                    byteBudget: carryOverByteBudget
+                )
             } else {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
                     cache: PerfSignpost.Cache.staticTextRaster.rawValue,
@@ -224,6 +273,7 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
         }
 
         let evictionCount = retainOnly(activeKeys)
+        hasCompletedFirstResolvePass = true
         return SubtitleTimelineStaticTextRasterResolution(
             tiles: tiles,
             lookupCount: lookupCount,
@@ -434,12 +484,22 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
         var lastUseTick: UInt64
     }
 
+    /// Composited pages survive the mode-transition host swap for the same
+    /// reason the tiles do: their key already pins geometry, scale and content.
+    private static let carryOver = SubtitleTimelineStaticSurfaceCarryOverStore<
+        CacheKey, CachedSurface
+    >()
+
     private var cache: [CacheKey: CachedSurface] = [:]
     private let inactiveByteBudgetOverride: Int?
     private var useTick: UInt64 = 0
+    /// See the tile cache: adoption is confined to the post-host-swap mount.
+    private var hasCompletedFirstResolvePass = false
     /// Bytes currently held by this cache (active + retained inactive).
     /// Measurement input only; not part of any render decision.
     private(set) var residentByteCount = 0
+    /// Pages adopted from the shared carry-over store instead of composited.
+    private(set) var carryOverAdoptionCount = 0
 
     init(
         inactiveByteBudget: Int? = nil
@@ -452,6 +512,13 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
             ?? AdaptiveCacheByteAllocationPolicy.currentByteLimit(
                 for: .rasterTextPages
             )
+    }
+
+    /// Bounded by this instance's own inactive allowance, like the tile cache.
+    private var carryOverByteBudget: Int {
+        SubtitleTimelineStaticSurfaceCarryOverPolicy.carryOverByteBudget(
+            roleByteLimit: inactiveByteBudget
+        )
     }
 
     func resolveSurfaces(
@@ -527,6 +594,27 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
                 surfaces.append(cached.surface)
                 continue
             }
+            if let carried = Self.carryOver.value(
+                for: key,
+                isFirstResolvePass: !hasCompletedFirstResolvePass,
+                byteBudget: carryOverByteBudget
+            ) {
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: PerfSignpost.Cache.staticTextSurface.rawValue,
+                    hit: true
+                )
+                hitCount += 1
+                carryOverAdoptionCount += 1
+                let adopted = CachedSurface(
+                    surface: carried.surface,
+                    byteCount: carried.byteCount,
+                    lastUseTick: tick
+                )
+                cache[key] = adopted
+                residentByteCount += adopted.byteCount
+                surfaces.append(adopted.surface)
+                continue
+            }
             guard let surface = renderSurface(
                 pageIndex: pageIndex,
                 bounds: bounds,
@@ -555,11 +643,18 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
             )
             cache[key] = cachedSurface
             residentByteCount += cachedSurface.byteCount
+            Self.carryOver.store(
+                cachedSurface,
+                byteCount: cachedSurface.byteCount,
+                for: key,
+                byteBudget: carryOverByteBudget
+            )
             surfaces.append(surface)
         }
 
         let evictionCount = retainOnly(activeKeys)
         let fallbackCount = fallbackRenderCount > 0 ? lookupCount : 0
+        hasCompletedFirstResolvePass = true
         return SubtitleTimelineStaticTextSurfaceResolution(
             surfaces: fallbackRenderCount > 0 ? [] : surfaces,
             sourceTileCount: tiles.count,
@@ -912,10 +1007,32 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let isMovementInFlight: Bool
     }
 
+    /// Same cross-host carry-over as the text raster cache: the mode-transition
+    /// host swap must not force a full fill re-rasterisation when the incoming
+    /// page geometry, scale, palette and primitives are identical.
+    private static let carryOver = SubtitleTimelineStaticSurfaceCarryOverStore<
+        CacheKey, CachedSurface
+    >()
+
+    /// Bounded by the same adaptive page allowance the composited text pages
+    /// use, halved so one transition never doubles resident raster bytes.
+    private var carryOverByteBudget: Int {
+        SubtitleTimelineStaticSurfaceCarryOverPolicy.carryOverByteBudget(
+            roleByteLimit: AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .rasterTextPages
+            )
+        )
+    }
+
+    /// Adoption is confined to the mount that follows a mode host swap.
+    private var hasCompletedFirstResolvePass = false
+
     private var cache: [CacheKey: CachedSurface] = [:]
     private var lastResolutionSignature: ResolutionSignature?
     private var lastResolution: SubtitleTimelineStaticFillSurfaceResolution?
     private var lastGeneration: UInt64?
+    /// Surfaces adopted from the shared carry-over store instead of rendered.
+    private(set) var carryOverAdoptionCount = 0
     private var movementRetentionBaseSignature: SegmentTimelineStaticRenderSignature?
     private var movementRetentionBaseContentWidth: CGFloat?
     private var movementRetentionBaseResolution: SubtitleTimelineStaticFillSurfaceResolution?
@@ -1103,6 +1220,17 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                 surfaces.append(cached.surface)
                 continue
             }
+            if let carried = Self.carryOver.value(
+                for: key,
+                isFirstResolvePass: !hasCompletedFirstResolvePass,
+                byteBudget: carryOverByteBudget
+            ) {
+                hitCount += 1
+                carryOverAdoptionCount += 1
+                cache[key] = carried
+                surfaces.append(carried.surface)
+                continue
+            }
             guard let surface = renderSurface(
                 pageIndex: pageIndex,
                 bounds: bounds,
@@ -1116,12 +1244,20 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
             }
             missCount += 1
             rebuildCount += 1
-            cache[key] = CachedSurface(surface: surface)
+            let cachedSurface = CachedSurface(surface: surface)
+            cache[key] = cachedSurface
+            Self.carryOver.store(
+                cachedSurface,
+                byteCount: Self.byteCount(of: surface.cgImage),
+                for: key,
+                byteBudget: carryOverByteBudget
+            )
             surfaces.append(surface)
         }
 
         let evictionCount = retainOnly(activeKeys)
         let fallbackCount = fallbackRenderCount > 0 ? lookupCount : 0
+        hasCompletedFirstResolvePass = true
         let resolution = SubtitleTimelineStaticFillSurfaceResolution(
             surfaces: fallbackRenderCount > 0 ? [] : surfaces,
             sourcePrimitiveCount: primitives.count,
@@ -1294,6 +1430,10 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let previousCount = cache.count
         cache = cache.filter { activeKeys.contains($0.key) }
         return max(0, previousCount - cache.count)
+    }
+
+    private static func byteCount(of image: CGImage) -> Int {
+        image.bytesPerRow * image.height
     }
 
     private func stabilityKey(for keys: Set<CacheKey>) -> String {

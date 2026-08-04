@@ -76,6 +76,38 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
         !vectorSceneEnabled
     }
 
+    /// Whether the SwiftUI page draws a segment's plain body outline.
+    ///
+    /// The retained vector node already strokes its own body outline with the
+    /// same selected/inactive colour and 2/1 pt width, and drops that stroke
+    /// synchronously (`hidesCanonicalBodyOutline`) inside the input callback
+    /// that publishes a whole-move replacement. The SwiftUI page's copy of the
+    /// same outline is a duplicate that can only follow a live move on a later
+    /// body evaluation.
+    ///
+    /// Builds 27, 28 and 29 proved that evaluation never arrives: 30
+    /// `subtitle_whole_move_packet_fanout` records with 0
+    /// `subtitle_whole_move_swiftui_suppression_reconciled` records, so the
+    /// page kept a stale blue selection box at the source frame range for the
+    /// whole drag. Under vector ownership the page therefore keeps only the
+    /// state outlines the vector node never draws — overlap, boundary-drag
+    /// adjustment, merge preview and the silence-row stroke.
+    static func swiftUIPageDrawsSegmentOutline(
+        vectorSceneEnabled: Bool,
+        isGap: Bool,
+        isOverlappingSegment: Bool,
+        isBoundaryDragAdjustedSegment: Bool,
+        isMergePreviewSegment: Bool
+    ) -> Bool {
+        if swiftUIPageBuildsBaseArtwork(vectorSceneEnabled: vectorSceneEnabled) {
+            return true
+        }
+        return isGap
+            || isOverlappingSegment
+            || isBoundaryDragAdjustedSegment
+            || isMergePreviewSegment
+    }
+
     /// The surface whose pixels the user sees.
     static func visibleOwner(
         vectorSceneEnabled: Bool = true,

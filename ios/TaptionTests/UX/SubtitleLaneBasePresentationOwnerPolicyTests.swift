@@ -192,22 +192,42 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
             "Taption/UI/Release/SubtitleFrameTrackView.swift"
         )
 
+        // The fallback gate now feeds the readiness-aware signal
+        // (`retainedVectorGeometryIsReady`) through the same shared policy, so
+        // the page can only build raster base artwork while the vector base is
+        // genuinely not ready — never in parallel with a presenting vector
+        // scene.
         #expect(
             track.contains(
                 ".swiftUIPageBuildsBaseArtwork(\n"
                     + "                        vectorSceneEnabled:\n"
-                    + "                            TimelineSegmentSurfaceLayerPolicy.isEnabled"
+                    + "                            retainedVectorGeometryIsReady"
             )
+        )
+        // Exactly two raster base build branches (fills + density strip).
+        // The third textual occurrence is the mode-transition diagnostics
+        // owner classifier (`} else if`), which observes ownership but never
+        // builds artwork — pin it separately so a new build branch cannot
+        // hide inside the diagnostics count.
+        #expect(
+            track.components(
+                separatedBy: "\n                if swiftUIPageBuildsBaseArtwork {"
+            ).count - 1 == 2
+        )
+        #expect(
+            track.components(
+                separatedBy: "} else if swiftUIPageBuildsBaseArtwork {"
+            ).count - 1 == 1
         )
         #expect(
             track.components(
                 separatedBy: "if swiftUIPageBuildsBaseArtwork {"
-            ).count - 1 == 2
+            ).count - 1 == 3
         )
         #expect(
             track.contains(
                 "usesRetainedStaticTextLayer:\n"
-                    + "                            TimelineSegmentSurfaceLayerPolicy.isEnabled\n"
+                    + "                            retainedVectorGeometryIsReady\n"
                     + "                            || c116StaticTextLayerSegmentIDs"
             )
         )
@@ -216,10 +236,22 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
                 separatedBy: "drawsFills: swiftUIPageBuildsBaseArtwork"
             ).count - 1 == 2
         )
+        // All six handle mounts still key their visual off the base-artwork
+        // owner; the edit-mode inline editing overlay is the one sanctioned
+        // additional owner (an opaque text editor must not cover the handles).
         #expect(
             track.components(
-                separatedBy: "showsVisual: swiftUIPageBuildsBaseArtwork"
-            ).count - 1 == 6
+                separatedBy: "showsVisual:\n"
+                    + "                                swiftUIPageBuildsBaseArtwork\n"
+                    + "                                || ownsInlineEditingOverlay"
+            ).count - 1 == 4
+        )
+        #expect(
+            track.components(
+                separatedBy: "showsVisual:\n"
+                    + "                            swiftUIPageBuildsBaseArtwork\n"
+                    + "                            || ownsInlineEditingOverlay"
+            ).count - 1 == 2
         )
         let handle = try sourceText(
             "Taption/UI/Release/TimelineDiamondHandleView.swift"
@@ -228,8 +260,17 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
             handle.components(separatedBy: "var showsVisual: Bool = true")
                 .count - 1 == 2
         )
+        // Diamond glyph: plain ownership gate. Arrow glyph: same ownership
+        // gate widened for exterior placement and live press feedback — both
+        // mounts still consult `showsVisual`, so neither can double the
+        // vector text/glyphs at rest.
         #expect(
-            handle.components(separatedBy: "if showsVisual {").count - 1 == 2
+            handle.components(separatedBy: "if showsVisual {").count - 1 == 1
+        )
+        #expect(
+            handle.contains(
+                "&& (showsVisual || isExteriorPlacement || isInteractionActive) {"
+            )
         )
     }
 
@@ -249,7 +290,13 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
             )
         )
         #expect(host.contains("guard ownsPresentation else {"))
-        #expect(host.contains("showsBoundaryArrows: true"))
+        // Whole-move body reorder: the lifted replacement block owns the whole
+        // visible segment, so the source boundary arrows hide for exactly that
+        // window and return on release. Everywhere else the retained node
+        // still presents its arrows.
+        #expect(host.contains(
+            "showsBoundaryArrows: !isLiveWholeSegmentMoveReplacement,"
+        ))
         #expect(
             !host.contains(
                 "isPinchActive\n"
@@ -324,6 +371,96 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
             SubtitleDensityStripPresentationOwnership.settled.rawValue
                 == "settled"
         )
+    }
+
+    // MARK: - Whole-move canonical outline ownership (owner P0-2)
+
+    /// Builds 27, 28 and 29 logged 30 `subtitle_whole_move_packet_fanout`
+    /// records and zero `subtitle_whole_move_swiftui_suppression_reconciled`
+    /// records: the lane's body never re-evaluated during a live whole move, so
+    /// every body-derived suppression gate was structurally dead and the page's
+    /// duplicate of the retained node's selected outline stayed at the source
+    /// frame range as an empty blue box.
+    ///
+    /// Under vector ownership the page therefore stops drawing the plain body
+    /// outline entirely. It cannot go stale if it is never drawn, and the
+    /// retained node already strokes the identical colour and width.
+    @Test func vectorOwnedLaneDropsTheDuplicateCanonicalSegmentOutline() {
+        #expect(
+            !SubtitleLaneBasePresentationOwnerPolicy
+                .swiftUIPageDrawsSegmentOutline(
+                    vectorSceneEnabled: true,
+                    isGap: false,
+                    isOverlappingSegment: false,
+                    isBoundaryDragAdjustedSegment: false,
+                    isMergePreviewSegment: false
+                )
+        )
+    }
+
+    /// Fail-closed: with the vector scene disabled the page is the only base
+    /// owner, so it must keep every outline it draws today.
+    @Test func fallbackLaneKeepsEverySegmentOutline() {
+        for isGap in [false, true] {
+            for isOverlap in [false, true] {
+                for isBoundaryAdjusted in [false, true] {
+                    for isMergePreview in [false, true] {
+                        #expect(
+                            SubtitleLaneBasePresentationOwnerPolicy
+                                .swiftUIPageDrawsSegmentOutline(
+                                    vectorSceneEnabled: false,
+                                    isGap: isGap,
+                                    isOverlappingSegment: isOverlap,
+                                    isBoundaryDragAdjustedSegment:
+                                        isBoundaryAdjusted,
+                                    isMergePreviewSegment: isMergePreview
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// The retained node strokes only the plain selected/inactive body outline.
+    /// Overlap red, boundary-drag dashes, merge-preview accent and the silence
+    /// row stroke have no vector equivalent and stay page-owned.
+    @Test func vectorOwnedLaneKeepsTheStateOutlinesTheVectorNodeNeverDraws() {
+        let stateCases: [(String, Bool, Bool, Bool, Bool)] = [
+            ("gap", true, false, false, false),
+            ("overlap", false, true, false, false),
+            ("boundary_adjusted", false, false, true, false),
+            ("merge_preview", false, false, false, true)
+        ]
+        for (name, isGap, isOverlap, isAdjusted, isMerge) in stateCases {
+            #expect(
+                SubtitleLaneBasePresentationOwnerPolicy
+                    .swiftUIPageDrawsSegmentOutline(
+                        vectorSceneEnabled: true,
+                        isGap: isGap,
+                        isOverlappingSegment: isOverlap,
+                        isBoundaryDragAdjustedSegment: isAdjusted,
+                        isMergePreviewSegment: isMerge
+                    ),
+                "\(name) outline must survive vector base ownership"
+            )
+        }
+    }
+
+    /// Both shipping chrome-overlay mounts must carry the ownership flag, or
+    /// the surviving one reproduces the owner's blue afterimage.
+    @Test func everyChromeOverlayMountDeclaresVectorBaseOwnership() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        let mountCount = source.components(
+            separatedBy: "SegmentTimelineChromeOverlayView("
+        ).count - 1
+        let flagCount = source.components(
+            separatedBy: "vectorSceneOwnsBaseArtwork:"
+        ).count - 1
+        #expect(mountCount == 2)
+        #expect(flagCount >= mountCount)
     }
 
     private func sourceText(_ path: String) throws -> String {

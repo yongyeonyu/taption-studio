@@ -107,8 +107,25 @@ struct SegmentTimelineChromeOverlayView: View {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     var drawsStartEdge = true
     var drawsEndEdge = true
+    /// When the retained vector node owns the base artwork it strokes the plain
+    /// body outline itself and removes it inside the whole-move input callback.
+    /// This page must not duplicate that outline, or the duplicate survives the
+    /// move at the source frame range.
+    var vectorSceneOwnsBaseArtwork = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+
+    private var drawsSegmentOutline: Bool {
+        SubtitleLaneBasePresentationOwnerPolicy.swiftUIPageDrawsSegmentOutline(
+            vectorSceneEnabled: vectorSceneOwnsBaseArtwork,
+            isGap: segment.isGap,
+            isOverlappingSegment: overlappingSubtitleIDs.contains(segment.id),
+            isBoundaryDragAdjustedSegment:
+                boundaryDragAdjustedSegmentIDs.contains(segment.id),
+            isMergePreviewSegment:
+                mergePreviewCandidateSegmentIDs.contains(segment.id)
+        )
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -132,6 +149,9 @@ struct SegmentTimelineChromeOverlayView: View {
             let minY = inset
             let maxY = max(inset, proxy.size.height - inset)
             Group {
+                if !drawsSegmentOutline {
+                    EmptyView()
+                } else {
                 switch style.visualLOD.mode {
                 case .box:
                     Path { path in
@@ -168,6 +188,7 @@ struct SegmentTimelineChromeOverlayView: View {
                             style.stroke,
                             lineWidth: max(1 / max(1, displayScale), style.lineWidth)
                         )
+                }
                 }
             }
         }

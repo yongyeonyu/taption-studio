@@ -103,6 +103,39 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
     static let cancelsTouchesInView = true
     static let minimumDirectionalComponent: CGFloat = 1
 
+    /// A finger and an indirect pointer (mouse / trackpad press-and-drag) both
+    /// drive a `UIScrollView` pan, so the stage must take both before the
+    /// subtitle editor can see them; a pointer drag that began on the video was
+    /// otherwise refused here and scrolled the sibling editor. Playback tap
+    /// ownership stays finger-only so a pointer click keeps its established
+    /// behavior, and Pencil input keeps its own policy owner.
+    static func ownsTouchType(
+        _ touchType: UITouch.TouchType,
+        isTapCandidate: Bool
+    ) -> Bool {
+        switch touchType {
+        case .direct:
+            return true
+        case .indirectPointer:
+            return !isTapCandidate
+        default:
+            return false
+        }
+    }
+
+    /// Every scroll view must wait for the stage pan — including one SwiftUI
+    /// rebuilds after installation. The install-time `require(toFail:)` walk is
+    /// a snapshot, and the subtitle editor's backing scroll view is recreated
+    /// on list, mode and layout changes, so the same rule is answered again for
+    /// each recognizer pair while the touch is live. A text view scrolls its
+    /// own content and is never the editor list, so it keeps its pan.
+    static func stagePanMustBeRequiredToFail(
+        by other: UIGestureRecognizer
+    ) -> Bool {
+        guard other is UIPanGestureRecognizer else { return false }
+        return other.view is UIScrollView && !(other.view is UITextView)
+    }
+
     static func ownsPan(
         translation: CGPoint,
         isEnabled: Bool
@@ -420,14 +453,30 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         false
     }
 
+    /// Answers the scroll-view failure requirement for the live recognizer pair
+    /// instead of relying only on the install-time snapshot, so a scroll view
+    /// created after installation still waits for the stage pan.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        guard gestureRecognizer === panGestureRecognizer else { return false }
+        return VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
+            by: otherGestureRecognizer
+        )
+    }
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
         PencilInputPolicy.noteTouches([touch])
-        guard touch.type == .direct,
-              gestureRecognizer === panGestureRecognizer
-                || gestureRecognizer === tapGestureRecognizer,
+        let isTapCandidate = gestureRecognizer === tapGestureRecognizer
+        guard VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                  touch.type,
+                  isTapCandidate: isTapCandidate
+              ),
+              gestureRecognizer === panGestureRecognizer || isTapCandidate,
               isEnabled,
               let ownerView,
               let window = installedWindow,

@@ -170,17 +170,26 @@ struct PlayheadKnobActionPopupView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: TimelineMarker.iconSystemName)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.compactPreviewFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(
                         editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind)
                     )
                     .frame(width: 12)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(projectTimecode(frame: marker.frame))
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(TaptionTypographyMetrics.timecodeFont(
+                            size: TaptionTypographyMetrics.compactPreviewFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Text(markerCardText(marker))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.compactPreviewFontSize,
+                            weight: .medium
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)

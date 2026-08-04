@@ -353,15 +353,26 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
     }
 
     @Test func diamondHandlesAreNeverGatedByArrowVisibility() throws {
-        // The boundary diamond must survive an arrow hide. Pin the renderer's
-        // two branches: diamonds keep their own condition, arrows use the
-        // per-side neighbour-aware flags.
+        // The boundary diamond must survive a per-side arrow hide. The
+        // renderer now mirrors the retained-lane contract (see
+        // `retainedDiamondsShareTheWholePairZoomGateButNotNeighbourHides`):
+        // diamonds keep their own ownership/editing condition plus the
+        // segment's whole-pair zoom gate (`showsAnyArrow`), while arrows are
+        // the only consumers of the per-side neighbour-aware flags. A shared
+        // boundary may therefore hide one facing arrow without ever removing
+        // the diamond.
         let source = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
-        #expect(source.contains("if supportsDirectBoundaryEditing && blockLayout.showsStartDiamond {"))
-        #expect(source.contains("if supportsDirectBoundaryEditing && blockLayout.showsEndDiamond {"))
+        #expect(source.contains(
+            "&& ownsStartDiamond\n                        && resolvedBoundaryArrowVisibility.showsAnyArrow {"
+        ))
+        #expect(source.contains(
+            "&& ownsEndDiamond\n                        && resolvedBoundaryArrowVisibility.showsAnyArrow {"
+        ))
         #expect(source.contains("arrowsVisible: showsStartBoundaryArrowForBlock,"))
         #expect(source.contains("arrowsVisible: showsEndBoundaryArrowForBlock,"))
-        // No diamond branch may consult the arrow flags.
+        // No diamond branch may consult the per-side arrow flags.
+        #expect(source.contains("ownsStartDiamond && showsStartBoundaryArrowForBlock") == false)
+        #expect(source.contains("ownsEndDiamond && showsEndBoundaryArrowForBlock") == false)
         #expect(source.contains("showsStartDiamond && showsStartBoundaryArrowForBlock") == false)
         #expect(source.contains("showsEndDiamond && showsEndBoundaryArrowForBlock") == false)
     }

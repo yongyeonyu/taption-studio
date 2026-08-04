@@ -808,6 +808,7 @@ private struct SubtitleFrameTrackDynamicOverlayLayer: View {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let drawsChrome: Bool
     let hiddenSegmentIDs: Set<UUID>
+    let vectorSceneOwnsBaseArtwork: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -835,7 +836,9 @@ private struct SubtitleFrameTrackDynamicOverlayLayer: View {
                                 longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
                                 mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
                                 drawsStartEdge: primitive.drawsStartEdge,
-                                drawsEndEdge: primitive.drawsEndEdge
+                                drawsEndEdge: primitive.drawsEndEdge,
+                                vectorSceneOwnsBaseArtwork:
+                                    vectorSceneOwnsBaseArtwork
                             )
                         }
                     }
@@ -3025,7 +3028,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     drawsChrome: SubtitleFrameTrackDynamicChromePolicy.drawsChrome(
                         allowsTimelineEditing: allowsTimelineEditing
                     ),
-                    hiddenSegmentIDs: wholeSegmentMoveCanonicalHiddenSegmentIDs
+                    hiddenSegmentIDs: wholeSegmentMoveCanonicalHiddenSegmentIDs,
+                    vectorSceneOwnsBaseArtwork: !swiftUIPageBuildsBaseArtwork
                 )
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()
@@ -3458,7 +3462,15 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 )
                                 return !attachedDiamondHandleKeys.contains(key)
                                     || ownedDiamondHandleKeys.contains(key)
-                            }()
+                            }(),
+                            // P0-2 (builds 27-29): the retained vector node
+                            // already strokes this outline and drops it inside
+                            // the whole-move input callback. This page never
+                            // re-evaluates during the drag, so its duplicate
+                            // stayed at the source frame range as an empty blue
+                            // box. Keep only the state strokes the node lacks.
+                            vectorSceneOwnsBaseArtwork:
+                                !swiftUIPageBuildsBaseArtwork
                         )
                         .frame(
                             width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,

@@ -216,8 +216,19 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test @MainActor func fullHeightClipSurfaceOwnsSelectionAndRailOnlyOwnsReorderChrome() throws {
-        #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
-        #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
+        // Theme overhaul (batch 2): the legacy Color.yellow/.blue literals
+        // became per-theme family tokens. The semantic is unchanged — the
+        // selected stroke is the theme's clip-emphasis (old "clip yellow")
+        // tone and the unselected stroke is the subtitle-cut (old "subtitle
+        // blue") tone — so pin the style to those exact token sources and
+        // keep the pair visually distinct.
+        let theme = EditorAccentThemeRuntime.currentTheme
+        #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == theme.clipEmphasis)
+        #expect(NLEClipStripVisualStyle.clipBoxStroke == theme.subtitleCutTint)
+        #expect(
+            NLEClipStripVisualStyle.selectedClipBoxStroke
+                != NLEClipStripVisualStyle.clipBoxStroke
+        )
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
         #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
         #expect(NLEClipStripVisualStyle.reorderInsertionGuideWidth == 3)
@@ -1608,11 +1619,21 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private var closeSubtitlesButton"
         )
 
-        #expect(rowSource.contains(".allowsHitTesting(allowsEditing)"))
-        #expect(rowSource.contains(".accessibilityHidden(!allowsEditing)"))
-        #expect(rowSource.contains("if !allowsEditing"))
+        // Read-only rows still select, while editing actions stay disabled.
+        // The speaker badge is the one sanctioned read-only interaction
+        // (speaker filter assignment), so the hit-testing gate carries that
+        // single exception; everything else remains editing-gated.
+        #expect(rowSource.contains(
+            ".allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction)"
+        ))
+        #expect(rowSource.contains(
+            ".accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction)"
+        ))
+        #expect(rowSource.contains("if !allowsEditing && !allowsSpeakerBadgeInteraction"))
         #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
         #expect(rowSource.contains("row.subtitle_segment."))
+        // Row reorder is an editing action: never reachable read-only.
+        #expect(rowSource.contains("enabled: allowsEditing && !segment.isGap"))
     }
 
     @Test func subtitleEditorMetadataPlacesFilenameLeftAndCountBeforeSearch() throws {
@@ -1628,15 +1649,25 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private var closeSubtitlesButton"
         )
 
-        #expect(topActions.contains("label.subtitle_editor.count"))
+        // 00.00.13 (14): the standalone count label merged into the speaker
+        // filter chip, whose label now carries the filtered subtitle count.
+        // The contract is unchanged in substance: the count readout sits on
+        // the top action rail before the search toggle, and the filename owns
+        // the metadata band alone.
+        #expect(topActions.contains("speakerFilterMenu"))
+        #expect(topActions.contains(
+            "\"{count}\": displayedSubtitleCount.formatted()"
+        ))
+        #expect(topActions.contains("menu.subtitle_editor.speaker_filter"))
         #expect(
             sourceOrder(
                 in: String(topActions),
-                first: "label.subtitle_editor.count",
+                first: "speakerFilterMenu",
                 second: "searchToggleButton"
             )
         )
         #expect(metadata.contains("label.subtitle_editor.filename"))
+        #expect(!metadata.contains("displayedSubtitleCount"))
         #expect(!metadata.contains("label.subtitle_editor.count"))
     }
 

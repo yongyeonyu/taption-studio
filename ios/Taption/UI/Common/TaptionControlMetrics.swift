@@ -26,6 +26,12 @@ nonisolated enum TaptionTypographyMetrics {
     static let timecodeFontSize: CGFloat = 12
     static let standardIconSize: CGFloat = 18
 
+    /// Compact marker/warning preview family (owner 07-29 1-E: the playhead
+    /// subtitle-preview widget's visual language). Shared by the subtitle
+    /// editor marker preview popup and the playhead-knob move-marker cards so
+    /// the compact preview line size cannot drift per view.
+    static let compactPreviewFontSize: CGFloat = 10
+
     /// One monospaced-digit face for timecode, frame and duration readouts
     /// (owner batch 2026-08-04 #9c). Chrome call sites route through this
     /// shared metric instead of per-view `.system(design: .monospaced)`

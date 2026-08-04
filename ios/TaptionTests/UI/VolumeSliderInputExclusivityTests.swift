@@ -298,4 +298,106 @@ struct VideoSurfaceDragOwnershipPolicyTests {
         )
         #expect(!owns(CGPoint(x: -1, y: 150)))
     }
+
+    /// Owner 2026-08-04: "비디오 플레이어를 아래로 스크롤하듯이 드래그하면
+    /// 자막에디터가 스크롤 됨." A mouse/trackpad press-and-drag arrives as an
+    /// `.indirectPointer` touch, which the stage recognizer refused, so the
+    /// sibling subtitle editor's scroll view resolved the same drag.
+    @Test func videoPanOwnsFingerAndPointerDragButNotPencil() {
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                .direct, isTapCandidate: false
+            )
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                .indirectPointer, isTapCandidate: false
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                .pencil, isTapCandidate: false
+            )
+        )
+        // The playback tap stays finger-only: a pointer click keeps whatever
+        // behavior it already had.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                .direct, isTapCandidate: true
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                .indirectPointer, isTapCandidate: true
+            )
+        )
+    }
+
+    /// The install-time `require(toFail:)` walk is a snapshot. The subtitle
+    /// editor's backing scroll view is rebuilt by SwiftUI while the panel is
+    /// live, so the refusal must also be decided per recognizer pair.
+    @MainActor
+    @Test func everyListScrollViewMustWaitForTheStagePan() {
+        let scrollView = UIScrollView()
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
+                by: scrollView.panGestureRecognizer
+            )
+        )
+
+        let textView = UITextView()
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
+                by: textView.panGestureRecognizer
+            )
+        )
+
+        let plainView = UIView()
+        let plainPan = UIPanGestureRecognizer()
+        plainView.addGestureRecognizer(plainPan)
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
+                by: plainPan
+            )
+        )
+
+        let scrollTap = UITapGestureRecognizer()
+        scrollView.addGestureRecognizer(scrollTap)
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
+                by: scrollTap
+            )
+        )
+
+        let detachedPan = UIPanGestureRecognizer()
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
+                by: detachedPan
+            )
+        )
+    }
+
+    /// The policy is only load-bearing if the stage recognizer's delegate asks
+    /// it. The manager is file-private, so pin the wiring at the source seam.
+    @Test func stageRecognizerDelegateAsksTheRefusalPolicy() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/VideoPlayerPanelView.swift"
+                ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("shouldBeRequiredToFailBy otherGestureRecognizer"))
+        #expect(
+            source.contains(
+                "VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail("
+            )
+        )
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.ownsTouchType("))
+        #expect(!source.contains("guard touch.type == .direct,"))
+    }
 }

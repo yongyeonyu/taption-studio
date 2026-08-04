@@ -174,7 +174,10 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
                 .foregroundStyle(tint)
                 .frame(width: 12)
             Text(normalized(value))
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(
+                    size: TaptionTypographyMetrics.compactPreviewFontSize,
+                    weight: .medium
+                ))
                 .foregroundStyle(settings.palette.primaryText)
                 .lineLimit(nil)
                 .fixedSize(horizontal: hugsTextWidth, vertical: true)
@@ -200,7 +203,10 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
                     replacements: detail.replacements
                 )
             )
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(
+                size: TaptionTypographyMetrics.compactPreviewFontSize,
+                weight: .medium
+            ))
             .foregroundStyle(settings.palette.primaryText)
             .lineLimit(nil)
             .fixedSize(horizontal: hugsTextWidth, vertical: true)

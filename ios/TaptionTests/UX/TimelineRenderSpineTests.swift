@@ -3339,9 +3339,33 @@ final class TimelineRenderSpineTests: XCTestCase {
         driveDisplayLinkUntilIdle(clock, now: { now }, advance: { now += $0 })
         XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
 
-        // Scrub from the idled clock: one exact frame per input, and a long
-        // idle gap between inputs must not suppress any of them.
-        for frame in stride(from: 3_000, through: 3_120, by: 30) {
+        // The stale-playback idle already withdrew the playing claim and
+        // settled one tick exactly at the fallback anchor (time 100 -> frame
+        // 3000). A scrub input that repeats that identical paused state is
+        // deliberately deduplicated — "repeating an identical paused state
+        // does no work and keeps the link parked" — while still ending on the
+        // caller-settled idle label.
+        let ticksBeforeIdenticalRepeat = clock.tickCount
+        now += 20
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: false
+        )
+        XCTAssertEqual(
+            clock.tickCount,
+            ticksBeforeIdenticalRepeat,
+            "an identical paused repeat manufactures no tick"
+        )
+        XCTAssertEqual(deliveredFrames.last, 3_000)
+        XCTAssertFalse(clock.isDisplayLinkActive)
+        XCTAssertEqual(clock.idleState, .settled)
+
+        // Scrub from the idled clock: one exact frame per changed input, and
+        // a long idle gap between inputs must not suppress any of them.
+        for frame in stride(from: 3_030, through: 3_120, by: 30) {
             now += 20
             let ticksBefore = clock.tickCount
             clock.updateViewport(
@@ -3354,7 +3378,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             XCTAssertEqual(
                 clock.tickCount,
                 ticksBefore + 1,
-                "every scrub input still ticks the clock"
+                "every scrub input that moves the frame still ticks the clock"
             )
             XCTAssertEqual(deliveredFrames.last, frame)
             XCTAssertFalse(clock.isDisplayLinkActive)

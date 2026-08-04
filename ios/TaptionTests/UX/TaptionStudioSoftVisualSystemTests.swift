@@ -41,6 +41,29 @@ struct TaptionStudioSoftVisualSystemTests {
                 "Popup owner does not use the main-screen card chrome: \(path)"
             )
         }
+
+        // Owner (07-29) 1-E: the subtitle editor marker preview deliberately
+        // left the main-screen card family and adopted the playhead
+        // subtitle-preview widget language instead (compact radius,
+        // low-emphasis hairline, same drop shadow). Pin that route with the
+        // same strictness so it can neither drift back to ad-hoc chrome nor
+        // silently rejoin the card family without an owner decision.
+        let markerPreviewSource = try source(
+            "Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift"
+        )
+        #expect(!markerPreviewSource.contains(".taptionMainScreenPopupChrome("))
+        #expect(markerPreviewSource.contains(
+            ".background(settings.palette.warningPreviewDimmedBackground)"
+        ))
+        #expect(markerPreviewSource.contains(
+            "cornerRadius: SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius"
+        ))
+        #expect(markerPreviewSource.contains(
+            ".stroke(settings.palette.cardBorder, lineWidth: 1)"
+        ))
+        #expect(markerPreviewSource.contains(
+            ".shadow(color: settings.palette.floatingCardShadow, radius: 3, y: 1)"
+        ))
     }
 
     @Test func normalSubtitleSelectionUsesTheThreePointLeadingAccent() throws {
@@ -229,7 +252,6 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/ProjectExportPopupView.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
-        "Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift",
         "Taption/UI/Release/SubtitleEditorRowComponents.swift",
         "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
         "Taption/UI/Release/SubtitleStylePanelView.swift",
