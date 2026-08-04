@@ -239,6 +239,9 @@ struct PadBottomMenuBarView: View {
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )
+                .overlay(alignment: .bottom) {
+                    quietMenuActiveUnderline(isActive: selectedMenuID == .youTubeChapters)
+                }
                 .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
         }
         .accessibilityLabel(uiText(AppUIStrings.youTubeChaptersMenuTitle))
@@ -263,6 +266,9 @@ struct PadBottomMenuBarView: View {
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )
+                .overlay(alignment: .bottom) {
+                    quietMenuActiveUnderline(isActive: selectedMenuID == .openProject)
+                }
                 .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
         }
         .buttonStyle(.plain)
@@ -312,6 +318,20 @@ struct PadBottomMenuBarView: View {
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
+        }
+    }
+
+    /// Owner batch 2026-08-04 #9d: the two custom-labeled menu buttons above
+    /// share the exact quiet-style active underline the shared
+    /// `BottomMenuTextButtonStyle` draws, so every bottom-menu item marks its
+    /// active state identically. Overlay only — no geometry or hit change.
+    @ViewBuilder
+    private func quietMenuActiveUnderline(isActive: Bool) -> some View {
+        if isActive {
+            Capsule(style: .continuous)
+                .fill(editorInterfaceSettings.palette.accentPrimary)
+                .frame(height: BottomMenuItemPresentation.activeUnderlineThickness)
+                .padding(.horizontal, BottomMenuItemPresentation.activeUnderlineHorizontalInset)
         }
     }
 

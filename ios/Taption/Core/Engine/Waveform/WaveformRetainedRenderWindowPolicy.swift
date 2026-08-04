@@ -30,26 +30,42 @@ nonisolated struct WaveformRetainedPixelWindow: Equatable, Sendable {
     let width: CGFloat
 }
 
-/// Holds a centered four-viewport GPU page across ordinary playback and drag
-/// frames. A full one-viewport navigation remains inside the resident page, so
-/// the first traversal does not allocate a replacement Canvas surface midway
+/// Holds a centered resident GPU page across ordinary playback and drag frames.
+/// A full one-viewport navigation remains inside the resident page, so the
+/// first traversal does not allocate a replacement Canvas surface midway
 /// through the gesture.
+///
+/// The page is `AdaptiveRetainedPageCapacityPolicy`-sized. A capacity change is
+/// part of the retained geometry, so a budget that contracts under memory or
+/// thermal pressure replaces the oversized page on the very next resolve
+/// instead of being kept alive by the reuse gate.
 nonisolated final class WaveformRetainedRenderWindowCache {
     private var retainedWindow: WaveformRetainedPixelWindow?
     private var retainedViewportWidth: CGFloat = 0
     private var retainedContentWidth: CGFloat = 0
+    private var retainedResidentViewportCount: CGFloat = 0
 
     func resolve(
         contentOffsetX: CGFloat,
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
-        isEnabled: Bool
+        isEnabled: Bool,
+        residentViewportCount: CGFloat =
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount(),
+        direction: SubtitleSegmentMaterializationDirection? = nil,
+        recentCenterFrameDelta: Int = 0
     ) -> WaveformRetainedPixelWindow? {
+        let residentPageCount = AdaptiveRetainedPageCapacityPolicy.clamped(
+            residentViewportCount
+        )
         guard isEnabled,
               let candidate = WaveformRetainedRenderWindowPolicy.centeredResidentPixelWindow(
                 contentOffsetX: contentOffsetX,
                 viewportWidth: viewportWidth,
-                contentWidth: contentWidth
+                contentWidth: contentWidth,
+                residentViewportCount: residentPageCount,
+                direction: direction,
+                recentCenterFrameDelta: recentCenterFrameDelta
               ) else {
             reset()
             return nil
@@ -57,6 +73,7 @@ nonisolated final class WaveformRetainedRenderWindowCache {
 
         let geometryMatches = retainedViewportWidth == viewportWidth
             && retainedContentWidth == contentWidth
+            && retainedResidentViewportCount == residentPageCount
         if geometryMatches,
            let retainedWindow,
            WaveformRetainedRenderWindowPolicy.canReuseResidentPixelWindow(
@@ -71,6 +88,7 @@ nonisolated final class WaveformRetainedRenderWindowCache {
         retainedWindow = candidate
         retainedViewportWidth = viewportWidth
         retainedContentWidth = contentWidth
+        retainedResidentViewportCount = residentPageCount
         return candidate
     }
 
@@ -78,6 +96,7 @@ nonisolated final class WaveformRetainedRenderWindowCache {
         retainedWindow = nil
         retainedViewportWidth = 0
         retainedContentWidth = 0
+        retainedResidentViewportCount = 0
     }
 }
 
@@ -88,8 +107,12 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
     /// Resident page used by the live ruler/waveform/clip-border surfaces.
     /// The visible viewport plus 1.5 viewports on each side stays below the
     /// supported iPad static-surface ceiling while covering a full drag sweep.
+    /// Capacity above this baseline is owned by
+    /// `AdaptiveRetainedPageCapacityPolicy`; the pad then scales with it so the
+    /// page stays centered instead of becoming forward-biased.
     nonisolated static let residentPaddingViewportCount: CGFloat = 1.5
-    nonisolated static let residentPagesPerWindow: CGFloat = 4
+    nonisolated static let residentPagesPerWindow: CGFloat =
+        AdaptiveRetainedPageCapacityPolicy.minimumResidentViewportCount
     /// Rebuild only after the visible viewport consumes 1.25 of the initial
     /// 1.5-page pad, leaving a quarter-viewport safety strip.
     nonisolated static let refreshSafetyViewportCount: CGFloat = 0.25
@@ -226,17 +249,29 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
 
     /// Fresh live-page candidate centered on the exact visible viewport. The
     /// cache, not page quantization, is what keeps this stable during motion.
+    ///
+    /// `direction`/`recentCenterFrameDelta` bias the pad toward the movement
+    /// direction while keeping at least one trailing viewport of safety. Both
+    /// are optional: with neither supplied the pad stays symmetric, which at
+    /// the four-viewport baseline is the exact shipping geometry.
     nonisolated static func centeredResidentPixelWindow(
         contentOffsetX: CGFloat,
         viewportWidth: CGFloat,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        residentViewportCount: CGFloat =
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount(),
+        direction: SubtitleSegmentMaterializationDirection? = nil,
+        recentCenterFrameDelta: Int = 0
     ) -> WaveformRetainedPixelWindow? {
         guard viewportWidth.isFinite, viewportWidth > 0,
               contentWidth.isFinite, contentWidth > 0,
               contentOffsetX.isFinite else {
             return nil
         }
-        if contentWidth <= viewportWidth * residentPagesPerWindow {
+        let residentPageCount = AdaptiveRetainedPageCapacityPolicy.clamped(
+            residentViewportCount
+        )
+        if contentWidth <= viewportWidth * residentPageCount {
             return WaveformRetainedPixelWindow(startX: 0, width: contentWidth)
         }
 
@@ -246,11 +281,17 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         )
         let residentWidth = min(
             contentWidth,
-            viewportWidth * residentPagesPerWindow
+            viewportWidth * residentPageCount
         )
+        let trailingPad = AdaptiveRetainedPageCapacityPolicy
+            .trailingPaddingViewportCount(
+                residentViewportCount: residentPageCount,
+                direction: direction,
+                recentCenterFrameDelta: recentCenterFrameDelta
+            )
         let maximumStartX = max(0, contentWidth - residentWidth)
         let startX = min(
-            max(0, visibleLeft - viewportWidth * residentPaddingViewportCount),
+            max(0, visibleLeft - viewportWidth * trailingPad),
             maximumStartX
         )
         return WaveformRetainedPixelWindow(

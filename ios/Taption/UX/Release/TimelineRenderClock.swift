@@ -1433,6 +1433,18 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     }
 
     private func contentOffsetXForSampledTime(_ time: TimeInterval) -> CGFloat {
+        // Owner P0-1 (devices 00.00.26-28, sessions 962536F5/C506C1A1): an
+        // unanchored clock samples time 0, and deriving the fixed-center
+        // offset from it fabricates contentOffsetX == +viewportWidth/2 —
+        // every settling tick then overwrites the correctly seeded geometry
+        // and paints the document's INTRO subtitles over the current window.
+        // A gesture-in-flight mount hits this permanently, because the
+        // interaction path deliberately updates geometry without installing
+        // a time anchor. Until the live position publisher anchors this
+        // clock, the seeded stored offset IS the truth — deliver it as-is.
+        guard hasTimeAnchor else {
+            return contentOffsetX
+        }
         guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth

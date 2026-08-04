@@ -338,14 +338,17 @@ struct PlayheadTimeFrameWidget: View {
     var body: some View {
         let size = CGFloat(8 + settings.displayedTextSizeStep + 5)
         VStack(alignment: .leading, spacing: 1) {
+            // Owner batch 2026-08-04 #9c: both readouts use the shared
+            // monospaced timecode metric so the playhead widget and the
+            // subtitle-editor time tags share one numeric face.
             Text(timeText)
-                .font(.system(size: size, weight: .bold, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(size: size, weight: .bold))
                 .foregroundStyle(settings.palette.primaryText)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("widget.playhead.time_frame")
             Text(frameText)
-                .font(.system(size: size, weight: .heavy, design: .monospaced))
+                .font(TaptionTypographyMetrics.timecodeFont(size: size, weight: .heavy))
                 .foregroundStyle(settings.palette.infoAccentColor)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)

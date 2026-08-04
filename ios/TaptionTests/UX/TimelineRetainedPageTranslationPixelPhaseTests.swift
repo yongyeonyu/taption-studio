@@ -162,7 +162,9 @@ struct TimelineRetainedPageTranslationPixelPhaseTests {
         let residentWindow = TimelineRetainedContentLayerGeometry.residentWindow(
             contentOffsetX: contentOffsetX,
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            residentViewportCount: AdaptiveRetainedPageCapacityPolicy
+                .minimumResidentViewportCount
         )
         let raw = TimelineRetainedContentLayerGeometry.hostTranslationX(
             contentOffsetX: contentOffsetX,

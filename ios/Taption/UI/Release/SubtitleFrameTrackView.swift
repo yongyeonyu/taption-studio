@@ -126,10 +126,14 @@ private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObjec
     }
 }
 
-/// Holds the four-viewport static fill/text page steady across ordinary
-/// playback and drag frames. The complete timeline may still publish its
-/// executable layout frame every display tick, but the expensive Metal-backed
-/// page changes only after 1.25 viewports of travel.
+/// Holds the static fill/text page steady across ordinary playback and drag
+/// frames. The complete timeline may still publish its executable layout frame
+/// every display tick, but the expensive Metal-backed page changes only after
+/// 1.25 viewports of travel.
+///
+/// Page capacity comes from `AdaptiveRetainedPageCapacityPolicy`. Because the
+/// retained layer width is derived from that capacity, a contracted budget
+/// fails the geometry match below and replaces the oversized page immediately.
 private final class SubtitleTimelineGPUResidentPageCache: ObservableObject {
     private var retainedOriginX: CGFloat?
     private var retainedLayerWidth: CGFloat = 0
@@ -143,10 +147,14 @@ private final class SubtitleTimelineGPUResidentPageCache: ObservableObject {
         sourceFullWidthTimelineLayerCount: Int,
         clippedTimelineLayerCount: Int,
         hitTestOverlayPreserved: Bool,
-        isEnabled: Bool
+        isEnabled: Bool,
+        residentViewportCount: CGFloat =
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
     ) -> SegmentTimelineViewportLayerClipDiagnostics {
         let padding = isEnabled
-            ? SegmentTimelineGPUResidentPagePolicy.paddingViewportCount
+            ? SegmentTimelineGPUResidentPagePolicy.paddingViewportCount(
+                residentViewportCount: residentViewportCount
+            )
             : 0
         let candidate = SegmentTimelineViewportLayerClipDiagnostics(
             viewportWidth: viewportWidth,
@@ -2015,6 +2023,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                         gestureManager
                         .liveWholeSegmentMoveReplacementSegmentIDs
                 )
+            // Owner P0-2 (device 00.00.27 (28)): the STATIC raster bakes the
+            // long-press selection band into its primitives, and the baked
+            // band at the ORIGINAL frame range survived the whole-move
+            // suppression — the blue afterimage the owner keeps seeing.
+            // Feeding the static signature/factory a selection set with the
+            // move-hidden segments subtracted re-rasters without the band on
+            // the first move input (the signature change is the trigger).
+            let staticLongPressSelectionIDs =
+                wholeSegmentMoveCanonicalHiddenSegmentIDs.isEmpty
+                ? renderedLongPressSelectionIDs
+                : renderedLongPressSelectionIDs.subtracting(
+                    wholeSegmentMoveCanonicalHiddenSegmentIDs
+                )
             // CORE UX FEATURE: keep merge-candidate highlight visible during drag and while the merge popup is open.
             // Do not remove without explicit product sign-off.
             let renderedMergePreviewCandidateSegmentIDs = Set(
@@ -2210,7 +2231,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     interactionCriticalSegmentIDs: c114InteractionCriticalSegmentIDs,
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                    longPressSelectedSegmentIDs: staticLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
                 )
@@ -2263,7 +2284,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     renderBlocks: staticRenderBlocks,
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                    longPressSelectedSegmentIDs: staticLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                     showsBoundaryArrows: showsSegmentBoundaryArrows,

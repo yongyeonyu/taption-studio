@@ -579,8 +579,12 @@ extension SubtitleEditorRowView {
             // gone; one red "+" before "x" converts this silence segment into
             // a subtitle through the existing "New subtitle" placeholder path,
             // identically to the segments-lane "+".
+            // Owner 2026-08-04 2nd pass: "+" converts on tap regardless of row
+            // selection (a disabled-until-selected "+" read as a dead button),
+            // and it sits tight against "x" instead of a lane-spacing gap.
+            HStack(spacing: 2) {
             SubtitleEditorCircularAddButton(
-                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
+                isEnabled: true,
                 accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                 action: { onAddSubtitleFromSilenceSegment(segment) }
             )
@@ -590,6 +594,7 @@ extension SubtitleEditorRowView {
                 action: { onDeleteSilenceSegment(segment) }
             )
             .padding(.trailing, 2)
+            }
         }
     }
 
@@ -889,7 +894,9 @@ extension SubtitleEditorRowView {
             // digits gain headroom.
             // Owner (07-30): edit-mode selected row bolds the time tags too
             // ("타임태그까지 볼드"); every other case keeps semibold.
-            .font(.system(size: timeTagFontSize - 2, weight: timeTagFontWeight, design: .monospaced))
+            // Owner batch 2026-08-04 #9c: the mono face routes through the
+            // shared timecode metric instead of a per-view design literal.
+            .font(TaptionTypographyMetrics.timecodeFont(size: timeTagFontSize - 2, weight: timeTagFontWeight))
             .monospacedDigit()
             .foregroundStyle(timeTagColor)
             .frame(width: timeTagCellWidth, alignment: .center)

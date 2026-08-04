@@ -702,17 +702,34 @@ nonisolated struct SegmentTimelineViewportLayerClipDiagnostics: Equatable {
 /// timeline spine applies transform-only drag updates.
 nonisolated enum SegmentTimelineGPUResidentPagePolicy {
     static let paddingViewportCount: CGFloat = 1.5
-    static let residentViewportCount: CGFloat = 4
+    /// Baseline capacity. The live value is owned by
+    /// `AdaptiveRetainedPageCapacityPolicy`; the page width the diagnostics
+    /// struct derives is always `1 + 2 * padding` viewports, so the padding
+    /// scales with capacity and the page stays centered.
+    static let residentViewportCount: CGFloat =
+        AdaptiveRetainedPageCapacityPolicy.minimumResidentViewportCount
     /// Recenter only after the visible viewport consumes 1.25 of the initial
     /// 1.5-page pad. This keeps one quarter viewport ready as a safety strip.
     static let refreshSafetyViewportCount: CGFloat = 0.25
 
+    /// Padding for a given resident capacity. At the four-viewport baseline
+    /// this is exactly `paddingViewportCount`.
+    static func paddingViewportCount(
+        residentViewportCount: CGFloat
+    ) -> CGFloat {
+        AdaptiveRetainedPageCapacityPolicy.trailingPaddingViewportCount(
+            residentViewportCount: residentViewportCount
+        )
+    }
+
     static func resolvedPaddingViewportCount(
         renderSpineEnabled: Bool,
-        retainedPresentationProven: Bool
+        retainedPresentationProven: Bool,
+        residentViewportCount: CGFloat =
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
     ) -> CGFloat {
         renderSpineEnabled && retainedPresentationProven
-            ? paddingViewportCount
+            ? paddingViewportCount(residentViewportCount: residentViewportCount)
             : 0
     }
 

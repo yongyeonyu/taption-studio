@@ -21,8 +21,15 @@ enum BottomMenuItemID: String, CaseIterable, Equatable {
 enum BottomMenuItemPresentation {
     static let selectedTextHex = "#FF0AA8"
     static let normalTextHex = "#F5F7FA"
+    /// Owner batch 2026-08-04 #9d: quiet text buttons. Resting items sit one
+    /// step down on a secondary ink; the ACTIVE item promotes to the primary
+    /// ink and carries a 2pt theme-accent underline instead of a filled
+    /// selection capsule, so the accent stays reserved for state.
+    static let quietTextHex = "#B7BCC5"
     static let disabledTextOpacity: CGFloat = 0.30
     static let enabledTextOpacity: CGFloat = 0.96
+    static let activeUnderlineThickness: CGFloat = 2
+    static let activeUnderlineHorizontalInset: CGFloat = 6
     static let loweredTextOffsetRatio: CGFloat = 0
     static let mainMenuVerticalCenterRatio: CGFloat = 0.5
     static let exitChromePolicy = "textOnly"
@@ -57,13 +64,21 @@ enum BottomMenuItemPresentation {
         isPressed: Bool = false,
         whiteModeEnabled: Bool
     ) -> Color {
+        // Owner batch 2026-08-04 #9d: active/pressed items read as PRIMARY
+        // ink — the theme accent moved into the 2pt underline the button
+        // styles draw, so text color no longer carries the accent.
+        // (`selectedTextHex`/`foregroundHex` remain the legacy hex contract
+        // exercised by policy tests; the quiet style does not render them.)
         if isSelected || isPressed {
-            return selectedColor(whiteModeEnabled: whiteModeEnabled)
+            if whiteModeEnabled {
+                return Color(red: 0.110, green: 0.145, blue: 0.214)
+            }
+            return SpeakerPalette.color(hex: normalTextHex)
         }
         if whiteModeEnabled {
-            return Color(red: 0.110, green: 0.145, blue: 0.214)
+            return Color(red: 0.286, green: 0.322, blue: 0.380)
         }
-        return SpeakerPalette.color(hex: normalTextHex)
+        return SpeakerPalette.color(hex: quietTextHex)
     }
 }
 

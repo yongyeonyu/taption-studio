@@ -2916,7 +2916,9 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRetainedContentLayerGeometry.residentWindow(
                 contentOffsetX: -47_317,
                 contentWidth: 96_000,
-                viewportWidth: 1_366
+                viewportWidth: 1_366,
+                residentViewportCount: AdaptiveRetainedPageCapacityPolicy
+                    .minimumResidentViewportCount
             )
         XCTAssertEqual(residentWindow.originX, 45_268)
         XCTAssertEqual(residentWindow.width, 5_464)

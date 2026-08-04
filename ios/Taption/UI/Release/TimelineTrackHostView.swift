@@ -1036,8 +1036,12 @@ nonisolated struct TimelineRetainedContentLayerWindow: Equatable {
 }
 
 nonisolated enum TimelineRetainedContentLayerGeometry {
+    /// Baseline geometry. Capacity above it is owned by
+    /// `AdaptiveRetainedPageCapacityPolicy`, and the pad scales with capacity so
+    /// the retained content layer stays centered on the visible viewport.
     static let residentPaddingViewportCount: CGFloat = 1.5
-    static let residentViewportCount: CGFloat = 4
+    static let residentViewportCount: CGFloat =
+        AdaptiveRetainedPageCapacityPolicy.minimumResidentViewportCount
 
     static func visualOffsetX(
         contentOffsetX: CGFloat,
@@ -1060,7 +1064,9 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
     static func residentWindow(
         contentOffsetX: CGFloat,
         contentWidth: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        residentViewportCount resolvedResidentViewportCount: CGFloat =
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
     ) -> TimelineRetainedContentLayerWindow {
         guard contentOffsetX.isFinite,
               contentWidth.isFinite,
@@ -1069,9 +1075,12 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
               viewportWidth > 0 else {
             return .unit
         }
+        let residentPageCount = AdaptiveRetainedPageCapacityPolicy.clamped(
+            resolvedResidentViewportCount
+        )
         let residentWidth = min(
             contentWidth,
-            viewportWidth * residentViewportCount
+            viewportWidth * residentPageCount
         )
         let maximumOriginX = max(0, contentWidth - residentWidth)
         let visibleOriginX = min(
@@ -1081,7 +1090,11 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
         let originX = min(
             max(
                 0,
-                visibleOriginX - viewportWidth * residentPaddingViewportCount
+                visibleOriginX - viewportWidth
+                    * AdaptiveRetainedPageCapacityPolicy
+                    .trailingPaddingViewportCount(
+                        residentViewportCount: residentPageCount
+                    )
             ),
             maximumOriginX
         )

@@ -867,9 +867,15 @@ struct EditorChromePalette {
         case .amberShieldDark:
             return Color(red: 167.0 / 255.0, green: 200.0 / 255.0, blue: 92.0 / 255.0)
         default:
+            // Owner batch 2026-08-04 #9b (accent restraint): the waveform
+            // steps back to a desaturated steel tone — same blue hue family
+            // (~204°/214°), saturation lowered ~40% (0.81→0.46 dark,
+            // 1.00→0.60 light) — so subtitle content leads. The light value
+            // stays ≥3:1 on every light recessed/app surface
+            // (EditorChromePaletteWhiteModeContrastTests).
             return isWhiteModeEnabled
-                ? Color(red: 0.00, green: 0.33, blue: 0.78)
-                : Color(red: 0.19, green: 0.68, blue: 1.00)
+                ? Color(red: 0.25, green: 0.41, blue: 0.62)
+                : Color(red: 0.43, green: 0.65, blue: 0.80)
         }
     }
 
@@ -1136,18 +1142,24 @@ struct EditorChromePalette {
     /// Low-emphasis outline used only where shape needs separation. Functional
     /// focus, selection and warning borders continue to use their stronger
     /// semantic tokens.
+    /// Owner batch 2026-08-04 #9a: panel separation reads as brightness steps,
+    /// not lines — the hairline alpha is stepped down (0.10 → 0.08/0.06) so
+    /// the surface ramp does the separating. Decorative token; exempt from
+    /// WCAG 1.4.11 (see EditorChromePaletteWhiteModeContrastTests).
     var cardBorder: Color {
         isWhiteModeEnabled
-            ? Color.black.opacity(0.10)
-            : Color.white.opacity(0.10)
+            ? Color.black.opacity(0.08)
+            : Color.white.opacity(0.06)
     }
 
     /// Decorative separator for cards and control islands. Timeline boundaries
     /// deliberately continue to use `border`, `divider` and segment strokes.
+    /// Owner batch 2026-08-04 #9a: stepped down with `cardBorder` above so
+    /// nested groups also separate by brightness step.
     var decorativeDivider: Color {
         isWhiteModeEnabled
-            ? Color.black.opacity(0.09)
-            : Color.white.opacity(0.09)
+            ? Color.black.opacity(0.07)
+            : Color.white.opacity(0.06)
     }
 
     /// Filled selected state for segmented controls and compact tool buttons.

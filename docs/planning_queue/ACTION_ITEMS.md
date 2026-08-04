@@ -715,6 +715,35 @@ owner.
    (4.167 ms input p95 / 8.333 ms presentation p95, byte-capped, pressure
    contraction). Dedup against that item; do not invent a second cache
    policy.
+9. Commercial-grade UI polish (owner approved the concept mockup,
+   2026-08-04): (a) surface hierarchy — replace blue-tinted navy surfaces
+   with the three-step deep-neutral ramp already carried by the Obsidian
+   Gold palette; panels separate by brightness step, not borders;
+   (b) accent restraint — the theme accent appears only on playhead,
+   selection, the play control and the active bottom-menu tab; waveform
+   drops to a desaturated steel tone so subtitle content leads;
+   (c) typography hierarchy — timecodes go monospaced, UI labels sit on
+   one small metric, subtitle body one step larger; use the shared
+   metrics owners (TaptionTypographyMetrics), never raw size literals
+   (the soft-visual-system scan forbids them); (d) component unification —
+   transport buttons grouped into one floating pill, bottom menu items as
+   quiet text buttons with an accent underline on the active tab.
+   Preserve every interaction contract, hit target, and accessibility
+   identifier; iPad/iPhone behavior stays equivalent.
+10. iPhone portrait layout restructure (owner approved the concept mockup
+    and feature map, 2026-08-04 "승인"): the timeline becomes the direct
+    scrub/pinch surface and the large touchpad is removed; navigation and
+    tool actions merge into one floating pill (jump/step/play plus subtitle
+    scissors, clip scissors, pencil, merge, repeat); the subtitle list
+    becomes a drag-up bottom sheet (search, count, red "+", "x" preserved;
+    collapsed state shows the current row); the bottom bar becomes a tab
+    bar (파일·음성·챕터·자막·자동 + 더보기 holding 영상 분석·설정·도움말·
+    저장 and the former hamburger items); zoom +/- · window seconds · %
+    render inline under the timeline; volume becomes a video-corner toggle;
+    persistent status text becomes transient toasts. Every current feature
+    must remain reachable (owner-confirmed mapping in the session record);
+    keep iPad public behavior untouched and phase the interaction changes
+    so frame accuracy and gesture contracts hold.
 
 ## Acceptance
 

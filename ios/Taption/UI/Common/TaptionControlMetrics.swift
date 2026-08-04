@@ -25,6 +25,14 @@ nonisolated enum TaptionTypographyMetrics {
     static let metadataFontSize: CGFloat = 11
     static let timecodeFontSize: CGFloat = 12
     static let standardIconSize: CGFloat = 18
+
+    /// One monospaced-digit face for timecode, frame and duration readouts
+    /// (owner batch 2026-08-04 #9c). Chrome call sites route through this
+    /// shared metric instead of per-view `.system(design: .monospaced)`
+    /// literals, so numeric readouts cannot drift onto mixed faces.
+    static func timecodeFont(size: CGFloat, weight: Font.Weight) -> Font {
+        .system(size: size, weight: weight, design: .monospaced)
+    }
 }
 
 /// Taption Studio Soft surface geometry, adapted from the Taption Plan visual

@@ -12,7 +12,7 @@ import Foundation
 ///    returned untouched, so downstream cache generations stay stable on
 ///    ordinary pan ticks (the 240Hz fast path stays O(1)).
 /// 2. **Directional prefetch** — on escape the window assigns the adaptive
-///    5–8 page budget to a leading runway after keeping
+///    5–10 page budget to a leading runway after keeping
 ///    `trailingRetainedViewportFraction` behind. Recent per-tick velocity
 ///    (`velocityLookaheadTicks`) may consume more of that bounded runway.
 /// 3. **Continuity union** — the new window unions with the previous one, so
@@ -24,7 +24,7 @@ import Foundation
 /// 5. **One-page refill** — once the visible viewport consumes the directional
 ///    safety page, exactly one trailing viewport is evicted and one new leading
 ///    viewport is admitted. A fast drag therefore advances through an already
-///    resident 5–8 page runway instead of rebuilding one screen at a time.
+///    resident 5–10 page runway instead of rebuilding one screen at a time.
 ///
 /// The window is measured in frames; the caller supplies the same visible
 /// frame range the renderer uses. No main-thread mass rebuild is introduced:
@@ -37,11 +37,12 @@ nonisolated enum SubtitleSegmentPanPrefetchWindowPolicy {
     /// Velocity lookahead: prefetch at least this many resolve-ticks of the
     /// most recent per-tick center movement (~100ms of travel at 240Hz).
     static let velocityLookaheadTicks: Double = 24
-    /// Normal-memory iPad runway. Eight logical pages stay well below the live
-    /// byte budget from the device log while avoiding an unsafe 8-page GPU
-    /// texture; the physical raster surface remains independently tiled and
-    /// byte-capped.
-    static let maximumWindowViewportSpans: Double = 8
+    /// Normal-memory iPad runway ceiling. Ten logical pages stay well below the
+    /// live byte budget from the device log while avoiding an unsafe ten-page
+    /// GPU texture; the physical raster surface remains independently tiled and
+    /// byte-capped. The value actually granted is resolved by
+    /// `AdaptiveRetainedPageCapacityPolicy` from the live tier and byte budget.
+    static let maximumWindowViewportSpans: Double = 10
     static let warningWindowViewportSpans: Double = 5
     static let criticalWindowViewportSpans: Double = 2
     /// Refill before the final leading page becomes visible.
@@ -69,6 +70,47 @@ nonisolated enum SubtitleSegmentPanPrefetchWindowPolicy {
         case .purgeAll:
             criticalWindowViewportSpans
         }
+    }
+
+    /// Tier/byte-budget-aware runway. Shedding still wins outright, so pressure
+    /// contracts the window in the same call. Without shedding the runway is
+    /// the shared retained-page capacity, floored at
+    /// `warningWindowViewportSpans` so a healthy device can never end up with a
+    /// shorter runway than one that is already trimming.
+    static func maximumWindowViewportSpans(
+        tier: DevicePerformanceTier,
+        cacheBudgetBytes: Int,
+        cacheSheddingLevel: AdaptiveCacheSheddingLevel
+    ) -> Double {
+        guard cacheSheddingLevel == .none else {
+            return maximumWindowViewportSpans(
+                cacheSheddingLevel: cacheSheddingLevel
+            )
+        }
+        let capacity = Double(
+            AdaptiveRetainedPageCapacityPolicy.residentViewportCount(
+                tier: tier,
+                cacheBudgetBytes: cacheBudgetBytes,
+                sheddingLevel: cacheSheddingLevel
+            )
+        )
+        return min(
+            maximumWindowViewportSpans,
+            max(warningWindowViewportSpans, capacity)
+        )
+    }
+
+    /// Live current value, mirroring
+    /// `AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()`.
+    static func currentMaximumWindowViewportSpans(
+        cacheSheddingLevel: AdaptiveCacheSheddingLevel
+    ) -> Double {
+        let budget = AdaptiveResourceGovernor.shared.currentBudget
+        return maximumWindowViewportSpans(
+            tier: budget.editorPresentationQuality.effectiveTier,
+            cacheBudgetBytes: budget.cacheBudgetBytes,
+            cacheSheddingLevel: cacheSheddingLevel
+        )
     }
 
     static func movementWindow(

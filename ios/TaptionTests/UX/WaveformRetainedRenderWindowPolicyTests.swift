@@ -194,6 +194,11 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
         )
     }
 
+    /// Capacity is resolved from the live tier/byte budget, so every geometry
+    /// assertion below pins it to the four-viewport baseline explicitly.
+    private static let baselineViewportCount =
+        AdaptiveRetainedPageCapacityPolicy.minimumResidentViewportCount
+
     func testResidentCacheKeepsOneFullViewportDragOnSameGPUPage() throws {
         let cache = WaveformRetainedRenderWindowCache()
         let initial = try XCTUnwrap(
@@ -201,7 +206,8 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
                 contentOffsetX: -5_900,
                 viewportWidth: 1_000,
                 contentWidth: 100_000,
-                isEnabled: true
+                isEnabled: true,
+                residentViewportCount: Self.baselineViewportCount
             )
         )
 
@@ -212,7 +218,8 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
                 contentOffsetX: -CGFloat(visibleLeft),
                 viewportWidth: 1_000,
                 contentWidth: 100_000,
-                isEnabled: true
+                isEnabled: true,
+                residentViewportCount: Self.baselineViewportCount
             )
             XCTAssertEqual(
                 reused,
@@ -229,7 +236,8 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
                 contentOffsetX: -5_900,
                 viewportWidth: 1_000,
                 contentWidth: 100_000,
-                isEnabled: true
+                isEnabled: true,
+                residentViewportCount: Self.baselineViewportCount
             )
         )
         let insideSafety = try XCTUnwrap(
@@ -237,7 +245,8 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
                 contentOffsetX: -7_100,
                 viewportWidth: 1_000,
                 contentWidth: 100_000,
-                isEnabled: true
+                isEnabled: true,
+                residentViewportCount: Self.baselineViewportCount
             )
         )
         let recentered = try XCTUnwrap(
@@ -245,7 +254,8 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
                 contentOffsetX: -7_200,
                 viewportWidth: 1_000,
                 contentWidth: 100_000,
-                isEnabled: true
+                isEnabled: true,
+                residentViewportCount: Self.baselineViewportCount
             )
         )
 
@@ -253,6 +263,98 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
         XCTAssertNotEqual(recentered, initial)
         XCTAssertEqual(recentered.startX, 5_700)
         XCTAssertEqual(recentered.width, 4_000)
+    }
+
+    /// Adaptive capacity widens the resident page and keeps it centered: ten
+    /// viewports means 4.5 viewports of pad on each side of the visible one.
+    func testResidentPageWidensSymmetricallyWithAdaptiveCapacity() throws {
+        let window = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.centeredResidentPixelWindow(
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                residentViewportCount:
+                    AdaptiveRetainedPageCapacityPolicy
+                        .maximumResidentViewportCount
+            )
+        )
+
+        XCTAssertEqual(window.width, 10_000)
+        XCTAssertEqual(window.startX, 15_500)
+        XCTAssertEqual(window.startX + window.width, 25_500)
+    }
+
+    /// Directional residency: the pad grows in the movement direction while the
+    /// side being left behind keeps a full viewport of safety.
+    func testResidentPagePadIsAsymmetricInTheMovementDirection() throws {
+        let forward = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.centeredResidentPixelWindow(
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                residentViewportCount:
+                    AdaptiveRetainedPageCapacityPolicy
+                        .maximumResidentViewportCount,
+                direction: .towardLaterFrames
+            )
+        )
+        let backward = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.centeredResidentPixelWindow(
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                residentViewportCount:
+                    AdaptiveRetainedPageCapacityPolicy
+                        .maximumResidentViewportCount,
+                direction: .towardEarlierFrames
+            )
+        )
+
+        // Forward: one trailing viewport of safety, eight leading.
+        XCTAssertEqual(forward.startX, 19_000)
+        XCTAssertEqual(forward.startX + forward.width, 29_000)
+        // Backward: mirrored.
+        XCTAssertEqual(backward.startX, 12_000)
+        XCTAssertEqual(backward.startX + backward.width, 22_000)
+        // Both keep the visible viewport [20_000, 21_000] resident.
+        XCTAssertLessThanOrEqual(forward.startX, 20_000)
+        XCTAssertGreaterThanOrEqual(forward.startX + forward.width, 21_000)
+        XCTAssertLessThanOrEqual(backward.startX, 20_000)
+        XCTAssertGreaterThanOrEqual(backward.startX + backward.width, 21_000)
+    }
+
+    /// Pressure contraction: a smaller capacity must replace the oversized page
+    /// on the very next resolve, not wait for the reuse gate to expire.
+    func testContractedCapacityReplacesTheResidentPageImmediately() throws {
+        let cache = WaveformRetainedRenderWindowCache()
+        let wide = try XCTUnwrap(
+            cache.resolve(
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true,
+                residentViewportCount:
+                    AdaptiveRetainedPageCapacityPolicy
+                        .maximumResidentViewportCount
+            )
+        )
+        XCTAssertEqual(wide.width, 10_000)
+
+        let contracted = try XCTUnwrap(
+            cache.resolve(
+                contentOffsetX: -20_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true,
+                residentViewportCount: Self.baselineViewportCount
+            )
+        )
+        XCTAssertEqual(contracted.width, 4_000)
+        XCTAssertLessThanOrEqual(contracted.startX, 20_000)
+        XCTAssertGreaterThanOrEqual(
+            contracted.startX + contracted.width,
+            21_000
+        )
     }
 
     func testResidentPixelWindowMapsIdenticallyIntoTimeAndFrameDomains() throws {

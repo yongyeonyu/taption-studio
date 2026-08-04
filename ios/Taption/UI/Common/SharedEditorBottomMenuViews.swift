@@ -1865,6 +1865,9 @@ struct FooterVideoTransportControlsView: View {
                     ? editorInterfaceSettings.palette.playbackStopAccent
                     : editorInterfaceSettings.palette.playbackPlayAccent,
                 showsAccent: true,
+                // Owner batch 2026-08-04 #9d: play/pause is the one
+                // accent-filled control inside the transport pill.
+                fillsAccentBackground: true,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
@@ -1954,24 +1957,29 @@ struct FooterVideoTransportControlsView: View {
             PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding
         )
         .padding(.vertical, 5)
+        // Owner batch 2026-08-04 #9d: one floating transport pill — the shared
+        // card corner radius and a neutral hairline replace the resting accent
+        // outline, so the theme accent stays reserved for the play control
+        // (and the reposition mode indicator below). Padding, sizes and hit
+        // targets are untouched.
         .background(
             RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                 style: .continuous
             )
                 .fill(editorInterfaceSettings.palette.controlIslandBackground)
                 .overlay(
                     RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                         style: .continuous
                     )
                         .stroke(
                             isRepositionActive
                                 // The activated border is the mode indicator, so
                                 // it uses the full-strength theme accent rather
-                                // than the 0.18/0.38-alpha resting outline.
+                                // than the resting neutral hairline.
                                 ? editorInterfaceSettings.palette.accentPrimary
-                                : editorInterfaceSettings.palette.accentPrimaryOutline,
+                                : editorInterfaceSettings.palette.cardBorder,
                             lineWidth: isRepositionActive ? 2 : 1
                         )
                 )
@@ -2202,6 +2210,12 @@ struct VideoTransportButton: View {
     var showsTabTimingIcon = false
     var accentColor: Color? = nil
     var showsAccent = false
+    /// Owner batch 2026-08-04 #9d: the play/pause control is the transport's
+    /// single accent-FILLED button — a full `accentPrimary` background with the
+    /// palette's high-contrast on-accent glyph. Every other button keeps the
+    /// quiet island fill. Visual only: size, hit target and gestures are
+    /// byte-identical, and the disabled state falls back to the standard path.
+    var fillsAccentBackground = false
     /// Optional mode-off tint. The subtitle pencil is explicitly white while
     /// inactive, independent of the light/dark control appearance.
     var inactiveIconColor: Color? = nil
@@ -2279,9 +2293,11 @@ struct VideoTransportButton: View {
                     style: .continuous
                 )
                 .fill(
-                    showsAccent
-                        ? editorInterfaceSettings.palette.controlIslandSelectedFill
-                        : editorInterfaceSettings.palette.controlIslandSubtleFill
+                    fillsAccentBackground && isEnabled
+                        ? editorInterfaceSettings.palette.accentPrimary
+                        : showsAccent
+                            ? editorInterfaceSettings.palette.controlIslandSelectedFill
+                            : editorInterfaceSettings.palette.controlIslandSubtleFill
                 )
             )
             .overlay(
@@ -2465,6 +2481,11 @@ struct VideoTransportButton: View {
     }
 
     private var iconColor: Color {
+        // The filled accent play control needs the palette's on-accent ink for
+        // a high-contrast glyph; disabled falls through to the standard path.
+        if fillsAccentBackground, isEnabled {
+            return editorInterfaceSettings.palette.accentOnPrimary
+        }
         if showsAccent, let accentColor = resolvedAccentColor {
             if isEnabled {
                 return accentColor
@@ -2721,17 +2742,16 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                 ))
                 .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
             )
-            .background {
-                if isSelected || configuration.isPressed {
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                    .fill(
-                        isSelected
-                            ? editorInterfaceSettings.palette.controlIslandSelectedFill
-                            : editorInterfaceSettings.palette.controlIslandSubtleFill
-                    )
+            // Owner batch 2026-08-04 #9d: quiet text buttons — the filled
+            // selection capsule is gone. The ACTIVE item is marked by primary
+            // ink (foreground above) plus a 2pt theme-accent underline; the
+            // overlay adds no geometry, so hit targets are untouched.
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    Capsule(style: .continuous)
+                        .fill(editorInterfaceSettings.palette.accentPrimary)
+                        .frame(height: BottomMenuItemPresentation.activeUnderlineThickness)
+                        .padding(.horizontal, BottomMenuItemPresentation.activeUnderlineHorizontalInset)
                 }
             }
             .offset(y: textOffsetY)

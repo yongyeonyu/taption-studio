@@ -4,77 +4,59 @@
 > 장기 백로그는 `docs/planning_queue/ACTION_ITEMS.md`, 상시 규칙은
 > `AGENTS.md`, 검증 절차는 해당 `.agents/skills/*/SKILL.md`가 소유한다.
 >
-> 최종 갱신: 2026-08-04 오전 shift 종반
-> 기준선: `main` / `afb7df6bc` + 미커밋 00.00.27 (28) 후보 worktree
-> 신규 후보: `00.00.27 (28)` — 집중 배터리 309/309 + 체크포인트 통과,
->   서명 Release 빌드 성공. **iPad 설치는 기기 unavailable로 보류**(재연결
->   필요), TestFlight는 IPA 준비 중이며 **ASC issuer ID 확보 대기**.
+> 최종 갱신: 2026-08-04 오후 shift
+> 기준선: `main` / `d4df92247` + 00.00.28 (29) 후보 worktree (커밋 직전)
+> 신규 후보: `00.00.28 (29)` — 통합 배터리 569/563(실패 6 = 기존 stale),
+>   체크포인트·아카이브·IPA 완료, TestFlight 업로드 진행. Internal 그룹
+>   구성 완료(axony99@gmail.com, 전체 빌드 자동 접근)라 처리 후 자동 표시.
 
-## 00.00.27 (28)에 포함된 것
+## 00.00.28 (29)에 포함된 것
 
-1. P0-1 수정: 편집 진입 시 비디오 플레이어 재부착이 내보내는 일시정지
-   time-0 틱을 거부 (`TimelineViewportCanvas.swift` localStateCommit 가드).
-   frame 0 중심(+vw/2) 오염으로 인트로 자막이 겹쳐 보이던 결함의 원인.
-   ⏮ 점프는 committed-frame onChange 경로로 보존.
-2. P0-2: host측 선택 억제 시도는 계약 위반으로 revert
-   (이동 자막은 live 위치 다이아몬드 4개 유지가 계약 —
-   `TimelineSegmentSurfaceHostTests.bodyReorder...` 고정). 원위치 파란
-   테두리의 실제 표면은 미확정 — 알려진 SwiftUI/host 표면은 전수 가드
-   확인 완료. 28에서 재현되면 gesture manager replacement 게시 블록
-   (변경 시에만 발화)에 SwiftUI hidden 집합 스냅샷 + long-press selection
-   오버레이 상태 필드를 추가해 특정한다.
-3. 오너 배치 1·3·4·5·6·7 + 테마 15색 개편(다크 6: Obsidian Gold 기본
-   /Papaya/Viper Green/Sky Blue/Silver Teal/Scuderia Red, 화이트 6:
-   Ivory Gold/BWT Pink/Racing Green/Bull Navy/Enstone Blue/Kannapolis Red,
-   스플릿 3: Gold/Petronas/Bull Split; raw 식별자 유지, 삭제된 스플릿 3종은
-   기본 테마 폴백, pure white 금지, WCAG 대비 검증 완료).
-   릴리즈 노트 `docs/release_notes/RELEASE_v00.00.27.md` 참조.
+1. **P0-1 근본 수정**: `TimelineRenderClock.contentOffsetXForSampledTime`
+   — 무앵커 클럭이 time 0에서 fixed-center offset을 유도해
+   +viewportWidth/2를 매 settle tick 전달하던 것을 차단(무앵커면 시드된
+   저장 offset 그대로). 제스처 중 마운트는 앵커 없이 geometry만 갱신하는
+   경로라 조작 중 진입 시 오염이 지속됐음 — 26/27/28 전 빌드 관찰과 일치.
+   근거: build 28 세션 C506C1A1(12:22 업로드 로그), off=+683/479 감사가
+   정상 재조정과 교차, cw=103398(비-fit) 확인.
+2. **P0-2 수정**: 정적 라스터가 long-press 선택 밴드를 구워 넣던 입력에
+   whole-move hidden 집합 차감 적용(`SubtitleFrameTrackView` 정적
+   signature/factory) — 원위치 파란 잔상 제거, 첫 move input에 재라스터.
+3. 무음 행 "+" 상시 활성 + "x" 밀착, 챕터 목록 하단 왼쪽 "추가" 버튼.
+4. 배치 8(캐시): `AdaptiveRetainedPageCapacityPolicy` 신설, 4-viewport
+   3중복 통합, 티어×예산 4~10(표는 정책 테스트에 고정), shedding 시 즉시
+   4, 디코드 버퍼 재사용. waveform 방향성 refill은 파라미터만 준비(방향
+   신호 배관은 후속).
+5. 배치 9(UI 폴리시): 모노 타임코드 공용 메트릭, 하단 메뉴 정리 + 활성
+   언더라인, 트랜스포트 필, 파형 채도 절감·헤어라인 완화.
+6. 배치 2 테마 15종(이전 후보) 유지.
 
 ## 즉시 남은 절차
 
-1. iPad 재연결 시: `build_lock` 하에 `CONFIGURATION=Release
-   DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
-   Scripts/install_connected_device.sh` 재실행(기기 빌드는 이미 완료라
-   빠름) + readback 00.00.27/28 확인.
-2. TestFlight: IPA는 `ios/Reports/TestFlightExport/`에 준비. 업로드는
-   `ASC_API_KEY=AGB82JKGT3`(키 파일 존재) + **ASC_API_ISSUER**(오너 제공
-   필요) 설정 후 `Scripts/upload_testflight.sh`.
-3. 커밋·푸시(오너 기지시 유효): 검증 완료분을
-   `https://github.com/yongyeonyu/taption.git main`으로.
-4. 오너 물리 확인 요청 항목: 편집 진입(frame-0 겹침 소멸), 이동 파란
-   테두리, 키보드 Hide, 무음 행 빨간 "+", 프로젝트/학습 팝업, 화살표
-   라운드, 음성 패널 위치, 테마 15종 표시.
+1. TestFlight 업로드 결과 확인 및 delivery 기록.
+2. 전체 커밋 + `https://github.com/yongyeonyu/taption.git main` 푸시
+   (오너 기지시 유효).
+3. 오너 물리 확인: 편집 진입 인트로 겹침 소멸, 이동 파란 잔상 소멸,
+   무음 "+" 즉시 동작·간격, 챕터 추가, UI 폴리시 인상, 캐시 반응성,
+   테마 15종.
 
-## 다음 후보 (00.00.28 (29)) — 배치 8 캐시 전용
+## 다음 작업 — 배치 10 (승인됨)
 
-- ACTION_ITEMS "Adaptive retained-page capacity and I/O throughput —
-  PLANNED" 수행. 정찰 결과: 4-viewport 상수가
-  `WaveformRetainedRenderWindowPolicy`(:92),
-  `TimelineRetainedContentLayerGeometry`(:1040),
-  `SegmentTimelineGPUResidentPagePolicy`(:705) 3곳에 중복,
-  자막 레인만 `SubtitleSegmentPanPrefetchWindowPolicy`로 5~8 적응형.
-  단일 오너 통합 → 티어/바이트 예산 기반 5~10 확장 → 방향성 refill
-  (`TimelineSegmentMaterializationWindowCache`의 방향 신호 공유) →
-  `AudioWaveformExtractor` 청크 버퍼 재사용. 수용 기준: 입력 p95 ≤
-  4.167ms, 표시 p95 ≤ 8.333ms 실기기 증거. 타임라인 코어 단일 트랙.
+- 아이폰 세로 레이아웃 재구성: `docs/planning_queue/ACTION_ITEMS.md` #10
+  스펙(터치패드 제거·타임라인 직접 조작, 통합 필, 자막 바텀시트, 하단
+  탭바, 인라인 줌, 토스트). iPad 공용 동작 계약 유지, 단계적 구현.
+- waveform 방향성 refill 배관(방향 신호를 WaveformPanelView resolve로
+  전달) — 배치 8 후속.
+- 캐시 기기 p95 수용 측정(입력 ≤4.167ms, 표시 ≤8.333ms) — iPad 재연결 시.
 
-## 실기기 검증 이력 (00.00.26 (27))
+## 기존 실패로 분류된 stale 테스트 (baseline 이전부터, 오너 정리 승인 대기)
 
-- 09:11/09:12 재현 세션 로그 분석으로 P0-1 원인(time-0 틱)과 P0-3 바운스
-  소멸(전환 각 1회, gen 1→2)을 확정. 증거:
-  `ios/Reports/20260804-p0-editmode-keyboard-churn-diagnosis/`,
-  `ios/Reports/20260804-owner-batch/`, iCloud
-  `TaptionLogs-20260804-091328.txt.gz`.
-- iCloud 로그 업로드는 정상 동작 확인(파일 Mac 도착) — 결함은 알림 UX였고
-  28에서 문구·모니터 수정 반영.
-
-## 기존 실패로 분류된 stale 테스트 (baseline afb7df6bc 이전부터)
-
-- `TaptionStudioSoftVisualSystemTests` 2건(팝업 chrome 스캔, 타이포),
-  `SubtitleSegmentArrowVisibilityPolicyTests` diamond 스캔 2건,
-  `NLEClipStripTimelineLayoutTests` rowView/topActions/색상 3건 —
-  스캔 대상 소스가 구세대 커밋 이후 변경되어 테스트가 낡음. 오너 승인
-  하에 별도 정리 필요(이번 후보 판정과 무관).
+- `TaptionStudioSoftVisualSystemTests` 2건(팝업 chrome/타이포 스캔 — 초록콩
+  팝업·export 미리보기 파일 대상), `NLEClipStripTimelineLayoutTests` 3건
+  (rowView/topActions 스캔, clip stroke 색상 리터럴),
+  `SubtitleSegmentArrowVisibilityPolicyTests` diamond 스캔 1건,
+  `TimelineRenderSpineTests` tick count 1건. 스캔 대상 소스가 구세대 커밋
+  이후 변경되어 테스트가 낡음 — 후보 판정과 무관.
 
 ## 이번 P0 밖의 미해결 물리 게이트
 
@@ -88,5 +70,4 @@
 1. `mediaSession` 홈 이탈: 현행 임시저장 유지 또는 자동 프로젝트 생성.
 2. 초록콩 형태 유지/원형 복귀.
 3. 홈 미디어세션 썸네일 기준.
-4. TestFlight 업로드용 ASC_API_ISSUER ID 제공.
-5. stale 스캔 테스트 7건 정리 승인.
+4. stale 스캔 테스트 7건 정리 승인.

@@ -537,8 +537,22 @@ enum AudioWaveformExtractor {
                 handler: $0
             )
         }
+        // Buffer reuse (owner item "…and I/O throughput"): the pass used to hold
+        // one full-length `[Float]` per chunk alive until a single merge at the
+        // end, so peak allocation scaled with `chunkCount`. Each worker now
+        // borrows a full-length buffer from a pool, merges it into ONE
+        // preallocated output as soon as its chunk completes and returns the
+        // buffer, so live allocation scales with actual concurrency instead.
+        //
+        // The peak math is unchanged: element-wise max() is commutative,
+        // associative and idempotent, so folding chunk-by-chunk produces the
+        // identical array. A returned buffer is never cleared on purpose — its
+        // residue is exactly the values already folded into `merged`, and
+        // max()-ing them again cannot change `merged`.
         let lock = NSLock()
-        var chunkPeaksList: [[Float]] = []
+        var merged = Array(repeating: Float(0), count: points)
+        var reusableBuffers: [[Float]] = []
+        var mergedChunkCount = 0
         var sawFailure = false
         DispatchQueue.concurrentPerform(iterations: chunkCount) { index in
             if Task.isCancelled { return }
@@ -554,49 +568,58 @@ enum AudioWaveformExtractor {
                     preferredTimescale: 600
                 )
             )
-            guard let raw = decodeRawChunkPeaks(
+            lock.lock()
+            var chunkPeaks = reusableBuffers.popLast()
+                ?? Array(repeating: Float(0), count: points)
+            lock.unlock()
+            guard decodeRawChunkPeaks(
                 from: asset,
                 track: track,
                 points: points,
                 extractionPolicy: extractionPolicy,
                 readerTimeRange: range,
-                progressAggregator: progressAggregator
+                progressAggregator: progressAggregator,
+                into: &chunkPeaks
             ) else {
+                // A failed chunk may have written a partial prefix that was
+                // never merged, so its buffer is dropped rather than pooled.
                 lock.lock()
                 sawFailure = true
                 lock.unlock()
                 return
             }
             lock.lock()
-            chunkPeaksList.append(raw)
-            lock.unlock()
-        }
-        if Task.isCancelled { return .cancelled }
-        guard !sawFailure, !chunkPeaksList.isEmpty else { return nil }
-        var merged = Array(repeating: Float(0), count: points)
-        for chunkPeaks in chunkPeaksList where chunkPeaks.count == points {
             for peakIndex in 0..<points where chunkPeaks[peakIndex] > merged[peakIndex] {
                 merged[peakIndex] = chunkPeaks[peakIndex]
             }
+            mergedChunkCount += 1
+            reusableBuffers.append(chunkPeaks)
+            lock.unlock()
         }
+        if Task.isCancelled { return .cancelled }
+        guard !sawFailure, mergedChunkCount > 0 else { return nil }
         return .completed(
             WaveformPeakResult(waveform: WaveformPeaks.normalize(merged), duration: duration)
         )
     }
 
-    /// Decode one time-range chunk into a full-length, RAW (un-normalized) peaks
-    /// array. Every decoded buffer is PTS-anchored (see appendPeaks), so the
-    /// chunk writes to its absolute timeline peak indices and the rest stay zero,
-    /// ready for max() merge. Returns nil on reader setup/decode failure.
+    /// Decode one time-range chunk into a caller-owned, full-length, RAW
+    /// (un-normalized) peaks buffer. Every decoded buffer is PTS-anchored (see
+    /// appendPeaks), so the chunk writes to its absolute timeline peak indices
+    /// and the rest are left untouched, ready for max() merge. Returns false on
+    /// reader setup/decode failure, in which case `peaks` may hold a partial
+    /// prefix and must not be merged.
     private static func decodeRawChunkPeaks(
         from asset: AVAsset,
         track: AVAssetTrack,
         points: Int,
         extractionPolicy: ExtractionPolicy,
         readerTimeRange: CMTimeRange,
-        progressAggregator: WaveformParallelDecodeProgressAggregator? = nil
-    ) -> [Float]? {
-        guard let reader = try? AVAssetReader(asset: asset) else { return nil }
+        progressAggregator: WaveformParallelDecodeProgressAggregator? = nil,
+        into peaks: inout [Float]
+    ) -> Bool {
+        guard peaks.count == points else { return false }
+        guard let reader = try? AVAssetReader(asset: asset) else { return false }
         let chunkStartSeconds: Double
         if readerTimeRange.start.isValid,
            readerTimeRange.duration.isValid,
@@ -612,13 +635,12 @@ enum AudioWaveformExtractor {
             outputSettings: pcmOutputSettings(),
             exceptionMessage: &exceptionMessage
         ) else {
-            return nil
+            return false
         }
         output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { return nil }
+        guard reader.canAdd(output) else { return false }
         reader.add(output)
-        guard reader.startReading() else { return nil }
-        var peaks = Array(repeating: Float(0), count: points)
+        guard reader.startReading() else { return false }
         var sampleIndex = 0
         var processedBufferCount = 0
         var coveredChunkSeconds: Double = 0
@@ -653,10 +675,10 @@ enum AudioWaveformExtractor {
         }
         if Task.isCancelled {
             reader.cancelReading()
-            return nil
+            return false
         }
-        guard reader.status == .completed || reader.status == .reading else { return nil }
-        return peaks
+        guard reader.status == .completed || reader.status == .reading else { return false }
+        return true
     }
 
     private enum PeakReadOutcome {
