@@ -1027,10 +1027,25 @@ extension EditorCanvasView {
             return
         }
         let height = keyboardFrame.height
-        if height > 80, editingTimelineSubtitleID != nil {
-            keyboardHeight = max(keyboardHeight, height)
+        let collapseDeferred: Bool
+        if height > 80 {
+            collapseDeferred = false
+            cancelPendingKeyboardCollapseSettle()
+            if editingTimelineSubtitleID != nil {
+                keyboardHeight = max(keyboardHeight, height)
+            } else {
+                keyboardHeight = height
+            }
+        } else if defersKeyboardCollapseForLiveEditingSession {
+            // Hold the presented height: UIKit's responder-replacement churn
+            // reports 0 mid-session and the keyboard returns within the
+            // settle window. Zeroing here flips `editorUIMode` and remounts
+            // the normal/editing branch.
+            collapseDeferred = true
+            scheduleKeyboardCollapseSettle(source: "keyboard_frame")
         } else {
-            keyboardHeight = height > 80 ? height : 0
+            collapseDeferred = false
+            keyboardHeight = 0
         }
         if height > 80,
            editingSubtitleEditorID != nil
@@ -1046,6 +1061,7 @@ extension EditorCanvasView {
             fields: [
                 "notification_keyboard_height": .double(Double(height)),
                 "applied_keyboard_height": .double(Double(keyboardHeight)),
+                "collapse_deferred_for_live_session": .bool(collapseDeferred),
                 "boundary_drag_keyboard_preservation_active": .bool(
                     textInputNavigationController.isBoundaryDragKeyboardPreservationActive
                 ),
@@ -1071,6 +1087,65 @@ extension EditorCanvasView {
             ],
             flush: height <= 80
         )
+    }
+
+    /// True while a keyboard hide/collapse notification must be held instead
+    /// of applied: a live editing session, no explicit hide pending, and the
+    /// software-keyboard route (never hardware). See
+    /// `EditorKeyboardLayoutPolicy.defersKeyboardCollapse`.
+    var defersKeyboardCollapseForLiveEditingSession: Bool {
+        EditorKeyboardLayoutPolicy.defersKeyboardCollapse(
+            hasEditingSession: editorMode.activeEditingSession != nil,
+            hasPendingExplicitKeyboardHide:
+                textInputNavigationController.hasPendingExplicitKeyboardHide
+                    || textInputNavigationController
+                        .isExplicitKeyboardHideSuppressionActive,
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting
+        )
+    }
+
+    func scheduleKeyboardCollapseSettle(source: String) {
+        let _ = logKeyboardLifecycleFunction()
+        pendingKeyboardCollapseSettleTask?.cancel()
+        logEditorInteractionTrace(
+            action: "keyboard_frame",
+            phase: "collapse_settle_scheduled",
+            source: source,
+            fields: [
+                "held_keyboard_height": .double(Double(keyboardHeight))
+            ],
+            flush: true
+        )
+        pendingKeyboardCollapseSettleTask = Task { @MainActor in
+            try? await Task.sleep(
+                nanoseconds:
+                    EditorKeyboardLayoutPolicy.keyboardCollapseSettleNanoseconds
+            )
+            guard !Task.isCancelled else { return }
+            pendingKeyboardCollapseSettleTask = nil
+            // The keyboard never came back: the collapse is real. Apply it
+            // directly (not via the finalize path, whose defer check would
+            // re-hold it) and let the owner-667 recovery restore the normal
+            // layout.
+            let heldHeight = keyboardHeight
+            keyboardHeight = 0
+            logEditorInteractionTrace(
+                action: "keyboard_frame",
+                phase: "collapse_settle_applied",
+                source: source,
+                fields: [
+                    "held_keyboard_height": .double(Double(heldHeight))
+                ],
+                flush: true
+            )
+        }
+    }
+
+    func cancelPendingKeyboardCollapseSettle() {
+        guard pendingKeyboardCollapseSettleTask != nil else { return }
+        let _ = logKeyboardLifecycleFunction()
+        pendingKeyboardCollapseSettleTask?.cancel()
+        pendingKeyboardCollapseSettleTask = nil
     }
 
     func handleTextFocusChanged(

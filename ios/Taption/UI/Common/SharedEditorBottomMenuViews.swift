@@ -345,7 +345,10 @@ struct ProjectMenuPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        ZStack {
+        // Owner batch 2026-08-04 #4: this popup rises from the bottom menu
+        // that opened it, matching the Canvas popup's anchored-near-its-button
+        // placement, instead of floating centered.
+        ZStack(alignment: .bottom) {
             editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
@@ -413,6 +416,9 @@ struct ProjectMenuPopupView: View {
             .padding(TaptionDesignMetrics.standardPadding)
             .frame(width: 300, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .padding(.bottom, TaptionControlMetrics.minimumTouchTargetHeight
+                + TaptionDesignMetrics.standardPadding)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)

@@ -2964,7 +2964,14 @@ final class ContentViewModel: ObservableObject {
         Task.detached(priority: .utility) {
             let startedAt = ProcessInfo.processInfo.systemUptime
             var lastUploadStatus: TaptionDiagnosticsLogICloudExporter.UploadStatus?
-            for delaySeconds in [1, 2, 7] {
+            // Owner batch 2026-08-04 #7 (device 962536F5 predecessor session,
+            // 01:26 KST): all three exports became ubiquitous with no error
+            // but stayed "queued" past the old 10 s window, so the app
+            // reported a timeout while iCloud finished the upload later —
+            // the files did arrive on the paired Mac. The daemon schedules
+            // lazily under editor I/O load; follow it long enough to record
+            // the real terminal state instead of declaring failure at 10 s.
+            for delaySeconds in [1, 2, 7, 20, 30, 60] {
                 try? await Task.sleep(
                     nanoseconds: UInt64(delaySeconds) * 1_000_000_000
                 )

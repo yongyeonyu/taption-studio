@@ -678,6 +678,44 @@ its lexical boundary.
   first-release IAP and Data Not Collected. Rerun the submission packet with
   `--require-ready` only after the account-side probe matches 686.
 
+## Owner batch 2026-08-04 — EXECUTING (owner said `실행`)
+
+Progress (uncommitted, this shift): items 1, 4, 5, 6 SOURCE COMPLETE and item
+7's monitor fix applied; focused-test proof pending because the iOS 26.5
+simulator platform image was purged mid-shift (re-downloading). Items 2, 3, 8
+remain to implement. Physical observation for all items remains with the
+owner.
+
+1. Silence-segment subtitle-editor rows: remove the "Row" / "Cap" labels; add
+   a red "+" button before "x". "+" converts the current silence segment into
+   a subtitle segment identically in the subtitle editor and the subtitle
+   segments lane, reusing the existing "New Subtitle" placeholder function
+   that deletes the placeholder text when editing begins.
+2. Accent-theme overhaul: review the currently applied palettes and replace
+   all of them with a more premium set across dark, white and split. Use 15
+   total colors; three main colors (default: black, white, gold) must apply.
+   The remaining five dark and five white themes use F1 team signature colors
+   as their signature accents, and each theme's indicator swatch shows its
+   team signature color. White themes never use pure white. Dedup with
+   "Accent-theme warm-neutral hierarchy" above.
+3. System -> Learning popup menu has a different design from the other popup
+   menus; unify it with the shared popup design.
+4. Bottom "Project" -> Open Project must present as a bottom-up popup with the
+   same style as "CANVAS". Dedup with "Bottom-menu Project popup Canvas visual
+   parity" above.
+5. Subtitle-segment arrows: add a slight corner rounding to the angular parts.
+6. Bottom menu "Voice": the special buttons and the menu overlap when pressed;
+   remove the overlap.
+7. Settings -> System -> Log upload: iCloud upload that previously worked now
+   fails. Diagnose and fix.
+8. "캐싱 더 많이 빠르게 하자" — more caching, faster. Execute via the
+   existing "Adaptive retained-page capacity and I/O throughput — PLANNED"
+   item below, which already owns the scope (adaptive 5–10 viewport retained
+   pages, directional refill, coalesced I/O) and the acceptance gates
+   (4.167 ms input p95 / 8.333 ms presentation p95, byte-capped, pressure
+   contraction). Dedup against that item; do not invent a second cache
+   policy.
+
 ## Acceptance
 
 - Current source and current-session evidence outrank historical material.

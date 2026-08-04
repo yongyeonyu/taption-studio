@@ -612,6 +612,11 @@ struct SubtitleSegmentsPanelView: View {
                 // CORE UX: keep the special touch column visible and move the voice menu
                 // left into the main touch widget area. 삭제 금지 - voice panel must not
                 // replace the special button column again.
+                // Owner batch 2026-08-04 #6: pin the panel to the OPPOSITE
+                // edge of the control column. The shared
+                // `navigationWidgetAlignment` put both on the same corner,
+                // which is exactly the reported voice-menu/special-button
+                // overlap.
                 VoiceInputSpeechPanelView(
                     session: voiceInputSpeechSessionState,
                     onConfirm: callbacks.onConfirmVoiceInputSpeechSession,
@@ -624,7 +629,11 @@ struct SubtitleSegmentsPanelView: View {
                 )
                 .clipped()
                 .padding(.vertical, 1)
-                .padding(.trailing, 4)
+                .padding(.horizontal, 4)
+                .frame(
+                    maxWidth: .infinity,
+                    alignment: showsControlColumnOnLeft ? .topTrailing : .topLeading
+                )
             }
 
         }

@@ -4997,8 +4997,25 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 CGPoint(x: neckX, y: centerY + shaftHalfHeight),
                 CGPoint(x: neckX, y: rect.maxY)
             ]
+            // Owner batch 2026-08-04 #5: soften every angular corner with the
+            // same 1.2 pt radius `SubtitleBoundaryArrowShape` already uses, so
+            // the retained CAShapeLayer arrows and the SwiftUI fallback stay
+            // pixel-identical.
+            let cornerRadius: CGFloat = 1.2
             let path = CGMutablePath()
-            path.addLines(between: points)
+            path.move(
+                to: CGPoint(
+                    x: (points[points.count - 1].x + points[0].x) / 2,
+                    y: (points[points.count - 1].y + points[0].y) / 2
+                )
+            )
+            for index in 0..<points.count {
+                path.addArc(
+                    tangent1End: points[index],
+                    tangent2End: points[(index + 1) % points.count],
+                    radius: cornerRadius
+                )
+            }
             path.closeSubpath()
             return path
         }
@@ -5304,6 +5321,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var liveOverwriteBoundaryFrames: [Int] = []
     private let subtitlePresentationDiagnosticID = UUID().uuidString
     private var diagnosticRenderClockInstanceID: UInt64 = 0
+    /// Once SwiftUI has requested dismantle, the later `window_detached`
+    /// lifecycle event for the same host must not resurrect its diagnostic
+    /// registry entry; otherwise every dead host stays in
+    /// `registered_subtitle_host_count` / `coexisting_surface_ids` forever
+    /// and the "exactly one authoritative retained host" evidence is
+    /// unusable (device session 962536F5: count grew 2→7 and never shrank).
+    private var hasRequestedDismantleForDiagnostics = false
     private var lifecycleDiagnosticSequence: UInt64 = 0
     private var textAuditDiagnosticSequence: UInt64 = 0
     private var lastHostLifecycleDiagnosticKey:
@@ -5668,7 +5692,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         lifecycleDiagnosticSequence &+= 1
 
         let isDismantling = phase == "dismantle_requested"
-        if !isDismantling {
+        if isDismantling {
+            hasRequestedDismantleForDiagnostics = true
+        }
+        if !isDismantling && !hasRequestedDismantleForDiagnostics {
             Self.hostRegistry[subtitlePresentationDiagnosticID] =
                 HostRegistryEntry(
                     editorMode: editorMode,
@@ -7364,7 +7391,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             liveMergePreviewOverridesConfig
             ? liveMergePreviewSegmentIDs
             : config.mergePreviewSegmentIDs
-        let effectiveSelectedSegmentID =
+        let resolvedSelectedSegmentID: UUID? =
             if liveSelectedSegmentOverridesConfig {
                 liveSelectedSegmentID
             } else if visualTransactionOverridesConfig {
@@ -7372,6 +7399,22 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             } else {
                 config.selectedSegmentID
             }
+        // Owner P0-2 (device 00.00.26 (27), 09:11 KST screenshot): from the
+        // first move input the moving segment shows ONLY its replacement —
+        // its canonical blue selection chrome at the original frame range
+        // must vanish with the rest of the canonical pixels. A segment that
+        // is part of the live whole-move packet therefore never renders as
+        // "selected"; release/cancel restores selection with the canonical
+        // geometry in the same packet.
+        let effectiveSelectedSegmentID: UUID? = {
+            guard let resolvedSelectedSegmentID else { return nil }
+            if self.liveWholeSegmentMoveReplacementSegmentIDs
+                .contains(resolvedSelectedSegmentID)
+                || self.liveSourceGhostFrameRanges[resolvedSelectedSegmentID] != nil {
+                return nil
+            }
+            return resolvedSelectedSegmentID
+        }()
         applyLiveInteractionOverlays(
             projection: projection,
             config: config,
@@ -8670,8 +8713,25 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 CGPoint(x: neckX, y: centerY + shaftHalfHeight),
                 CGPoint(x: neckX, y: rect.maxY)
             ]
+            // Owner batch 2026-08-04 #5: soften every angular corner with the
+            // same 1.2 pt radius `SubtitleBoundaryArrowShape` already uses, so
+            // the retained CAShapeLayer arrows and the SwiftUI fallback stay
+            // pixel-identical.
+            let cornerRadius: CGFloat = 1.2
             let path = CGMutablePath()
-            path.addLines(between: points)
+            path.move(
+                to: CGPoint(
+                    x: (points[points.count - 1].x + points[0].x) / 2,
+                    y: (points[points.count - 1].y + points[0].y) / 2
+                )
+            )
+            for index in 0..<points.count {
+                path.addArc(
+                    tangent1End: points[index],
+                    tangent2End: points[(index + 1) % points.count],
+                    radius: cornerRadius
+                )
+            }
             path.closeSubpath()
             return path
         }

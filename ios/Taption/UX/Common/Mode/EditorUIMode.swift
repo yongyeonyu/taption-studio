@@ -31,6 +31,29 @@ nonisolated enum EditorKeyboardLayoutPolicy {
             isHardwareKeyboardActive: isHardwareKeyboardActive
         ) > presentedSoftwareKeyboardMinimumHeight
     }
+
+    /// UIKit's responder replacement posts a full hide cycle (498→0→498,
+    /// will-hide AND did-hide) in the middle of a live editing session.
+    /// Applying that zero synchronously flips `editorUIMode` back to normal
+    /// and remounts the entire normal/editing branch — the owner contract
+    /// says a keyboard notification can never end edit mode. While the
+    /// session is alive and no explicit hide is pending, the measured
+    /// collapse is therefore HELD for `keyboardCollapseSettleNanoseconds`;
+    /// a keyboard that stays away past the window still zeroes the height,
+    /// so owner 667's recovery (hidden keyboard → normal layout) survives,
+    /// one settle window later. An explicit Hide and the hardware-keyboard
+    /// route keep today's immediate zeroing.
+    static let keyboardCollapseSettleNanoseconds: UInt64 = 1_000_000_000
+
+    static func defersKeyboardCollapse(
+        hasEditingSession: Bool,
+        hasPendingExplicitKeyboardHide: Bool,
+        isHardwareKeyboardActive: Bool
+    ) -> Bool {
+        hasEditingSession
+            && !hasPendingExplicitKeyboardHide
+            && !isHardwareKeyboardActive
+    }
 }
 
 nonisolated enum EditorTextEntryMode: String, Equatable, Sendable {

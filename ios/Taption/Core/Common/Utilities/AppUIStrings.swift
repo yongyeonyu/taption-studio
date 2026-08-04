@@ -7,7 +7,6 @@ enum AppUIStrings {
     static let openFilesMenuTitle = "File"
     static let openVideoMenuTitle = "Video"
     static let openProjectMenuTitle = "Project"
-    static let addRowMenuTitle = "Cap"
     static let subtitleWarningTitle = "Subtitle Warning"
     static let subtitleErrorTitle = "Subtitle Error"
     static let subtitleWarningReviewDetail =
@@ -352,8 +351,7 @@ enum AppUIStrings {
     static let editModeSubtitleOverlayEditHint =
         "Edit subtitle text. Return splits it at the cursor; Backspace at the start merges it with the previous subtitle."
     static let silenceSegmentDeleteTitle = "Del"
-    static let splitMenuTitle = "Row"
-    static let addSilenceSubtitleTitle = "Cap"
+    static let addSilenceSubtitleTitle = "Add subtitle"
     static let selectSubtitleRowTitle = "Select subtitle row"
     static let loadingVideoInfoMessage = "Loading video metadata..."
     static let photoLibraryAccessDeniedStatusMessage = "Photos access is off. Allow access in Settings to reopen album video projects."
@@ -625,7 +623,11 @@ enum AppUIStrings {
     static let temporaryStorageClearedTemplate = "Temporary files and recent projects cleared: {bytes} across {count} files."
     static let diagnosticsLogPackagePreparedMessage = "Log package ready."
     static let diagnosticsLogPackageCompletedTitle = "Log Queued"
-    static let diagnosticsLogICloudExportedTemplate = "Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}"
+    // Owner batch 2026-08-04 #7: iCloud finishes the transfer in the
+    // background a moment after this alert (device proof: the 09:13 KST
+    // upload reached the paired Mac while the old "queued" wording made it
+    // read as a failure). Say that plainly instead of implying a stall.
+    static let diagnosticsLogICloudExportedTemplate = "Upload started: {filename}. It will appear in iCloud Drive/Taption Studio/TaptionLogs shortly."
     static func diagnosticsLogICloudExportedMessage(filename: String) -> String {
         diagnosticsLogICloudExportedTemplate.replacingOccurrences(of: "{filename}", with: filename)
     }

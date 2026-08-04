@@ -286,10 +286,11 @@ struct AppUIStringsTests {
     }
 
     @Test func subtitleEditorButtonLabelsUseRequestedRelabeling() {
+        // Owner batch 2026-08-04 #1: the labeled Row/Cap pills are gone; the
+        // silence row now shows one red "+" whose accessibility label reads
+        // as an action.
         #expect(AppUIStrings.silenceSegmentDeleteTitle == "Del")
-        #expect(AppUIStrings.splitMenuTitle == "Row")
-        #expect(AppUIStrings.addRowMenuTitle == "Cap")
-        #expect(AppUIStrings.addSilenceSubtitleTitle == "Cap")
+        #expect(AppUIStrings.addSilenceSubtitleTitle == "Add subtitle")
     }
 
     @Test func editorLayoutStringsStayEnglishAndActionable() {

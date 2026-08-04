@@ -1030,9 +1030,13 @@ nonisolated struct TimelineTrackpadControlColumnPolicy {
         specialAreaWidth: CGFloat,
         mainTrackpadWidth: CGFloat
     ) -> CGFloat {
+        // Owner batch 2026-08-04 #6: the panel now sits opposite the special
+        // control column, so its width must also leave that column's span
+        // free — clamping only against the full trackpad width let a wide
+        // panel still reach under the column on narrow layouts.
         min(
             max(specialAreaWidth, 170),
-            max(120, mainTrackpadWidth - 10)
+            max(120, mainTrackpadWidth - specialAreaWidth - 10)
         )
     }
 

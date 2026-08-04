@@ -439,6 +439,12 @@ struct EditorCanvasView: View {
     // published synchronously; only responder acquisition is coalesced so a
     // rapid << / >> burst cannot thrash the text view.
     @State var pendingBoundaryJumpFocusTask: Task<Void, Never>?
+    // Keyboard-notification collapse hold: while an editing session is alive
+    // and no explicit hide is pending, a hide/collapsed-frame notification
+    // must not zero `keyboardHeight` synchronously (that flip remounts the
+    // whole normal/editing branch). The zero applies here only if the
+    // keyboard has not returned within the settle window.
+    @State var pendingKeyboardCollapseSettleTask: Task<Void, Never>?
     @State var pendingSyntheticTimelineSameSegmentBlurTask: Task<Void, Never>?
     @State var shouldInjectSyntheticTimelineSameSegmentBlur = false
     @State var didRequestForcedTimelineInlineEdit = false
@@ -1205,7 +1211,19 @@ struct EditorCanvasView: View {
                     )
                     return
                 }
-                textInputNavigationController.clear()
+                // Like every other teardown clearer (the did-hide finalize and
+                // the editing→normal transition), this focus-context teardown
+                // must carry the explicit-hide state through `clear()`. The
+                // default argument dropped the session withhold armed by the
+                // responder's typed Hide, and 36 ms later retention re-claimed
+                // first responder and re-summoned the dismissed keyboard
+                // (device session 962536F5, 22:45:00.789 → 00.825 → 01.336
+                // 460 pt re-show flash).
+                textInputNavigationController.clear(
+                    preservingExplicitKeyboardHide:
+                        textInputNavigationController
+                            .isExplicitKeyboardHideSuppressionActive
+                )
                 logEditorInteractionTrace(
                     action: "keyboard_focus_context",
                     phase: "none_cleared_navigation_controller",
@@ -1396,7 +1414,15 @@ struct EditorCanvasView: View {
         keyboardHideEventCount += 1
 
         let keyboardHeightBeforeNotification = keyboardHeight
-        keyboardHeight = 0
+        let collapseDeferred = defersKeyboardCollapseForLiveEditingSession
+        if collapseDeferred {
+            // A live session's will-hide is UIKit responder churn until the
+            // settle window proves otherwise; zeroing here flips
+            // `editorUIMode` and remounts the normal/editing branch.
+            scheduleKeyboardCollapseSettle(source: "keyboard_will_hide")
+        } else {
+            keyboardHeight = 0
+        }
         let boundaryDragKeyboardPreservationActive =
             textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         let activeTextViewIsFirstResponder =
@@ -1426,6 +1452,7 @@ struct EditorCanvasView: View {
                     Double(keyboardHeightBeforeNotification)
                 ),
                 "keyboard_height_after_notification": .double(Double(keyboardHeight)),
+                "collapse_deferred_for_live_session": .bool(collapseDeferred),
                 "keyboard_will_hide_context": .string(keyboardWillHideContext),
                 "active_text_view_is_first_responder": .bool(
                     activeTextViewIsFirstResponder
@@ -1519,6 +1546,24 @@ struct EditorCanvasView: View {
                 || textInputNavigationController.hasAnyActiveTextInputRegistration
                 || textInputNavigationController.isKeyboardRetentionActive
             )
+
+        if defersKeyboardCollapseForLiveEditingSession {
+            // Responder-replacement churn posts a full hide cycle (including
+            // did-hide) mid-session; the settle window decides whether this
+            // collapse is real. Session state is untouched, so there is no
+            // residual debris to release here either.
+            scheduleKeyboardCollapseSettle(source: "keyboard_did_hide")
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "did_hide_collapse_deferred_for_live_session",
+                source: "keyboard_notification",
+                fields: [
+                    "held_keyboard_height": .double(Double(keyboardHeight))
+                ],
+                flush: true
+            )
+            return
+        }
 
         keyboardHeight = 0
         keyboardHideBeganWithActiveTextInput = false

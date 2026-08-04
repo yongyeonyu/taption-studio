@@ -1177,14 +1177,10 @@ struct SubtitleEditorPanelView: View {
             deleteSymbolColor: UIColor(
                 editorInterfaceSettings.palette.secondaryText
             ),
-            gapPrimaryActionText: segment.isGap
-                ? AppUIStrings.splitMenuTitle
-                : nil,
-            gapSecondaryActionText: segment.isGap
-                ? AppUIStrings.addRowMenuTitle
-                : nil,
+            gapPrimaryActionText: segment.isGap ? "+" : nil,
+            gapSecondaryActionText: nil,
             gapActionTextColor: UIColor(
-                editorInterfaceSettings.palette.primaryText
+                editorInterfaceSettings.palette.destructiveAccent
             )
         )
     }

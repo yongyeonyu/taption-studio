@@ -575,17 +575,12 @@ extension SubtitleEditorRowView {
 
             Spacer(minLength: 8)
 
-            OutlineButton(
-                title: AppUIStrings.splitMenuTitle,
+            // Owner batch 2026-08-04 #1: the "Row" / "Cap" labeled buttons are
+            // gone; one red "+" before "x" converts this silence segment into
+            // a subtitle through the existing "New subtitle" placeholder path,
+            // identically to the segments-lane "+".
+            SubtitleEditorCircularAddButton(
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
-                isCompact: true,
-                accessibilityID: "button.silence_segment_split.\(displayIndex)",
-                action: { onSplitSilenceSegment(segment) }
-            )
-            OutlineButton(
-                title: silenceAddTitle,
-                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
-                isCompact: true,
                 accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                 action: { onAddSubtitleFromSilenceSegment(segment) }
             )
@@ -863,10 +858,6 @@ extension SubtitleEditorRowView {
         }
     }
 
-    var silenceAddTitle: String {
-        horizontalSizeClass == .compact ? AppUIStrings.addSilenceSubtitleTitle : AppUIStrings.addRowMenuTitle
-    }
-
     var timeTagPairFrameBorder: some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
             .stroke(editorInterfaceSettings.palette.border.opacity(0.5), lineWidth: 0.8)
@@ -1130,6 +1121,58 @@ struct SubtitleEditorRowWarningPopover: View {
         }
         .padding(12)
         .fixedSize(horizontal: hugsTextWidth, vertical: true)
+    }
+}
+
+/// Owner batch 2026-08-04 #1: the red "+" on a silence row. Shares the delete
+/// control's circular contract so the pair reads as one control family; the
+/// glyph and stroke use the theme's destructive red per the owner spec.
+private struct SubtitleEditorCircularAddButton: View {
+    let isEnabled: Bool
+    let accessibilityID: String
+    let action: () -> Void
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.92))
+                if SubtitleEditorDeleteControlVisualContract.drawsBorder(
+                    isSelected: isEnabled
+                ) {
+                    Circle()
+                        .stroke(
+                            editorInterfaceSettings.palette.destructiveAccent,
+                            lineWidth: 1
+                        )
+                }
+                Image(systemName: "plus")
+                    .font(.system(
+                        size: SubtitleEditorDeleteControlVisualContract.symbolSize,
+                        weight: .bold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+            }
+            .frame(
+                width: SubtitleEditorDeleteControlVisualContract.visualDiameter,
+                height: SubtitleEditorDeleteControlVisualContract.visualDiameter
+            )
+            .frame(
+                width: SubtitleEditorDeleteControlVisualContract.hitTargetSize,
+                height: SubtitleEditorDeleteControlVisualContract.hitTargetSize
+            )
+            .contentShape(Circle())
+            .opacity(isEnabled ? 1 : 0.42)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.addSilenceSubtitleTitle)
+        )
+        .accessibilityIdentifier(accessibilityID)
     }
 }
 

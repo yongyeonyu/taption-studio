@@ -361,13 +361,10 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             trailingX -= Self.trailingLaneSpacing
         }
 
-        if let primary = presentation.gapPrimaryActionText,
-           let secondary = presentation.gapSecondaryActionText {
+        if let primary = presentation.gapPrimaryActionText {
             drawGapActions(
                 primary: primary,
-                secondary: secondary,
                 color: presentation.gapActionTextColor,
-                borderColor: presentation.timeBorderColor,
                 availableFrame: CGRect(
                     x: contentX,
                     y: 0,
@@ -696,47 +693,36 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
     }
 
+    // Owner batch 2026-08-04 #1: the labeled "Row"/"Cap" pills are replaced by
+    // the single red "+" circle, mirroring the SwiftUI silence row so the
+    // scrub-time retained surface stays pixel-consistent with it.
     private func drawGapActions(
         primary: String,
-        secondary: String,
         color: UIColor,
-        borderColor: UIColor,
         availableFrame: CGRect
     ) {
-        let spacing: CGFloat = 8
-        let buttonWidth = max(
-            52,
-            min(88, (availableFrame.width - spacing) / 2)
+        let diameter = SubtitleEditorDeleteControlVisualContract.visualDiameter
+        let frame = CGRect(
+            x: max(availableFrame.minX, availableFrame.maxX - diameter),
+            y: availableFrame.midY - diameter / 2,
+            width: diameter,
+            height: diameter
         )
-        let totalWidth = buttonWidth * 2 + spacing
-        var x = max(
-            availableFrame.minX,
-            availableFrame.maxX - totalWidth
+        let path = UIBezierPath(ovalIn: frame)
+        color.setStroke()
+        path.lineWidth = 1
+        path.stroke()
+        drawCenteredText(
+            primary,
+            color: color.withAlphaComponent(
+                showsFocusChrome ? 1 : 0.55
+            ),
+            font: .systemFont(
+                ofSize: SubtitleEditorDeleteControlVisualContract.symbolSize,
+                weight: .bold
+            ),
+            in: frame
         )
-        for title in [primary, secondary] {
-            let frame = CGRect(
-                x: x,
-                y: availableFrame.midY - 12,
-                width: buttonWidth,
-                height: 24
-            )
-            let path = UIBezierPath(
-                roundedRect: frame,
-                cornerRadius: 5
-            )
-            borderColor.setStroke()
-            path.lineWidth = 1
-            path.stroke()
-            drawCenteredText(
-                title,
-                color: color.withAlphaComponent(
-                    showsFocusChrome ? 1 : 0.55
-                ),
-                font: .systemFont(ofSize: 10, weight: .semibold),
-                in: frame.insetBy(dx: 3, dy: 0)
-            )
-            x += buttonWidth + spacing
-        }
     }
 
     private func drawMarkerCount(

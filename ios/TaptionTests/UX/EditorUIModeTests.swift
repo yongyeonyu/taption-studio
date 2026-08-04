@@ -277,6 +277,51 @@ struct EditorUIModeTests {
         }
     }
 
+    /// Owner P0-3 ("키보드 알림은 편집모드를 종료할 수 없다"): UIKit's
+    /// responder-replacement churn posts a full hide cycle mid-session
+    /// (device session 962536F5, 22:44:56.988). While the session is alive
+    /// and no explicit hide is pending, the measured collapse is HELD; an
+    /// explicit Hide and the hardware-keyboard route apply immediately, and
+    /// owner 667's recovery still runs once the settle window expires.
+    @Test func keyboardCollapseIsDeferredOnlyForALiveSessionWithoutExplicitHide() {
+        #expect(
+            EditorKeyboardLayoutPolicy.defersKeyboardCollapse(
+                hasEditingSession: true,
+                hasPendingExplicitKeyboardHide: false,
+                isHardwareKeyboardActive: false
+            )
+        )
+        // The responder's typed Hide is a terminal owner — never held.
+        #expect(
+            !EditorKeyboardLayoutPolicy.defersKeyboardCollapse(
+                hasEditingSession: true,
+                hasPendingExplicitKeyboardHide: true,
+                isHardwareKeyboardActive: false
+            )
+        )
+        // No session: nothing to protect, 667 recovery applies at once.
+        #expect(
+            !EditorKeyboardLayoutPolicy.defersKeyboardCollapse(
+                hasEditingSession: false,
+                hasPendingExplicitKeyboardHide: false,
+                isHardwareKeyboardActive: false
+            )
+        )
+        // Hardware keyboard: the software height is already forced to zero.
+        #expect(
+            !EditorKeyboardLayoutPolicy.defersKeyboardCollapse(
+                hasEditingSession: true,
+                hasPendingExplicitKeyboardHide: false,
+                isHardwareKeyboardActive: true
+            )
+        )
+        // The settle window must outlast the observed 715 ms churn gap.
+        #expect(
+            EditorKeyboardLayoutPolicy.keyboardCollapseSettleNanoseconds
+                > 715_000_000
+        )
+    }
+
     /// One threshold, one comparison — the mode, the edit-mode frame layout and
     /// the presentation flag all sit on this boundary.
     @Test func presentedKeyboardUsesOneSharedHeightThreshold() {
