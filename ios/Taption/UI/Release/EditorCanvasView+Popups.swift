@@ -617,6 +617,17 @@ extension EditorCanvasView {
         requestSubtitleSelectionAction(selection)
     }
 
+    /// Which presentation-scoped gate owns the touch widget's inputs right now.
+    /// One resolver for every gate, so two of them can never claim the same
+    /// input; the editor's own request paths keep these mutually exclusive.
+    var touchWidgetTrackpadPresentation: TouchWidgetTrackpadPresentation {
+        TouchWidgetTrackpadPresentationPolicy.presentation(
+            isSubtitleSplitPresented: pendingSubtitleSplitDraft != nil,
+            isVideoFrameJumpPresented: pendingVideoFrameJumpDraft != nil,
+            isHomeRecentListVisible: isHomeRecentProjectListVisible
+        )
+    }
+
     func requestVideoFrameJump() {
         guard videoState.totalFrames > 0 else { return }
         prepareNonTextPopupPresentation("video_frame_jump")
@@ -706,11 +717,13 @@ extension EditorCanvasView {
         }
     }
 
+    /// Capture lane for the analysis tabs: opens the merged 자동 자막 menu on
+    /// its VAD tab, where the video-analysis settings now live.
     func requestForcedVideoAnalysisPopupIfNeeded() {
         guard KeyboardConfig.shared.forceVideoAnalysisPopup,
               !didRequestForcedVideoAnalysisPopup,
               isVideoLoaded,
-              !isWaveformVADPopupPresented else {
+              !isWhisperRecognitionPopupPresented else {
             return
         }
         didRequestForcedVideoAnalysisPopup = true
@@ -718,10 +731,16 @@ extension EditorCanvasView {
             prepareNonTextPopupPresentation("video_analysis")
             isSubtitleStylePopupPresented = false
             isEditorSettingsPopupPresented = false
-            isWhisperRecognitionPopupPresented = false
             cancelVoiceInputPanels()
-            isWaveformVADPopupPresented = true
+            autoCaptionMenuInitialTab = .vad
+            isWhisperRecognitionPopupPresented = true
         }
+    }
+
+    /// Single dismissal for the merged menu, so every tab's start closes the
+    /// same popup.
+    func dismissAutoCaptionMenu() {
+        isWhisperRecognitionPopupPresented = false
     }
 
     func requestForcedSubtitleStylePopupIfNeeded() {
@@ -1286,11 +1305,6 @@ extension EditorCanvasView {
                 PhoneMoreMenuPopupView(
                     showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
                     showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
-                    onVideoAnalysis: {
-                        isPhoneMoreMenuPopupPresented = false
-                        prepareNonTextPopupPresentation("waveform_vad")
-                        isWaveformVADPopupPresented = true
-                    },
                     onSave: {
                         isPhoneMoreMenuPopupPresented = false
                         NotificationCenter.default.post(
@@ -1365,7 +1379,6 @@ extension EditorCanvasView {
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     whisperModelStorageSummary: whisperModelStorageSummary,
                     onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
-                    onResetLearnedSpeakerProfiles: onResetLearnedSpeakerProfiles,
                     initialCategory: editorSettingsInitialCategory,
                     onChange: onApplyEditorInterfaceSettings,
                     latestSettings: latestEditorInterfaceSettings,
@@ -1444,35 +1457,15 @@ extension EditorCanvasView {
                     onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles
                 )
             }
+            // ONE merged 자동 자막 menu (owner): the standalone Auto Caption
+            // popup became this popup's first tab and the standalone 영상 분석
+            // menu is gone. Every start path below is the pre-merge entry
+            // point, unchanged.
             if isWhisperRecognitionPopupPresented {
-                STTRecognitionPopupView(
-                    state: whisperRecognitionMenuState,
-                    showsSTT2CandidateControls: showsSTT2CandidateControls,
-                    onSelectModel: onSelectWhisperRecognitionModel,
-                    onDownloadModel: onDownloadWhisperRecognitionModel,
-                    onUpdateModel: onUpdateWhisperRecognitionModel,
-                    onCancelDownload: onCancelWhisperRecognitionModelDownload,
-                    onDeleteModel: onDeleteWhisperRecognitionModel,
-                    onDownloadModelID: onDownloadWhisperRecognitionModelID,
-                    onUpdateModelID: onUpdateWhisperRecognitionModelID,
-                    onDeleteModelID: onDeleteWhisperRecognitionModelID,
-                    onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
-                    alignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
-                    onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
-                    onStartRecognition: {
-                        onStartWhisperRecognition()
-                        isWhisperRecognitionPopupPresented = false
-                    },
-                    onStopRecognition: onStopWhisperRecognition,
-                    onDismiss: {
-                        isWhisperRecognitionPopupPresented = false
-                    }
-                )
-            }
-            if isWaveformVADPopupPresented {
                 WaveformVADRunPopupView(
                     settings: editorInterfaceSettings,
                     loadState: waveformSpeechRegionLoadState,
+                    initialTab: autoCaptionMenuInitialTab,
                     hasExistingClipSplits: nleTimelineClips.filter {
                         $0.kind == .video || $0.timelineTrackType == "video"
                     }.count > 1,
@@ -1485,7 +1478,28 @@ extension EditorCanvasView {
                             && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     },
                     isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
+                    isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
                     speakerDiarizationProgress: speakerDiarizationProgress,
+                    autoCaptionTab: STTRecognitionPopupView(
+                        state: whisperRecognitionMenuState,
+                        showsSTT2CandidateControls: showsSTT2CandidateControls,
+                        onSelectModel: onSelectWhisperRecognitionModel,
+                        onDownloadModel: onDownloadWhisperRecognitionModel,
+                        onUpdateModel: onUpdateWhisperRecognitionModel,
+                        onCancelDownload: onCancelWhisperRecognitionModelDownload,
+                        onDeleteModel: onDeleteWhisperRecognitionModel,
+                        onDownloadModelID: onDownloadWhisperRecognitionModelID,
+                        onUpdateModelID: onUpdateWhisperRecognitionModelID,
+                        onDeleteModelID: onDeleteWhisperRecognitionModelID,
+                        onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
+                        alignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
+                        onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
+                        onStartRecognition: {
+                            onStartWhisperRecognition()
+                            dismissAutoCaptionMenu()
+                        }
+                    ),
+                    whisperRecognitionMenuState: whisperRecognitionMenuState,
                     onApply: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
                         if startFresh {
@@ -1500,8 +1514,21 @@ extension EditorCanvasView {
                             onResetNLETimelineForFreshVAD()
                         }
                         onStartWaveformVADDetection()
-                        isWaveformVADPopupPresented = false
+                        dismissAutoCaptionMenu()
                     },
+                    onStartCombinedRun: { settings, startFresh in
+                        // The combined run applies all four tabs' configured
+                        // settings: the VAD draft lands here, and the cut,
+                        // speaker and Auto Caption settings are already
+                        // persisted by their own controls.
+                        onApplyEditorInterfaceSettings(settings)
+                        if startFresh {
+                            onResetNLETimelineForFreshVAD()
+                        }
+                        onStartCombinedAutoCaptionRun()
+                        dismissAutoCaptionMenu()
+                    },
+                    onStopRun: onStopCombinedAutoCaptionRun,
                     onChangePrecision: onChangeClipAnalysisPrecision,
                     onChangeAutoCut: onChangeAutoCutBoundaryDuringVAD,
                     onChangeSubtitleAutoSnap: onChangeSubtitleAutoSnapToCut,
@@ -1510,15 +1537,24 @@ extension EditorCanvasView {
                         // subtitle editing continues; the bottom-menu button turns
                         // blue while running and reopening shows live progress.
                         onStartVideoClipAnalysis()
-                        isWaveformVADPopupPresented = false
+                        dismissAutoCaptionMenu()
                     },
                     onStartSpeakerRecognition: {
                         onStartSpeakerDiarization()
-                        isWaveformVADPopupPresented = false
+                        dismissAutoCaptionMenu()
                     },
-                    onDismiss: {
-                        isWaveformVADPopupPresented = false
-                    }
+                    onSetSpeakerRecognitionEnabled: { enabled in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingSpeakerRecognitionEnabled(enabled)
+                        )
+                    },
+                    onSetSpeakerLearningEnabled: { enabled in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingSpeakerLearningEnabled(enabled)
+                        )
+                    },
+                    onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles,
+                    onDismiss: dismissAutoCaptionMenu
                 )
             }
             TouchWidgetEditPopupLayer(
@@ -1585,14 +1621,28 @@ extension EditorCanvasView {
             if let draft = pendingVideoFrameJumpDraft {
                 VideoFrameJumpPopupView(
                     draft: draft,
+                    trackpadPresentation: touchWidgetTrackpadPresentation,
                     onPreview: { frame in
                         onPreviewFrameJump(frame)
                     },
                     onCancel: { originalFrame in
+                        // The trackpad's single tap dismisses on a debounce, so
+                        // this can arrive after the popup was already resolved
+                        // another way (확인, the OK button, a new request). The
+                        // rollback seek must not undo that, so a dismissal only
+                        // runs while its own draft is still the presented one.
+                        guard pendingVideoFrameJumpDraft?.originalFrame == originalFrame else {
+                            return
+                        }
                         onCancelPreviewedFrameJump(originalFrame)
                         pendingVideoFrameJumpDraft = nil
                     },
                     onCommit: { frame in
+                        // Idempotent for the same reason the dismissal is
+                        // guarded: whichever tap gesture the platform delivers
+                        // first resolves the popup, and a duplicate must not
+                        // seek a second time.
+                        guard pendingVideoFrameJumpDraft != nil else { return }
                         onSeekToFrame(frame)
                         pendingVideoFrameJumpDraft = nil
                     }

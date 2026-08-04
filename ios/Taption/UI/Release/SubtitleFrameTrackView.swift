@@ -47,18 +47,100 @@ struct SubtitleFrameTrackRetainedContentIdentity: Hashable {
         focusedEditingSubtitleID: UUID?,
         gestureManager: SubtitleFrameTrackGestureManager
     ) -> SubtitleFrameTrackRetainedContentIdentity {
-        SubtitleFrameTrackRetainedContentIdentity(
+        let suppressedSegmentIDs =
+            SubtitleWholeSegmentMoveCanonicalPixelPolicy.hiddenSegmentIDs(
+                visualKind: gestureManager.activeSegmentMoveVisualKind,
+                replacementSegmentIDs: gestureManager
+                    .liveWholeSegmentMoveReplacementSegmentIDs
+            )
+        recordSuppressionIdentityIfChanged(
+            suppressedSegmentIDs: suppressedSegmentIDs,
+            subtitlesRevision: subtitlesRevision,
+            editingSubtitleID: editingSubtitleID,
+            gestureManager: gestureManager
+        )
+        return SubtitleFrameTrackRetainedContentIdentity(
             subtitlesRevision: subtitlesRevision,
             selectedSubtitleID: selectedSubtitleID,
             activeSubtitleID: activeSubtitleID,
             editingSubtitleID: editingSubtitleID,
             focusedEditingSubtitleID: focusedEditingSubtitleID,
-            wholeSegmentMoveSuppressedSegmentIDs:
-                SubtitleWholeSegmentMoveCanonicalPixelPolicy.hiddenSegmentIDs(
-                    visualKind: gestureManager.activeSegmentMoveVisualKind,
-                    replacementSegmentIDs: gestureManager
-                        .liveWholeSegmentMoveReplacementSegmentIDs
+            wholeSegmentMoveSuppressedSegmentIDs: suppressedSegmentIDs
+        )
+    }
+
+    /// Per-lane last RESOLVED suppression set, keyed by the gesture manager
+    /// that produced it. An entry exists only while that lane's set is
+    /// non-empty, so the store is empty outside a whole move.
+    @MainActor
+    private static var liveSuppressionSetsByOwner:
+        [ObjectIdentifier: Set<UUID>] = [:]
+
+    /// Join key shared by this factory and the hosted page's
+    /// `subtitle_whole_move_swiftui_suppression_reconciled` record.
+    @MainActor
+    private(set) static var suppressionIdentityGeneration: UInt64 = 0
+
+    /// IMPORTANT!! This is the OUTER half of the whole-move suppression proof.
+    /// `subtitle_whole_move_swiftui_suppression_reconciled` is emitted from
+    /// INSIDE the retained hosted page, so its absence has two completely
+    /// different causes that a field log could not tell apart: either this
+    /// factory never resolved a non-empty set (the published mirror it reads is
+    /// empty, or it belongs to a different gesture-manager instance than the
+    /// one running the gesture), or it did resolve one and the host never
+    /// re-hosted the page for it. Recording the resolved set HERE, with the
+    /// generation the reconciled record repeats, makes those two cases
+    /// distinguishable from one device log.
+    ///
+    /// Bounded by construction: it fires only when a lane's resolved set
+    /// actually changes — move begin, an accumulated mid-drag crossing,
+    /// release/cancel — never per input frame and never per body evaluation.
+    @MainActor
+    private static func recordSuppressionIdentityIfChanged(
+        suppressedSegmentIDs: Set<UUID>,
+        subtitlesRevision: Int,
+        editingSubtitleID: UUID?,
+        gestureManager: SubtitleFrameTrackGestureManager
+    ) {
+        let owner = ObjectIdentifier(gestureManager)
+        let previousSegmentIDs = liveSuppressionSetsByOwner[owner] ?? []
+        guard previousSegmentIDs != suppressedSegmentIDs else { return }
+        if suppressedSegmentIDs.isEmpty {
+            liveSuppressionSetsByOwner.removeValue(forKey: owner)
+        } else {
+            liveSuppressionSetsByOwner[owner] = suppressedSegmentIDs
+        }
+        suppressionIdentityGeneration &+= 1
+        AutomationLogger.shared.log(
+            "subtitle_whole_move_identity_resolved",
+            fields: [
+                "identity_generation": .string(
+                    String(suppressionIdentityGeneration)
+                ),
+                "identity_move_set_size": .int(suppressedSegmentIDs.count),
+                "identity_move_set_ids": .string(
+                    AutomationLogger.sortedIDList(suppressedSegmentIDs)
+                ),
+                "previous_move_set_size": .int(previousSegmentIDs.count),
+                "visual_kind": .string(
+                    gestureManager.activeSegmentMoveVisualKind.rawValue
+                ),
+                "active_segment_move_key": .string(
+                    gestureManager.activeSegmentMoveDragKey ?? ""
+                ),
+                "published_replacement_segment_count": .int(
+                    gestureManager
+                        .liveWholeSegmentMoveReplacementSegmentIDs.count
+                ),
+                "swiftui_lane_owner_id": .string(String(describing: owner)),
+                "subtitles_revision": .int(subtitlesRevision),
+                "editing_subtitle_id": .string(
+                    editingSubtitleID?.uuidString ?? ""
+                ),
+                "status": .string(
+                    suppressedSegmentIDs.isEmpty ? "released" : "resolved"
                 )
+            ]
         )
     }
 }
@@ -2923,6 +3005,35 @@ struct SubtitleFrameTrackView: View, Equatable {
                     arrowVisibility: boundaryArrowVisibility
                 )
             }()
+            // Silence "+" targets, in the same content space every block layout
+            // above uses. One per visible gap, centred on the same glyph the gap
+            // tile and the retained vector node already paint, never wider than
+            // the gap. See `TimelineSilenceAddTouchOverlay` for why the lane
+            // needs a target ABOVE the boundary-diamond band.
+            let silenceAddTouchTargets: [TimelineSilenceAddTarget] =
+                visibleBlockLayouts.compactMap { blockLayout in
+                    let segment = blockLayout.block.segment
+                    guard segment.isGap,
+                          // A gap hosting the active text editor paints an
+                          // editor instead of the "+".
+                          segment.id != context.editingSubtitleID else {
+                        return nil
+                    }
+                    let targetWidth = TimelineSubtitleSegmentTouchSelectionPolicy
+                        .gapAddHitTargetWidth(blockWidth: blockLayout.width)
+                    guard targetWidth > 0 else { return nil }
+                    let centerX = blockLayout.startX + blockLayout.width / 2
+                    return TimelineSilenceAddTarget(
+                        id: segment.id,
+                        index: segment.index,
+                        hitTarget: CGRect(
+                            x: centerX - targetWidth / 2,
+                            y: 0,
+                            width: targetWidth,
+                            height: segmentBlockHeight
+                        )
+                    )
+                }
             let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
             let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
                 isActive: isC114DensePrimitiveReducerActive,
@@ -4241,6 +4352,60 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
                 }
+                // Topmost, and the ONLY node above the diamond band: a silence
+                // "+" that both neighbouring 52 pt diamond targets cover is
+                // otherwise unreachable in the lane. It answers exactly the
+                // painted glyph and returns nil everywhere else, so gap-edge
+                // selection, boundary drags and whole moves keep their owners,
+                // and a drag from the glyph still pans this lane.
+                if !silenceAddTouchTargets.isEmpty {
+                    TimelineSilenceAddTouchOverlay(
+                        targets: silenceAddTouchTargets,
+                        isEnabled: allowsTimelineEditing
+                            && subtitleTrackInteractionState
+                                .allowsSubtitleTrackGestures,
+                        onAdd: { target in
+                            guard let segment = visibleBlockLayouts.first(
+                                where: { $0.block.segment.id == target.id }
+                            )?.block.segment else { return }
+                            callbacks.onAddSubtitleFromSilenceSegment(segment)
+                        },
+                        onPanBegan: { location in
+                            beginSubtitleEditModeSegmentPan(
+                                at: location,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onPanChanged: { location in
+                            updateSubtitleEditModeSegmentPan(
+                                at: location,
+                                finished: false,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onPanEnded: { location in
+                            updateSubtitleEditModeSegmentPan(
+                                at: location,
+                                finished: true,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        }
+                    )
+                    .frame(
+                        width: layout.contentWidth,
+                        height: segmentBlockHeight
+                    )
+                    .position(
+                        x: layout.contentWidth / 2,
+                        y: segmentCenterY
+                    )
+                    .zIndex(
+                        Double(SubtitleSegmentVisualContract.activeHandleZ + 1)
+                    )
+                    .accessibilityHidden(true)
+                }
             }
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)
             .transaction { transaction in
@@ -4535,6 +4700,15 @@ struct SubtitleFrameTrackView: View, Equatable {
         AutomationLogger.shared.log(
             "subtitle_whole_move_swiftui_suppression_reconciled",
             fields: [
+                // Joins this hosted-page record to the outer
+                // `subtitle_whole_move_identity_resolved` record that
+                // materialized the page with this set.
+                "identity_generation": .string(
+                    String(
+                        SubtitleFrameTrackRetainedContentIdentity
+                            .suppressionIdentityGeneration
+                    )
+                ),
                 "move_session_revision": .string(
                     String(gestureManager.segmentMoveSourceSessionRevision)
                 ),

@@ -9,15 +9,19 @@ import Testing
 /// mapping: every menu action reachable on phone BEFORE the restructure
 /// appears exactly once across the tab bar + 더보기 popup afterwards.
 struct PhoneTabBarCatalogTests {
-    /// The complete pre-restructure phone action surface, enumerated
-    /// explicitly. This is the union of:
+    /// The complete phone action surface, enumerated explicitly. This is the
+    /// union of:
     /// - the footer overflow menu (File, Video, Project ×3, Save, FCPXML ×3,
-    ///   Luma, Voice, Chapters, Caption, Auto Caption, Video Analysis, Home,
-    ///   Settings, Help),
+    ///   Luma, Voice, Chapters, Caption, Auto Caption, Home, Settings, Help),
     /// - the footer Home button (same `exit` action), and
     /// - the video-overlay hamburger (same action set as the overflow menu).
     /// Duplicates across those three surfaces shared one action closure, so
-    /// the reachable-action union is these 18 ids.
+    /// the reachable-action union is these 17 ids.
+    ///
+    /// Video Analysis was the 18th id. The owner menu merge did not drop it —
+    /// it stopped being an action of its own: 영상 분석 is now a set of tabs
+    /// inside 자동 자막 (`stt`), which the tab bar already exposes, so exactly
+    /// one entry point reaches it.
     private static let legacyPhoneActionIDs: Set<PhoneTabBarActionID> = [
         .openFiles, .openVideo,
         .projectExport, .projectImport, .projectOpen,
@@ -25,13 +29,16 @@ struct PhoneTabBarCatalogTests {
         .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
         .luma,
         .voice, .youTubeChapters, .style, .stt,
-        .videoAnalysis,
         .exit, .settings, .help
     ]
 
     @Test func legacyCatalogEnumeratesEveryPreRestructurePhoneAction() {
         #expect(PhoneTabBarCatalog.legacyReachableActionIDs == Self.legacyPhoneActionIDs)
         #expect(Set(PhoneTabBarActionID.allCases) == Self.legacyPhoneActionIDs)
+        // The merged menu keeps exactly ONE 자동 자막 entry, and 영상 분석 is not
+        // a second one.
+        #expect(PhoneTabBarCatalog.tabActionIDs.filter { $0 == .stt }.count == 1)
+        #expect(!PhoneTabBarCatalog.moreMenuActionIDs.contains(.stt))
     }
 
     /// The owner-approved 1:1 mapping: no legacy action lost, none duplicated
@@ -53,8 +60,8 @@ struct PhoneTabBarCatalogTests {
             PhoneTabBarCatalog.tabActionIDs
                 == [.openFiles, .voice, .youTubeChapters, .style, .stt]
         )
-        // 더보기 holds 영상 분석·설정·도움말·저장 …
-        for actionID in [PhoneTabBarActionID.videoAnalysis, .settings, .help, .save] {
+        // 더보기 holds 설정·도움말·저장 …
+        for actionID in [PhoneTabBarActionID.settings, .help, .save] {
             #expect(PhoneTabBarCatalog.moreMenuActionIDs.contains(actionID))
         }
         // … plus every remaining hamburger item, including Home.

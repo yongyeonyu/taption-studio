@@ -1318,6 +1318,7 @@ struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
             isPlaying: initialFrameInput.isPlaying
         )
         renderClock.requestSettlingTick()
+        TimelineWaveformGPUSceneUIView.noteHostMounted()
         return view
     }
 
@@ -1365,7 +1366,15 @@ struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
         coordinator: ()
     ) {
         view.onDismantle?()
-        view.notifyReadiness(false)
+        // IMPORTANT!! Do not hand the lane back to "not ready" while a
+        // SUCCESSOR host is already mounted. SwiftUI creates the replacement
+        // before dismantling the outgoing representable, so publishing `false`
+        // here demoted a host that was already presenting and re-armed the
+        // legacy path for no reason. Only the last host leaving publishes the
+        // loss.
+        if TimelineWaveformGPUSceneUIView.noteHostDismantled() {
+            view.notifyReadiness(false)
+        }
     }
 }
 
@@ -1640,14 +1649,64 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         pendingInteractionFallbackExitProjectFrame = nil
     }
 
+    /// Live `TimelineWaveformGPUSceneHostView` count and the total number of
+    /// hosts this process has mounted.
+    ///
+    /// Build-36 evidence made this the first thing to measure: every one of the
+    /// 23 surface swaps in session `A028F4BB-…` was `legacy_to_gpu`, and that
+    /// mode is reachable only from a host that had never presented — so the
+    /// waveform lane was being REMOUNTED 23 times, each remount paying a full
+    /// resident-buffer prepare before its first pixel. The counter is what turns
+    /// "the waveform disappeared" into a countable event.
+    private static var liveHostCount = 0
+    private static var mountedHostCount: UInt64 = 0
+
+    static func noteHostMounted() {
+        liveHostCount += 1
+        mountedHostCount &+= 1
+        logHostLifecycle(phase: "mounted")
+    }
+
+    /// Returns `true` when the host that just left was the LAST one, i.e. when
+    /// the lane genuinely lost its Metal surface.
+    @discardableResult
+    static func noteHostDismantled() -> Bool {
+        liveHostCount = max(0, liveHostCount - 1)
+        logHostLifecycle(phase: "dismantled")
+        return liveHostCount == 0
+    }
+
+    private static func logHostLifecycle(phase: String) {
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_host_lifecycle",
+            fields: [
+                "phase": .string(phase),
+                "live_host_count": .int(liveHostCount),
+                "mounted_host_count": .int(Int(clamping: mountedHostCount))
+            ]
+        )
+    }
+
     func notifyReadiness(_ ready: Bool) {
         guard ready != isReady else { return }
         isReady = ready
-        // `false` here is the state in which neither owner can be presenting a
-        // complete waveform, which is exactly the symptom the owner sees as
-        // "waveform disappeared" and could not previously read from a log.
+        // IMPORTANT!! Losing the Metal surface is a HAND-OFF, not a blank. The
+        // retained Canvas page stays resident underneath for exactly this
+        // window (`TimelineWaveformGPUScenePlan.shouldKeepLegacyWaveformResident`
+        // is unconditional while peaks exist), so the presenting owner here is
+        // the fallback Canvas — `.none` is reserved for the state where neither
+        // owner can paint, which is what the owner sees as "웨이브폼 사라짐".
+        //
+        // Build-36 evidence: all 23 `timeline_gpu_waveform_surface_swap` rows in
+        // session `A028F4BB-…` are `legacy_to_gpu`, i.e. 23 FRESH hosts, each
+        // preceded by a `gpu_scene_not_ready` row that reported renderer=none
+        // for 0.5-1.5 s even though the Canvas was resident the whole time.
+        let canPresentRetainedCanvas =
+            !(configuration?.cache.isEmpty ?? true)
         WaveformSurfaceStateLedger.shared.recordRenderer(
-            ready ? .metal : .none,
+            ready
+                ? .metal
+                : (canPresentRetainedCanvas ? .fallbackCanvas : .none),
             reason: ready ? "gpu_scene_ready" : "gpu_scene_not_ready",
             projectFrame: lastPacket?.projectFrame
         )

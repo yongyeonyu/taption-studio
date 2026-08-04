@@ -168,7 +168,14 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(surface.contains("onDoubleTap(actionLocation)"))
 
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
-        #expect(factory.contains("if pendingSubtitleSplitDraft != nil"))
+        // Owner (build 36, 슬라이스 모드): the split claim is now expressed by
+        // the dialog's own routing gate instead of a bare draft check, so the
+        // pad's double tap keeps exactly two meanings — 확인 while 자막 분할 is
+        // presented, Marker & Memo everywhere else.
+        #expect(factory.contains(
+            "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
+        ))
+        #expect(factory.contains("isSplitDialogPresented: pendingSubtitleSplitDraft != nil"))
         #expect(factory.contains("confirmPendingSubtitleSplitFromKeyboard()"))
         #expect(factory.contains("presentPlayheadKnobActionPopup()"))
     }

@@ -111,7 +111,12 @@ struct EditorCanvasView: View {
     let autoCaptionAlignsCutsAndGapsOnStart: Bool
     let onSetAutoCaptionAlignsCutsAndGapsOnStart: (Bool) -> Void
     let onStartWhisperRecognition: () -> Void
-    let onStopWhisperRecognition: () -> Void
+    /// The merged menu's 시작: one run across 자동 자막 + VAD + 컷 분석 +
+    /// 화자 인식, each through its existing execution entry point. Defaulted so
+    /// preview and test construction sites stay unchanged.
+    var onStartCombinedAutoCaptionRun: () -> Void = {}
+    /// The merged menu's 정지: stops whatever that run started.
+    var onStopCombinedAutoCaptionRun: () -> Void = {}
     let onStartWaveformVADDetection: () -> Void
     let onStartVideoClipAnalysis: () -> Void
     let clipAnalysisPrecisionStep: Int
@@ -378,8 +383,11 @@ struct EditorCanvasView: View {
     /// Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab bar.
     @State var isPhoneMoreMenuPopupPresented = false
     @State var isSubtitleLearningPresented = false
+    /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     @State var isWhisperRecognitionPopupPresented = false
-    @State var isWaveformVADPopupPresented = false
+    /// Tab the merged menu opens on. The bottom-menu entry opens Auto Caption;
+    /// the screenshot/capture lane opens the VAD tab.
+    @State var autoCaptionMenuInitialTab: WaveformVADRunPopupView.Tab = .autoCaption
     @State var editorSettingsInitialCategory: EditorSettingsPopupView.SettingsCategory = .control
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
@@ -726,9 +734,6 @@ struct EditorCanvasView: View {
         if isWhisperRecognitionPopupPresented {
             return .stt
         }
-        if isWaveformVADPopupPresented {
-            return .vad
-        }
         if voiceScriptState.isActive
             || voiceInputSpeechSessionState != nil
             || isVoiceInputPanelPresented
@@ -1013,8 +1018,13 @@ struct EditorCanvasView: View {
                         topReservedHeight
                             + EditorTopChromePresentation.topMenuBarHeight
                     )
-                    .padding(.leading, 18)
-                    .frame(maxWidth: min(390, proxy.size.width * 0.46), alignment: .leading)
+                    .padding(.leading, HomeRecentProjectsCardMetrics.leadingInset)
+                    .frame(
+                        maxWidth: HomeRecentProjectsCardMetrics.width(
+                            forContainerWidth: proxy.size.width
+                        ),
+                        alignment: .leading
+                    )
                 }
             }
             .overlay {
@@ -1216,6 +1226,10 @@ struct EditorCanvasView: View {
             requestForcedPopupFixturesIfNeeded()
         }
         .onChange(of: editorMode.isEditing) { _, isEditing in
+            // Owner ("UI들이 시작할 때 제대로 show되는지 체크"): this is the one
+            // normal↔editing crossing every surface's visibility check is keyed
+            // to, so each surface emits exactly one bounded row per transition.
+            UISurfaceVisibilityCheckLedger.shared.beginModeTransition()
             onEditingModeChanged(isEditing)
         }
         .onChange(of: isPlaying) { oldValue, newValue in

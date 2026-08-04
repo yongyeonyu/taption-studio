@@ -1014,4 +1014,58 @@ struct EditorWidgetLayoutTests {
         )
     }
 
+    /// Owner (build 36): the status log left the bottom menu row — where the
+    /// menu labels and every popup rising from that bar covered it — for the
+    /// touch widget's bottom edge. The bar anchors the strip with a NEGATIVE Y
+    /// in its own band space, which only lands on the touch widget because every
+    /// editor layout starts `.bottomMenu` exactly at the touch-widget column's
+    /// `maxY`. Re-centering the strip inside the band puts it back under the
+    /// menu row.
+    @Test func statusLogStripLandsOnTheTouchWidgetBottomAboveTheBottomMenu() throws {
+        let size = CGSize(width: 1_366, height: 1_024)
+        let layout = EditorWidgetLayoutBuilder.makePadLandscapeLayout(
+            for: size,
+            hasTopBanner: false,
+            layoutPreference: nil
+        )
+        let specs = layout.specs
+        let segments = try #require(specs.first { $0.kind == .subtitleSegments }).frame
+        let bottomMenu = try #require(specs.first { $0.kind == .bottomMenu }).frame
+
+        // The anchor the bar relies on: one shared boundary, no gap.
+        #expect(abs(bottomMenu.minY - segments.maxY) < 0.001)
+
+        let statusLayout = BottomMenuStatusPresentation.padFooterLayout
+        let stripHeight = BottomMenuStatusPresentation.touchWidgetStripHeight(
+            layout: statusLayout
+        )
+        // Transport in the top-of-touchpad lane, i.e. not in this strip's way.
+        let stripCenterY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
+            layout: statusLayout,
+            transportTopY: -320,
+            transportBottomY: -276
+        )
+        let stripWidth = BottomMenuStatusPresentation.touchWidgetStripWidth(
+            bandWidth: bottomMenu.width
+        )
+        let stripCenterX = BottomMenuStatusPresentation.touchWidgetStripCenterX(
+            bandWidth: bottomMenu.width
+        )
+        let strip = CGRect(
+            x: bottomMenu.minX + stripCenterX - stripWidth / 2,
+            y: bottomMenu.minY + stripCenterY - stripHeight / 2,
+            width: stripWidth,
+            height: stripHeight
+        )
+
+        #expect(strip.maxY <= bottomMenu.minY)
+        #expect(!strip.intersects(bottomMenu))
+        #expect(segments.contains(strip))
+
+        // Inside the touch widget's own trackpad band, never on the subtitle
+        // rows or the global canvas above it.
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: segments.height)
+        #expect(strip.minY >= segments.maxY - metrics.trackpadHeight)
+    }
+
 }

@@ -290,8 +290,7 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/WaveformVADRunPopupView.swift",
         "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift",
-        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift",
-        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+VADSettings.swift"
+        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift"
     ]
 
     private static let popupPanelOwnerPaths = [

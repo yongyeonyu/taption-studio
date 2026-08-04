@@ -271,9 +271,14 @@ struct PhoneBottomMenuBarView: View {
                 title: uiText(AppUIStrings.styleMenuTitle, key: TabTranslationKey.caption),
                 action: onStyle
             )
+            // The merged 자동 자막 tab owns the analysis run indicator now that
+            // 영상 분석 is one of its tabs instead of a 더보기 row.
             tabButton(
                 .stt,
                 title: uiText(AppUIStrings.sttMenuTitle, key: TabTranslationKey.stt),
+                overrideColor: isVideoAnalysisRunning
+                    ? editorInterfaceSettings.palette.accentPrimary
+                    : nil,
                 action: onSTTRecognitionMenu
             )
             moreTabButton
@@ -351,9 +356,6 @@ struct PhoneBottomMenuBarView: View {
     }
 
     private var moreOverrideColor: Color? {
-        if isVideoAnalysisRunning {
-            return editorInterfaceSettings.palette.accentPrimary
-        }
         if selectedMenuID == .save {
             return BottomMenuSavePresentation.dirtyColor()
         }

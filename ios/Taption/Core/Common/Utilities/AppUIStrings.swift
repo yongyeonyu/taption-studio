@@ -169,10 +169,17 @@ enum AppUIStrings {
     static let settingsWaveformHeightTitle = "Waveform Height"
     static let settingsWaveformHeightDetail = "Adjust vertical waveform amplitude without reloading the current media."
     static let settingsWaveformVADTitle = "VAD"
-    /// Bottom-menu label for the combined video-analysis menu.
+    /// Legacy title and subtitle of the standalone video-analysis menu. That
+    /// menu was merged into Auto Caption, so neither is rendered any more; the
+    /// keys stay in the shared catalog because deleting a localization key
+    /// breaks every consumer at once and device proofs still name them.
     /// English source; Korean lives in ko.lproj (owner: 영어/한국어 분리 유지).
     static let videoAnalysisMenuTitle = "Video Analysis"
     static let videoAnalysisPopupSubtitle = "Run speech, cut, and speaker analysis in one place."
+    /// Subtitle of the merged Auto Caption menu, which now also owns VAD, cut
+    /// analysis and speaker recognition.
+    static let autoCaptionMenuPopupSubtitle =
+        "Run captions, speech, cut, and speaker analysis in one place."
     static let videoAnalysisCutTabTitle = "Cut Analysis"
     static let videoAnalysisSpeakerTabTitle = "Speaker Recognition"
     static let speakerRecognitionSectionTitle = "On-Device Speaker Recognition"
@@ -220,6 +227,9 @@ enum AppUIStrings {
     static let vadNoiseSuppressionOffDetail = "Uses the original analysis audio without noise reduction."
     static let commonApplyTitle = "Apply"
     static let vadStartButtonTitle = "Start VAD"
+    /// Per-tab start for Auto Caption only, next to the merged menu's combined
+    /// 시작 / 정지 bar.
+    static let autoCaptionStartButtonTitle = "Start Auto Caption"
     static let cutAnalysisSectionTitle = "Video Cut Analysis (Clip Split)"
     static let cutAnalysisSectionDetail = "Independently of speech VAD, finds scene changes with 1-frame precision and splits clips."
     static let cutAnalysisPrecisionTitle = "Precision"
@@ -301,7 +311,9 @@ enum AppUIStrings {
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
     static let recentProjectTemporarySaveTitle = "Recent temporary save"
     static let sttMenuTitle = "Auto Caption"
-    static let sttSubtitleTimingSectionTitle = "Subtitle Timing"
+    // Owner (build 36): the Auto Caption menu's "Subtitle Timing" section label
+    // is deleted. The catalog entry `sttSubtitleTimingSectionTitle` is retired
+    // with it — nothing renders that heading any more.
     static let sttAlignCutsAndGapsTitle = "Align Cuts & Gaps"
     /// Owner 2026-08-04 item 3: the second-model comparison switch is named for
     /// what it does — it cross-validates STT1 against STT2 ("STT2 교차 검증").

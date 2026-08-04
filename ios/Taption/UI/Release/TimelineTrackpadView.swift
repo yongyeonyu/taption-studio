@@ -264,6 +264,11 @@ struct TimelineTrackpadView: View {
                     touchSurfaceWidth: touchSurfaceWidth,
                     viewportWidth: viewportWidth
                 )
+                recordSurfaceVisibilityCheck(
+                    size: proxy.size,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    totalFrames: resolvedTotalFrames
+                )
             }
             .onChange(of: proxy.size) { _, nextSize in
                 logTrackpadSurfaceState(
@@ -295,6 +300,13 @@ struct TimelineTrackpadView: View {
                     size: proxy.size,
                     touchSurfaceWidth: touchSurfaceWidth,
                     viewportWidth: viewportWidth
+                )
+                // Flips exactly at the normal↔editing boundary, so this is the
+                // widget's own mode-transition edge for the shared check.
+                recordSurfaceVisibilityCheck(
+                    size: proxy.size,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    totalFrames: resolvedTotalFrames
                 )
             }
             .overlay {
@@ -397,6 +409,23 @@ struct TimelineTrackpadView: View {
             return "slice_disabled"
         }
         return "none"
+    }
+
+    /// Shared startup / mode-transition visibility answer for the touch pad
+    /// widget. `contentReady` is the pad's own precondition: a measured touch
+    /// surface over a real frame span.
+    private func recordSurfaceVisibilityCheck(
+        size: CGSize,
+        touchSurfaceWidth: CGFloat,
+        totalFrames: Int
+    ) {
+        UISurfaceVisibilityCheckLedger.shared.record(
+            surface: UISurfaceVisibilityCheckSurface.trackpadWidget,
+            mounted: true,
+            frameWidth: size.width,
+            frameHeight: size.height,
+            contentReady: touchSurfaceWidth > 1 && totalFrames > 0
+        )
     }
 
     private func logTrackpadSurfaceState(

@@ -25,7 +25,7 @@ struct HelpContentTests {
             "2. Navigate and Zoom the Timeline",
             "3. Edit Subtitles and Shortcuts",
             "4. Edit Clips and Cuts",
-            "5. Speech Recognition and Video Analysis",
+            "5. Speech Recognition and Auto Caption Analysis",
             "6. Style and Export",
             "Privacy Policy",
             "Open Source Licenses"

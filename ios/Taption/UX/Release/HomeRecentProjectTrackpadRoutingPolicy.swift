@@ -44,13 +44,22 @@ nonisolated enum HomeRecentProjectTrackpadRoutingPolicy {
     /// to scroll, and the shipped card layout is unchanged.
     static let visibleEntryLimit = 5
 
-    /// One row per trackpad detent, using the same precise-scrub base interval
-    /// the split handle steps on (pointsPerFrame × slowdown factor = 16 pt).
+    /// Owner (2026-08-05, 홈 터치위젯 상하 탐색 속도 1/2): a row step costs TWO
+    /// precise-scrub detents (2 × 16 = 32 pt) instead of one, so the same
+    /// finger travel walks half as many rows and a five-row card is no longer
+    /// crossed by an incidental drag.
     ///
-    /// Derived, not invented: a row step costs exactly what one frame step
-    /// costs in precise scrub, so the pad keeps one consistent detent feel.
+    /// Still derived rather than invented: the interval remains a whole
+    /// multiple of the shipped precise-scrub base
+    /// (`TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame`), so the pad
+    /// keeps one consistent detent feel — the Home list simply costs two of
+    /// them per row. The 자막 분할 handle (`SubtitleSplitTrackpadHandleRoutingPolicy`)
+    /// is deliberately NOT changed; it is a frame-accurate edit, not list
+    /// navigation.
+    static let selectionStepDetentMultiplier: CGFloat = 2
+
     static let pointsPerSelectionStep: CGFloat =
-        TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
+        TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame * selectionStepDetentMultiplier
 
     static func route(
         isHomeRecentListVisible: Bool,

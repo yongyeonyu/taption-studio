@@ -24,6 +24,23 @@ nonisolated enum SubtitleSegmentVisualContract {
     static let overwriteBoundaryZ: CGFloat = 50
     static let inactiveHandleZ: CGFloat = 55
     static let activeHandleZ: CGFloat = 60
+
+    /// Owner directive 2026-08-04 ("다이아몬드는 항상 앞"): boundary diamonds are
+    /// ALWAYS in front of every segment body, including the lifted body of a
+    /// live whole-segment move.
+    ///
+    /// A move participant's own diamond chrome is lifted to `activeHandleZ` so
+    /// it clears not only its `movingSegmentZ` body but the overwrite-boundary
+    /// preview drawn over the same span; every other node keeps
+    /// `inactiveHandleZ`, which already sits above every body band. Bodies must
+    /// never be assigned a z at or above `inactiveHandleZ`.
+    static func diamondChromeZ(isLiveMoveParticipant: Bool) -> CGFloat {
+        isLiveMoveParticipant ? activeHandleZ : inactiveHandleZ
+    }
+
+    /// Highest z any segment BODY may occupy. Kept next to the diamond band so
+    /// a future body layer cannot silently cross it.
+    static let maximumSegmentBodyZ: CGFloat = movingSegmentZ
     /// Segment body-outline stroke width, in points.
     ///
     /// Four owners stroke the same subtitle-segment body: the retained vector

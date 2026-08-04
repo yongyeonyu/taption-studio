@@ -701,6 +701,13 @@ struct SubtitleEditorPanelView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
+        // `usesEditModeRowPresentation` flips exactly at the normal↔editing
+        // boundary, so it is this list's own mode-transition edge.
+        .uiSurfaceVisibilityCheck(
+            surface: UISurfaceVisibilityCheckSurface.subtitleEditorList,
+            contentReady: subtitles.isEmpty || !displayedSubtitles.isEmpty,
+            modeTransitionKey: usesEditModeRowPresentation
+        )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName else { return }
             #if DEBUG

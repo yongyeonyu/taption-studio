@@ -121,12 +121,9 @@ extension ContentViewModel {
             .appendingPathComponent(folderName, isDirectory: true)
     }
 
-    /// KPD-241: the HuggingFace staging tree (`.cache/huggingface/download/<variant>`)
-    /// holds the `.incomplete` bytes plus the commit/etag metadata that
-    /// `HubApi` needs to resume a partially transferred file with a `Range`
-    /// request. It is the ONLY durable resume state a model download has.
-    /// Slack kept free beyond the artifact itself so the install can land the
-    /// last file, write the sidecar and let CoreML stage its compiled cache.
+    /// KPD-241: slack kept free beyond the artifact itself so the install can
+    /// land the last file, write the sidecar and let CoreML stage its compiled
+    /// cache.
     nonisolated static let whisperMenuModelDownloadFreeSpaceHeadroomBytes: Int64 = 256 * 1024 * 1024
 
     nonisolated struct WhisperMenuModelDownloadSpaceShortfall: Equatable, Sendable {
@@ -142,8 +139,7 @@ extension ContentViewModel {
     /// missing measurement).
     nonisolated static func whisperMenuModelDownloadSpaceShortfall(
         for modelID: WhisperRecognitionModelID,
-        availableByteCount: Int64?,
-        resumableByteCount: Int64 = 0
+        availableByteCount: Int64?
     ) -> WhisperMenuModelDownloadSpaceShortfall? {
         guard let expectedByteCount = WhisperRecognitionModelCatalog
             .descriptor(for: modelID)?.expectedByteCount,
@@ -151,41 +147,13 @@ extension ContentViewModel {
             let availableByteCount else {
             return nil
         }
-        let outstandingByteCount = max(0, Int64(expectedByteCount) - max(0, resumableByteCount))
-        let requiredByteCount = outstandingByteCount + whisperMenuModelDownloadFreeSpaceHeadroomBytes
+        let requiredByteCount = Int64(expectedByteCount)
+            + whisperMenuModelDownloadFreeSpaceHeadroomBytes
         guard availableByteCount < requiredByteCount else { return nil }
         return WhisperMenuModelDownloadSpaceShortfall(
             requiredByteCount: requiredByteCount,
             availableByteCount: availableByteCount
         )
-    }
-
-    /// KPD-241: the HuggingFace staging tree (`.cache/huggingface/download/<variant>`)
-    /// holds the `.incomplete` bytes plus the commit/etag metadata that
-    /// `HubApi` needs to resume a partially transferred file with a `Range`
-    /// request. It is the ONLY durable resume state a model download has.
-    nonisolated static func whisperMenuModelResumableDownloadStagingURLs(
-        for modelID: WhisperRecognitionModelID,
-        fileManager: FileManager
-    ) -> [URL] {
-        [
-            whisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager),
-            legacyWhisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager)
-        ]
-        .map(\.standardizedFileURL)
-    }
-
-    /// Bytes currently retained as resumable staging for `modelID`. Zero means
-    /// a retry would restart the transfer from byte 0.
-    nonisolated static func whisperMenuModelResumableDownloadByteCount(
-        for modelID: WhisperRecognitionModelID,
-        fileManager: FileManager = .default
-    ) -> Int64 {
-        whisperMenuModelResumableDownloadStagingURLs(for: modelID, fileManager: fileManager)
-            .filter { fileManager.fileExists(atPath: $0.path) }
-            .reduce(0) { total, url in
-                total + directoryAllocatedSize(at: url, fileManager: fileManager)
-            }
     }
 
     /// Free bytes on the volume that owns the model store. `nil` when the

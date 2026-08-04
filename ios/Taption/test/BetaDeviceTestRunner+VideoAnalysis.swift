@@ -48,7 +48,9 @@ extension ContentViewModel {
         try? await Task.sleep(nanoseconds: 1_200_000_000)
 
         let initialVideoClipCount = betaDeviceTestVideoClipCount
-        let menuContractPassed = AppUIStrings.videoAnalysisMenuTitle == "Video Analysis"
+        // Menu merge: the analysis tabs live in the 자동 자막 menu now, so the
+        // menu contract names that menu. The tab identifiers are unchanged.
+        let menuContractPassed = AppUIStrings.sttMenuTitle == "Auto Caption"
             && player != nil
             && videoState.totalFrames > 0
             && initialVideoClipCount > 0
@@ -56,8 +58,9 @@ extension ContentViewModel {
             "video_analysis_menu_and_vad_tab",
             passed: menuContractPassed,
             fields: [
-                "menu_title": .string(AppUIStrings.videoAnalysisMenuTitle),
+                "menu_title": .string(AppUIStrings.sttMenuTitle),
                 "popup_identifier": .string("popup.waveform_vad_run"),
+                "auto_caption_tab_identifier": .string("button.video_analysis.tab.auto_caption"),
                 "vad_tab_identifier": .string("button.video_analysis.tab.vad"),
                 "cut_tab_identifier": .string("button.video_analysis.tab.cut"),
                 "initial_video_clip_count": .int(initialVideoClipCount),

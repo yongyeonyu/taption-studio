@@ -138,9 +138,16 @@ nonisolated enum AdaptiveRetainedPageCapacityPolicy {
     /// interaction gate and one held grant BY CONSTRUCTION — a lane resolves
     /// capacity by calling this function and cannot opt a page out of the hold
     /// without also opting out of the adaptive capacity. Tests inject both.
+    ///
+    /// The gate is the physical interaction OR
+    /// `WaveformRetainedPageSettleHold`: build-36 evidence showed the capacity
+    /// hold disarming at touch-up while the scroll was still decelerating, so a
+    /// grant adopted mid-fling failed `geometryMatches` and re-rastered the
+    /// visible page. Adoption is only deferred, never dropped — the first
+    /// resolve after the content offset settles still takes the new grant.
     static func currentResidentViewportCount(
         isInteractionActive: Bool =
-            BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            WaveformRetainedPageSettleHold.isRetainedPageHoldActive(),
         hold: AdaptiveRetainedPageCapacityHold = .shared
     ) -> CGFloat {
         let budget = AdaptiveResourceGovernor.shared.currentBudget

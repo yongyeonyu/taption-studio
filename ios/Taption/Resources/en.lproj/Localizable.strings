@@ -332,8 +332,8 @@
 "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary." = "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary.";
 "help-clip-cut-editing-slide-2.description" = "Swipe up with two fingers over the clip area to catch at the 50% split mark; one more deliberate push past it deletes that cut boundary and merges the clips. Dragging the red knob up catches at the same mark and uses a 0.5-second hold instead. Releasing at the center does nothing. Drag a selected clip left or right to reorder it.";
 "Swipe up with two fingers over the clip area to catch at the 50% split mark; one more deliberate push past it deletes that cut boundary and merges the clips. Dragging the red knob up catches at the same mark and uses a 0.5-second hold instead. Releasing at the center does nothing. Drag a selected clip left or right to reorder it." = "Swipe up with two fingers over the clip area to catch at the 50% split mark; one more deliberate push past it deletes that cut boundary and merges the clips. Dragging the red knob up catches at the same mark and uses a 0.5-second hold instead. Releasing at the center does nothing. Drag a selected clip left or right to reorder it.";
-"help-clip-cut-editing-slide-3.description" = "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries.";
-"The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries." = "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries.";
+"help-clip-cut-editing-slide-3.description" = "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from the Auto Caption menu splits clips automatically at the detected cut boundaries.";
+"The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from the Auto Caption menu splits clips automatically at the detected cut boundaries." = "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from the Auto Caption menu splits clips automatically at the detected cut boundaries.";
 "help-clip-cut-editing-slide-4.description" = "User markers are red with a yellow outline. Tap an empty ruler spot or press M on a hardware keyboard to create one and enter a memo; tap a marker to edit its memo, or long-press it to delete. Each memo can also carry a chapter title, and the chapter list's bottom-left Add chapter here button drops one at the playhead. Cut Analysis does not create marker pins.";
 "User markers are red with a yellow outline. Tap an empty ruler spot or press M on a hardware keyboard to create one and enter a memo; tap a marker to edit its memo, or long-press it to delete. Each memo can also carry a chapter title, and the chapter list's bottom-left Add chapter here button drops one at the playhead. Cut Analysis does not create marker pins." = "User markers are red with a yellow outline. Tap an empty ruler spot or press M on a hardware keyboard to create one and enter a memo; tap a marker to edit its memo, or long-press it to delete. Each memo can also carry a chapter title, and the chapter list's bottom-left Add chapter here button drops one at the playhead. Cut Analysis does not create marker pins.";
 "help-clip-cut-editing-slide-5.description" = "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Imported subtitles align immediately to existing cuts, and Subtitle Auto Snap realigns and displays them as each new cut is confirmed.";
@@ -408,16 +408,16 @@
 "While recognition runs, the menu button turns blue and shows progress. When it finishes, polish the sentences and save." = "While recognition runs, the menu button turns blue and shows progress. When it finishes, polish the sentences and save.";
 "help-speech-analysis-slide-3.description" = "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space.";
 "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space." = "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space.";
-"help-speech-analysis-slide-4.description" = "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.";
-"Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line." = "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.";
+"help-speech-analysis-slide-4.description" = "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.";
+"Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line." = "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.";
 "help-speech-analysis-slide-5.description" = "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them.";
 "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them." = "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them.";
 "help-speech-analysis-slide-6.description" = "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps is a switch in Auto Caption: leave it on and a finished recognition run moves only the closest subtitle edge to each exact cut. When no cut exists, it closes gaps up to three seconds at a VAD edge or 50:50 midpoint. It also repairs overlapping captions and trims or removes overlapping silence rows.";
 "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps is a switch in Auto Caption: leave it on and a finished recognition run moves only the closest subtitle edge to each exact cut. When no cut exists, it closes gaps up to three seconds at a VAD edge or 50:50 midpoint. It also repairs overlapping captions and trims or removes overlapping silence rows." = "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps is a switch in Auto Caption: leave it on and a finished recognition run moves only the closest subtitle edge to each exact cut. When no cut exists, it closes gaps up to three seconds at a VAD edge or 50:50 midpoint. It also repairs overlapping captions and trims or removes overlapping silence rows.";
 "help-speech-analysis.summary" = "Turn speech into subtitles, and analyze speech regions and scene changes to help you edit.";
 "음성을 자막으로 바꾸고, 말 구간과 장면 전환을 분석해 편집을 돕습니다." = "Turn speech into subtitles, and analyze speech regions and scene changes to help you edit.";
-"help-speech-analysis.title" = "5. Speech Recognition and Video Analysis";
-"5. Speech Recognition and Video Analysis" = "5. Speech Recognition and Video Analysis";
+"help-speech-analysis.title" = "5. Speech Recognition and Auto Caption Analysis";
+"5. Speech Recognition and Auto Caption Analysis" = "5. Speech Recognition and Auto Caption Analysis";
 "help-style-export-slide-1.description" = "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color.";
 "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color." = "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color.";
 "help-style-export-slide-2.description" = "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow.";
@@ -1824,8 +1824,6 @@
 "Second" = "Second";
 "splitSubtitleTitle" = "Split Subtitle";
 "Split Subtitle" = "Split Subtitle";
-"sttSubtitleTimingSectionTitle" = "Subtitle Timing";
-"Subtitle Timing" = "Subtitle Timing";
 "subtitleCloseUndoneMessage" = "Closed subtitles restored.";
 "Closed subtitles restored." = "Closed subtitles restored.";
 "subtitleCutsAndGapsAlignedMessage" = "Aligned {value1} subtitle edges and closed {value2} short gaps.";
@@ -2193,6 +2191,8 @@
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
 
 /* Screen: video */
+"autoCaptionMenuPopupSubtitle" = "Run captions, speech, cut, and speaker analysis in one place.";
+"Run captions, speech, cut, and speaker analysis in one place." = "Run captions, speech, cut, and speaker analysis in one place.";
 "closeVideoButtonTitle" = "Close Video";
 "Close Video" = "Close Video";
 "defaultVideoName" = "Sample Video.mp4";
@@ -2289,8 +2289,6 @@
 "Preparing H.265 conversion..." = "Preparing H.265 conversion...";
 "literal_videoplayerpanelvolume_384_d863ef65" = "Toggle mute";
 "Toggle mute" = "Toggle mute";
-"videoPanelVolumeToggleTitle" = "Show volume";
-"Show volume" = "Show volume";
 "literal_videoplayerpanelvolume_476_67c44300" = "Volume slider track";
 "Volume slider track" = "Volume slider track";
 "loadingVideoInfoMessage" = "Loading video metadata...";
@@ -2460,6 +2458,8 @@
 "menu.video" = "Video";
 "videoPanelTitle" = "Video Player";
 "Video Player" = "Video Player";
+"videoPanelVolumeToggleTitle" = "Show volume";
+"Show volume" = "Show volume";
 "videoPlayerPlaceholderText" = "Video Player";
 "videoReadyMessage" = "Video loaded.";
 "Video loaded." = "Video loaded.";
@@ -2501,6 +2501,7 @@
 "STT2 is skipped while Apple SpeechTranscriber holds STT1." = "STT2 is skipped while Apple SpeechTranscriber holds STT1.";
 "autoCaptionSTT2SystemEngineUnsupportedNotice" = "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped.";
 "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped." = "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped.";
+"autoCaptionStartButtonTitle" = "Start Auto Caption";
 "autoCaptionStartingMessage" = "Auto Caption starting";
 "Auto Caption starting" = "Auto Caption starting";
 "autoCaptionStoppedMessage" = "Auto Caption stopped.";

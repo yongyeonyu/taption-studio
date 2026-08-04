@@ -8865,9 +8865,12 @@ final class TaptionUITests: XCTestCase {
             "Video fixture did not load"
         )
 
-        let videoAnalysisButton = app.descendants(matching: .any)["button.vad"].firstMatch
-        XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing video-analysis button")
+        // Menu merge: 영상 분석 is a TAB of the 자동 자막 menu now, so the run
+        // starts from the one merged entry point.
+        let videoAnalysisButton = app.descendants(matching: .any)["button.stt_recognition"].firstMatch
+        XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing Auto Caption menu button")
         videoAnalysisButton.tap()
+        app.buttons["button.video_analysis.tab.vad"].firstMatch.tap()
 
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         let noiseSuppressionToggle = app.descendants(matching: .any)["toggle.waveform_vad_run.noise_suppression"].firstMatch
@@ -8931,9 +8934,10 @@ final class TaptionUITests: XCTestCase {
             "Video fixture did not load"
         )
 
-        let videoAnalysisButton = app.buttons["button.vad"].firstMatch
-        XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing bottom video-analysis button")
-        XCTAssertEqual(videoAnalysisButton.label, "영상 분석", "Bottom VAD menu title was not renamed")
+        // Menu merge: exactly one entry named 자동 자막 opens the analysis tabs.
+        let videoAnalysisButton = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing bottom Auto Caption button")
+        XCTAssertEqual(videoAnalysisButton.label, "자동 자막", "Bottom merged menu title was not renamed")
         videoAnalysisButton.tap()
 
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
@@ -8943,8 +8947,13 @@ final class TaptionUITests: XCTestCase {
         let startButton = app.buttons["button.waveform_vad_run.start"].firstMatch
         let autoCutToggle = app.buttons["toggle.waveform_vad_run.auto_cut"].firstMatch
 
-        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing video-analysis popup")
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing merged Auto Caption menu")
+        XCTAssertTrue(
+            app.buttons["button.video_analysis.tab.auto_caption"].exists,
+            "Missing merged Auto Caption tab"
+        )
         XCTAssertTrue(vadTab.exists && cutTab.exists, "Missing VAD/Cut Analysis tabs")
+        vadTab.tap()
         XCTAssertTrue(applyButton.exists && startButton.exists, "Apply and Start must be separate controls")
         XCTAssertTrue(autoCutToggle.exists, "Missing automatic cut-boundary toggle")
         attachDeviceScreenshot(name: "kpd069-a1-a2-vad-tab")
@@ -8995,7 +9004,7 @@ final class TaptionUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30), "Fixture did not reload after persistence relaunch")
-        let relaunchedVideoAnalysisButton = app.buttons["button.vad"].firstMatch
+        let relaunchedVideoAnalysisButton = app.buttons["button.stt_recognition"].firstMatch
         relaunchedVideoAnalysisButton.tap()
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Video-analysis popup did not reopen after relaunch")
         cutTab.tap()

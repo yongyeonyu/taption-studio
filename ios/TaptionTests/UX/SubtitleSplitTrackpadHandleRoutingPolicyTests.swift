@@ -14,20 +14,27 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
 
     // MARK: - Routing gate
 
-    @Test func routingGateClaimsOnlyDragsAndOnlyWhileTheSplitDialogIsPresented() {
+    @Test func routingGateClaimsTheDragAndBothTapsOnlyWhileTheSplitDialogIsPresented() {
         #expect(
             SubtitleSplitTrackpadHandleRoutingPolicy.route(
                 isSplitDialogPresented: true,
                 input: .drag
             ) == .splitHandle
         )
-        // The dialog's own tap contracts stay put: single tap cancels, double
-        // tap confirms, and the two-finger gestures keep their shipped meaning.
+        // Owner (build 36, 슬라이스 모드): one tap = 취소, two taps = 확인. Both
+        // are claims the dialog makes; the two-finger gestures keep their
+        // shipped meaning.
         #expect(
             SubtitleSplitTrackpadHandleRoutingPolicy.route(
                 isSplitDialogPresented: true,
                 input: .tap
-            ) == .shippedTrackpadContract
+            ) == .cancelSplit
+        )
+        #expect(
+            SubtitleSplitTrackpadHandleRoutingPolicy.route(
+                isSplitDialogPresented: true,
+                input: .doubleTap
+            ) == .confirmSplit
         )
         #expect(
             SubtitleSplitTrackpadHandleRoutingPolicy.route(
@@ -39,6 +46,7 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
         for input in [
             TouchWidgetTrackpadInputKind.drag,
             .tap,
+            .doubleTap,
             .twoFinger
         ] {
             #expect(
@@ -57,6 +65,127 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
             !SubtitleSplitTrackpadHandleRoutingPolicy
                 .routesDragToSplitHandle(isSplitDialogPresented: false)
         )
+        #expect(
+            SubtitleSplitTrackpadHandleRoutingPolicy
+                .routesTapToSplitCancel(isSplitDialogPresented: true)
+        )
+        #expect(
+            !SubtitleSplitTrackpadHandleRoutingPolicy
+                .routesTapToSplitCancel(isSplitDialogPresented: false)
+        )
+        #expect(
+            SubtitleSplitTrackpadHandleRoutingPolicy
+                .routesDoubleTapToSplitConfirm(isSplitDialogPresented: true)
+        )
+        #expect(
+            !SubtitleSplitTrackpadHandleRoutingPolicy
+                .routesDoubleTapToSplitConfirm(isSplitDialogPresented: false)
+        )
+    }
+
+    /// Owner (build 36): tap semantics inside 슬라이스 모드. The pad's taps must
+    /// reach the dialog's OWN cancel/confirm, and must keep their shipped
+    /// meaning the moment the dialog closes.
+    @Test func touchWidgetTapsRunTheDialogsOwnCancelAndConfirmPaths() throws {
+        let factorySource = try Self.sourceText(
+            "Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift"
+        )
+        let popupsSource = try Self.sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let popupViewSource = try Self.sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+
+        // Single tap: gated by the same presentation flag as the drag, and it
+        // dismisses through the dialog's own cancel — no document mutation.
+        let singleTapClosure = try Self.body(
+            of: "onTrackpadSingleTap: {",
+            in: factorySource,
+            terminator: "\n            },"
+        )
+        #expect(singleTapClosure.contains(
+            "SubtitleSplitTrackpadHandleRoutingPolicy.routesTapToSplitCancel("
+        ))
+        #expect(singleTapClosure.contains("isSplitDialogPresented: pendingSubtitleSplitDraft != nil"))
+        #expect(singleTapClosure.contains("cancelSubtitleSplitPopup()"))
+        #expect(!singleTapClosure.contains("confirm"))
+        #expect(popupsSource.contains(
+            "func cancelSubtitleSplitPopup() {\n        pendingSubtitleSplitDraft = nil\n    }"
+        ))
+
+        // Double tap: same gate, and it commits through `confirmSubtitleSplit`,
+        // which is the exact closure the dialog's 확인 button runs. Outside the
+        // dialog the same gesture keeps its shipped Marker & Memo meaning.
+        let doubleTapClosure = try Self.body(
+            of: "onTrackpadDoubleTap: { _ in",
+            in: factorySource,
+            terminator: "\n            },"
+        )
+        #expect(doubleTapClosure.contains(
+            "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
+        ))
+        #expect(doubleTapClosure.contains("confirmPendingSubtitleSplitFromKeyboard()"))
+        #expect(doubleTapClosure.contains("presentPlayheadKnobActionPopup()"))
+
+        let keyboardConfirm = try Self.body(
+            of: "func confirmPendingSubtitleSplitFromKeyboard() {",
+            in: popupsSource,
+            terminator: "\n    }"
+        )
+        #expect(keyboardConfirm.contains("let parts = draft.textParts"))
+        #expect(keyboardConfirm.contains(
+            "confirmSubtitleSplit(leftText: parts.left, rightText: parts.right)"
+        ))
+
+        let confirmSplit = try Self.body(
+            of: "func confirmSubtitleSplit(leftText: String, rightText: String) {",
+            in: popupsSource,
+            terminator: "\n    }"
+        )
+        #expect(confirmSplit.contains(
+            "onSplitSubtitleSegment(draft.segmentID, draft.splitFrame, leftText, rightText)"
+        ))
+        #expect(confirmSplit.contains("pendingSubtitleSplitDraft = nil"))
+        // The 확인 button reaches the same commit through the same closure.
+        #expect(popupsSource.contains("onConfirmSubtitleSplit: confirmSubtitleSplit"))
+        #expect(popupViewSource.contains("onSplit(currentParts.left, currentParts.right)"))
+    }
+
+    /// The dialog stays the only committer: cancelling leaves the document's
+    /// segment untouched, and confirming uses exactly the draft's own parts.
+    @Test func cancelCommitsNothingAndConfirmUsesTheDraftsOwnParts() {
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 4,
+            text: "Hello world again"
+        )
+        let draft = SubtitleSplitDraftState(
+            segment: segment,
+            splitFrame: 60,
+            fps: 30,
+            previewRightSegmentID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        )
+        let dragged = draft.updatingTextCursor(draft.textCursor + 3)
+
+        // Cancel path (`pendingSubtitleSplitDraft = nil`): the segment the draft
+        // points at is unchanged — the draft never wrote to it.
+        #expect(segment.text == "Hello world again")
+        #expect(segment.start == 0)
+        #expect(segment.end == 4)
+
+        // Confirm path: `confirmPendingSubtitleSplitFromKeyboard` splits at the
+        // draft's own frame with the draft's own parts, so a pad double tap and
+        // the 확인 button produce the same edit.
+        let parts = dragged.textParts
+        #expect(
+            parts == SubtitleTextSlice.parts(
+                in: dragged.originalText,
+                at: dragged.textCursor
+            )
+        )
+        #expect(dragged.splitFrame == 60)
+        #expect(dragged.segmentID == segment.id)
+        #expect(dragged.preview.leftText == parts.left)
+        #expect(dragged.preview.rightText == parts.right)
+        #expect(dragged.preview.splitFrame == 60)
     }
 
     @Test func routingGateIsScopedByTheShippedSplitPresentationState() {
@@ -310,6 +439,22 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
                 language: .korean
             ) == "반반"
         )
+    }
+
+    /// Source of one closure or function body, from its opening line to the
+    /// first terminator that closes it. Enough to prove which call a specific
+    /// input path makes without pinning unrelated indentation.
+    private static func body(
+        of signature: String,
+        in source: String,
+        terminator: String
+    ) throws -> String {
+        let start = try #require(source.range(of: signature))
+        let remainder = source[start.upperBound...]
+        guard let end = remainder.range(of: terminator) else {
+            return String(remainder)
+        }
+        return String(remainder[..<end.lowerBound])
     }
 
     private static func sourceText(_ path: String) throws -> String {

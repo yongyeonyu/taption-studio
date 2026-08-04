@@ -7,11 +7,21 @@ import UIKit
 /// Owner (2026-08-04): "연필 아이콘은 화이트, 다크, 반반 테마에서 각각의 테마에서
 /// 사용 빈도가 가장 낮은 두가지 색으로 적용. 일반, 편집 모드를 두가지 색으로 구분."
 ///
+/// Owner (2026-08-05, build-36 device pass) — supersedes the color choice
+/// above: "연필 아이콘 색 — 되는데 색상을 전체가 파랑 톤이면 파랑색 들어 갔는데
+/// 보색으로 넣어."
+///
 /// `EditorPencilInkPolicy` is the whole rule; these tests are what stop it from
-/// decaying into a hand-picked color table. They pin the FREQUENCY measurement,
-/// the SELECTION walk, the full fifteen-theme result (hex + usage count +
-/// contrast), the fallback branch, and that the transport pencil actually reads
-/// the two tokens instead of a literal.
+/// decaying into a hand-picked color table. They pin the FREQUENCY measurement
+/// (still the ordering inside the complementary band, and still what the
+/// fallback uses), the DOMINANT TONE of each theme and the complement derived
+/// from it, the full fifteen-theme result, the warm-arc clamp, the fallback
+/// branch, and that the transport pencil actually reads the two tokens instead
+/// of a literal.
+///
+/// The 08-05 test that matters most is
+/// `noThemeInksItsPencilInItsOwnToneFamily`: it is the owner's sentence turned
+/// into a measurement, and it fails for exactly the reason the owner reported.
 @MainActor
 struct EditorPencilInkPolicyTests {
     private static func palette(_ theme: EditorAccentTheme) -> EditorChromePalette {
@@ -110,100 +120,110 @@ struct EditorPencilInkPolicyTests {
     // MARK: - The pinned fifteen-theme table
 
     private struct PinnedPair {
-        let normalRole: String
+        /// Chroma-weighted hue of the theme's surface roles, and the target the
+        /// policy derives from it. Pinned because these two numbers ARE the
+        /// owner's instruction; the hexes below are only their consequence.
+        let dominantHue: Double
+        let targetHue: Double
         let normalHex: String
-        let normalUsage: Int
         let normalContrast: Double
-        let editRole: String
         let editHex: String
-        let editUsage: Int
         let editContrast: Double
         let distance: Int
     }
 
-    /// Every theme, its own pair, measured against its own transport pill
-    /// (`controlIslandBackground`). Contrast is WCAG 2.1 rounded to two
-    /// decimals; `distance` is the 8-bit max-channel gap between the two inks.
-    /// A palette retune is allowed to move these numbers — it is not allowed to
-    /// move them silently.
+    /// Every theme, its own tone, its own complement, and the pair that came
+    /// out — measured against its own transport pill (`controlIslandBackground`).
+    /// Contrast is WCAG 2.1 rounded to two decimals; `distance` is the 8-bit
+    /// max-channel gap between the two inks. A palette retune is allowed to
+    /// move these numbers — it is not allowed to move them silently.
+    ///
+    /// Every shipped theme currently resolves through synthesis: after the
+    /// reserved signal colors are removed, no palette carries a spare,
+    /// unreserved color within 45 degrees of its own complement. That is a
+    /// property of these fifteen palettes, not of the rule — the palette branch
+    /// is exercised directly in `complementaryBandPrefersAPaletteColorWhenItHasOne`.
     private static let pinnedTable: [EditorAccentTheme: PinnedPair] = [
         .blue: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#D8D4C9", normalUsage: 1, normalContrast: 11.87,
-            editRole: "accentWarning", editHex: "#FFE347", editUsage: 1, editContrast: 13.67,
-            distance: 130
+            dominantHue: 223.4, targetHue: 43.4,
+            normalHex: "#FFD156", normalContrast: 12.15,
+            editHex: "#BF9C41", editContrast: 6.74, distance: 64
         ),
         .orange: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#DCD2C6", normalUsage: 1, normalContrast: 12.79,
-            editRole: "accentWarning", editHex: "#F1D27C", editUsage: 1, editContrast: 12.94,
-            distance: 74
+            dominantHue: 31.2, targetHue: 211.2,
+            normalHex: "#58A8FF", normalContrast: 7.68,
+            editHex: "#427EBF", editContrast: 4.51, distance: 64
         ),
         .green: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#C9DED0", normalUsage: 1, normalContrast: 12.44,
-            editRole: "clipEmphasisAccent", editHex: "#C7F36B", editUsage: 1, editContrast: 13.79,
-            distance: 101
+            dominantHue: 165.5, targetHue: 345.5,
+            normalHex: "#FF94AE", normalContrast: 8.46,
+            editHex: "#BF6F82", editContrast: 4.87, distance: 64
         ),
         .yellow: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#CCDAE4", normalUsage: 1, normalContrast: 12.69,
-            editRole: "accentWarning", editHex: "#FFD58A", editUsage: 1, editContrast: 13.05,
-            distance: 90
+            dominantHue: 206.4, targetHue: 26.4,
+            normalHex: "#FFB479", normalContrast: 10.39,
+            editHex: "#BF875B", editContrast: 5.89, distance: 64
         ),
         .violetNoir: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#D4D9DF", normalUsage: 1, normalContrast: 13.12,
-            editRole: "accentWarning", editHex: "#FFD28C", editUsage: 1, editContrast: 13.17,
-            distance: 83
+            dominantHue: 215.7, targetHue: 35.7,
+            normalHex: "#FFBE60", normalContrast: 11.34,
+            editHex: "#BF8F48", editContrast: 6.42, distance: 64
         ),
         .arcticBlue: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#453F35", normalUsage: 1, normalContrast: 8.95,
-            editRole: "menuSelectionAccent", editHex: "#8C3B1D", editUsage: 1, editContrast: 6.54,
-            distance: 71
+            dominantHue: 32.9, targetHue: 212.9,
+            normalHex: "#113D73", normalContrast: 9.3,
+            editHex: "#1C66BF", editContrast: 4.87, distance: 76
         ),
         .rosePaper: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#4A3D42", normalUsage: 1, normalContrast: 8.85,
-            editRole: "menuSelectionAccent", editHex: "#C62878", editUsage: 1, editContrast: 4.54,
-            distance: 124
+            dominantHue: 28.0, targetHue: 208.0,
+            normalHex: "#154066", normalContrast: 9.21,
+            editHex: "#2268A6", editContrast: 5.01, distance: 64
         ),
         .sageStudio: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#3E4A41", normalUsage: 1, normalContrast: 7.99,
-            editRole: "menuSelectionAccent", editHex: "#B4236A", editUsage: 1, editContrast: 5.33,
-            distance: 118
+            dominantHue: 71.1, targetHue: 251.1,
+            normalHex: "#4529BF", normalContrast: 7.77,
+            editHex: "#5C37FF", editContrast: 5.24, distance: 64
         ),
         .warmSand: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#464B51", normalUsage: 1, normalContrast: 7.56,
-            editRole: "menuSelectionAccent", editHex: "#B0212F", editUsage: 1, editContrast: 5.81,
-            distance: 106
+            dominantHue: 49.9, targetHue: 229.9,
+            normalHex: "#2E3A73", normalContrast: 9.16,
+            editHex: "#4D60BF", editContrast: 4.82, distance: 76
         ),
         .lavenderFog: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#464B50", normalUsage: 1, normalContrast: 7.57,
-            editRole: "menuSelectionAccent", editHex: "#006BA6", editUsage: 1, editContrast: 4.94,
-            distance: 86
+            dominantHue: 53.1, targetHue: 233.1,
+            normalHex: "#353F8C", normalContrast: 8.05,
+            editHex: "#4C5BCC", editContrast: 4.91, distance: 64
         ),
         // The three split palettes put the transport pill on the TOUCH island,
-        // which is the opposite polarity from their editor — so their pencil
-        // pair is drawn from the surfaces that contrast with that island.
+        // which is the opposite polarity from their editor — so their pair is
+        // measured against that island, not against the editor they tint.
         .auroraContrast: PinnedPair(
-            normalRole: "topMenuBarBackground", normalHex: "#E8EBE2", normalUsage: 1, normalContrast: 13.43,
-            editRole: "divider", editHex: "#9EA7B8", editUsage: 1, editContrast: 6.69,
-            distance: 74
+            dominantHue: 52.5, targetHue: 232.5,
+            normalHex: "#ACB7FF", normalContrast: 8.46,
+            editHex: "#8189BF", editContrast: 4.83, distance: 64
         ),
         .monoContrast: PinnedPair(
-            normalRole: "appBackground", normalHex: "#181A1F", normalUsage: 1, normalContrast: 15.83,
-            editRole: "accentWarning", editHex: "#92400E", editUsage: 1, editContrast: 6.45,
-            distance: 122
+            dominantHue: 220.9, targetHue: 40.9,
+            normalHex: "#4C3A13", normalContrast: 9.93,
+            editHex: "#8C6B23", editContrast: 4.5, distance: 64
         ),
         .cobaltSplit: PinnedPair(
-            normalRole: "appBackground", normalHex: "#1D2130", normalUsage: 1, normalContrast: 13.93,
-            editRole: "accentWarning", editHex: "#A16207", editUsage: 1, editContrast: 4.29,
-            distance: 132
+            dominantHue: 226.0, targetHue: 46.0,
+            normalHex: "#332B12", normalContrast: 12.23,
+            editHex: "#736129", editContrast: 5.27, distance: 64
         ),
+        // Clamped: 37.7 + 180 = 217.7 is deep in the blue half, which this
+        // theme's eye-strain contract forbids outright, so the target is pulled
+        // back to the warm arc's far end.
         .amberShieldLight: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#4E3B2C", normalUsage: 1, normalContrast: 8.12,
-            editRole: "menuSelectionAccent", editHex: "#9B4D1E", editUsage: 1, editContrast: 4.64,
-            distance: 77
+            dominantHue: 37.7, targetHue: 90.0,
+            normalHex: "#374C21", normalContrast: 7.27,
+            editHex: "#658C3D", editContrast: 3.0, distance: 64
         ),
         .amberShieldDark: PinnedPair(
-            normalRole: "secondaryText", normalHex: "#DEC6A8", normalUsage: 1, normalContrast: 10.03,
-            editRole: "clipEmphasisAccent", editHex: "#F1B84B", editUsage: 1, editContrast: 9.2,
-            distance: 93
+            dominantHue: 23.5, targetHue: 90.0,
+            normalHex: "#B6FF6C", normalContrast: 13.77,
+            editHex: "#88BF51", editContrast: 7.57, distance: 64
         )
     ]
 
@@ -212,20 +232,178 @@ struct EditorPencilInkPolicyTests {
 
         for theme in EditorAccentTheme.allCases {
             let pinned = try #require(Self.pinnedTable[theme], "\(theme.rawValue) is unpinned")
+            let palette = Self.palette(theme)
             let selection = EditorPencilInkPolicy.selection(for: theme)
 
-            #expect(selection.normalRole == pinned.normalRole, "\(theme.rawValue) normal role")
+            let dominant = try #require(
+                EditorPencilInkPolicy.dominantToneHue(of: palette),
+                "\(theme.rawValue) reports no tone to complement"
+            )
+            #expect(
+                abs(dominant - pinned.dominantHue) < 0.05,
+                "\(theme.rawValue) dominant tone is \(dominant)deg"
+            )
+            let target = EditorPencilInkPolicy.complementTargetHue(
+                forDominant: dominant,
+                theme: theme
+            )
+            #expect(
+                abs(target - pinned.targetHue) < 0.05,
+                "\(theme.rawValue) complement target is \(target)deg"
+            )
+
             #expect(selection.normalHex == pinned.normalHex, "\(theme.rawValue) normal hex")
-            #expect(selection.normalUsageCount == pinned.normalUsage, "\(theme.rawValue) normal usage")
             #expect(selection.normalContrast == pinned.normalContrast, "\(theme.rawValue) normal contrast")
-
-            #expect(selection.editRole == pinned.editRole, "\(theme.rawValue) edit role")
             #expect(selection.editHex == pinned.editHex, "\(theme.rawValue) edit hex")
-            #expect(selection.editUsageCount == pinned.editUsage, "\(theme.rawValue) edit usage")
             #expect(selection.editContrast == pinned.editContrast, "\(theme.rawValue) edit contrast")
-
             #expect(selection.inkChannelDistance == pinned.distance, "\(theme.rawValue) ink distance")
             #expect(!selection.usedFallback, "\(theme.rawValue) fell back to its accent pair")
+
+            // Every shipped theme answers the 08-05 rule; none has decayed back
+            // to the superseded frequency ranking.
+            #expect(
+                selection.source == .complementarySynthetic,
+                "\(theme.rawValue) resolved through \(selection.source.rawValue)"
+            )
+            #expect(selection.normalRole == "complementarySynthetic")
+            #expect(selection.editRole == "complementarySynthetic")
+            #expect(selection.normalUsageCount == 0)
+            #expect(selection.editUsageCount == 0)
+        }
+    }
+
+    // MARK: - The owner's sentence, as a measurement
+
+    /// Owner (2026-08-05): "전체가 파랑 톤이면 파랑색 들어 갔는데 보색으로 넣어."
+    ///
+    /// This is the whole instruction: no theme may ink its pencil in its own
+    /// tone family. It is deliberately expressed against the DOMINANT TONE
+    /// rather than against the pinned hexes, so it keeps failing for the
+    /// owner's reason even after a palette retune moves every hex above.
+    ///
+    /// The two `LowBlueChromeContract` themes are held to a different number,
+    /// and the difference is the point rather than an exemption: their contract
+    /// owns only 90 degrees of wheel, so an amber-toned palette CANNOT put an
+    /// ink 90 degrees away without shipping the blue that contract exists to
+    /// forbid. They are required instead to reach the far end of the arc — the
+    /// most complementary hue that stays legal — which measures 52 and 67
+    /// degrees off their tone. Still nowhere near their own family.
+    @Test func noThemeInksItsPencilInItsOwnToneFamily() throws {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let dominant = try #require(EditorPencilInkPolicy.dominantToneHue(of: palette))
+            let isClamped = LowBlueChromeContract.themes.contains(theme)
+            // What the clamp leaves reachable, computed rather than assumed.
+            let reachable = EditorPencilInkPolicy.hueDistanceDegrees(
+                EditorPencilInkPolicy.complementTargetHue(forDominant: dominant, theme: theme),
+                dominant
+            )
+            let required = isClamped ? reachable - 1 : 90
+
+            if isClamped {
+                #expect(reachable < 90, "\(theme.rawValue) did not actually need the clamp")
+                #expect(reachable >= 45, "\(theme.rawValue) can only reach \(reachable)deg")
+            } else {
+                #expect(reachable >= 179, "\(theme.rawValue) target is not the true complement")
+            }
+
+            for (mode, ink) in [
+                ("normal", palette.pencilNormalInk),
+                ("edit", palette.pencilEditInk)
+            ] {
+                let components = EditorPencilInkPolicy.components(ink)
+                let hue = try #require(
+                    EditorPencilInkPolicy.hueDegrees(components),
+                    "\(theme.rawValue) \(mode) ink is a grey and cannot be a complement"
+                )
+                let separation = EditorPencilInkPolicy.hueDistanceDegrees(hue, dominant)
+                #expect(
+                    separation >= required,
+                    "\(theme.rawValue) \(mode) ink sits \(separation)deg from its own \(dominant)deg tone, needed \(required)deg"
+                )
+                #expect(
+                    EditorPencilInkPolicy.chroma(components)
+                        >= EditorPencilInkPolicy.minimumInkChroma,
+                    "\(theme.rawValue) \(mode) ink has no hue to be complementary with"
+                )
+            }
+        }
+    }
+
+    /// The reported regression, kept as its own named case: on the themes whose
+    /// surfaces measure blue, the pencil must not be blue.
+    @Test func blueTonedThemesDoNotGetABluePencil() throws {
+        let blueToned = try EditorAccentTheme.allCases.filter { theme in
+            guard let dominant = EditorPencilInkPolicy
+                .dominantToneHue(of: Self.palette(theme)) else { return false }
+            return dominant >= 180 && dominant <= 260
+        }
+        // blue, yellow (Sky Blue), violetNoir, monoContrast, cobaltSplit.
+        #expect(blueToned.count == 5, "blue-toned set moved: \(blueToned.map(\.rawValue))")
+
+        for theme in blueToned {
+            let palette = Self.palette(theme)
+            for (mode, ink) in [
+                ("normal", palette.pencilNormalInk),
+                ("edit", palette.pencilEditInk)
+            ] {
+                let hue = try #require(
+                    EditorPencilInkPolicy.hueDegrees(EditorPencilInkPolicy.components(ink))
+                )
+                #expect(
+                    !(hue >= 180 && hue <= 260),
+                    "\(theme.rawValue) \(mode) pencil is still blue at \(hue)deg"
+                )
+            }
+        }
+    }
+
+    /// Rule 3's clamp. The complement of amber is blue, and blue is exactly
+    /// what these two palettes exist to avoid, so the target stops at the arc.
+    @Test func lowBlueThemesClampTheComplementIntoTheWarmArc() throws {
+        for theme in LowBlueChromeContract.themes {
+            let palette = Self.palette(theme)
+            let dominant = try #require(EditorPencilInkPolicy.dominantToneHue(of: palette))
+            let unclamped = (dominant + 180).truncatingRemainder(dividingBy: 360)
+            #expect(unclamped > 90, "\(theme.rawValue) never needed the clamp")
+
+            let target = EditorPencilInkPolicy.complementTargetHue(
+                forDominant: dominant,
+                theme: theme
+            )
+            #expect(target == 90, "\(theme.rawValue) clamped to \(target)deg")
+
+            // And an unclamped theme is left alone.
+            let free = EditorPencilInkPolicy.complementTargetHue(
+                forDominant: dominant,
+                theme: .blue
+            )
+            #expect(abs(free - unclamped) < 0.0001)
+        }
+    }
+
+    /// The signal colors stay signals. Without this, three light themes
+    /// resolved to the identical `#004ABD` + `#40699E` — one theme's chapter
+    /// marker and waveform, issued as three themes' pencils.
+    @Test func noPencilInkBorrowsAReservedSignalColor() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            var reserved: [String: String] = [:]
+            for role in EditorPencilInkPolicy.roleColors(of: palette)
+            where EditorPencilInkPolicy.reservedSignalRoleNames.contains(role.role) {
+                reserved[EditorPencilInkPolicy.components(role.color).hexString] = role.role
+            }
+            #expect(!reserved.isEmpty, "\(theme.rawValue) resolved no reserved colors at all")
+
+            let selection = EditorPencilInkPolicy.selection(for: theme)
+            #expect(
+                reserved[selection.normalHex] == nil,
+                "\(theme.rawValue) normal ink IS \(reserved[selection.normalHex] ?? "")"
+            )
+            #expect(
+                reserved[selection.editHex] == nil,
+                "\(theme.rawValue) edit ink IS \(reserved[selection.editHex] ?? "")"
+            )
         }
     }
 
@@ -274,45 +452,85 @@ struct EditorPencilInkPolicyTests {
         #expect(EditorPencilInkPolicy.minimumInkChannelDistance == 64)
     }
 
-    /// The distinctness floor has to be load-bearing, not decorative: on these
-    /// themes the next-ranked color clears 3:1 and is still rejected for being
-    /// too close to the normal ink.
-    @Test func distinctnessFloorRejectsACloserHigherRankedCandidate() {
-        for theme in [EditorAccentTheme.green, .amberShieldDark, .amberShieldLight] {
+    /// A synthesized pair is ONE hue at two brightnesses — the two modes read as
+    /// the same color light and dark, not as two unrelated colors — and the
+    /// distinctness floor is what forces them apart far enough to tell.
+    @Test func bothInksSitOnTheComplementHueAtTwoBrightnesses() throws {
+        for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
-            let ranked = EditorPencilInkPolicy.rankedCandidates(of: palette)
-            let surface = EditorPencilInkPolicy.components(palette.controlIslandBackground)
-            let selection = EditorPencilInkPolicy.selection(for: theme)
+            let pinned = try #require(Self.pinnedTable[theme])
+            let normal = EditorPencilInkPolicy.components(palette.pencilNormalInk)
+            let edit = EditorPencilInkPolicy.components(palette.pencilEditInk)
 
-            guard
-                let normal = ranked.firstIndex(where: {
-                    $0.components.hexString == selection.normalHex
-                }),
-                let edit = ranked.firstIndex(where: {
-                    $0.components.hexString == selection.editHex
-                })
-            else {
-                Issue.record("\(theme.rawValue) inks are not in its own ranking")
-                continue
-            }
-            #expect(edit > normal + 1, "\(theme.rawValue) skipped nothing between the two inks")
+            let normalHue = try #require(EditorPencilInkPolicy.hueDegrees(normal))
+            let editHue = try #require(EditorPencilInkPolicy.hueDegrees(edit))
 
-            for skipped in ranked[(normal + 1)..<edit] {
-                let contrast = EditorPencilInkPolicy.contrastRatio(
-                    of: skipped.components,
-                    on: surface
-                )
-                let distance = EditorPencilInkPolicy.channelDistance(
-                    EditorPencilInkPolicy.components(palette.pencilNormalInk),
-                    skipped.components
-                )
+            // Both land on the target the tone produced, within the rounding of
+            // one 8-bit step.
+            for (mode, hue) in [("normal", normalHue), ("edit", editHue)] {
                 #expect(
-                    contrast < EditorPencilInkPolicy.graphicContrastMinimum
-                        || distance < EditorPencilInkPolicy.minimumInkChannelDistance,
-                    "\(theme.rawValue) skipped \(skipped.role) for no measured reason"
+                    EditorPencilInkPolicy.hueDistanceDegrees(hue, pinned.targetHue) < 2,
+                    "\(theme.rawValue) \(mode) ink is \(hue)deg, target \(pinned.targetHue)deg"
                 )
             }
+            #expect(EditorPencilInkPolicy.hueDistanceDegrees(normalHue, editHue) < 2)
+
+            // Same hue, different brightness, far enough apart to distinguish.
+            #expect(
+                EditorPencilInkPolicy.relativeLuminance(normal)
+                    != EditorPencilInkPolicy.relativeLuminance(edit)
+            )
+            #expect(
+                EditorPencilInkPolicy.channelDistance(normal, edit)
+                    >= EditorPencilInkPolicy.minimumInkChannelDistance
+            )
         }
+    }
+
+    /// The palette half of rule 4: when a theme DOES carry an unreserved color
+    /// inside the complementary band, it is used instead of a synthesized one.
+    /// No shipped palette does, so the branch is exercised through the pure
+    /// selector rather than by inventing a sixteenth theme.
+    @Test func complementaryBandPrefersAPaletteColorWhenItHasOne() {
+        let surface = Color(red: 0.10, green: 0.10, blue: 0.12)
+
+        func candidate(
+            _ role: String,
+            _ color: Color,
+            usage: Int,
+            index: Int
+        ) -> EditorPencilInkPolicy.Candidate {
+            EditorPencilInkPolicy.Candidate(
+                role: role,
+                color: color,
+                components: EditorPencilInkPolicy.components(color),
+                usageCount: usage,
+                declarationIndex: index
+            )
+        }
+
+        // Two amber-family colors, as a band filtered around ~40 degrees would
+        // have produced them, ordered the way rule 4 orders: rarity first.
+        let band = [
+            candidate("rareAmber", Color(red: 1.0, green: 0.82, blue: 0.34), usage: 1, index: 7),
+            candidate("commonAmber", Color(red: 0.60, green: 0.49, blue: 0.20), usage: 4, index: 2)
+        ]
+        let picked = EditorPencilInkPolicy.select(
+            from: band,
+            on: surface,
+            fallback: (Color.red, Color.green),
+            source: .complementaryPalette
+        )
+
+        #expect(!picked.usedFallback)
+        #expect(picked.source == .complementaryPalette)
+        #expect(picked.normalRole == "rareAmber")
+        #expect(picked.editRole == "commonAmber")
+        #expect(picked.normalUsageCount == 1)
+        #expect(picked.editUsageCount == 4)
+        #expect(
+            picked.inkChannelDistance >= EditorPencilInkPolicy.minimumInkChannelDistance
+        )
     }
 
     // MARK: - Fallback
@@ -476,7 +694,11 @@ struct EditorPencilInkPolicyTests {
             from: "static func computeSelection(for theme: EditorAccentTheme) -> Selection {",
             to: "static let selectionByTheme"
         )
-        #expect(compute.contains("on: palette.controlIslandBackground"))
+        // Every branch — palette pick, synthesis and the frequency fallback —
+        // scores against the one surface resolved here.
+        #expect(compute.contains("let surface = palette.controlIslandBackground"))
+        #expect(!compute.contains("on: palette.panelBackground"))
+        #expect(!compute.contains("on: palette.bottomMenuBackground"))
     }
 
     // MARK: - Helpers

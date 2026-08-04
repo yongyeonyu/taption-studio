@@ -5,8 +5,10 @@ enum BottomMenuItemID: String, CaseIterable, Equatable {
     case openFiles
     case openVideo
     case openProject
+    /// The merged 자동 자막 menu. It absorbed the standalone 영상 분석 entry
+    /// (`vad`), whose VAD, cut-analysis and speaker settings became tabs of this
+    /// one menu, so exactly one bottom-menu item now opens them.
     case stt
-    case vad
     case voice
     case style
     case settings
@@ -193,6 +195,72 @@ nonisolated enum BottomMenuStatusPresentation {
     static func statusLogGroupCenterY(inFooterBandHeight bandHeight: CGFloat) -> CGFloat {
         max(0, bandHeight) / 2
     }
+
+    // MARK: - Touch-widget strip placement
+
+    /// Owner (build 36): "화면 하단에 나오는 로그를 터치위젯 하단에 나오게 옮기자.
+    /// 메뉴에 가려서 다 안보이는 경우가 있네."
+    ///
+    /// The log used to render at the center of the footer band — the same row as
+    /// the bottom menu labels, and directly under every popup that rises from
+    /// that bar. It now renders in the strip immediately ABOVE the band, which is
+    /// the touch widget's own bottom edge: every editor layout places
+    /// `.bottomMenu` exactly at the touch-widget column's `maxY`
+    /// (`EditorPadLandscapeLayout.specs` and its portrait siblings), so the band's
+    /// top edge *is* that boundary and no second frame has to be plumbed into the
+    /// bar. These values are expressed in the footer band's own coordinate space,
+    /// so the vertical anchor is negative.
+    static let touchWidgetStripBottomGap: CGFloat = 2
+    static let touchWidgetStripVerticalPadding: CGFloat = 4
+    /// Leading-aligned, past the trackpad's bottom-leading `?` badge (30pt
+    /// target + 5pt inset). Leading rather than centered so the popups that rise
+    /// from the middle of the bottom bar do not land on top of it.
+    static let touchWidgetStripLeadingInset: CGFloat = 40
+    static let touchWidgetStripTrailingInset: CGFloat = 40
+    static let touchWidgetStripMinimumWidth: CGFloat = 150
+    static let touchWidgetStripMaximumWidth: CGFloat = 420
+
+    static func touchWidgetStripHeight(layout: Layout) -> CGFloat {
+        layout.stackHeight + touchWidgetStripVerticalPadding
+    }
+
+    /// Center Y of the strip, negative by construction so it sits fully above
+    /// the footer band instead of on the menu row.
+    ///
+    /// `transportTopY`/`transportBottomY` are the playback transport's edges in
+    /// the same band coordinate space. The transport overhangs this strip only
+    /// while it sits in the BOTTOM lane; in the top lane it is up at the touch
+    /// widget's head and while locked to the keyboard edge it is pushed down, so
+    /// the strip yields exactly when the two rects would actually collide.
+    static func touchWidgetStripCenterY(
+        layout: Layout,
+        transportTopY: CGFloat,
+        transportBottomY: CGFloat
+    ) -> CGFloat {
+        let height = touchWidgetStripHeight(layout: layout)
+        let restingCenterY = -(touchWidgetStripBottomGap + height / 2)
+        let restingMinY = restingCenterY - height / 2
+        let restingMaxY = restingCenterY + height / 2
+        guard transportTopY < restingMaxY, transportBottomY > restingMinY else {
+            return restingCenterY
+        }
+        return transportTopY - touchWidgetStripBottomGap - height / 2
+    }
+
+    static func touchWidgetStripWidth(bandWidth: CGFloat) -> CGFloat {
+        let available = max(0, bandWidth)
+            - touchWidgetStripLeadingInset
+            - touchWidgetStripTrailingInset
+        return max(
+            touchWidgetStripMinimumWidth,
+            min(touchWidgetStripMaximumWidth, available)
+        )
+    }
+
+    static func touchWidgetStripCenterX(bandWidth: CGFloat) -> CGFloat {
+        touchWidgetStripLeadingInset + touchWidgetStripWidth(bandWidth: bandWidth) / 2
+    }
+
     private static let suppressedIdleMessages = [
         "Sample iPad UI inside the red frame.",
         "iPad preview sample."

@@ -223,6 +223,63 @@ import Testing
         #expect(row.contains("Color.white") == false)
     }
 
+    // MARK: - Card width (owner 2026-08-05: 최근 프로젝트 카드 너비 확대)
+
+    /// The cap moved 390 -> 520 (+33%); the 46% container guard did not. Those
+    /// two facts together are the whole change, so both are measured.
+    @Test func homeRecentsCardCapWidensWhileTheContainerGuardIsUnchanged() {
+        #expect(HomeRecentProjectsCardMetrics.maximumWidth == 520)
+        #expect(HomeRecentProjectsCardMetrics.containerWidthFraction == 0.46)
+        #expect(HomeRecentProjectsCardMetrics.leadingInset == 18)
+
+        // iPad landscape: the old rule was cap-bound at 390, the new one is
+        // cap-bound at 520 — a 33% wider card on the layout the owner sees.
+        for containerWidth in [1_194.0, 1_366.0] as [CGFloat] {
+            #expect(
+                HomeRecentProjectsCardMetrics.width(forContainerWidth: containerWidth) == 520
+            )
+        }
+        #expect(520.0 / 390.0 > 1.33)
+
+        // Widths where the old rule was ALREADY fraction-bound render exactly
+        // the same card: nothing on a phone or an 11-inch portrait moved.
+        for containerWidth in [430.0, 834.0] as [CGFloat] {
+            let width = HomeRecentProjectsCardMetrics.width(forContainerWidth: containerWidth)
+            #expect(width == containerWidth * 0.46)
+            #expect(width < 390)
+        }
+
+        // The right-hand pane keeps its clearance at every width: the card is
+        // never allowed past 46% of the canvas.
+        for containerWidth in stride(from: 320.0, through: 1_600.0, by: 40.0) {
+            let width = HomeRecentProjectsCardMetrics.width(
+                forContainerWidth: CGFloat(containerWidth)
+            )
+            #expect(width <= CGFloat(containerWidth) * 0.46 + 0.001)
+            #expect(width <= HomeRecentProjectsCardMetrics.maximumWidth)
+        }
+        #expect(HomeRecentProjectsCardMetrics.width(forContainerWidth: -10) == 0)
+    }
+
+    /// The mount has to read the metric rather than keep its own literal, or the
+    /// pinned numbers above would prove nothing about what is on screen.
+    @Test func homeRecentsCardMountReadsTheWidthMetric() throws {
+        let source = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        let mount = try sourceSlice(
+            in: source,
+            from: "if isHomeRecentProjectListVisible {",
+            to: ".overlay {"
+        )
+        #expect(mount.contains("HomeRecentProjectsCardMetrics.width("))
+        #expect(mount.contains("forContainerWidth: proxy.size.width"))
+        #expect(mount.contains("HomeRecentProjectsCardMetrics.leadingInset"))
+        #expect(!mount.contains("min(390"))
+        // The row layout inside the card is unchanged.
+        let rowSource = try sourceText("Taption/UI/Common/SharedEditorHomeViews.swift")
+        #expect(rowSource.contains("static let thumbnailSize = CGSize(width: 66, height: 38)"))
+        #expect(rowSource.contains("static let height: CGFloat = 62"))
+    }
+
     @Test func iPadHomeReplacesRetainedEditorSessionSurfaces() throws {
         let source = try sourceText("Taption/ContentView.swift")
         let editorCanvas = try sourceSlice(

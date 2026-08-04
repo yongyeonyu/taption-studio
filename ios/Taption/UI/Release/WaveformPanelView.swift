@@ -500,6 +500,17 @@ struct WaveformPanelView: View {
                                 waveformRenderIdentity.contentFingerprint
                         )
                     )
+                    // Owner ("UI들이 시작할 때 제대로 show되는지 체크"): one bounded
+                    // row per surface per startup / mode transition, so a device
+                    // log answers "did the ruler and the waveform actually show
+                    // up" in one grep instead of only in a recording.
+                    let _ = recordSurfaceVisibilityChecks(
+                        layout: layout,
+                        totalFrames: totalFrames,
+                        rulerHeight: rulerHeight,
+                        waveformHeight: waveformPanelHeight,
+                        retainedPixelWindow: retainedPixelWindow
+                    )
                     VStack(alignment: .leading, spacing: 0) {
                         // EditorPanelBoundaryLayer is the single owner of
                         // the full-width subtitle/video-to-timeline rule.
@@ -617,6 +628,85 @@ struct WaveformPanelView: View {
             contentWidth: layout.contentWidth,
             isInteractionActive: BackgroundAnalysisInteractionGate.shared
                 .isInteractionActive
+        )
+    }
+
+    /// Startup / mode-transition visibility of this panel's two owned surfaces.
+    ///
+    /// The ruler and the waveform live in the SAME retained page, so a page that
+    /// fails to resolve takes both with it — which is exactly the build-36
+    /// "눈금자가 사라짐" report. Reporting them separately is what distinguishes
+    /// "the page never materialized" (both `content_ready=false`) from "the
+    /// ruler drew nothing on a live page" (ruler false, waveform true).
+    private func recordSurfaceVisibilityChecks(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        rulerHeight: CGFloat,
+        waveformHeight: CGFloat,
+        retainedPixelWindow: WaveformRetainedPixelWindow?
+    ) {
+        // A pre-media / pre-geometry body pass has nothing to show yet, and
+        // consuming the epoch there would answer a question nobody asked. Wait
+        // for the first pass that COULD present.
+        guard videoState.duration > 0 || videoState.totalFrames > 0,
+              layout.viewportWidth > 1,
+              layout.contentWidth > 1 else {
+            return
+        }
+        let ledger = UISurfaceVisibilityCheckLedger.shared
+        // Ruler: a frame window resolved from the presentable page, AND that
+        // page is narrow enough for one rasterized surface to actually draw it.
+        let rulerFrameWindow = rulerRetainedFrameWindow(
+            layout: layout,
+            totalFrames: totalFrames,
+            retainedPixelWindow: retainedPixelWindow
+        )
+        let rulerPageWidth = rulerFrameWindow?.width ?? layout.viewportWidth
+        // "Tick content drawn" is a real count, not an assumption: the same pure
+        // policy the ruler renders from, asked for the same window.
+        let rulerSecondMarkCount = rulerFrameWindow.map { window in
+            TimelineRulerTickPolicy.secondMarks(
+                visibleFrameRange: window.frameRange,
+                fps: videoState.normalizedFPS,
+                width: window.width
+            ).count
+        } ?? 0
+        ledger.record(
+            surface: UISurfaceVisibilityCheckSurface.timelineRuler,
+            mounted: true,
+            frameWidth: rulerPageWidth,
+            frameHeight: rulerHeight,
+            contentReady: rulerSecondMarkCount > 0
+        )
+        // Waveform: an owner is presenting pixels (renderer != none) AND the
+        // retained page covers the visible viewport.
+        let surfaceState = WaveformSurfaceStateLedger.shared.snapshot
+        let coversViewport = retainedPixelWindow.map { window in
+            WaveformSurfaceStatePolicy.uncoveredViewportRatio(
+                windowOriginX: window.startX,
+                windowWidth: window.width,
+                contentOffsetX: layout.contentOffsetX,
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth
+            ) == 0
+        } ?? false
+        // `renderer == .none` before the first Metal frame is not a blank while
+        // the retained Canvas is resident, which it unconditionally is once
+        // peaks exist — so readiness is "an owner can paint AND the page covers
+        // the viewport", with the live renderer identity carried by
+        // `waveform_surface_state` in the same session.
+        let hasPresentingOwner = surfaceState.renderer != .none
+            || TimelineWaveformGPUScenePlan.shouldKeepLegacyWaveformResident(
+                isGPUSceneEnabled: TimelineWaveformGPUScenePolicy.isEnabled,
+                isGPUSceneReady: gpuWaveformReady,
+                cacheIsEmpty: cache.isEmpty
+            )
+        ledger.record(
+            surface: UISurfaceVisibilityCheckSurface.timelineWaveform,
+            mounted: true,
+            frameWidth: retainedPixelWindow?.width ?? layout.viewportWidth,
+            frameHeight: waveformHeight,
+            contentReady: !cache.isEmpty && hasPresentingOwner && coversViewport
         )
     }
 
@@ -759,6 +849,21 @@ struct WaveformPanelView: View {
         }
     }
 
+    /// The ruler's retained page in the frame domain — the SAME page the
+    /// waveform uses, so both lanes swap atomically.
+    private func rulerRetainedFrameWindow(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        retainedPixelWindow: WaveformRetainedPixelWindow?
+    ) -> (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)? {
+        guard let retainedPixelWindow else { return nil }
+        return WaveformRetainedRenderWindowPolicy.frameWindow(
+            pixelWindow: retainedPixelWindow,
+            contentWidth: layout.contentWidth,
+            totalFrames: totalFrames
+        )
+    }
+
     @ViewBuilder
     private func rulerLayer(
         layout: TimelineViewportLayout,
@@ -772,12 +877,11 @@ struct WaveformPanelView: View {
         if videoState.duration <= 0, videoState.totalFrames <= 0 {
             Color.clear
                 .frame(width: layout.viewportWidth, height: rulerHeight + dividerHeight)
-        } else if let retainedPixelWindow,
-           let frameWindow = WaveformRetainedRenderWindowPolicy.frameWindow(
-                pixelWindow: retainedPixelWindow,
-                contentWidth: layout.contentWidth,
-                totalFrames: totalFrames
-           ) {
+        } else if let frameWindow = rulerRetainedFrameWindow(
+            layout: layout,
+            totalFrames: totalFrames,
+            retainedPixelWindow: retainedPixelWindow
+        ) {
             // Retained window: placed in content space so the parent's
             // scroll offset carries it; ticks re-render only when the
             // window slides to a new page, not on every scroll tick.

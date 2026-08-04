@@ -24,6 +24,29 @@ nonisolated enum ProjectBrowserCardMetrics {
     static let cardVerticalPadding: CGFloat = 12
 }
 
+/// Owner (2026-08-05, 최근 프로젝트 카드 너비 확대): the Home recents card was
+/// capped at 390 pt, which on an iPad truncated most project names into the
+/// middle-ellipsis while the canvas to its right stayed empty. Only the CAP
+/// moves (390 -> 520, +33%). The container fraction is deliberately unchanged,
+/// so the card still can never occupy more than 46% of the editor canvas and
+/// the right-hand pane keeps exactly the clearance it shipped with: every
+/// width where the old rule was already fraction-bound (iPhone, 11-inch
+/// portrait) renders an identical card.
+///
+/// `EditorCanvasView` mounts the card with this width; the row layout inside
+/// (thumbnail box, spacing, insets) is untouched, so the extra width goes to
+/// the project name and its two metadata lines.
+nonisolated enum HomeRecentProjectsCardMetrics {
+    static let maximumWidth: CGFloat = 520
+    static let containerWidthFraction: CGFloat = 0.46
+    static let leadingInset: CGFloat = 18
+
+    /// Total mounted width (the leading inset is inside this box).
+    static func width(forContainerWidth containerWidth: CGFloat) -> CGFloat {
+        min(maximumWidth, max(0, containerWidth) * containerWidthFraction)
+    }
+}
+
 struct HomeRecentProjectsView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let entries: [RecentProjectEntry]

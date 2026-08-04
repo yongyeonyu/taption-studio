@@ -240,6 +240,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "autoCaptionStartButtonTitle",
+      "source": "Start Auto Caption",
+      "eng": "Start Auto Caption",
+      "kor": "자동 자막 시작",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "autoCaptionStartingMessage",
       "source": "Auto Caption starting",
       "eng": "Auto Caption starting",

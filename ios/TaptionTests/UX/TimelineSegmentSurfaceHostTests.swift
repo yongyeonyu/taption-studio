@@ -713,6 +713,122 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    /// Owner recurrence #4 ("자막 이동 시 두번째 줄 회색"), simulator capture
+    /// 2026-08-05 02:56 on the booted iPad Pro: mid-move the moving body
+    /// presented line 0 at #FFFFFF and line 1 at #6C6C6C, while the same
+    /// gesture's `subtitle_whole_move_retained_layer_audit` reported
+    /// `line_paint_white=3, line_paint_other=0` — every line layer really did
+    /// hold white at opacity 1.
+    ///
+    /// The lines were not painted gray, they were OCCLUDED. Overflow line
+    /// layers were inserted at `rootLayer` index 0, i.e. UNDER
+    /// `livePreviewOutlineLayer`, which carries a filled black drop shadow
+    /// (`segmentMoveShadowOpacity` = 0.58) over the body rect during a whole
+    /// move: 255 x (1 - 0.58) = 107 ~= the #6C6C6C that was measured. Line 0 is
+    /// added above that layer and was never affected, which is exactly why the
+    /// symptom is always "the SECOND line".
+    ///
+    /// `bodyReorderKeepsEveryWrappedLineWhiteAcrossRegenerations` above cannot
+    /// fail on this: it reads each line's own `foregroundColor`/`opacity`, and
+    /// so does the device audit. This test states the missing dimension — every
+    /// presented line must composite above the body chrome that can darken it.
+    @Test func wholeMoveKeepsEveryWrappedLineAboveTheShadowCastingBodyChrome()
+    throws {
+        let movingID = UUID()
+        let neighbourID = UUID()
+        let wrappedText = "나이가 많은 우리 부모들이 다 이걸 하라고 하는 거 보면"
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: movingID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: wrappedText
+                ),
+                .init(
+                    id: neighbourID,
+                    startFrame: 500,
+                    endFrame: 700,
+                    isGap: false,
+                    text: "되지만 일단 참고한다"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        let frameInput = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 300,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 800,
+            isPlaying: false
+        )
+        host.applyFrame(snapshot: canonicalSnapshot, frameInput: frameInput)
+        // The defect only exists for blocks that actually grow overflow layers.
+        #expect(host.presentedTextLinesForTesting(segmentID: movingID).count >= 2)
+        #expect(
+            host.presentedTextLinesClearBodyChromeForTesting(
+                segmentID: movingID
+            ),
+            "a resting multi-line block must already own one text z-band"
+        )
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        func expectEveryLineClearsBodyChrome(_ stage: Comment) {
+            for id in [movingID, neighbourID] {
+                #expect(
+                    host.presentedTextLinesClearBodyChromeForTesting(
+                        segmentID: id
+                    ),
+                    stage
+                )
+            }
+        }
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: .init(startFrame: 500, endFrame: 700),
+                neighbourID: .init(startFrame: 200, endFrame: 400)
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID, neighbourID],
+            wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
+        )
+        #expect(summary.allMountedConsumersApplied)
+        expectEveryLineClearsBodyChrome("live packet")
+
+        // A text-layout generation mid-move grows NEW overflow layers while the
+        // move packet — and its shadow-casting preview outline — is live. That
+        // is the exact ordering that produced the owner's screenshot.
+        host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
+        expectEveryLineClearsBodyChrome("pinch text-layout generation")
+        host.finishTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
+        host.resetTimelinePinchGeometry()
+        expectEveryLineClearsBodyChrome("pinch commit text-layout generation")
+
+        host.configure(
+            config(subtitleFill: .systemBlue, selectedSegmentID: movingID)
+        )
+        expectEveryLineClearsBodyChrome("configuration generation")
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        host.applyFrame(snapshot: canonicalSnapshot, frameInput: frameInput)
+        expectEveryLineClearsBodyChrome("released")
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     /// Device log 2026-08-04 `whole_move_retained_layer_audit`: replacement
     /// D4151BAE reported `width=55.50; chars=22; displayLines=1`. Wrapped
     /// lines are frozen at text-layout generations while the move packet keeps

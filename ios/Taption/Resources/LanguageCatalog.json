@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "57dd3ce9f9e44743018bc833",
+  "signature": "3adcd3d9e26ac4903de9ce0f",
   "languageFields": [
     "eng",
     "kor",
@@ -2478,9 +2478,9 @@
     },
     {
       "variable": "help-clip-cut-editing-slide-3.description",
-      "source": "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries.",
-      "eng": "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries.",
-      "kor": "영상 화면 오른쪽 위의 x는 클립이 여러 개일 때 확인을 거쳐 현재 클립을 삭제하고, 클립이 하나뿐이면 영상을 닫습니다. 영상 분석에서 컷 분석을 실행하면 찾아낸 컷 경계에서 클립이 자동으로 나뉩니다.",
+      "source": "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from the Auto Caption menu splits clips automatically at the detected cut boundaries.",
+      "eng": "The x at the top-right of the video deletes the current clip after a confirmation when the project holds more than one clip; with a single clip it closes the video instead. Running Cut Analysis from the Auto Caption menu splits clips automatically at the detected cut boundaries.",
+      "kor": "영상 화면 오른쪽 위의 x는 클립이 여러 개일 때 확인을 거쳐 현재 클립을 삭제하고, 클립이 하나뿐이면 영상을 닫습니다. 자동 자막 메뉴의 컷 분석을 실행하면 찾아낸 컷 경계에서 클립이 자동으로 나뉩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -3196,9 +3196,9 @@
     },
     {
       "variable": "help-speech-analysis-slide-4.description",
-      "source": "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
-      "eng": "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
-      "kor": "영상 분석에는 VAD, 컷 분석, 화자 인식 탭이 있습니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막의 목소리를 최대 4명까지 화자로 묶습니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.",
+      "source": "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
+      "eng": "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
+      "kor": "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막의 목소리를 최대 4명까지 화자로 묶습니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -3273,9 +3273,9 @@
     },
     {
       "variable": "help-speech-analysis.title",
-      "source": "5. Speech Recognition and Video Analysis",
-      "eng": "5. Speech Recognition and Video Analysis",
-      "kor": "5. 음성 인식과 영상 분석",
+      "source": "5. Speech Recognition and Auto Caption Analysis",
+      "eng": "5. Speech Recognition and Auto Caption Analysis",
+      "kor": "5. 음성 인식과 자동 자막 분석",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -13844,20 +13844,6 @@
       "screen": "subtitles"
     },
     {
-      "variable": "sttSubtitleTimingSectionTitle",
-      "source": "Subtitle Timing",
-      "eng": "Subtitle Timing",
-      "kor": "자막 타이밍",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "screen": "subtitles"
-    },
-    {
       "variable": "subtitleCloseUndoneMessage",
       "source": "Closed subtitles restored.",
       "eng": "Closed subtitles restored.",
@@ -16591,6 +16577,20 @@
       "screen": "timeline"
     },
     {
+      "variable": "autoCaptionMenuPopupSubtitle",
+      "source": "Run captions, speech, cut, and speaker analysis in one place.",
+      "eng": "Run captions, speech, cut, and speaker analysis in one place.",
+      "kor": "자막, 음성, 컷, 화자 분석을 한곳에서 실행합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video"
+    },
+    {
       "variable": "closeVideoButtonTitle",
       "source": "Close Video",
       "eng": "Close Video",
@@ -17353,20 +17353,6 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/UI/Release/VideoPlayerPanelVolume.swift",
       "sourceLine": 384,
-      "screen": "video"
-    },
-    {
-      "variable": "videoPanelVolumeToggleTitle",
-      "source": "Show volume",
-      "eng": "Show volume",
-      "kor": "음량 표시",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
       "screen": "video"
     },
     {
@@ -18577,6 +18563,20 @@
       "screen": "video"
     },
     {
+      "variable": "videoPanelVolumeToggleTitle",
+      "source": "Show volume",
+      "eng": "Show volume",
+      "kor": "음량 표시",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video"
+    },
+    {
       "variable": "videoPlayerPlaceholderText",
       "source": "Video Player",
       "eng": "Video Player",
@@ -18850,6 +18850,20 @@
       "source": "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped.",
       "eng": "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped.",
       "kor": "Apple SpeechTranscriber는 아직 STT2 보정 패스를 실행할 수 없어 STT2는 건너뜁니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "autoCaptionStartButtonTitle",
+      "source": "Start Auto Caption",
+      "eng": "Start Auto Caption",
+      "kor": "자동 자막 시작",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

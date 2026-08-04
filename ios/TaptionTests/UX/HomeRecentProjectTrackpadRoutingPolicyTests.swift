@@ -81,11 +81,14 @@ struct HomeRecentProjectTrackpadRoutingPolicyTests {
     /// exists with media loaded, the Home card only without it, and neither
     /// claims the other's input kinds.
     @Test func homeGateAndSplitGateStayDisjoint() {
+        // Owner (build 36, 슬라이스 모드): while 자막 분할 is up its own gate
+        // claims the double tap as 확인, so the gesture is resolved by the
+        // dialog and can never reach the Home card's open action.
         #expect(
             SubtitleSplitTrackpadHandleRoutingPolicy.route(
                 isSplitDialogPresented: true,
                 input: .doubleTap
-            ) == .shippedTrackpadContract
+            ) == .confirmSplit
         )
         #expect(
             HomeRecentProjectTrackpadRoutingPolicy.route(
@@ -150,24 +153,61 @@ struct HomeRecentProjectTrackpadRoutingPolicyTests {
 
     // MARK: - Step metric
 
-    @Test func selectionStepIntervalIsTheShippedTrackpadDetentInterval() {
-        // Derived from the existing precise-scrub detent, not a fresh literal:
-        // one row step costs exactly what one frame step costs, which is also
-        // exactly what one 자막 분할 handle step costs.
+    /// Owner (2026-08-05): 홈 터치위젯 상하 탐색 속도 1/2 — a row now costs two
+    /// precise-scrub detents instead of one.
+    @Test func selectionStepIntervalIsTwoShippedTrackpadDetents() {
+        // Still derived from the existing precise-scrub detent, not a fresh
+        // literal — only the multiplier is new.
+        #expect(HomeRecentProjectTrackpadRoutingPolicy.selectionStepDetentMultiplier == 2)
         #expect(
             HomeRecentProjectTrackpadRoutingPolicy.pointsPerSelectionStep
-                == TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
+                == TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame * 2
         )
         #expect(
             HomeRecentProjectTrackpadRoutingPolicy.pointsPerSelectionStep
                 == TrackpadFrameDetentPolicy.pointsPerFrame
                 * TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
+                * 2
         )
+        // The 자막 분할 handle keeps the one-detent frame step: only the Home
+        // list slowed down.
+        #expect(SubtitleSplitTrackpadHandleRoutingPolicy.pointsPerHandleStep == 16)
         #expect(
             HomeRecentProjectTrackpadRoutingPolicy.pointsPerSelectionStep
-                == SubtitleSplitTrackpadHandleRoutingPolicy.pointsPerHandleStep
+                == SubtitleSplitTrackpadHandleRoutingPolicy.pointsPerHandleStep * 2
         )
-        #expect(HomeRecentProjectTrackpadRoutingPolicy.pointsPerSelectionStep == 16)
+        #expect(HomeRecentProjectTrackpadRoutingPolicy.pointsPerSelectionStep == 32)
+    }
+
+    /// The halving is a NAVIGATION SPEED change, so it is measured as travel
+    /// per row: the exact drag that used to walk the whole rendered list now
+    /// walks half of it.
+    @Test func theSameFingerTravelNowWalksHalfAsManyRows() {
+        let previousStep: CGFloat = 16
+        #expect(
+            HomeRecentProjectTrackpadRoutingPolicy
+                .selectionStepDelta(translationY: previousStep * 4) == 2
+        )
+        #expect(
+            HomeRecentProjectTrackpadRoutingPolicy
+                .selectionStepDelta(translationY: -previousStep * 4) == -2
+        )
+        // 64 pt used to land on row 4 of the rendered window; it now lands on 2.
+        #expect(
+            HomeRecentProjectTrackpadRoutingPolicy.targetIndex(
+                anchorIndex: 0,
+                translationY: previousStep * 4,
+                visibleEntryCount: 5
+            ) == 2
+        )
+        // A full sweep of the five-row card costs twice the travel it did.
+        #expect(
+            HomeRecentProjectTrackpadRoutingPolicy.targetIndex(
+                anchorIndex: 0,
+                translationY: previousStep * 8,
+                visibleEntryCount: 5
+            ) == 4
+        )
     }
 
     // MARK: - Translation to steps

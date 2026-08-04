@@ -3,6 +3,19 @@
   "screen": "video",
   "entries": [
     {
+      "variable": "autoCaptionMenuPopupSubtitle",
+      "source": "Run captions, speech, cut, and speaker analysis in one place.",
+      "eng": "Run captions, speech, cut, and speaker analysis in one place.",
+      "kor": "자막, 음성, 컷, 화자 분석을 한곳에서 실행합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "closeVideoButtonTitle",
       "source": "Close Video",
       "eng": "Close Video",
@@ -718,19 +731,6 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/UI/Release/VideoPlayerPanelVolume.swift",
       "sourceLine": 384
-    },
-    {
-      "variable": "videoPanelVolumeToggleTitle",
-      "source": "Show volume",
-      "eng": "Show volume",
-      "kor": "음량 표시",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
     },
     {
       "variable": "literal_videoplayerpanelvolume_476_67c44300",
@@ -1845,6 +1845,19 @@
       "source": "Video Player",
       "eng": "Video Player",
       "kor": "영상 플레이어",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "videoPanelVolumeToggleTitle",
+      "source": "Show volume",
+      "eng": "Show volume",
+      "kor": "음량 표시",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

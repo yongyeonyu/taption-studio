@@ -873,8 +873,13 @@ struct ContentView: View {
             onStartWhisperRecognition: {
                 model.startWhisperRecognition()
             },
-            onStopWhisperRecognition: {
-                model.stopWhisperRecognition()
+            // The menu's 정지 stops every lane the run started, so the
+            // recognition-only stop is reached through it.
+            onStartCombinedAutoCaptionRun: {
+                model.startCombinedAutoCaptionMenuRun()
+            },
+            onStopCombinedAutoCaptionRun: {
+                model.stopCombinedAutoCaptionMenuRun()
             },
             onStartWaveformVADDetection: {
                 model.startManualWaveformSpeechRegionDetection(reason: .settingsChange)

@@ -21,8 +21,9 @@ struct PadBottomMenuBarView: View {
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
+    /// Opens the merged 자동 자막 menu; the standalone 영상 분석 button it
+    /// replaced is gone.
     let onSTTRecognitionMenu: () -> Void
-    let onVADMenu: () -> Void
     var isVideoAnalysisRunning = false
     var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
@@ -120,11 +121,44 @@ struct PadBottomMenuBarView: View {
             }()
             let chromeStyle = editorInterfaceSettings.palette
 
+            let statusLogLayout = BottomMenuStatusPresentation.padFooterLayout
+            // The transport's own rect in this band's space. It is the one
+            // control that can reach up into the strip, and only from the
+            // bottom lane, so the strip yields to the measured rect rather than
+            // to a re-derived lane guess.
+            let transportRenderedHeight = transportButtonSize * transportScale
+            let transportTopY = proxy.size.height / 2
+                + transportOffsetY
+                - transportRenderedHeight / 2
+
             ZStack {
+                // Owner (build 36): the log renders at the touch widget's bottom
+                // edge, not on the menu row it used to share with the bottom
+                // menu labels and every popup rising from this bar. This band's
+                // TOP edge is that boundary, so a negative anchor lands the strip
+                // inside the touch widget above without a second frame source.
                 BottomMenuStatusLogView(
                     statusMessage: statusMessage,
                     isPortraitMode: isPortraitMode,
-                    layout: BottomMenuStatusPresentation.padFooterLayout
+                    layout: statusLogLayout
+                )
+                .frame(
+                    width: BottomMenuStatusPresentation.touchWidgetStripWidth(
+                        bandWidth: proxy.size.width
+                    ),
+                    height: BottomMenuStatusPresentation.touchWidgetStripHeight(
+                        layout: statusLogLayout
+                    )
+                )
+                .position(
+                    x: BottomMenuStatusPresentation.touchWidgetStripCenterX(
+                        bandWidth: proxy.size.width
+                    ),
+                    y: BottomMenuStatusPresentation.touchWidgetStripCenterY(
+                        layout: statusLogLayout,
+                        transportTopY: transportTopY,
+                        transportBottomY: transportTopY + transportRenderedHeight
+                    )
                 )
 
                 if !locksPlaybackTransportToKeyboardEdge {
@@ -298,23 +332,16 @@ struct PadBottomMenuBarView: View {
                 translationKey: MainMenuTranslationKey.caption,
                 action: onStyle
             )
+            // One entry named 자동 자막. It carries the recognition progress it
+            // always did, plus the clip-analysis progress the retired 영상 분석
+            // button used to show, because both now start from this menu.
             STTRecognitionMenuButton(
                 state: whisperRecognitionMenuState,
                 showsSTT2CandidateControls: showsSTT2CandidateControls,
                 selectedMenuID: selectedMenuID,
                 showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
+                clipAnalysisProgress: clipAnalysisProgress,
                 onPresentMenu: onSTTRecognitionMenu
-            )
-            footerButton(
-                .vad,
-                AppUIStrings.videoAnalysisMenuTitle,
-                // Progress is shown by the label text filling blue left→right
-                // (progressTint below); keep the base text neutral while running
-                // so the fill reads (a solid-blue base would hide it).
-                progressFraction: clipAnalysisProgress,
-                progressAccessibilityID: "progress.video_analysis",
-                progressTint: editorInterfaceSettings.palette.accentPrimary,
-                action: onVADMenu
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)

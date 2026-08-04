@@ -1315,19 +1315,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "sttSubtitleTimingSectionTitle",
-      "source": "Subtitle Timing",
-      "eng": "Subtitle Timing",
-      "kor": "자막 타이밍",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "subtitleCloseUndoneMessage",
       "source": "Closed subtitles restored.",
       "eng": "Closed subtitles restored.",

@@ -4391,6 +4391,37 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
         }
 
+        /// Whether every presented line composites ABOVE the body chrome that
+        /// can darken it — specifically `livePreviewOutlineLayer`, which casts a
+        /// filled black shadow over its own body rect during a whole-segment
+        /// move.
+        ///
+        /// This is the dimension `presentedTextLineStylesForTesting` cannot
+        /// report: a line can hold `UIColor.white` at opacity 1 and still be
+        /// presented gray because a sibling layer's shadow is composited over
+        /// it. Line 0 and every overflow line must share one z-band.
+        var presentedTextLinesClearBodyChromeForTesting: Bool {
+            guard presentsTextLines, !rootLayer.isHidden else { return true }
+            guard let sublayers = rootLayer.sublayers else { return true }
+            func stackIndex(of layer: CALayer) -> Int? {
+                sublayers.firstIndex { $0 === layer }
+            }
+            let chromeIndices = [
+                densityFillLayer,
+                bodyOutlineLayer,
+                livePreviewOutlineLayer
+            ].compactMap(stackIndex(of:))
+            guard let highestChromeIndex = chromeIndices.max() else {
+                return true
+            }
+            return (0...overflowLineLayers.count).allSatisfy { index in
+                let layer = lineLayer(at: index)
+                guard !layer.isHidden, layer.string != nil else { return true }
+                guard let position = stackIndex(of: layer) else { return false }
+                return position > highestChromeIndex
+            }
+        }
+
         /// Core Animation write accounting for the D-1 node-count cost curve.
         /// Debug-only: the shipped path must never pay for its own telemetry.
         nonisolated(unsafe) static var positionWriteCount: UInt64 = 0
@@ -4575,12 +4606,32 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         /// Grows the line-layer pool to `count` layers, styling each new one.
         /// Only ever called from the text-layout generation path.
+        ///
+        /// IMPORTANT!! Every line must be inserted into LINE 0's z-band, i.e.
+        /// directly above `textLayer` and therefore above the body chrome.
+        /// `insertSublayer(at: 0)` put lines 1..n at the BOTTOM of the node,
+        /// below `livePreviewOutlineLayer` — which during a whole-segment move
+        /// carries a FILLED black drop shadow (`segmentMoveShadowOpacity` 0.58,
+        /// radius 6, offset dy 4, `shadowPath` = the body rect). Line 0 was
+        /// added above that layer and stayed #FFFFFF, while every following
+        /// line was composited under the shadow at 255 x (1 - 0.58) = #6C6C6C.
+        ///
+        /// That is the gray second row the owner reported four times. The text
+        /// colour was never wrong, which is why neither
+        /// `presentedTextLineStylesForTesting` nor the device-side
+        /// `subtitle_whole_move_retained_layer_audit` (`line_paint_other = 0`,
+        /// `line_paint_white = 3`) could see it: both read the CATextLayer's
+        /// own `foregroundColor`/`opacity`, and occlusion by a sibling layer's
+        /// shadow is invisible to that pair.
         private func growLineLayers(to count: Int) {
             guard count > overflowLineLayers.count + 1 else { return }
             while overflowLineLayers.count + 1 < count {
                 let layer = CATextLayer()
                 Self.prepareLineLayer(layer)
-                rootLayer.insertSublayer(layer, at: 0)
+                rootLayer.insertSublayer(
+                    layer,
+                    above: overflowLineLayers.last ?? textLayer
+                )
                 overflowLineLayers.append(layer)
             }
             applyLineTextStyle()
@@ -4839,6 +4890,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
             if rootLayer.zPosition != targetZPosition {
                 rootLayer.zPosition = targetZPosition
+            }
+            // Diamonds are always in front of every body, including this
+            // node's own lifted whole-move replacement.
+            let targetDiamondZPosition = SubtitleSegmentVisualContract
+                .diamondChromeZ(isLiveMoveParticipant: isLiveMoveSegment)
+            if diamondChromeRootLayer.zPosition != targetDiamondZPosition {
+                diamondChromeRootLayer.zPosition = targetDiamondZPosition
             }
             if wasHidden {
                 rootLayer.isHidden = false
@@ -5680,6 +5738,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var lastCommittedMutationID = ""
     private var committedSnapshotNeedsSwiftUIReconciliation = false
     private var subtitleBlocksPresented = true
+    /// Last editor mode-transition generation this host answered the shared
+    /// `ui_surface_visibility_check` for. One `UInt64` compare per rendered
+    /// frame; the ledger write happens once per transition.
+    private var lastSurfaceVisibilityCheckTransitionGeneration: UInt64?
     private var requiresDocumentGeometryRebuild = false
     private var lastStaleSnapshotDiagnosticKey:
         StaleSnapshotDiagnosticKey?
@@ -5880,6 +5942,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func uncontainedTextLineCountForTesting(segmentID: UUID) -> Int {
         nodesBySegmentID[segmentID]?.uncontainedTextLineCountForTesting ?? 0
+    }
+
+    func presentedTextLinesClearBodyChromeForTesting(segmentID: UUID) -> Bool {
+        nodesBySegmentID[segmentID]?
+            .presentedTextLinesClearBodyChromeForTesting ?? true
     }
 
     func isHighlightedForTesting(segmentID: UUID) -> Bool {
@@ -8009,16 +8076,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.
                     showsBoundaryArrows: !isLiveWholeSegmentMoveReplacement,
+                    // Owner directive 2026-08-04 ("다이아몬드는 항상 앞"): unlike
+                    // the source arrows above, attached diamonds are NOT source
+                    // chrome — `applyDiamonds` places them on the live rect, so
+                    // they travel with the lifted block. Suppressing them for
+                    // every move participant is what made the diamonds vanish
+                    // behind the replacement body and reappear on release.
                     showsStartDiamond:
-                        !isLiveWholeSegmentMoveReplacement
-                        && segment.id != effectiveSelectedSegmentID
+                        segment.id != effectiveSelectedSegmentID
                         && showsAttachedStartDiamond(
                             at: index,
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     showsEndDiamond:
-                        !isLiveWholeSegmentMoveReplacement
-                        && segment.id != effectiveSelectedSegmentID
+                        segment.id != effectiveSelectedSegmentID
                         && showsAttachedEndDiamond(
                             at: index,
                             selectedSegmentID: effectiveSelectedSegmentID
@@ -8095,6 +8166,26 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             frameInput: frameInput,
             phase: "vector_render",
             force: false
+        )
+        recordSurfaceVisibilityCheckIfNeeded()
+    }
+
+    /// Shared startup / mode-transition visibility answer for the subtitle
+    /// segment lane: the host is mounted, has a real frame, and materialized at
+    /// least one retained node whenever the document actually has subtitles.
+    private func recordSurfaceVisibilityCheckIfNeeded() {
+        let generation = config?.editorModeTransitionGenerationDiagnostic ?? 0
+        guard lastSurfaceVisibilityCheckTransitionGeneration != generation else {
+            return
+        }
+        lastSurfaceVisibilityCheckTransitionGeneration = generation
+        let documentHasSubtitles = !(lastSnapshot?.segments.isEmpty ?? true)
+        UISurfaceVisibilityCheckLedger.shared.record(
+            surface: UISurfaceVisibilityCheckSurface.timelineSegmentLane,
+            mounted: window != nil,
+            frameWidth: bounds.width,
+            frameHeight: bounds.height,
+            contentReady: !documentHasSubtitles || visibleNodeCount > 0
         )
     }
 

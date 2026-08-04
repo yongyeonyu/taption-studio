@@ -159,14 +159,16 @@ struct BottomMenuBarView: View {
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
+    /// The single 자동 자막 entry point. The standalone 영상 분석 button is gone;
+    /// its VAD, cut-analysis and speaker tabs live inside this menu now.
     let onSTTRecognitionMenu: () -> Void
-    let onVADMenu: () -> Void
-    /// Video analysis (VAD or cut analysis) currently running — tints the menu
-    /// button blue like Auto Caption does while recognizing (owner request).
+    /// Video analysis (VAD or cut analysis) currently running — tints the
+    /// merged menu button blue like Auto Caption does while recognizing
+    /// (owner request).
     var isVideoAnalysisRunning = false
     /// Determinate 0…1 progress for clip (video) analysis; `nil` = idle. Drives
-    /// the thin bar under the Video Analysis menu button, mirroring the Auto
-    /// Caption recognition bar (owner request).
+    /// the thin bar under the merged Auto Caption menu button, mirroring the
+    /// recognition bar (owner request).
     var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
     let onSettings: () -> Void
@@ -235,7 +237,6 @@ struct BottomMenuBarView: View {
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
-                    onVADMenu: onVADMenu,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
                     clipAnalysisProgress: clipAnalysisProgress,
                     onVoice: onVoice,
@@ -431,7 +432,6 @@ struct ProjectMenuPopupView: View {
 struct PhoneMoreMenuPopupView: View {
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
-    let onVideoAnalysis: () -> Void
     let onSave: () -> Void
     let onOpenVideo: () -> Void
     let onPresentProjectExport: () -> Void
@@ -536,13 +536,6 @@ struct PhoneMoreMenuPopupView: View {
     @ViewBuilder
     private func row(for actionID: PhoneTabBarActionID) -> some View {
         switch actionID {
-        case .videoAnalysis:
-            commandRow(
-                actionID,
-                title: AppUIStrings.videoAnalysisMenuTitle,
-                systemImage: "waveform.path.ecg",
-                action: onVideoAnalysis
-            )
         case .save:
             commandRow(
                 actionID,
@@ -675,6 +668,10 @@ struct STTRecognitionMenuButton: View {
     let selectedMenuID: BottomMenuItemID?
     var compact = false
     var showsInlineProgress = true
+    /// Determinate clip (cut) analysis progress. The merged menu starts cut
+    /// analysis too, so this entry shows it exactly the way the retired
+    /// 영상 분석 button did when recognition itself is not the active lane.
+    var clipAnalysisProgress: Double? = nil
     let onPresentMenu: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -690,9 +687,12 @@ struct STTRecognitionMenuButton: View {
 
     private var visibleProgressFraction: Double? {
         // Owner: model DOWNLOAD progress lives on the model row itself (the
-        // whole box fills) — the main-menu bar shows recognition only.
-        guard showsInlineProgress, isRecognizing else { return nil }
-        return state.progressFraction
+        // whole box fills) — the main-menu bar shows a RUN. Recognition owns
+        // the bar while it runs; otherwise a cut-analysis run started from the
+        // same merged menu keeps the bar it had under 영상 분석.
+        guard showsInlineProgress else { return nil }
+        if isRecognizing { return state.progressFraction }
+        return clipAnalysisProgress
     }
 
     private var progressTint: Color { editorInterfaceSettings.palette.accentPrimary }
@@ -753,6 +753,14 @@ struct STTRecognitionMenuButton: View {
     }
 }
 
+/// The 자동 자막 (Auto Caption) TAB of the merged Auto Caption menu.
+///
+/// This was the standalone Auto Caption popup. The menu merge moved the scrim,
+/// the popup sizing and the pinned 시작/정지 bar to `WaveformVADRunPopupView`,
+/// which now hosts this view as its FIRST tab. The Auto Caption settings
+/// themselves are unchanged: one unified model list with download gating, the
+/// STT2 cross-validation switch, the cut-gap alignment switch and the live
+/// status window, plus this tab's own "start only Auto Caption" command.
 struct STTRecognitionPopupView: View {
     let state: WhisperRecognitionMenuState
     var showsSTT2CandidateControls = false
@@ -772,15 +780,13 @@ struct STTRecognitionPopupView: View {
     /// Auto Caption reads when it starts, not a one-shot command button.
     var alignsCutsAndGapsOnStart = false
     var onSetAlignCutsAndGapsOnStart: (Bool) -> Void = { _ in }
+    /// Individual start for THIS function only (the merged menu's bottom bar
+    /// owns the combined 시작 across all four functions).
     let onStartRecognition: () -> Void
-    let onStopRecognition: () -> Void
-    let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var guidance: STTPopupGuidance?
-    @State private var measuredPopupContentHeight: CGFloat = 0
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
@@ -791,67 +797,11 @@ struct STTRecognitionPopupView: View {
     }
 
     var body: some View {
-        ZStack {
-            editorInterfaceSettings.palette.overlayScrim
-                .ignoresSafeArea()
-                .onTapGesture(perform: onDismiss)
-
-            GeometryReader { proxy in
-                let horizontalInset: CGFloat = horizontalSizeClass == .compact ? 14 : 18
-                let verticalInset: CGFloat = horizontalSizeClass == .compact ? 14 : 18
-                let popupWidth = STTRecognitionPopupLayoutPolicy.idealWidth(
-                    availableWidth: proxy.size.width,
-                    isCompact: horizontalSizeClass == .compact,
-                    measuredTexts: popupMeasuredTexts
-                )
-                let fallbackHeight = STTRecognitionPopupLayoutPolicy
-                    .unmeasuredContentFallbackHeight(
-                        availableHeight: proxy.size.height
-                    )
-                let popupHeight = STTRecognitionPopupLayoutPolicy.idealHeight(
-                    availableHeight: proxy.size.height,
-                    contentHeight: (measuredPopupContentHeight > 0
-                        ? measuredPopupContentHeight + verticalInset * 2
-                        : fallbackHeight)
-                )
-                let isVerticallyConstrained = STTRecognitionPopupLayoutPolicy
-                    .isVerticallyConstrained(
-                        availableHeight: proxy.size.height,
-                        contentHeight: measuredPopupContentHeight + verticalInset * 2
-                    )
-                ScrollView(.vertical, showsIndicators: true) {
-                    popupContent
-                        .background {
-                            GeometryReader { contentProxy in
-                                Color.clear.preference(
-                                    key: STTRecognitionPopupContentHeightPreferenceKey.self,
-                                    value: contentProxy.size.height
-                                )
-                            }
-                        }
-                }
-                .scrollDisabled(!isVerticallyConstrained)
-                .padding(.horizontal, horizontalInset)
-                .padding(.vertical, verticalInset)
-                .frame(
-                    width: popupWidth,
-                    height: popupHeight,
-                    alignment: .topLeading
-                )
-                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            }
-        }
+        popupContent
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.stt_recognition")
         .onAppear {
             UIDevice.current.isBatteryMonitoringEnabled = true
-        }
-        .onPreferenceChange(STTRecognitionPopupContentHeightPreferenceKey.self) { height in
-            let resolvedHeight = max(0, height.rounded(.up))
-            guard abs(measuredPopupContentHeight - resolvedHeight) > 0.5 else { return }
-            measuredPopupContentHeight = resolvedHeight
         }
         .alert(item: $guidance) { guidance in
             Alert(
@@ -886,46 +836,34 @@ struct STTRecognitionPopupView: View {
             if showsSTT2CandidateControls {
                 stt2Controls
             }
-            sectionTitle(AppUIStrings.sttSubtitleTimingSectionTitle)
+            // Owner (build 36): the "Subtitle Timing" section label is deleted.
+            // The switch below is self-describing, so the row now follows the
+            // STT2 controls directly with the same 12pt stack spacing — no
+            // placeholder and no leftover gap.
             subtitleTimingControls
             statusPanel
             recognitionControls
         }
     }
 
+    /// The tab's own title card, matching the sibling tabs of the merged menu
+    /// (each one names itself and states its current condition). The close
+    /// button moved to the shared popup, which owns dismissal for every tab.
     private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.screenTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(appUILocalization.text(selectedModelStatusText))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 8)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.standardIconSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(
-                        width: TaptionControlMetrics.minimumTouchTargetHeight,
-                        height: TaptionControlMetrics.minimumTouchTargetHeight
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(appUILocalization.text("Close"))
-            .accessibilityIdentifier("button.stt_recognition.close")
+        VStack(alignment: .leading, spacing: 2) {
+            Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Text(appUILocalization.text(selectedModelStatusText))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var modelRows: some View {
@@ -964,10 +902,14 @@ struct STTRecognitionPopupView: View {
         }
     }
 
+    /// This tab's individual start (owner: every tab also starts just its own
+    /// function). The unchanged start guard still lives here: an undownloaded
+    /// or unselected STT1 routes the tap to its guidance instead of a run.
     private var recognitionControls: some View {
         HStack(spacing: 8) {
+            Spacer(minLength: 0)
             STTPopupCommandButton(
-                title: "Start",
+                title: AppUIStrings.autoCaptionStartButtonTitle,
                 systemImage: "waveform.badge.mic",
                 isEnabled: canStartRecognition,
                 showsDisabledAppearance: !canStartRecognition,
@@ -975,7 +917,6 @@ struct STTRecognitionPopupView: View {
                     switch STTRecognitionPopupInteractionPolicy.startTap(state: state) {
                     case .startRecognition:
                         onStartRecognition()
-                        onDismiss()
                     case .promptSTT1Download:
                         guidance = .missingSTT1(selectedModelName: selectedDescriptor?.displayName ?? "Whisper")
                     case .promptModelSelection:
@@ -985,12 +926,8 @@ struct STTRecognitionPopupView: View {
                     }
                 }
             )
-            STTPopupCommandButton(
-                title: "Stop",
-                systemImage: "stop.circle",
-                isEnabled: state.isRecognitionRunning,
-                action: onStopRecognition
-            )
+            .accessibilityIdentifier("button.stt_popup.start")
+            .frame(maxWidth: 220)
         }
     }
 
@@ -1203,6 +1140,10 @@ struct STTRecognitionPopupView: View {
     }
 
     private func modelRowSubtitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
+        Self.modelRowSubtitle(for: descriptor)
+    }
+
+    static func modelRowSubtitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
         switch descriptor.id {
         case .appleSpeechTranscriber:
             return "On-device · iOS 26+"
@@ -1245,45 +1186,48 @@ struct STTRecognitionPopupView: View {
         }
     }
 
-    /// Text candidates cover every changing/localized row value. The policy
-    /// measures those once per SwiftUI body evaluation, outside all input
-    /// callbacks, and clamps to the current safe viewport.
-    private var popupMeasuredTexts: [String] {
+    /// Text candidates cover every changing/localized row value of the widest
+    /// tab. The merged menu measures those once per SwiftUI body evaluation,
+    /// outside all input callbacks, and clamps to the current safe viewport, so
+    /// switching tabs never resizes the shared popup.
+    static func measuredTexts(
+        state: WhisperRecognitionMenuState,
+        localization: AppUILocalization
+    ) -> [String] {
         [
-            appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle),
-            appUILocalization.text(selectedModelStatusText),
-            appUILocalization.text("Recognition Model"),
-            appUILocalization.text(AppUIStrings.sttSubtitleTimingSectionTitle),
-            appUILocalization.text(state.detailText),
-            appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
-            cutGapAlignmentStatusText,
-            appUILocalization.text(AppUIStrings.sttSTT2CrossValidationTitle),
-            appUILocalization.text("Start"),
-            appUILocalization.text("Stop")
+            localization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle),
+            localization.text(
+                WhisperRecognitionMenuPresentation.selectedModelStatusText(
+                    state: state,
+                    descriptor: WhisperRecognitionModelCatalog.descriptor(
+                        for: state.selectedModelID
+                    )
+                )
+            ),
+            localization.text("Recognition Model"),
+            localization.text(state.detailText),
+            localization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
+            localization.text(AppUIStrings.sttSTT2CrossValidationTitle),
+            localization.text(AppUIStrings.autoCaptionStartButtonTitle)
         ]
             + WhisperRecognitionModelCatalog.unifiedDescriptors.flatMap { descriptor in
                 [
                     descriptor.displayName,
                     modelRowSubtitle(for: descriptor),
-                    modelRowTrailingText(for: descriptor) ?? ""
+                    WhisperRecognitionMenuPresentation.rowTrailingText(
+                        for: descriptor,
+                        state: state
+                    ) ?? ""
                 ]
             }
     }
 }
 
-private struct STTRecognitionPopupContentHeightPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat { 0 }
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Measures the Auto Caption sheet from the content it actually presents.
-/// The iPad has enough room for a model row's title, metadata and actions on
-/// one line; iPhone preserves its compact width. Long localized text is capped
-/// at the safe viewport and uses the sheet's internal vertical scroll rather
-/// than expanding beyond the dismissal scrim.
+/// Measures the merged Auto Caption menu from the content its widest tab
+/// actually presents. The iPad has enough room for a model row's title,
+/// metadata and actions on one line; iPhone preserves its compact width. Long
+/// localized text is capped at the safe viewport and uses the popup's internal
+/// vertical scroll rather than expanding beyond the dismissal scrim.
 nonisolated enum STTRecognitionPopupLayoutPolicy {
     static let safeHorizontalInset: CGFloat = 18
     static let compactPreferredWidth: CGFloat = 336

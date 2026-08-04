@@ -237,15 +237,25 @@ extension EditorCanvasView {
             },
             onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
             onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
+            // Owner (슬라이스 모드): one tap = 취소. Routed through the same
+            // presentation-scoped gate that owns the split-handle drag, so the
+            // pad's tap meaning cannot drift from the dialog's presentation.
             onTrackpadSingleTap: {
-                guard pendingSubtitleSplitDraft != nil else { return }
+                guard SubtitleSplitTrackpadHandleRoutingPolicy.routesTapToSplitCancel(
+                    isSplitDialogPresented: pendingSubtitleSplitDraft != nil
+                ) else {
+                    return
+                }
                 cancelSubtitleSplitPopup()
             },
             // Owner: a completed one-finger double tap opens Marker & Memo.
             // While a split draft owns the touch widget, the same gesture keeps
-            // its existing confirm meaning instead.
+            // its existing confirm meaning instead (슬라이스 모드: 두 번 탭 = 확인),
+            // committing through the dialog's own confirm path.
             onTrackpadDoubleTap: { _ in
-                if pendingSubtitleSplitDraft != nil {
+                if SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm(
+                    isSplitDialogPresented: pendingSubtitleSplitDraft != nil
+                ) {
                     confirmPendingSubtitleSplitFromKeyboard()
                 } else {
                     presentPlayheadKnobActionPopup()

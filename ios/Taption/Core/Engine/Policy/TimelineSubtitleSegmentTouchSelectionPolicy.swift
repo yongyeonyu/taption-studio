@@ -74,6 +74,28 @@ nonisolated enum TimelineSubtitleSegmentTouchSelectionPolicy {
         return abs(locationX - centerX) <= activationWidth / 2
     }
 
+    /// Width of the timeline lane's dedicated silence "+" hit target.
+    ///
+    /// Owner 2026-08-04 ("무음 + — 자막에디터 ok, 자막세그먼트에서는 NG"): the lane's
+    /// add affordance lived in the gap tile at body z, while both neighbouring
+    /// subtitles mount a 52 pt invisible boundary-diamond target
+    /// (`BoundaryHandleInteractionTuning.touchTargetSize`) at handle z directly
+    /// over the gap's two edges. A gap narrower than ~2x that size therefore
+    /// had NO reachable pixel left, which is why the identical model action
+    /// worked from the subtitle editor and not from the segment lane.
+    ///
+    /// The lane now mounts this centred target above the handles — the same
+    /// "the surface that paints the glyph owns the touch" rule the editor's
+    /// retained transcript already follows. It stays centred and never wider
+    /// than the gap, so gap-edge selection, split and pan are unchanged.
+    nonisolated static let gapAddHitTargetPreferredWidth: CGFloat = 44
+
+    nonisolated static func gapAddHitTargetWidth(blockWidth: CGFloat) -> CGFloat {
+        let resolvedWidth = max(0, blockWidth)
+        guard resolvedWidth > 0 else { return 0 }
+        return min(resolvedWidth, gapAddHitTargetPreferredWidth)
+    }
+
     nonisolated static func segmentIDForFrame(
         _ targetFrame: Int,
         blocks: [FrameBlock]

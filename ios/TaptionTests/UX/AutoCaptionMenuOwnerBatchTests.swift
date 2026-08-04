@@ -255,7 +255,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         try sourceSlice(
             sourceFile(Self.panelPath),
             from: "struct STTRecognitionPopupView: View {",
-            to: "private struct STTRecognitionPopupContentHeightPreferenceKey"
+            to: "private struct STTPopupGuidance"
         )
     }
 

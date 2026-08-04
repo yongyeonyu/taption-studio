@@ -814,6 +814,10 @@ final class ContentViewModel: ObservableObject {
     /// The value the currently running pass started with. Flipping the switch
     /// mid-pass must not change what that pass does.
     var autoCaptionRunAlignsCutsAndGaps = false
+    /// Armed by the merged 자동 자막 menu's combined 시작. Speaker recognition
+    /// needs finished captions, so the run consumes this flag once, after the
+    /// recognition pass completes.
+    var autoCaptionRunStartsSpeakerRecognition = false
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var subtitleLintRefreshTask: Task<Void, Never>? = nil
     var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil

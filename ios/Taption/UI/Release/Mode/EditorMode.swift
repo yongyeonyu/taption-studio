@@ -466,6 +466,10 @@ final class EditorModeTransitionStore: ObservableObject {
         let previousMode = mode
         if previousMode.isEditing != newMode.isEditing {
             transitionGeneration &+= 1
+            // Single writer for the shared `ui_surface_visibility_check` epoch:
+            // every core surface re-answers "did I actually show" exactly once
+            // per real normal↔editing crossing, before `mode` publishes.
+            UISurfaceVisibilityCheckLedger.shared.beginModeTransition()
         }
         mode = newMode
         recordMutation(

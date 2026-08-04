@@ -9,8 +9,7 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> LightweightPlayerLayerView {
         VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
-        let view = LightweightPlayerLayerView()
-        view.playerLayer.player = player
+        let view = LightweightPlayerLayerViewStore.shared.acquire(for: player)
         view.apply(displaySettings, renderTargetRect: renderTargetRect)
         return view
     }
@@ -23,7 +22,102 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: ()) {
-        uiView.playerLayer.player = nil
+        LightweightPlayerLayerViewStore.shared.release(uiView)
+    }
+}
+
+/// Owner build-36 defect ("편집 모드 진입 시 영상 플레이어가 한 번 깜빡임").
+///
+/// `EditorCanvasView` mounts the video player through two structurally
+/// different hosts — `EditorWidgetHostView` in normal mode and
+/// `EditorFrameHostView` inside `landscapeEditingFrameSurface` in edit mode —
+/// so a normal↔editing crossing is a SwiftUI identity change for the whole
+/// player subtree. The representable was therefore dismantled and remade, and
+/// `dismantleUIView` detached the `AVPlayer` from the layer, so the replacement
+/// `AVPlayerLayer` showed its black background until it produced its own first
+/// frame: exactly one visible blink per entry.
+///
+/// The player surface is a *resource*, not a per-mode view. This store keeps one
+/// `LightweightPlayerLayerView` per process and re-parents it across the swap,
+/// so the same `AVPlayerLayer` (and its already-decoded frame) survives the
+/// transition.
+///
+/// Release is deferred by one main-queue turn on purpose: SwiftUI creates the
+/// replacement host BEFORE dismantling the outgoing one, so the swap never
+/// reaches zero holders, while a genuine teardown (editor dismissed) still
+/// detaches the player on the next turn instead of retaining media resources.
+@MainActor
+final class LightweightPlayerLayerViewStore {
+    static let shared = LightweightPlayerLayerViewStore()
+
+    private var retainedView: LightweightPlayerLayerView?
+    private var liveHostCount = 0
+    private var mountedHostCount = 0
+    private var reuseCount = 0
+    private var pendingDetach = false
+
+    func acquire(for player: AVPlayer) -> LightweightPlayerLayerView {
+        pendingDetach = false
+        liveHostCount += 1
+        mountedHostCount += 1
+        let reused: Bool
+        let view: LightweightPlayerLayerView
+        if let retainedView {
+            view = retainedView
+            reused = true
+            reuseCount += 1
+        } else {
+            view = LightweightPlayerLayerView()
+            retainedView = view
+            reused = false
+        }
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+        }
+        log(phase: "acquired", reused: reused, view: view)
+        return view
+    }
+
+    func release(_ view: LightweightPlayerLayerView) {
+        liveHostCount = max(0, liveHostCount - 1)
+        log(phase: "released", reused: view === retainedView, view: view)
+        guard liveHostCount == 0, view === retainedView else { return }
+        pendingDetach = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pendingDetach, self.liveHostCount == 0 else {
+                return
+            }
+            self.pendingDetach = false
+            self.retainedView?.playerLayer.player = nil
+            self.retainedView = nil
+            self.log(phase: "detached", reused: false, view: nil)
+        }
+    }
+
+    /// Total hosts mounted, and how many of those reused the retained surface.
+    /// A mode transition must raise both by the same amount.
+    var diagnosticCounts: (mounted: Int, reused: Int, live: Int) {
+        (mountedHostCount, reuseCount, liveHostCount)
+    }
+
+    private func log(
+        phase: String,
+        reused: Bool,
+        view: LightweightPlayerLayerView?
+    ) {
+        AutomationLogger.shared.log(
+            "video_player_surface_lifecycle",
+            fields: [
+                "phase": .string(phase),
+                "reused": .bool(reused),
+                "live_host_count": .int(liveHostCount),
+                "mounted_host_count": .int(mountedHostCount),
+                "reused_host_count": .int(reuseCount),
+                "surface_instance": .string(
+                    view.map { String(UInt(bitPattern: ObjectIdentifier($0).hashValue)) } ?? "none"
+                )
+            ]
+        )
     }
 }
 

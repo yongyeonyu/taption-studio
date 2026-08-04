@@ -691,6 +691,9 @@ extension ContentViewModel {
             // started with, on the finished document, through the same
             // alignment pass the old one-shot menu button ran.
             let cutGapAlignmentApplied = applyAutoCaptionCutGapAlignmentIfArmedAtStart()
+            // Menu merge: a combined 시작 finishes with speaker recognition,
+            // which needs the captions this pass just produced.
+            let combinedRunSpeakerStarted = startSpeakerRecognitionIfArmedByCombinedRun()
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: modelID,
                 snapshotCount: snapshotCount
@@ -727,6 +730,7 @@ extension ContentViewModel {
                 "checksum": .string(finalInstallChecksum),
                 "model_install_checksum_source": .string(checksumRefresh.source),
                 "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
+                "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
@@ -802,13 +806,7 @@ extension ContentViewModel {
             startSourceSubtitleRecognitionIfPossible(reason: "auto_caption_remainder")
         } catch is CancellationError {
             let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
-            // Stopping Auto Caption while it was still fetching the model is the
-            // same user interruption as cancelling the download itself, so it
-            // keeps the same resume staging instead of discarding the transfer.
-            preserveWhisperMenuCancelledDownloadStaging(
-                modelID: modelID,
-                reason: "recognition_cancelled"
-            )
+            cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "cancelled")
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,

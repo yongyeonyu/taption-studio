@@ -147,6 +147,83 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuStatusPresentation.statusLogGroupCenterY(inFooterBandHeight: -5) == 0)
     }
 
+    /// Owner (build 36): the log moved off the menu row onto the touch widget's
+    /// bottom edge. Anchoring it back inside the band (a non-negative maxY)
+    /// puts it under the bottom menu labels and every popup that rises from
+    /// that bar again, which is the reported defect.
+    @Test func statusLogStripSitsAboveTheFooterBandAtTheTouchWidgetBottom() {
+        let layout = BottomMenuStatusPresentation.padFooterLayout
+        let height = BottomMenuStatusPresentation.touchWidgetStripHeight(layout: layout)
+        // Transport parked far above (top-of-touchpad lane) — no collision.
+        let centerY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
+            layout: layout,
+            transportTopY: -320,
+            transportBottomY: -276
+        )
+        let maxY = centerY + height / 2
+        let minY = centerY - height / 2
+
+        // The full three-line group still fits inside the strip.
+        #expect(height >= layout.stackHeight)
+        // Entirely above the band's top edge, with the boundary line left clear.
+        #expect(maxY == -BottomMenuStatusPresentation.touchWidgetStripBottomGap)
+        #expect(maxY < 0)
+        #expect(minY < maxY)
+
+        // Transport pushed DOWN (locked to the keyboard edge): same resting spot.
+        #expect(
+            BottomMenuStatusPresentation.touchWidgetStripCenterY(
+                layout: layout,
+                transportTopY: 18,
+                transportBottomY: 57
+            ) == centerY
+        )
+    }
+
+    /// Bottom lane: the transport overhangs the band's top edge, so the strip
+    /// steps up above the transport instead of rendering underneath it.
+    @Test func statusLogStripStepsAboveTheBottomLaneTransport() {
+        let layout = BottomMenuStatusPresentation.padFooterLayout
+        let height = BottomMenuStatusPresentation.touchWidgetStripHeight(layout: layout)
+        let transportTopY: CGFloat = -20
+        let centerY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
+            layout: layout,
+            transportTopY: transportTopY,
+            transportBottomY: 23
+        )
+
+        #expect(
+            centerY + height / 2
+                == transportTopY - BottomMenuStatusPresentation.touchWidgetStripBottomGap
+        )
+        #expect(centerY + height / 2 < transportTopY)
+    }
+
+    /// Leading-aligned so the popups that rise from the middle of the bottom bar
+    /// do not land on it, and past the trackpad's bottom-leading `?` badge
+    /// (30pt target + 5pt inset).
+    @Test func statusLogStripIsLeadingAlignedPastTheTrackpadBadge() {
+        for bandWidth: CGFloat in [1_366, 1_024, 834, 744] {
+            let width = BottomMenuStatusPresentation.touchWidgetStripWidth(
+                bandWidth: bandWidth
+            )
+            let centerX = BottomMenuStatusPresentation.touchWidgetStripCenterX(
+                bandWidth: bandWidth
+            )
+            let minX = centerX - width / 2
+            let maxX = centerX + width / 2
+
+            #expect(minX == BottomMenuStatusPresentation.touchWidgetStripLeadingInset)
+            #expect(minX >= 35)
+            #expect(width >= BottomMenuStatusPresentation.touchWidgetStripMinimumWidth)
+            #expect(width <= BottomMenuStatusPresentation.touchWidgetStripMaximumWidth)
+            #expect(
+                maxX
+                    <= bandWidth - BottomMenuStatusPresentation.touchWidgetStripTrailingInset
+            )
+        }
+    }
+
     @Test func statusLogKeepsNewestFirstCapsAtThreeAndSuppressesRapidDuplicates() {
         var state = BottomMenuStatusLogState()
         #expect(state.enqueue("One", now: 1) != nil)
@@ -360,13 +437,36 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuSavePresentation.dirtyTextHex == "#FF3B30")
     }
 
-    @Test func vadMenuFollowsAutoCaption() throws {
+    /// Owner menu merge: 영상 분석 stopped being a bottom-menu item. Its VAD,
+    /// cut-analysis and speaker settings became tabs of 자동 자막, so the bar
+    /// carries exactly ONE entry for them and the old `vad` id is gone.
+    @Test func autoCaptionIsTheOnlyAnalysisMenuEntry() throws {
         let allItems = BottomMenuItemID.allCases
         let sttIndex = try #require(allItems.firstIndex(of: .stt))
-        let vadIndex = try #require(allItems.firstIndex(of: .vad))
 
-        #expect(vadIndex == sttIndex + 1)
-        #expect(BottomMenuItemID.vad.rawValue == "vad")
+        #expect(BottomMenuItemID.stt.rawValue == "stt")
+        #expect(!allItems.map(\.rawValue).contains("vad"))
+        // The merged entry keeps its place between 프로젝트 and 음성.
+        #expect(allItems[sttIndex - 1] == .openProject)
+        #expect(allItems[sttIndex + 1] == .voice)
+        #expect(allItems.filter { $0 == .stt }.count == 1)
+    }
+
+    /// The merged entry shows a cut-analysis run the way the retired 영상 분석
+    /// button did, because that run now starts from this menu.
+    @Test func mergedAutoCaptionEntryCarriesTheClipAnalysisBar() throws {
+        let padBar = try Self.sourceText(
+            "Taption/UI/Release/Pad/PadBottomMenuBarView.swift"
+        )
+        #expect(padBar.contains("clipAnalysisProgress: clipAnalysisProgress"))
+        #expect(!padBar.contains("AppUIStrings.videoAnalysisMenuTitle"))
+        #expect(!padBar.contains("onVADMenu"))
+
+        let sharedBar = try Self.sourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        #expect(sharedBar.contains("if isRecognizing { return state.progressFraction }"))
+        #expect(sharedBar.contains("return clipAnalysisProgress"))
     }
 
     @Test func progressBarKeepsSmallRecognitionProgressVisible() {

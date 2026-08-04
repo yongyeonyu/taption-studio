@@ -2,11 +2,15 @@ import Foundation
 
 /// Owner batch 2026-08-04 #10, Phase 1 (chrome only): the iPhone bottom bar
 /// becomes a tab bar — 파일·음성·챕터·자막·자동 plus 더보기 — and the 더보기
-/// popup absorbs 영상 분석·설정·도움말·저장 together with every action the
-/// retired video-overlay hamburger carried. Every id here was reachable on
-/// phone before the restructure (footer overflow menu, footer Home button and
-/// the video-overlay hamburger), and each must stay reachable exactly once
-/// across the tab bar + 더보기 mapping. `PhoneTabBarCatalogTests` pins that.
+/// popup absorbs 설정·도움말·저장 together with every action the retired
+/// video-overlay hamburger carried. Every id here was reachable on phone before
+/// the restructure (footer overflow menu, footer Home button and the
+/// video-overlay hamburger), and each must stay reachable exactly once across
+/// the tab bar + 더보기 mapping. `PhoneTabBarCatalogTests` pins that.
+///
+/// The later menu merge removed one id outright: 영상 분석 is no longer a menu
+/// of its own, it is a set of tabs inside 자동 자막 (`stt`), so it is reachable
+/// through that tab instead of through a second entry point.
 nonisolated enum PhoneTabBarActionID: String, CaseIterable, Sendable {
     case openFiles = "open_files"
     case openVideo = "open_video"
@@ -21,8 +25,9 @@ nonisolated enum PhoneTabBarActionID: String, CaseIterable, Sendable {
     case voice
     case youTubeChapters = "youtube_chapters"
     case style
+    /// The merged 자동 자막 menu; the separate `video_analysis` row was removed
+    /// when 영상 분석 became tabs of this menu.
     case stt
-    case videoAnalysis = "video_analysis"
     case exit
     case settings
     case help
@@ -45,10 +50,10 @@ nonisolated enum PhoneTabBarCatalog {
         .stt
     ]
 
-    /// 더보기 popup rows, in presentation order. The named quartet
-    /// (영상 분석·저장·설정·도움말) plus the remaining hamburger items.
+    /// 더보기 popup rows, in presentation order. 저장·설정·도움말 plus the
+    /// remaining hamburger items. 영상 분석 left this list when it merged into
+    /// the 자동 자막 tab, which the tab bar already exposes.
     static let moreMenuActionIDs: [PhoneTabBarActionID] = [
-        .videoAnalysis,
         .save,
         .openVideo,
         .projectExport,
@@ -76,7 +81,6 @@ nonisolated enum PhoneTabBarCatalog {
         case .youTubeChapters: return .youTubeChapters
         case .style: return .style
         case .stt: return .stt
-        case .videoAnalysis: return .vad
         case .exit: return .exit
         case .settings: return .settings
         case .help: return .help

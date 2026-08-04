@@ -5,19 +5,22 @@ import UIKit
 @testable import Taption
 
 /// Owner (build 35 device pass): "자막 세그먼트 하이라이트가 반반 마지막 테마의
-/// 경우 구분이 잘 안됨. 빨강색으로 하이라이트 하자."
+/// 경우 구분이 잘 안됨." Owner (2026-08-05): the red that answered it clashed
+/// with the app's error/destructive color and is replaced; Petronas Split's
+/// 2.91:1 teal — reported and left open by the build-35 pass — is lifted at the
+/// same time.
 ///
-/// The 반반(Split) picker group is `EditorAccentTheme.splitThemes`; its LAST
-/// entry is Bull Split (`cobaltSplit`). That palette's `accentPrimary` is the
-/// deep navy #2B3A6B, chosen so it can carry a white label on the theme's LIGHT
-/// lower island — and the timeline lane lives on the theme's DARK upper editor,
-/// where the same navy left a selected subtitle block at 1.20:1 against the
-/// lane. These tests pin the red that replaces it, keep the change to that one
-/// theme, and keep the measurement of the other two split palettes visible
-/// instead of assumed.
+/// The 반반(Split) picker group is `EditorAccentTheme.splitThemes`. Two of the
+/// three now override the highlight, and the bar for an override is 3.5:1 on
+/// every surface a selected block is seen against, not the bare 3:1 graphic
+/// minimum. These tests pin both colors, the reason each was chosen (a MEASURED
+/// hue separation, not a preference), and the untouched third palette.
 @MainActor
 struct EditorSubtitleSegmentHighlightTests {
     private static let graphicMinimum = 3.0
+
+    /// Owner bar for a theme that has to override its highlight.
+    private static let overrideMinimum = 3.5
 
     private static func palette(_ theme: EditorAccentTheme) -> EditorChromePalette {
         EditorChromePalette(
@@ -39,22 +42,25 @@ struct EditorSubtitleSegmentHighlightTests {
         )
     }
 
-    // MARK: - Scope: exactly one theme, and it is the picker's last split entry
+    // MARK: - Scope: the two split themes whose lane is dark
 
-    @Test func onlyTheLastSplitThemeOverridesTheSubtitleSegmentHighlight() {
+    @Test func onlyTheTwoDarkLaneSplitThemesOverrideTheSubtitleSegmentHighlight() {
         // The settings picker renders `darkThemes`, `lightThemes`, then
-        // `splitThemes` (EditorSettingsPopupView+Release), so "반반 마지막" is
-        // the last element of that third group.
+        // `splitThemes` (EditorSettingsPopupView+Release).
         #expect(EditorAccentTheme.splitThemes == [.auroraContrast, .monoContrast, .cobaltSplit])
-        #expect(EditorAccentTheme.splitThemes.last == .cobaltSplit)
 
         let overriding = EditorAccentTheme.allCases.filter {
             $0.subtitleSegmentHighlightOverride != nil
         }
-        #expect(overriding == [.cobaltSplit])
+        #expect(overriding == [.monoContrast, .cobaltSplit])
+        // Both are the reverse-split palettes: a DARK editor (and therefore a
+        // dark timeline lane) under a light control island.
+        for theme in overriding {
+            #expect(theme.splitArrangement == .darkUpperLightLower)
+        }
 
         // Every other theme keeps the accent stroke it shipped with.
-        for theme in EditorAccentTheme.allCases where theme != .cobaltSplit {
+        for theme in EditorAccentTheme.allCases where !overriding.contains(theme) {
             let palette = Self.palette(theme)
             #expect(
                 palette.selectedSubtitleSegmentStroke == palette.accentPrimaryStroke,
@@ -66,25 +72,96 @@ struct EditorSubtitleSegmentHighlightTests {
     /// The override repaints the highlight only. `accentPrimary` still has to
     /// serve the light lower island, the popup borders and the filled controls.
     @Test func theOverrideDoesNotMoveTheThemeAccent() {
-        let palette = Self.palette(.cobaltSplit)
-        #expect(ContrastMath.hexString(palette.accentPrimary) == "#2B3A6B")
-        #expect(ContrastMath.hexString(palette.accentPrimaryStroke) == "#2B3A6B")
-        #expect(ContrastMath.hexString(palette.accentPrimaryBorder) == "#2B3A6B")
-        #expect(ContrastMath.hexString(palette.selectedSubtitleSegmentStroke) == "#FF3754")
-        #expect(palette.selectedSubtitleSegmentStroke != palette.accentPrimaryStroke)
+        let cobalt = Self.palette(.cobaltSplit)
+        #expect(ContrastMath.hexString(cobalt.accentPrimary) == "#2B3A6B")
+        #expect(ContrastMath.hexString(cobalt.accentPrimaryStroke) == "#2B3A6B")
+        #expect(ContrastMath.hexString(cobalt.accentPrimaryBorder) == "#2B3A6B")
+        #expect(ContrastMath.hexString(cobalt.selectedSubtitleSegmentStroke) == "#8AE04A")
+        #expect(cobalt.selectedSubtitleSegmentStroke != cobalt.accentPrimaryStroke)
+
+        let mono = Self.palette(.monoContrast)
+        #expect(ContrastMath.hexString(mono.accentPrimary) == "#0F7A6E")
+        #expect(ContrastMath.hexString(mono.accentPrimaryStroke) == "#0F7A6E")
+        #expect(ContrastMath.hexString(mono.accentPrimaryBorder) == "#0F7A6E")
+        #expect(ContrastMath.hexString(mono.selectedSubtitleSegmentStroke) == "#14A090")
+        #expect(mono.selectedSubtitleSegmentStroke != mono.accentPrimaryStroke)
     }
 
-    /// Not an invented red: it is this palette's own bull-red selection
-    /// (#E0304A) with the value raised for a dark surface. Same hue, same
-    /// saturation.
-    @Test func theRedComesFromThisThemesOwnSelectionRedFamily() {
+    // MARK: - Why these two colors (measured, not preferred)
+
+    /// Owner (2026-08-05): "빨강색이 에러 색과 겹친다". The replacement must be
+    /// off the error family AND off everything else this theme paints in or
+    /// over the lane — that separation is the whole reason for the color, so it
+    /// is measured rather than asserted.
+    @Test func theCobaltHighlightIsTheFarthestHueFromEveryOtherLaneColor() {
         let palette = Self.palette(.cobaltSplit)
         let highlight = palette.selectedSubtitleSegmentStroke
-        let selectionRed = palette.menuSelectionAccent
-        #expect(ContrastMath.hexString(selectionRed) == "#E0304A")
 
-        let hueGap = ContrastMath.hueDistanceDegrees(highlight, selectionRed)
-        #expect(hueGap < 1.0, "highlight is \(hueGap)deg off the theme's selection red")
+        // What it replaced sat on top of the error family.
+        let previousRed = Color(red: 1.0, green: 55.0 / 255.0, blue: 84.0 / 255.0)
+        #expect(ContrastMath.hueDistanceDegrees(previousRed, palette.destructiveAccent) < 10)
+
+        // Every other color drawn in or over this theme's timeline lane.
+        let laneColors: [(String, Color)] = [
+            ("destructiveAccent", palette.destructiveAccent),
+            ("markerUnannotatedAccent", palette.markerUnannotatedAccent),
+            ("accentAlert", palette.accentAlert),
+            ("accentWarning", palette.accentWarning),
+            ("markerMemoAccent", palette.markerMemoAccent),
+            ("clipEmphasisAccent", palette.clipEmphasisAccent),
+            ("selectedGapStroke", palette.selectedGapStroke),
+            ("markerChapterAndMemoAccent", palette.markerChapterAndMemoAccent),
+            ("playheadRestingAccent", palette.playheadRestingAccent),
+            ("infoAccentColor", palette.infoAccentColor),
+            ("markerInformationAccent", palette.markerInformationAccent),
+            ("waveformAccent", palette.waveformAccent),
+            ("markerChapterAccent", palette.markerChapterAccent),
+            ("accentPrimary", palette.accentPrimary),
+            ("timingEditAccent", palette.timingEditAccent),
+            ("menuSelectionAccent", palette.menuSelectionAccent),
+            ("accentSecondary", palette.accentSecondary)
+        ]
+        var nearest = 360.0
+        for (role, color) in laneColors {
+            let gap = ContrastMath.hueDistanceDegrees(highlight, color)
+            #expect(gap >= 40, "cobalt highlight is only \(gap)deg from \(role)")
+            nearest = min(nearest, gap)
+            #expect(
+                highlight != color,
+                "cobalt highlight collapsed onto \(role)"
+            )
+        }
+        // 47deg is the maximum any hue can hold against this set (the widest
+        // free arc is 47deg amber -> 143deg marker green).
+        #expect(nearest > 47)
+
+        // The two candidates that lose, kept as numbers rather than opinions:
+        // the amber IS the selected-gap stroke, and the cyan IS the marker/info
+        // accent.
+        #expect(
+            ContrastMath.hueDistanceDegrees(
+                palette.clipEmphasisAccent,
+                palette.selectedGapStroke
+            ) < 1
+        )
+        #expect(ContrastMath.hexString(palette.infoAccentColor) == "#4FC8F0")
+        #expect(
+            ContrastMath.hueDistanceDegrees(
+                palette.infoAccentColor,
+                palette.markerInformationAccent
+            ) < 1
+        )
+    }
+
+    /// Petronas Split keeps its teal identity: same hue, same saturation, only
+    /// the value lifted until the outline clears the bar.
+    @Test func theMonoHighlightIsTheSameTealLiftedOffTheAccentValue() {
+        let palette = Self.palette(.monoContrast)
+        let highlight = palette.selectedSubtitleSegmentStroke
+        let accentTeal = palette.accentPrimary
+
+        let hueGap = ContrastMath.hueDistanceDegrees(highlight, accentTeal)
+        #expect(hueGap < 1.0, "mono highlight is \(hueGap)deg off its own teal")
 
         func saturation(_ color: Color) -> Double {
             let c = ContrastMath.components(color)
@@ -92,78 +169,119 @@ struct EditorSubtitleSegmentHighlightTests {
             let low = min(c.red, c.green, c.blue)
             return high == 0 ? 0 : (high - low) / high
         }
-        #expect(abs(saturation(highlight) - saturation(selectionRed)) < 0.01)
+        #expect(abs(saturation(highlight) - saturation(accentTeal)) < 0.01)
 
         // Value raised, not hue rotated.
-        let highlightComponents = ContrastMath.components(highlight)
-        let selectionComponents = ContrastMath.components(selectionRed)
-        #expect(highlightComponents.red > selectionComponents.red)
+        #expect(
+            ContrastMath.components(highlight).green
+                > ContrastMath.components(accentTeal).green
+        )
         #expect(
             ContrastMath.relativeLuminance(highlight)
-                > ContrastMath.relativeLuminance(selectionRed)
+                > ContrastMath.relativeLuminance(accentTeal)
         )
     }
 
     // MARK: - The bar the owner set
 
-    @Test func theLastSplitThemeHighlightClearsThreeToOneOnEverySegmentSurface() {
-        let palette = Self.palette(.cobaltSplit)
-        let surfaces = Self.segmentSurfaces(palette)
-        let highlight = palette.selectedSubtitleSegmentStroke
-
-        let lane = ContrastMath.ratio(of: highlight, on: surfaces.lane)
-        let neighbour = ContrastMath.ratio(of: highlight, on: surfaces.neighbour)
-        let gap = ContrastMath.ratio(of: highlight, on: surfaces.gap)
-
-        #expect(lane >= Self.graphicMinimum, "cobalt-split highlight is \(lane):1 on the lane")
-        #expect(
-            neighbour >= Self.graphicMinimum,
-            "cobalt-split highlight is \(neighbour):1 on an unselected segment"
-        )
-        #expect(gap >= Self.graphicMinimum, "cobalt-split highlight is \(gap):1 on a gap")
+    @Test func bothOverriddenHighlightsClearThreePointFiveOnEverySegmentSurface() {
+        for theme in [EditorAccentTheme.cobaltSplit, .monoContrast] {
+            let palette = Self.palette(theme)
+            let surfaces = Self.segmentSurfaces(palette)
+            let highlight = palette.selectedSubtitleSegmentStroke
+            for (name, surface) in [
+                ("lane", surfaces.lane),
+                ("neighbour", surfaces.neighbour),
+                ("gap", surfaces.gap)
+            ] {
+                let ratio = ContrastMath.ratio(of: highlight, on: surface)
+                #expect(
+                    ratio >= Self.overrideMinimum,
+                    "\(theme.rawValue) highlight is \(ratio):1 on the \(name)"
+                )
+            }
+        }
 
         // Pinned so a palette retune cannot quietly walk them back to the bar.
-        // Lane and neighbour are opaque-on-opaque and therefore exact; the gap
-        // is an alpha composite (measured 3.86:1) and is held to the bar only.
-        #expect(lane == 3.7)
-        #expect(neighbour == 4.02)
+        //
+        // The gap value is composited, so it is the one number that depends on
+        // WHERE the rounding happens. `ContrastMath` composites in continuous
+        // float space and rounds only the final ratio; an 8-bit-per-channel
+        // composite of the same wash lands a hundredth or two away (8.37 /
+        // 4.84). These pins are the ratios this suite's own math produces —
+        // the same math every other pin here and in
+        // `EditorChromePaletteWhiteModeContrastTests` uses.
+        let cobalt = Self.palette(.cobaltSplit)
+        let cobaltSurfaces = Self.segmentSurfaces(cobalt)
+        #expect(ContrastMath.ratio(of: cobalt.selectedSubtitleSegmentStroke, on: cobaltSurfaces.lane) == 8.01)
+        #expect(ContrastMath.ratio(of: cobalt.selectedSubtitleSegmentStroke, on: cobaltSurfaces.neighbour) == 8.72)
+        #expect(ContrastMath.ratio(of: cobalt.selectedSubtitleSegmentStroke, on: cobaltSurfaces.gap) == 8.41)
 
-        // What it replaced, measured rather than remembered.
-        let previous = palette.accentPrimaryStroke
-        #expect(ContrastMath.ratio(of: previous, on: surfaces.lane) == 1.2)
-        #expect(ContrastMath.ratio(of: previous, on: surfaces.neighbour) == 1.3)
+        let mono = Self.palette(.monoContrast)
+        let monoSurfaces = Self.segmentSurfaces(mono)
+        #expect(ContrastMath.ratio(of: mono.selectedSubtitleSegmentStroke, on: monoSurfaces.lane) == 4.66)
+        #expect(ContrastMath.ratio(of: mono.selectedSubtitleSegmentStroke, on: monoSurfaces.neighbour) == 4.96)
+        #expect(ContrastMath.ratio(of: mono.selectedSubtitleSegmentStroke, on: monoSurfaces.gap) == 4.83)
+
+        // What each replaced, measured rather than remembered.
+        #expect(ContrastMath.ratio(of: cobalt.accentPrimaryStroke, on: cobaltSurfaces.lane) == 1.2)
+        #expect(ContrastMath.ratio(of: cobalt.accentPrimaryStroke, on: cobaltSurfaces.neighbour) == 1.3)
+        #expect(ContrastMath.ratio(of: mono.accentPrimaryStroke, on: monoSurfaces.lane) == 2.91)
+        #expect(ContrastMath.ratio(of: mono.accentPrimaryStroke, on: monoSurfaces.neighbour) == 3.09)
     }
 
     /// The wash keeps its established weight (0.22 dark / 0.24 light); only the
     /// hue moved. Its composited value lands inside the range every other theme
     /// already uses, so segment layering is unchanged.
-    @Test func theSelectedFillIsTheSameRedAtTheUnchangedWashWeight() {
-        let palette = Self.palette(.cobaltSplit)
-        let surfaces = Self.segmentSurfaces(palette)
-        let fillComponents = ContrastMath.components(palette.selectedSubtitleSegmentFill)
-        let strokeComponents = ContrastMath.components(palette.selectedSubtitleSegmentStroke)
+    @Test func theSelectedFillIsTheSameHighlightAtTheUnchangedWashWeight() {
+        for theme in [EditorAccentTheme.cobaltSplit, .monoContrast] {
+            let palette = Self.palette(theme)
+            let fillComponents = ContrastMath.components(palette.selectedSubtitleSegmentFill)
+            let strokeComponents = ContrastMath.components(palette.selectedSubtitleSegmentStroke)
 
-        #expect(abs(fillComponents.alpha - 0.22) < 0.005)
-        #expect(abs(fillComponents.red - strokeComponents.red) < 0.005)
-        #expect(abs(fillComponents.green - strokeComponents.green) < 0.005)
-        #expect(abs(fillComponents.blue - strokeComponents.blue) < 0.005)
+            #expect(abs(fillComponents.alpha - 0.22) < 0.005)
+            #expect(abs(fillComponents.red - strokeComponents.red) < 0.005)
+            #expect(abs(fillComponents.green - strokeComponents.green) < 0.005)
+            #expect(abs(fillComponents.blue - strokeComponents.blue) < 0.005)
+        }
 
-        let composited = ContrastMath.composite(
-            palette.selectedSubtitleSegmentFill,
-            over: surfaces.lane
+        let cobalt = Self.palette(.cobaltSplit)
+        #expect(
+            ContrastMath.hexString(
+                ContrastMath.composite(
+                    cobalt.selectedSubtitleSegmentFill,
+                    over: Self.segmentSurfaces(cobalt).lane
+                )
+            ) == "#3F5745"
         )
-        #expect(ContrastMath.hexString(composited) == "#593247")
+        let mono = Self.palette(.monoContrast)
+        #expect(
+            ContrastMath.hexString(
+                ContrastMath.composite(
+                    mono.selectedSubtitleSegmentFill,
+                    over: Self.segmentSurfaces(mono).lane
+                )
+            ) == "#204143"
+        )
+
+        // A selected subtitle block and a selected GAP stay two different
+        // things in the same lane — the reason the amber lost.
+        let selectedGap = ContrastMath.composite(
+            cobalt.selectedGapFill,
+            over: Self.segmentSurfaces(cobalt).lane
+        )
+        let selectedSubtitle = ContrastMath.composite(
+            cobalt.selectedSubtitleSegmentFill,
+            over: Self.segmentSurfaces(cobalt).lane
+        )
+        #expect(ContrastMath.hueDistanceDegrees(selectedGap, selectedSubtitle) > 40)
     }
 
-    /// Owner instruction: "unless another split theme measurably fails the same
-    /// 3:1 bar — if one does, report it, don't silently change it."
-    ///
-    /// One does. Petronas Split's teal `accentPrimary` (#0F7A6E) is 2.91:1
-    /// against its graphite timeline panel — below the bar, and left untouched
-    /// pending the owner's decision. Gold Split draws its timeline on a light
-    /// editor and clears the bar comfortably. This test exists to keep both
-    /// facts visible rather than to hide the gap.
-    @Test func theOtherTwoSplitThemesAreMeasuredNotAssumed() {
+    /// The build-35 pass reported Petronas Split at 2.91:1 and left it for the
+    /// owner; the 2026-08-05 instruction closed that question ("구분되게 올려,
+    /// 틸 정체성은 유지"). Gold Split still needs nothing — it draws its
+    /// timeline on a light editor. Both facts stay measured.
+    @Test func theThirdSplitThemeIsMeasuredAndStillNeedsNoOverride() {
         let aurora = Self.palette(.auroraContrast)
         let auroraSurfaces = Self.segmentSurfaces(aurora)
         #expect(ContrastMath.ratio(of: aurora.selectedSubtitleSegmentStroke, on: auroraSurfaces.lane) == 5.33)
@@ -172,15 +290,16 @@ struct EditorSubtitleSegmentHighlightTests {
             ContrastMath.ratio(of: aurora.selectedSubtitleSegmentStroke, on: auroraSurfaces.gap)
                 >= Self.graphicMinimum
         )
+        #expect(EditorAccentTheme.auroraContrast.subtitleSegmentHighlightOverride == nil)
 
+        // The resolved (formerly open) gap: 2.91:1 -> 4.66:1 on the same lane.
         let mono = Self.palette(.monoContrast)
         let monoSurfaces = Self.segmentSurfaces(mono)
-        let monoLane = ContrastMath.ratio(of: mono.selectedSubtitleSegmentStroke, on: monoSurfaces.lane)
-        // KNOWN GAP, reported to the owner and deliberately NOT changed here.
-        #expect(monoLane == 2.91)
-        #expect(monoLane < Self.graphicMinimum)
-        #expect(ContrastMath.ratio(of: mono.selectedSubtitleSegmentStroke, on: monoSurfaces.neighbour) == 3.09)
-        #expect(EditorAccentTheme.monoContrast.subtitleSegmentHighlightOverride == nil)
+        #expect(ContrastMath.ratio(of: mono.accentPrimaryStroke, on: monoSurfaces.lane) == 2.91)
+        #expect(
+            ContrastMath.ratio(of: mono.selectedSubtitleSegmentStroke, on: monoSurfaces.lane)
+                > ContrastMath.ratio(of: mono.accentPrimaryStroke, on: monoSurfaces.lane)
+        )
     }
 
     /// Every non-split theme already cleared the bar; the override must not be

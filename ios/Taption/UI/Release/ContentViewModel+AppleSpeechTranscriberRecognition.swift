@@ -241,6 +241,9 @@ extension ContentViewModel {
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
             }
             let cutGapAlignmentApplied = applyAutoCaptionCutGapAlignmentIfArmedAtStart()
+            // Menu merge: a combined 시작 finishes with speaker recognition,
+            // which needs the captions this pass just produced.
+            let combinedRunSpeakerStarted = startSpeakerRecognitionIfArmedByCombinedRun()
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: .appleSpeechTranscriber,
                 snapshotCount: 1
@@ -288,6 +291,7 @@ extension ContentViewModel {
                     whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
                 ),
                 "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
+                "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]
             fields.merge(

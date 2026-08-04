@@ -6,12 +6,32 @@ extension Notification.Name {
     )
 }
 
+/// The merged 자동 자막 (Auto Caption) menu.
+///
+/// One menu now owns all four analysis functions. The 영상 분석 popup's settings
+/// layout and top-tab structure were kept as-is and the Auto Caption tab was
+/// added in FRONT of them, so the tabs read
+/// `자동 자막 | VAD | 컷 분석 | 화자 인식`. Each tab keeps its own start for
+/// just that function; the pinned bottom bar's 시작 runs all four as one
+/// combined run and 정지 stops whatever is running, from any tab.
+///
+/// The type and file names are unchanged on purpose: `popup.waveform_vad_run`,
+/// `button.video_analysis.tab.*` and `button.waveform_vad_run.*` are already
+/// targeted by device automation, and the source-path guards in
+/// `TaptionStudioSoftVisualSystemTests` name this file.
 struct WaveformVADRunPopupView: View {
     enum Tab: String, CaseIterable {
+        case autoCaption = "auto_caption"
         case vad
         case cut
         case speaker
     }
+
+    /// Height the merged menu asks for, clamped to the dismissal-scrim safe
+    /// viewport. Four tabs plus a pinned run bar need more room than the
+    /// three-tab popup used, and the tallest tab (the model list) scrolls.
+    static let preferredHeight: CGFloat = 600
+    static let safeVerticalInset: CGFloat = 18
 
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
@@ -21,24 +41,38 @@ struct WaveformVADRunPopupView: View {
     let subtitleAutoSnapEnabled: Bool
     let clipAnalysisProgress: Double?
     let canStartSpeakerRecognition: Bool
-    /// Owner Settings gate. When off the tab stays visible and explains where to
-    /// turn it on, but the run button cannot start the engine.
+    /// Owner gate, relocated from 설정 › 음성 into the 화자 인식 tab. When off the
+    /// tab stays visible and offers the switch, but no run can start the engine.
     let isSpeakerRecognitionEnabled: Bool
+    let isSpeakerLearningEnabled: Bool
     let speakerDiarizationProgress: Double?
+    /// The 자동 자막 tab's content, built by the canvas so this menu does not
+    /// re-thread the whole recognition surface through its own parameter list.
+    let autoCaptionTab: STTRecognitionPopupView
+    let whisperRecognitionMenuState: WhisperRecognitionMenuState
     /// Apply settings without starting (owner: Apply / Start 분리).
     let onApply: (EditorInterfaceSettings, Bool) -> Void
     /// Apply settings and start the VAD run.
     let onStart: (EditorInterfaceSettings, Bool) -> Void
+    /// Apply the VAD tab's settings and start the COMBINED run across
+    /// 자동 자막 + VAD + 컷 분석 + 화자 인식.
+    let onStartCombinedRun: (EditorInterfaceSettings, Bool) -> Void
+    /// Stops whatever is running, from any tab.
+    let onStopRun: () -> Void
     let onChangePrecision: (Int) -> Void
     let onChangeAutoCut: (Bool) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
+    let onSetSpeakerRecognitionEnabled: (Bool) -> Void
+    let onSetSpeakerLearningEnabled: (Bool) -> Void
+    let onForgetLearnedSpeakerVoices: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
-    @State private var selectedTab: Tab = .vad
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var selectedTab: Tab
     @State private var draftPresetLevel: Int
     @State private var draftNoiseSuppressionEnabled: Bool
     @State private var draftStartFresh: Bool
@@ -46,6 +80,7 @@ struct WaveformVADRunPopupView: View {
     init(
         settings: EditorInterfaceSettings,
         loadState: WaveformSpeechRegionLoadState,
+        initialTab: Tab = .autoCaption,
         hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
         autoCutEnabled: Bool = false,
@@ -53,14 +88,22 @@ struct WaveformVADRunPopupView: View {
         clipAnalysisProgress: Double? = nil,
         canStartSpeakerRecognition: Bool = false,
         isSpeakerRecognitionEnabled: Bool = EditorInterfaceSettings.defaultSpeakerRecognitionEnabled,
+        isSpeakerLearningEnabled: Bool = EditorInterfaceSettings.defaultSpeakerLearningEnabled,
         speakerDiarizationProgress: Double? = nil,
+        autoCaptionTab: STTRecognitionPopupView,
+        whisperRecognitionMenuState: WhisperRecognitionMenuState,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
+        onStartCombinedRun: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
+        onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeAutoCut: @escaping (Bool) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
+        onSetSpeakerRecognitionEnabled: @escaping (Bool) -> Void = { _ in },
+        onSetSpeakerLearningEnabled: @escaping (Bool) -> Void = { _ in },
+        onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
@@ -73,15 +116,24 @@ struct WaveformVADRunPopupView: View {
         self.clipAnalysisProgress = clipAnalysisProgress
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
         self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
+        self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
         self.speakerDiarizationProgress = speakerDiarizationProgress
+        self.autoCaptionTab = autoCaptionTab
+        self.whisperRecognitionMenuState = whisperRecognitionMenuState
         self.onApply = onApply
         self.onStart = onStart
+        self.onStartCombinedRun = onStartCombinedRun
+        self.onStopRun = onStopRun
         self.onChangePrecision = onChangePrecision
         self.onChangeAutoCut = onChangeAutoCut
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
+        self.onSetSpeakerRecognitionEnabled = onSetSpeakerRecognitionEnabled
+        self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
+        self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         self.onDismiss = onDismiss
+        _selectedTab = State(initialValue: initialTab)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
         _draftNoiseSuppressionEnabled = State(initialValue: normalized.waveformVADNoiseSuppressionEnabled)
         _draftStartFresh = State(initialValue: hasExistingClipSplits)
@@ -95,6 +147,26 @@ struct WaveformVADRunPopupView: View {
     private var isAnalyzing: Bool { clipAnalysisProgress != nil }
 
     private var canStartVAD: Bool { !isLoading }
+
+    /// Anything the merged menu can start is currently running, so 정지 is live
+    /// on every tab.
+    private var isAnyRunActive: Bool {
+        isLoading
+            || isAnalyzing
+            || speakerDiarizationProgress != nil
+            || whisperRecognitionMenuState.isRecognitionRunning
+    }
+
+    /// The combined run leads with Auto Caption, so it inherits Auto Caption's
+    /// unchanged start guard: an unselected or undownloaded STT1 cannot start a
+    /// pass. The guidance for that case stays on the 자동 자막 tab's own start,
+    /// next to the model rows that resolve it.
+    private var canStartCombinedRun: Bool {
+        !isAnyRunActive
+            && STTRecognitionPopupInteractionPolicy.startTap(
+                state: whisperRecognitionMenuState
+            ) == .startRecognition
+    }
 
     /// Single source of truth for the speaker run button so the enabled state
     /// and the tap guard can never disagree.
@@ -120,25 +192,50 @@ struct WaveformVADRunPopupView: View {
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                tabBar
-                switch selectedTab {
-                case .vad:
-                    vadTab
-                case .cut:
-                    cutTab
-                case .speaker:
-                    speakerTab
+            GeometryReader { proxy in
+                // One measured size for EVERY tab (owner: 팝업창 화면 큰걸로
+                // 통일) so switching tabs never resizes the popup. The width
+                // follows the widest tab — the Auto Caption model list — and
+                // each tab's content scrolls inside the fixed body.
+                let popupWidth = STTRecognitionPopupLayoutPolicy.idealWidth(
+                    availableWidth: proxy.size.width,
+                    isCompact: horizontalSizeClass == .compact,
+                    measuredTexts: STTRecognitionPopupView.measuredTexts(
+                        state: whisperRecognitionMenuState,
+                        localization: appUILocalization
+                    )
+                )
+                let popupHeight = min(
+                    max(1, proxy.size.height - Self.safeVerticalInset * 2),
+                    Self.preferredHeight
+                )
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    tabBar
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            switch selectedTab {
+                            case .autoCaption:
+                                autoCaptionTab
+                            case .vad:
+                                vadTab
+                            case .cut:
+                                cutTab
+                            case .speaker:
+                                speakerTab
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    runControlBar
                 }
-                Spacer(minLength: 0)
+                .padding(14)
+                .frame(width: popupWidth, height: popupHeight, alignment: .top)
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
-            .padding(14)
-            // Fixed size for BOTH tabs (owner: 팝업창 화면 큰걸로 통일) so switching
-            // tabs never resizes the popup; content top-aligns and the spacer
-            // absorbs the remainder.
-            .frame(width: 390, height: 540, alignment: .top)
-            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.waveform_vad_run")
@@ -155,13 +252,13 @@ struct WaveformVADRunPopupView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(uiText(AppUIStrings.videoAnalysisMenuTitle))
+            Text(uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 .font(.system(
                     size: TaptionTypographyMetrics.screenTitleFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text(uiText(AppUIStrings.videoAnalysisPopupSubtitle))
+            Text(uiText(AppUIStrings.autoCaptionMenuPopupSubtitle))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
                     weight: .regular
@@ -177,6 +274,8 @@ struct WaveformVADRunPopupView: View {
             selectedItem: selectedTab,
             title: { tab in
                 switch tab {
+                case .autoCaption:
+                    return uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
                 case .vad: return "VAD"
                 case .cut: return uiText(AppUIStrings.videoAnalysisCutTabTitle)
                 case .speaker: return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
@@ -188,6 +287,103 @@ struct WaveformVADRunPopupView: View {
             },
             onSelect: { selectedTab = $0 }
         )
+    }
+
+    // MARK: - Combined run bar
+
+    /// 시작 / 정지 pinned to the bottom of the menu and ACTIVE on every tab.
+    /// 시작 runs the four configured functions as one combined run; the VAD
+    /// tab's drafted settings are applied first, exactly as its own start does.
+    private var runControlBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let activeRun = activeRunSummary {
+                combinedRunProgressRow(title: activeRun.title, progress: activeRun.progress)
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                footerButton(
+                    title: uiText("Start"),
+                    accessibilityID: "button.auto_caption_menu.start",
+                    isProminent: true,
+                    isEnabled: canStartCombinedRun
+                ) {
+                    guard canStartCombinedRun else { return }
+                    onStartCombinedRun(appliedSettings, hasExistingClipSplits && draftStartFresh)
+                }
+                footerButton(
+                    title: uiText("Stop"),
+                    accessibilityID: "button.auto_caption_menu.stop",
+                    isProminent: false,
+                    isEnabled: isAnyRunActive
+                ) {
+                    guard isAnyRunActive else { return }
+                    onStopRun()
+                }
+            }
+        }
+    }
+
+    /// One progress surface for the combined run: the lane that is actually
+    /// executing right now, in the dependency order the run uses.
+    private var activeRunSummary: (title: String, progress: Double?)? {
+        if whisperRecognitionMenuState.isRecognitionRunning {
+            return (
+                uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle),
+                whisperRecognitionMenuState.progressFraction
+            )
+        }
+        if let clipAnalysisProgress {
+            return (uiText(AppUIStrings.cutAnalysisAnalyzingTitle), clipAnalysisProgress)
+        }
+        if let speakerDiarizationProgress {
+            return (
+                uiText(AppUIStrings.speakerRecognitionAnalyzingTitle),
+                speakerDiarizationProgress
+            )
+        }
+        if isLoading {
+            return ("VAD", nil)
+        }
+        return nil
+    }
+
+    private func combinedRunProgressRow(title: String, progress: Double?) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .lineLimit(1)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(editorInterfaceSettings.palette.subtleControlFill)
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                        .frame(
+                            width: max(0, min(1, progress ?? 1)) * geometry.size.width
+                        )
+                }
+            }
+            .frame(height: 6)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+            )
+            if let progress {
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+        }
+        .accessibilityIdentifier("progress.auto_caption_menu.run")
     }
 
     // MARK: - VAD tab
@@ -553,6 +749,12 @@ struct WaveformVADRunPopupView: View {
                 .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
 
+            // Relocated from 설정 › 음성 (owner): the 화자 인식 and 화자 학습
+            // settings now live only here, next to the run they gate. The
+            // stores and persisted keys behind them are unchanged.
+            speakerRecognitionSettingRow
+            speakerLearningSettingRow
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(uiText(AppUIStrings.speakerRecognitionPrivacyDetail))
                     .font(.system(
@@ -613,6 +815,90 @@ struct WaveformVADRunPopupView: View {
                 }
             }
         }
+    }
+
+    /// 화자 인식 on/off — the same persisted `speakerRecognitionEnabled` flag the
+    /// Settings row wrote, presented in the tab that owns the feature.
+    private var speakerRecognitionSettingRow: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsSpeakerRecognitionTitle),
+            detail: uiText(AppUIStrings.settingsSpeakerRecognitionDetail),
+            isOn: isSpeakerRecognitionEnabled,
+            accessibilityID: "toggle.settings.speaker_recognition_enabled"
+        ) {
+            onSetSpeakerRecognitionEnabled(!isSpeakerRecognitionEnabled)
+        }
+    }
+
+    /// 화자 학습, with its forget button. A remembered voice is only ever
+    /// produced by a recognition run, so it stays disabled while 화자 인식 is off.
+    private var speakerLearningSettingRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(uiText(AppUIStrings.settingsSpeakerLearningTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(uiText(AppUIStrings.settingsSpeakerLearningDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button {
+                onSetSpeakerLearningEnabled(!isSpeakerLearningEnabled)
+            } label: {
+                ZStack {
+                    Capsule()
+                        .fill(isSpeakerLearningEnabled
+                            ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                            : editorInterfaceSettings.palette.subtleControlFill)
+                        .frame(width: 44, height: 24)
+                    Circle()
+                        .fill(isSpeakerLearningEnabled
+                            ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                            : editorInterfaceSettings.palette.primaryText)
+                        .frame(width: 18, height: 18)
+                        .offset(x: isSpeakerLearningEnabled ? 9 : -9)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(!isSpeakerRecognitionEnabled)
+            .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(uiText(AppUIStrings.settingsSpeakerLearningTitle))
+            .accessibilityHint(uiText(AppUIStrings.settingsSpeakerLearningDetail))
+            .accessibilityValue(isSpeakerLearningEnabled ? "on" : "off")
+            .accessibilityIdentifier("toggle.settings.speaker_learning_enabled")
+
+            footerButton(
+                title: uiText(AppUIStrings.settingsSpeakerLearningResetTitle),
+                accessibilityID: "button.settings.speaker_learning.reset",
+                isProminent: false,
+                isEnabled: true,
+                action: onForgetLearnedSpeakerVoices
+            )
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
     }
 
     private func speakerProgressRow(progress: Double) -> some View {
@@ -819,5 +1105,9 @@ struct WaveformVADRunPopupView: View {
 
     private func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+
+    private func uiText(key: String, source: String) -> String {
+        appUILocalization.text(key: key, source: source)
     }
 }

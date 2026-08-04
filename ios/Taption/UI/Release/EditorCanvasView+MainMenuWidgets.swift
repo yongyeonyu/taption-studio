@@ -6,8 +6,8 @@ private enum EditorMainMenuPopup: Equatable {
     case settings
     case projectMenu
     case subtitleStyle
+    /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     case whisperRecognition
-    case waveformVAD
     /// Phone Phase 1 (batch 2026-08-04 #10): the tab bar's 더보기 popup.
     case phoneMoreMenu
 }
@@ -104,15 +104,8 @@ extension EditorCanvasView {
                     clearsActiveSubtitleSelectionMove: true
                 )
                 onPrewarmWhisperRecognitionModel()
+                autoCaptionMenuInitialTab = .autoCaption
                 isWhisperRecognitionPopupPresented = true
-            },
-            onVADMenu: {
-                prepareNonTextPopupPresentation("waveform_vad")
-                prepareBottomMenuPopupAction(
-                    preserving: .waveformVAD,
-                    clearsActiveSubtitleSelectionMove: true
-                )
-                isWaveformVADPopupPresented = true
             },
             // VAD analysis is a separate mode from video / cut analysis, so a
             // VAD run keeps the video-analysis indicator at 0 / off
@@ -359,9 +352,6 @@ extension EditorCanvasView {
         }
         if popup != .whisperRecognition {
             isWhisperRecognitionPopupPresented = false
-        }
-        if popup != .waveformVAD {
-            isWaveformVADPopupPresented = false
         }
         if popup != .phoneMoreMenu {
             isPhoneMoreMenuPopupPresented = false

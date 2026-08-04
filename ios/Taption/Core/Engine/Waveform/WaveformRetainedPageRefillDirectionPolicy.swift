@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
+import os
 
 /// Resolved refill geometry of one retained timeline page, in viewports.
 ///
@@ -211,6 +213,117 @@ nonisolated enum WaveformRetainedPageRefillDirectionPolicy {
     }
 }
 
+/// Build-36 device evidence ("드래그 중 웨이브폼이 사라짐", session
+/// `A028F4BB-…`, 252 `waveform_surface_state` rows): 30 of the 36
+/// `page_replaced` rows carry `interaction_active=false`. The physical gate
+/// (`BackgroundAnalysisInteractionGate`) releases on TOUCH-UP, but an iOS scroll
+/// keeps moving through deceleration, so the direction hold and the capacity
+/// hold both disarmed while the content offset was still travelling — and the
+/// very next resolve re-placed and re-rastered a 4–10 viewport page in the
+/// middle of visible motion.
+///
+/// This is the missing half of the gate: a SETTLE hold, derived only from the
+/// `contentOffsetX` the retained lanes already sample.
+///
+/// - It holds while the offset is still changing.
+/// - It releases `stationarySampleCountBeforeRelease` stationary samples after
+///   motion stops — the same idle-run rule the direction step function already
+///   uses, so a duplicate SwiftUI body evaluation cannot read as "the user
+///   stopped".
+/// - It ALSO releases after `maximumHoldSeconds` without a moving sample. The
+///   sampling rule alone could latch if the last sample of a fling were the last
+///   body evaluation ever; a hold that can outlive the motion it protects would
+///   freeze adaptive capacity for the rest of the session.
+nonisolated enum WaveformRetainedPageSettleHoldPolicy {
+    /// Consecutive stationary samples before the settle hold releases. Same
+    /// value, and same reason, as
+    /// `WaveformRetainedPageRefillDirectionPolicy.idleSampleCountBeforeSymmetric`.
+    static let stationarySampleCountBeforeRelease =
+        WaveformRetainedPageRefillDirectionPolicy.idleSampleCountBeforeSymmetric
+    /// Fail-safe ceiling. iOS scroll deceleration is well under this, so a real
+    /// fling always releases through the sample rule; this only bounds the case
+    /// where sampling stops.
+    static let maximumHoldSeconds: TimeInterval = 1.5
+
+    /// Pure decision: `(last motion, stationary run, now) -> still settling?`.
+    static func isHolding(
+        lastMotionAt: TimeInterval?,
+        stationarySampleCount: Int,
+        now: TimeInterval
+    ) -> Bool {
+        guard let lastMotionAt else { return false }
+        guard stationarySampleCount < stationarySampleCountBeforeRelease else {
+            return false
+        }
+        guard now.isFinite, lastMotionAt.isFinite else { return false }
+        return now - lastMotionAt < maximumHoldSeconds
+    }
+}
+
+/// The one settle hold every retained lane resolves against.
+///
+/// Shared for the same reason `AdaptiveRetainedPageCapacityHold` is shared: the
+/// waveform/ruler page, the retained content layer and the capacity policy must
+/// all agree that the same deceleration is still in flight, or one of them
+/// re-places its page while the others hold theirs.
+nonisolated final class WaveformRetainedPageSettleHold: Sendable {
+    static let shared = WaveformRetainedPageSettleHold()
+
+    private struct State {
+        var lastMotionAt: TimeInterval?
+        var stationarySampleCount = 0
+    }
+
+    private let state = OSAllocatedUnfairLock<State>(initialState: State())
+
+    /// Feeds one sampled input frame in. `isMoving` is the direction tracker's
+    /// own measurement, so no lane needs a second motion definition.
+    func recordSample(
+        isMoving: Bool,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        state.withLock { current in
+            if isMoving {
+                current.lastMotionAt = now
+                current.stationarySampleCount = 0
+            } else if current.lastMotionAt != nil {
+                current.stationarySampleCount = min(
+                    WaveformRetainedPageSettleHoldPolicy
+                        .stationarySampleCountBeforeRelease,
+                    current.stationarySampleCount + 1
+                )
+            }
+        }
+    }
+
+    func isHolding(now: TimeInterval = CACurrentMediaTime()) -> Bool {
+        state.withLock { current in
+            WaveformRetainedPageSettleHoldPolicy.isHolding(
+                lastMotionAt: current.lastMotionAt,
+                stationarySampleCount: current.stationarySampleCount,
+                now: now
+            )
+        }
+    }
+
+    /// Physical gate OR settling. This is the value the retained-page CAPACITY
+    /// hold consumes, so touch-up no longer disarms it in the middle of visible
+    /// motion. The direction signal deliberately keeps the physical gate — see
+    /// `WaveformRetainedPageRefillDirectionTracker.direction`.
+    static func isRetainedPageHoldActive(
+        now: TimeInterval = CACurrentMediaTime()
+    ) -> Bool {
+        BackgroundAnalysisInteractionGate.shared.isInteractionActive
+            || shared.isHolding(now: now)
+    }
+
+    /// Test-only reset; production never needs it because the hold is bounded
+    /// by both the stationary run and the wall-clock ceiling.
+    func reset() {
+        state.withLock { $0 = State() }
+    }
+}
+
 /// Thin per-lane owner of the pure signal above.
 ///
 /// Reference type for the same reason `WaveformRetainedRenderWindowCache` is
@@ -219,6 +332,11 @@ nonisolated enum WaveformRetainedPageRefillDirectionPolicy {
 /// no publishing, no allocation per sample.
 nonisolated final class WaveformRetainedPageRefillDirectionTracker {
     private var state = WaveformRetainedPageRefillDirectionState()
+    /// Last offset this tracker saw, kept independently of the policy anchor:
+    /// the anchor is consumed by the interaction hold, and the settle hold must
+    /// keep measuring motion during that hold too, otherwise touch-up would
+    /// start the release countdown while the fling is still travelling.
+    private var lastSampledContentOffsetX: CGFloat?
 
     var currentDirection: SubtitleSegmentMaterializationDirection {
         state.direction
@@ -227,21 +345,35 @@ nonisolated final class WaveformRetainedPageRefillDirectionTracker {
     /// Samples the live content offset for this input frame and returns the
     /// direction the retained page should refill toward.
     ///
-    /// `isInteractionActive` defaults to the live physical-interaction gate for
-    /// the same reason `AdaptiveRetainedPageCapacityPolicy
-    /// .currentResidentViewportCount()` is a default argument on the window
-    /// policies: every retained lane that samples this tracker must hold the
-    /// same direction for the same gesture, and a lane that had to remember to
-    /// pass the flag would be one edit away from re-placing its page mid-drag
-    /// again. Tests inject the value explicitly.
+    /// `isInteractionActive` stays the PHYSICAL gate. The settle hold is fed
+    /// from here but deliberately does not gate the direction: a committed
+    /// direction requires 2% of a viewport of sustained travel, and holding it
+    /// through deceleration as well would mean a sustained pan could never
+    /// commit a direction at all — the directional-refill feature would only
+    /// ever act after the motion it was meant to run ahead of. The build-36
+    /// mid-momentum re-placements are capacity changes, not direction commits:
+    /// their `content_offset_x` moved 5 pt between rows (well under the 27 pt
+    /// commit threshold at a 1366 pt viewport) while the governor's live budget
+    /// moved 343 MB -> 380 MB in the same window.
+    ///
+    /// Tests inject every value explicitly.
     @discardableResult
     func direction(
         contentOffsetX: CGFloat,
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
         isInteractionActive: Bool =
-            BackgroundAnalysisInteractionGate.shared.isInteractionActive
+            BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+        settleHold: WaveformRetainedPageSettleHold? = .shared,
+        now: TimeInterval = CACurrentMediaTime()
     ) -> SubtitleSegmentMaterializationDirection {
+        settleHold?.recordSample(
+            isMoving: isMovingSample(
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth
+            ),
+            now: now
+        )
         state = WaveformRetainedPageRefillDirectionPolicy.advanced(
             state,
             contentOffsetX: contentOffsetX,
@@ -250,5 +382,26 @@ nonisolated final class WaveformRetainedPageRefillDirectionTracker {
             isInteractionActive: isInteractionActive
         )
         return state.direction
+    }
+
+    /// Same "is this sample movement at all" threshold the step function uses,
+    /// measured against this tracker's own previous sample.
+    private func isMovingSample(
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat
+    ) -> Bool {
+        defer {
+            if contentOffsetX.isFinite {
+                lastSampledContentOffsetX = contentOffsetX
+            }
+        }
+        guard contentOffsetX.isFinite,
+              viewportWidth.isFinite, viewportWidth > 0,
+              let previous = lastSampledContentOffsetX else {
+            return false
+        }
+        return abs(previous - contentOffsetX)
+            > viewportWidth
+            * WaveformRetainedPageRefillDirectionPolicy.idleViewportFraction
     }
 }

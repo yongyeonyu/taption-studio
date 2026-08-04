@@ -1517,6 +1517,76 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    // MARK: - Build-36: hand-off must not read as a blank
+
+    /// Build-36 evidence (session `A028F4BB-…`): every one of the 23
+    /// `timeline_gpu_waveform_surface_swap` rows is `legacy_to_gpu`, a mode only
+    /// a host that never presented can reach — so the Metal waveform host was
+    /// REMOUNTED 23 times, and each remount published `renderer=none` for
+    /// 0.5-1.5 s while the retained Canvas was resident underneath the whole
+    /// time.
+    ///
+    /// Losing Metal is a hand-off to the Canvas. `.none` is reserved for the
+    /// state where neither owner can paint.
+    func testLosingTheMetalSurfaceHandsOffToTheCanvasInsteadOfReportingBlank() throws {
+        let source = try sourceText("Taption/UI/Release/TimelineWaveformGPUScene.swift")
+        XCTAssertTrue(
+            source.contains(
+                """
+                        let canPresentRetainedCanvas =
+                            !(configuration?.cache.isEmpty ?? true)
+                """
+            ),
+            "readiness loss must consult whether a retained Canvas can present"
+        )
+        XCTAssertTrue(
+            source.contains("? .metal")
+                && source.contains(": (canPresentRetainedCanvas ? .fallbackCanvas : .none)"),
+            "not-ready with resident peaks must report the fallback owner"
+        )
+        // The Canvas really is unconditionally resident while peaks exist, which
+        // is what makes the hand-off truthful rather than optimistic.
+        XCTAssertTrue(
+            TimelineWaveformGPUScenePlan.shouldKeepLegacyWaveformResident(
+                isGPUSceneEnabled: true,
+                isGPUSceneReady: false,
+                cacheIsEmpty: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUScenePlan.shouldKeepLegacyWaveformResident(
+                isGPUSceneEnabled: true,
+                isGPUSceneReady: true,
+                cacheIsEmpty: false
+            )
+        )
+    }
+
+    /// SwiftUI mounts the replacement representable BEFORE dismantling the
+    /// outgoing one, so a dismantle that always published "not ready" demoted a
+    /// lane that already had a live successor.
+    func testOnlyTheLastWaveformHostLeavingPublishesTheReadinessLoss() throws {
+        let source = try sourceText("Taption/UI/Release/TimelineWaveformGPUScene.swift")
+        XCTAssertTrue(
+            source.contains("TimelineWaveformGPUSceneUIView.noteHostMounted()"),
+            "every mounted host must be counted"
+        )
+        XCTAssertTrue(
+            source.contains(
+                """
+                        if TimelineWaveformGPUSceneUIView.noteHostDismantled() {
+                            view.notifyReadiness(false)
+                        }
+                """
+            ),
+            "the readiness loss must be gated on the last host leaving"
+        )
+        XCTAssertTrue(
+            source.contains("\"timeline_gpu_waveform_host_lifecycle\""),
+            "waveform host remounts must be countable in a device log"
+        )
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

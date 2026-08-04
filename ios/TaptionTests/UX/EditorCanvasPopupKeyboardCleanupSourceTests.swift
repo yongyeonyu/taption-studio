@@ -101,14 +101,18 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             #expect(popupsSource.contains(token), "Missing popup cleanup route: \(token)")
         }
 
+        // Menu merge: the single 자동 자막 entry replaced the separate
+        // `waveform_vad` route; the analysis surfaces are its tabs now.
         for token in [
             #"prepareNonTextPopupPresentation("stt_recognition")"#,
-            #"prepareNonTextPopupPresentation("waveform_vad")"#,
             #"prepareNonTextPopupPresentation("editor_settings")"#,
             #"prepareNonTextPopupPresentation("subtitle_style")"#
         ] {
             #expect(mainMenuSource.contains(token), "Missing main menu cleanup route: \(token)")
         }
+        // The capture lane still opens the same merged menu on its VAD tab, so
+        // that entry keeps running the shared cleanup first.
+        #expect(popupsSource.contains(#"prepareNonTextPopupPresentation("video_analysis")"#))
     }
 
     @Test func nonTextPopupCleanupRunsBeforePopupStateIsPublished() throws {
@@ -614,10 +618,14 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             ).count - 1 == 1
         )
 
-        for popup in ["settings", "subtitleStyle", "whisperRecognition", "waveformVAD", "phoneMoreMenu"] {
+        // Menu merge: `waveformVAD` is gone as a separate popup route — the VAD,
+        // cut and speaker surfaces are tabs of `whisperRecognition` now, so one
+        // route covers them.
+        for popup in ["settings", "subtitleStyle", "whisperRecognition", "phoneMoreMenu"] {
             #expect(source.contains("preserving: .\(popup)"))
             #expect(source.contains("if popup != .\(popup)"))
         }
+        #expect(!source.contains("preserving: .waveformVAD"))
     }
 
     @Test func deliberateTextTapEntryClearsExplicitHideLatchBeforeAdmission() throws {

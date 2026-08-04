@@ -69,9 +69,8 @@ struct EditorSettingsPopupView: View {
         unusedModelIDs: []
     )
     var onDeleteUnusedWhisperModels: () -> Void = {}
-    /// Owner forget button for 화자학습. Defaulted so existing call sites that do
-    /// not surface the action keep compiling.
-    var onResetLearnedSpeakerProfiles: () -> Void = {}
+    // The 화자학습 forget button moved with its toggle into the merged
+    // 자동 자막 menu's 화자 인식 tab, so Settings no longer routes it.
     let initialCategory: SettingsCategory
     let onChange: (EditorInterfaceSettings) -> Void
     /// Call-time read of the model's settings (stale-prop immunity for
@@ -99,9 +98,6 @@ struct EditorSettingsPopupView: View {
     @State var isTestConsolePresented = false
     @State var originalSettingsSnapshot: EditorInterfaceSettings?
     @State var isSaveConfirmationPresented = false
-    @State var shouldResyncWaveformVADDraftFromSettings = false
-    @State var waveformVADDraftEnabled = EditorInterfaceSettings.defaultWaveformVADEnabled
-    @State var waveformVADDraftPresetLevel = EditorInterfaceSettings.defaultWaveformVADPresetLevel
     // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
     // only the slider's immediate SwiftUI presentation value.
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.defaultRate
@@ -291,17 +287,11 @@ struct EditorSettingsPopupView: View {
             if originalSettingsSnapshot == nil {
                 originalSettingsSnapshot = settings.normalized
             }
-            restoreWaveformVADDraft(from: settings)
             if !didApplyInitialNavigation {
                 selectedCategory = initialCategory
                 didApplyInitialNavigation = true
             }
             normalizeSelectedCategory()
-        }
-        .onChange(of: settings.normalized) { _, newValue in
-            guard shouldResyncWaveformVADDraftFromSettings else { return }
-            restoreWaveformVADDraft(from: newValue)
-            shouldResyncWaveformVADDraftFromSettings = false
         }
         .onChange(of: showsVoiceSettings) { _, newValue in
             guard !newValue else { return }
@@ -340,7 +330,6 @@ struct EditorSettingsPopupView: View {
                 accessibilityID: "button.settings.default",
                 isProminent: false,
                 action: {
-                    shouldResyncWaveformVADDraftFromSettings = true
                     onChange(EditorInterfaceSettings())
                 }
             )
@@ -349,10 +338,7 @@ struct EditorSettingsPopupView: View {
                 title: uiText(AppUIStrings.settingsLoadTitle),
                 accessibilityID: "button.settings.load_user_default",
                 isProminent: false,
-                action: {
-                    shouldResyncWaveformVADDraftFromSettings = true
-                    onLoadUserDefault()
-                }
+                action: onLoadUserDefault
             )
 
             settingsFooterButton(
@@ -396,11 +382,11 @@ struct EditorSettingsPopupView: View {
     }
 
     var effectiveSettingsForSave: EditorInterfaceSettings {
-        // Rebase the VAD draft onto the LATEST model settings, not this
-        // view's prop: a stale prop at save/dismiss re-applied old values
-        // over rows the user had just changed (device jsonl: the scissors
-        // mode reverted subtitle→clip ~3s after apply, at the Save tap).
-        settingsApplyingWaveformVADDraft(to: latestSettings?() ?? settings)
+        // Read the LATEST model settings, not this view's prop: a stale prop at
+        // save/dismiss re-applied old values over rows the user had just
+        // changed (device jsonl: the scissors mode reverted subtitle→clip ~3s
+        // after apply, at the Save tap).
+        (latestSettings?() ?? settings).normalized
     }
 
     func applyDraftSettingsAndDismiss() {

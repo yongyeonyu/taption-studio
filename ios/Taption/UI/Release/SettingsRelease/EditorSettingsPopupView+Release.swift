@@ -825,13 +825,13 @@ extension EditorSettingsPopupView {
         }
     }
 
+    /// Owner menu merge: VAD, 화자 인식 and 화자 학습 left this category. They
+    /// now live only in the merged 자동 자막 menu, in the tab that runs them —
+    /// the stores and persisted keys behind them are unchanged.
     var speechCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             waveformFloorRow
             waveformHeightRow
-            vadSettingsSection
-            speakerRecognitionToggle
-            speakerLearningToggle
             voiceSettingsCompactSection
         }
      }
