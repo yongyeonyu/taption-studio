@@ -403,6 +403,121 @@ struct TimelineLaneSilenceAddHitTargetTests {
         )
     }
 
+    /// Owner 2026-08-05, build 39 ("다이아몬드 - 여전히 안됨"): the SELECTED
+    /// segment with a live playhead transaction still showed pale, hollow
+    /// diamonds THROUGH its yellow border.
+    ///
+    /// The page's localized playback/scrub highlight layer gated only its FILL
+    /// on lane ownership and always painted its stroke, so it re-drew the
+    /// emphasized selected/active border that the retained node already owns —
+    /// on top of the retained diamonds hosted below the whole page, which no z
+    /// inside either surface can undo. Every page stroke of a segment body must
+    /// route through the same predicate the diamond-ownership decision reads.
+    @Test func EveryPageBodyStrokeRoutesThroughTheOwnershipPolicy() throws {
+        let laneSource = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        let highlightLayer = try sourceSlice(
+            in: laneSource,
+            from: "private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer",
+            to: "private final class SubtitleFrameTrackLocalizedHighlightHostView"
+        )
+        #expect(
+            highlightLayer.contains(
+                "SubtitleLaneBasePresentationOwnerPolicy\n"
+                    + "                .swiftUIPageDrawsSegmentOutline("
+            )
+        )
+        #expect(
+            highlightLayer.contains(
+                "vectorSceneEnabled: vectorSceneOwnsBaseArtwork,"
+            )
+        )
+        // Both resolved styles carry the decision, so the neutralizing pass
+        // cannot re-add the stroke the active pass just stood down.
+        #expect(
+            highlightLayer.components(
+                separatedBy: "drawsStroke: drawsOutline"
+            ).count - 1 == 2
+        )
+        // Only the pixels stand down: the fill rect is inset from `lineWidth`,
+        // so zeroing the width would move the highlight geometry.
+        #expect(
+            laneSource.contains(
+                "highlightLayer.strokeColor = style.drawsStroke\n"
+                    + "            ? style.strokeColor\n"
+                    + "            : UIColor.clear.cgColor"
+            )
+        )
+        #expect(
+            laneSource.contains("highlightLayer.lineWidth = style.lineWidth")
+        )
+        // The mount declares the shipping owner.
+        #expect(
+            laneSource.contains(
+                "vectorSceneOwnsBaseArtwork:\n"
+                    + "                        !swiftUIPageBuildsBaseArtwork,"
+            )
+        )
+    }
+
+    /// A visible diamond looks the same whichever lane painted it. The retained
+    /// lane strokes the rhombus AND the centred mark from one path, so the mark
+    /// inherits the outline width; the SwiftUI glyph drew a thinner, paler
+    /// `8 x 1 @ 0.82` mark against that `1.8/1.2 @ 0.94` outline.
+    @Test func BothLanesDeriveOneDiamondGlyphStyle() throws {
+        let contract = SubtitleSegmentVisualContract.self
+        #expect(contract.diamondOutlineWidth(isHighlighted: true) == 1.8)
+        #expect(contract.diamondOutlineWidth(isHighlighted: false) == 1.2)
+        #expect(
+            contract.diamondOutlineWidth(isHighlighted: true)
+                > contract.diamondOutlineWidth(isHighlighted: false)
+        )
+        #expect(contract.diamondOutlineOpacity == 0.94)
+        #expect(contract.diamondMarkWidth == 8)
+
+        let handleSource = try sourceText(
+            "Taption/UI/Release/TimelineDiamondHandleView.swift"
+        )
+        let diamondGlyph = try sourceSlice(
+            in: handleSource,
+            from: "struct DesktopLikeDiamondView: View {",
+            to: "private extension Color {"
+        )
+        #expect(
+            diamondGlyph.contains(
+                "SubtitleSegmentVisualContract.diamondOutlineWidth(\n"
+                    + "            isHighlighted: visualState.isHighlighted\n"
+                    + "        )"
+            )
+        )
+        #expect(
+            diamondGlyph.contains(
+                "width: SubtitleSegmentVisualContract.diamondMarkWidth,"
+            )
+        )
+        #expect(!diamondGlyph.contains("0.82"))
+        #expect(!diamondGlyph.contains("height: 1)"))
+
+        let hostSource = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        #expect(
+            hostSource.contains(
+                "SubtitleSegmentVisualContract\n"
+                    + "                    .diamondOutlineWidth(\n"
+                    + "                        isHighlighted: isSelected || isMergePreview\n"
+                    + "                    )"
+            )
+        )
+        #expect(
+            hostSource.contains(
+                "activeDiamondLayer.lineWidth = SubtitleSegmentVisualContract\n"
+                    + "            .diamondOutlineWidth(isHighlighted: true)"
+            )
+        )
+    }
+
     // MARK: - Source contracts
 
     /// The lane mounts the target ABOVE the handle band — a mount at body z is

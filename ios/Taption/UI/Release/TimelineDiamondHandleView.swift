@@ -898,6 +898,12 @@ nonisolated enum BoundaryHandleLifecycleDiagnosticsPolicy {
 struct DesktopLikeDiamondView: View {
     let visualState: SubtitleBoundaryHandleVisualState
 
+    private var outlineWidth: CGFloat {
+        SubtitleSegmentVisualContract.diamondOutlineWidth(
+            isHighlighted: visualState.isHighlighted
+        )
+    }
+
     var body: some View {
         ZStack {
             DiamondShape()
@@ -912,11 +918,32 @@ struct DesktopLikeDiamondView: View {
                 )
                 .overlay(
                     DiamondShape()
-                        .stroke(Color.black.opacity(0.94), lineWidth: visualState.isHighlighted ? 1.8 : 1.2)
+                        .stroke(
+                            Color.black.opacity(
+                                Double(
+                                    SubtitleSegmentVisualContract
+                                        .diamondOutlineOpacity
+                                )
+                            ),
+                            lineWidth: outlineWidth
+                        )
                 )
+            // The retained lane strokes this mark as part of the diamond path,
+            // so it always carries the outline width and alpha. Deriving both
+            // from the shared contract keeps the two lanes identical instead of
+            // leaving the page glyph a thinner, paler one-point copy.
             Rectangle()
-                .fill(Color.black.opacity(0.82))
-                .frame(width: 8, height: 1)
+                .fill(
+                    Color.black.opacity(
+                        Double(
+                            SubtitleSegmentVisualContract.diamondOutlineOpacity
+                        )
+                    )
+                )
+                .frame(
+                    width: SubtitleSegmentVisualContract.diamondMarkWidth,
+                    height: outlineWidth
+                )
         }
     }
 }

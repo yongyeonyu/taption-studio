@@ -1041,6 +1041,7 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: model.nleTimelineClips,
+            resolveVideoInfoSourceReferences: { model.videoInfoSourceReferences },
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,

@@ -219,7 +219,7 @@ struct LumaProjectExportFileSourcePackageTests {
             )
         ]
 
-        #expect(throws: LumaProjectExportError.photoLibraryClipUnsupported) {
+        #expect(throws: LumaProjectExportError.photoLibraryClipUnsupported("clip_1")) {
             try LumaProjectExport.createNewProjectPackage(
                 video: video(fileURL: videoURL, displayName: "one.mov"),
                 subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Mixed")],
@@ -229,8 +229,13 @@ struct LumaProjectExportFileSourcePackageTests {
             )
         }
         #expect(
-            LumaProjectExportError.photoLibraryClipUnsupported.errorDescription
-                == AppUIStrings.lumaProjectPhotosClipUnsupportedMessage
+            LumaProjectExportError.photoLibraryClipUnsupported("clip_1").errorDescription
+                == AppUIStrings.lumaProjectPhotosClipUnsupportedMessage("clip_1")
+        )
+        // The refusal names the offending clip, so a multi-clip project points
+        // at the one clip to replace.
+        #expect(
+            AppUIStrings.lumaProjectPhotosClipUnsupportedMessage("clip_1").contains("clip_1")
         )
     }
 

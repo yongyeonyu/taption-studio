@@ -77,6 +77,38 @@ struct PopupViewportPolicyTests {
         #expect(policy.contentMaxSize.height > 430)
     }
 
+    /// A scroll region sized past the panel's remaining space is what clips a
+    /// popup's bottom band, so the budget subtracts the fixed furniture and
+    /// never returns more than the panel has left.
+    @Test func scrollViewportTakesOnlyThePanelSpaceLeftByFixedRows() {
+        #expect(
+            PopupViewportPolicy.scrollViewportHeight(
+                panelHeight: 724,
+                reservedHeight: 394
+            ) == 330
+        )
+        #expect(
+            PopupViewportPolicy.scrollViewportHeight(
+                panelHeight: 369,
+                reservedHeight: 214
+            ) == 155
+        )
+        // Never negative, and never below one usable row.
+        #expect(
+            PopupViewportPolicy.scrollViewportHeight(
+                panelHeight: 240,
+                reservedHeight: 400
+            ) == 44
+        )
+        #expect(
+            PopupViewportPolicy.scrollViewportHeight(
+                panelHeight: 240,
+                reservedHeight: -20,
+                minimum: -10
+            ) == 240
+        )
+    }
+
     @Test func reducesScrollableContentByThePanelHeightDeficit() {
         #expect(
             PopupViewportPolicy.flexibleContentHeight(

@@ -410,6 +410,15 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle == "No Background")
     }
 
+    /// Owner (build 39): the per-speaker style editor is "Icon Style", and its
+    /// bottom-left button is just "Reset" — the long label only repeated the
+    /// panel title it sits under.
+    @Test func speakerIconStyleEditorUsesShortEnglishTitles() {
+        #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleTitle == "Icon Style")
+        #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleResetTitle == "Reset")
+        #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleButtonTitle == "Style")
+    }
+
     @Test func subtitleStyleIconAlignmentStringsStayEnglish() {
         #expect(AppUIStrings.subtitleStyleIconAlignmentTitle == "Icon Alignment")
         #expect(AppUIStrings.subtitleStyleIconAlignmentOffTitle == "Off")

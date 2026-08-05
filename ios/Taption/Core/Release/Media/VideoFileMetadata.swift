@@ -39,6 +39,24 @@ nonisolated struct VideoFileExtendedMetadata: Equatable {
     var isAwaitingSupplement: Bool = false
 
     static let empty = VideoFileExtendedMetadata()
+
+    /// How many display fields this read actually answered. The 영상 정보
+    /// diagnostic row reports it per source so a device log proves whether a
+    /// source was read or only requested.
+    var resolvedFieldCount: Int {
+        let textFields: [String?] = [
+            container, codec, audioSummary, audioFormat, recordedDate, modifiedDate,
+            createdDate, importedDate, cameraSummary, locationSummary, colorPrimaries,
+            transferFunction, yCbCrMatrix, chromaSubsampling, pixelFormat, hdrSummary
+        ]
+        let numericFields: [Bool] = [
+            fileSizeBytes != nil, bitrate != nil, audioSampleRate != nil,
+            audioBitDepth != nil, audioChannels != nil, audioBitrate != nil,
+            videoBitDepth != nil, audioTrackCount != nil
+        ]
+        return textFields.filter { ($0?.isEmpty == false) }.count
+            + numericFields.filter { $0 }.count
+    }
 }
 
 /// Exact coded chroma format and luma bit depth, read from the container's

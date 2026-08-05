@@ -342,8 +342,8 @@ struct VideoInfoMetadataFieldResolutionTests {
         #expect(sections[1].rows.first { $0.id == "used_video_b_codec" }?.value == AppUIStrings.videoInfoCheckingValue)
     }
 
-    @Test func perSourceMetadataIsRequestedOnlyForMultiSourceTimelines() {
-        let state = Self.state(details: .empty, sourceName: "timeline")
+    @Test func perSourceMetadataIsRequestedForEveryDistinctSourceThePopupStillNeeds() {
+        let unread = Self.state(details: .empty, sourceName: "timeline")
         let single = [
             Self.clip(id: "a", order: 0, displayName: "A.mov", start: 0, end: 90),
             Self.clip(id: "a2", order: 1, displayName: "A.mov", start: 90, end: 150)
@@ -353,11 +353,24 @@ struct VideoInfoMetadataFieldResolutionTests {
             Self.clip(id: "b", order: 1, displayName: "B.mp4", start: 90, end: 150)
         ]
 
-        #expect(state.usedVideoSourceReferences(for: single).isEmpty)
-        #expect(state.usedVideoSourceReferences(for: multi).map(\.key) == [
+        // Owner (build 39): a reopened project reaches the popup with no
+        // metadata, so its single source is requested too — that read is what
+        // fills 비디오 코덱 and the technical rows.
+        #expect(unread.usedVideoSourceReferences(for: single).map(\.key) == [
+            VideoPresentationState.usedVideoSourceKey(for: single[0])
+        ])
+        #expect(unread.usedVideoSourceReferences(for: multi).map(\.key) == [
             VideoPresentationState.usedVideoSourceKey(for: multi[0]),
             VideoPresentationState.usedVideoSourceKey(for: multi[1])
         ])
+
+        // A media open already ran the staged sweep; one source needs no second read.
+        var loaded = VideoFileExtendedMetadata.empty
+        loaded.container = "MOV"
+        loaded.codec = "HEVC / H.265"
+        let read = Self.state(details: loaded, sourceName: "A.mov")
+        #expect(read.usedVideoSourceReferences(for: single).isEmpty)
+        #expect(read.usedVideoSourceReferences(for: multi).count == 2)
     }
 
     // MARK: Fixtures
@@ -404,7 +417,9 @@ struct VideoInfoMetadataFieldResolutionTests {
 
     /// Real High-profile H.264 in an MP4 container, so the resolution table is
     /// proved against an actual `avcC` rather than a hand-built byte array.
-    private static func writeH264Fixture(name: String) async throws -> URL {
+    /// Shared with `VideoInfoProjectReopenMetadataTests`, which drives the same
+    /// file through the popup's own source load.
+    static func writeH264Fixture(name: String) async throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(name)_\(UUID().uuidString).mp4")
         let width = 160

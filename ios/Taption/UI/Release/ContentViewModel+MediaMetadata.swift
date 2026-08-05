@@ -1,6 +1,32 @@
+import AVFoundation
 import Foundation
 
 extension ContentViewModel {
+        /// Sources the 영상 정보 popup reads metadata from, each paired with the
+        /// runtime asset this model already resolved for it.
+        ///
+        /// Owner (build 39, device): a project reopen attaches runtime media
+        /// without running the media-open metadata sweep, so the popup has to
+        /// read the source itself. A Photos-backed clip carries a `ph://`
+        /// `sourceURL` that `AVURLAsset` cannot open, which is why the runtime
+        /// asset — not the URL — is the load input here.
+        var videoInfoSourceReferences: [VideoInfoUsedSourceReference] {
+            var assetsBySourceKey: [String: AVAsset] = [:]
+            for clip in nleTimelineClips {
+                let key = VideoPresentationState.usedVideoSourceKey(for: clip)
+                guard assetsBySourceKey[key] == nil,
+                      let asset = nleRuntimeAssetByClipID[clip.id] else { continue }
+                assetsBySourceKey[key] = asset
+            }
+            return videoState.usedVideoSourceReferences(for: nleTimelineClips).map { reference in
+                VideoInfoUsedSourceReference(
+                    key: reference.key,
+                    url: reference.url,
+                    asset: assetsBySourceKey[reference.key]
+                )
+            }
+        }
+
         func applyVideoMetadata(_ metadata: VideoFileMetadata, sourceName: String) {
             let fps = FrameClockSync.normalizeFPS(metadata.fps)
             let totalFrames = FrameClockSync.frameCount(duration: metadata.duration, fps: fps)

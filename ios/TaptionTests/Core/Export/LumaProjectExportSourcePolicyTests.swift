@@ -97,16 +97,79 @@ struct LumaProjectExportSourcePolicyTests {
         )
     }
 
-    @Test func photoLibraryClipOnTheTimelineIsBlocked() {
+    @Test func photoLibraryClipOnTheTimelineIsBlockedAndNamed() {
         let resolution = LumaProjectExportSourcePolicy.resolve(
             primaryVideoURL: fileURL("/Files/A/one.mov"),
             photoLibraryVideoIdentifier: nil,
-            clipSourceURLs: [
-                fileURL("/Files/A/one.mov"),
-                URL(string: "ph://ABCD-1234/L0/001")
+            clipSources: [
+                LumaProjectExportClipSource(clipID: "clip_a", sourceURL: fileURL("/Files/A/one.mov")),
+                LumaProjectExportClipSource(clipID: "clip_b", sourceURL: URL(string: "ph://ABCD-1234/L0/001"))
             ]
         )
-        #expect(resolution == .blocked(.photoLibraryClipInTimeline))
+        #expect(resolution == .blocked(.unpackageableClip(clipID: "clip_b", origin: .photoLibrary)))
+    }
+
+    /// Device evidence (build 39, session A6B68EB8): a multi-clip project whose
+    /// clips came from Files was refused with `photos_media_reference`. A
+    /// project keeps `selectedVideoURL == nil` plus a Photos identifier whenever
+    /// its stored primary path no longer resolves or any single clip once came
+    /// from Photos, so the timeline's own file clips must decide.
+    @Test func multiClipFilesTimelineExportsEvenWhenThePrimarySelectionIsPhotosBacked() {
+        let first = fileURL("/Files/Imported/take-1.mov")
+        let second = fileURL("/Files/Imported/take-2.mov")
+        let resolution = LumaProjectExportSourcePolicy.resolve(
+            primaryVideoURL: nil,
+            photoLibraryVideoIdentifier: "ABCD-1234/L0/001",
+            clipSources: [
+                LumaProjectExportClipSource(clipID: "clip_1", sourceURL: first),
+                LumaProjectExportClipSource(clipID: "clip_2", sourceURL: second)
+            ]
+        )
+        #expect(
+            resolution == .sources([
+                LumaProjectExportMediaSource(packagedFilename: "take-1.mov", url: first),
+                LumaProjectExportMediaSource(packagedFilename: "take-2.mov", url: second)
+            ])
+        )
+    }
+
+    @Test func aClipWithNoReferenceAndNoFileBackedPrimaryIsBlockedAsUnresolved() {
+        let resolution = LumaProjectExportSourcePolicy.resolve(
+            primaryVideoURL: nil,
+            photoLibraryVideoIdentifier: "ABCD-1234/L0/001",
+            clipSources: [
+                LumaProjectExportClipSource(clipID: "clip_1", sourceURL: fileURL("/Files/one.mov")),
+                LumaProjectExportClipSource(clipID: "clip_2", sourceURL: nil)
+            ]
+        )
+        #expect(resolution == .blocked(.unpackageableClip(clipID: "clip_2", origin: .unresolved)))
+    }
+
+    @Test func originDiagnosticsNameEveryClipOrigin() {
+        let trace = LumaProjectExportSourcePolicy.originDiagnostics(
+            clipSources: [
+                LumaProjectExportClipSource(clipID: "clip_1", sourceURL: fileURL("/Files/one.mov")),
+                LumaProjectExportClipSource(clipID: "clip_2", sourceURL: URL(string: "ph://ABCD/L0/001")),
+                LumaProjectExportClipSource(clipID: "clip_3", sourceURL: nil)
+            ],
+            primaryVideoURL: nil
+        )
+        #expect(trace == "clip_1=file,clip_2=photos,clip_3=unresolved")
+    }
+
+    @Test func originDiagnosticsReportThePrimaryWhenNoClipsExist() {
+        #expect(
+            LumaProjectExportSourcePolicy.originDiagnostics(
+                clipSources: [],
+                primaryVideoURL: nil
+            ) == "primary=unresolved"
+        )
+        #expect(
+            LumaProjectExportSourcePolicy.originDiagnostics(
+                clipSources: [],
+                primaryVideoURL: fileURL("/Files/one.mov")
+            ) == "primary=file"
+        )
     }
 
     @Test func nilClipSourcesFallBackToThePrimaryVideo() {
@@ -230,5 +293,31 @@ struct LumaProjectExportSourcePolicyTests {
         try Data(repeating: 7, count: 2048).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(LumaProjectExportPreflight.readableByteCount(at: url) == 2048)
+    }
+
+    // MARK: - Refusal presentation
+
+    /// The status lane inks and dwells a line by classifying its English source
+    /// (`.failure` = warning ink + 16s). A refusal that classified as `.info`
+    /// is the "아무 반응 없음" report, so every Luma refusal must carry a marker.
+    @Test func everyLumaRefusalClassifiesAsFailureSeverity() {
+        let refusals = [
+            AppUIStrings.lumaProjectNoVideoMessage,
+            AppUIStrings.lumaProjectNoSubtitleMessage,
+            AppUIStrings.lumaProjectPhotosUnsupportedMessage,
+            AppUIStrings.lumaProjectPhotosClipUnsupportedMessage("clip_1"),
+            AppUIStrings.lumaProjectSourceUnreadableMessage("Trip.mov"),
+            AppUIStrings.lumaProjectMediaTooLargeMessage("Trip.mov"),
+            AppUIStrings.lumaProjectPackageTooLargeMessage,
+            AppUIStrings.lumaProjectNeedsFreeSpaceMessage(
+                requiredSize: "4 GB",
+                availableSize: "1 GB"
+            ),
+            AppUIStrings.lumaProjectUnavailableMessage,
+            AppUIStrings.lumaProjectFailed("reason")
+        ]
+        for refusal in refusals {
+            #expect(BottomMenuStatusPresentation.severity(for: refusal) == .failure)
+        }
     }
 }

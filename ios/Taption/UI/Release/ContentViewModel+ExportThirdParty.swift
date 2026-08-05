@@ -687,6 +687,11 @@ extension ContentViewModel {
             return
         }
 
+        // A multi-clip project can carry file-backed clips while its primary
+        // selection is Photos-backed or unresolved. The package is named and
+        // titled from the media it actually embeds in that case.
+        let packageVideo = lumaExportPackageVideo(video, mediaSources: mediaSources)
+
         let accessedURLs = mediaSources
             .map(\.url)
             .filter { $0.startAccessingSecurityScopedResource() }
@@ -724,7 +729,7 @@ extension ContentViewModel {
             guard let self else { return }
             do {
                 let preparedPackage = try await Self.prepareNewLumaProjectPackage(
-                    video: video,
+                    video: packageVideo,
                     subtitles: subtitles,
                     styleSettings: styleSettings,
                     clips: exportClips,
@@ -833,6 +838,27 @@ extension ContentViewModel {
         urls.append(contentsOf: activeImportSecurityScopedURLs)
         urls.append(contentsOf: nleTimelineClips.compactMap(\.sourceURL))
         return urls
+    }
+
+    /// Export video for the package writer. Keeps the loaded geometry (fps,
+    /// resolution, duration, timecode) and only supplies a file reference when
+    /// the primary selection has none but the timeline's clips do.
+    private func lumaExportPackageVideo(
+        _ video: FinalCutProjectExportVideo,
+        mediaSources: [LumaProjectExportMediaSource]
+    ) -> FinalCutProjectExportVideo {
+        guard video.fileURL == nil, let primarySource = mediaSources.first else {
+            return video
+        }
+        return FinalCutProjectExportVideo(
+            fileURL: primarySource.url,
+            displayName: primarySource.packagedFilename,
+            duration: video.duration,
+            fps: video.fps,
+            width: video.width,
+            height: video.height,
+            sourceTimecode: video.sourceTimecode
+        )
     }
 
     /// Primary-storyline clips in spine order, paired with their clip ids. Same

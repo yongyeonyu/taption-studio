@@ -40,6 +40,11 @@ struct VideoInfoDetailPopupView: View {
 
     let videoState: VideoPresentationState
     let nleTimelineClips: [AISSProjectMappedClip]
+    /// Sources to read metadata from, already paired with the runtime asset the
+    /// editor resolved. Built by the model because only it holds the per-clip
+    /// runtime assets a Photos-backed source needs, and asked for once on
+    /// appear so the editor never pays for it per render.
+    let resolveSourceReferences: () -> [VideoInfoUsedSourceReference]
     let keyboardHeight: CGFloat
     let onDismiss: () -> Void
 
@@ -53,8 +58,9 @@ struct VideoInfoDetailPopupView: View {
     /// and destroyed when it leaves — which makes it the pairing key for the
     /// ledger's `presented`/`dismissed` rows.
     @State private var presentationToken = UUID().uuidString
-    /// Per-source metadata for a multi-source timeline, loaded while the card is
-    /// on screen. Single-source timelines never request anything.
+    /// Per-source metadata, loaded while the card is on screen. A single-source
+    /// timeline requests it too: a reopened project reaches the popup with no
+    /// metadata at all, and this read is what fills its rows.
     @StateObject private var sourceMetadataStore = VideoInfoSourceMetadataStore()
 
     var body: some View {
@@ -153,9 +159,7 @@ struct VideoInfoDetailPopupView: View {
                 presentationToken: presentationToken,
                 keyboardHeight: keyboardHeight
             )
-            sourceMetadataStore.load(
-                videoState.usedVideoSourceReferences(for: nleTimelineClips)
-            )
+            sourceMetadataStore.load(resolveSourceReferences())
         }
         .onDisappear {
             sourceMetadataStore.cancelPendingLoads()

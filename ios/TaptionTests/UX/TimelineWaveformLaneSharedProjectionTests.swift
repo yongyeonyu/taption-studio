@@ -362,7 +362,8 @@ struct TimelineWaveformLaneSharedProjectionTests {
         let source = try sourceText(
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"
         )
-        #expect(source.contains("beginInteractionFallback(packet: packet)"))
+        #expect(source.contains("beginInteractionFallback("))
+        #expect(source.contains("retainedPageIsCurrent: retainedPageIsCurrent"))
         #expect(
             source.contains(
                 "drawable.addPresentedHandler { [telemetry, weak self] presented in"

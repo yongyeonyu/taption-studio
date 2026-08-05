@@ -1729,7 +1729,8 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         // current by construction and the stale-content transform returns to
         // identity on the very next placement.
         presentedContentWidth = contentWidth
-        requiresGeometryTransformRefresh = geometryChanged
+        requiresGeometryTransformRefresh =
+            requiresGeometryTransformRefresh || geometryChanged
         if geometryChanged {
             view.setNeedsLayout()
         }
@@ -5237,7 +5238,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 endBottomDiamondLayer
             ] {
                 layer.fillColor = fillColor.cgColor
-                layer.lineWidth = (isSelected || isMergePreview) ? 1.8 : 1.2
+                layer.lineWidth = SubtitleSegmentVisualContract
+                    .diamondOutlineWidth(
+                        isHighlighted: isSelected || isMergePreview
+                    )
                 layer.opacity = isSelected
                     ? SubtitleSegmentVisualContract.selectedDiamondOpacity
                     : SubtitleSegmentVisualContract.sharpSegmentOpacity
@@ -8508,7 +8512,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         activeDiamondLayer.path = diamondPath
         activeDiamondLayer.fillColor = config.diamondSelectedFillColor.cgColor
         activeDiamondLayer.strokeColor = config.diamondStrokeColor.cgColor
-        activeDiamondLayer.lineWidth = 1.8
+        activeDiamondLayer.lineWidth = SubtitleSegmentVisualContract
+            .diamondOutlineWidth(isHighlighted: true)
         activeDiamondLayer.lineDashPattern = nil
         activeDiamondLayer.shadowColor = config.diamondSelectedFillColor.cgColor
         activeDiamondLayer.shadowOpacity = config.diamondShadowsEnabled

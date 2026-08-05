@@ -484,6 +484,33 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         #expect(flagCount >= mountCount)
     }
 
+    /// The chrome overlay is not the only page surface that strokes a segment
+    /// body. The localized playback/scrub highlight layer paints the active and
+    /// selected rows from retained Core Animation layers on the same page, and
+    /// it gated only its FILL on lane ownership — so under vector ownership it
+    /// re-drew the emphasized selected border the retained node already owns,
+    /// on top of the retained boundary diamonds hosted below the page
+    /// (owner build 39, "다이아몬드 - 여전히 안됨").
+    @Test func localizedPlaybackHighlightObeysTheSameOutlineOwnership() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        // Every page owner of a body outline resolves the shared predicate:
+        // the diamond-ownership decision and the localized highlight layer.
+        #expect(
+            source.components(
+                separatedBy: ".swiftUIPageDrawsSegmentOutline("
+            ).count - 1 == 2
+        )
+        #expect(source.contains("let drawsStroke: Bool"))
+        #expect(source.contains("let drawsOutline = SubtitleLaneBasePresentationOwnerPolicy"))
+        // Fill and stroke are now gated as one decision per segment.
+        #expect(
+            source.components(separatedBy: "drawsStroke: drawsOutline").count
+                - 1 == 2
+        )
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

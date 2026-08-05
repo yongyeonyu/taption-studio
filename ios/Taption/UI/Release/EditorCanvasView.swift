@@ -180,6 +180,11 @@ struct EditorCanvasView: View {
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
+    /// Sources the 영상 정보 popup reads metadata from, paired with the runtime
+    /// asset the model resolved for each of them. A closure, not a value: the
+    /// card asks for it once when it appears, so a heavily split timeline never
+    /// pays for the sweep on every editor render.
+    var resolveVideoInfoSourceReferences: () -> [VideoInfoUsedSourceReference] = { [] }
     let selectedNLEClipID: String?
     let isPlayheadSnapped: Bool
     let subtitleStyleSettings: SubtitleStyleSettings

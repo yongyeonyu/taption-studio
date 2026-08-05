@@ -725,7 +725,12 @@ struct VideoPresentationState: Equatable {
                 )
             }
         }
-        guard orderedKeys.count > 1 else { return videoInfoDetailSections }
+        guard orderedKeys.count > 1 else {
+            return wholeStateVideoInfoDetailSections(
+                sourceKey: orderedKeys.first,
+                sourceMetadata: sourceMetadata
+            )
+        }
         return orderedKeys.compactMap { key in
             guard let video = usedVideosByKey[key] else { return nil }
             let clip = video.representative
@@ -746,15 +751,57 @@ struct VideoPresentationState: Equatable {
         }
     }
 
+    /// Single-source sections, filled from the popup's own source read when the
+    /// presentation itself carries nothing.
+    ///
+    /// Owner (build 39, device): a reopened project attaches runtime media
+    /// without running the media-open metadata sweep, so `details` stays
+    /// `.empty` and every technical row accused the file ("알 수 없음" /
+    /// "정보 없음"). A presentation that already carries a read — including the
+    /// in-flight stage-1 snapshot — is never overridden here.
+    private func wholeStateVideoInfoDetailSections(
+        sourceKey: String?,
+        sourceMetadata: [String: VideoInfoSourceMetadataEntry]
+    ) -> [VideoInfoDetailSection] {
+        guard hasUnreadSourceDetails,
+              let sourceKey,
+              let entry = sourceMetadata[sourceKey] else {
+            return videoInfoDetailSections
+        }
+        var resolved = self
+        switch entry {
+        case .loading:
+            var pending = VideoFileExtendedMetadata.empty
+            pending.isAwaitingSupplement = true
+            resolved.details = pending
+        case .loaded(let loadedDetails):
+            resolved.details = loadedDetails
+        case .unavailable:
+            // The source itself cannot be read; keep the honest empty rows
+            // rather than pretending a load is still running forever.
+            return videoInfoDetailSections
+        }
+        return resolved.videoInfoDetailSections
+    }
+
+    /// True when nothing has ever been read for this presentation. Distinct from
+    /// "the read finished and found nothing": the stage-1 snapshot already sets
+    /// `isAwaitingSupplement`, so it is not unread.
+    var hasUnreadSourceDetails: Bool {
+        details == .empty
+    }
+
     /// Identity the popup dedupes used videos by, shared with the per-source
     /// metadata loader so a loaded entry lands on the right section.
     nonisolated static func usedVideoSourceKey(for clip: AISSProjectMappedClip) -> String {
         clip.sourceURL?.standardizedFileURL.path ?? clip.displayName
     }
 
-    /// Distinct file-backed sources whose sections the multi-source popup shows.
-    /// Empty when the timeline uses one source, because that case renders the
-    /// whole-state sections instead.
+    /// Distinct sources the 영상 정보 popup reads metadata for, in timeline
+    /// order. A single-source timeline is included: it renders the whole-state
+    /// sections, and those rows are exactly the ones a reopened project left
+    /// empty. Photos-backed clips keep their `ph://` URL here; the store loads
+    /// them through the runtime asset the editor already resolved.
     func usedVideoSourceReferences(
         for clips: [AISSProjectMappedClip]
     ) -> [VideoInfoUsedSourceReference] {
@@ -765,8 +812,12 @@ struct VideoPresentationState: Equatable {
             guard seenKeys.insert(key).inserted else { continue }
             orderedReferences.append(VideoInfoUsedSourceReference(key: key, url: clip.sourceURL))
         }
-        guard orderedReferences.count > 1 else { return [] }
-        return orderedReferences.filter { $0.url != nil }
+        // A single source whose metadata the presentation already carries (the
+        // media-open sweep ran) needs no second read.
+        if orderedReferences.count <= 1, !hasUnreadSourceDetails {
+            return []
+        }
+        return orderedReferences
     }
 
     private func usedVideoInfoRows(
@@ -829,18 +880,25 @@ struct VideoPresentationState: Equatable {
             details = nil
         case .loaded(let loadedDetails):
             details = loadedDetails
+        case .unavailable:
+            // Nothing can be read for this source; the section keeps the clip
+            // facts it already showed instead of six empty rows.
+            return []
         }
+        // The stage-1 snapshot is a partial answer: codec and container are
+        // real, the supplement-owned rows are still in flight.
+        let isAwaitingLoad = details?.isAwaitingSupplement ?? true
 
         func row(id: String, title: String, value: String?) -> VideoInfoDetailRow? {
-            guard details != nil else {
-                return VideoInfoDetailRow(
-                    id: "used_video_\(clip.id)_\(id)",
-                    title: title,
-                    value: AppUIStrings.videoInfoCheckingValue
-                )
+            if let value, !value.isEmpty {
+                return VideoInfoDetailRow(id: "used_video_\(clip.id)_\(id)", title: title, value: value)
             }
-            guard let value, !value.isEmpty else { return nil }
-            return VideoInfoDetailRow(id: "used_video_\(clip.id)_\(id)", title: title, value: value)
+            guard isAwaitingLoad else { return nil }
+            return VideoInfoDetailRow(
+                id: "used_video_\(clip.id)_\(id)",
+                title: title,
+                value: AppUIStrings.videoInfoCheckingValue
+            )
         }
 
         return [

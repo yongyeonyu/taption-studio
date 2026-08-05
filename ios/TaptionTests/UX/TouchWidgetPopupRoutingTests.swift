@@ -295,14 +295,19 @@ struct TouchWidgetPopupRoutingTests {
             "two_finger_slice",
             "pinch"
         ] {
-            // Prefix only: the two one-finger taps additionally declare
-            // themselves as taps so the row can name the dialog action they
-            // reach instead of the handle the same dialog gives the drag.
+            // Argument only: the two one-finger taps additionally declare
+            // themselves as taps and carry their measured tap timing, so those
+            // calls wrap across lines.
             #expect(
-                view.contains(#"logTrackpadGestureRoute(gesture: "\#(gesture)""#),
+                view.contains(#"gesture: "\#(gesture)""#),
                 "gesture \(gesture) must name its winning route"
             )
         }
+        // Eight gesture call sites plus the one declaration — no gesture may
+        // reach the log by any other path.
+        #expect(
+            view.components(separatedBy: "logTrackpadGestureRoute(").count - 1 == 9
+        )
         #expect(view.contains(#""trackpad_gesture_route_resolved""#))
         #expect(view.contains(#""winning_route": .string(route.rawValue)"#))
         // Owner (build 39): the row carries what the pad measured when it

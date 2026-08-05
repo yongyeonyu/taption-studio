@@ -29,6 +29,22 @@ nonisolated enum PopupViewportPolicy {
         max(0, baseMargin) + max(0, overlaidFooterHeight)
     }
 
+    /// Height a popup's scrolling section may occupy inside a fixed-height panel.
+    ///
+    /// `reservedHeight` is every fixed row, padding and stack gap that shares the
+    /// panel column with the scroll region. A scroll region taller than the
+    /// remainder pushes the surrounding stack past the panel frame; the panel
+    /// clips that overflow, and the clipped band can never be reached, because
+    /// the scroll viewport itself extends into it. A bottom inset cannot repair
+    /// that — it only moves content inside a viewport that is already cut off.
+    static func scrollViewportHeight(
+        panelHeight: CGFloat,
+        reservedHeight: CGFloat,
+        minimum: CGFloat = 44
+    ) -> CGFloat {
+        max(max(0, minimum), panelHeight - max(0, reservedHeight))
+    }
+
     static func flexibleContentHeight(
         preferred: CGFloat,
         preferredPanelHeight: CGFloat,

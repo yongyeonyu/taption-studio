@@ -157,14 +157,18 @@ struct SubtitleStylePopupView: View {
                 viewport: proxy.size
             )
             let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
-            let resolvedTabContentHeight = max(
-                44,
-                PopupViewportPolicy.flexibleContentHeight(
-                    preferred: tabContentHeight,
-                    preferredPanelHeight: popupHeight,
-                    resolvedPanelHeight: panelSize.height,
-                    minimum: 44
-                ) - (isViewportConstrained ? 20 : 0)
+            let isCompact = horizontalSizeClass == .compact
+            let showsIconAlignmentRow = Self.showsIconAlignmentRow(
+                featureVisible: showsIconAlignment,
+                selectedTab: selectedTab
+            )
+            let resolvedTabContentHeight = PopupViewportPolicy.scrollViewportHeight(
+                panelHeight: panelSize.height,
+                reservedHeight: Self.tabContentReservedHeight(
+                    isViewportConstrained: isViewportConstrained,
+                    isCompact: isCompact,
+                    showsIconAlignmentRow: showsIconAlignmentRow
+                )
             )
             ZStack {
             editorInterfaceSettings.palette.overlayScrim
@@ -178,21 +182,26 @@ struct SubtitleStylePopupView: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: isViewportConstrained ? 6 : 12) {
+            VStack(
+                alignment: .leading,
+                spacing: Self.stackSpacing(isViewportConstrained: isViewportConstrained)
+            ) {
                 header
                 styleTabs
                 preview
-                    .frame(height: isViewportConstrained ? 52 : nil)
+                    .frame(
+                        height: Self.previewHeight(
+                            isViewportConstrained: isViewportConstrained,
+                            isCompact: isCompact
+                        )
+                    )
                     .clipped()
-                if Self.showsIconAlignmentRow(
-                    featureVisible: showsIconAlignment,
-                    selectedTab: selectedTab
-                ) {
+                if showsIconAlignmentRow {
                     iconAlignmentMenu
                 }
                 tabContentContainer(
                     bottomInset: PopupViewportPolicy.scrollContentBottomInset(
-                        overlaidFooterHeight: isViewportConstrained ? footerBandHeight : 0
+                        overlaidFooterHeight: isViewportConstrained ? Self.footerBandHeight : 0
                     )
                 )
                     .frame(height: resolvedTabContentHeight, alignment: .top)
@@ -201,7 +210,12 @@ struct SubtitleStylePopupView: View {
                     footer
                 }
             }
-            .padding(isViewportConstrained ? 8 : (horizontalSizeClass == .compact ? 14 : 18))
+            .padding(
+                Self.panelPadding(
+                    isViewportConstrained: isViewportConstrained,
+                    isCompact: isCompact
+                )
+            )
             .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .overlay(alignment: .bottom) {
                 if isViewportConstrained {
@@ -421,8 +435,80 @@ struct SubtitleStylePopupView: View {
     /// Height the footer occupies when it is drawn *over* the panel instead of
     /// below it (viewport-constrained layouts). The scrolling tab content has to
     /// reserve it, or its last row stays under the footer buttons forever.
-    var footerBandHeight: CGFloat {
+    static let footerBandHeight: CGFloat =
         TaptionControlMetrics.minimumTouchTargetHeight + 16
+
+    // MARK: - Panel column budget
+    //
+    // Owner (build 39, "화자 선택시 하단 잘림", after the bottom-inset repair did
+    // not hold): the scroll region used to be sized from `popupHeight` alone, so
+    // it stayed the same height whether or not the speaker tab inserted the
+    // icon-alignment row above it. On the speaker tab the column then wanted
+    // ~34pt (regular) / ~40pt (compact, unconstrained) more than the panel frame,
+    // and `.clipped()` removed that band together with the footer and the tail of
+    // the scroll viewport — content the user can never scroll to, because the
+    // viewport itself is cut. The budget below therefore derives the scroll
+    // height from the panel minus the rows that actually surround it, and the
+    // stack reads the very same padding/spacing/preview numbers so the two can
+    // never drift apart again.
+
+    static func panelPadding(isViewportConstrained: Bool, isCompact: Bool) -> CGFloat {
+        isViewportConstrained ? 8 : (isCompact ? 14 : 18)
+    }
+
+    static func stackSpacing(isViewportConstrained: Bool) -> CGFloat {
+        isViewportConstrained ? 6 : 12
+    }
+
+    static func previewHeight(isViewportConstrained: Bool, isCompact: Bool) -> CGFloat {
+        if isViewportConstrained { return 52 }
+        return isCompact ? 92 : 126
+    }
+
+    /// One line of `screenTitleFontSize`, rounded up (18pt SF line height 21.5).
+    /// Over-reserving a fraction leaves a hairline of unused panel; under-
+    /// reserving clips, so this rounds up.
+    static let headerRowHeight: CGFloat = 22
+
+    /// Tab buttons are one touch target tall inside the control's 3pt inset.
+    static let styleTabsRowHeight: CGFloat =
+        TaptionControlMetrics.minimumTouchTargetHeight + 6
+
+    /// Everything in the panel column that is not the scrolling tab content:
+    /// outer padding, header, tab bar, preview, the speaker-only icon-alignment
+    /// row, the inline footer row, and every VStack gap between them — including
+    /// the two gaps around the trailing `Spacer`.
+    ///
+    /// The footer is excluded while it is drawn as a bottom overlay; that band is
+    /// reserved inside the scroll content by `scrollContentBottomInset` instead,
+    /// so it is never counted twice.
+    static func tabContentReservedHeight(
+        isViewportConstrained: Bool,
+        isCompact: Bool,
+        showsIconAlignmentRow: Bool
+    ) -> CGFloat {
+        let spacing = stackSpacing(isViewportConstrained: isViewportConstrained)
+        let padding = panelPadding(
+            isViewportConstrained: isViewportConstrained,
+            isCompact: isCompact
+        )
+        // header, tab bar, preview, scroll content, trailing Spacer
+        var childCount = 5
+        var rows = headerRowHeight
+            + styleTabsRowHeight
+            + previewHeight(
+                isViewportConstrained: isViewportConstrained,
+                isCompact: isCompact
+            )
+        if showsIconAlignmentRow {
+            rows += TaptionControlMetrics.minimumTouchTargetHeight
+            childCount += 1
+        }
+        if !isViewportConstrained {
+            rows += TaptionControlMetrics.minimumTouchTargetHeight
+            childCount += 1
+        }
+        return padding * 2 + rows + spacing * CGFloat(childCount - 1)
     }
 
     /// Owner ("자막 스타일에 하단 메뉴가 잘림. 마진 추가"): the tab content is a
@@ -681,10 +767,6 @@ struct SubtitleStylePopupView: View {
 
     var popupHeight: CGFloat {
         horizontalSizeClass == .compact ? 638 : 724
-    }
-
-    var tabContentHeight: CGFloat {
-        horizontalSizeClass == .compact ? 326 : 364
     }
 
     func cancelAndDismiss() {

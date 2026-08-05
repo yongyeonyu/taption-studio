@@ -1099,6 +1099,12 @@ private struct SubtitleFrameTrackLocalizedHighlightStyle {
     let lineWidth: CGFloat
     let dashPattern: [NSNumber]?
     let drawsFill: Bool
+    /// Build-39 defect: only `drawsFill` consulted lane ownership, so this page
+    /// layer kept stroking the emphasized selected/active border on top of the
+    /// retained vector node that already draws it — and on top of the retained
+    /// boundary diamonds hosted below this page. See
+    /// `SubtitleSegmentVisualContract.swiftUIPageOwnsDiamondPixels`.
+    let drawsStroke: Bool
 }
 
 private struct SubtitleFrameTrackLocalizedHighlightPresentation {
@@ -1124,6 +1130,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let hiddenSegmentIDs: Set<UUID>
+    let vectorSceneOwnsBaseArtwork: Bool
     let palette: EditorChromePalette
 
     init(
@@ -1138,6 +1145,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
         longPressSelectedSegmentIDs: Set<UUID>,
         mergePreviewCandidateSegmentIDs: Set<UUID>,
         hiddenSegmentIDs: Set<UUID>,
+        vectorSceneOwnsBaseArtwork: Bool,
         palette: EditorChromePalette
     ) {
         self.primitivesByID = Dictionary(
@@ -1154,6 +1162,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
         self.longPressSelectedSegmentIDs = longPressSelectedSegmentIDs
         self.mergePreviewCandidateSegmentIDs = mergePreviewCandidateSegmentIDs
         self.hiddenSegmentIDs = hiddenSegmentIDs
+        self.vectorSceneOwnsBaseArtwork = vectorSceneOwnsBaseArtwork
         self.palette = palette
     }
 
@@ -1175,6 +1184,23 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
             primitivesByID.values.compactMap {
                 primitive -> SubtitleFrameTrackLocalizedHighlightPresentation? in
             guard !hiddenSegmentIDs.contains(primitive.id) else { return nil }
+            // The retained vector node strokes the same selected/active body
+            // outline, from a host mounted BELOW this page and BELOW nothing
+            // else — so this copy landed on top of the retained boundary
+            // diamonds during playback and during a playhead scrub override.
+            // Keep only the state strokes the vector node never draws, exactly
+            // like the chrome overlay above.
+            let drawsOutline = SubtitleLaneBasePresentationOwnerPolicy
+                .swiftUIPageDrawsSegmentOutline(
+                    vectorSceneEnabled: vectorSceneOwnsBaseArtwork,
+                    isGap: primitive.segment.isGap,
+                    isOverlappingSegment:
+                        overlappingSubtitleIDs.contains(primitive.id),
+                    isBoundaryDragAdjustedSegment:
+                        boundaryDragAdjustedSegmentIDs.contains(primitive.id),
+                    isMergePreviewSegment:
+                        mergePreviewCandidateSegmentIDs.contains(primitive.id)
+                )
             let neutralResolvedStyle = SegmentTimelineChromeStyleResolver.resolve(
                 segment: primitive.segment,
                 activeSubtitleID: nil,
@@ -1202,7 +1228,8 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
                 rect: primitive.rect,
                 neutralStyle: Self.style(
                     neutralResolvedStyle,
-                    drawsFill: drawsFills
+                    drawsFill: drawsFills,
+                    drawsStroke: drawsOutline
                 ),
                 activeStyle: Self.style(
                     activeResolvedStyle,
@@ -1216,7 +1243,8 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
                                 editingSubtitleID: nil,
                                 mergePreviewCandidateSegmentIDs:
                                     mergePreviewCandidateSegmentIDs
-                            )
+                            ),
+                    drawsStroke: drawsOutline
                 )
             )
         }
@@ -1231,14 +1259,16 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
 
     private static func style(
         _ style: SegmentTimelineChromeStyle,
-        drawsFill: Bool
+        drawsFill: Bool,
+        drawsStroke: Bool
     ) -> SubtitleFrameTrackLocalizedHighlightStyle {
         SubtitleFrameTrackLocalizedHighlightStyle(
             fillColor: UIColor(style.fill).cgColor,
             strokeColor: UIColor(style.stroke).cgColor,
             lineWidth: style.lineWidth,
             dashPattern: style.usesDashedStroke ? [4, 3] : nil,
-            drawsFill: drawsFill
+            drawsFill: drawsFill,
+            drawsStroke: drawsStroke
         )
     }
 }
@@ -1445,7 +1475,11 @@ private final class SubtitleFrameTrackLocalizedHighlightHostView: UIView {
         highlightLayer.fillColor = style.drawsFill
             ? style.fillColor
             : UIColor.clear.cgColor
-        highlightLayer.strokeColor = style.strokeColor
+        // Keep `lineWidth` (the path inset above is derived from it) and drop
+        // only the pixels, so a stood-down stroke cannot move the fill rect.
+        highlightLayer.strokeColor = style.drawsStroke
+            ? style.strokeColor
+            : UIColor.clear.cgColor
         highlightLayer.lineWidth = style.lineWidth
         highlightLayer.lineDashPattern = style.dashPattern
         highlightLayer.zPosition = CGFloat(zIndex)
@@ -1845,7 +1879,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 diamondIdleFillColor: uiColor(handleColors.diamondIdle),
                 diamondSelectedFillColor: uiColor(handleColors.diamondSelected),
                 diamondMergeFillColor: uiColor(handleColors.mergePreview),
-                diamondStrokeColor: UIColor.black.withAlphaComponent(0.94),
+                diamondStrokeColor: UIColor.black.withAlphaComponent(
+                    SubtitleSegmentVisualContract.diamondOutlineOpacity
+                ),
                 diamondGuideColor: (editorInterfaceSettings.whiteModeEnabled
                     ? UIColor.black
                     : UIColor.white).withAlphaComponent(0.34),
@@ -3334,6 +3370,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     hiddenSegmentIDs: wholeSegmentMoveCanonicalHiddenSegmentIDs,
+                    vectorSceneOwnsBaseArtwork:
+                        !swiftUIPageBuildsBaseArtwork,
                     palette: editorInterfaceSettings.palette
                 )
                 .frame(width: viewportLayerWidth, height: size.height)

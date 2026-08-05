@@ -572,12 +572,17 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to the S1 through S4 speakers."
     static let subtitleStyleSpeakerPrefixTitle = "Prefix"
     static let subtitleStyleSpeakerPrefixStyleButtonTitle = "Style"
-    static let subtitleStyleSpeakerPrefixStyleTitle = "Prefix Style"
+    /// Owner (build 39): the per-speaker style editor is named for what the
+    /// owner styles with it — the leading speaker badge — not for the field it
+    /// is reached from.
+    static let subtitleStyleSpeakerPrefixStyleTitle = "Icon Style"
     static let subtitleStyleSpeakerPrefixStyleDetail = "These settings apply to the prefix text only, not to the caption body."
     static let subtitleStyleSpeakerPrefixStyleCustomFontTitle = "Custom Font"
     static let subtitleStyleSpeakerPrefixStyleCustomTextColorTitle = "Custom Text Color"
     static let subtitleStyleSpeakerPrefixStyleInheritedDetail = "Prefix follows the caption font and the speaker color."
-    static let subtitleStyleSpeakerPrefixStyleResetTitle = "Reset Prefix Style"
+    /// Owner (build 39): the button sits inside that editor, so the long
+    /// "Reset Prefix Style" only repeated the panel title.
+    static let subtitleStyleSpeakerPrefixStyleResetTitle = "Reset"
     static let subtitleStyleSpeakerPrefixStyleDoneTitle = "Done"
     static let subtitleStyleSpeakerAvatarTitle = "Avatar"
     static let subtitleStyleSpeakerAvatarNoneTitle = "None"

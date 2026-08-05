@@ -362,6 +362,124 @@ struct SubtitlePrefixStyleTests {
         )
     }
 
+    // MARK: - Expanded speaker-tab scroll budget
+    //
+    // Owner (build 39): "화자 선택시 하단 잘림" survived the bottom-inset repair.
+    // With the speaker tab selected the panel column also carries the
+    // icon-alignment row, and the scroll region used to keep the height it had
+    // without that row, so the column overflowed the fixed panel frame and
+    // `.clipped()` cut the footer and the tail of the scroll viewport itself.
+
+    /// Every geometry: the column must fit the panel exactly, and the visible
+    /// viewport must still show a full row once the bottom inset is subtracted —
+    /// that is what "scroll to the end and the last row is fully there" means.
+    @Test func expandedSpeakerTabFitsThePanelInBothOrientations() {
+        let row = TaptionControlMetrics.minimumTouchTargetHeight
+        let cases: [(name: String, viewport: CGSize, isCompact: Bool)] = [
+            ("iPad portrait", CGSize(width: 834, height: 1_194), false),
+            ("iPad landscape", CGSize(width: 1_194, height: 834), false),
+            ("iPhone Max portrait", CGSize(width: 440, height: 956), true),
+            ("iPhone portrait", CGSize(width: 393, height: 852), true),
+            ("iPhone landscape", CGSize(width: 852, height: 393), true)
+        ]
+
+        for testCase in cases {
+            let preferred = CGSize(
+                width: testCase.isCompact ? 390 : 620,
+                height: testCase.isCompact ? 638 : 724
+            )
+            let panel = PopupViewportPolicy.panelSize(
+                preferred: preferred,
+                viewport: testCase.viewport
+            )
+            let isViewportConstrained =
+                panel.width < preferred.width || panel.height < preferred.height
+            let reserved = SubtitleStylePopupView.tabContentReservedHeight(
+                isViewportConstrained: isViewportConstrained,
+                isCompact: testCase.isCompact,
+                showsIconAlignmentRow: true
+            )
+            let scroll = PopupViewportPolicy.scrollViewportHeight(
+                panelHeight: panel.height,
+                reservedHeight: reserved
+            )
+            let inset = PopupViewportPolicy.scrollContentBottomInset(
+                overlaidFooterHeight: isViewportConstrained
+                    ? SubtitleStylePopupView.footerBandHeight
+                    : 0
+            )
+
+            #expect(
+                reserved + scroll <= panel.height,
+                Comment(rawValue: "\(testCase.name): column overflows the panel and gets clipped")
+            )
+            #expect(
+                scroll - inset >= row,
+                Comment(rawValue: "\(testCase.name): end of scroll cannot show a full last row")
+            )
+        }
+    }
+
+    /// The speaker tab is the only tab that inserts the icon-alignment row, so
+    /// its scroll region has to be exactly one row plus one gap shorter. A budget
+    /// that ignores the row is the defect the owner kept seeing.
+    @Test func speakerTabScrollBudgetPaysForTheIconAlignmentRow() {
+        for isCompact in [true, false] {
+            for isViewportConstrained in [true, false] {
+                let withRow = SubtitleStylePopupView.tabContentReservedHeight(
+                    isViewportConstrained: isViewportConstrained,
+                    isCompact: isCompact,
+                    showsIconAlignmentRow: true
+                )
+                let withoutRow = SubtitleStylePopupView.tabContentReservedHeight(
+                    isViewportConstrained: isViewportConstrained,
+                    isCompact: isCompact,
+                    showsIconAlignmentRow: false
+                )
+                #expect(
+                    withRow - withoutRow
+                        == TaptionControlMetrics.minimumTouchTargetHeight
+                        + SubtitleStylePopupView.stackSpacing(
+                            isViewportConstrained: isViewportConstrained
+                        )
+                )
+            }
+        }
+    }
+
+    /// Exact budgets, so a silent change to the header, tab bar, preview or
+    /// footer metrics has to be re-measured here instead of shipping as a clip.
+    @Test func expandedSpeakerTabReservesTheMeasuredPanelFurniture() {
+        // Regular width, inline footer: 36 padding + 22 header + 50 tabs
+        // + 126 preview + 44 icon row + 44 footer + 6 gaps of 12.
+        #expect(
+            SubtitleStylePopupView.tabContentReservedHeight(
+                isViewportConstrained: false,
+                isCompact: false,
+                showsIconAlignmentRow: true
+            ) == 394
+        )
+        // Compact width, inline footer: 28 padding + 22 + 50 + 92 preview
+        // + 44 + 44 + 6 gaps of 12.
+        #expect(
+            SubtitleStylePopupView.tabContentReservedHeight(
+                isViewportConstrained: false,
+                isCompact: true,
+                showsIconAlignmentRow: true
+            ) == 352
+        )
+        // Viewport-constrained: the footer is an overlay, so it is reserved by
+        // the content inset instead and must not be counted twice here.
+        // 16 padding + 22 + 50 + 52 preview + 44 + 5 gaps of 6.
+        #expect(
+            SubtitleStylePopupView.tabContentReservedHeight(
+                isViewportConstrained: true,
+                isCompact: true,
+                showsIconAlignmentRow: true
+            ) == 214
+        )
+    }
+
     // MARK: - Source tripwires
 
     @Test func speakerRowCarriesAPrefixStyleButtonForEverySlot() throws {
@@ -425,6 +543,15 @@ struct SubtitlePrefixStyleTests {
         #expect(panel.contains("PopupViewportPolicy.scrollContentBottomInset("))
         #expect(panel.contains(".padding(.bottom, bottomInset)"))
         #expect(panel.contains("speakerPrefixStyleOverlay(for: activePrefixStyleSpeakerIndex)"))
+        // The scroll height comes from the panel budget, never from a constant
+        // that ignores the speaker tab's extra row.
+        #expect(panel.contains("PopupViewportPolicy.scrollViewportHeight("))
+        #expect(panel.contains("reservedHeight: Self.tabContentReservedHeight("))
+        // The stack reads the same padding/spacing/preview numbers the budget
+        // subtracts, so the two cannot drift apart.
+        #expect(panel.contains("spacing: Self.stackSpacing(isViewportConstrained: isViewportConstrained)"))
+        #expect(panel.contains("Self.panelPadding("))
+        #expect(panel.contains("height: Self.previewHeight("))
     }
 
     private static func sourceFile(_ relativePath: String) throws -> String {

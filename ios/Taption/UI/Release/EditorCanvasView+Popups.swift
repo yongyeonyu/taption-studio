@@ -1670,6 +1670,7 @@ extension EditorCanvasView {
                 VideoInfoDetailPopupView(
                     videoState: videoState,
                     nleTimelineClips: nleTimelineClips,
+                    resolveSourceReferences: resolveVideoInfoSourceReferences,
                     keyboardHeight: layoutKeyboardHeight,
                     onDismiss: {
                         isVideoInfoPopupPresented = false

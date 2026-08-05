@@ -45,6 +45,15 @@ struct AppUILocalizationTests {
         #expect(korean.text(AppUIStrings.emptyVideoMessage) == "영상이 없습니다.")
     }
 
+    /// Owner (build 39) renamed both labels in the per-speaker style editor, so
+    /// the Korean catalog has to carry them instead of falling back to English.
+    @Test func speakerIconStyleEditorCarriesKoreanCopy() {
+        let korean = AppUILocalization(language: .korean)
+
+        #expect(korean.text(AppUIStrings.subtitleStyleSpeakerPrefixStyleTitle) == "아이콘 스타일")
+        #expect(korean.text(AppUIStrings.subtitleStyleSpeakerPrefixStyleResetTitle) == "재설정")
+    }
+
     @Test func keyedLocalizationPrefersExplicitKeyOverride() {
         let localization = AppUILocalization(language: .korean)
 

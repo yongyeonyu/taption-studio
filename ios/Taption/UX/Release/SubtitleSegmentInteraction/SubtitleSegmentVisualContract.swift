@@ -60,6 +60,18 @@ nonisolated enum SubtitleSegmentVisualContract {
     /// stroke it must therefore also own that segment's diamond pixels: its
     /// handle mounts already sit at `inactiveHandleZ`/`activeHandleZ`, above
     /// every stroke the page draws.
+    ///
+    /// The inverse obligation is what build 39 exposed: a page surface that
+    /// strokes a body OUTSIDE this decision breaks the contract silently. The
+    /// localized playback/scrub highlight layer
+    /// (`SubtitleFrameTrackLocalizedHighlightHostView`) gated only its FILL on
+    /// lane ownership and always painted its stroke, so a selected segment with
+    /// a live playhead transaction had its emphasized border drawn by the page
+    /// while the retained lane still owned the diamonds — the owner's
+    /// pale/hollow diamonds crossed by the yellow border. Every page stroke of
+    /// a segment body must therefore route through
+    /// `SubtitleLaneBasePresentationOwnerPolicy.swiftUIPageDrawsSegmentOutline`,
+    /// which is the same predicate this decision consumes.
     static func swiftUIPageOwnsDiamondPixels(
         swiftUIPageBuildsBaseArtwork: Bool,
         ownsInlineEditingOverlay: Bool,
@@ -112,6 +124,24 @@ nonisolated enum SubtitleSegmentVisualContract {
             NSNumber(value: Double($0))
         }
 
+    /// Diamond glyph geometry shared by both lanes.
+    ///
+    /// The retained lane strokes ONE `CAShapeLayer` per diamond whose path is
+    /// the rhombus plus the centred mark, so the mark inherits the outline
+    /// width. The SwiftUI glyph draws the same mark as a rectangle and used to
+    /// hard-code `8 x 1 @ 0.82` against the retained `1.8/1.2 @ 0.94`, which is
+    /// how the identical handle read thinner in one lane and heavier in the
+    /// other. Both lanes now derive the outline width, mark size and outline
+    /// alpha from here.
+    static let diamondOutlineOpacity: CGFloat = 0.94
+    static let diamondMarkWidth: CGFloat = 8
+    static let highlightedDiamondOutlineWidth: CGFloat = 1.8
+    static let diamondOutlineWidth: CGFloat = 1.2
+
+    static func diamondOutlineWidth(isHighlighted: Bool) -> CGFloat {
+        isHighlighted ? highlightedDiamondOutlineWidth : diamondOutlineWidth
+    }
+
     static func diamondPath(center: CGPoint, size: CGFloat) -> CGPath {
         let half = max(1, size) / 2
         let path = CGMutablePath()
@@ -120,8 +150,9 @@ nonisolated enum SubtitleSegmentVisualContract {
         path.addLine(to: CGPoint(x: center.x, y: center.y + half))
         path.addLine(to: CGPoint(x: center.x - half, y: center.y))
         path.closeSubpath()
-        path.move(to: CGPoint(x: center.x - 4, y: center.y))
-        path.addLine(to: CGPoint(x: center.x + 4, y: center.y))
+        let markHalfWidth = diamondMarkWidth / 2
+        path.move(to: CGPoint(x: center.x - markHalfWidth, y: center.y))
+        path.addLine(to: CGPoint(x: center.x + markHalfWidth, y: center.y))
         return path
     }
 }

@@ -2,6 +2,24 @@ import Foundation
 import Testing
 @testable import Taption
 
+/// Collects status-lane posts across notification hops.
+final class StatusEventProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [String] = []
+
+    func append(_ message: String) {
+        lock.lock()
+        storage.append(message)
+        lock.unlock()
+    }
+
+    var messages: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+}
+
 /// LumaFusion package export driven from the view model with a file-imported
 /// source: the whole request path, the shared export progress surface, and the
 /// blocked cases that must report a message instead of failing silently.
@@ -103,6 +121,156 @@ extension ContentViewModelTests {
         let prepared = recorder.events.filter { $0.0 == "luma_project_prepared" }
         #expect(prepared.first?.1["status"] == .string("validation_failed"))
         #expect(prepared.first?.1["reason"] == .string("source_unreadable"))
+    }
+
+    /// Device evidence (build 39, session A6B68EB8): three identical
+    /// `photos_media_reference` refusals for a multi-clip project whose clips
+    /// came from Files. The timeline's own file clips must carry the export.
+    @Test func lumaNewProjectExportsAMultiClipFilesTimelineWithAPhotosBackedSelection() async throws {
+        let directory = try makeLumaExportFixtureDirectory("luma-multiclip-files")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let firstURL = directory.appendingPathComponent("take-1.mov")
+        let secondURL = directory.appendingPathComponent("take-2.mov")
+        let firstBytes = Data((0..<4096).map { UInt8($0 % 251) })
+        let secondBytes = Data((0..<5120).map { UInt8(($0 + 7) % 251) })
+        try firstBytes.write(to: firstURL)
+        try secondBytes.write(to: secondURL)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        // The project-open path leaves exactly this state whenever the stored
+        // primary path no longer resolves or any clip ever came from Photos.
+        model.selectedVideoURL = nil
+        model.selectedPhotoLibraryVideoIdentifier = "ABCD-1234/L0/001"
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_1",
+                order: 0,
+                sourcePath: firstURL.path,
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "clip_2",
+                order: 1,
+                sourcePath: secondURL.path,
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Multi clip")]
+
+        model.requestLumaExport(action: .newProject)
+        await waitForViewModelTasks(until: { model.lumaPreparedPrimaryURL != nil })
+
+        let packageURL = try #require(model.lumaPreparedPrimaryURL)
+        #expect(model.statusMessage == AppUIStrings.lumaProjectReadyMessage)
+
+        let entries = try lumaStoreZipEntries(in: Data(contentsOf: packageURL))
+        #expect(entries["take-1.mov"] == firstBytes)
+        #expect(entries["take-2.mov"] == secondBytes)
+
+        let prepared = recorder.events.filter { $0.0 == "luma_project_prepared" }
+        #expect(prepared.first?.1["status"] == .string("ok"))
+        #expect(prepared.first?.1["media_source_count"] == .int(2))
+        #expect(prepared.first?.1["clip_origins"] == .string("clip_1=file,clip_2=file"))
+
+        model.handleLumaExportPickerCompletion(.success([packageURL]))
+    }
+
+    @Test func lumaNewProjectNamesThePhotosClipThatBlocksAMixedTimeline() async throws {
+        let directory = try makeLumaExportFixtureDirectory("luma-mixed-timeline")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("take-1.mov")
+        try Data((0..<2048).map { UInt8($0 % 251) }).write(to: fileURL)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedVideoURL = fileURL
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_1",
+                order: 0,
+                sourcePath: fileURL.path,
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLEPhotoClip(
+                id: "clip_2",
+                order: 1,
+                identifier: "ABCD-1234/L0/001",
+                startFrame: 60,
+                endFrame: 120
+            )
+        ]
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Mixed")]
+
+        model.requestLumaExport(action: .newProject)
+        await waitForViewModelTasks()
+
+        #expect(
+            model.statusMessage == AppUIStrings.lumaProjectPhotosClipUnsupportedMessage("clip_2")
+        )
+        #expect(model.lumaPreparedPrimaryURL == nil)
+        let prepared = recorder.events.filter { $0.0 == "luma_project_prepared" }
+        #expect(prepared.first?.1["reason"] == .string("unpackageable_clip_photos"))
+        #expect(prepared.first?.1["blocked_clip_id"] == .string("clip_2"))
+        #expect(prepared.first?.1["clip_origins"] == .string("clip_1=file,clip_2=photos"))
+    }
+
+    /// "최초 오류 후 그 다음 진행 안됨": the status lane compares `statusMessage`
+    /// by value, so a repeated identical refusal publishes no change. Every
+    /// attempt must post the message on the notification lane as well.
+    @Test func repeatedLumaRefusalsArePresentedOnEveryAttempt() async throws {
+        let model = ContentViewModel(previewMode: true)
+        model.selectedPhotoLibraryVideoIdentifier = "ABCD-1234/L0/001"
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Photos")]
+
+        let presented = StatusEventProbe()
+        let token = NotificationCenter.default.addObserver(
+            forName: .taptionEditorStatusEvent,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let message = notification
+                .userInfo?[EditorStatusEventCenter.messageKey] as? String else {
+                return
+            }
+            presented.append(message)
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        for _ in 0..<3 {
+            model.requestLumaExport(action: .newProject)
+            await waitForViewModelTasks()
+        }
+
+        #expect(
+            presented.messages == Array(
+                repeating: AppUIStrings.lumaProjectPhotosUnsupportedMessage,
+                count: 3
+            )
+        )
     }
 
     @Test func lumaNewProjectStillReportsThePhotosOnlySelection() async throws {
