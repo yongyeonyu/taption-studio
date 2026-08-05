@@ -1,3 +1,4 @@
+import TaptionCoreEngine
 import Testing
 import UIKit
 @testable import Taption

@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     /// The owner's Settings gate. Every diarization entry point funnels through

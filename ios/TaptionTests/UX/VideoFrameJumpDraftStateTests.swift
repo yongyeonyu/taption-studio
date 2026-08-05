@@ -13,6 +13,26 @@ struct VideoFrameJumpDraftStateTests {
         #expect(draft.isPrimedForReplacement)
     }
 
+    @Test func eachPresentationCarriesItsOwnTokenAndKeepsItWhileEdited() {
+        var draft = VideoFrameJumpDraftState(currentFrame: 120, totalFrames: 300, fps: 30)
+        let token = draft.presentationToken
+
+        // Every edit path is the same presentation: a deferred action stamped
+        // when the popup opened must still match after the user drags or types.
+        draft.step(4)
+        draft.enterDigit(9)
+        draft.updateFrameText("77")
+        draft.backspace()
+        draft.clear()
+        #expect(draft.presentationToken == token)
+
+        // Reopening on the identical frame is a different presentation, even
+        // though every value it exposes is identical.
+        let reopened = VideoFrameJumpDraftState(currentFrame: 120, totalFrames: 300, fps: 30)
+        #expect(reopened.originalFrame == 120)
+        #expect(reopened.presentationToken != token)
+    }
+
     @Test func textInputKeepsNumbersOnlyAndCommitClamps() {
         var draft = VideoFrameJumpDraftState(currentFrame: 0, totalFrames: 300, fps: 30)
 

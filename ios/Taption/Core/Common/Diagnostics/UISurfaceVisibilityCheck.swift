@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 /// Owner ("UI들이 시작할 때 제대로 show되는지 체크"): one shared, bounded event that
 /// answers "was this surface actually on screen" for editor startup and for every
@@ -27,14 +28,19 @@ import Foundation
 /// advanced once per normal↔editing crossing by the editor canvas, so a surface
 /// cannot emit twice for the same transition no matter how many times its body
 /// re-evaluates. A hard per-process cap backs that up.
+/// App seam for `TaptionCoreEngine.UISurfaceVisibilityCheckRule`. The rule
+/// and both bounds live in the package; the log-field encoding below needs the
+/// app's `AutomationLogValue` and stays here.
 nonisolated enum UISurfaceVisibilityCheckPolicy {
-    static let eventName = "ui_surface_visibility_check"
+    static let eventName =
+        TaptionCoreEngine.UISurfaceVisibilityCheckRule.eventName
     /// Fail-safe cap: even if both gates regressed, an input stream could not
     /// turn this into per-frame logging.
-    static let sessionRecordCap = 200
+    static let sessionRecordCap =
+        TaptionCoreEngine.UISurfaceVisibilityCheckRule.sessionRecordCap
 
     static func phaseName(epoch: UInt64) -> String {
-        epoch == 0 ? "startup" : "mode_transition"
+        TaptionCoreEngine.UISurfaceVisibilityCheckRule.phaseName(epoch: epoch)
     }
 
     /// The shared visibility rule. A surface adds its own coverage condition
@@ -46,9 +52,12 @@ nonisolated enum UISurfaceVisibilityCheckPolicy {
         frameWidth: CGFloat,
         frameHeight: CGFloat
     ) -> Bool {
-        guard mounted, contentReady else { return false }
-        guard frameWidth.isFinite, frameHeight.isFinite else { return false }
-        return frameWidth > 0 && frameHeight > 0
+        TaptionCoreEngine.UISurfaceVisibilityCheckRule.visibleExpected(
+            mounted: mounted,
+            contentReady: contentReady,
+            frameWidth: frameWidth,
+            frameHeight: frameHeight
+        )
     }
 
     static func fields(

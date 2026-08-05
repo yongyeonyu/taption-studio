@@ -413,6 +413,11 @@ extension ContentViewModel {
     }
 
     func stopWhisperRecognition() {
+        // A stopped head pass never reaches the speaker stage. Cancellation is
+        // asynchronous, so the teardown disarm inside the run body would leave
+        // the flag live until the task actually unwinds; this also covers the
+        // "not running" return below.
+        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "recognition_stopped")
         // The user's stop applies to background source recognition too; the
         // persisted partial coverage lets a later trigger resume seamlessly.
         sourceSubtitleRecognitionTask?.cancel()
@@ -468,6 +473,16 @@ extension ContentViewModel {
     ) async {
         let mediaURL = recognitionSource.mediaURL
         defer { whisperUserRecognitionTask = nil }
+        // Consume-or-clear: a completed pass already consumed the arm on its way
+        // through `startSpeakerRecognitionIfArmedByCombinedRun()`, so this only
+        // fires on cancellation, failure, permission refusal or abandonment. The
+        // model-runtime fallback below recurses and returns, and the inner call
+        // settles the arm first, so this stays a no-op for a retried run.
+        defer {
+            disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
+                reason: "recognition_teardown"
+            )
+        }
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?

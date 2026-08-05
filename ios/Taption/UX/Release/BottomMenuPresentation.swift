@@ -1,5 +1,18 @@
 import CoreGraphics
 import SwiftUI
+import TaptionCoreEngine
+
+/// The three-slot status log is sized by `BottomMenuStatusPresentation`'s own
+/// visible-entry rule, which the package layout type deliberately does not
+/// know: it owns row metrics, not how many rows this app shows.
+extension BottomMenuStatusLineLayout {
+    /// Height of a full three-slot group.
+    var stackHeight: CGFloat {
+        stackHeight(
+            forLineCount: BottomMenuStatusPresentation.maximumVisibleEntryCount
+        )
+    }
+}
 
 enum BottomMenuItemID: String, CaseIterable, Equatable {
     case openFiles
@@ -125,25 +138,10 @@ enum BottomMenuProgressPresentation {
 }
 
 nonisolated enum BottomMenuStatusPresentation {
-    struct Layout: Equatable {
-        let fontSize: CGFloat
-        let lineHeight: CGFloat
-        let lineSpacing: CGFloat
-
-        /// Height of a rendered group of `lineCount` rows.
-        func stackHeight(forLineCount lineCount: Int) -> CGFloat {
-            guard lineCount > 0 else { return 0 }
-            return lineHeight * CGFloat(lineCount)
-                + lineSpacing * CGFloat(lineCount - 1)
-        }
-
-        /// Height of a full three-slot group.
-        var stackHeight: CGFloat {
-            stackHeight(
-                forLineCount: BottomMenuStatusPresentation.maximumVisibleEntryCount
-            )
-        }
-    }
+    /// Row metrics live in the package
+    /// (`TaptionCoreEngine.BottomMenuStatusLineLayout`); the three-slot
+    /// `stackHeight` convenience is added back above.
+    typealias Layout = BottomMenuStatusLineLayout
 
     static let maximumVisibleEntryCount = 3
     static let portraitMaximumVisibleEntryCount = 1
@@ -193,7 +191,9 @@ nonisolated enum BottomMenuStatusPresentation {
     /// positions the group's center at this Y; anchoring the group to the
     /// band bottom again (the reported defect) fails the centering tests.
     static func statusLogGroupCenterY(inFooterBandHeight bandHeight: CGFloat) -> CGFloat {
-        max(0, bandHeight) / 2
+        BottomMenuStatusStripPlacementPolicy.groupCenterY(
+            inFooterBandHeight: bandHeight
+        )
     }
 
     // MARK: - Touch-widget strip placement
@@ -212,17 +212,25 @@ nonisolated enum BottomMenuStatusPresentation {
     /// middle of the band is the one empty column, and the strip is drawn first
     /// in the bar's `ZStack` so the labels always win the pixels they occupy.
     /// The values are expressed in the footer band's own coordinate space.
-    static let touchWidgetStripBottomGap: CGFloat = 2
-    static let touchWidgetStripVerticalPadding: CGFloat = 4
+    static let touchWidgetStripBottomGap: CGFloat =
+        BottomMenuStatusStripPlacementPolicy.stripBottomGap
+    static let touchWidgetStripVerticalPadding: CGFloat =
+        BottomMenuStatusStripPlacementPolicy.stripVerticalPadding
     /// Kept as the horizontal breathing room used to derive the strip width from
     /// the band; the strip itself is centered, not inset from one side.
-    static let touchWidgetStripLeadingInset: CGFloat = 40
-    static let touchWidgetStripTrailingInset: CGFloat = 40
-    static let touchWidgetStripMinimumWidth: CGFloat = 150
-    static let touchWidgetStripMaximumWidth: CGFloat = 420
+    static let touchWidgetStripLeadingInset: CGFloat =
+        BottomMenuStatusStripPlacementPolicy.stripLeadingInset
+    static let touchWidgetStripTrailingInset: CGFloat =
+        BottomMenuStatusStripPlacementPolicy.stripTrailingInset
+    static let touchWidgetStripMinimumWidth: CGFloat =
+        BottomMenuStatusStripPlacementPolicy.stripMinimumWidth
+    static let touchWidgetStripMaximumWidth: CGFloat =
+        BottomMenuStatusStripPlacementPolicy.stripMaximumWidth
 
     static func touchWidgetStripHeight(layout: Layout) -> CGFloat {
-        layout.stackHeight + touchWidgetStripVerticalPadding
+        BottomMenuStatusStripPlacementPolicy.stripHeight(
+            stackHeight: layout.stackHeight
+        )
     }
 
     /// Center Y of the strip inside the footer band, anchored to the band's
@@ -243,27 +251,20 @@ nonisolated enum BottomMenuStatusPresentation {
         transportTopY: CGFloat,
         transportBottomY: CGFloat
     ) -> CGFloat {
-        let height = touchWidgetStripHeight(layout: layout)
-        let restingCenterY = max(0, bandHeight) - touchWidgetStripBottomGap - height / 2
-        let restingMaxY = restingCenterY + height / 2
-        guard transportBottomY >= restingMaxY, transportTopY < restingMaxY else {
-            return restingCenterY
-        }
-        return transportTopY - touchWidgetStripBottomGap - height / 2
-    }
-
-    static func touchWidgetStripWidth(bandWidth: CGFloat) -> CGFloat {
-        let available = max(0, bandWidth)
-            - touchWidgetStripLeadingInset
-            - touchWidgetStripTrailingInset
-        return max(
-            touchWidgetStripMinimumWidth,
-            min(touchWidgetStripMaximumWidth, available)
+        BottomMenuStatusStripPlacementPolicy.stripCenterY(
+            stripHeight: touchWidgetStripHeight(layout: layout),
+            bandHeight: bandHeight,
+            transportTopY: transportTopY,
+            transportBottomY: transportBottomY
         )
     }
 
+    static func touchWidgetStripWidth(bandWidth: CGFloat) -> CGFloat {
+        BottomMenuStatusStripPlacementPolicy.stripWidth(bandWidth: bandWidth)
+    }
+
     static func touchWidgetStripCenterX(bandWidth: CGFloat) -> CGFloat {
-        max(0, bandWidth) / 2
+        BottomMenuStatusStripPlacementPolicy.stripCenterX(bandWidth: bandWidth)
     }
 
     private static let suppressedIdleMessages = [

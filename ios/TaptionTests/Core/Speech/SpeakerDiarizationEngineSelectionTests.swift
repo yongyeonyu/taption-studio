@@ -180,48 +180,107 @@ struct SpeakerDiarizationEngineSelectionTests {
         )
     }
 
-    /// Nothing is installed on a clean container, so the picker's second row
-    /// starts in the download state instead of pretending to be ready.
-    @Test func downloadableEngineStartsMissingAndGatesTheRun() {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("diar-empty-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        #expect(
-            SpeakerDiarizationEngineStartPolicy.readiness(
-                for: .fluidAudioPyannoteCommunity1,
-                installState: .missing
-            ) == .needsDownload
-        )
-        #expect(
-            !SpeakerDiarizationEngineStartPolicy.readiness(
-                for: .fluidAudioPyannoteCommunity1,
-                installState: .missing
-            ).canStart
-        )
-        #expect(
-            SpeakerDiarizationEngineStartPolicy.readiness(
-                for: .fluidAudioPyannoteCommunity1,
-                installState: .downloading
-            ) == .unavailable(
-                reason: SpeakerDiarizationEngineReadinessReason.downloadIncomplete
+    /// While the runtime is not linked, EVERY install state must resolve to
+    /// `runtime_not_bound`. That verdict deliberately outranks the download
+    /// state: a downloaded model the app cannot execute is not "ready", and it
+    /// is not "needs download" either.
+    @Test func unboundRuntimeOutranksEveryInstallState() {
+        for state in [
+            WhisperRecognitionModelInstallState.missing,
+            .downloading,
+            .installed,
+            .deleting,
+            .failed
+        ] {
+            #expect(
+                SpeakerDiarizationEngineStartPolicy.readiness(
+                    for: .fluidAudioPyannoteCommunity1,
+                    installState: state
+                ) == .unavailable(
+                    reason: SpeakerDiarizationEngineReadinessReason.runtimeNotBound
+                ),
+                "install state \(state) leaked past the runtime gate"
             )
-        )
-        // Even a fully installed set stays unusable while the runtime is not
-        // linked: a label is not a runtime.
-        #expect(
-            SpeakerDiarizationEngineStartPolicy.readiness(
-                for: .fluidAudioPyannoteCommunity1,
-                installState: .installed
-            ) == .unavailable(
-                reason: SpeakerDiarizationEngineReadinessReason.runtimeNotBound
-            )
-        )
+        }
         #expect(
             SpeakerDiarizationEngineStartPolicy.readiness(
                 for: .acousticWindowClusterV2,
                 installState: .installed
             ) == .ready
+        )
+    }
+
+    /// The download-state half of the rule, pinned now against a synthetic
+    /// runtime-bound descriptor that reuses the real pinned manifest. Without
+    /// this, `runtime_not_bound` would mask the gating until Phase 2 and it
+    /// would ship unverified.
+    @Test func downloadStateGatesARuntimeBoundEngine() {
+        let real = SpeakerDiarizationEngineCatalog.descriptor(
+            for: .fluidAudioPyannoteCommunity1
+        )
+        let bound = SpeakerDiarizationEngineDescriptor(
+            id: .fluidAudioPyannoteCommunity1,
+            displayName: real?.displayName ?? "",
+            requiresModelDownload: true,
+            expectedByteCount: 21_599_417,
+            checksumAlgorithm: SpeakerDiarizationEngineArtifactManifest.algorithm,
+            checksum: "587cc8183ba909f57b2c86f4349ef3f990210c255aa5e6f9ab37ae0eb83362fd",
+            artifactSourceURL: real?.artifactSourceURL ?? "",
+            upstreamModelURL: real?.upstreamModelURL ?? "",
+            codeLicense: "Apache-2.0",
+            modelLicense: "CC-BY-4.0",
+            requiresAttributionNotice: true,
+            packageVersion: "0.15.5",
+            packageRevision: "19600a485baa4998812e4654b70d2bab8f2c9949",
+            isRuntimeBound: true
+        )
+        #expect(bound.hasPinnedArtifactManifest)
+        #expect(
+            SpeakerDiarizationEngineStartPolicy.readiness(for: bound, installState: .installed)
+                == .ready
+        )
+        #expect(
+            SpeakerDiarizationEngineStartPolicy.readiness(for: bound, installState: .missing)
+                == .needsDownload
+        )
+        for incomplete in [
+            WhisperRecognitionModelInstallState.downloading,
+            .deleting,
+            .failed
+        ] {
+            #expect(
+                SpeakerDiarizationEngineStartPolicy.readiness(
+                    for: bound,
+                    installState: incomplete
+                ) == .unavailable(
+                    reason: SpeakerDiarizationEngineReadinessReason.downloadIncomplete
+                ),
+                "\(incomplete) must not be startable"
+            )
+        }
+        // Same descriptor with an unpinned manifest is rejected before the
+        // install state is even considered.
+        let unpinned = SpeakerDiarizationEngineDescriptor(
+            id: .fluidAudioPyannoteCommunity1,
+            displayName: "",
+            requiresModelDownload: true,
+            expectedByteCount: 0,
+            checksumAlgorithm: SpeakerDiarizationEngineArtifactManifest.algorithm,
+            checksum: nil,
+            artifactSourceURL: "",
+            upstreamModelURL: "",
+            codeLicense: "Apache-2.0",
+            modelLicense: "CC-BY-4.0",
+            requiresAttributionNotice: true,
+            packageVersion: "",
+            packageRevision: "",
+            isRuntimeBound: true
+        )
+        #expect(
+            SpeakerDiarizationEngineStartPolicy.readiness(for: unpinned, installState: .installed)
+                == .unavailable(
+                    reason: SpeakerDiarizationEngineReadinessReason.artifactsNotPinned
+                )
         )
     }
 
@@ -293,11 +352,13 @@ struct SpeakerDiarizationEngineSelectionTests {
             ) == nil
         )
         // 21,599,417 artifact bytes + 256 MB headroom must not fit in 1 byte.
-        let shortfall = SpeakerDiarizationEngineStartPolicy.downloadSpaceShortfallBytes(
+        let shortfall: Int64? = SpeakerDiarizationEngineStartPolicy.downloadSpaceShortfallBytes(
             for: .fluidAudioPyannoteCommunity1,
             availableByteCount: 1
         )
-        #expect(shortfall == 21_599_417 + 256 * 1024 * 1024 - 1)
+        let expectedShortfall: Int64 = 21_599_417 + (256 * 1024 * 1024) - 1
+        #expect(shortfall != nil)
+        #expect((shortfall ?? -1) == expectedShortfall)
         // Plenty of room -> no shortfall.
         #expect(
             SpeakerDiarizationEngineStartPolicy.downloadSpaceShortfallBytes(

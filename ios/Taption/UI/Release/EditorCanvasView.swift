@@ -1226,10 +1226,11 @@ struct EditorCanvasView: View {
             requestForcedPopupFixturesIfNeeded()
         }
         .onChange(of: editorMode.isEditing) { _, isEditing in
-            // Owner ("UI들이 시작할 때 제대로 show되는지 체크"): this is the one
-            // normal↔editing crossing every surface's visibility check is keyed
-            // to, so each surface emits exactly one bounded row per transition.
-            UISurfaceVisibilityCheckLedger.shared.beginModeTransition()
+            // The `ui_surface_visibility_check` epoch is advanced by the SINGLE
+            // writer in `EditorMode.publish`, before `mode` publishes. Advancing
+            // it again here made two epochs per real normal↔editing crossing, so
+            // a surface that re-evaluated on both sides emitted two rows for one
+            // transition and the phase numbering counted every crossing twice.
             onEditingModeChanged(isEditing)
         }
         .onChange(of: isPlaying) { oldValue, newValue in

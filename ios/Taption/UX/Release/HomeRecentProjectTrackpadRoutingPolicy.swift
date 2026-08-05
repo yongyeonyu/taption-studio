@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 nonisolated enum HomeRecentProjectTrackpadRoute: Equatable, Sendable {
     /// A vertical drag steps the highlight through the 최근 프로젝트 rows.

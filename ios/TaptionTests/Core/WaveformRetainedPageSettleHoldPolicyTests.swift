@@ -87,27 +87,237 @@ struct WaveformRetainedPageSettleHoldPolicyTests {
 
     @Test func movingSamplesHoldAndAStationaryRunReleases() {
         let hold = WaveformRetainedPageSettleHold()
-        hold.recordSample(isMoving: true, now: 100)
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: true,
+            now: 100
+        )
         #expect(hold.isHolding(now: 100.01))
-        // Deceleration: still moving, so the hold stays armed well past the
-        // moment the finger left the glass.
-        hold.recordSample(isMoving: true, now: 100.2)
-        hold.recordSample(isMoving: true, now: 100.4)
+        // Deceleration after touch-up: still moving, so the hold stays armed
+        // well past the moment the finger left the glass.
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: false,
+            now: 100.2
+        )
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: false,
+            now: 100.4
+        )
         #expect(hold.isHolding(now: 100.41))
         for index in 0..<Policy.stationarySampleCountBeforeRelease {
-            hold.recordSample(isMoving: false, now: 100.5 + Double(index) * 0.01)
+            hold.recordSample(
+                owner: "waveform",
+                isMoving: false,
+                isInteractionActive: false,
+                now: 100.5 + Double(index) * 0.01
+            )
         }
         #expect(!hold.isHolding(now: 100.6))
     }
 
     @Test func aStationaryRunInterruptedByMotionRearmsTheHold() {
         let hold = WaveformRetainedPageSettleHold()
-        hold.recordSample(isMoving: true, now: 0)
-        hold.recordSample(isMoving: false, now: 0.1)
-        hold.recordSample(isMoving: false, now: 0.2)
-        hold.recordSample(isMoving: true, now: 0.3)
-        hold.recordSample(isMoving: false, now: 0.4)
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: true,
+            now: 0
+        )
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: false,
+            isInteractionActive: false,
+            now: 0.1
+        )
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: false,
+            isInteractionActive: false,
+            now: 0.2
+        )
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: false,
+            now: 0.3
+        )
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: false,
+            isInteractionActive: false,
+            now: 0.4
+        )
         #expect(hold.isHolding(now: 0.5))
+    }
+
+    // MARK: - Per-stream runs
+
+    /// Review finding (a): every lane fed ONE pooled stationary counter, so a
+    /// stationary run assembled from several lanes' duplicate body evaluations
+    /// could release the hold while another lane was still decelerating. Each
+    /// stream now owns its run and the aggregate is an OR.
+    @Test func oneStreamsStationaryRunCannotReleaseAnotherStreamsHold() {
+        let hold = WaveformRetainedPageSettleHold()
+        for owner in ["ruler", "waveform"] {
+            hold.recordSample(
+                owner: owner,
+                isMoving: true,
+                isInteractionActive: true,
+                now: 0
+            )
+        }
+        // The ruler lane settles completely.
+        for index in 0..<Policy.stationarySampleCountBeforeRelease {
+            hold.recordSample(
+                owner: "ruler",
+                isMoving: false,
+                isInteractionActive: false,
+                now: 0.1 + Double(index) * 0.01
+            )
+        }
+        // The waveform lane is still travelling, so the shared hold stays armed.
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: false,
+            now: 0.15
+        )
+        #expect(
+            hold.isHolding(now: 0.16),
+            "a settled lane must not release a lane that is still decelerating"
+        )
+        for index in 0..<Policy.stationarySampleCountBeforeRelease {
+            hold.recordSample(
+                owner: "waveform",
+                isMoving: false,
+                isInteractionActive: false,
+                now: 0.2 + Double(index) * 0.01
+            )
+        }
+        #expect(!hold.isHolding(now: 0.3))
+    }
+
+    /// The mirror case: one lane's motion must not keep another lane's own
+    /// stationary run from completing, and duplicate evaluations of a single
+    /// lane still need that lane's full run before it releases.
+    @Test func eachStreamCompletesItsOwnStationaryRun() {
+        let hold = WaveformRetainedPageSettleHold()
+        hold.recordSample(
+            owner: "ruler",
+            isMoving: true,
+            isInteractionActive: true,
+            now: 0
+        )
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: true,
+            now: 0
+        )
+        var now: TimeInterval = 0.05
+        // Interleaved: the waveform lane keeps moving while the ruler lane is
+        // stationary. The ruler must still release on its OWN third sample.
+        for index in 0..<Policy.stationarySampleCountBeforeRelease {
+            hold.recordSample(
+                owner: "ruler",
+                isMoving: false,
+                isInteractionActive: false,
+                now: now
+            )
+            hold.recordSample(
+                owner: "waveform",
+                isMoving: true,
+                isInteractionActive: false,
+                now: now
+            )
+            now += 0.016
+            #expect(
+                hold.isHolding(now: now),
+                "the moving lane keeps the aggregate armed (sample \(index))"
+            )
+        }
+        for _ in 0..<Policy.stationarySampleCountBeforeRelease {
+            hold.recordSample(
+                owner: "waveform",
+                isMoving: false,
+                isInteractionActive: false,
+                now: now
+            )
+            now += 0.016
+        }
+        #expect(!hold.isHolding(now: now))
+    }
+
+    // MARK: - Only a gesture arms the hold
+
+    /// Review finding (b): motion was defined purely as offset travel, so
+    /// playback-follow auto-scroll re-armed the hold on every sampled frame and
+    /// the wall-clock ceiling — measured from the LAST moving sample — could
+    /// never bound it. Adaptive capacity would then stay frozen for the whole
+    /// playback, which is exactly what that ceiling exists to prevent.
+    @Test func playbackFollowAutoScrollNeverArmsTheHold() {
+        let hold = WaveformRetainedPageSettleHold()
+        var now: TimeInterval = 0
+        for _ in 0..<600 {
+            hold.recordSample(
+                owner: "waveform",
+                isMoving: true,
+                isInteractionActive: false,
+                now: now
+            )
+            now += 0.016
+            #expect(
+                !hold.isHolding(now: now),
+                "playback follow must never hold the retained page"
+            )
+        }
+    }
+
+    /// A gesture during playback still holds, and the ceiling is anchored to the
+    /// last gesture-driven sample (touch-up) instead of being pushed out by the
+    /// playback motion that follows it.
+    @Test func theCeilingIsAnchoredToTouchUpNotToLaterMotion() {
+        let hold = WaveformRetainedPageSettleHold()
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: true,
+            now: 10
+        )
+        var now: TimeInterval = 10
+        // Motion continues without a finger for longer than the ceiling.
+        while now < 10 + Policy.maximumHoldSeconds {
+            hold.recordSample(
+                owner: "waveform",
+                isMoving: true,
+                isInteractionActive: false,
+                now: now
+            )
+            #expect(hold.isHolding(now: now))
+            now += 0.1
+        }
+        hold.recordSample(
+            owner: "waveform",
+            isMoving: true,
+            isInteractionActive: false,
+            now: 10 + Policy.maximumHoldSeconds
+        )
+        #expect(
+            !hold.isHolding(now: 10 + Policy.maximumHoldSeconds),
+            "motion with no gesture behind it must not extend the ceiling"
+        )
+    }
+
+    @Test func onlyGestureDrivenMotionArmsTheHold() {
+        #expect(Policy.armsHold(isMoving: true, isInteractionActive: true))
+        #expect(!Policy.armsHold(isMoving: true, isInteractionActive: false))
+        #expect(!Policy.armsHold(isMoving: false, isInteractionActive: true))
+        #expect(!Policy.armsHold(isMoving: false, isInteractionActive: false))
     }
 
     // MARK: - Tracker wiring
@@ -169,10 +379,12 @@ struct WaveformRetainedPageSettleHoldPolicyTests {
         )
     }
 
-    /// The direction signal keeps the PHYSICAL gate: a sustained pan must still
+    /// The direction signal keeps the PHYSICAL gate: sustained travel must still
     /// be able to commit a direction, otherwise directional refill could only
-    /// ever act after the motion it exists to run ahead of.
-    @Test func aSustainedPanStillCommitsADirectionWhileTheSettleHoldIsArmed() {
+    /// ever act after the motion it exists to run ahead of. Ungated travel is
+    /// playback follow, so it commits a direction WITHOUT arming the settle
+    /// hold; the same travel under the physical gate arms it.
+    @Test func sustainedTravelCommitsADirectionAndOnlyAGestureArmsTheHold() {
         let hold = WaveformRetainedPageSettleHold()
         let tracker = WaveformRetainedPageRefillDirectionTracker()
         var offset: CGFloat = 0
@@ -192,9 +404,35 @@ struct WaveformRetainedPageSettleHoldPolicyTests {
         }
         #expect(committed == .towardLaterFrames)
         #expect(
-            hold.isHolding(now: now + 0.01),
-            "the same samples must still arm the capacity hold"
+            !hold.isHolding(now: now + 0.01),
+            "playback-follow travel must not freeze adaptive capacity"
         )
+
+        let gestured = WaveformRetainedPageRefillDirectionTracker()
+        for _ in 0..<6 {
+            offset -= 300
+            now += 0.016
+            _ = gestured.direction(
+                contentOffsetX: offset,
+                viewportWidth: Self.viewportWidth,
+                contentWidth: Self.contentWidth,
+                isInteractionActive: true,
+                settleHold: hold,
+                now: now
+            )
+        }
+        #expect(
+            hold.isHolding(now: now + 0.01),
+            "the same travel under the physical gate must arm the capacity hold"
+        )
+    }
+
+    /// Each tracker feeds its own stream, so two lanes cannot share — or
+    /// prematurely complete — one stationary run.
+    @Test func eachTrackerOwnsItsOwnSettleHoldStream() {
+        let first = WaveformRetainedPageRefillDirectionTracker()
+        let second = WaveformRetainedPageRefillDirectionTracker()
+        #expect(first.settleHoldOwnerKey != second.settleHoldOwnerKey)
     }
 
     /// An explicitly held sample (physical gesture) still freezes the committed

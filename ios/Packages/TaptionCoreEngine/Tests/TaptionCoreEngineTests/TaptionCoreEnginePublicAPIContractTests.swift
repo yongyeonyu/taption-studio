@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 import TaptionCoreEngine
@@ -106,6 +107,187 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 byteCount: 1_000,
                 byteBudget: 1_000
             )
+        )
+    }
+
+    @Test func interactionAndPresentationPoliciesAreAvailableToClients() {
+        #expect(
+            WaveformRetainedPageSettleHoldRule.armsHold(
+                isMoving: true,
+                isInteractionActive: true
+            )
+        )
+        #expect(
+            WaveformRetainedPageSettleHoldRule.isHolding(
+                lastMotionAt: 10,
+                stationarySampleCount: 0,
+                now: 10.1
+            )
+        )
+
+        let page = WaveformRasterPixelWindow(startX: 0, width: 3_000)
+        #expect(
+            WaveformRasterSafeWindowPolicy.rasterSafeWindow(
+                page,
+                contentOffsetX: 0,
+                viewportWidth: 1_000,
+                contentWidth: 20_000,
+                displayScale: 2
+            ) == page
+        )
+        #expect(
+            WaveformRasterSafeWindowPolicy.isRasterSafe(
+                width: 3_000,
+                displayScale: 2
+            )
+        )
+        #expect(
+            WaveformRasterSafeWindowPolicy.rasterSafeWidth(
+                viewportWidth: 1_000,
+                displayScale: 2
+            ) == 4_000
+        )
+
+        #expect(TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame == 16)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(translation: 32) == 2)
+        #expect(
+            TouchWidgetTrackpadPresentationPolicy.presentation(
+                isSubtitleSplitPresented: false,
+                isVideoFrameJumpPresented: true,
+                isHomeRecentListVisible: false
+            ) == .videoFrameJump
+        )
+        #expect(
+            SubtitleSplitTrackpadHandleRouting.route(
+                isSplitDialogPresented: true,
+                input: TouchWidgetTrackpadInputKind.drag
+            ) == SubtitleSplitTrackpadRoute.splitHandle
+        )
+        #expect(
+            SubtitleSplitTrackpadHandleRouting.targetCursor(
+                anchorCursor: 0,
+                translationX: 32,
+                textLength: 10
+            ) == 2
+        )
+        #expect(
+            VideoFrameJumpTrackpadRouting.route(
+                presentation: TouchWidgetTrackpadPresentation.videoFrameJump,
+                input: .doubleTap
+            ) == VideoFrameJumpTrackpadRoute.confirmFrameJump
+        )
+        #expect(
+            VideoFrameJumpTrackpadRouting.targetFrame(
+                anchorFrame: 0,
+                translationX: 32,
+                totalFrames: 10
+            ) == 2
+        )
+
+        let stage = VideoSurfaceDragOwnershipGeometry.StageProbe(
+            localPoint: CGPoint(x: 10, y: 10),
+            bounds: CGRect(x: 0, y: 0, width: 100, height: 100),
+            isEnabled: true,
+            trailingExclusionWidth: 0,
+            bottomCornerExclusionSize: 0
+        )
+        #expect(VideoSurfaceDragOwnershipGeometry.claimIndex(among: [stage]) == 0)
+        #expect(
+            VideoSurfaceDragOwnershipGeometry.refusal(among: [])
+                == VideoSurfaceDragOwnershipGeometry.StageRefusal.noLiveStage
+        )
+        #expect(
+            VideoSurfaceDragOwnershipGeometry.enablement(
+                isVideoLoaded: false,
+                isCanvasControlsPresented: false,
+                isCanvasAdjustModeActive: false
+            ) == VideoSurfaceDragOwnershipGeometry.Enablement.noVideoLoaded
+        )
+        #expect(
+            VideoSurfaceDragOwnershipGeometry.claimPointSource(
+                hasTouchDownPoint: true,
+                activeTouchCount: 1
+            ) == VideoSurfaceDragOwnershipGeometry.ClaimPointSource.touchDown
+        )
+
+        let statusLayout = BottomMenuStatusLineLayout(
+            fontSize: 10,
+            lineHeight: 11.5,
+            lineSpacing: 0
+        )
+        #expect(statusLayout.stackHeight(forLineCount: 3) == 34.5)
+        #expect(
+            BottomMenuStatusStripPlacementPolicy.stripHeight(stackHeight: 34.5)
+                == 38.5
+        )
+        #expect(
+            BottomMenuStatusStripPlacementPolicy.groupCenterY(
+                inFooterBandHeight: 44
+            ) == 22
+        )
+        #expect(
+            BottomMenuStatusStripPlacementPolicy.stripWidth(bandWidth: 400) == 320
+        )
+        #expect(
+            BottomMenuStatusStripPlacementPolicy.stripCenterX(bandWidth: 400) == 200
+        )
+        let stripCenterY = BottomMenuStatusStripPlacementPolicy.stripCenterY(
+            stripHeight: 38.5,
+            bandHeight: 44,
+            transportTopY: -20,
+            transportBottomY: 20
+        )
+        let expectedStripCenterY: CGFloat = 44 - 2 - 38.5 / 2
+        #expect(stripCenterY == expectedStripCenterY)
+
+        let ink = PencilInkColorMath.QuantizedColor(
+            red: 255,
+            green: 10,
+            blue: 168,
+            alpha: 1_000
+        )
+        #expect(ink.hexString == "#FF0AA8")
+        #expect(ink.isOpaque)
+        #expect(PencilInkColorMath.channelDistance(ink, ink) == 0)
+        #expect(PencilInkColorMath.chroma(ink) > 0)
+        #expect(PencilInkColorMath.saturation(ink) > 0)
+        #expect(PencilInkColorMath.hueDegrees(ink) != nil)
+        #expect(PencilInkColorMath.hueDistanceDegrees(350, 10) == 20)
+        #expect(PencilInkColorMath.quantize(0.5, scale: 255) == 128)
+        #expect(
+            PencilInkColorMath.color(hue: 200, saturation: 0.8, value: 0.9)
+                .isOpaque
+        )
+        #expect(PencilInkColorMath.relativeLuminance(ink) > 0)
+        #expect(PencilInkColorMath.contrastRatio(of: ink, on: ink) == 1)
+        #expect(PencilInkColorMath.composite(ink, over: ink) == ink)
+
+        #expect(
+            UISurfaceVisibilityCheckRule.eventName
+                == "ui_surface_visibility_check"
+        )
+        #expect(UISurfaceVisibilityCheckRule.sessionRecordCap == 200)
+        #expect(UISurfaceVisibilityCheckRule.phaseName(epoch: 0) == "startup")
+        #expect(
+            UISurfaceVisibilityCheckRule.visibleExpected(
+                mounted: true,
+                contentReady: true,
+                frameWidth: 10,
+                frameHeight: 10
+            )
+        )
+
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: 0.1084,
+                clusterCount: 2,
+                minorityWindowShare: 0.4
+            ) == SpeakerDiarizationSeparationConfidence.provisional
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.minorityWindowShare(
+                labels: [0, 0, 0, 1]
+            ) == 0.25
         )
     }
 }

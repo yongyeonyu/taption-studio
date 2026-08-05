@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 /// Owner 07-29 (Q4): the touch widget's precise-scrub mode gets a FIXED
 /// points-per-frame mapping with one haptic detent per frame boundary, so
@@ -24,7 +25,7 @@ nonisolated enum TrackpadFrameDetentPolicy {
     /// Owner-confirmed (07-29): 8 points is exactly one frame, independent of
     /// zoom. This stays the mapping's base unit; every existing caller and test
     /// of `resolvedFrame` keeps this default.
-    static let pointsPerFrame: CGFloat = 8
+    static let pointsPerFrame: CGFloat = TrackpadFrameDetentMetrics.pointsPerFrame
 
     /// Owner 668, after using precise mode on device: "더 느리게 해줘".
     ///
@@ -45,11 +46,12 @@ nonisolated enum TrackpadFrameDetentPolicy {
     /// it at ~14.2 points of finger travel per frame (~2.4 s of media per
     /// sweep), which is the "frame stepping" regime the owner is asking for
     /// while still crossing a subtitle-length span in one gesture.
-    static let preciseScrubSlowdownFactor: CGFloat = 2
+    static let preciseScrubSlowdownFactor: CGFloat =
+        TrackpadFrameDetentMetrics.preciseScrubSlowdownFactor
 
     /// Points-per-frame actually used by the precise scrub.
     static var preciseScrubPointsPerFrame: CGFloat {
-        pointsPerFrame * max(1, preciseScrubSlowdownFactor)
+        TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame
     }
 
     /// Above this many frames in a single input event the finger is flicking,
@@ -57,7 +59,7 @@ nonisolated enum TrackpadFrameDetentPolicy {
     /// approximated); only the haptic collapses to a single tick, because the
     /// Taptic engine cannot render a burst that dense and firing per frame
     /// there would just be a smear.
-    static let maximumDetentBurst = 8
+    static let maximumDetentBurst = TrackpadFrameDetentMetrics.maximumDetentBurst
 
     /// Explicit A/B escape hatch, matching the repository's flag convention.
     /// `AISS_TRACKPAD_FIXED_FRAME_DETENT=0` restores the shipped zoom-dependent
@@ -91,19 +93,14 @@ nonisolated enum TrackpadFrameDetentPolicy {
         pointsPerFrame: CGFloat = Self.pointsPerFrame
     ) -> Int? {
         guard isEnabled else { return nil }
-        guard translationX.isFinite,
-              pointsPerFrame.isFinite,
-              pointsPerFrame > 0,
-              totalFrames > 0 else {
-            return nil
-        }
-        let rawDelta = translationX / pointsPerFrame
-        guard rawDelta.isFinite, abs(rawDelta) < CGFloat(Int.max / 2) else {
-            return nil
-        }
-        let lastFrame = max(0, totalFrames - 1)
-        let target = anchorFrame + Int(rawDelta.rounded(.towardZero))
-        return max(0, min(lastFrame, target))
+        guard totalFrames > 0 else { return nil }
+        return TrackpadFrameDetentMetrics.steppedValue(
+            anchor: anchorFrame,
+            translation: translationX,
+            lowerBound: 0,
+            upperBound: max(0, totalFrames - 1),
+            pointsPerStep: pointsPerFrame
+        )
     }
 
     /// Number of frame boundaries crossed between two published frames.
@@ -112,7 +109,10 @@ nonisolated enum TrackpadFrameDetentPolicy {
     /// number of frames the timeline actually moved are the same number by
     /// construction — they are not two independently maintained counters.
     static func detentCount(fromFrame: Int, toFrame: Int) -> Int {
-        abs(toFrame - fromFrame)
+        TrackpadFrameDetentMetrics.detentCount(
+            fromFrame: fromFrame,
+            toFrame: toFrame
+        )
     }
 
     /// How many physical haptic ticks to emit for a crossing of `detentCount`
@@ -122,9 +122,10 @@ nonisolated enum TrackpadFrameDetentPolicy {
         detentCount: Int,
         maximumDetentBurst: Int = Self.maximumDetentBurst
     ) -> Int {
-        guard detentCount > 0 else { return 0 }
-        guard detentCount <= max(1, maximumDetentBurst) else { return 1 }
-        return detentCount
+        TrackpadFrameDetentMetrics.hapticTickCount(
+            detentCount: detentCount,
+            maximumDetentBurst: maximumDetentBurst
+        )
     }
 }
 

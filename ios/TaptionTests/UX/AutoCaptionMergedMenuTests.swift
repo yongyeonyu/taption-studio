@@ -88,7 +88,15 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("stopWhisperRecognition()"))
         #expect(run.contains("cancelBackgroundCutBoundaryDetection(reason: \"auto_caption_menu_stop\")"))
         #expect(run.contains("cancelSpeakerDiarization(reason: \"auto_caption_menu_stop\")"))
-        #expect(run.contains("cancelWaveformLoad(resetState: false)"))
+        #expect(run.contains("stopCombinedAutoCaptionMenuRunSpeechRegionWork()"))
+        // Review fix: the stop owns only the VAD lane. `cancelWaveformLoad`
+        // would also kill the open project's waveform peaks load, which this run
+        // never started, and would leave the lane on `.loading` when the stop
+        // lands before a load task exists. Code only — the comment that explains
+        // why the call is gone must not falsify the assertion.
+        #expect(!Self.strippingComments(run).contains("cancelWaveformLoad("))
+        #expect(run.contains("waveformSpeechRegionSession.cancel(resetRequestID: true)"))
+        #expect(run.contains("waveformSpeechRegionLoadState = .cancelled(requestID: requestID)"))
         // No new analysis engine is introduced by the merge.
         #expect(!run.contains("Task {"))
         #expect(!run.contains("Detector"))
@@ -102,7 +110,39 @@ struct AutoCaptionMergedMenuTests {
             let execution = try sourceFile(path)
             #expect(execution.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
             #expect(execution.contains("startSpeakerRecognitionIfArmedByCombinedRun()"))
+            // Review fix: consume-or-clear. Only a COMPLETED pass consumes the
+            // arm; every other exit of the recognition body — cancellation,
+            // failure, a refused permission, abandonment — clears it at
+            // teardown. A unit test cannot unwind a live recognition task, so
+            // the `defer` placement is pinned here: it must sit in the teardown
+            // region beside the task-clearing defer, not inside a success
+            // branch that a failed run never reaches.
+            let teardown = try sourceSlice(
+                execution,
+                from: "defer { whisperUserRecognitionTask = nil }",
+                to: "do {"
+            )
+            #expect(teardown.contains("disarmCombinedAutoCaptionMenuRunSpeakerRecognition("))
+            #expect(teardown.contains("reason: \"recognition_teardown\""))
         }
+
+        // A stop is synchronous while task cancellation is not, so the stop
+        // disarms directly instead of waiting for the teardown defer.
+        let whisperStop = try sourceSlice(
+            try sourceFile("Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"),
+            from: "func stopWhisperRecognition() {",
+            to: "sourceSubtitleRecognitionTask?.cancel()"
+        )
+        #expect(whisperStop.contains("disarmCombinedAutoCaptionMenuRunSpeakerRecognition("))
+
+        // Closing the project or leaving the editor is terminal for the arm too.
+        let playback = try sourceFile("Taption/UI/Release/ContentViewModel+Playback.swift")
+        #expect(playback.contains(
+            "disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: \"exit_editor_session\")"
+        ))
+        #expect(playback.contains(
+            "disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: \"close_current_video\")"
+        ))
 
         // Auto Caption already owned the VAD + cut lanes; the merge did not
         // re-implement them.
@@ -242,6 +282,15 @@ struct AutoCaptionMergedMenuTests {
     }
 
     // MARK: - Helpers
+
+    /// Drops whole-line `//` comments so a comment that names a removed call
+    /// cannot satisfy — or falsify — an assertion about what the code does.
+    static func strippingComments(_ source: String) -> String {
+        source
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+    }
 
     private func countOccurrences(of needle: String, in haystack: String) -> Int {
         guard !needle.isEmpty else { return 0 }

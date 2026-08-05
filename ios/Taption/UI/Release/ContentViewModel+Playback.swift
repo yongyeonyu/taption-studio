@@ -334,6 +334,7 @@ extension ContentViewModel {
         metadataLoadTask = nil
         cancelBackgroundCutBoundaryDetection(reason: "exit_editor_session")
         cancelSpeakerDiarization(reason: "exit_editor_session")
+        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "exit_editor_session")
         clearPreparedSubtitleVideoExport(removeFile: true)
         clearPreparedTaptionProjectExport(removeFiles: true)
         if let lumaPreparedDirectoryURL {
@@ -506,6 +507,7 @@ extension ContentViewModel {
         metadataLoadTask = nil
         cancelBackgroundCutBoundaryDetection(reason: "close_current_video")
         cancelSpeakerDiarization(reason: "close_current_video")
+        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "close_current_video")
         pendingWhisperProgressiveSnapshot = nil
         latestWhisperProgressiveSnapshot = nil
         pendingSpeechAutoCaptionReplacement = nil

@@ -1,3 +1,4 @@
+import TaptionCoreEngine
 import Testing
 import UIKit
 @testable import Taption
@@ -286,6 +287,93 @@ struct VideoSurfaceDragOwnershipClaimTests {
         #expect(VideoSurfaceDragOwnershipPolicy.refusal(among: [disabled]) == .disabledStage)
     }
 
+    // MARK: - Pan begin/end pairing
+
+    /// Review finding: `onTouchBegan` and `onTouchEnded` were unpaired.
+    /// `shouldReceive(touch:)` rewrote the pan claim for ANY new touch, so a
+    /// second finger landing on the other coexisting stage mid-drag redirected
+    /// the end callback and the stage that actually began the pan kept
+    /// `isKeyboardPreservingTouchActive == true` forever — the next drag then
+    /// silently skipped keyboard preservation.
+    @Test func theRecordedPanOwnerAnswersEveryEnd() {
+        let noStage: String? = nil
+
+        // Normal end: begin and end are the same stage.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.panEndTarget(
+                livePanOwner: "stage_a",
+                currentClaim: "stage_a"
+            ) == "stage_a"
+        )
+        // Second finger mid-pan: the claim moved to the other coexisting stage,
+        // but the end must still reach the stage that received the begin.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.panEndTarget(
+                livePanOwner: "stage_a",
+                currentClaim: "stage_b"
+            ) == "stage_a"
+        )
+        // The owner left the window mid-drag: the claim is already nil, and the
+        // recorded owner still answers.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.panEndTarget(
+                livePanOwner: "stage_a",
+                currentClaim: noStage
+            ) == "stage_a"
+        )
+        // A pan that ends without ever having begun is the one legitimate
+        // unpaired case, so the live claim answers.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.panEndTarget(
+                livePanOwner: noStage,
+                currentClaim: "stage_b"
+            ) == "stage_b"
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.panEndTarget(
+                livePanOwner: noStage,
+                currentClaim: noStage
+            ) == nil
+        )
+    }
+
+    @Test func aLivePanFreezesTheClaimAgainstEveryNewTouch() {
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.allowsPanClaimReassignment(
+                hasLivePanOwner: false
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.allowsPanClaimReassignment(
+                hasLivePanOwner: true
+            )
+        )
+    }
+
+    /// A stage leaving the window mid-drag never reaches `.ended`, so its own
+    /// unregister — and only its own — must force the paired end callback.
+    @Test func onlyTheOwnersUnregisterForcesTheEndCallback() {
+        let noStage: String? = nil
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.forcesPanEndOnUnregister(
+                livePanOwner: "stage_a",
+                unregistering: "stage_a"
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.forcesPanEndOnUnregister(
+                livePanOwner: "stage_a",
+                unregistering: "stage_b"
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.forcesPanEndOnUnregister(
+                livePanOwner: noStage,
+                unregistering: "stage_a"
+            )
+        )
+    }
+
     // MARK: - Implementation contract
 
     @Test func beginDecisionUsesTheRecordedTouchDownPointAndSelfIdentifyingLog() throws {
@@ -316,6 +404,19 @@ struct VideoSurfaceDragOwnershipClaimTests {
         ] {
             #expect(source.contains(field), "missing diagnostic field \(field)")
         }
+
+        // The pan owner is recorded at `.began`, kept out of the claim path and
+        // ended exactly once from wherever the gesture actually ended.
+        #expect(source.contains("private weak var panOwnerStage: VideoSurfaceDragOwnershipProbeView?"))
+        #expect(source.contains("panOwnerStage = owner\n            owner?.onTouchBegan()"))
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.allowsPanClaimReassignment("))
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.panEndTarget("))
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.forcesPanEndOnUnregister("))
+        #expect(source.contains("endPanOwnership(phase: \"owner_unregistered\")"))
+        // The claim path may no longer call the end callback directly: every end
+        // goes through the one paired route.
+        #expect(!source.contains("claimedPanStage?.onTouchEnded()"))
+        #expect(!source.contains("claimedPanStage?.onTouchBegan()"))
 
         // The armed state has exactly one source, and the gate reads its cause.
         #expect(source.contains("VideoSurfaceDragOwnershipPolicy.enablement("))

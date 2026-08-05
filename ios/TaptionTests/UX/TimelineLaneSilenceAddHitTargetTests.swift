@@ -147,6 +147,45 @@ struct TimelineLaneSilenceAddHitTargetTests {
         #expect(fixture.addedTargets.count == 1)
     }
 
+    /// Owner 2026-08-05, measured (`silence-inert-rP2`): the lane's "+" tap
+    /// reached `hitTest` and was CLAIMED, then arrived as
+    /// `began -> cancelled` — never `ended` — because the app installs
+    /// window-level video-stage drag recognizers with
+    /// `cancelsTouchesInView = true`. Raw touch phases alone can therefore
+    /// never complete a tap on this view, so the add is also owned by a
+    /// recognizer ON this view, which touch cancellation cannot silence.
+    @Test func OverlayOwnsACancellationProofTapRecognizer() {
+        let fixture = LaneOverlayFixture()
+        let taps = (fixture.view.gestureRecognizers ?? [])
+            .compactMap { $0 as? UITapGestureRecognizer }
+
+        #expect(taps.count == 1)
+        #expect(taps.first?.numberOfTapsRequired == 1)
+        #expect(taps.first?.numberOfTouchesRequired == 1)
+        // It must not steal the raw phases the lane pan still needs.
+        #expect(taps.first?.cancelsTouchesInView == false)
+    }
+
+    /// One physical tap creates exactly one subtitle even though two routes
+    /// can survive the arbitration.
+    @Test func CancelledTouchStillAddsExactlyOnce() {
+        let fixture = LaneOverlayFixture()
+
+        // The measured device/sim sequence: began, then cancelled.
+        fixture.view.beginTouch(at: fixture.glyphCenter, timestamp: 0)
+        fixture.view.cancelTouch(at: fixture.glyphCenter)
+        #expect(fixture.addedTargets.isEmpty)
+        #expect(fixture.panEvents.isEmpty)
+
+        // The recognizer route then commits the same tap once.
+        fixture.view.commitAddForTesting(at: fixture.glyphCenter, heldFor: 0)
+        #expect(fixture.addedTargets.count == 1)
+
+        // A second commit inside the duplicate window is refused.
+        fixture.view.commitAddForTesting(at: fixture.glyphCenter, heldFor: 0)
+        #expect(fixture.addedTargets.count == 1)
+    }
+
     /// A gap has one single-finger interaction; extra fingers must not open a
     /// second arbitration on it.
     @Test func GapOverlayRefusesMultiTouch() {
@@ -323,8 +362,9 @@ struct TimelineLaneSilenceAddHitTargetTests {
             from: "override func hitTest(",
             to: "override func point("
         )
-        #expect(hitTest.contains("return nil"))
-        #expect(hitTest.contains("return self"))
+        // Claims a gap point, answers nothing outside one.
+        #expect(hitTest.contains("target(at: point) != nil"))
+        #expect(hitTest.contains("claimed ? self : nil"))
         #expect(overlaySource.contains("silence_add_tap_consumed"))
         #expect(overlaySource.contains("silence_add_tap_missed"))
         #expect(overlaySource.contains("silence_gap_touch_inert"))

@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 /// Which presentation-scoped trackpad gate currently owns the pad's inputs.
 ///
@@ -8,16 +9,12 @@ import Foundation
 /// `(isPresented, input) -> route` question. This enum is the one place that
 /// says which of them may ask at all, so two gates can never claim the same
 /// input.
-nonisolated enum TouchWidgetTrackpadPresentation: Equatable, Sendable, CaseIterable {
-    /// No presentation-scoped gate: every shipped pad contract is in force.
-    case none
-    /// 자막 분할 (슬라이스 모드) dialog.
-    case subtitleSplit
-    /// 프레임 이동 popup.
-    case videoFrameJump
-    /// Home 최근 프로젝트 card.
-    case homeRecentList
-}
+///
+/// - `none`: no presentation-scoped gate; every shipped pad contract is in force
+/// - `subtitleSplit`: 자막 분할 (슬라이스 모드) dialog
+/// - `videoFrameJump`: 프레임 이동 popup
+/// - `homeRecentList`: Home 최근 프로젝트 card
+typealias TouchWidgetTrackpadPresentation = TaptionCoreEngine.TouchWidgetTrackpadPresentation
 
 /// Priority resolver shared by every presentation-scoped trackpad gate.
 ///
@@ -33,36 +30,5 @@ nonisolated enum TouchWidgetTrackpadPresentation: Equatable, Sendable, CaseItera
 ///
 /// `isMutuallyExclusive` exposes that invariant so a test can assert it instead
 /// of trusting the ordering to paper over a future overlap.
-nonisolated enum TouchWidgetTrackpadPresentationPolicy {
-    static func presentation(
-        isSubtitleSplitPresented: Bool,
-        isVideoFrameJumpPresented: Bool,
-        isHomeRecentListVisible: Bool
-    ) -> TouchWidgetTrackpadPresentation {
-        if isSubtitleSplitPresented {
-            return .subtitleSplit
-        }
-        if isVideoFrameJumpPresented {
-            return .videoFrameJump
-        }
-        if isHomeRecentListVisible {
-            return .homeRecentList
-        }
-        return .none
-    }
-
-    /// True when at most one presentation-scoped gate claims the pad. The
-    /// editor's request paths keep this true; the resolver stays total anyway so
-    /// a violation degrades to a documented priority instead of two live gates.
-    static func isMutuallyExclusive(
-        isSubtitleSplitPresented: Bool,
-        isVideoFrameJumpPresented: Bool,
-        isHomeRecentListVisible: Bool
-    ) -> Bool {
-        [
-            isSubtitleSplitPresented,
-            isVideoFrameJumpPresented,
-            isHomeRecentListVisible
-        ].filter { $0 }.count <= 1
-    }
-}
+typealias TouchWidgetTrackpadPresentationPolicy =
+    TaptionCoreEngine.TouchWidgetTrackpadPresentationPolicy

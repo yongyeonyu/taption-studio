@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionCoreEngine
 
 extension EditorCanvasView {
     var subtitleLearningPresentationBinding: Binding<Bool> {
@@ -1626,13 +1627,19 @@ extension EditorCanvasView {
                     onPreview: { frame in
                         onPreviewFrameJump(frame)
                     },
-                    onCancel: { originalFrame in
+                    onCancel: { originalFrame, presentationToken in
                         // The trackpad's single tap dismisses on a debounce, so
-                        // this can arrive after the popup was already resolved
-                        // another way (확인, the OK button, a new request). The
-                        // rollback seek must not undo that, so a dismissal only
-                        // runs while its own draft is still the presented one.
-                        guard pendingVideoFrameJumpDraft?.originalFrame == originalFrame else {
+                        // this can arrive after the popup that scheduled it was
+                        // already resolved another way (확인, the OK button, a
+                        // new request) — and even after a new popup reopened on
+                        // the same frame inside that window. Only the
+                        // presentation that scheduled a dismissal may be
+                        // dismissed by it, so the rollback seek can never undo a
+                        // committed jump or close a popup the user just opened.
+                        guard VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
+                            scheduledPresentation: presentationToken,
+                            presentedPresentation: pendingVideoFrameJumpDraft?.presentationToken
+                        ) else {
                             return
                         }
                         onCancelPreviewedFrameJump(originalFrame)

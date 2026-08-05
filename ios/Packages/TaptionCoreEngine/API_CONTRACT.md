@@ -2,8 +2,10 @@
 
 `TaptionCoreEngine` is the UI-free Swift Package boundary for deterministic
 frame, interval, subtitle-editing, interaction-budget, cache-allocation,
-waveform and playback policy calculations. It must not import UIKit, SwiftUI,
-AppKit, AVFoundation, CoreMedia, or the application target.
+waveform, playback, input-routing, surface-placement, color and speech-gating
+policy calculations. It must not import UIKit, SwiftUI, AppKit, AVFoundation,
+CoreMedia, or the application target. `Foundation` and `CoreGraphics` are the
+only permitted system dependencies.
 
 ## Contract version
 
@@ -45,9 +47,43 @@ performance improvements do not require a version bump.
   carry-over adoption rule and per-role carry-over byte budget across a lane
   host swap. The bounded carry-over store, the raster images and the host
   lifecycle remain in the app.
+- `WaveformRetainedPageSettleHoldRule`: retained-page settle-hold arming rule
+  and release decision. The per-stream store, the clock and the physical
+  interaction gate remain in the app.
+- `WaveformRasterPixelWindow`, `WaveformRasterSafeWindowPolicy`: raster ceiling,
+  whole-viewport safe width and the rasterizable sub-window of a resident page.
+  Lane-specific window types and the renderers remain in the app.
+- `TrackpadFrameDetentMetrics`: fixed points-per-frame interval, detent count,
+  haptic tick count and the discrete step/clamp mapping. The runtime A/B flag,
+  the haptic engine and the zoom-dependent fallback remain in the app.
+- `TouchWidgetTrackpadInputKind`, `TouchWidgetTrackpadPresentation`,
+  `TouchWidgetTrackpadPresentationPolicy`, `SubtitleSplitTrackpadRoute`,
+  `SubtitleSplitTrackpadHandleRouting`, `VideoFrameJumpTrackpadRoute`,
+  `VideoFrameJumpTrackpadRouting`: presentation-scoped trackpad routing
+  gates and their drag mappings. Gesture classification, presentation state and
+  every mutation remain in the app.
+- `VideoSurfaceDragOwnershipGeometry`: video-stage claim geometry, multi-stage
+  claim/refusal resolution, claim-point source, begin/end pairing and
+  enablement cause. UIKit recognizer questions — touch type, scroll-view
+  failure requirement, owned scroll types and event admission — remain in the
+  app.
+- `BottomMenuStatusLineLayout`, `BottomMenuStatusStripPlacementPolicy`: status
+  log row metrics and footer-band placement. Copy, severity, coalescing and
+  rendering remain in the app.
+- `PencilInkColorMath`: quantized sRGB arithmetic — chroma, HSV hue/saturation
+  and its inverse, alpha compositing, WCAG 2.1 relative luminance and contrast.
+  Palette roles, color-type resolution and ink selection remain in the app.
+- `UISurfaceVisibilityCheckRule`: surface-visibility rule, event name and
+  per-session record cap. The writer, the per-epoch dedupe store and the log
+  field encoding remain in the app.
+- `SpeakerDiarizationSeparationConfidence`,
+  `SpeakerDiarizationSeparationPolicy`: silhouette gate, provisional floor and
+  minority-window degeneracy rule. Audio extraction, clustering and every
+  commit decision remain in the app.
 
 Callers should use these types directly and keep media extraction, cache
 storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia,
+UIKit recognizers, palette/color-type resolution,
 subtitle/VAD/project candidate generation and feature-store ownership in the
 app adapters. The app adapters are source-compatible migration seams, not
 additional package API declarations.

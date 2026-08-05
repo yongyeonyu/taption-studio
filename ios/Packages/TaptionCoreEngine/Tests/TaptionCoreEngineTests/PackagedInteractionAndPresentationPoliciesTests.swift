@@ -1,0 +1,718 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import TaptionCoreEngine
+
+/// Focused suite for the policies migrated into the package at contract
+/// `01.04.00`. Each case pins the exact behavior the app adapters used to own,
+/// so the move is provably value-preserving rather than merely compiling.
+@Suite("Packaged interaction and presentation policies")
+struct PackagedInteractionAndPresentationPoliciesTests {
+
+    // MARK: - Waveform retained-page settle hold
+
+    @Test func settleHoldArmsOnlyOnGestureDrivenMotion() {
+        #expect(WaveformRetainedPageSettleHoldRule.armsHold(
+            isMoving: true,
+            isInteractionActive: true
+        ))
+        #expect(!WaveformRetainedPageSettleHoldRule.armsHold(
+            isMoving: true,
+            isInteractionActive: false
+        ))
+        #expect(!WaveformRetainedPageSettleHoldRule.armsHold(
+            isMoving: false,
+            isInteractionActive: true
+        ))
+    }
+
+    @Test func settleHoldReleasesOnStationaryRunAndOnWallClockCeiling() {
+        #expect(!WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: nil,
+            stationarySampleCount: 0,
+            now: 10
+        ))
+        #expect(WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: 10,
+            stationarySampleCount: 2,
+            now: 10.2
+        ))
+        // Third consecutive stationary sample releases.
+        #expect(!WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: 10,
+            stationarySampleCount: 3,
+            now: 10.2
+        ))
+        // Ceiling, measured from the last gesture-driven sample.
+        #expect(!WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: 10,
+            stationarySampleCount: 0,
+            now: 11.5
+        ))
+        // A non-finite clock can never hold.
+        #expect(!WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: 10,
+            stationarySampleCount: 0,
+            now: .infinity
+        ))
+        // The caller's own run length is honored.
+        #expect(WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: 10,
+            stationarySampleCount: 3,
+            now: 10.2,
+            stationarySampleCountBeforeRelease: 5
+        ))
+    }
+
+    // MARK: - Raster-safe retained window
+
+    @Test func rasterSafetyIsMeasuredInPixelsNotPoints() {
+        #expect(WaveformRasterSafeWindowPolicy.isRasterSafe(
+            width: 4_096,
+            displayScale: 2
+        ))
+        #expect(!WaveformRasterSafeWindowPolicy.isRasterSafe(
+            width: 4_097,
+            displayScale: 2
+        ))
+        #expect(!WaveformRasterSafeWindowPolicy.isRasterSafe(
+            width: 0,
+            displayScale: 2
+        ))
+        // A sub-1 scale never widens the ceiling.
+        #expect(!WaveformRasterSafeWindowPolicy.isRasterSafe(
+            width: 9_000,
+            displayScale: 0.5
+        ))
+    }
+
+    @Test func rasterSafeWidthIsAWholeNumberOfViewports() {
+        // 8192 / 2 = 4096 points; 4096 / 1000 = 4 viewports.
+        #expect(WaveformRasterSafeWindowPolicy.rasterSafeWidth(
+            viewportWidth: 1_000,
+            displayScale: 2
+        ) == 4_000)
+        // One viewport is the floor even where it exceeds the ceiling.
+        #expect(WaveformRasterSafeWindowPolicy.rasterSafeWidth(
+            viewportWidth: 5_000,
+            displayScale: 2
+        ) == 5_000)
+    }
+
+    @Test func aPageThatAlreadyFitsIsReturnedUnchanged() {
+        let window = WaveformRasterPixelWindow(startX: 1_000, width: 3_000)
+        let resolved = WaveformRasterSafeWindowPolicy.rasterSafeWindow(
+            window,
+            contentOffsetX: -1_500,
+            viewportWidth: 1_000,
+            contentWidth: 20_000,
+            displayScale: 2
+        )
+        #expect(resolved == window)
+    }
+
+    @Test func anOversizedPageKeepsTheVisibleViewportInsideTheSafeWindow() {
+        let viewportWidth: CGFloat = 1_000
+        let contentWidth: CGFloat = 40_000
+        let window = WaveformRasterPixelWindow(startX: 5_000, width: 10_000)
+        let visibleLeft: CGFloat = 9_000
+        let resolved = WaveformRasterSafeWindowPolicy.rasterSafeWindow(
+            window,
+            contentOffsetX: -visibleLeft,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            displayScale: 2
+        )
+
+        #expect(resolved.width == 4_000)
+        #expect(resolved.startX >= window.startX)
+        #expect(resolved.startX + resolved.width <= window.startX + window.width)
+        #expect(resolved.startX <= visibleLeft)
+        #expect(resolved.startX + resolved.width >= visibleLeft + viewportWidth)
+        // Still page-aligned to the viewport grid.
+        #expect(resolved.startX
+            .truncatingRemainder(dividingBy: viewportWidth) == 0)
+    }
+
+    // MARK: - Trackpad detent metrics
+
+    @Test func detentIntervalAndStepMappingTruncateTowardZero() {
+        #expect(TrackpadFrameDetentMetrics.pointsPerFrame == 8)
+        #expect(TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame == 16)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(translation: 15) == 0)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(translation: 16) == 1)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(translation: -31) == -1)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(translation: .nan) == nil)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(
+            translation: 16,
+            pointsPerStep: 0
+        ) == nil)
+        #expect(TrackpadFrameDetentMetrics.steppedValue(
+            anchor: 10,
+            translation: 160,
+            lowerBound: 0,
+            upperBound: 12
+        ) == 12)
+        #expect(TrackpadFrameDetentMetrics.steppedValue(
+            anchor: 10,
+            translation: -160,
+            lowerBound: 0,
+            upperBound: 12
+        ) == 0)
+    }
+
+    @Test func hapticBurstCollapsesPastTheSteppingRegime() {
+        #expect(TrackpadFrameDetentMetrics.detentCount(fromFrame: 4, toFrame: 9) == 5)
+        #expect(TrackpadFrameDetentMetrics.hapticTickCount(detentCount: 0) == 0)
+        #expect(TrackpadFrameDetentMetrics.hapticTickCount(detentCount: 8) == 8)
+        #expect(TrackpadFrameDetentMetrics.hapticTickCount(detentCount: 9) == 1)
+    }
+
+    // MARK: - Presentation-scoped trackpad routing
+
+    @Test func onlyOnePresentationScopedGateMayClaimThePad() {
+        #expect(TouchWidgetTrackpadPresentationPolicy.presentation(
+            isSubtitleSplitPresented: false,
+            isVideoFrameJumpPresented: false,
+            isHomeRecentListVisible: false
+        ) == .none)
+        #expect(TouchWidgetTrackpadPresentationPolicy.presentation(
+            isSubtitleSplitPresented: true,
+            isVideoFrameJumpPresented: true,
+            isHomeRecentListVisible: true
+        ) == .subtitleSplit)
+        #expect(TouchWidgetTrackpadPresentationPolicy.presentation(
+            isSubtitleSplitPresented: false,
+            isVideoFrameJumpPresented: true,
+            isHomeRecentListVisible: true
+        ) == .videoFrameJump)
+        #expect(TouchWidgetTrackpadPresentationPolicy.presentation(
+            isSubtitleSplitPresented: false,
+            isVideoFrameJumpPresented: false,
+            isHomeRecentListVisible: true
+        ) == .homeRecentList)
+        #expect(TouchWidgetTrackpadPresentationPolicy.isMutuallyExclusive(
+            isSubtitleSplitPresented: true,
+            isVideoFrameJumpPresented: false,
+            isHomeRecentListVisible: false
+        ))
+        #expect(!TouchWidgetTrackpadPresentationPolicy.isMutuallyExclusive(
+            isSubtitleSplitPresented: true,
+            isVideoFrameJumpPresented: true,
+            isHomeRecentListVisible: false
+        ))
+    }
+
+    @Test func dismissingAGateRestoresEveryShippedPadContract() {
+        for input in [
+            TouchWidgetTrackpadInputKind.drag,
+            .tap,
+            .doubleTap,
+            .twoFinger
+        ] {
+            #expect(SubtitleSplitTrackpadHandleRouting.route(
+                isSplitDialogPresented: false,
+                input: input
+            ) == .shippedTrackpadContract)
+            #expect(VideoFrameJumpTrackpadRouting.route(
+                isFrameJumpPopupPresented: false,
+                input: input
+            ) == .shippedTrackpadContract)
+        }
+        #expect(SubtitleSplitTrackpadHandleRouting.route(
+            isSplitDialogPresented: true,
+            input: .drag
+        ) == .splitHandle)
+        #expect(SubtitleSplitTrackpadHandleRouting.route(
+            isSplitDialogPresented: true,
+            input: .tap
+        ) == .cancelSplit)
+        #expect(SubtitleSplitTrackpadHandleRouting.route(
+            isSplitDialogPresented: true,
+            input: .doubleTap
+        ) == .confirmSplit)
+        #expect(SubtitleSplitTrackpadHandleRouting.route(
+            isSplitDialogPresented: true,
+            input: .twoFinger
+        ) == .shippedTrackpadContract)
+
+        #expect(VideoFrameJumpTrackpadRouting.route(
+            presentation: .videoFrameJump,
+            input: .drag
+        ) == .frameJumpValue)
+        #expect(VideoFrameJumpTrackpadRouting.route(
+            presentation: .videoFrameJump,
+            input: .tap
+        ) == .cancelFrameJump)
+        #expect(VideoFrameJumpTrackpadRouting.route(
+            presentation: .videoFrameJump,
+            input: .doubleTap
+        ) == .confirmFrameJump)
+        // The split dialog outranks the popup, so the popup routes nothing.
+        #expect(VideoFrameJumpTrackpadRouting.route(
+            presentation: .subtitleSplit,
+            input: .drag
+        ) == .shippedTrackpadContract)
+    }
+
+    @Test func popupDragMappingsReachEveryValueTheyAdvertise() {
+        #expect(SubtitleSplitTrackpadHandleRouting.targetCursor(
+            anchorCursor: 3,
+            translationX: 32,
+            textLength: 10
+        ) == 5)
+        #expect(SubtitleSplitTrackpadHandleRouting.targetCursor(
+            anchorCursor: 3,
+            translationX: 1_000,
+            textLength: 10
+        ) == 10)
+        #expect(SubtitleSplitTrackpadHandleRouting.targetCursor(
+            anchorCursor: 3,
+            translationX: 32,
+            textLength: 0
+        ) == nil)
+
+        // The popup's range is 0...totalFrames, not the last frame INDEX.
+        #expect(VideoFrameJumpTrackpadRouting.targetFrame(
+            anchorFrame: 10,
+            translationX: 1_000,
+            totalFrames: 24
+        ) == 24)
+        #expect(VideoFrameJumpTrackpadRouting.targetFrame(
+            anchorFrame: 10,
+            translationX: -1_000,
+            totalFrames: 24
+        ) == 0)
+        #expect(VideoFrameJumpTrackpadRouting.targetFrame(
+            anchorFrame: 10,
+            translationX: 15,
+            totalFrames: 24
+        ) == 10)
+        #expect(VideoFrameJumpTrackpadRouting.targetFrame(
+            anchorFrame: 10,
+            translationX: 32,
+            totalFrames: 0
+        ) == nil)
+    }
+
+    @Test func aDebouncedCancelBelongsToTheExactPresentationThatScheduledIt() {
+        let scheduled = UUID()
+        #expect(VideoFrameJumpTrackpadRouting.allowsDebouncedCancel(
+            scheduledPresentation: scheduled,
+            presentedPresentation: scheduled
+        ))
+        #expect(!VideoFrameJumpTrackpadRouting.allowsDebouncedCancel(
+            scheduledPresentation: scheduled,
+            presentedPresentation: UUID()
+        ))
+        #expect(!VideoFrameJumpTrackpadRouting.allowsDebouncedCancel(
+            scheduledPresentation: scheduled,
+            presentedPresentation: nil
+        ))
+    }
+
+    // MARK: - Video-surface drag ownership
+
+    private func probe(
+        x: CGFloat,
+        y: CGFloat,
+        isEnabled: Bool = true,
+        trailing: CGFloat = 0,
+        corner: CGFloat = 0
+    ) -> VideoSurfaceDragOwnershipGeometry.StageProbe {
+        VideoSurfaceDragOwnershipGeometry.StageProbe(
+            localPoint: CGPoint(x: x, y: y),
+            bounds: CGRect(x: 0, y: 0, width: 400, height: 200),
+            isEnabled: isEnabled,
+            trailingExclusionWidth: trailing,
+            bottomCornerExclusionSize: corner
+        )
+    }
+
+    @Test func stageGeometryExcludesTheControlColumnAndBothBottomCorners() {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 200)
+        #expect(VideoSurfaceDragOwnershipGeometry.ownsStartPoint(
+            CGPoint(x: 100, y: 100),
+            in: bounds,
+            trailingExclusionWidth: 40,
+            bottomCornerExclusionSize: 30
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.ownsStartPoint(
+            CGPoint(x: 380, y: 100),
+            in: bounds,
+            trailingExclusionWidth: 40,
+            bottomCornerExclusionSize: 30
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.ownsStartPoint(
+            CGPoint(x: 10, y: 190),
+            in: bounds,
+            trailingExclusionWidth: 40,
+            bottomCornerExclusionSize: 30
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.ownsStartPoint(
+            CGPoint(x: 500, y: 100),
+            in: bounds,
+            trailingExclusionWidth: 0,
+            bottomCornerExclusionSize: 0
+        ))
+    }
+
+    @Test func everyDirectionIsOwnedAboveTheMinimumComponent() {
+        #expect(VideoSurfaceDragOwnershipGeometry.ownsPan(
+            translation: CGPoint(x: 1, y: 0),
+            isEnabled: true
+        ))
+        #expect(VideoSurfaceDragOwnershipGeometry.ownsPan(
+            translation: CGPoint(x: 0, y: -1),
+            isEnabled: true
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.ownsPan(
+            translation: CGPoint(x: 0.5, y: 0.5),
+            isEnabled: true
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.ownsPan(
+            translation: CGPoint(x: 40, y: 40),
+            isEnabled: false
+        ))
+    }
+
+    @Test func theClaimIsResolvedAcrossEveryLiveStage() {
+        #expect(VideoSurfaceDragOwnershipGeometry.claimIndex(among: []) == nil)
+        #expect(VideoSurfaceDragOwnershipGeometry.refusal(among: []) == .noLiveStage)
+
+        let outside = probe(x: 900, y: 900)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimIndex(among: [outside]) == nil)
+        #expect(VideoSurfaceDragOwnershipGeometry.refusal(among: [outside]) == .outsideStage)
+
+        let disabled = probe(x: 100, y: 100, isEnabled: false)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimIndex(among: [disabled]) == nil)
+        #expect(VideoSurfaceDragOwnershipGeometry.refusal(among: [disabled]) == .disabledStage)
+
+        let excluded = probe(x: 390, y: 100, trailing: 40)
+        #expect(VideoSurfaceDragOwnershipGeometry.refusal(among: [excluded]) == .excludedControl)
+
+        // The second, live stage wins even when the first was bound earlier.
+        let live = probe(x: 100, y: 100)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimIndex(
+            among: [outside, live]
+        ) == 1)
+    }
+
+    @Test func theClaimPointIsWhereTheDragBegan() {
+        let touchDown = CGPoint(x: 10, y: 10)
+        let live = CGPoint(x: 300, y: 300)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimPointSource(
+            hasTouchDownPoint: true,
+            activeTouchCount: 1
+        ) == .touchDown)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimPointSource(
+            hasTouchDownPoint: true,
+            activeTouchCount: 0
+        ) == .recognizerLive)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimPoint(
+            touchDownWindowPoint: touchDown,
+            liveWindowPoint: live,
+            activeTouchCount: 1
+        ) == touchDown)
+        // An indirect scroll carries no touch and keeps the live location.
+        #expect(VideoSurfaceDragOwnershipGeometry.claimPoint(
+            touchDownWindowPoint: touchDown,
+            liveWindowPoint: live,
+            activeTouchCount: 0
+        ) == live)
+        #expect(VideoSurfaceDragOwnershipGeometry.claimPoint(
+            touchDownWindowPoint: nil,
+            liveWindowPoint: live,
+            activeTouchCount: 1
+        ) == live)
+    }
+
+    @Test func theBeginEndPairCannotBeSplitBySecondTouchOrUnregister() {
+        #expect(VideoSurfaceDragOwnershipGeometry.allowsPanClaimReassignment(
+            hasLivePanOwner: false
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.allowsPanClaimReassignment(
+            hasLivePanOwner: true
+        ))
+        #expect(VideoSurfaceDragOwnershipGeometry.panEndTarget(
+            livePanOwner: "owner",
+            currentClaim: "claim"
+        ) == "owner")
+        #expect(VideoSurfaceDragOwnershipGeometry.panEndTarget(
+            livePanOwner: String?.none,
+            currentClaim: "claim"
+        ) == "claim")
+        #expect(VideoSurfaceDragOwnershipGeometry.forcesPanEndOnUnregister(
+            livePanOwner: "a",
+            unregistering: "a"
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.forcesPanEndOnUnregister(
+            livePanOwner: "a",
+            unregistering: "b"
+        ))
+        #expect(!VideoSurfaceDragOwnershipGeometry.forcesPanEndOnUnregister(
+            livePanOwner: String?.none,
+            unregistering: "b"
+        ))
+    }
+
+    @Test func enablementNamesItsCauseAndUnloadedVideoOutranksEveryOverlay() {
+        #expect(VideoSurfaceDragOwnershipGeometry.enablement(
+            isVideoLoaded: false,
+            isCanvasControlsPresented: true,
+            isCanvasAdjustModeActive: true
+        ) == .noVideoLoaded)
+        #expect(VideoSurfaceDragOwnershipGeometry.enablement(
+            isVideoLoaded: true,
+            isCanvasControlsPresented: true,
+            isCanvasAdjustModeActive: true
+        ) == .canvasControlsPresented)
+        #expect(VideoSurfaceDragOwnershipGeometry.enablement(
+            isVideoLoaded: true,
+            isCanvasControlsPresented: false,
+            isCanvasAdjustModeActive: true
+        ) == .canvasAdjustModeActive)
+        let enabled = VideoSurfaceDragOwnershipGeometry.enablement(
+            isVideoLoaded: true,
+            isCanvasControlsPresented: false,
+            isCanvasAdjustModeActive: false
+        )
+        #expect(enabled == .enabled)
+        #expect(enabled.isEnabled)
+        #expect(!VideoSurfaceDragOwnershipGeometry.Enablement.noVideoLoaded.isEnabled)
+        #expect(
+            VideoSurfaceDragOwnershipGeometry.Enablement.noVideoLoaded.rawValue
+                == "no_video_loaded"
+        )
+    }
+
+    // MARK: - Bottom-menu status placement
+
+    @Test func statusRowsAreCenteredInTheFooterBand() {
+        let layout = BottomMenuStatusLineLayout(
+            fontSize: 10,
+            lineHeight: 11.5,
+            lineSpacing: 0
+        )
+        #expect(layout.stackHeight(forLineCount: 0) == 0)
+        #expect(layout.stackHeight(forLineCount: 3) == 34.5)
+        #expect(BottomMenuStatusStripPlacementPolicy
+            .groupCenterY(inFooterBandHeight: 44) == 22)
+        #expect(BottomMenuStatusStripPlacementPolicy
+            .groupCenterY(inFooterBandHeight: -5) == 0)
+    }
+
+    @Test func theStripKeepsItsBottomAnchorUnlessTheTransportTakesTheBandFloor() {
+        let stripHeight = BottomMenuStatusStripPlacementPolicy
+            .stripHeight(stackHeight: 34.5)
+        #expect(stripHeight == 38.5)
+
+        let bandHeight: CGFloat = 44
+        // Resting lane: the transport overhangs the band's TOP edge.
+        let resting = BottomMenuStatusStripPlacementPolicy.stripCenterY(
+            stripHeight: stripHeight,
+            bandHeight: bandHeight,
+            transportTopY: -20,
+            transportBottomY: 20
+        )
+        #expect(resting + stripHeight / 2
+            == bandHeight - BottomMenuStatusStripPlacementPolicy.stripBottomGap)
+
+        // Keyboard-edge lane: the transport reaches the band's bottom edge.
+        let lifted = BottomMenuStatusStripPlacementPolicy.stripCenterY(
+            stripHeight: stripHeight,
+            bandHeight: bandHeight,
+            transportTopY: 2,
+            transportBottomY: 44
+        )
+        #expect(lifted + stripHeight / 2
+            == 2 - BottomMenuStatusStripPlacementPolicy.stripBottomGap)
+    }
+
+    @Test func theStripIsCenteredAndBoundedHorizontally() {
+        #expect(BottomMenuStatusStripPlacementPolicy.stripWidth(bandWidth: 0) == 150)
+        #expect(BottomMenuStatusStripPlacementPolicy.stripWidth(bandWidth: 400) == 320)
+        #expect(BottomMenuStatusStripPlacementPolicy.stripWidth(bandWidth: 2_000) == 420)
+        #expect(BottomMenuStatusStripPlacementPolicy.stripCenterX(bandWidth: 400) == 200)
+        #expect(BottomMenuStatusStripPlacementPolicy.stripCenterX(bandWidth: -4) == 0)
+    }
+
+    // MARK: - Pencil ink color math
+
+    @Test func quantizedColorsCarryTheirOwnIdentityAndHex() {
+        let opaque = PencilInkColorMath.QuantizedColor(
+            red: 255,
+            green: 10,
+            blue: 168,
+            alpha: 1_000
+        )
+        #expect(opaque.isOpaque)
+        #expect(opaque.hexString == "#FF0AA8")
+        let wash = PencilInkColorMath.QuantizedColor(
+            red: 255,
+            green: 10,
+            blue: 168,
+            alpha: 300
+        )
+        #expect(!wash.isOpaque)
+        #expect(Set([opaque, wash]).count == 2)
+        #expect(PencilInkColorMath.quantize(1.4, scale: 255) == 255)
+        #expect(PencilInkColorMath.quantize(-1, scale: 255) == 0)
+    }
+
+    @Test func hueChromaAndSaturationAgreeWithTheHSVInverse() throws {
+        let grey = PencilInkColorMath.QuantizedColor(
+            red: 128,
+            green: 128,
+            blue: 128,
+            alpha: 1_000
+        )
+        #expect(PencilInkColorMath.hueDegrees(grey) == nil)
+        #expect(PencilInkColorMath.chroma(grey) == 0)
+        #expect(PencilInkColorMath.saturation(grey) == 0)
+
+        for hue in stride(from: 0.0, to: 360.0, by: 30.0) {
+            let color = PencilInkColorMath.color(
+                hue: hue,
+                saturation: 0.8,
+                value: 0.9
+            )
+            let recovered = try #require(PencilInkColorMath.hueDegrees(color))
+            #expect(
+                PencilInkColorMath.hueDistanceDegrees(recovered, hue) < 1,
+                "hue \(hue) did not survive the HSV round trip"
+            )
+        }
+        #expect(PencilInkColorMath.hueDistanceDegrees(350, 10) == 20)
+        #expect(PencilInkColorMath.hueDistanceDegrees(10, 190) == 180)
+    }
+
+    @Test func contrastAndCompositingFollowWCAG() {
+        let white = PencilInkColorMath.QuantizedColor(
+            red: 255,
+            green: 255,
+            blue: 255,
+            alpha: 1_000
+        )
+        let black = PencilInkColorMath.QuantizedColor(
+            red: 0,
+            green: 0,
+            blue: 0,
+            alpha: 1_000
+        )
+        #expect(PencilInkColorMath.relativeLuminance(white) == 1)
+        #expect(PencilInkColorMath.relativeLuminance(black) == 0)
+        #expect(PencilInkColorMath.contrastRatio(of: white, on: black) == 21)
+        #expect(PencilInkColorMath.contrastRatio(of: black, on: white) == 21)
+        #expect(PencilInkColorMath.channelDistance(white, black) == 255)
+
+        let halfWhite = PencilInkColorMath.QuantizedColor(
+            red: 255,
+            green: 255,
+            blue: 255,
+            alpha: 500
+        )
+        let composited = PencilInkColorMath.composite(halfWhite, over: black)
+        #expect(composited == PencilInkColorMath.QuantizedColor(
+            red: 128,
+            green: 128,
+            blue: 128,
+            alpha: 1_000
+        ))
+        // A translucent foreground is scored through its composite.
+        #expect(
+            PencilInkColorMath.contrastRatio(of: halfWhite, on: black)
+                == PencilInkColorMath.contrastRatio(of: composited, on: black)
+        )
+    }
+
+    // MARK: - UI surface visibility check
+
+    @Test func aSurfaceIsVisibleOnlyWhenMountedReadyAndLaidOut() {
+        #expect(UISurfaceVisibilityCheckRule.eventName
+            == "ui_surface_visibility_check")
+        #expect(UISurfaceVisibilityCheckRule.sessionRecordCap == 200)
+        #expect(UISurfaceVisibilityCheckRule.phaseName(epoch: 0) == "startup")
+        #expect(UISurfaceVisibilityCheckRule.phaseName(epoch: 1)
+            == "mode_transition")
+
+        #expect(UISurfaceVisibilityCheckRule.visibleExpected(
+            mounted: true,
+            contentReady: true,
+            frameWidth: 100,
+            frameHeight: 20
+        ))
+        #expect(!UISurfaceVisibilityCheckRule.visibleExpected(
+            mounted: false,
+            contentReady: true,
+            frameWidth: 100,
+            frameHeight: 20
+        ))
+        #expect(!UISurfaceVisibilityCheckRule.visibleExpected(
+            mounted: true,
+            contentReady: false,
+            frameWidth: 100,
+            frameHeight: 20
+        ))
+        #expect(!UISurfaceVisibilityCheckRule.visibleExpected(
+            mounted: true,
+            contentReady: true,
+            frameWidth: 0,
+            frameHeight: 20
+        ))
+        #expect(!UISurfaceVisibilityCheckRule.visibleExpected(
+            mounted: true,
+            contentReady: true,
+            frameWidth: .nan,
+            frameHeight: 20
+        ))
+    }
+
+    // MARK: - Speaker separation confidence
+
+    @Test func separationConfidenceKeepsItsThreeBands() {
+        #expect(SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: 0.25,
+            clusterCount: 2,
+            minorityWindowShare: 0.01
+        ) == .confident)
+        #expect(SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: 0.1084,
+            clusterCount: 2,
+            minorityWindowShare: 0.4
+        ) == .provisional)
+        // Below the floor.
+        #expect(SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: 0.02,
+            clusterCount: 2,
+            minorityWindowShare: 0.4
+        ) == .indeterminate)
+        // Degenerate minority cluster.
+        #expect(SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: 0.1084,
+            clusterCount: 2,
+            minorityWindowShare: 0.05
+        ) == .indeterminate)
+        // One cluster is not a conversation.
+        #expect(SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: 0.9,
+            clusterCount: 1,
+            minorityWindowShare: 0.5
+        ) == .indeterminate)
+        #expect(SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: .nan,
+            clusterCount: 2,
+            minorityWindowShare: 0.5
+        ) == .indeterminate)
+    }
+
+    @Test func minorityWindowShareIsTheSmallestClustersShare() {
+        #expect(SpeakerDiarizationSeparationPolicy.minorityWindowShare(labels: []) == 0)
+        #expect(SpeakerDiarizationSeparationPolicy
+            .minorityWindowShare(labels: [0, 0, 0]) == 0)
+        #expect(SpeakerDiarizationSeparationPolicy
+            .minorityWindowShare(labels: [0, 0, 0, 1]) == 0.25)
+        #expect(SpeakerDiarizationSeparationPolicy
+            .minorityWindowShare(labels: [0, 1, 1, 2, 2]) == 0.2)
+    }
+}

@@ -28,6 +28,7 @@ extension ContentViewModel {
     /// Caption settings are already persisted by their own controls, and each
     /// function reads them at its own start exactly as before.
     func startCombinedAutoCaptionMenuRun() {
+        let recognitionTaskBeforeStart = whisperUserRecognitionTask
         // Speaker recognition is armed, not started: its own gate still decides
         // whether it may run when the captions exist.
         autoCaptionRunStartsSpeakerRecognition = isSpeakerRecognitionEnabled
@@ -42,22 +43,89 @@ extension ContentViewModel {
             ]
         )
         startWhisperRecognition()
+        // Fail-closed arm: only a head pass that THIS call started may carry the
+        // flag. Every refusal returns without publishing a new recognition task
+        // — a busy menu, no selected STT1, a model gate, missing media, an
+        // undecodable source — and each refusal is silent about the arm. The
+        // check is one place instead of one per guard, so a guard added later
+        // cannot leak either.
+        if whisperUserRecognitionTask == nil
+            || whisperUserRecognitionTask == recognitionTaskBeforeStart {
+            disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
+                reason: "head_pass_not_started"
+            )
+        }
     }
 
-    /// 정지: stops whatever the menu started, from any tab. Identical to the
-    /// cancellation the continued-processing expiration already performs, so a
-    /// user stop and a system stop leave the same state behind.
+    /// 정지: stops whatever the menu started, from any tab, and leaves every
+    /// surface it touched settled for the project that stays open.
     func stopCombinedAutoCaptionMenuRun() {
-        autoCaptionRunStartsSpeakerRecognition = false
+        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "menu_stop")
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
         cancelBackgroundCutBoundaryDetection(reason: "auto_caption_menu_stop")
         cancelSpeakerDiarization(reason: "auto_caption_menu_stop")
-        cancelWaveformLoad(resetState: false)
+        let cancelledSpeechRegionWork = stopCombinedAutoCaptionMenuRunSpeechRegionWork()
         logAutomation(
             "auto_caption_menu_combined_run_stopped",
-            fields: ["status": .string("stopped")]
+            fields: [
+                "speech_region_work_cancelled": .bool(cancelledSpeechRegionWork),
+                "speech_region_state": .string(
+                    waveformSpeechRegionLoadState.accessibilityValue
+                ),
+                "waveform_peaks_load_preserved": .bool(waveformLoadTask != nil),
+                "status": .string("stopped")
+            ]
+        )
+    }
+
+    /// Stops the VAD lane the run owns and publishes its terminal state before
+    /// returning. Reports whether speech-region work was actually cancelled.
+    ///
+    /// `cancelWaveformLoad(resetState: false)` cannot do this job for a user
+    /// 정지, which is why it is not used here:
+    ///
+    /// - it also cancels the open project's waveform PEAKS load, which this run
+    ///   never started, blanking the waveform of a project the user keeps
+    ///   editing; and
+    /// - it publishes no terminal speech-region state. Only a delivered load
+    ///   result turns the lane into `.cancelled`, so a stop that lands while the
+    ///   start is still deferred leaves `.loading` on screen with nothing left
+    ///   to finish it.
+    ///
+    /// Retiring the request ID is what makes the state final: a late result from
+    /// the cancelled loader no longer matches, so it cannot reopen the lane.
+    @discardableResult
+    private func stopCombinedAutoCaptionMenuRunSpeechRegionWork() -> Bool {
+        let hadSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
+            || waveformSpeechRegionSession.deferredStartTask != nil
+            || waveformSpeechRegionCombinedLoadTask != nil
+        waveformSpeechRegionSession.cancel(resetRequestID: true)
+        resetWaveformSpeechRegionDisplayProgress()
+        if case .loading(let requestID, _) = waveformSpeechRegionLoadState {
+            waveformSpeechRegionLoadState = .cancelled(requestID: requestID)
+        }
+        if hadSpeechRegionWork {
+            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+        }
+        return hadSpeechRegionWork
+    }
+
+    /// Clears the combined run's speaker arm on a terminal path.
+    ///
+    /// `ContentViewModel` is the app-root `@StateObject`, so an arm left behind
+    /// outlives the project that set it: a later plain Auto Caption run would
+    /// consume it and silently start speaker recognition nobody asked for.
+    func disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: String) {
+        guard autoCaptionRunStartsSpeakerRecognition else { return }
+        autoCaptionRunStartsSpeakerRecognition = false
+        logAutomation(
+            "auto_caption_menu_combined_run_speaker_disarmed",
+            fields: [
+                "reason": .string(reason),
+                "status": .string("disarmed")
+            ]
         )
     }
 

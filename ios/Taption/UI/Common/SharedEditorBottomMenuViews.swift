@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 struct BottomMenuStatusLogView: View {

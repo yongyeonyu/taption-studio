@@ -67,6 +67,16 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     private var trackedOrigin: CGPoint = .zero
     private var isForwardingPan = false
     private var lastPanPoint: CGPoint = .zero
+    /// One physical tap creates one subtitle even when two routes survive.
+    /// Time-based rather than sequence-based: the raw phases can be cancelled
+    /// before `touchesBegan`, so a flag reset there is not always reached.
+    private var lastConsumedAt: TimeInterval = -1
+    private static let duplicateAddWindow: TimeInterval = 0.25
+    private var didConsumeCurrentTouch: Bool {
+        lastConsumedAt >= 0
+            && ProcessInfo.processInfo.systemUptime - lastConsumedAt
+                < Self.duplicateAddWindow
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -78,6 +88,18 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         // must never open a second arbitration; two-finger zoom stays with the
         // canvas recognizer that owns it on every other part of the lane.
         isMultipleTouchEnabled = false
+        let tap = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleTapRecognizer(_:))
+        )
+        tap.numberOfTapsRequired = 1
+        tap.numberOfTouchesRequired = 1
+        // The raw phases below still run: this recognizer only adds a second,
+        // cancellation-proof route to the same single-consumption commit.
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delaysTouchesEnded = false
+        addGestureRecognizer(tap)
     }
 
     @available(*, unavailable)
@@ -96,12 +118,122 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard isEnabled, target(at: point) != nil else { return nil }
-        return self
+        let claimed = isEnabled && target(at: point) != nil
+        logHitTest(point, claimed: claimed)
+        return claimed ? self : nil
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         isEnabled && target(at: point) != nil
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        logGeometryIfChanged()
+    }
+
+    // MARK: - Bounded placement diagnostics
+    //
+    // Owner 2026-08-05, still-open item: the lane's "+" tap creates nothing on
+    // device, and a simulator sweep across the whole gap produced no touch at
+    // this view at all. "Where is this hit region, in the same window space the
+    // finger uses" is the one question the existing rows could not answer, so
+    // the answer is recorded once per changed placement.
+
+    private static let geometryDiagnosticCap = 24
+    private var geometryDiagnosticCount = 0
+    private var lastGeometrySignature = ""
+    private static let refusedHitTestCap = 24
+    private var refusedHitTestCount = 0
+
+    func recordGeometryDiagnostic() {
+        logGeometryIfChanged()
+    }
+
+    private func logGeometryIfChanged() {
+        guard geometryDiagnosticCount < Self.geometryDiagnosticCap else { return }
+        let first = targets.first
+        let signature = [
+            "\(Int(bounds.width))x\(Int(bounds.height))",
+            "\(targets.count)",
+            "\(Int(first?.gapRect.minX ?? -1))",
+            "\(Int(first?.gapRect.maxX ?? -1))",
+            "\(window != nil)"
+        ].joined(separator: "|")
+        guard signature != lastGeometrySignature else { return }
+        lastGeometrySignature = signature
+        geometryDiagnosticCount += 1
+        let windowFrame = window.map { convert(bounds, to: $0) } ?? .zero
+        let firstGapInWindow = (first?.gapRect).flatMap { rect in
+            window.map { convert(rect, to: $0) }
+        } ?? .zero
+        let firstPlusInWindow = (first?.hitTarget).flatMap { rect in
+            window.map { convert(rect, to: $0) }
+        } ?? .zero
+        AutomationLogger.shared.log(
+            "silence_gap_overlay_geometry",
+            fields: [
+                "is_enabled": .bool(isEnabled),
+                "is_mounted": .bool(window != nil),
+                "target_count": .int(targets.count),
+                "bounds_width": .double(Double(bounds.width)),
+                "bounds_height": .double(Double(bounds.height)),
+                "overlay_window_x": .double(Double(windowFrame.minX)),
+                "overlay_window_y": .double(Double(windowFrame.minY)),
+                "overlay_window_width": .double(Double(windowFrame.width)),
+                "overlay_window_height": .double(Double(windowFrame.height)),
+                "gap_local_min_x": .double(Double(first?.gapRect.minX ?? -1)),
+                "gap_local_max_x": .double(Double(first?.gapRect.maxX ?? -1)),
+                "gap_window_min_x": .double(Double(firstGapInWindow.minX)),
+                "gap_window_max_x": .double(Double(firstGapInWindow.maxX)),
+                "gap_window_min_y": .double(Double(firstGapInWindow.minY)),
+                "gap_window_max_y": .double(Double(firstGapInWindow.maxY)),
+                "plus_window_min_x": .double(Double(firstPlusInWindow.minX)),
+                "plus_window_max_x": .double(Double(firstPlusInWindow.maxX))
+            ]
+        )
+    }
+
+    /// A hit test that reached this view and was refused. If the finger's point
+    /// arrives here in a different space than `gapRect`, this row names the
+    /// mismatch directly.
+    private func logHitTest(_ point: CGPoint, claimed: Bool) {
+        guard refusedHitTestCount < Self.refusedHitTestCap else { return }
+        refusedHitTestCount += 1
+        let first = targets.first
+        AutomationLogger.shared.log(
+            "silence_gap_overlay_hit_test",
+            fields: [
+                "claimed": .bool(claimed),
+                "is_enabled": .bool(isEnabled),
+                "local_x": .double(Double(point.x)),
+                "local_y": .double(Double(point.y)),
+                "target_count": .int(targets.count),
+                "first_gap_min_x": .double(Double(first?.gapRect.minX ?? -1)),
+                "first_gap_max_x": .double(Double(first?.gapRect.maxX ?? -1)),
+                "bounds_width": .double(Double(bounds.width)),
+                "bounds_height": .double(Double(bounds.height))
+            ]
+        )
+    }
+
+    /// Owner 2026-08-05, measured (`silence-inert-rS4`): `hitTest` claimed
+    /// every press inside the painted gap (`claimed=true`, targets exactly on
+    /// the painted rect) and yet no touch phase ever reached the add path. Raw
+    /// `touchesBegan/Ended` on a view are cancellable by ANY recognizer above
+    /// it — the app installs window-level pan/tap recognizers for video-stage
+    /// drag ownership with `cancelsTouchesInView = true` — so the tap has to be
+    /// owned by a recognizer on THIS view, which touch cancellation cannot
+    /// silence. Pan keeps using the raw phases, which cancellation may end.
+    @objc private func handleTapRecognizer(_ recognizer: UITapGestureRecognizer) {
+        let point = recognizer.location(in: self)
+        logTouchPhase("tap_recognizer", at: point)
+        // Use the real press duration when the raw phases also ran, so a hold
+        // stays inert on this route too.
+        let held = trackedBeganAt > 0
+            ? ProcessInfo.processInfo.systemUptime - trackedBeganAt
+            : 0
+        commitAddIfPossible(at: point, heldFor: held, route: "tap_recognizer")
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -109,6 +241,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             super.touchesBegan(touches, with: event)
             return
         }
+        logTouchPhase("began", at: touch.location(in: self))
         beginTouch(at: touch.location(in: self), timestamp: touch.timestamp)
     }
 
@@ -125,11 +258,33 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             cancelTouch(at: lastPanPoint)
             return
         }
+        logTouchPhase("ended", at: touch.location(in: self))
         endTouch(at: touch.location(in: self), timestamp: touch.timestamp)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        cancelTouch(at: touches.first?.location(in: self) ?? lastPanPoint)
+        let point = touches.first?.location(in: self) ?? lastPanPoint
+        logTouchPhase("cancelled", at: point)
+        cancelTouch(at: point)
+    }
+
+    private static let touchPhaseCap = 60
+    private var touchPhaseCount = 0
+
+    private func logTouchPhase(_ phase: String, at point: CGPoint) {
+        guard touchPhaseCount < Self.touchPhaseCap else { return }
+        touchPhaseCount += 1
+        AutomationLogger.shared.log(
+            "silence_gap_overlay_touch_phase",
+            fields: [
+                "phase": .string(phase),
+                "local_x": .double(Double(point.x)),
+                "local_y": .double(Double(point.y)),
+                "in_gap": .bool(target(at: point) != nil),
+                "on_add_glyph": .bool(addTarget(at: point) != nil),
+                "is_forwarding_pan": .bool(isForwardingPan)
+            ]
+        )
     }
 
     // MARK: - Point-based touch contract
@@ -195,17 +350,48 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             )
             return
         }
-        guard timestamp - trackedBeganAt < Self.longPressInertDuration else {
+        commitAddIfPossible(
+            at: point,
+            heldFor: timestamp - trackedBeganAt,
+            route: "touch_phase"
+        )
+    }
+
+    /// Test seam for the recognizer route, which cannot be driven by a
+    /// synthesized `UITapGestureRecognizer`.
+    func commitAddForTesting(at point: CGPoint, heldFor held: TimeInterval) {
+        commitAddIfPossible(at: point, heldFor: held, route: "tap_recognizer")
+    }
+
+    /// The one place a placeholder subtitle is created, shared by the raw touch
+    /// phases and by this view's own tap recognizer. `didConsumeCurrentTouch`
+    /// keeps one physical tap to one document action no matter which route
+    /// survives the arbitration.
+    private func commitAddIfPossible(
+        at point: CGPoint,
+        heldFor held: TimeInterval,
+        route: String
+    ) {
+        guard !didConsumeCurrentTouch, !isForwardingPan else { return }
+        guard let target = addTarget(at: point) else {
+            if let gap = self.target(at: point) {
+                logInertTouch(gap, at: point, reason: "outside_add_target")
+            }
+            return
+        }
+        guard held < Self.longPressInertDuration else {
             // Owner 2026-08-05: a long press on the gap does nothing.
             logInertTouch(target, at: point, reason: "long_press")
             return
         }
+        lastConsumedAt = ProcessInfo.processInfo.systemUptime
         // One tap, one placeholder subtitle, published before this callback
         // returns (EDITOR_INPUT_CALLBACK_VISIBILITY).
         AutomationLogger.shared.log(
             "silence_add_tap_consumed",
             fields: [
                 "surface": .string("timeline_segment_lane"),
+                "route": .string(route),
                 "segment_id": .string(target.id.uuidString),
                 "index": .int(target.index),
                 "target_center_x": .double(Double(target.hitTarget.midX)),
@@ -277,6 +463,10 @@ struct TimelineSilenceAddTouchOverlay: UIViewRepresentable {
     private func apply(to view: TimelineSilenceAddTouchOverlayView) {
         if view.targets != targets {
             view.targets = targets
+            // Target geometry changes without any frame change (the overlay's
+            // own frame is the whole content width), so placement diagnostics
+            // belong on THIS edge, not on `layoutSubviews`.
+            view.recordGeometryDiagnostic()
         }
         view.isEnabled = isEnabled
         view.onAdd = onAdd

@@ -167,6 +167,17 @@ nonisolated enum SpeakerDiarizationEngineStartPolicy {
         guard let descriptor = SpeakerDiarizationEngineCatalog.descriptor(for: id) else {
             return .unavailable(reason: SpeakerDiarizationEngineReadinessReason.unknownEngine)
         }
+        return readiness(for: descriptor, installState: installState)
+    }
+
+    /// Descriptor-injecting form. It exists so the download-state half of the
+    /// rule can be pinned by tests *before* any engine is runtime-bound —
+    /// otherwise `runtimeNotBound` would mask it and the gating would ship
+    /// unverified.
+    static func readiness(
+        for descriptor: SpeakerDiarizationEngineDescriptor,
+        installState: WhisperRecognitionModelInstallState
+    ) -> SpeakerDiarizationEngineReadiness {
         guard descriptor.hasPinnedArtifactManifest else {
             return .unavailable(
                 reason: SpeakerDiarizationEngineReadinessReason.artifactsNotPinned

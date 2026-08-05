@@ -1,3 +1,5 @@
+import CoreGraphics
+import Foundation
 import TaptionCoreEngine
 
 /// Compile-only external-client fixture for the frozen XCFramework contract.
@@ -55,5 +57,113 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         byteCount: 1_000,
         byteBudget: carryOverBudget
     )
+    _ = WaveformRetainedPageSettleHoldRule.armsHold(
+        isMoving: true,
+        isInteractionActive: true
+    )
+    _ = WaveformRetainedPageSettleHoldRule.isHolding(
+        lastMotionAt: 1,
+        stationarySampleCount: 0,
+        now: 1.1
+    )
+    _ = WaveformRasterSafeWindowPolicy.rasterSafeWindow(
+        WaveformRasterPixelWindow(startX: 0, width: 3_000),
+        contentOffsetX: 0,
+        viewportWidth: 1_000,
+        contentWidth: 20_000,
+        displayScale: 2
+    )
+    _ = WaveformRasterSafeWindowPolicy.isRasterSafe(width: 100, displayScale: 2)
+    _ = WaveformRasterSafeWindowPolicy.rasterSafeWidth(
+        viewportWidth: 1_000,
+        displayScale: 2
+    )
+    _ = TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame
+    _ = TrackpadFrameDetentMetrics.stepDelta(translation: 32)
+    _ = TrackpadFrameDetentMetrics.hapticTickCount(detentCount: 3)
+    _ = TouchWidgetTrackpadPresentationPolicy.presentation(
+        isSubtitleSplitPresented: false,
+        isVideoFrameJumpPresented: true,
+        isHomeRecentListVisible: false
+    )
+    _ = SubtitleSplitTrackpadHandleRouting.route(
+        isSplitDialogPresented: true,
+        input: TouchWidgetTrackpadInputKind.drag
+    )
+    _ = SubtitleSplitTrackpadHandleRouting.targetCursor(
+        anchorCursor: 0,
+        translationX: 32,
+        textLength: 10
+    )
+    _ = VideoFrameJumpTrackpadRouting.route(
+        presentation: TouchWidgetTrackpadPresentation.videoFrameJump,
+        input: .tap
+    )
+    _ = VideoFrameJumpTrackpadRouting.targetFrame(
+        anchorFrame: 0,
+        translationX: 32,
+        totalFrames: 10
+    )
+    _ = VideoFrameJumpTrackpadRouting.allowsDebouncedCancel(
+        scheduledPresentation: UUID(),
+        presentedPresentation: nil
+    )
+    let stageProbe = VideoSurfaceDragOwnershipGeometry.StageProbe(
+        localPoint: CGPoint(x: 1, y: 1),
+        bounds: CGRect(x: 0, y: 0, width: 10, height: 10),
+        isEnabled: true,
+        trailingExclusionWidth: 0,
+        bottomCornerExclusionSize: 0
+    )
+    _ = VideoSurfaceDragOwnershipGeometry.claimIndex(among: [stageProbe])
+    _ = VideoSurfaceDragOwnershipGeometry.refusal(among: [stageProbe])
+    _ = VideoSurfaceDragOwnershipGeometry.claimPoint(
+        touchDownWindowPoint: nil,
+        liveWindowPoint: CGPoint(x: 1, y: 1),
+        activeTouchCount: 0
+    )
+    _ = VideoSurfaceDragOwnershipGeometry.enablement(
+        isVideoLoaded: true,
+        isCanvasControlsPresented: false,
+        isCanvasAdjustModeActive: false
+    )
+    let statusLayout = BottomMenuStatusLineLayout(
+        fontSize: 11,
+        lineHeight: 12,
+        lineSpacing: 1
+    )
+    _ = BottomMenuStatusStripPlacementPolicy.stripCenterY(
+        stripHeight: BottomMenuStatusStripPlacementPolicy.stripHeight(
+            stackHeight: statusLayout.stackHeight(forLineCount: 3)
+        ),
+        bandHeight: 44,
+        transportTopY: -20,
+        transportBottomY: 20
+    )
+    _ = BottomMenuStatusStripPlacementPolicy.groupCenterY(inFooterBandHeight: 44)
+    _ = BottomMenuStatusStripPlacementPolicy.stripWidth(bandWidth: 400)
+    _ = BottomMenuStatusStripPlacementPolicy.stripCenterX(bandWidth: 400)
+    let inkColor = PencilInkColorMath.color(
+        hue: 200,
+        saturation: 0.8,
+        value: 0.9
+    )
+    _ = inkColor.hexString
+    _ = PencilInkColorMath.contrastRatio(of: inkColor, on: inkColor)
+    _ = PencilInkColorMath.channelDistance(inkColor, inkColor)
+    _ = PencilInkColorMath.hueDistanceDegrees(10, 200)
+    _ = UISurfaceVisibilityCheckRule.visibleExpected(
+        mounted: true,
+        contentReady: true,
+        frameWidth: 10,
+        frameHeight: 10
+    )
+    _ = UISurfaceVisibilityCheckRule.phaseName(epoch: 0)
+    _ = SpeakerDiarizationSeparationPolicy.confidence(
+        clusterScore: 0.2,
+        clusterCount: 2,
+        minorityWindowShare: 0.4
+    )
+    _ = SpeakerDiarizationSeparationPolicy.minorityWindowShare(labels: [0, 1])
     _ = TaptionCoreEngineVersion.contractTag
 }

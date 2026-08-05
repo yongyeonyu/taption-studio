@@ -1,17 +1,12 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
-nonisolated enum VideoFrameJumpTrackpadRoute: Equatable, Sendable {
-    /// A horizontal drag steps the 프레임 이동 popup's frame number.
-    case frameJumpValue
-    /// One-finger single tap dismisses the popup, mutating nothing.
-    case cancelFrameJump
-    /// One-finger double tap applies through the popup's own 확인 path.
-    case confirmFrameJump
-    /// Everything the touch widget already owns: scrub, shuttle, slice and the
-    /// multi-finger taps (undo/redo, tab timing).
-    case shippedTrackpadContract
-}
+/// - `frameJumpValue`: a horizontal drag steps the 프레임 이동 popup's frame number
+/// - `cancelFrameJump`: one-finger single tap dismisses the popup, mutating nothing
+/// - `confirmFrameJump`: one-finger double tap applies through the popup's 확인 path
+/// - `shippedTrackpadContract`: everything the touch widget already owns
+typealias VideoFrameJumpTrackpadRoute = TaptionCoreEngine.VideoFrameJumpTrackpadRoute
 
 /// Presentation-scoped routing gate and drag mapping for the 프레임 이동 popup.
 ///
@@ -42,17 +37,10 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         isFrameJumpPopupPresented: Bool,
         input: TouchWidgetTrackpadInputKind
     ) -> VideoFrameJumpTrackpadRoute {
-        guard isFrameJumpPopupPresented else { return .shippedTrackpadContract }
-        switch input {
-        case .drag:
-            return .frameJumpValue
-        case .tap:
-            return .cancelFrameJump
-        case .doubleTap:
-            return .confirmFrameJump
-        case .twoFinger:
-            return .shippedTrackpadContract
-        }
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
+            isFrameJumpPopupPresented: isFrameJumpPopupPresented,
+            input: input
+        )
     }
 
     /// The gate as the popup asks it: the popup routes an input only while it is
@@ -61,8 +49,8 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         presentation: TouchWidgetTrackpadPresentation,
         input: TouchWidgetTrackpadInputKind
     ) -> VideoFrameJumpTrackpadRoute {
-        route(
-            isFrameJumpPopupPresented: presentation == .videoFrameJump,
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
+            presentation: presentation,
             input: input
         )
     }
@@ -85,6 +73,29 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         route(presentation: presentation, input: .doubleTap) == .confirmFrameJump
     }
 
+    /// Whether a 취소 that one popup presentation scheduled on the single-tap
+    /// debounce may still run.
+    ///
+    /// The dismissal fires one `doubleTapInterval` after the tap, so its work
+    /// item can outlive the presentation that scheduled it: 확인, the OK button
+    /// or another request can resolve the popup first, and a new popup can even
+    /// be opened inside that same window. Only the presentation that scheduled
+    /// a dismissal may be dismissed by it.
+    ///
+    /// Identity, never value: two presentations opened on the same frame carry
+    /// identical frame numbers, so a value-equality guard would let a stale
+    /// dismissal resolve a fresh popup and roll the playhead back over a jump
+    /// the user already committed.
+    static func allowsDebouncedCancel(
+        scheduledPresentation: UUID,
+        presentedPresentation: UUID?
+    ) -> Bool {
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.allowsDebouncedCancel(
+            scheduledPresentation: scheduledPresentation,
+            presentedPresentation: presentedPresentation
+        )
+    }
+
     /// Discrete frame steps for a continuous horizontal drag translation.
     ///
     /// Truncates toward zero exactly like `TrackpadFrameDetentPolicy`'s frame
@@ -95,16 +106,10 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         translationX: CGFloat,
         pointsPerStep: CGFloat = Self.pointsPerFrameStep
     ) -> Int? {
-        guard translationX.isFinite,
-              pointsPerStep.isFinite,
-              pointsPerStep > 0 else {
-            return nil
-        }
-        let rawSteps = translationX / pointsPerStep
-        guard rawSteps.isFinite, abs(rawSteps) < CGFloat(Int.max / 2) else {
-            return nil
-        }
-        return Int(rawSteps.rounded(.towardZero))
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.frameStepDelta(
+            translationX: translationX,
+            pointsPerStep: pointsPerStep
+        )
     }
 
     /// Frame for a drag, clamped to the popup's own valid range (`0...totalFrames`,
@@ -122,13 +127,11 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         totalFrames: Int,
         pointsPerStep: CGFloat = Self.pointsPerFrameStep
     ) -> Int? {
-        guard totalFrames > 0,
-              let steps = frameStepDelta(
-                  translationX: translationX,
-                  pointsPerStep: pointsPerStep
-              ) else {
-            return nil
-        }
-        return max(0, min(totalFrames, anchorFrame + steps))
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.targetFrame(
+            anchorFrame: anchorFrame,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            pointsPerStep: pointsPerStep
+        )
     }
 }

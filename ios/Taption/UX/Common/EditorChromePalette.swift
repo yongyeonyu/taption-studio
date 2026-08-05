@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 /// Mode-aware surface ramp for one editor theme.
@@ -1651,18 +1652,9 @@ nonisolated enum EditorPencilInkPolicy {
     }
 
     /// Quantized sRGB. `red`/`green`/`blue` are 0...255, `alpha` is 0...1000.
-    struct Components: Hashable {
-        let red: Int
-        let green: Int
-        let blue: Int
-        let alpha: Int
-
-        var isOpaque: Bool { alpha >= 999 }
-
-        var hexString: String {
-            String(format: "#%02X%02X%02X", red, green, blue)
-        }
-    }
+    /// Owned by `TaptionCoreEngine.PencilInkColorMath`, together with every
+    /// arithmetic step below that is a number rather than a palette lookup.
+    typealias Components = PencilInkColorMath.QuantizedColor
 
     struct Candidate: Equatable {
         let role: String
@@ -2179,10 +2171,7 @@ nonisolated enum EditorPencilInkPolicy {
     }
 
     static func channelDistance(_ lhs: Components, _ rhs: Components) -> Int {
-        max(
-            abs(lhs.red - rhs.red),
-            max(abs(lhs.green - rhs.green), abs(lhs.blue - rhs.blue))
-        )
+        PencilInkColorMath.channelDistance(lhs, rhs)
     }
 
     static func color(of components: Components) -> Color {
@@ -2195,44 +2184,22 @@ nonisolated enum EditorPencilInkPolicy {
 
     /// `max - min`, normalized. Zero for any grey.
     static func chroma(_ components: Components) -> Double {
-        let high = max(components.red, max(components.green, components.blue))
-        let low = min(components.red, min(components.green, components.blue))
-        return Double(high - low) / 255
+        PencilInkColorMath.chroma(components)
     }
 
     /// HSV saturation. Zero for black as well as for grey.
     static func saturation(_ components: Components) -> Double {
-        let high = max(components.red, max(components.green, components.blue))
-        guard high > 0 else { return 0 }
-        let low = min(components.red, min(components.green, components.blue))
-        return Double(high - low) / Double(high)
+        PencilInkColorMath.saturation(components)
     }
 
     /// Hue in degrees, or `nil` for a grey — which genuinely has none.
     static func hueDegrees(_ components: Components) -> Double? {
-        let red = Double(components.red) / 255
-        let green = Double(components.green) / 255
-        let blue = Double(components.blue) / 255
-        let high = max(red, max(green, blue))
-        let low = min(red, min(green, blue))
-        let span = high - low
-        guard span > 0 else { return nil }
-
-        let hue: Double
-        if high == red {
-            hue = 60 * (((green - blue) / span).truncatingRemainder(dividingBy: 6))
-        } else if high == green {
-            hue = 60 * (((blue - red) / span) + 2)
-        } else {
-            hue = 60 * (((red - green) / span) + 4)
-        }
-        return hue < 0 ? hue + 360 : hue
+        PencilInkColorMath.hueDegrees(components)
     }
 
     /// Shortest arc between two hues, 0...180.
     static func hueDistanceDegrees(_ lhs: Double, _ rhs: Double) -> Double {
-        let raw = abs(lhs - rhs).truncatingRemainder(dividingBy: 360)
-        return min(raw, 360 - raw)
+        PencilInkColorMath.hueDistanceDegrees(lhs, rhs)
     }
 
     /// How saturated this theme's genuinely colored roles are, so a synthesized
@@ -2253,69 +2220,23 @@ nonisolated enum EditorPencilInkPolicy {
 
     /// HSV -> quantized sRGB, the inverse of `hueDegrees`/`saturation`.
     static func components(hue: Double, saturation: Double, value: Double) -> Components {
-        let normalizedHue = ((hue.truncatingRemainder(dividingBy: 360)) + 360)
-            .truncatingRemainder(dividingBy: 360)
-        let sector = normalizedHue / 60
-        let chroma = value * saturation
-        let second = chroma * (1 - abs(sector.truncatingRemainder(dividingBy: 2) - 1))
-        let match = value - chroma
-
-        let rgb: (Double, Double, Double)
-        switch Int(sector) {
-        case 0: rgb = (chroma, second, 0)
-        case 1: rgb = (second, chroma, 0)
-        case 2: rgb = (0, chroma, second)
-        case 3: rgb = (0, second, chroma)
-        case 4: rgb = (second, 0, chroma)
-        default: rgb = (chroma, 0, second)
-        }
-
-        return Components(
-            red: quantize(rgb.0 + match, scale: 255),
-            green: quantize(rgb.1 + match, scale: 255),
-            blue: quantize(rgb.2 + match, scale: 255),
-            alpha: 1000
-        )
+        PencilInkColorMath.color(hue: hue, saturation: saturation, value: value)
     }
 
     /// WCAG 2.1 contrast, rounded to two decimals so the pinned table is exact.
     static func contrastRatio(of foreground: Components, on background: Components) -> Double {
-        let resolved = foreground.isOpaque
-            ? foreground
-            : composite(foreground, over: background)
-        let foregroundLuminance = relativeLuminance(resolved)
-        let backgroundLuminance = relativeLuminance(background)
-        let lighter = max(foregroundLuminance, backgroundLuminance)
-        let darker = min(foregroundLuminance, backgroundLuminance)
-        return (((lighter + 0.05) / (darker + 0.05)) * 100).rounded() / 100
+        PencilInkColorMath.contrastRatio(of: foreground, on: background)
     }
 
     static func composite(_ foreground: Components, over background: Components) -> Components {
-        let alpha = Double(foreground.alpha) / 1000
-        func blend(_ front: Int, _ back: Int) -> Int {
-            Int((Double(front) * alpha + Double(back) * (1 - alpha)).rounded())
-        }
-        return Components(
-            red: blend(foreground.red, background.red),
-            green: blend(foreground.green, background.green),
-            blue: blend(foreground.blue, background.blue),
-            alpha: 1000
-        )
+        PencilInkColorMath.composite(foreground, over: background)
     }
 
     static func relativeLuminance(_ components: Components) -> Double {
-        func channel(_ value: Int) -> Double {
-            let normalized = Double(value) / 255
-            return normalized <= 0.03928
-                ? normalized / 12.92
-                : pow((normalized + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * channel(components.red)
-            + 0.7152 * channel(components.green)
-            + 0.0722 * channel(components.blue)
+        PencilInkColorMath.relativeLuminance(components)
     }
 
     private static func quantize(_ value: Double, scale: Double) -> Int {
-        Int((min(max(value, 0), 1) * scale).rounded())
+        PencilInkColorMath.quantize(value, scale: scale)
     }
 }

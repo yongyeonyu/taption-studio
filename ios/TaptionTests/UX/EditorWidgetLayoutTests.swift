@@ -1,4 +1,5 @@
 import CoreGraphics
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 

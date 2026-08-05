@@ -226,6 +226,132 @@ struct TaptionEngineImportBoundaryTests {
         #expect(carryOverAdapter.contains("deinit {"))
     }
 
+    /// Engine contract `01.04.00`: the build-36 policy wave. Each of these was
+    /// a pure `(inputs) -> decision` owner that happened to be declared next to
+    /// a UIKit/SwiftUI view, a lock or a singleton. The computation moved into
+    /// the package; the app keeps a source-compatible seam that owns only the
+    /// impure half (recognizers, stores, palette roles, log encoding).
+    @Test func localCoreEnginePackageOwnsTheBuild36PolicyWave() throws {
+        let packageSources = [
+            "Sources/TaptionCoreEngine/Waveform/WaveformRetainedPageSettleHoldRule.swift",
+            "Sources/TaptionCoreEngine/Waveform/WaveformRasterSafeWindowPolicy.swift",
+            "Sources/TaptionCoreEngine/Interaction/TrackpadFrameDetentMetrics.swift",
+            "Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadRoutingPolicies.swift",
+            "Sources/TaptionCoreEngine/Interaction/VideoSurfaceDragOwnershipGeometry.swift",
+            "Sources/TaptionCoreEngine/Presentation/BottomMenuStatusStripPlacementPolicy.swift",
+            "Sources/TaptionCoreEngine/Presentation/PencilInkColorMath.swift",
+            "Sources/TaptionCoreEngine/Diagnostics/UISurfaceVisibilityCheckRule.swift",
+            "Sources/TaptionCoreEngine/Speech/SpeakerDiarizationSeparationPolicy.swift"
+        ]
+        for relativePath in packageSources {
+            let source = try String(
+                contentsOf: Self.coreEnginePackageRootURL
+                    .appendingPathComponent(relativePath),
+                encoding: .utf8
+            )
+            for token in Self.forbiddenImportTokens + [
+                "import AVFoundation",
+                "import CoreMedia",
+                "import QuartzCore",
+                "import Taption",
+                "UIGestureRecognizer",
+                "UIScrollView",
+                "UITouch",
+                "NSLock",
+                ".shared"
+            ] {
+                #expect(
+                    !source.contains(token),
+                    "Package policy imports forbidden dependency: \(relativePath): \(token)"
+                )
+            }
+        }
+
+        let settleHoldAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Waveform/WaveformRetainedPageRefillDirectionPolicy.swift"
+        )
+        let rasterAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Waveform/WaveformRetainedRenderWindowPolicy.swift"
+        )
+        let detentAdapter = try Self.sourceFile(
+            "Taption/UX/Release/TrackpadFrameDetentPolicy.swift"
+        )
+        let splitAdapter = try Self.sourceFile(
+            "Taption/UX/Release/SubtitleSplitTrackpadHandleRoutingPolicy.swift"
+        )
+        let frameJumpAdapter = try Self.sourceFile(
+            "Taption/UX/Release/VideoFrameJumpTrackpadRoutingPolicy.swift"
+        )
+        let presentationAdapter = try Self.sourceFile(
+            "Taption/UX/Release/TouchWidgetTrackpadPresentationPolicy.swift"
+        )
+        let stageAdapter = try Self.sourceFile(
+            "Taption/UI/Release/VideoPlayerPanelView.swift"
+        )
+        let statusAdapter = try Self.sourceFile(
+            "Taption/UX/Release/BottomMenuPresentation.swift"
+        )
+        let inkAdapter = try Self.sourceFile(
+            "Taption/UX/Common/EditorChromePalette.swift"
+        )
+        let visibilityAdapter = try Self.sourceFile(
+            "Taption/Core/Common/Diagnostics/UISurfaceVisibilityCheck.swift"
+        )
+        let diarizationAdapter = try Self.sourceFile(
+            "Taption/Core/Release/Speech/SpeakerDiarization.swift"
+        )
+
+        #expect(
+            settleHoldAdapter.contains(
+                "TaptionCoreEngine.WaveformRetainedPageSettleHoldRule.isHolding"
+            )
+        )
+        #expect(rasterAdapter.contains("WaveformRasterSafeWindowPolicy.rasterSafeWindow"))
+        #expect(detentAdapter.contains("TrackpadFrameDetentMetrics.steppedValue"))
+        #expect(
+            splitAdapter.contains(
+                "TaptionCoreEngine.SubtitleSplitTrackpadHandleRouting.route"
+            )
+        )
+        #expect(
+            frameJumpAdapter.contains(
+                "TaptionCoreEngine.VideoFrameJumpTrackpadRouting.targetFrame"
+            )
+        )
+        #expect(
+            presentationAdapter.contains(
+                "TaptionCoreEngine.TouchWidgetTrackpadPresentationPolicy"
+            )
+        )
+        #expect(
+            stageAdapter.contains(
+                "TaptionCoreEngine.VideoSurfaceDragOwnershipGeometry.claimIndex"
+            )
+        )
+        #expect(
+            statusAdapter.contains("BottomMenuStatusStripPlacementPolicy.stripCenterY")
+        )
+        #expect(inkAdapter.contains("PencilInkColorMath.contrastRatio"))
+        #expect(
+            visibilityAdapter.contains(
+                "TaptionCoreEngine.UISurfaceVisibilityCheckRule.visibleExpected"
+            )
+        )
+        #expect(
+            diarizationAdapter.contains(
+                "TaptionCoreEngine.SpeakerDiarizationSeparationPolicy"
+            )
+        )
+
+        // The impure halves must stay in the app.
+        #expect(stageAdapter.contains("static let cancelsTouchesInView"))
+        #expect(stageAdapter.contains("static func ownsTouchType("))
+        #expect(stageAdapter.contains("static func stagePanMustBeRequiredToFail("))
+        #expect(settleHoldAdapter.contains("final class WaveformRetainedPageSettleHold"))
+        #expect(visibilityAdapter.contains("final class UISurfaceVisibilityCheckLedger"))
+        #expect(inkAdapter.contains("static func components(_ color: Color)"))
+    }
+
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {
         let anchors: [String: [String]] = [
             "Frame": [

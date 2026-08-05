@@ -1,6 +1,12 @@
 import Foundation
 
 struct VideoFrameJumpDraftState: Equatable {
+    /// Identity of one 프레임 이동 popup presentation. Constant for the life of a
+    /// draft (every edit below is a mutation of the same presentation) and
+    /// different for every new one, so a deferred action can name the exact
+    /// presentation it belongs to. Frame values cannot: reopening the popup on
+    /// the same frame is a different presentation with the same numbers.
+    let presentationToken: UUID
     let originalFrame: Int
     private(set) var frameText: String
     let totalFrames: Int
@@ -8,6 +14,7 @@ struct VideoFrameJumpDraftState: Equatable {
     private(set) var replacesOnNextDigit: Bool
 
     init(currentFrame: Int, totalFrames: Int, fps: Double) {
+        self.presentationToken = UUID()
         self.totalFrames = max(0, totalFrames)
         self.fps = FrameClockSync.normalizeFPS(fps)
         let clampedFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: self.totalFrames)

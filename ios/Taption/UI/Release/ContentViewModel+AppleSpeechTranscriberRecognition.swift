@@ -129,6 +129,15 @@ extension ContentViewModel {
         duration: TimeInterval
     ) async {
         defer { whisperUserRecognitionTask = nil }
+        // Consume-or-clear, same contract as the WhisperKit lane: a completed
+        // pass consumed the arm through
+        // `startSpeakerRecognitionIfArmedByCombinedRun()`, so this only fires on
+        // cancellation, failure or a refused speech permission.
+        defer {
+            disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
+                reason: "recognition_teardown"
+            )
+        }
         var temporaryAudioURLs: [URL] = []
         defer {
             for url in temporaryAudioURLs {

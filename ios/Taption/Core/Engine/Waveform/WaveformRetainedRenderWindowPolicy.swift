@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 /// Slice-2 retained waveform render window.
 ///
@@ -131,7 +132,8 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
     /// raster plan (`TimelineSegmentSurfaceRasterPlan.maxRasterWidth`) and
     /// `TimelineLiveSurfacePresentationPolicy.maximumTextureWidth` already
     /// name, and it sits inside the measured interval.
-    nonisolated static let maximumRasterPixelWidth: CGFloat = 8_192
+    nonisolated static let maximumRasterPixelWidth: CGFloat =
+        WaveformRasterSafeWindowPolicy.defaultMaximumRasterPixelWidth
 
     /// Slice-0a launch-resolved freeze: consumed in render bodies / scroll
     /// paths, so parsed from the environment exactly once (static let
@@ -327,10 +329,11 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         displayScale: CGFloat,
         maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
     ) -> Bool {
-        guard width.isFinite, width > 0, displayScale.isFinite else {
-            return false
-        }
-        return width * max(displayScale, 1) <= maximumRasterPixelWidth
+        WaveformRasterSafeWindowPolicy.isRasterSafe(
+            width: width,
+            displayScale: displayScale,
+            maximumRasterPixelWidth: maximumRasterPixelWidth
+        )
     }
 
     /// Largest whole number of viewports whose page still rasterizes, in points.
@@ -343,12 +346,11 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         displayScale: CGFloat,
         maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
     ) -> CGFloat {
-        let safePoints = max(1, maximumRasterPixelWidth / max(displayScale, 1))
-        guard viewportWidth.isFinite, viewportWidth > 0 else { return safePoints }
-        // A page narrower than the visible strip could not cover it, so one
-        // viewport is the floor even where it exceeds the ceiling.
-        let viewportCount = max(1, (safePoints / viewportWidth).rounded(.down))
-        return viewportCount * viewportWidth
+        WaveformRasterSafeWindowPolicy.rasterSafeWidth(
+            viewportWidth: viewportWidth,
+            displayScale: displayScale,
+            maximumRasterPixelWidth: maximumRasterPixelWidth
+        )
     }
 
     /// The rasterizable sub-window of a resident page.
@@ -368,42 +370,17 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         displayScale: CGFloat,
         maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
     ) -> WaveformRetainedPixelWindow {
-        guard viewportWidth.isFinite, viewportWidth > 0,
-              contentWidth.isFinite, contentWidth > 0,
-              contentOffsetX.isFinite,
-              window.startX.isFinite,
-              window.width.isFinite,
-              window.width > 0 else {
-            return window
-        }
-        let safeWidth = rasterSafeWidth(
+        let resolved = WaveformRasterSafeWindowPolicy.rasterSafeWindow(
+            WaveformRasterPixelWindow(startX: window.startX, width: window.width),
+            contentOffsetX: contentOffsetX,
             viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
             displayScale: displayScale,
             maximumRasterPixelWidth: maximumRasterPixelWidth
         )
-        guard window.width > safeWidth else { return window }
-
-        let visibleLeft = min(
-            max(0, -contentOffsetX),
-            max(0, contentWidth - viewportWidth)
-        )
-        let visiblePageIndex = (visibleLeft / viewportWidth).rounded(.down)
-        // Center the visible page inside the safe window, on the viewport grid.
-        let leadingPageCount = (
-            ((safeWidth / viewportWidth).rounded(.down) - 1) / 2
-        ).rounded(.down)
-        let rawStartX = (visiblePageIndex - leadingPageCount) * viewportWidth
-        let lowerBound = max(0, window.startX)
-        let upperBound = max(
-            lowerBound,
-            min(
-                window.startX + window.width - safeWidth,
-                contentWidth - safeWidth
-            )
-        )
         return WaveformRetainedPixelWindow(
-            startX: min(max(rawStartX, lowerBound), upperBound),
-            width: safeWidth
+            startX: resolved.startX,
+            width: resolved.width
         )
     }
 

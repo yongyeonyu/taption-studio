@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import Foundation
 import QuartzCore
+import TaptionCoreEngine
 
 struct VideoInfoDetailPopupView: View {
     let videoState: VideoPresentationState
@@ -180,14 +181,17 @@ struct VideoFrameJumpPopupView: View {
     /// its trackpad inputs only while this is `.videoFrameJump`.
     var trackpadPresentation: TouchWidgetTrackpadPresentation = .videoFrameJump
     let onPreview: (Int) -> Void
-    let onCancel: (Int) -> Void
+    /// Rolls the preview back and dismisses. Carries the presentation token of
+    /// the popup that asked, because the ask is debounced and can arrive after
+    /// this presentation is gone.
+    let onCancel: (Int, UUID) -> Void
     let onCommit: (Int) -> Void
 
     init(
         draft: VideoFrameJumpDraftState,
         trackpadPresentation: TouchWidgetTrackpadPresentation = .videoFrameJump,
         onPreview: @escaping (Int) -> Void,
-        onCancel: @escaping (Int) -> Void,
+        onCancel: @escaping (Int, UUID) -> Void,
         onCommit: @escaping (Int) -> Void
     ) {
         _draft = State(initialValue: draft)
@@ -264,6 +268,10 @@ struct VideoFrameJumpPopupView: View {
                     Spacer()
                     Button(appUILocalization.text(AppUIStrings.frameJumpOKTitle)) {
                         if let frame = draft.committedFrame {
+                            // Same withdrawal 확인 performs: a dismissal that is
+                            // still waiting out its debounce must not survive
+                            // the commit it would seek back over.
+                            cancelPendingTrackpadDismissal()
                             onCommit(frame)
                         }
                     }
@@ -277,6 +285,13 @@ struct VideoFrameJumpPopupView: View {
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
+        }
+        .onDisappear {
+            // Teardown, whichever path removed the popup (확인, OK, a new
+            // request, a mode change): a dismissal still waiting out its
+            // debounce must not fire into whatever resolved this presentation.
+            // Deliberately read-only — the state box goes away with the view.
+            pendingTrackpadCancel?.cancel()
         }
     }
 
@@ -353,8 +368,13 @@ struct VideoFrameJumpPopupView: View {
     /// the 슬라이스 모드 pad tap waits). A second tap inside that window is the
     /// confirm, whether the platform delivered it as a double-tap gesture or as
     /// two single taps, so the owner's 한번 탭=취소 / 두번탭=확인 holds under
-    /// either arbitration. A dismissal that still fires after the popup is gone
-    /// is ignored by the editor.
+    /// either arbitration.
+    ///
+    /// The dismissal is stamped with this presentation's token and withdrawn on
+    /// every commit and on teardown, so one that still fires after the popup was
+    /// resolved another way — including after a new popup opened on the same
+    /// frame inside the window — is rejected by the editor instead of seeking
+    /// the playhead back over that result.
     private func cancelFromTrackpadRoute() {
         guard VideoFrameJumpTrackpadRoutingPolicy.routesTapToFrameJumpCancel(
             presentation: trackpadPresentation
@@ -370,8 +390,9 @@ struct VideoFrameJumpPopupView: View {
         }
         lastTrackpadTapTime = now
         let originalFrame = draft.originalFrame
+        let presentationToken = draft.presentationToken
         let cancel = onCancel
-        let workItem = DispatchWorkItem { cancel(originalFrame) }
+        let workItem = DispatchWorkItem { cancel(originalFrame, presentationToken) }
         pendingTrackpadCancel = workItem
         DispatchQueue.main.asyncAfter(
             deadline: .now() + TimelineTrackpadGesturePolicy.doubleTapInterval,
@@ -389,10 +410,25 @@ struct VideoFrameJumpPopupView: View {
         ), draft.canCommit, let frame = draft.committedFrame else {
             return
         }
+        cancelPendingTrackpadDismissal()
+        onCommit(frame)
+    }
+
+    /// Withdraws a dismissal the single-tap debounce scheduled but has not run,
+    /// and forgets the tap that scheduled it.
+    ///
+    /// Runs before every commit, so 확인 and the OK button both resolve the
+    /// popup with nothing left that could seek back afterwards.
+    ///
+    /// It cannot cover the reverse ordering, where the platform delivers the
+    /// double-tap handler first and the single tap that follows schedules a
+    /// dismissal behind the commit. That one is caught twice: `onDisappear`
+    /// withdraws it, and the editor rejects it by presentation token even if it
+    /// still runs.
+    private func cancelPendingTrackpadDismissal() {
         pendingTrackpadCancel?.cancel()
         pendingTrackpadCancel = nil
         lastTrackpadTapTime = 0
-        onCommit(frame)
     }
 }
 

@@ -119,6 +119,65 @@ struct UISurfaceVisibilityCheckTests {
         #expect(ledger.loggedRecordCount == 3)
     }
 
+    /// Review finding: `EditorCanvasView.onChange(of: editorMode.isEditing)`
+    /// advanced the epoch a SECOND time for the same crossing that
+    /// `EditorMode.publish` had already advanced, so one real normal↔editing
+    /// transition produced two epochs — a surface that re-evaluated on both
+    /// sides emitted two rows for one crossing, and `at` counted every crossing
+    /// twice. `EditorMode.publish` is the single writer.
+    @Test func exactlyOneWriterAdvancesTheTransitionEpoch() throws {
+        let mode = try sourceText("Taption/UI/Release/Mode/EditorMode.swift")
+        let canvas = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+
+        #expect(
+            mode.components(
+                separatedBy: "UISurfaceVisibilityCheckLedger.shared.beginModeTransition()"
+            ).count == 2,
+            "EditorMode.publish must be the one writer"
+        )
+        #expect(
+            !canvas.contains("beginModeTransition"),
+            "the editor canvas must not advance the epoch a second time"
+        )
+        // The canvas still forwards the crossing to its own mode handler.
+        #expect(canvas.contains("onEditingModeChanged(isEditing)"))
+    }
+
+    /// The single writer's shape: one crossing, one epoch, one row per surface.
+    @Test func oneCrossingProducesExactlyOneRowPerSurface() {
+        let ledger = UISurfaceVisibilityCheckLedger()
+        let surfaces = ["timeline_ruler", "timeline_waveform", "timeline_clips"]
+
+        func recordEverySurfaceRepeatedly() {
+            for _ in 0..<12 {
+                for surface in surfaces {
+                    ledger.record(
+                        surface: surface,
+                        mounted: true,
+                        frameWidth: 1_366,
+                        frameHeight: 44,
+                        contentReady: true
+                    )
+                }
+            }
+        }
+
+        recordEverySurfaceRepeatedly()
+        #expect(ledger.loggedRecordCount == surfaces.count)
+
+        // One real crossing.
+        ledger.beginModeTransition()
+        recordEverySurfaceRepeatedly()
+        #expect(ledger.currentEpoch == 1)
+        #expect(ledger.loggedRecordCount == surfaces.count * 2)
+
+        // A second real crossing, again through the single writer.
+        ledger.beginModeTransition()
+        recordEverySurfaceRepeatedly()
+        #expect(ledger.currentEpoch == 2)
+        #expect(ledger.loggedRecordCount == surfaces.count * 3)
+    }
+
     @Test func recordsAreCappedPerSession() {
         let ledger = UISurfaceVisibilityCheckLedger()
         for index in 0..<(Policy.sessionRecordCap + 25) {
@@ -132,5 +191,16 @@ struct UISurfaceVisibilityCheckTests {
             )
         }
         #expect(ledger.loggedRecordCount == Policy.sessionRecordCap)
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
     }
 }

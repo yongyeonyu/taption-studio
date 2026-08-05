@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -358,6 +359,149 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         #expect(draft.isPrimedForReplacement)
     }
 
+    // MARK: - Debounced dismissal staleness
+
+    @Test func onlyThePresentationThatScheduledADismissalMayBeDismissedByIt() {
+        let live = VideoFrameJumpDraftState(currentFrame: 120, totalFrames: 300, fps: 30)
+        let other = VideoFrameJumpDraftState(currentFrame: 120, totalFrames: 300, fps: 30)
+
+        #expect(
+            VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
+                scheduledPresentation: live.presentationToken,
+                presentedPresentation: live.presentationToken
+            )
+        )
+        // Nothing is presented any more: the popup was resolved by 확인, by the
+        // OK button or by another request while the dismissal waited.
+        #expect(
+            !VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
+                scheduledPresentation: live.presentationToken,
+                presentedPresentation: nil
+            )
+        )
+        // A different presentation is up — and it is a different presentation
+        // even though both drafts carry identical frame values, which is exactly
+        // what a value-equality guard could not tell apart.
+        #expect(live.originalFrame == other.originalFrame)
+        #expect(live.presentationToken != other.presentationToken)
+        #expect(
+            !VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
+                scheduledPresentation: live.presentationToken,
+                presentedPresentation: other.presentationToken
+            )
+        )
+    }
+
+    @Test func aDismissalThatOutlivesItsCommitCannotSeekThePlayheadBack() {
+        var editor = FrameJumpEditorStub()
+        // The popup keeps its own copy of the draft — that copy is what the
+        // scheduled work item captured.
+        let popupDraft = editor.present(currentFrame: 120)
+
+        // Single tap on the scrim schedules the dismissal, then 확인 (or OK)
+        // commits before the debounce expires. The work item is withdrawn on
+        // commit; this test covers the one dispatch cannot withdraw, because it
+        // had already been dequeued.
+        editor.commit(frame: 240)
+        editor.deliverDebouncedCancel(from: popupDraft)
+
+        #expect(editor.seeks == [240])
+        #expect(editor.rollbacks.isEmpty)
+        #expect(editor.presented == nil)
+    }
+
+    @Test func aDismissalCannotResolveAPopupReopenedOnTheSameFrame() throws {
+        var editor = FrameJumpEditorStub()
+        let stalePopupDraft = editor.present(currentFrame: 120)
+        editor.commit(frame: 240)
+
+        // Reopened inside the debounce window, on the same original frame: the
+        // values collide exactly, the presentations do not.
+        let reopened = editor.present(currentFrame: 120)
+        #expect(stalePopupDraft.originalFrame == reopened.originalFrame)
+        #expect(stalePopupDraft.presentationToken != reopened.presentationToken)
+
+        editor.deliverDebouncedCancel(from: stalePopupDraft)
+
+        // The fresh popup is still up and the committed jump still stands.
+        let presented = try #require(editor.presented)
+        #expect(presented.presentationToken == reopened.presentationToken)
+        #expect(editor.rollbacks.isEmpty)
+        #expect(editor.seeks == [240])
+    }
+
+    @Test func aStrayDismissalScheduledAfterTheConfirmIsRejected() {
+        // Platform ordering hazard: the `count: 2` handler runs before the
+        // `count: 1` handler, so the popup commits first and the single tap that
+        // follows schedules a dismissal behind the commit — from the popup's own
+        // retained draft, which still looks live to the popup.
+        var editor = FrameJumpEditorStub()
+        let popupDraft = editor.present(currentFrame: 120)
+        editor.commit(frame: 240)
+
+        editor.deliverDebouncedCancel(from: popupDraft)
+
+        #expect(editor.seeks == [240])
+        #expect(editor.rollbacks.isEmpty)
+        #expect(editor.presented == nil)
+    }
+
+    @Test func anUnresolvedPopupStillDismissesOnTheSingleTapDebounce() {
+        var editor = FrameJumpEditorStub()
+        var popupDraft = editor.present(currentFrame: 120)
+        // The user dragged and typed before tapping once: the presentation is
+        // the same one, so its dismissal must still run and must still roll back
+        // to the frame the popup opened on.
+        popupDraft.step(12)
+        popupDraft.enterDigit(7)
+
+        editor.deliverDebouncedCancel(from: popupDraft)
+
+        #expect(editor.rollbacks == [120])
+        #expect(editor.seeks.isEmpty)
+        #expect(editor.presented == nil)
+    }
+
+    /// The editor half of the frame-jump popup: what is presented, plus the two
+    /// shipped closures whose interaction the bug spans. `deliverDebouncedCancel`
+    /// runs the same guard `EditorCanvasView+Popups` runs, so these sequences
+    /// prove the guard rather than a mock of it.
+    private struct FrameJumpEditorStub {
+        private(set) var presented: VideoFrameJumpDraftState?
+        private(set) var rollbacks: [Int] = []
+        private(set) var seeks: [Int] = []
+
+        mutating func present(currentFrame: Int) -> VideoFrameJumpDraftState {
+            let draft = VideoFrameJumpDraftState(
+                currentFrame: currentFrame,
+                totalFrames: 300,
+                fps: 30
+            )
+            presented = draft
+            return draft
+        }
+
+        /// `onCommit`: idempotent, seeks once and clears the presentation.
+        mutating func commit(frame: Int) {
+            guard presented != nil else { return }
+            seeks.append(frame)
+            presented = nil
+        }
+
+        /// `onCancel`: the debounced work item's captured payload is the popup's
+        /// retained draft — its original frame and its presentation token.
+        mutating func deliverDebouncedCancel(from popupDraft: VideoFrameJumpDraftState) {
+            guard VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
+                scheduledPresentation: popupDraft.presentationToken,
+                presentedPresentation: presented?.presentationToken
+            ) else {
+                return
+            }
+            rollbacks.append(popupDraft.originalFrame)
+            presented = nil
+        }
+    }
+
     // MARK: - Call-site wiring
 
     @Test func theFrameJumpPopupRoutesEveryClaimedInputThroughTheGate() throws {
@@ -381,7 +525,12 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         // Cancel restores the popup's original frame; confirm runs the OK
         // button's own commit closure. No new mutation path.
         #expect(popupSource.contains("let originalFrame = draft.originalFrame"))
-        #expect(popupSource.contains("DispatchWorkItem { cancel(originalFrame) }"))
+        // The dismissal is stamped with the presentation that scheduled it, so
+        // the editor can reject one that outlived that presentation.
+        #expect(popupSource.contains("let presentationToken = draft.presentationToken"))
+        #expect(popupSource.contains(
+            "DispatchWorkItem { cancel(originalFrame, presentationToken) }"
+        ))
         #expect(popupSource.contains("draft.canCommit, let frame = draft.committedFrame"))
         #expect(popupSource.contains("onCommit(frame)"))
         // The double tap is attached first (priority) and the single tap's
@@ -402,7 +551,27 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
             of: "private func confirmFromTrackpadRoute() {",
             in: popupSource
         )
-        #expect(confirmBody.contains("pendingTrackpadCancel?.cancel()"))
+        #expect(confirmBody.contains("cancelPendingTrackpadDismissal()"))
+        let withdrawBody = try Self.body(
+            of: "private func cancelPendingTrackpadDismissal() {",
+            in: popupSource
+        )
+        #expect(withdrawBody.contains("pendingTrackpadCancel?.cancel()"))
+        #expect(withdrawBody.contains("pendingTrackpadCancel = nil"))
+        // Every commit path withdraws a dismissal that has not run yet — the
+        // trackpad's 확인 and the OK button — and teardown withdraws whatever is
+        // left, whichever path removed the popup.
+        let okButtonBody = try Self.body(
+            of: "Button(appUILocalization.text(AppUIStrings.frameJumpOKTitle)) {",
+            in: popupSource
+        )
+        let withdrawIndex = try #require(
+            okButtonBody.range(of: "cancelPendingTrackpadDismissal()")
+        )
+        let commitIndex = try #require(okButtonBody.range(of: "onCommit(frame)"))
+        #expect(withdrawIndex.lowerBound < commitIndex.lowerBound)
+        let disappearBody = try Self.body(of: ".onDisappear {", in: popupSource)
+        #expect(disappearBody.contains("pendingTrackpadCancel?.cancel()"))
         // A second tap inside the pending window is the confirm even if the
         // platform delivered two single taps instead of a double tap.
         let cancelBody = try Self.body(
@@ -417,8 +586,18 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         // seek twice.
         #expect(editorSource.contains("guard pendingVideoFrameJumpDraft != nil else { return }"))
         // A dismissal that still fires after the popup was resolved another way
-        // must not roll the playhead back over that result.
+        // must not roll the playhead back over that result — decided by
+        // presentation identity, never by comparing frame values, because a
+        // popup reopened on the same frame carries the same values.
+        #expect(editorSource.contains("onCancel: { originalFrame, presentationToken in"))
         #expect(editorSource.contains(
+            "guard VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel("
+        ))
+        #expect(editorSource.contains("scheduledPresentation: presentationToken,"))
+        #expect(editorSource.contains(
+            "presentedPresentation: pendingVideoFrameJumpDraft?.presentationToken"
+        ))
+        #expect(!editorSource.contains(
             "guard pendingVideoFrameJumpDraft?.originalFrame == originalFrame else {"
         ))
 

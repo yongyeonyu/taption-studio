@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import QuartzCore
+import TaptionCoreEngine
 import os
 
 /// Resolved refill geometry of one retained timeline page, in viewports.
@@ -225,25 +226,59 @@ nonisolated enum WaveformRetainedPageRefillDirectionPolicy {
 /// This is the missing half of the gate: a SETTLE hold, derived only from the
 /// `contentOffsetX` the retained lanes already sample.
 ///
-/// - It holds while the offset is still changing.
+/// - It is ARMED only by motion sampled while the physical gate is active, and
+///   then holds while that same stream's offset is still changing. Playback
+///   follow and programmatic scrolling move the offset without a gesture and
+///   never arm it (see `armsHold`).
 /// - It releases `stationarySampleCountBeforeRelease` stationary samples after
 ///   motion stops — the same idle-run rule the direction step function already
 ///   uses, so a duplicate SwiftUI body evaluation cannot read as "the user
 ///   stopped".
-/// - It ALSO releases after `maximumHoldSeconds` without a moving sample. The
-///   sampling rule alone could latch if the last sample of a fling were the last
-///   body evaluation ever; a hold that can outlive the motion it protects would
-///   freeze adaptive capacity for the rest of the session.
+/// - It ALSO releases `maximumHoldSeconds` after the last gesture-driven sample,
+///   i.e. after touch-up. The sampling rule alone could latch if the last sample
+///   of a fling were the last body evaluation ever; a hold that can outlive the
+///   motion it protects would freeze adaptive capacity for the rest of the
+///   session.
+/// App seam for `TaptionCoreEngine.WaveformRetainedPageSettleHoldRule`.
+///
+/// The decision moved into the package; the two bounds stay here because the
+/// stationary run is deliberately the SAME constant the direction step function
+/// uses, and that constant is owned by the app-side direction policy.
 nonisolated enum WaveformRetainedPageSettleHoldPolicy {
     /// Consecutive stationary samples before the settle hold releases. Same
     /// value, and same reason, as
     /// `WaveformRetainedPageRefillDirectionPolicy.idleSampleCountBeforeSymmetric`.
     static let stationarySampleCountBeforeRelease =
         WaveformRetainedPageRefillDirectionPolicy.idleSampleCountBeforeSymmetric
-    /// Fail-safe ceiling. iOS scroll deceleration is well under this, so a real
+    /// Fail-safe ceiling, measured from the last GESTURE-DRIVEN motion sample —
+    /// i.e. from touch-up. iOS scroll deceleration is well under this, so a real
     /// fling always releases through the sample rule; this only bounds the case
     /// where sampling stops.
-    static let maximumHoldSeconds: TimeInterval = 1.5
+    static let maximumHoldSeconds: TimeInterval =
+        TaptionCoreEngine.WaveformRetainedPageSettleHoldRule.defaultMaximumHoldSeconds
+
+    /// Which samples may ARM the hold.
+    ///
+    /// Owner 2026-08-04 (review follow-up): motion was defined purely as
+    /// content-offset travel, so playback-follow auto-scroll re-armed the hold
+    /// on every sampled frame. The wall-clock ceiling could not bound that — it
+    /// is measured from the LAST moving sample, and playback supplies a new one
+    /// every frame — so adaptive capacity stayed frozen for the whole playback,
+    /// exactly the "hold that outlives the motion it protects" this ceiling
+    /// exists to prevent.
+    ///
+    /// `BackgroundAnalysisInteractionGate.setActive` already refuses to let
+    /// playback engage the hard gate; the settle hold is the second half of that
+    /// same gate and follows the same rule. So only motion observed while the
+    /// physical gate is active arms the hold. Post-touch-up momentum keeps an
+    /// ALREADY-armed stream settling (that is the case this hold exists for),
+    /// but it cannot start a new hold, and it cannot push the ceiling out.
+    static func armsHold(isMoving: Bool, isInteractionActive: Bool) -> Bool {
+        TaptionCoreEngine.WaveformRetainedPageSettleHoldRule.armsHold(
+            isMoving: isMoving,
+            isInteractionActive: isInteractionActive
+        )
+    }
 
     /// Pure decision: `(last motion, stationary run, now) -> still settling?`.
     static func isHolding(
@@ -251,12 +286,13 @@ nonisolated enum WaveformRetainedPageSettleHoldPolicy {
         stationarySampleCount: Int,
         now: TimeInterval
     ) -> Bool {
-        guard let lastMotionAt else { return false }
-        guard stationarySampleCount < stationarySampleCountBeforeRelease else {
-            return false
-        }
-        guard now.isFinite, lastMotionAt.isFinite else { return false }
-        return now - lastMotionAt < maximumHoldSeconds
+        TaptionCoreEngine.WaveformRetainedPageSettleHoldRule.isHolding(
+            lastMotionAt: lastMotionAt,
+            stationarySampleCount: stationarySampleCount,
+            now: now,
+            stationarySampleCountBeforeRelease: stationarySampleCountBeforeRelease,
+            maximumHoldSeconds: maximumHoldSeconds
+        )
     }
 }
 
@@ -266,44 +302,117 @@ nonisolated enum WaveformRetainedPageSettleHoldPolicy {
 /// waveform/ruler page, the retained content layer and the capacity policy must
 /// all agree that the same deceleration is still in flight, or one of them
 /// re-places its page while the others hold theirs.
+///
+/// ## Why the state is per feeder stream
+///
+/// Owner 2026-08-04 (review follow-up): every retained lane's direction tracker
+/// fed ONE pooled `stationarySampleCount`, so the "3 consecutive stationary
+/// samples" rule stopped meaning what it says. SwiftUI may evaluate a retained
+/// lane's body more than once for the same input frame — that duplicate
+/// evaluation is exactly why the threshold is above one — and with N lanes
+/// pooled, duplicate evaluations from several lanes can complete the run
+/// between two real moving samples and release the hold in the middle of a
+/// fling: the build-36 defect this hold was added to prevent. The mirror case
+/// is just as wrong: one lane's samples could keep another lane's stationary run
+/// from ever completing.
+///
+/// So each stream keeps its own run, and the aggregate is an OR across streams
+/// — the same shape as `BackgroundAnalysisInteractionGate`'s set of active
+/// sources. A stream is present in the map only while it is still holding, so
+/// pruning bounds the map by the number of lanes actually settling, and a lane
+/// that stops sampling entirely still releases through its own wall-clock
+/// ceiling.
 nonisolated final class WaveformRetainedPageSettleHold: Sendable {
     static let shared = WaveformRetainedPageSettleHold()
 
-    private struct State {
-        var lastMotionAt: TimeInterval?
+    /// Fail-safe ceiling on tracked streams. Pruning already bounds this to the
+    /// lanes currently settling; this only caps a pathological caller.
+    static let maximumTrackedStreams = 32
+
+    /// One feeder stream: a single lane's retained-page direction tracker.
+    /// A stream exists only while it is armed, so `lastMotionAt` is not optional.
+    private struct StreamState {
+        var lastMotionAt: TimeInterval
         var stationarySampleCount = 0
+
+        func isHolding(now: TimeInterval) -> Bool {
+            WaveformRetainedPageSettleHoldPolicy.isHolding(
+                lastMotionAt: lastMotionAt,
+                stationarySampleCount: stationarySampleCount,
+                now: now
+            )
+        }
     }
 
-    private let state = OSAllocatedUnfairLock<State>(initialState: State())
+    private let streams = OSAllocatedUnfairLock<[String: StreamState]>(
+        initialState: [:]
+    )
 
-    /// Feeds one sampled input frame in. `isMoving` is the direction tracker's
-    /// own measurement, so no lane needs a second motion definition.
+    /// Feeds one sampled input frame in for one lane. `isMoving` is that lane's
+    /// own measurement, so no lane needs a second motion definition, and
+    /// `isInteractionActive` is the physical gate the same sample already
+    /// carries — only gesture-driven motion may arm a hold.
     func recordSample(
+        owner: String,
         isMoving: Bool,
+        isInteractionActive: Bool,
         now: TimeInterval = CACurrentMediaTime()
     ) {
-        state.withLock { current in
-            if isMoving {
-                current.lastMotionAt = now
-                current.stationarySampleCount = 0
-            } else if current.lastMotionAt != nil {
-                current.stationarySampleCount = min(
-                    WaveformRetainedPageSettleHoldPolicy
-                        .stationarySampleCountBeforeRelease,
-                    current.stationarySampleCount + 1
+        streams.withLock { streams in
+            Self.pruneReleasedStreams(&streams, now: now)
+            if WaveformRetainedPageSettleHoldPolicy.armsHold(
+                isMoving: isMoving,
+                isInteractionActive: isInteractionActive
+            ) {
+                streams[owner] = StreamState(lastMotionAt: now)
+            } else if var stream = streams[owner] {
+                if isMoving {
+                    // Momentum after touch-up: this stream is still settling, so
+                    // the stationary run restarts. `lastMotionAt` deliberately
+                    // stays at the last gesture-driven sample, which keeps the
+                    // ceiling anchored to touch-up.
+                    stream.stationarySampleCount = 0
+                } else {
+                    stream.stationarySampleCount = min(
+                        WaveformRetainedPageSettleHoldPolicy
+                            .stationarySampleCountBeforeRelease,
+                        stream.stationarySampleCount + 1
+                    )
+                }
+                if stream.isHolding(now: now) {
+                    streams[owner] = stream
+                } else {
+                    streams.removeValue(forKey: owner)
+                }
+            }
+            // Motion with no live gesture and no armed stream — playback-follow
+            // auto-scroll, a programmatic seek — never arms the hold.
+            if streams.count > Self.maximumTrackedStreams {
+                let survivors = streams
+                    .sorted { $0.value.lastMotionAt > $1.value.lastMotionAt }
+                    .prefix(Self.maximumTrackedStreams)
+                streams = Dictionary(
+                    uniqueKeysWithValues: survivors.map { ($0.key, $0.value) }
                 )
             }
         }
     }
 
     func isHolding(now: TimeInterval = CACurrentMediaTime()) -> Bool {
-        state.withLock { current in
-            WaveformRetainedPageSettleHoldPolicy.isHolding(
-                lastMotionAt: current.lastMotionAt,
-                stationarySampleCount: current.stationarySampleCount,
-                now: now
-            )
+        streams.withLock { streams in
+            Self.pruneReleasedStreams(&streams, now: now)
+            return !streams.isEmpty
         }
+    }
+
+    /// Streams that can no longer hold are equivalent to absent ones — both arm
+    /// again only through a new gesture-driven sample — so dropping them keeps
+    /// the map bounded without changing any decision.
+    private static func pruneReleasedStreams(
+        _ streams: inout [String: StreamState],
+        now: TimeInterval
+    ) {
+        streams = streams.filter { $0.value.isHolding(now: now) }
     }
 
     /// Physical gate OR settling. This is the value the retained-page CAPACITY
@@ -320,7 +429,7 @@ nonisolated final class WaveformRetainedPageSettleHold: Sendable {
     /// Test-only reset; production never needs it because the hold is bounded
     /// by both the stationary run and the wall-clock ceiling.
     func reset() {
-        state.withLock { $0 = State() }
+        streams.withLock { $0 = [:] }
     }
 }
 
@@ -331,12 +440,20 @@ nonisolated final class WaveformRetainedPageSettleHold: Sendable {
 /// write `@State`, but may sample a `@State`-held object. One stored struct,
 /// no publishing, no allocation per sample.
 nonisolated final class WaveformRetainedPageRefillDirectionTracker {
+    /// This lane's own feeder stream in the shared settle hold. Per tracker on
+    /// purpose: the stationary run that releases the hold is a statement about
+    /// ONE sampled stream, so lanes must not share a counter.
+    let settleHoldOwnerKey: String
     private var state = WaveformRetainedPageRefillDirectionState()
     /// Last offset this tracker saw, kept independently of the policy anchor:
     /// the anchor is consumed by the interaction hold, and the settle hold must
     /// keep measuring motion during that hold too, otherwise touch-up would
     /// start the release countdown while the fling is still travelling.
     private var lastSampledContentOffsetX: CGFloat?
+
+    init(settleHoldOwnerKey: String = UUID().uuidString) {
+        self.settleHoldOwnerKey = settleHoldOwnerKey
+    }
 
     var currentDirection: SubtitleSegmentMaterializationDirection {
         state.direction
@@ -368,10 +485,12 @@ nonisolated final class WaveformRetainedPageRefillDirectionTracker {
         now: TimeInterval = CACurrentMediaTime()
     ) -> SubtitleSegmentMaterializationDirection {
         settleHold?.recordSample(
+            owner: settleHoldOwnerKey,
             isMoving: isMovingSample(
                 contentOffsetX: contentOffsetX,
                 viewportWidth: viewportWidth
             ),
+            isInteractionActive: isInteractionActive,
             now: now
         )
         state = WaveformRetainedPageRefillDirectionPolicy.advanced(

@@ -457,7 +457,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     nonisolated var srtColorMapByHex: [String: String] {
         var values: [String: String] = [:]
         for (index, slot) in SpeakerPresentation.slots.enumerated() {
-            values[SRTSpeakerColorCodec.normalizedColorHex(speakerColorHex(for: index))] = slot.id
+            let hex = SRTSpeakerColorCodec.normalizedColorHex(speakerColorHex(for: index))
+            if values[hex] == nil {
+                values[hex] = slot.id
+            }
         }
         for (hex, id) in SpeakerPresentation.srtColorMapByHex where values[hex] == nil {
             values[hex] = id
