@@ -3,9 +3,16 @@ import Testing
 @testable import Taption
 
 struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
+    /// Minimum traced call sites per audited owner. A minimum only moves DOWN
+    /// when a commit deleted the traced function itself; a trace dropped out of
+    /// a surviving call site is a regression this audit must keep catching.
     private static let auditedCallsiteMinimums: [String: Int] = [
         "Taption/UI/Common/SharedEditorHomeViews.swift": 2,
-        "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift": 13,
+        // 13 -> 12 in a528ed581 ("Implement 240Hz interaction budget and unified
+        // edit mode"): the `dismissActiveSubtitleEditor()` forwarding overload
+        // was folded into `transitionSubtitleEditingToNormal(trigger:source:)`,
+        // so its trace went away with the function.
+        "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift": 12,
         "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift": 5,
         "Taption/UI/Release/EditorCanvasView+Actions.swift": 5,
         "Taption/UI/Release/EditorCanvasView+Keyboard.swift": 17,
@@ -35,7 +42,15 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         "Taption/UI/Release/VideoPlayerPanelVolume.swift": 2,
         "Taption/Core/Engine/Policy/EditorInputScenePolicy.swift": 3,
         "Taption/Core/Engine/Policy/KeyboardHideContextClassifier.swift": 1,
-        "Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift": 11,
+        // 11 -> 5 in a528ed581: the same commit deleted six now-unreachable
+        // hide/dismiss policies (`shouldDismissEditingOnSoftwareKeyboardHide`,
+        // `isUserInitiatedKeyboardHide`,
+        // `shouldDismissEmptyTimelineEditingOnKeyboardHide`,
+        // `shouldDismissGapEditingOnKeyboardHide`,
+        // `shouldPreserveKeyboardHideForNavigationFocus`,
+        // `shouldFinalizeEditingOnSoftwareKeyboardDidHide`), each of which
+        // carried exactly one trace.
+        "Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift": 5,
         "Taption/UX/Release/EditorTextInputNavigationController.swift": 46,
         "Taption/UX/Release/SubtitleEditModeCoordinator.swift": 7
     ]
@@ -152,7 +167,23 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
             controllerSource.components(separatedBy: "keyboardRetentionTextField.becomeFirstResponder()").count - 1
                 == 1
         )
-        #expect(retentionSource.contains("let resigned = !wasFirstResponder || uiView.resignFirstResponder()"))
+        // a528ed581 ("Implement 240Hz interaction budget and unified edit mode")
+        // moved the dismantle onto `resignFirstResponderForControllerTransition()`,
+        // which only raises the controller-transition flag so the field's own
+        // user-hide branch is skipped, then calls `resignFirstResponder()`
+        // straight through. The contract this test defends is unchanged: the
+        // teardown resigns THIS field once, synchronously, and only when it
+        // actually held first responder.
+        #expect(retentionSource.contains("let wasFirstResponder = uiView.isFirstResponder"))
+        #expect(retentionSource.contains("let resigned = !wasFirstResponder"))
+        #expect(
+            retentionSource.contains(
+                "|| uiView.resignFirstResponderForControllerTransition()"
+            )
+        )
+        #expect(!retentionSource.contains("UIApplication.shared.sendAction"))
+        #expect(!retentionSource.contains("DispatchQueue"))
+        #expect(!retentionSource.contains("asyncAfter"))
     }
 
     @Test func endedTimelineTextViewCannotRearmItsOwnKeyboardFocus() throws {

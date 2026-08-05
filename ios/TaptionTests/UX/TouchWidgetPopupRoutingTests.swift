@@ -157,6 +157,37 @@ struct TouchWidgetPopupRoutingTests {
         #expect(markerMemo.contains("UIPopupLifecycleLedger.shared.recordDismissed("))
     }
 
+    /// The two video-timeline modals complete the ledger's coverage: 프레임 이동
+    /// pairs on the draft's own presentation token (the same identity the
+    /// debounced dismissal is stamped with, so one popup cannot be logged as
+    /// two), and 영상 정보 mints its own per-presentation token.
+    @Test func videoTimelinePopupSurfacesReportPresentAndDismiss() throws {
+        let source = try sourceText("Taption/UI/Release/VideoTimelinePopupViews.swift")
+
+        #expect(source.contains(#"static let popupKind = "video_frame_jump""#))
+        #expect(source.contains(#"static let popupKind = "video_info""#))
+        #expect(
+            source.components(
+                separatedBy: "UIPopupLifecycleLedger.shared.recordPresented("
+            ).count == 3,
+            "one presented row for 프레임 이동 and one for 영상 정보"
+        )
+        #expect(
+            source.components(
+                separatedBy: "UIPopupLifecycleLedger.shared.recordDismissed("
+            ).count == 3,
+            "every presented row has exactly one dismiss owner"
+        )
+        // 프레임 이동 must reuse the draft's presentation token instead of minting
+        // a second identity the editor's dismissal guard could not join.
+        #expect(
+            source.components(
+                separatedBy: "presentationToken: draft.presentationToken.uuidString"
+            ).count == 3
+        )
+        #expect(source.contains("@State private var presentationToken = UUID().uuidString"))
+    }
+
     // MARK: - Owner 10-step items 7+8: gesture route (`trackpad_gesture_route_resolved`)
 
     @Test func gestureRouteNamesTheOwnerThatActuallyWon() {

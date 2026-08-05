@@ -1624,6 +1624,7 @@ extension EditorCanvasView {
                 VideoFrameJumpPopupView(
                     draft: draft,
                     trackpadPresentation: touchWidgetTrackpadPresentation,
+                    keyboardHeight: layoutKeyboardHeight,
                     onPreview: { frame in
                         onPreviewFrameJump(frame)
                     },
@@ -1660,6 +1661,7 @@ extension EditorCanvasView {
                 VideoInfoDetailPopupView(
                     videoState: videoState,
                     nleTimelineClips: nleTimelineClips,
+                    keyboardHeight: layoutKeyboardHeight,
                     onDismiss: {
                         isVideoInfoPopupPresented = false
                     }

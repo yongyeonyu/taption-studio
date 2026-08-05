@@ -5,14 +5,23 @@ import QuartzCore
 import TaptionCoreEngine
 
 struct VideoInfoDetailPopupView: View {
+    /// Stable `ui_popup_lifecycle` name of the 영상 정보 card.
+    static let popupKind = "video_info"
+
     let videoState: VideoPresentationState
     let nleTimelineClips: [AISSProjectMappedClip]
+    let keyboardHeight: CGFloat
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
     @State private var cardFrame: CGRect = .zero
+    /// Identity of THIS presentation. The card owns its own structural branch in
+    /// the editor's popup layer, so the state is created when it comes on screen
+    /// and destroyed when it leaves — which makes it the pairing key for the
+    /// ledger's `presented`/`dismissed` rows.
+    @State private var presentationToken = UUID().uuidString
 
     var body: some View {
         GeometryReader { _ in
@@ -100,6 +109,20 @@ struct VideoInfoDetailPopupView: View {
             )
         }
         .ignoresSafeArea()
+        .onAppear {
+            UIPopupLifecycleLedger.shared.recordPresented(
+                popupKind: Self.popupKind,
+                presentationToken: presentationToken,
+                keyboardHeight: keyboardHeight
+            )
+        }
+        .onDisappear {
+            UIPopupLifecycleLedger.shared.recordDismissed(
+                popupKind: Self.popupKind,
+                presentationToken: presentationToken,
+                keyboardHeight: keyboardHeight
+            )
+        }
     }
 
     private var videoInfoSections: [VideoInfoDetailSection] {
@@ -163,6 +186,9 @@ struct VideoInfoDetailPopupView: View {
 }
 
 struct VideoFrameJumpPopupView: View {
+    /// Stable `ui_popup_lifecycle` name of the 프레임 이동 card.
+    static let popupKind = "video_frame_jump"
+
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var draft: VideoFrameJumpDraftState
@@ -180,6 +206,10 @@ struct VideoFrameJumpPopupView: View {
     /// Which presentation-scoped gate owns the pad right now. The popup routes
     /// its trackpad inputs only while this is `.videoFrameJump`.
     var trackpadPresentation: TouchWidgetTrackpadPresentation = .videoFrameJump
+    /// Measured software-keyboard height, carried only so the ledger's
+    /// `presented`/`dismissed` rows can be correlated with
+    /// `keyboard_visibility_changed`.
+    var keyboardHeight: CGFloat = 0
     let onPreview: (Int) -> Void
     /// Rolls the preview back and dismisses. Carries the presentation token of
     /// the popup that asked, because the ask is debounced and can arrive after
@@ -190,12 +220,14 @@ struct VideoFrameJumpPopupView: View {
     init(
         draft: VideoFrameJumpDraftState,
         trackpadPresentation: TouchWidgetTrackpadPresentation = .videoFrameJump,
+        keyboardHeight: CGFloat = 0,
         onPreview: @escaping (Int) -> Void,
         onCancel: @escaping (Int, UUID) -> Void,
         onCommit: @escaping (Int) -> Void
     ) {
         _draft = State(initialValue: draft)
         self.trackpadPresentation = trackpadPresentation
+        self.keyboardHeight = keyboardHeight
         self.onPreview = onPreview
         self.onCancel = onCancel
         self.onCommit = onCommit
@@ -286,12 +318,27 @@ struct VideoFrameJumpPopupView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
         }
+        .onAppear {
+            UIPopupLifecycleLedger.shared.recordPresented(
+                popupKind: Self.popupKind,
+                presentationToken: draft.presentationToken.uuidString,
+                keyboardHeight: keyboardHeight
+            )
+        }
         .onDisappear {
             // Teardown, whichever path removed the popup (확인, OK, a new
             // request, a mode change): a dismissal still waiting out its
             // debounce must not fire into whatever resolved this presentation.
             // Deliberately read-only — the state box goes away with the view.
             pendingTrackpadCancel?.cancel()
+            // The draft's own presentation token already identifies exactly one
+            // 프레임 이동 presentation (it survives every digit/step mutation and
+            // is re-minted per request), so it is the ledger's pairing key too.
+            UIPopupLifecycleLedger.shared.recordDismissed(
+                popupKind: Self.popupKind,
+                presentationToken: draft.presentationToken.uuidString,
+                keyboardHeight: keyboardHeight
+            )
         }
     }
 

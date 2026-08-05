@@ -117,17 +117,26 @@ struct TimelineTrackpadSurfaceLayoutTests {
     }
 
     @Test func speechPanelWidthStaysBetweenSpecialAreaBaselineAndMainTrackpadCap() {
+        // Roomy layout: the 170 pt baseline wins over the special-area width and
+        // the cap is nowhere near it.
         #expect(
             TimelineTrackpadControlColumnPolicy.speechPanelWidth(
                 specialAreaWidth: 88,
                 mainTrackpadWidth: 420
             ) == 170
         )
+        // afb7df6bc ("Fix edit-mode keyboard churn and land owner batch round
+        // one", owner batch 2026-08-04 #6) pinned the voice panel to the edge
+        // OPPOSITE the special control column, so the cap became
+        // `mainTrackpadWidth - specialAreaWidth - 10` instead of
+        // `mainTrackpadWidth - 10`. Once the column no longer fits, the panel
+        // must fall back to the 120 pt floor rather than reach under it — this
+        // used to read 170 and let the panel overlap the special buttons.
         #expect(
             TimelineTrackpadControlColumnPolicy.speechPanelWidth(
                 specialAreaWidth: 220,
                 mainTrackpadWidth: 180
-            ) == 170
+            ) == 120
         )
     }
 

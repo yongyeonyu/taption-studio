@@ -570,7 +570,16 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         )
         let commitIndex = try #require(okButtonBody.range(of: "onCommit(frame)"))
         #expect(withdrawIndex.lowerBound < commitIndex.lowerBound)
-        let disappearBody = try Self.body(of: ".onDisappear {", in: popupSource)
+        // Scoped to the 프레임 이동 popup: the same file also hosts the 영상 정보
+        // card, whose own `.onDisappear` sits earlier in the file and would
+        // otherwise be the first match.
+        let frameJumpDeclaration = try #require(
+            popupSource.range(of: "struct VideoFrameJumpPopupView: View {")
+        )
+        let disappearBody = try Self.body(
+            of: ".onDisappear {",
+            in: String(popupSource[frameJumpDeclaration.lowerBound...])
+        )
         #expect(disappearBody.contains("pendingTrackpadCancel?.cancel()"))
         // A second tap inside the pending window is the confirm even if the
         // platform delivered two single taps instead of a double tap.
