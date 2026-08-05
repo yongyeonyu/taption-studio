@@ -53,7 +53,8 @@ nonisolated struct SpeakerDiarizationEngineDescriptor: Equatable, Sendable {
     let packageRevision: String
     /// False until the app actually links and calls the engine's runtime. A
     /// descriptor is a plan, not an execution: `$taption-speech-ai` forbids
-    /// inferring a runtime from a label, a toggle or a green build.
+    /// inferring a runtime from a label, a toggle or a green build. Flipping
+    /// this without a real call site is the one lie this type must never tell.
     let isRuntimeBound: Bool
 
     /// A downloadable engine may only be offered once its artifacts are pinned
@@ -120,7 +121,9 @@ nonisolated enum SpeakerDiarizationEngineCatalog {
             requiresAttributionNotice: true,
             packageVersion: "0.15.5",
             packageRevision: "19600a485baa4998812e4654b70d2bab8f2c9949",
-            isRuntimeBound: false
+            // Linked and called: see `FluidAudioSpeakerDiarizer` and the
+            // routing in `ContentViewModel+SpeakerDiarization`.
+            isRuntimeBound: true
         )
     ]
 

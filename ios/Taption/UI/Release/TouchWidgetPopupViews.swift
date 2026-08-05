@@ -229,6 +229,11 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
     let onCancel: () -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    /// Identity of THIS presentation. Each `kind` occupies its own structural
+    /// branch of `TouchWidgetEditPopupLayer`, so the state is created once when
+    /// that popup comes on screen and destroyed when it leaves — which makes the
+    /// token the pairing key for the ledger's `presented`/`dismissed` rows.
+    @State private var presentationToken = UUID().uuidString
 
     var body: some View {
         GeometryReader { proxy in
@@ -263,10 +268,22 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("panel.touch_widget_popup")
             .onAppear {
+                UIPopupLifecycleLedger.shared.recordPresented(
+                    popupKind: kind,
+                    presentationToken: presentationToken,
+                    keyboardHeight: keyboardHeight
+                )
                 logLayout(
                     reason: "appear",
                     policy: policy,
                     contentMaxSize: contentMaxSize
+                )
+            }
+            .onDisappear {
+                UIPopupLifecycleLedger.shared.recordDismissed(
+                    popupKind: kind,
+                    presentationToken: presentationToken,
+                    keyboardHeight: keyboardHeight
                 )
             }
             .onChange(of: layoutSignature(policy: policy, contentMaxSize: contentMaxSize)) { _, _ in

@@ -33,6 +33,111 @@ enum BottomMenuItemID: String, CaseIterable, Equatable {
     case exit
 }
 
+/// Owner 10-step items 7+8: an owner report of "홈/파일/… 눌러도 안 열림" was not
+/// answerable from the log, because no bottom-menu tap left a trace at all —
+/// only the effects some items happen to have. One bounded row per tap names the
+/// item that was pressed and whether it was even enabled, so a missing effect is
+/// separable from a missing tap.
+///
+/// Bounded by construction: emitted from the button action closures, i.e. once
+/// per press, never from a layout or body pass.
+nonisolated enum BottomMenuTapDiagnostics {
+    static let eventName = "bottom_menu_item_tapped"
+
+    static func fields(
+        menuID: BottomMenuItemID,
+        isEnabled: Bool,
+        isSelected: Bool,
+        surface: String
+    ) -> [String: AutomationLogValue] {
+        [
+            "menu_id": .string(menuID.rawValue),
+            "is_enabled": .bool(isEnabled),
+            "is_selected": .bool(isSelected),
+            "surface": .string(surface)
+        ]
+    }
+
+    static func recordTap(
+        menuID: BottomMenuItemID,
+        isEnabled: Bool,
+        isSelected: Bool,
+        surface: String
+    ) {
+        AutomationLogger.shared.log(
+            eventName,
+            fields: fields(
+                menuID: menuID,
+                isEnabled: isEnabled,
+                isSelected: isSelected,
+                surface: surface
+            )
+        )
+    }
+}
+
+/// Owner 10-step items 7+8: "하단 로그가 딴 데 가 있다"에 대한 근거. The status
+/// strip has exactly two lanes (band bottom / stepped above the transport) and
+/// the owner has already rejected one of them once, so a lane CHANGE is the
+/// thing worth a row — not the per-layout-pass value.
+///
+/// Bounded by dedupe: the writer keeps the last reported lane and drops every
+/// repeat, so a 120 Hz layout pass produces no records at all.
+nonisolated final class BottomMenuStatusStripPlacementDiagnostics: @unchecked Sendable {
+    static let shared = BottomMenuStatusStripPlacementDiagnostics()
+    static let eventName = "status_log_strip_placement_changed"
+    /// Fail-safe cap: even if the dedupe regressed, a layout loop could not turn
+    /// this into per-frame logging.
+    static let sessionRecordCap = 500
+
+    private let lock = NSLock()
+    private var lastReportedLane: BottomMenuStatusPresentation.StripPlacementLane?
+    private var emittedCount = 0
+
+    init() {}
+
+    var loggedRecordCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return min(emittedCount, Self.sessionRecordCap)
+    }
+
+    func recordPlacement(
+        lane: BottomMenuStatusPresentation.StripPlacementLane,
+        bandHeight: CGFloat,
+        stripCenterY: CGFloat,
+        stripHeight: CGFloat,
+        transportTopY: CGFloat,
+        transportBottomY: CGFloat,
+        surface: String
+    ) {
+        lock.lock()
+        let previousLane = lastReportedLane
+        guard previousLane != lane else {
+            lock.unlock()
+            return
+        }
+        lastReportedLane = lane
+        emittedCount += 1
+        let isWithinCap = emittedCount <= Self.sessionRecordCap
+        lock.unlock()
+        guard isWithinCap else { return }
+        AutomationLogger.shared.log(
+            Self.eventName,
+            fields: [
+                "placement_lane": .string(lane.rawValue),
+                "previous_placement_lane": .string(previousLane?.rawValue ?? ""),
+                "band_height": .double(Double(bandHeight)),
+                "strip_center_y": .double(Double(stripCenterY)),
+                "strip_height": .double(Double(stripHeight)),
+                "transport_top_y": .double(Double(transportTopY)),
+                "transport_bottom_y": .double(Double(transportBottomY)),
+                "surface": .string(surface)
+            ]
+        )
+    }
+}
+
 enum BottomMenuItemPresentation {
     static let selectedTextHex = "#FF0AA8"
     static let normalTextHex = "#F5F7FA"
@@ -257,6 +362,38 @@ nonisolated enum BottomMenuStatusPresentation {
             transportTopY: transportTopY,
             transportBottomY: transportBottomY
         )
+    }
+
+    /// Which of the two lanes `touchWidgetStripCenterY` actually chose.
+    ///
+    /// `bandBottom` is the resting anchor; `aboveTransport` is the one keyboard
+    /// -edge case where the transport occupies the band's bottom edge and the
+    /// strip steps up. Derived from the placement policy's own answer rather
+    /// than re-deriving the rule, so the two can never disagree.
+    enum StripPlacementLane: String, Equatable, Sendable {
+        case bandBottom = "band_bottom"
+        case aboveTransport = "above_transport"
+    }
+
+    static func touchWidgetStripPlacementLane(
+        layout: Layout,
+        bandHeight: CGFloat,
+        transportTopY: CGFloat,
+        transportBottomY: CGFloat
+    ) -> StripPlacementLane {
+        let stripHeight = touchWidgetStripHeight(layout: layout)
+        let restingCenterY = max(0, bandHeight)
+            - BottomMenuStatusStripPlacementPolicy.stripBottomGap
+            - stripHeight / 2
+        let resolvedCenterY = touchWidgetStripCenterY(
+            layout: layout,
+            bandHeight: bandHeight,
+            transportTopY: transportTopY,
+            transportBottomY: transportBottomY
+        )
+        return abs(resolvedCenterY - restingCenterY) <= 0.01
+            ? .bandBottom
+            : .aboveTransport
     }
 
     static func touchWidgetStripWidth(bandWidth: CGFloat) -> CGFloat {

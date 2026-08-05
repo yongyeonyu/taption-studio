@@ -260,10 +260,10 @@ struct SpeakerDiarizationTests {
     }
 
     @Test func subtitleUsesSpeakerWithLargestAccumulatedWindowOverlap() {
-        let label = OnDeviceSpeakerDiarizer.speakerLabelForTesting(
+        let label = OnDeviceSpeakerDiarizer.speakerLabel(
             start: 0.8,
             end: 3.8,
-            windows: [
+            labeledWindows: [
                 (start: 0.0, end: 1.0, label: 0),
                 (start: 0.8, end: 2.3, label: 1),
                 (start: 1.3, end: 2.8, label: 1),
@@ -290,8 +290,8 @@ struct SpeakerDiarizationTests {
             speaker: "00"
         )
 
-        let mapping = OnDeviceSpeakerDiarizer.anchoredSpeakerIDMappingForTesting(
-            windows: [
+        let mapping = OnDeviceSpeakerDiarizer.anchoredSpeakerIDMapping(
+            labeledWindows: [
                 (start: 0, end: 1.5, label: 0),
                 (start: 2, end: 3.5, label: 1),
                 (start: 4, end: 5.5, label: 2)

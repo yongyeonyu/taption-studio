@@ -1,8 +1,20 @@
+import Foundation
 import Testing
 @testable import Taption
 
 @Suite("Touch widget popup routing")
 struct TouchWidgetPopupRoutingTests {
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
     @Test func popupStateBlocksTrackpadGestures() {
         #expect(TouchWidgetPopupInteractionState.idle.allowsTrackpadGestures)
         #expect(TouchWidgetPopupInteractionState.subtitleSplitPresented.allowsTrackpadGestures)
@@ -44,5 +56,214 @@ struct TouchWidgetPopupRoutingTests {
 
         #expect(value.contains(AppUIStrings.timelineTrackpadHint))
         #expect(value.contains("Subtitle split playhead active"))
+    }
+
+    // MARK: - Owner 10-step items 7+8: popup lifecycle (`ui_popup_lifecycle`)
+
+    @Test func popupLifecycleFieldsCarryTheWholePairInOneRow() {
+        let fields = UIPopupLifecyclePolicy.fields(
+            popupKind: "split",
+            phase: .presented,
+            presentationToken: "TOKEN-1",
+            presentationSequence: 7,
+            keyboardHeight: 336,
+            activePopupCount: 1
+        )
+        #expect(fields["popup_kind"] == .string("split"))
+        #expect(fields["phase"] == .string("presented"))
+        #expect(fields["presentation_token"] == .string("TOKEN-1"))
+        #expect(fields["presentation_sequence"] == .int(7))
+        #expect(fields["keyboard_height"] == .double(336))
+        #expect(fields["active_popup_count"] == .int(1))
+        #expect(fields.count == 6)
+    }
+
+    /// Exactly one row per real present and one per real dismiss, no matter how
+    /// often a SwiftUI body re-evaluates or how many duplicate teardowns UIKit
+    /// posts. Without this a popup body would flood the log.
+    @Test func lifecycleEmitsOneRowPerPresentAndOnePerDismiss() {
+        let ledger = UIPopupLifecycleLedger()
+        for _ in 0..<40 {
+            ledger.recordPresented(
+                popupKind: "marker_memo",
+                presentationToken: "A",
+                keyboardHeight: 0
+            )
+        }
+        #expect(ledger.loggedRecordCount == 1)
+        #expect(ledger.activePopupKind == "marker_memo")
+        #expect(ledger.activePopupToken == "A")
+        #expect(ledger.activePopupCount == 1)
+
+        for _ in 0..<40 {
+            ledger.recordDismissed(
+                popupKind: "marker_memo",
+                presentationToken: "A",
+                keyboardHeight: 336
+            )
+        }
+        #expect(ledger.loggedRecordCount == 2)
+        #expect(ledger.activePopupKind == "")
+        #expect(ledger.activePopupToken == "")
+        #expect(ledger.activePopupCount == 0)
+
+        // A dismiss for a token that never opened is not a lifecycle fact.
+        ledger.recordDismissed(
+            popupKind: "marker_memo",
+            presentationToken: "GHOST",
+            keyboardHeight: 0
+        )
+        #expect(ledger.loggedRecordCount == 2)
+    }
+
+    /// `keyboard_visibility_changed` reads the ACTIVE popup from this ledger, so
+    /// the most recent still-open popup has to win over an earlier one.
+    @Test func activePopupIsTheMostRecentlyPresentedStillOpenOne() {
+        let ledger = UIPopupLifecycleLedger()
+        ledger.recordPresented(popupKind: "merge", presentationToken: "M", keyboardHeight: 0)
+        ledger.recordPresented(popupKind: "marker_memo", presentationToken: "K", keyboardHeight: 0)
+        #expect(ledger.activePopupKind == "marker_memo")
+        #expect(ledger.activePopupCount == 2)
+
+        ledger.recordDismissed(popupKind: "marker_memo", presentationToken: "K", keyboardHeight: 0)
+        #expect(ledger.activePopupKind == "merge")
+        #expect(ledger.activePopupCount == 1)
+    }
+
+    @Test func popupLifecycleRecordsAreCappedPerSession() {
+        let ledger = UIPopupLifecycleLedger()
+        for index in 0..<(UIPopupLifecyclePolicy.sessionRecordCap + 20) {
+            ledger.recordPresented(
+                popupKind: "split",
+                presentationToken: "T\(index)",
+                keyboardHeight: 0
+            )
+        }
+        #expect(ledger.loggedRecordCount == UIPopupLifecyclePolicy.sessionRecordCap)
+    }
+
+    /// The two touch-widget popup surfaces must actually report the pair; a
+    /// `presented` row with no `dismissed` owner is how the marker-popup bug
+    /// class stayed invisible.
+    @Test func touchWidgetPopupSurfacesReportPresentAndDismiss() throws {
+        let container = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        #expect(container.contains("UIPopupLifecycleLedger.shared.recordPresented("))
+        #expect(container.contains("UIPopupLifecycleLedger.shared.recordDismissed("))
+        #expect(container.contains("@State private var presentationToken = UUID().uuidString"))
+
+        let markerMemo = try sourceText("Taption/UI/Release/TimelineMarkerMemoPopupView.swift")
+        #expect(markerMemo.contains(#"static let popupKind = "marker_memo""#))
+        #expect(markerMemo.contains("UIPopupLifecycleLedger.shared.recordPresented("))
+        #expect(markerMemo.contains("UIPopupLifecycleLedger.shared.recordDismissed("))
+    }
+
+    // MARK: - Owner 10-step items 7+8: gesture route (`trackpad_gesture_route_resolved`)
+
+    @Test func gestureRouteNamesTheOwnerThatActuallyWon() {
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .canonicalPlayhead,
+                claimsSubtitleSplitHandle: false,
+                claimsHomeRecentList: false
+            ) == .canonicalPlayhead
+        )
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .subtitleSplitDivider,
+                claimsSubtitleSplitHandle: false,
+                claimsHomeRecentList: false
+            ) == .subtitleSplitDivider
+        )
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .none,
+                claimsSubtitleSplitHandle: false,
+                claimsHomeRecentList: false
+            ) == .suppressedByPopup
+        )
+        // A claimed handle or Home card returns before any destination is read,
+        // exactly like the gesture handlers' early returns.
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .subtitleSplitDivider,
+                claimsSubtitleSplitHandle: true,
+                claimsHomeRecentList: false
+            ) == .subtitleSplitHandle
+        )
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .canonicalPlayhead,
+                claimsSubtitleSplitHandle: false,
+                claimsHomeRecentList: true
+            ) == .homeRecentList
+        )
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .canonicalPlayhead,
+                claimsSubtitleSplitHandle: true,
+                claimsHomeRecentList: true
+            ) == .subtitleSplitHandle
+        )
+    }
+
+    @Test func routeDiagnosticNamesAreStableSnakeCase() {
+        #expect(TouchWidgetPopupInteractionState.idle.diagnosticName == "idle")
+        #expect(
+            TouchWidgetPopupInteractionState.subtitleSplitPresented.diagnosticName
+                == "subtitle_split_presented"
+        )
+        #expect(
+            TouchWidgetPopupInteractionState.popupPresented.diagnosticName
+                == "popup_presented"
+        )
+        #expect(
+            TouchWidgetTrackpadFrameDestination.canonicalPlayhead.diagnosticName
+                == "canonical_playhead"
+        )
+        #expect(
+            TouchWidgetTrackpadFrameDestination.subtitleSplitDivider.diagnosticName
+                == "subtitle_split_divider"
+        )
+        #expect(TouchWidgetTrackpadFrameDestination.none.diagnosticName == "none")
+    }
+
+    /// Bounded by construction: the route row is emitted from gesture BEGIN and
+    /// tap callbacks only. A per-sample emission would make a 240 Hz drag write
+    /// hundreds of records.
+    @Test func trackpadRouteRowIsEmittedOncePerGestureNotPerSample() throws {
+        let view = try sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
+
+        for gesture in [
+            "pan",
+            "precise_scrub",
+            "shuttle",
+            "single_tap",
+            "double_tap",
+            "two_finger_tap",
+            "two_finger_slice",
+            "pinch"
+        ] {
+            #expect(
+                view.contains(#"logTrackpadGestureRoute(gesture: "\#(gesture)")"#),
+                "gesture \(gesture) must name its winning route"
+            )
+        }
+        #expect(view.contains(#""trackpad_gesture_route_resolved""#))
+        #expect(view.contains(#""winning_route": .string(route.rawValue)"#))
+        // Update / finish samples must never carry the row.
+        for perSampleFunction in [
+            "private func updatePan(",
+            "private func updatePlayheadDrag(",
+            "private func finishPan(",
+            "private func scrubPlayhead("
+        ] {
+            let body = view.components(separatedBy: perSampleFunction)
+            #expect(body.count == 2, "expected exactly one \(perSampleFunction)")
+            let slice = body[1].prefix(1_200)
+            #expect(
+                !slice.contains("logTrackpadGestureRoute("),
+                "\(perSampleFunction) must not emit a per-sample route row"
+            )
+        }
     }
 }

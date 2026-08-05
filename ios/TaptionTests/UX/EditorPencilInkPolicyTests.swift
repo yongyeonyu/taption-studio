@@ -702,6 +702,76 @@ struct EditorPencilInkPolicyTests {
         #expect(!compute.contains("on: palette.bottomMenuBackground"))
     }
 
+    // MARK: - Owner 10-step items 7+8: `editor_theme_ink_resolved`
+
+    /// The owner can see WHICH theme was applied in `editor_settings_updated`,
+    /// but not what the pencil rules resolved for it. One row carries the whole
+    /// resolution: dominant tone, which rule won, and both inks.
+    @Test func themeInkRowCarriesTheWholeResolution() {
+        #expect(EditorThemeInkDiagnostics.eventName == "editor_theme_ink_resolved")
+        for theme in EditorAccentTheme.allCases {
+            let fields = EditorThemeInkDiagnostics.fields(
+                theme: theme,
+                whiteModeEnabled: theme.prefersLightAppearance
+            )
+            let selection = EditorPencilInkPolicy.selection(for: theme)
+            #expect(fields["accent_theme"] == .string(theme.rawValue))
+            #expect(fields["normal_ink_hex"] == .string(selection.normalHex))
+            #expect(fields["edit_ink_hex"] == .string(selection.editHex))
+            #expect(fields["normal_ink_role"] == .string(selection.normalRole))
+            #expect(fields["edit_ink_role"] == .string(selection.editRole))
+            #expect(fields["ink_selection_source"] == .string(selection.source.rawValue))
+            #expect(fields["ink_channel_distance"] == .int(selection.inkChannelDistance))
+            #expect(fields["ink_used_fallback"] == .bool(selection.usedFallback))
+
+            let dominant = EditorPencilInkPolicy.dominantToneHue(of: Self.palette(theme))
+            #expect(fields["dominant_hue_present"] == .bool(dominant != nil))
+            if let dominant {
+                #expect(
+                    fields["dominant_hue_degrees"]
+                        == .double((dominant * 100).rounded() / 100)
+                )
+            } else {
+                #expect(fields["dominant_hue_degrees"] == .double(-1))
+            }
+        }
+    }
+
+    /// `editorInterfaceSettings` publishes for every unrelated setting too, so
+    /// the writer — not the call site — has to guarantee one row per real
+    /// theme / white-mode change.
+    @Test func themeInkRowIsEmittedOnlyWhenTheThemeActuallyChanges() {
+        let diagnostics = EditorThemeInkDiagnostics()
+        for _ in 0..<60 {
+            diagnostics.recordThemeApplied(theme: .blue, whiteModeEnabled: false)
+        }
+        #expect(diagnostics.loggedRecordCount == 1)
+
+        for theme in EditorAccentTheme.allCases where theme != .blue {
+            diagnostics.recordThemeApplied(
+                theme: theme,
+                whiteModeEnabled: theme.prefersLightAppearance
+            )
+        }
+        #expect(diagnostics.loggedRecordCount == EditorAccentTheme.allCases.count)
+    }
+
+    /// Both entry points report: the initializer's own assignment does not run
+    /// `didSet`, so the launch theme would otherwise never appear in the log.
+    @Test func bothThemeApplyPointsReportTheResolution() throws {
+        let model = try Self.sourceFile("Taption/UI/Release/ContentViewModel.swift")
+
+        #expect(
+            model.components(
+                separatedBy: "EditorThemeInkDiagnostics.shared.recordThemeApplied("
+            ).count == 3,
+            "the initializer and the didSet must both report"
+        )
+        #expect(
+            model.contains("EditorAccentThemeRuntime.currentTheme = editorInterfaceSettings.accentTheme")
+        )
+    }
+
     // MARK: - Helpers
 
     private static func sourceFile(_ relativePath: String) throws -> String {

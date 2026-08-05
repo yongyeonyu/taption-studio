@@ -65,6 +65,12 @@ REQUIRED_OPEN_SOURCE_NOTICE_TOKENS = [
     "WebRTC audio processing",
     "Abseil",
     "RNNoise",
+    # CC-BY-4.0 attribution for the optional Neural Speaker Model (owner
+    # accepted 2026-08-05). Shipping the engine without these notices would
+    # break the licence, so the gate now guards them.
+    "FluidAudio",
+    "Apache License 2.0",
+    "CC BY 4.0",
     "patent notices",
     "WhisperKit",
     "Argmax OSS 1.0.0",

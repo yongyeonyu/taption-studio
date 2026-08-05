@@ -58,12 +58,25 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
         return root.appendingPathComponent("SpeakerDiarizationModels", isDirectory: true)
     }
 
+    /// Root handed to the engine SDK. Its child is the repo folder.
     static func installDirectoryURL(
         for id: SpeakerDiarizationEngineID,
         fileManager: FileManager = .default
     ) -> URL {
         baseURL(fileManager: fileManager)
             .appendingPathComponent(id.rawValue, isDirectory: true)
+    }
+
+    /// Directory the pinned files actually land in.
+    static func artifactDirectoryURL(
+        for id: SpeakerDiarizationEngineID,
+        fileManager: FileManager = .default
+    ) -> URL {
+        let root = installDirectoryURL(for: id, fileManager: fileManager)
+        guard let manifest = SpeakerDiarizationEngineArtifacts.manifest(for: id) else {
+            return root
+        }
+        return root.appendingPathComponent(manifest.modelSubdirectory, isDirectory: true)
     }
 
     /// Free bytes on the volume that owns the model store. `nil` when the sample
@@ -90,7 +103,7 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
             // Bundled engine: nothing to install, nothing to verify.
             return .installed
         }
-        let directoryURL = installDirectoryURL(for: id, fileManager: fileManager)
+        let directoryURL = artifactDirectoryURL(for: id, fileManager: fileManager)
         guard fileManager.fileExists(atPath: directoryURL.path) else { return .missing }
         return SpeakerDiarizationEngineArtifactVerifier.verify(
             manifest: manifest,
@@ -155,10 +168,9 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
                     try? fileManager.removeItem(at: temporaryURL)
                     throw InstallError.downloadFailed(path: entry.relativePath)
                 }
-                let destinationURL = stagingURL.appendingPathComponent(
-                    entry.relativePath,
-                    isDirectory: false
-                )
+                let destinationURL = stagingURL
+                    .appendingPathComponent(manifest.modelSubdirectory, isDirectory: true)
+                    .appendingPathComponent(entry.relativePath, isDirectory: false)
                 try fileManager.createDirectory(
                     at: destinationURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
@@ -171,7 +183,8 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
 
             let outcome = SpeakerDiarizationEngineArtifactVerifier.verify(
                 manifest: manifest,
-                installedAt: stagingURL,
+                installedAt: stagingURL
+                    .appendingPathComponent(manifest.modelSubdirectory, isDirectory: true),
                 fileManager: fileManager
             )
             guard outcome == .verified else {

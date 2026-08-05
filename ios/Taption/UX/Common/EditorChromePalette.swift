@@ -2240,3 +2240,81 @@ nonisolated enum EditorPencilInkPolicy {
         PencilInkColorMath.quantize(value, scale: scale)
     }
 }
+
+/// Owner 10-step items 7+8: "테마 바꿨는데 연필 색이 왜 저래" was previously
+/// unanswerable from the log — `editor_settings_updated` records the requested
+/// theme, but not what the pencil-ink rules actually RESOLVED for it. This is
+/// the resolution, emitted once at apply time.
+///
+/// Bounded by dedupe: the writer keeps the last reported `(theme, white mode)`
+/// pair and drops every repeat, so the `editorInterfaceSettings` publisher —
+/// which fires for every unrelated setting too — cannot produce a second row.
+/// `EditorPencilInkPolicy.selection(for:)` is a cached table read; only the
+/// dominant-hue measurement runs, and only on an actual change.
+nonisolated final class EditorThemeInkDiagnostics: @unchecked Sendable {
+    static let shared = EditorThemeInkDiagnostics()
+    static let eventName = "editor_theme_ink_resolved"
+    /// Fail-safe cap: even if the dedupe regressed, a settings publisher could
+    /// not turn this into per-frame logging.
+    static let sessionRecordCap = 500
+
+    private let lock = NSLock()
+    private var lastReportedKey: String?
+    private var emittedCount = 0
+
+    init() {}
+
+    var loggedRecordCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return min(emittedCount, Self.sessionRecordCap)
+    }
+
+    static func fields(
+        theme: EditorAccentTheme,
+        whiteModeEnabled: Bool
+    ) -> [String: AutomationLogValue] {
+        let selection = EditorPencilInkPolicy.selection(for: theme)
+        let palette = EditorChromePalette(
+            isWhiteModeEnabled: theme.prefersLightAppearance,
+            accentTheme: theme
+        )
+        let dominantHue = EditorPencilInkPolicy.dominantToneHue(of: palette)
+        return [
+            "accent_theme": .string(theme.rawValue),
+            "white_mode_enabled": .bool(whiteModeEnabled),
+            "prefers_light_appearance": .bool(theme.prefersLightAppearance),
+            "dominant_hue_present": .bool(dominantHue != nil),
+            "dominant_hue_degrees": .double(
+                dominantHue.map { ($0 * 100).rounded() / 100 } ?? -1
+            ),
+            "ink_selection_source": .string(selection.source.rawValue),
+            "normal_ink_hex": .string(selection.normalHex),
+            "normal_ink_role": .string(selection.normalRole),
+            "edit_ink_hex": .string(selection.editHex),
+            "edit_ink_role": .string(selection.editRole),
+            "ink_channel_distance": .int(selection.inkChannelDistance),
+            "normal_ink_contrast": .double(selection.normalContrast),
+            "edit_ink_contrast": .double(selection.editContrast),
+            "ink_used_fallback": .bool(selection.usedFallback)
+        ]
+    }
+
+    func recordThemeApplied(theme: EditorAccentTheme, whiteModeEnabled: Bool) {
+        let key = "\(theme.rawValue)|\(whiteModeEnabled)"
+        lock.lock()
+        guard lastReportedKey != key else {
+            lock.unlock()
+            return
+        }
+        lastReportedKey = key
+        emittedCount += 1
+        let isWithinCap = emittedCount <= Self.sessionRecordCap
+        lock.unlock()
+        guard isWithinCap else { return }
+        AutomationLogger.shared.log(
+            Self.eventName,
+            fields: Self.fields(theme: theme, whiteModeEnabled: whiteModeEnabled)
+        )
+    }
+}

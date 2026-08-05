@@ -64,6 +64,9 @@ struct SpeakerDiarizationEngineSelectionTests {
         let manifest = SpeakerDiarizationEngineArtifacts.fluidAudioPyannoteCommunity1
         #expect(manifest.repository == "FluidInference/speaker-diarization-coreml")
         #expect(manifest.revision == "1ed7a662fdc7109e36d822db793ee6eebdaf8594")
+        // FluidAudio ModelHub resolves <directory>/<repo folder>/…; a wrong
+        // folder name here makes the SDK fetch unpinned weights itself.
+        #expect(manifest.modelSubdirectory == "speaker-diarization-coreml")
         #expect(manifest.entries.count == 21)
         #expect(manifest.totalByteCount == 21_599_417)
         #expect(manifest.totalByteCount == neural?.expectedByteCount)
@@ -100,6 +103,7 @@ struct SpeakerDiarizationEngineSelectionTests {
         let forged = SpeakerDiarizationEngineArtifactManifest(
             repository: manifest.repository,
             revision: manifest.revision,
+            modelSubdirectory: manifest.modelSubdirectory,
             entries: tampered,
             manifestDigest: manifest.manifestDigest
         )
@@ -118,6 +122,7 @@ struct SpeakerDiarizationEngineSelectionTests {
             let bad = SpeakerDiarizationEngineArtifactManifest(
                 repository: "r",
                 revision: "abc",
+                modelSubdirectory: "repo",
                 entries: [SpeakerDiarizationEngineArtifactEntry(badPath, 1, String(repeating: "a", count: 64))],
                 manifestDigest: ""
             )
@@ -145,6 +150,7 @@ struct SpeakerDiarizationEngineSelectionTests {
         let manifest = SpeakerDiarizationEngineArtifactManifest(
             repository: "r",
             revision: "abc",
+            modelSubdirectory: "repo",
             entries: manifestEntries,
             manifestDigest: SpeakerDiarizationEngineArtifactManifest.digest(of: manifestEntries)
         )
@@ -180,26 +186,37 @@ struct SpeakerDiarizationEngineSelectionTests {
         )
     }
 
-    /// While the runtime is not linked, EVERY install state must resolve to
-    /// `runtime_not_bound`. That verdict deliberately outranks the download
-    /// state: a downloaded model the app cannot execute is not "ready", and it
-    /// is not "needs download" either.
-    @Test func unboundRuntimeOutranksEveryInstallState() {
-        for state in [
-            WhisperRecognitionModelInstallState.missing,
-            .downloading,
-            .installed,
+    /// The shipping descriptor is runtime-bound now, so its readiness is
+    /// decided by the install state — and an engine whose model is absent must
+    /// still never start.
+    @Test func shippingNeuralEngineIsRuntimeBoundAndGatedByInstallState() throws {
+        let neural = try #require(
+            SpeakerDiarizationEngineCatalog.descriptor(for: .fluidAudioPyannoteCommunity1)
+        )
+        #expect(neural.isRuntimeBound)
+        #expect(
+            SpeakerDiarizationEngineStartPolicy.readiness(
+                for: .fluidAudioPyannoteCommunity1,
+                installState: .installed
+            ) == .ready
+        )
+        #expect(
+            SpeakerDiarizationEngineStartPolicy.readiness(
+                for: .fluidAudioPyannoteCommunity1,
+                installState: .missing
+            ) == .needsDownload
+        )
+        for incomplete in [
+            WhisperRecognitionModelInstallState.downloading,
             .deleting,
             .failed
         ] {
             #expect(
-                SpeakerDiarizationEngineStartPolicy.readiness(
+                !SpeakerDiarizationEngineStartPolicy.readiness(
                     for: .fluidAudioPyannoteCommunity1,
-                    installState: state
-                ) == .unavailable(
-                    reason: SpeakerDiarizationEngineReadinessReason.runtimeNotBound
-                ),
-                "install state \(state) leaked past the runtime gate"
+                    installState: incomplete
+                ).canStart,
+                "\(incomplete) must not be startable"
             )
         }
         #expect(
@@ -207,6 +224,13 @@ struct SpeakerDiarizationEngineSelectionTests {
                 for: .acousticWindowClusterV2,
                 installState: .installed
             ) == .ready
+        )
+        // A picked engine whose model is gone falls back rather than failing.
+        #expect(
+            SpeakerDiarizationEngineStartPolicy.effectiveEngine(
+                requested: .fluidAudioPyannoteCommunity1,
+                installState: .missing
+            ) == .acousticWindowClusterV2
         )
     }
 

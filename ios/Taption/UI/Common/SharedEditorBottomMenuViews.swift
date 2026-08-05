@@ -699,7 +699,15 @@ struct STTRecognitionMenuButton: View {
     private var progressTint: Color { editorInterfaceSettings.palette.accentPrimary }
 
     var body: some View {
-        Button(action: onPresentMenu) {
+        Button {
+            BottomMenuTapDiagnostics.recordTap(
+                menuID: .stt,
+                isEnabled: true,
+                isSelected: selectedMenuID == .stt,
+                surface: compact ? "phone_bottom_menu" : "bottom_menu"
+            )
+            onPresentMenu()
+        } label: {
             BottomMenuTextLabel(
                 title: sttMenuTitle,
                 fontSize: compact ? 13 : 16,
@@ -2891,6 +2899,7 @@ struct BottomMenuTextButton: View {
     var progressAccessibilityID: String? = nil
     // See `BottomMenuTextLabel.progressTint`: no environment at default-value time.
     var progressTint: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
+    var diagnosticSurface: String = "bottom_menu"
     let action: () -> Void
 
     private var isSelected: Bool {
@@ -2898,7 +2907,15 @@ struct BottomMenuTextButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            BottomMenuTapDiagnostics.recordTap(
+                menuID: itemID,
+                isEnabled: isEnabled,
+                isSelected: isSelected,
+                surface: diagnosticSurface
+            )
+            action()
+        } label: {
             BottomMenuTextLabel(
                 title: title,
                 fontSize: compactMenuFontSize,

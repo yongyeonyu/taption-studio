@@ -130,6 +130,18 @@ struct PadBottomMenuBarView: View {
             let transportTopY = proxy.size.height / 2
                 + transportOffsetY
                 - transportRenderedHeight / 2
+            let statusLogStripCenterY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
+                layout: statusLogLayout,
+                bandHeight: proxy.size.height,
+                transportTopY: transportTopY,
+                transportBottomY: transportTopY + transportRenderedHeight
+            )
+            let statusLogStripLane = BottomMenuStatusPresentation.touchWidgetStripPlacementLane(
+                layout: statusLogLayout,
+                bandHeight: proxy.size.height,
+                transportTopY: transportTopY,
+                transportBottomY: transportTopY + transportRenderedHeight
+            )
 
             ZStack {
                 // Owner (build 36 revision): the log is back inside this band —
@@ -155,12 +167,7 @@ struct PadBottomMenuBarView: View {
                     x: BottomMenuStatusPresentation.touchWidgetStripCenterX(
                         bandWidth: proxy.size.width
                     ),
-                    y: BottomMenuStatusPresentation.touchWidgetStripCenterY(
-                        layout: statusLogLayout,
-                        bandHeight: proxy.size.height,
-                        transportTopY: transportTopY,
-                        transportBottomY: transportTopY + transportRenderedHeight
-                    )
+                    y: statusLogStripCenterY
                 )
 
                 if !locksPlaybackTransportToKeyboardEdge {
@@ -213,6 +220,29 @@ struct PadBottomMenuBarView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(chromeStyle.bottomMenuBackground)
+            // Owner 10-step items 7+8: one row per LANE change of the status
+            // log. `onAppear` + `onChange` are the dedupe, so a resting layout
+            // pass never reaches the writer at all.
+            .onAppear {
+                recordStatusLogStripPlacement(
+                    lane: statusLogStripLane,
+                    bandHeight: proxy.size.height,
+                    stripCenterY: statusLogStripCenterY,
+                    layout: statusLogLayout,
+                    transportTopY: transportTopY,
+                    transportBottomY: transportTopY + transportRenderedHeight
+                )
+            }
+            .onChange(of: statusLogStripLane) { _, lane in
+                recordStatusLogStripPlacement(
+                    lane: lane,
+                    bandHeight: proxy.size.height,
+                    stripCenterY: statusLogStripCenterY,
+                    layout: statusLogLayout,
+                    transportTopY: transportTopY,
+                    transportBottomY: transportTopY + transportRenderedHeight
+                )
+            }
         }
         .onAppear(perform: updateVoiceBlinking)
         .onChange(of: isVoiceScriptModeActive) { _, _ in
@@ -226,6 +256,27 @@ struct PadBottomMenuBarView: View {
             voiceBlinkTimer = nil
             voiceBlinkActive = false
         }
+    }
+
+    private func recordStatusLogStripPlacement(
+        lane: BottomMenuStatusPresentation.StripPlacementLane,
+        bandHeight: CGFloat,
+        stripCenterY: CGFloat,
+        layout: BottomMenuStatusPresentation.Layout,
+        transportTopY: CGFloat,
+        transportBottomY: CGFloat
+    ) {
+        BottomMenuStatusStripPlacementDiagnostics.shared.recordPlacement(
+            lane: lane,
+            bandHeight: bandHeight,
+            stripCenterY: stripCenterY,
+            stripHeight: BottomMenuStatusPresentation.touchWidgetStripHeight(
+                layout: layout
+            ),
+            transportTopY: transportTopY,
+            transportBottomY: transportBottomY,
+            surface: "pad_bottom_menu"
+        )
     }
 
     private var leftMenuGroup: some View {
@@ -259,6 +310,12 @@ struct PadBottomMenuBarView: View {
     /// now the single place chapters are read, jumped to and copied from.
     private var youTubeChaptersMenu: some View {
         Button {
+            BottomMenuTapDiagnostics.recordTap(
+                menuID: .youTubeChapters,
+                isEnabled: true,
+                isSelected: selectedMenuID == .youTubeChapters,
+                surface: "pad_bottom_menu"
+            )
             onShowChapterList()
         } label: {
             BottomMenuTextLabel(
@@ -286,6 +343,12 @@ struct PadBottomMenuBarView: View {
 
     private var projectMenu: some View {
         Button {
+            BottomMenuTapDiagnostics.recordTap(
+                menuID: .openProject,
+                isEnabled: true,
+                isSelected: selectedMenuID == .openProject,
+                surface: "pad_bottom_menu"
+            )
             onProjectMenuPopup()
         } label: {
             BottomMenuTextLabel(
@@ -395,6 +458,7 @@ struct PadBottomMenuBarView: View {
             progressFraction: progressFraction,
             progressAccessibilityID: progressAccessibilityID,
             progressTint: progressTint,
+            diagnosticSurface: "pad_bottom_menu",
             action: action
         )
     }

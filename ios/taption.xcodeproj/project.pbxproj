@@ -227,6 +227,7 @@
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
+				FA01D0010000000000000002 /* FluidAudio */,
 			);
 			productName = Taption;
 			productReference = 354C38762FB99B0D0027A7DE /* Taption.app */;
@@ -367,6 +368,7 @@
 				D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */,
 				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
+				FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -893,6 +895,14 @@
 				version = 1.19.2;
 			};
 		};
+		FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.15.5;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -930,6 +940,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */;
 			productName = TaptionWebMCodecs;
+		};
+		FA01D0010000000000000002 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

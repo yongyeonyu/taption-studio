@@ -738,4 +738,181 @@ struct BottomMenuPresentationTests {
             )
         )
     }
+
+    // MARK: - Owner 10-step items 7+8: bottom-menu taps
+
+    @Test func bottomMenuTapRowCarriesTheMenuIdentityAndItsEnablement() {
+        let fields = BottomMenuTapDiagnostics.fields(
+            menuID: .help,
+            isEnabled: true,
+            isSelected: false,
+            surface: "pad_bottom_menu"
+        )
+        #expect(BottomMenuTapDiagnostics.eventName == "bottom_menu_item_tapped")
+        #expect(fields["menu_id"] == .string("help"))
+        #expect(fields["is_enabled"] == .bool(true))
+        #expect(fields["is_selected"] == .bool(false))
+        #expect(fields["surface"] == .string("pad_bottom_menu"))
+        #expect(fields.count == 4)
+        // A disabled tap is the diagnostic that separates "menu did nothing"
+        // from "menu was never pressed", so it must stay representable.
+        #expect(
+            BottomMenuTapDiagnostics.fields(
+                menuID: .voice,
+                isEnabled: false,
+                isSelected: false,
+                surface: "phone_bottom_menu"
+            )["is_enabled"] == .bool(false)
+        )
+    }
+
+    /// Every bottom-menu entry the owner names (홈/파일/영상/프로젝트/저장/음성/
+    /// 챕터/자막/자동 자막/설정/도움말) has to reach the shared tap row: the shared
+    /// text button, the merged Auto Caption button and both custom iPad buttons.
+    @Test func everyBottomMenuEntryEmitsTheSharedTapRow() throws {
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
+        let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+
+        let textButton = try Self.sourceSlice(
+            in: shared,
+            from: "struct BottomMenuTextButton: View {",
+            to: "struct PremiumCrownBadgeView: View {"
+        )
+        #expect(textButton.contains("BottomMenuTapDiagnostics.recordTap("))
+        #expect(textButton.contains("menuID: itemID"))
+        // The merged 자동 자막 entry is its own button, not a BottomMenuTextButton.
+        let sttButton = try Self.sourceSlice(
+            in: shared,
+            from: "struct STTRecognitionMenuButton: View {",
+            to: "private var sttMenuTitle: String {"
+        )
+        #expect(sttButton.contains("BottomMenuTapDiagnostics.recordTap("))
+        #expect(sttButton.contains("menuID: .stt,"))
+        // The two custom iPad buttons.
+        #expect(pad.contains("menuID: .openProject,"))
+        #expect(pad.contains("menuID: .youTubeChapters,"))
+        #expect(pad.contains(#"diagnosticSurface: "pad_bottom_menu""#))
+        #expect(phone.contains(#"diagnosticSurface: "phone_bottom_menu""#))
+    }
+
+    // MARK: - Owner 10-step items 7+8: status-log strip placement
+
+    @Test func statusLogStripPlacementLaneMatchesTheChosenCenter() {
+        let layout = BottomMenuStatusPresentation.padFooterLayout
+        let bandHeight: CGFloat = 44
+        let stripHeight = BottomMenuStatusPresentation.touchWidgetStripHeight(layout: layout)
+
+        // Resting lane: the transport is lifted and overhangs the band's top
+        // edge, so the strip keeps its bottom anchor.
+        let restingLane = BottomMenuStatusPresentation.touchWidgetStripPlacementLane(
+            layout: layout,
+            bandHeight: bandHeight,
+            transportTopY: -10,
+            transportBottomY: 20
+        )
+        #expect(restingLane == .bandBottom)
+        #expect(restingLane.rawValue == "band_bottom")
+
+        // Keyboard-edge lane: the transport occupies the band's bottom edge, so
+        // the strip has to step above it.
+        let steppedLane = BottomMenuStatusPresentation.touchWidgetStripPlacementLane(
+            layout: layout,
+            bandHeight: bandHeight,
+            transportTopY: bandHeight - stripHeight,
+            transportBottomY: bandHeight + 30
+        )
+        #expect(steppedLane == .aboveTransport)
+        #expect(steppedLane.rawValue == "above_transport")
+
+        // The lane is derived FROM the placement policy, never re-derived: the
+        // two must agree for the same inputs.
+        let steppedCenterY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
+            layout: layout,
+            bandHeight: bandHeight,
+            transportTopY: bandHeight - stripHeight,
+            transportBottomY: bandHeight + 30
+        )
+        #expect(
+            steppedCenterY
+                == (bandHeight - stripHeight)
+                - BottomMenuStatusPresentation.touchWidgetStripBottomGap
+                - stripHeight / 2
+        )
+    }
+
+    /// One row per LANE change only. A repeat of the same lane — which every
+    /// resting layout pass produces — must not reach the log.
+    @Test func statusLogStripPlacementRowIsEmittedOnlyOnLaneChange() {
+        let diagnostics = BottomMenuStatusStripPlacementDiagnostics()
+        #expect(
+            BottomMenuStatusStripPlacementDiagnostics.eventName
+                == "status_log_strip_placement_changed"
+        )
+        for _ in 0..<60 {
+            diagnostics.recordPlacement(
+                lane: .bandBottom,
+                bandHeight: 44,
+                stripCenterY: 30,
+                stripHeight: 15.5,
+                transportTopY: -10,
+                transportBottomY: 20,
+                surface: "pad_bottom_menu"
+            )
+        }
+        #expect(diagnostics.loggedRecordCount == 1)
+
+        diagnostics.recordPlacement(
+            lane: .aboveTransport,
+            bandHeight: 44,
+            stripCenterY: 12,
+            stripHeight: 15.5,
+            transportTopY: 22,
+            transportBottomY: 74,
+            surface: "pad_bottom_menu"
+        )
+        #expect(diagnostics.loggedRecordCount == 2)
+
+        diagnostics.recordPlacement(
+            lane: .aboveTransport,
+            bandHeight: 44,
+            stripCenterY: 12,
+            stripHeight: 15.5,
+            transportTopY: 22,
+            transportBottomY: 74,
+            surface: "pad_bottom_menu"
+        )
+        #expect(diagnostics.loggedRecordCount == 2)
+    }
+
+    @Test func statusLogStripPlacementRowsAreCappedPerSession() {
+        let diagnostics = BottomMenuStatusStripPlacementDiagnostics()
+        for index in 0..<(BottomMenuStatusStripPlacementDiagnostics.sessionRecordCap + 20) {
+            diagnostics.recordPlacement(
+                lane: index.isMultiple(of: 2) ? .bandBottom : .aboveTransport,
+                bandHeight: 44,
+                stripCenterY: 30,
+                stripHeight: 15.5,
+                transportTopY: -10,
+                transportBottomY: 20,
+                surface: "pad_bottom_menu"
+            )
+        }
+        #expect(
+            diagnostics.loggedRecordCount
+                == BottomMenuStatusStripPlacementDiagnostics.sessionRecordCap
+        )
+    }
+
+    @Test func padBarReportsTheStatusLogLaneItActuallyRendered() throws {
+        let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
+
+        // The rendered Y and the reported lane must come from the same two
+        // values, otherwise the row can name a lane the bar did not draw.
+        #expect(pad.contains("let statusLogStripCenterY = BottomMenuStatusPresentation.touchWidgetStripCenterY("))
+        #expect(pad.contains("let statusLogStripLane = BottomMenuStatusPresentation.touchWidgetStripPlacementLane("))
+        #expect(pad.contains("y: statusLogStripCenterY"))
+        #expect(pad.contains(".onChange(of: statusLogStripLane)"))
+        #expect(pad.contains("BottomMenuStatusStripPlacementDiagnostics.shared.recordPlacement("))
+    }
 }

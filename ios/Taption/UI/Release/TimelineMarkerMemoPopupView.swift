@@ -13,6 +13,10 @@ struct TimelineMarkerMemoPopupView: View {
     @State private var memo: String
     @State private var chapterTitle: String
     @State private var isDeleteConfirmationPresented = false
+    /// Pairs this card's `ui_popup_lifecycle` present/dismiss rows. Re-seeded
+    /// per marker, so reopening the card on another marker is a new presentation
+    /// even when SwiftUI reuses the view.
+    @State private var presentationToken = UUID().uuidString
     @FocusState private var isMemoFocused: Bool
 
     init(
@@ -242,7 +246,42 @@ struct TimelineMarkerMemoPopupView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.timeline_marker.memo")
+        .onAppear {
+            UIPopupLifecycleLedger.shared.recordPresented(
+                popupKind: Self.popupKind,
+                presentationToken: presentationToken,
+                keyboardHeight: keyboardHeight
+            )
+        }
+        .onChange(of: marker.id) { _, _ in
+            // Both tokens are read locally: the closed pair must use the token
+            // that opened it, never whatever the `@State` box happens to hold
+            // after the reseed.
+            let closedToken = presentationToken
+            let openedToken = UUID().uuidString
+            presentationToken = openedToken
+            UIPopupLifecycleLedger.shared.recordDismissed(
+                popupKind: Self.popupKind,
+                presentationToken: closedToken,
+                keyboardHeight: keyboardHeight
+            )
+            UIPopupLifecycleLedger.shared.recordPresented(
+                popupKind: Self.popupKind,
+                presentationToken: openedToken,
+                keyboardHeight: keyboardHeight
+            )
+        }
+        .onDisappear {
+            UIPopupLifecycleLedger.shared.recordDismissed(
+                popupKind: Self.popupKind,
+                presentationToken: presentationToken,
+                keyboardHeight: keyboardHeight
+            )
+        }
     }
+
+    /// Stable `ui_popup_lifecycle` name of this card.
+    static let popupKind = "marker_memo"
 
     private var markerIcon: some View {
         // Owner P6: same checkered-flag glyph as the ruler pin / editor-row

@@ -489,10 +489,13 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         )
     }
 
-    static func speakerLabelForTesting(
+    /// Largest-accumulated-overlap label for a subtitle span. Shared by every
+    /// engine so a second backend cannot drift from the first engine's
+    /// subtitle-attribution rule.
+    static func speakerLabel(
         start: TimeInterval,
         end: TimeInterval,
-        windows: [(start: TimeInterval, end: TimeInterval, label: Int)]
+        labeledWindows windows: [(start: TimeInterval, end: TimeInterval, label: Int)]
     ) -> Int {
         let timed = windows.map {
             TimedFeatureVector(start: $0.start, end: $0.end, vector: [Double($0.label)])
@@ -505,8 +508,10 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         )
     }
 
-    static func anchoredSpeakerIDMappingForTesting(
-        windows: [(start: TimeInterval, end: TimeInterval, label: Int)],
+    /// Existing-assignment anchoring, then first-appearance order. Shared by
+    /// every engine for the same reason as `speakerLabel`.
+    static func anchoredSpeakerIDMapping(
+        labeledWindows windows: [(start: TimeInterval, end: TimeInterval, label: Int)],
         subtitles: [SubtitleSegment]
     ) -> [Int: Int] {
         let timed = windows.map {

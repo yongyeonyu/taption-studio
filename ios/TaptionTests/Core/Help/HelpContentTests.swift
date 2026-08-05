@@ -330,8 +330,18 @@ struct HelpContentTests {
         #expect(englishText.contains("whisperkit"))
         #expect(englishText.contains("argmax oss 1.0.0"))
         #expect(englishText.contains("openai whisper"))
+        // Owner accepted CC-BY-4.0 on 2026-08-05 and the FluidAudio runtime is
+        // now linked, so the old "links no third-party diarization library"
+        // claim would be false advertising. The notice must instead name the
+        // SDK, both licences and the download-on-choice condition.
         #expect(englishText.contains("first-party code"))
-        #expect(englishText.contains("no third-party diarization library"))
+        #expect(englishText.contains("fluidaudio 0.15.5"))
+        #expect(englishText.contains("apache license 2.0"))
+        #expect(englishText.contains("cc by 4.0"))
+        #expect(englishText.contains("pyannote"))
+        #expect(englishText.contains("wespeaker"))
+        #expect(englishText.contains("only when you choose that engine"))
+        #expect(!englishText.contains("no third-party diarization library"))
         #expect(englishText.contains("taption-third-party-notice-index.txt"))
         #expect(!text.contains("swiftvlc"))
     }

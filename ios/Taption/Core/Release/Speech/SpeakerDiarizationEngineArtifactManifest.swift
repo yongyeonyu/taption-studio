@@ -27,6 +27,12 @@ nonisolated struct SpeakerDiarizationEngineArtifactManifest: Equatable, Sendable
     /// HuggingFace repo id, pinned to `revision` — never `main`.
     let repository: String
     let revision: String
+    /// Folder the artifacts must live in *inside* the engine's install
+    /// directory. FluidAudio's `ModelHub` resolves `<directory>/<repo folder>/…`,
+    /// so getting this wrong is the difference between "found locally, no
+    /// download needed" and the SDK silently fetching unpinned weights of its
+    /// own.
+    let modelSubdirectory: String
     let entries: [SpeakerDiarizationEngineArtifactEntry]
     /// sha256 over `"<path>\0<size>\0<sha256>\n"` for every entry in path order.
     let manifestDigest: String
@@ -98,6 +104,7 @@ nonisolated enum SpeakerDiarizationEngineArtifacts {
     static let fluidAudioPyannoteCommunity1 = SpeakerDiarizationEngineArtifactManifest(
         repository: "FluidInference/speaker-diarization-coreml",
         revision: "1ed7a662fdc7109e36d822db793ee6eebdaf8594",
+        modelSubdirectory: "speaker-diarization-coreml",
         entries: [
             .init("Embedding.mlmodelc/analytics/coremldata.bin", 243, "8d6706436639b53830b4dbe8aaf9c9a843f7f582d63e16f3cb8bb7c6ccd58682"),
             .init("Embedding.mlmodelc/coremldata.bin", 704, "4a705bac27d151d9642f37609296042a15602a42253039e0921dc9e75da7e004"),

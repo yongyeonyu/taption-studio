@@ -713,6 +713,14 @@ final class ContentViewModel: ObservableObject {
             // Mirror for static tint contexts (clip strip / scissors) that
             // cannot read the SwiftUI environment.
             EditorAccentThemeRuntime.currentTheme = editorInterfaceSettings.accentTheme
+            // Owner 10-step items 7+8: one row per real theme / white-mode
+            // change naming the pencil inks the rules resolved for it. Deduped
+            // inside the writer, so the other ~40 settings that publish here
+            // never reach the log.
+            EditorThemeInkDiagnostics.shared.recordThemeApplied(
+                theme: editorInterfaceSettings.accentTheme,
+                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+            )
         }
     }
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
@@ -1391,6 +1399,12 @@ final class ContentViewModel: ObservableObject {
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
         EditorAccentThemeRuntime.currentTheme = initialEditorInterfaceSettings.accentTheme
+        // `didSet` does not run for the initializer's own assignment, so the
+        // launch theme would otherwise never be reported.
+        EditorThemeInkDiagnostics.shared.recordThemeApplied(
+            theme: initialEditorInterfaceSettings.accentTheme,
+            whiteModeEnabled: initialEditorInterfaceSettings.whiteModeEnabled
+        )
         if initialEditorInterfaceSettings != storedEditorInterfaceSettings {
             resolvedEditorInterfaceSettingsStore.save(initialEditorInterfaceSettings)
         }

@@ -163,6 +163,139 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         #expect(!source.contains("did_end_ignored_recent_keyboard_preserving_touch"))
     }
 
+    // MARK: - Owner 10-step items 7+8: `keyboard_visibility_changed`
+
+    /// One row per real transition. UIKit responder churn posts complete
+    /// show/hide cycles mid-session, so a repeat of the same visibility, height
+    /// AND active popup must be dropped.
+    @Test func keyboardVisibilityRowIsEmittedOncePerRealTransition() {
+        let popups = UIPopupLifecycleLedger()
+        let diagnostics = KeyboardVisibilityDiagnostics()
+        #expect(
+            KeyboardVisibilityDiagnostics.eventName == "keyboard_visibility_changed"
+        )
+
+        for _ in 0..<40 {
+            diagnostics.recordVisibility(
+                isVisible: true,
+                keyboardHeight: 336,
+                phase: "did_show",
+                editorModeKind: "editingTimeline",
+                popupLedger: popups
+            )
+        }
+        #expect(diagnostics.loggedRecordCount == 1)
+
+        for _ in 0..<40 {
+            diagnostics.recordVisibility(
+                isVisible: false,
+                keyboardHeight: 0,
+                phase: "did_hide",
+                editorModeKind: "normal",
+                popupLedger: popups
+            )
+        }
+        #expect(diagnostics.loggedRecordCount == 2)
+    }
+
+    /// The marker-popup class of bug: the same keyboard height means something
+    /// different depending on which popup was on screen, so a popup change is a
+    /// new fact even when the height did not move.
+    @Test func keyboardVisibilityRowNamesTheOpenPopup() {
+        let popups = UIPopupLifecycleLedger()
+        let diagnostics = KeyboardVisibilityDiagnostics()
+
+        diagnostics.recordVisibility(
+            isVisible: true,
+            keyboardHeight: 336,
+            phase: "did_show",
+            editorModeKind: "editingTimeline",
+            popupLedger: popups
+        )
+        #expect(diagnostics.loggedRecordCount == 1)
+
+        popups.recordPresented(
+            popupKind: "marker_memo",
+            presentationToken: "K",
+            keyboardHeight: 336
+        )
+        diagnostics.recordVisibility(
+            isVisible: true,
+            keyboardHeight: 336,
+            phase: "did_show",
+            editorModeKind: "editingTimeline",
+            popupLedger: popups
+        )
+        #expect(diagnostics.loggedRecordCount == 2)
+    }
+
+    @Test func keyboardVisibilityRowsAreCappedPerSession() {
+        let diagnostics = KeyboardVisibilityDiagnostics()
+        for index in 0..<(KeyboardVisibilityDiagnostics.sessionRecordCap + 20) {
+            diagnostics.recordVisibility(
+                isVisible: index.isMultiple(of: 2),
+                keyboardHeight: index.isMultiple(of: 2) ? 336 : 0,
+                phase: "did_show",
+                editorModeKind: "normal",
+                popupLedger: UIPopupLifecycleLedger()
+            )
+        }
+        #expect(
+            diagnostics.loggedRecordCount
+                == KeyboardVisibilityDiagnostics.sessionRecordCap
+        )
+    }
+
+    /// Emitted from the TERMINAL notifications only. A will-show/will-hide row
+    /// would report a keyboard that has not moved, and a deferred live-session
+    /// collapse would report a hide that never happened.
+    @Test func keyboardVisibilityRowsComeFromTheTerminalNotificationsOnly() throws {
+        let canvas = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+
+        #expect(
+            canvas.components(
+                separatedBy: "KeyboardVisibilityDiagnostics.shared.recordVisibility("
+            ).count == 3,
+            "exactly one show row and one hide row"
+        )
+        #expect(canvas.contains(#"phase: "did_show""#))
+        #expect(canvas.contains(#"phase: "did_hide""#))
+
+        let willShow = try sourceSlice(
+            in: canvas,
+            from: "private func handleKeyboardWillShow(",
+            to: "private func handleKeyboardDidShow("
+        )
+        #expect(!willShow.contains("KeyboardVisibilityDiagnostics"))
+
+        let willHide = try sourceSlice(
+            in: canvas,
+            from: "private func handleKeyboardWillHide(",
+            to: "private func handleKeyboardWillShow("
+        )
+        #expect(!willHide.contains("KeyboardVisibilityDiagnostics"))
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from start: String,
+        to end: String
+    ) throws -> String {
+        guard let startRange = source.range(of: start),
+              let endRange = source.range(
+                  of: end,
+                  range: startRange.upperBound..<source.endIndex
+              )
+        else {
+            throw NSError(
+                domain: "KeyboardLifecycleFunctionDiagnosticsSourceTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Missing source slice markers"]
+            )
+        }
+        return String(source[startRange.lowerBound..<endRange.lowerBound])
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

@@ -1609,6 +1609,15 @@ struct EditorCanvasView: View {
             ],
             flush: true
         )
+        // Owner 10-step items 7+8: the same terminal fact, in latest.jsonl and
+        // joined to the popup that was on screen.
+        KeyboardVisibilityDiagnostics.shared.recordVisibility(
+            isVisible: true,
+            keyboardHeight: endFrame?.height ?? keyboardHeight,
+            phase: "did_show",
+            editorModeKind: editorMode.activeEditingSession
+                .map { "\($0.surface)" } ?? "normal"
+        )
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
@@ -1669,6 +1678,16 @@ struct EditorCanvasView: View {
                 )
             ],
             flush: true
+        )
+        // Owner 10-step items 7+8: paired with the `did_show` row above. Emitted
+        // from the COMPLETED hide only, so a deferred live-session collapse
+        // never reports a keyboard that is still up.
+        KeyboardVisibilityDiagnostics.shared.recordVisibility(
+            isVisible: false,
+            keyboardHeight: keyboardHeight,
+            phase: "did_hide",
+            editorModeKind: editorMode.activeEditingSession
+                .map { "\($0.surface)" } ?? "normal"
         )
     }
 

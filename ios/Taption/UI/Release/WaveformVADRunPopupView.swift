@@ -76,6 +76,15 @@ struct WaveformVADRunPopupView: View {
     @State private var draftPresetLevel: Int
     @State private var draftNoiseSuppressionEnabled: Bool
     @State private var draftStartFresh: Bool
+    /// 화자 인식 engine picker. Device-global persisted preference, so it is
+    /// read from and written to its own store rather than threaded through the
+    /// document's settings pipeline.
+    @State private var selectedSpeakerEngine: SpeakerDiarizationEngineID =
+        SpeakerDiarizationEngineSelectionStore.loadSelectedEngine()
+    @State private var speakerEngineInstallStates:
+        [SpeakerDiarizationEngineID: WhisperRecognitionModelInstallState] = [:]
+    @State private var speakerEngineDownloadProgress: Double?
+    @State private var speakerEngineErrorText: String?
 
     init(
         settings: EditorInterfaceSettings,
@@ -174,6 +183,27 @@ struct WaveformVADRunPopupView: View {
         isSpeakerRecognitionEnabled
             && canStartSpeakerRecognition
             && speakerDiarizationProgress == nil
+            && speakerEngineDownloadProgress == nil
+            && speakerEngineReadiness(selectedSpeakerEngine).canStart
+    }
+
+    private func speakerEngineReadiness(
+        _ engine: SpeakerDiarizationEngineID
+    ) -> SpeakerDiarizationEngineReadiness {
+        SpeakerDiarizationEngineStartPolicy.readiness(
+            for: engine,
+            installState: speakerEngineInstallStates[engine]
+                ?? SpeakerDiarizationEngineModelInstaller.installState(for: engine)
+        )
+    }
+
+    private func refreshSpeakerEngineInstallStates() {
+        var states: [SpeakerDiarizationEngineID: WhisperRecognitionModelInstallState] = [:]
+        for descriptor in SpeakerDiarizationEngineCatalog.selectableDescriptors {
+            states[descriptor.id] = SpeakerDiarizationEngineModelInstaller
+                .installState(for: descriptor.id)
+        }
+        speakerEngineInstallStates = states
     }
 
     private var appliedSettings: EditorInterfaceSettings {
@@ -754,6 +784,7 @@ struct WaveformVADRunPopupView: View {
             // stores and persisted keys behind them are unchanged.
             speakerRecognitionSettingRow
             speakerLearningSettingRow
+            speakerEngineSection
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(uiText(AppUIStrings.speakerRecognitionPrivacyDetail))
@@ -813,6 +844,153 @@ struct WaveformVADRunPopupView: View {
                     guard canRunSpeakerRecognition else { return }
                     onStartSpeakerRecognition()
                 }
+            }
+        }
+    }
+
+    /// STT-style engine picker. Rows come from
+    /// `SpeakerDiarizationEngineCatalog.selectableDescriptors`, so an engine
+    /// whose artifacts are not digest-pinned can never appear here at all.
+    private var speakerEngineSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(uiText(AppUIStrings.speakerEngineSectionTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            ForEach(SpeakerDiarizationEngineCatalog.selectableDescriptors, id: \.id) { descriptor in
+                speakerEngineRow(descriptor)
+            }
+            if let speakerEngineErrorText {
+                Text(speakerEngineErrorText)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .onAppear { refreshSpeakerEngineInstallStates() }
+    }
+
+    private func speakerEngineRow(
+        _ descriptor: SpeakerDiarizationEngineDescriptor
+    ) -> some View {
+        let isSelected = selectedSpeakerEngine == descriptor.id
+        let state = speakerEngineInstallStates[descriptor.id] ?? .missing
+        let isDownloading = speakerEngineDownloadProgress != nil && isSelected
+        return HStack(spacing: 10) {
+            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                .foregroundStyle(
+                    isSelected
+                        ? editorInterfaceSettings.palette.accentPrimary
+                        : editorInterfaceSettings.palette.secondaryText
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(uiText(descriptor.displayName))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: isSelected ? .semibold : .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(speakerEngineDetailText(descriptor, state: state))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if descriptor.requiresModelDownload {
+                if isDownloading {
+                    Text("\(Int((speakerEngineDownloadProgress ?? 0) * 100))%")
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                } else if state == .installed {
+                    footerButton(
+                        title: uiText(AppUIStrings.speakerEngineDeleteTitle),
+                        accessibilityID: "button.video_analysis.speaker_engine.delete",
+                        isProminent: false,
+                        isEnabled: speakerDiarizationProgress == nil
+                    ) {
+                        SpeakerDiarizationEngineModelInstaller.delete(descriptor.id)
+                        refreshSpeakerEngineInstallStates()
+                    }
+                } else {
+                    footerButton(
+                        title: uiText(AppUIStrings.speakerEngineDownloadTitle),
+                        accessibilityID: "button.video_analysis.speaker_engine.download",
+                        isProminent: false,
+                        isEnabled: speakerEngineDownloadProgress == nil
+                    ) {
+                        startSpeakerEngineDownload(descriptor.id)
+                    }
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityIdentifier("row.video_analysis.speaker_engine.\(descriptor.id.rawValue)")
+        .onTapGesture {
+            selectedSpeakerEngine = descriptor.id
+            SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(descriptor.id)
+            refreshSpeakerEngineInstallStates()
+        }
+    }
+
+    private func speakerEngineDetailText(
+        _ descriptor: SpeakerDiarizationEngineDescriptor,
+        state: WhisperRecognitionModelInstallState
+    ) -> String {
+        guard descriptor.requiresModelDownload else {
+            return uiText(AppUIStrings.speakerEngineBuiltInDetail)
+        }
+        let megabytes = max(1, descriptor.expectedByteCount / (1024 * 1024))
+        switch state {
+        case .installed:
+            return uiText(AppUIStrings.speakerEngineReadyDetail)
+        default:
+            return uiText(AppUIStrings.speakerEngineDownloadDetail)
+                .replacingOccurrences(of: "{size}", with: "\(megabytes)")
+        }
+    }
+
+    private func startSpeakerEngineDownload(_ id: SpeakerDiarizationEngineID) {
+        speakerEngineErrorText = nil
+        speakerEngineDownloadProgress = 0
+        Task { @MainActor in
+            do {
+                _ = try await SpeakerDiarizationEngineModelInstaller.download(id) { fraction in
+                    Task { @MainActor in
+                        speakerEngineDownloadProgress = fraction
+                    }
+                }
+                speakerEngineDownloadProgress = nil
+                refreshSpeakerEngineInstallStates()
+            } catch {
+                speakerEngineDownloadProgress = nil
+                speakerEngineErrorText = error.localizedDescription
+                refreshSpeakerEngineInstallStates()
             }
         }
     }

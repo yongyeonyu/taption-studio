@@ -301,6 +301,7 @@ struct PhoneBottomMenuBarView: View {
             accessibilityID: PhoneTabBarCatalog.accessibilityID(for: actionID),
             compactMenuFontSize: tabFontSize,
             minHeight: TaptionControlMetrics.minimumTouchTargetHeight,
+            diagnosticSurface: "phone_bottom_menu",
             action: action
         )
         .frame(maxWidth: .infinity)

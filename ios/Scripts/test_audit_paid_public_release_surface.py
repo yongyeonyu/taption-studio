@@ -75,7 +75,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
             "ios/Taption/Core/Common/Help/HelpContent.swift",
             textwrap.dedent(
                 """\
-                let help = "Open Source Notices libfvad dav1d libwebm libvpx Opus BSD 2-Clause BSD 3-Clause WebRTC audio processing Abseil RNNoise patent notices WhisperKit Argmax OSS 1.0.0 OpenAI Whisper first-party code"
+                let help = "Open Source Notices libfvad dav1d libwebm libvpx Opus BSD 2-Clause BSD 3-Clause WebRTC audio processing Abseil RNNoise FluidAudio Apache License 2.0 CC BY 4.0 patent notices WhisperKit Argmax OSS 1.0.0 OpenAI Whisper first-party code"
                 """
             ),
         )
@@ -295,7 +295,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                                     {"token": "Help", "hit": True},
                                     {"token": "Auto Caption", "hit": True},
                                 ],
-                                "renderedTextSample": "Taption Help Auto Caption iPad iPhone Open Source Notices dav1d libwebm libvpx Opus WebRTC audio processing Abseil RNNoise patent notices WhisperKit OpenAI Whisper first-party code",
+                                "renderedTextSample": "Taption Help Auto Caption iPad iPhone Open Source Notices dav1d libwebm libvpx Opus WebRTC audio processing Abseil RNNoise FluidAudio Apache License 2.0 CC BY 4.0 patent notices WhisperKit OpenAI Whisper first-party code",
                             },
                             {
                                 "name": "supportURL",
@@ -308,7 +308,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                                     {"token": "Help", "hit": True},
                                     {"token": "Auto Caption", "hit": True},
                                 ],
-                                "renderedTextSample": "Taption Help Auto Caption iPad iPhone Open Source Notices dav1d libwebm libvpx Opus WebRTC audio processing Abseil RNNoise patent notices WhisperKit OpenAI Whisper first-party code",
+                                "renderedTextSample": "Taption Help Auto Caption iPad iPhone Open Source Notices dav1d libwebm libvpx Opus WebRTC audio processing Abseil RNNoise FluidAudio Apache License 2.0 CC BY 4.0 patent notices WhisperKit OpenAI Whisper first-party code",
                             },
                             {
                                 "name": "privacyPolicyURL",
@@ -348,6 +348,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
             complete_support = (
                 "Taption Help Auto Caption iPad iPhone Open Source Notices "
                 "dav1d libwebm libvpx Opus WebRTC audio processing Abseil RNNoise "
+                "FluidAudio Apache License 2.0 CC BY 4.0 "
                 "patent notices WhisperKit OpenAI Whisper first-party code"
             )
             proof_path.write_text(

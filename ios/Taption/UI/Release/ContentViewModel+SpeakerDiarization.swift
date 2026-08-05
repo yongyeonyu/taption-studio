@@ -223,7 +223,11 @@ extension ContentViewModel {
             asset: resolvedAsset.asset,
             duration: duration,
             subtitles: sourceSubtitles,
-            learnedProfiles: learnedProfiles
+            learnedProfiles: learnedProfiles,
+            engine: effectiveEngine,
+            engineModelDirectory: SpeakerDiarizationEngineModelInstaller.installDirectoryURL(
+                for: effectiveEngine
+            )
         )
         let owner = WeakSpeakerDiarizationOwner(self)
         speakerDiarizationTask = Task.detached(priority: .userInitiated) {
@@ -245,24 +249,39 @@ extension ContentViewModel {
                         }
                     }
                 )
-                let result = try await OnDeviceSpeakerDiarizer.analyze(
-                    audio: audio,
-                    subtitles: request.subtitles,
-                    learnedProfiles: request.learnedProfiles,
-                    onProgress: { fraction in
-                        Task { @MainActor in
-                            guard let model = owner.value,
-                                  model.speakerDiarizationRequestID == requestID else { return }
-                            let progress = 0.35 + min(1, max(0, fraction)) * 0.65
-                            model.speakerDiarizationProgress = progress
-                            model.reportSpeakerDiarizationProgress(progress)
-                            ContinuedAnalysisTaskCoordinator.shared.update(
-                                .speakerDiarization,
-                                progress: progress
-                            )
-                        }
+                let reportProgress: @Sendable (Double) -> Void = { fraction in
+                    Task { @MainActor in
+                        guard let model = owner.value,
+                              model.speakerDiarizationRequestID == requestID else { return }
+                        let progress = 0.35 + min(1, max(0, fraction)) * 0.65
+                        model.speakerDiarizationProgress = progress
+                        model.reportSpeakerDiarizationProgress(progress)
+                        ContinuedAnalysisTaskCoordinator.shared.update(
+                            .speakerDiarization,
+                            progress: progress
+                        )
                     }
-                )
+                }
+                // Routing. Both engines return the same result type and go
+                // through the same commit + provisional/indeterminate
+                // presentation below, so nothing downstream knows which ran.
+                let result: SpeakerDiarizationAnalysisResult
+                switch request.engine {
+                case .fluidAudioPyannoteCommunity1:
+                    result = try await FluidAudioSpeakerDiarizer.analyze(
+                        audio: audio,
+                        subtitles: request.subtitles,
+                        modelDirectory: request.engineModelDirectory,
+                        onProgress: reportProgress
+                    )
+                case .acousticWindowClusterV2:
+                    result = try await OnDeviceSpeakerDiarizer.analyze(
+                        audio: audio,
+                        subtitles: request.subtitles,
+                        learnedProfiles: request.learnedProfiles,
+                        onProgress: reportProgress
+                    )
+                }
                 await MainActor.run {
                     guard let model = owner.value,
                           model.speakerDiarizationRequestID == requestID,
@@ -707,6 +726,11 @@ private nonisolated struct SpeakerDiarizationAssetRequest: @unchecked Sendable {
     let duration: TimeInterval
     let subtitles: [SubtitleSegment]
     let learnedProfiles: SpeakerVoiceProfileLibrary
+    /// Resolved on the main actor before the task starts, so the detached run
+    /// cannot observe a selection the owner changed mid-analysis.
+    let engine: SpeakerDiarizationEngineID
+    /// Root handed to the engine SDK. Already digest-verified.
+    let engineModelDirectory: URL
 }
 
 private nonisolated final class WeakSpeakerDiarizationOwner: @unchecked Sendable {

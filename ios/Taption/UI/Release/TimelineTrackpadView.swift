@@ -145,9 +145,11 @@ struct TimelineTrackpadView: View {
                         )
                     },
                     onSingleTap: { _ in
+                        logTrackpadGestureRoute(gesture: "single_tap")
                         onTrackpadSingleTap()
                     },
                     onDoubleTap: { location in
+                        logTrackpadGestureRoute(gesture: "double_tap")
                         // Owner (screenshot): on Home the double tap opens the
                         // highlighted 최근 프로젝트 row. Everywhere else it keeps
                         // its shipped meaning (Marker & Memo / split confirm).
@@ -193,10 +195,12 @@ struct TimelineTrackpadView: View {
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
                     isPlaying: isPlaying,
                     onTwoFingerSliceTriggered: {
+                        logTrackpadGestureRoute(gesture: "two_finger_slice")
                         onUserNavigationStarted()
                         onTwoFingerSliceTriggered()
                     },
                     onTwoFingerTapTriggered: {
+                        logTrackpadGestureRoute(gesture: "two_finger_tap")
                         guard allowsTwoFingerSlice else { return }
                         onUserNavigationStarted()
                         onTrackpadTwoFingerTapTriggered("trackpad_two_finger_double_tap")
@@ -204,6 +208,7 @@ struct TimelineTrackpadView: View {
                     onHistoryActionTriggered: onTrackpadHistoryAction,
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
+                        logTrackpadGestureRoute(gesture: "pinch")
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
                             return
                         }
@@ -428,6 +433,40 @@ struct TimelineTrackpadView: View {
         )
     }
 
+    /// Owner 10-step items 7+8: one row per touch-widget GESTURE naming the
+    /// owner that won it. Emitted from gesture-begin / tap callbacks only —
+    /// never from an update sample — so a 240 Hz drag still produces exactly one
+    /// record, and a report of "터치 위젯이 안 먹음" separates a gesture that never
+    /// started from one a popup or the 자막 분할 handle legitimately claimed.
+    private func logTrackpadGestureRoute(gesture: String) {
+        let claimsSplitHandle = routedSubtitleSplitHandle != nil
+        let claimsHomeRecentList = !claimsSplitHandle && routedHomeRecentList != nil
+        let destination = interactionState.trackpadFrameDestination
+        let route = TouchWidgetTrackpadGestureRoute.resolve(
+            destination: destination,
+            claimsSubtitleSplitHandle: claimsSplitHandle,
+            claimsHomeRecentList: claimsHomeRecentList
+        )
+        AutomationLogger.shared.log(
+            "trackpad_gesture_route_resolved",
+            fields: [
+                "gesture": .string(gesture),
+                "winning_route": .string(route.rawValue),
+                "frame_destination": .string(destination.diagnosticName),
+                "interaction_state": .string(interactionState.diagnosticName),
+                "allows_trackpad_gestures": .bool(interactionState.allowsTrackpadGestures),
+                "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
+                "preserves_keyboard_on_touch": .bool(preservesKeyboardOnTouch),
+                "force_playhead_movement_mode": .bool(forcePlayheadMovementMode),
+                "split_handle_present": .bool(subtitleSplitHandle != nil),
+                "home_recent_list_present": .bool(homeRecentList != nil),
+                "is_playing": .bool(isPlaying),
+                "video_current_frame": .int(videoState.currentFrame),
+                "total_frames": .int(totalFrames)
+            ]
+        )
+    }
+
     private func logTrackpadSurfaceState(
         reason: String,
         size: CGSize,
@@ -462,6 +501,7 @@ struct TimelineTrackpadView: View {
     /// paths use and is what pauses playback, so the shuttle cannot leave a
     /// playing player behind it (owner Q7: release always stops).
     private func beginShuttle(totalFrames resolvedTotalFrames: Int) {
+        logTrackpadGestureRoute(gesture: "shuttle")
         if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
             onUserNavigationStarted()
             viewportState.releasePlaybackFollow()
@@ -633,6 +673,7 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
+        logTrackpadGestureRoute(gesture: "pan")
         if armSubtitleSplitHandleDragAnchorIfNeeded(
             at: location,
             touchSurfaceWidth: touchSurfaceWidth
@@ -830,6 +871,7 @@ struct TimelineTrackpadView: View {
         at location: CGPoint,
         touchSurfaceWidth: CGFloat
     ) {
+        logTrackpadGestureRoute(gesture: "precise_scrub")
         if armSubtitleSplitHandleDragAnchorIfNeeded(
             at: location,
             touchSurfaceWidth: touchSurfaceWidth
