@@ -321,15 +321,29 @@ struct WaveformVADRunPopupView: View {
 
     // MARK: - Combined run bar
 
-    /// 시작 / 정지 pinned to the bottom of the menu and ACTIVE on every tab.
-    /// 시작 runs the four configured functions as one combined run; the VAD
+    /// 적용 / 시작 / 정지 pinned to the bottom of the menu and ACTIVE on every
+    /// tab. 시작 runs the four configured functions as one combined run; the VAD
     /// tab's drafted settings are applied first, exactly as its own start does.
+    ///
+    /// Owner 2026-08-05 ("적용 버튼을 하단 왼쪽으로 이동하고 누르면 모든 자동자막
+    /// 설정이 적용되게"): 적용 left the VAD tab's own footer for the BOTTOM-LEFT
+    /// of this pinned bar. It is one menu-wide commit now, so it belongs to the
+    /// bar that already owns every tab, opposite the run controls it is not.
     private var runControlBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let activeRun = activeRunSummary {
                 combinedRunProgressRow(title: activeRun.title, progress: activeRun.progress)
             }
             HStack(spacing: 8) {
+                footerButton(
+                    title: uiText(AppUIStrings.commonApplyTitle),
+                    accessibilityID: "button.waveform_vad_run.apply",
+                    isProminent: false,
+                    isEnabled: !isAnyRunActive
+                ) {
+                    guard !isAnyRunActive else { return }
+                    onApply(appliedSettings, hasExistingClipSplits && draftStartFresh)
+                }
                 Spacer(minLength: 0)
                 footerButton(
                     title: uiText("Start"),
@@ -420,6 +434,11 @@ struct WaveformVADRunPopupView: View {
 
     private var vadTab: some View {
         VStack(alignment: .leading, spacing: 12) {
+            tabDescription(
+                title: uiText(AppUIStrings.vadSectionTitle),
+                detail: uiText(AppUIStrings.vadSectionDetail),
+                accessibilityID: "text.auto_caption_menu.description.vad"
+            )
             if hasExistingClipSplits {
                 freshRow
             }
@@ -540,17 +559,11 @@ struct WaveformVADRunPopupView: View {
         )
     }
 
+    /// This tab keeps only its own VAD 시작. 적용 moved to the pinned bar's
+    /// bottom-left, because one press now commits every tab's settings.
     private var vadFooter: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            footerButton(
-                title: uiText(AppUIStrings.commonApplyTitle),
-                accessibilityID: "button.waveform_vad_run.apply",
-                isProminent: false,
-                isEnabled: !isLoading
-            ) {
-                onApply(appliedSettings, hasExistingClipSplits && draftStartFresh)
-            }
             footerButton(
                 title: uiText(AppUIStrings.vadStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.start",
@@ -567,21 +580,11 @@ struct WaveformVADRunPopupView: View {
 
     private var cutTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(uiText(AppUIStrings.cutAnalysisSectionTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(uiText(AppUIStrings.cutAnalysisSectionDetail))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            tabDescription(
+                title: uiText(AppUIStrings.cutAnalysisSectionTitle),
+                detail: uiText(AppUIStrings.cutAnalysisSectionDetail),
+                accessibilityID: "text.auto_caption_menu.description.cut"
+            )
             precisionRow
             subtitleAutoSnapRow
             if let progress = clipAnalysisProgress {
@@ -748,35 +751,10 @@ struct WaveformVADRunPopupView: View {
 
     private var speakerTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(uiText(AppUIStrings.speakerRecognitionSectionTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(uiText(AppUIStrings.speakerRecognitionSectionDetail))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(10)
-            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            tabDescription(
+                title: uiText(AppUIStrings.speakerRecognitionSectionTitle),
+                detail: uiText(AppUIStrings.speakerRecognitionSectionDetail),
+                accessibilityID: "text.auto_caption_menu.description.speaker"
             )
 
             // Relocated from 설정 › 음성 (owner): the 화자 인식 and 화자 학습
@@ -812,21 +790,7 @@ struct WaveformVADRunPopupView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
                 }
             }
-            .padding(10)
-            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-            )
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let progress = speakerDiarizationProgress {
                 speakerProgressRow(progress: progress)
@@ -1133,6 +1097,35 @@ struct WaveformVADRunPopupView: View {
 
     // MARK: - Shared controls
 
+    /// Owner 2026-08-05 ("각 탭별로 설명을 추가 … 컷분석 스타일에 설명으로
+    /// 변경"): every tab introduces itself with the same plain title + detail
+    /// the 컷 분석 tab already used. No card, no border — a description is not
+    /// a control, and boxing it made the 화자 인식 tab read as two panels.
+    private func tabDescription(
+        title: String,
+        detail: String,
+        accessibilityID: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Text(detail)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
     private func settingToggleRow(
         title: String,
         detail: String?,
@@ -1211,7 +1204,13 @@ struct WaveformVADRunPopupView: View {
                     design: .monospaced
                 ))
                 .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
-                .frame(width: 32, height: 30)
+                // Owner (build 38) button audit: 32x30 was the smallest control
+                // in any popup. The family's visible box is 36pt and the finger
+                // target below lifts it to 44.
+                .frame(
+                    width: TaptionButtonFamily.compactStep.metrics.visibleHeight,
+                    height: TaptionButtonFamily.compactStep.metrics.visibleHeight
+                )
                 .background(
                     isEnabled
                         ? editorInterfaceSettings.palette.subtleControlFill
@@ -1237,6 +1236,7 @@ struct WaveformVADRunPopupView: View {
                 )
         }
         .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.compactStep)
         .disabled(!isEnabled)
         .accessibilityIdentifier(accessibilityID)
     }
@@ -1250,13 +1250,15 @@ struct WaveformVADRunPopupView: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
-                .frame(height: 34)
-                .padding(.horizontal, 12)
+                // Owner (build 38) button audit: this footer shipped at 34pt
+                // while every other popup action in the app was 36 or 44.
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                .padding(
+                    .horizontal,
+                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                )
                 .background(
                     isProminent
                         ? editorInterfaceSettings.palette.badgeBackground
@@ -1277,6 +1279,7 @@ struct WaveformVADRunPopupView: View {
                 )
         }
         .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.touchWidgetAction)
         .disabled(!isEnabled)
         .accessibilityIdentifier(accessibilityID)
     }

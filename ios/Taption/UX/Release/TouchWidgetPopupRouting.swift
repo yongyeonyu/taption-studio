@@ -81,17 +81,25 @@ enum TouchWidgetTrackpadGestureRoute: String, Equatable, Sendable {
     case canonicalPlayhead = "canonical_playhead"
     case subtitleSplitDivider = "subtitle_split_divider"
     case subtitleSplitHandle = "subtitle_split_handle"
+    /// The 자막 분할 dialog's own 취소/확인, claimed by a one-finger tap. Spelled
+    /// apart from `subtitleSplitHandle` because a tap and a drag inside the same
+    /// dialog reach different owners, and a row that named the handle for a tap
+    /// would send the next triage to the wrong one.
+    case subtitleSplitTapAction = "subtitle_split_tap_action"
     case homeRecentList = "home_recent_list"
     case suppressedByPopup = "suppressed_by_popup"
 
     /// The winner, in the same precedence the gesture handlers apply: a claimed
-    /// split handle or Home card returns before any frame destination is read,
-    /// and a popup that owns the pad outranks both remaining destinations.
+    /// split tap action, split handle or Home card returns before any frame
+    /// destination is read, and a popup that owns the pad outranks both
+    /// remaining destinations.
     static func resolve(
         destination: TouchWidgetTrackpadFrameDestination,
         claimsSubtitleSplitHandle: Bool,
-        claimsHomeRecentList: Bool
+        claimsHomeRecentList: Bool,
+        claimsSubtitleSplitTapAction: Bool = false
     ) -> TouchWidgetTrackpadGestureRoute {
+        if claimsSubtitleSplitTapAction { return .subtitleSplitTapAction }
         if claimsSubtitleSplitHandle { return .subtitleSplitHandle }
         if claimsHomeRecentList { return .homeRecentList }
         switch destination {

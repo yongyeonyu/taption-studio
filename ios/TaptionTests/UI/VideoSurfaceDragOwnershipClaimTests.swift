@@ -408,7 +408,13 @@ struct VideoSurfaceDragOwnershipClaimTests {
         // The pan owner is recorded at `.began`, kept out of the claim path and
         // ended exactly once from wherever the gesture actually ended.
         #expect(source.contains("private weak var panOwnerStage: VideoSurfaceDragOwnershipProbeView?"))
-        #expect(source.contains("panOwnerStage = owner\n            owner?.onTouchBegan()"))
+        // The stage recorded at `.began` is the stage that receives the begin
+        // callback. The two statements no longer have to be adjacent — the pan
+        // owner is also published and the siblings are suspended between them —
+        // but `owner` remains the single value both use.
+        #expect(source.contains("let owner = claimedPanStage"))
+        #expect(source.contains("panOwnerStage = owner"))
+        #expect(source.contains("owner?.onTouchBegan()"))
         #expect(source.contains("VideoSurfaceDragOwnershipPolicy.allowsPanClaimReassignment("))
         #expect(source.contains("VideoSurfaceDragOwnershipPolicy.panEndTarget("))
         #expect(source.contains("VideoSurfaceDragOwnershipPolicy.forcesPanEndOnUnregister("))
@@ -424,6 +430,275 @@ struct VideoSurfaceDragOwnershipClaimTests {
         #expect(source.contains("isCanvasControlsPresented: isCanvasControlsPresented"))
         #expect(source.contains("isCanvasAdjustModeActive: isCanvasAdjustModeActive"))
         #expect(source.contains("var isOwnershipEnabled: Bool { ownershipEnablement.isEnabled }"))
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+}
+
+/// Owner (build 38, device): "비디오 플레이어 스크롤 동작시 자막에디터 스크롤 동작
+/// 여전히 가능."
+///
+/// The build-38 session proves the claim path is healthy — both real on-video
+/// drags were claimed at begin time and owned end to end, zero `should_begin_pan`
+/// refusals in nine minutes — and proves nothing at all about the editor,
+/// because the editor had no motion event. These pin the two rules that close
+/// that gap: the bounded probe that makes the editor's motion measurable, and
+/// the suspension that makes the owner's "not at all" absolute instead of
+/// leaving it to the recognizer contest.
+@MainActor
+struct VideoStagePanEditorScrollSuppressionTests {
+    // MARK: - Bounded leak probe
+
+    @Test func probeAlwaysRecordsBothEdgesOfAMovementSession() {
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.phase(
+                isMoving: true,
+                wasMoving: false,
+                now: 100,
+                lastMovementRowAt: nil
+            ) == .begin
+        )
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.phase(
+                isMoving: false,
+                wasMoving: true,
+                now: 100,
+                lastMovementRowAt: 99.99
+            ) == .end
+        )
+        // A settled scroll view that is not moving produces nothing at all, so
+        // an idle editor cannot emit a single row.
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.phase(
+                isMoving: false,
+                wasMoving: false,
+                now: 100,
+                lastMovementRowAt: nil
+            ) == nil
+        )
+    }
+
+    @Test func probeSamplesAtMostOneMovementRowPerInterval() {
+        let interval = SubtitleEditorScrollLeakProbePolicy.movementRowInterval
+        #expect(interval == 0.25)
+
+        // Inside the window: dropped, so a 120 Hz scroll cannot flood the log.
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.phase(
+                isMoving: true,
+                wasMoving: true,
+                now: 100 + interval - 0.01,
+                lastMovementRowAt: 100
+            ) == nil
+        )
+        // At the boundary and beyond: one row.
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.phase(
+                isMoving: true,
+                wasMoving: true,
+                now: 100 + interval,
+                lastMovementRowAt: 100
+            ) == .move
+        )
+        #expect(SubtitleEditorScrollLeakProbePolicy.emits(recordedRowCount: 0))
+        #expect(
+            !SubtitleEditorScrollLeakProbePolicy.emits(
+                recordedRowCount: SubtitleEditorScrollLeakProbePolicy.sessionRowCap
+            )
+        )
+    }
+
+    /// Deceleration is user driven on purpose: "the editor was still coasting
+    /// from an earlier editor flick" is a competing explanation the owner's
+    /// report has to be able to separate from "a video-owned pan moved it".
+    @Test func userDrivenCoversEveryPhysicalScrollPhase() {
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.isUserDriven(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: true,
+                isScrollbarDragging: false
+            )
+        )
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.isUserDriven(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: true
+            )
+        )
+        // A programmatic follow/seed moves the offset with every physical flag
+        // clear, so it is never reported as the owner's leak.
+        #expect(
+            !SubtitleEditorScrollLeakProbePolicy.isUserDriven(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: false
+            )
+        )
+    }
+
+    // MARK: - Suspension rule
+
+    @Test func siblingScrollingIsSuspendedForExactlyTheOwnedPan() {
+        #expect(
+            !VideoStagePanScrollSuspensionPolicy.allowsSiblingScroll(
+                hasLiveStagePanOwner: true
+            )
+        )
+        #expect(
+            VideoStagePanScrollSuspensionPolicy.allowsSiblingScroll(
+                hasLiveStagePanOwner: false
+            )
+        )
+        #expect(
+            VideoStagePanScrollSuspensionPolicy.suspendsOnRegistration(
+                hasLiveStagePanOwner: true
+            )
+        )
+        #expect(
+            !VideoStagePanScrollSuspensionPolicy.suspendsOnRegistration(
+                hasLiveStagePanOwner: false
+            )
+        )
+    }
+
+    /// A two-finger swipe on the video failed the one-touch stage pan from
+    /// `.possible` — before `shouldBegin` was ever asked, so it left no claim
+    /// row and no ownership row — and the subtitle editor's scroll view, which
+    /// takes one or two fingers, resolved it. The stage owns both counts.
+    @Test func stagePanOwnsTwoFingerSwipesSoTheyCannotFailIntoTheEditor() throws {
+        #expect(VideoStagePanScrollSuspensionPolicy.maximumOwnedTouchCount == 2)
+
+        let source = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        #expect(
+            source.contains(
+                "recognizer.maximumNumberOfTouches =\n            VideoStagePanScrollSuspensionPolicy.maximumOwnedTouchCount"
+            )
+        )
+        #expect(!source.contains("recognizer.maximumNumberOfTouches = 1"))
+    }
+
+    /// A coast already in flight is an animation `isScrollEnabled = false` does
+    /// not necessarily cancel, and an editor coasting while the finger drives
+    /// the video reads to the owner exactly like the leak.
+    @Test func suspensionHaltsAnInFlightCoastAsWellAsNewTouches() throws {
+        #expect(
+            VideoStagePanScrollSuspensionPolicy.haltsDeceleration(isDecelerating: true)
+        )
+        #expect(
+            !VideoStagePanScrollSuspensionPolicy.haltsDeceleration(isDecelerating: false)
+        )
+
+        let source = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        #expect(source.contains("VideoStagePanScrollSuspensionPolicy.haltsDeceleration("))
+        #expect(
+            source.contains(
+                "scrollView.setContentOffset(scrollView.contentOffset, animated: false)"
+            )
+        )
+    }
+
+    /// A scroll view its own owner had already disabled must not become
+    /// scrollable because a video drag ended.
+    @Test func restoreReturnsTheRecordedValueNeverAHardCodedTrue() {
+        #expect(
+            !VideoStagePanScrollSuspensionPolicy.restoredScrollEnabled(recorded: false)
+        )
+        #expect(
+            VideoStagePanScrollSuspensionPolicy.restoredScrollEnabled(recorded: true)
+        )
+        #expect(
+            VideoStagePanScrollSuspensionPolicy.restoredScrollEnabled(recorded: nil)
+        )
+    }
+
+    // MARK: - Published pan owner
+
+    @Test func panOwnerStateIsSetAndClearedAsOneValue() {
+        let state = VideoStagePanOwnershipState.shared
+        let restore = state.panOwnerStageIdentifier
+        defer { state.setPanOwner(restore) }
+
+        state.setPanOwner(nil)
+        #expect(!state.hasLivePanOwner)
+        state.setPanOwner("BC53C5C7")
+        #expect(state.hasLivePanOwner)
+        #expect(state.panOwnerStageIdentifier == "BC53C5C7")
+        state.setPanOwner(nil)
+        #expect(!state.hasLivePanOwner)
+        #expect(state.panOwnerStageIdentifier == nil)
+    }
+
+    // MARK: - Implementation contract
+
+    @Test func ownedPanSuspendsAndRestoresSiblingScrollingThroughOnePairedRoute() throws {
+        let source = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+
+        // Published before the owner callback, so a main-actor reader inside it
+        // already sees the pan as owned.
+        #expect(
+            source.contains(
+                "VideoStagePanOwnershipState.shared.setPanOwner(owner?.stageIdentifier)"
+            )
+        )
+        #expect(source.contains("let suspendedCount = suspendSiblingScrolling()"))
+        // Every end route runs through `endPanOwnership`, so a drag that dies in
+        // an unusual way cannot leave the editor unscrollable.
+        #expect(source.contains("VideoStagePanOwnershipState.shared.setPanOwner(nil)"))
+        #expect(source.contains("let restoredCount = restoreSiblingScrolling()"))
+        #expect(source.contains(#""suspended_scroll_view_count""#))
+        #expect(source.contains(#""restored_scroll_view_count""#))
+        // The recorded value decides the restore, never a literal.
+        #expect(
+            source.contains(
+                "VideoStagePanScrollSuspensionPolicy.restoredScrollEnabled("
+            )
+        )
+        #expect(
+            source.contains(
+                ".suspendsOnRegistration(hasLiveStagePanOwner: panOwnerStage != nil)"
+            )
+        )
+        // The failure requirement stays: suspension is the second line, not a
+        // replacement for the recognizer contest.
+        #expect(source.contains("scrollView.panGestureRecognizer.require(toFail: stagePan)"))
+    }
+
+    @Test func editorScrollDriverEmitsTheBoundedOwnershipProbe() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/SubtitleEditorViewportAndScrollSupport.swift"
+        )
+
+        #expect(source.contains(#""subtitle_editor_scroll_offset_changed""#))
+        for field in [
+            #""offset_y""#,
+            #""is_user_driven""#,
+            #""active_video_pan""#,
+            #""video_pan_stage_id""#,
+            #""is_decelerating""#,
+            #""is_scroll_enabled""#,
+            #""phase""#
+        ] {
+            #expect(source.contains(field), "missing probe field \(field)")
+        }
+        // Bounded by the policy, not by an ad-hoc counter in the view layer.
+        #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.phase("))
+        #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.emits("))
+        #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.isUserDriven("))
+        // The live pan owner is read on the same turn that moved the pixels.
+        #expect(source.contains("VideoStagePanOwnershipState.shared"))
     }
 
     private func sourceText(_ path: String) throws -> String {

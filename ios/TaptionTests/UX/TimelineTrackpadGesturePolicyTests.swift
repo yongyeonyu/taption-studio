@@ -1488,6 +1488,104 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
+    /// Owner (build 38, device): "자막 분할모드에서 … 싱글탭 취소 안됨. 터치위젯
+    /// 부분에서". The pad forces precise-scrub mode for the whole 자막 분할 dialog,
+    /// so a plain tap locks `.singleFingerPlayheadDrag` on touch-DOWN. It is
+    /// still a tap when the finger did not travel.
+    @Test func forcedPlayheadMovementModeStillRecognizesAStationaryTap() {
+        // Stationary lift inside the dialog: a tap.
+        #expect(
+            TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: true,
+                presentationClaimsTaps: true,
+                travelDistanceSquared: 0
+            )
+        )
+        // The shipped `.singleFingerPending` radius, unchanged: 6 pt.
+        #expect(TimelineTrackpadGesturePolicy.singleFingerTapMaximumTravel == 6)
+        #expect(
+            TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: true,
+                presentationClaimsTaps: true,
+                travelDistanceSquared: 35
+            )
+        )
+        // A travelled finger is a scrub, not a tap — at the radius and beyond.
+        #expect(
+            !TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: true,
+                presentationClaimsTaps: true,
+                travelDistanceSquared: 36
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: true,
+                presentationClaimsTaps: true,
+                travelDistanceSquared: 400
+            )
+        )
+        // No presentation claims the pad's taps -> the plain force-lock keeps
+        // its shipped tap-free behavior.
+        #expect(
+            !TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: true,
+                presentationClaimsTaps: false,
+                travelDistanceSquared: 0
+            )
+        )
+        // Not forced -> the shipped `.singleFingerPending` path owns the answer;
+        // this predicate must never claim it.
+        #expect(
+            !TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: false,
+                presentationClaimsTaps: true,
+                travelDistanceSquared: 0
+            )
+        )
+    }
+
+    /// The touch surface must ASK that predicate from the one mode the forced
+    /// lock produces, and must keep the two shipped cases measured against the
+    /// same radius.
+    @Test func touchSurfaceClassifiesForcedModeLiftsThroughThePolicy() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let classifier = try Self.sourceSlice(
+            source,
+            from: "private func updateSingleTapCandidateIfNeeded() {",
+            to: "private func cancelPendingSingleTapCandidate()"
+        )
+        #expect(classifier.contains("case .singleFingerPlayheadDrag:"))
+        #expect(
+            classifier.contains(
+                "TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced("
+            )
+        )
+        #expect(classifier.contains("forcesPlayheadMovementMode: forcesPlayheadMovementMode"))
+        #expect(
+            classifier.contains(
+                "presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced"
+            )
+        )
+        // One radius for every one-finger tap decision — no re-invented literal.
+        #expect(
+            classifier.contains(
+                "TimelineTrackpadGesturePolicy.singleFingerTapMaximumTravel"
+            )
+        )
+        #expect(!classifier.contains("< 36"))
+        // The double tap needs no separate seam: the second touch-DOWN is
+        // classified before any mode is begun, so the restored candidate is
+        // what lets `handlePossibleDoubleTap` latch 확인 inside the window.
+        let doubleTap = try Self.sourceSlice(
+            source,
+            from: "private func handlePossibleDoubleTap(",
+            to: "/// Shuttle arbitration"
+        )
+        #expect(doubleTap.contains("let isDoubleTap = lastSingleTapTimestamp > 0"))
+        #expect(doubleTap.contains("cancelPendingSingleTapCandidate()"))
+    }
+
     private static func occurrences(of needle: String, in source: String) -> Int {
         source.components(separatedBy: needle).count - 1
     }

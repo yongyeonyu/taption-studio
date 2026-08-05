@@ -241,6 +241,95 @@ final class SubtitleRowTimeTagSpeakerPopupUITests: XCTestCase {
         )
     }
 
+    /// Owner (build 38, device): "태그 눌러서 시간 조정하는 메뉴 사라짐".
+    ///
+    /// Measured from the owner's own session log (`TaptionLogs-20260805-185038`,
+    /// project 101555 frames @ 60fps, `zoom_window_duration_seconds` 8, so the
+    /// triangle threshold is 211.57): the owner committed two subtitle boundary
+    /// drags at zoom scale 175.57, then tapped the row time tags nine times at
+    /// that same scale. Every tap produced `subtitle_select_from_editor` and no
+    /// popup, because 175.57 sits below the triangle gate and the time tag was
+    /// hit-test-disabled with the rest of the row's editing controls.
+    ///
+    /// This test reproduces that state directly: reach the editable triangle
+    /// preset, then step ONE zoom-out below it. Timeline retiming stays
+    /// read-only there by design; the typed alternative must not disappear.
+    @MainActor
+    func testTimeTagTapOpensTimeEditPopupBelowTriangleZoom() throws {
+        let app = try launchAppWithLongSubtitleFixture()
+        _ = waitForSubtitleList(in: app)
+        zoomToEditableTrianglePreset(in: app)
+        try zoomOutOneStepBelowTrianglePreset(in: app)
+
+        let rows = visibleSubtitleRows(in: app, limit: 3)
+        XCTAssertFalse(
+            rows.isEmpty,
+            "No visible subtitle rows. " + editingGateDescription(in: app)
+        )
+
+        let popup = app.descendants(matching: .any)["popup.subtitle_time_edit"].firstMatch
+        for row in rows {
+            for dx in [CGFloat(60), 85, 40, 110] {
+                tapRow(row, dxFromLeading: dx)
+                if popup.waitForExistence(timeout: 2) {
+                    attachScreenshot(named: "time-tag-popup-open-read-only-zoom")
+                    return
+                }
+            }
+        }
+        attachScreenshot(named: "time-tag-popup-missing-read-only-zoom")
+        XCTFail(
+            "Time tag taps did not open popup.subtitle_time_edit at overview zoom. "
+                + editingGateDescription(in: app)
+        )
+    }
+
+    /// One discrete zoom-out step from the triangle preset. Verified against
+    /// the panel's accessibility value, so the test can only continue once the
+    /// subtitle editor really is in the owner's read-only overview state.
+    private func zoomOutOneStepBelowTrianglePreset(in app: XCUIApplication) throws {
+        let zoomOut = app.descendants(matching: .any)["button.trackpad.zoom_out"].firstMatch
+        XCTAssertTrue(zoomOut.waitForExistence(timeout: 10), "Missing trackpad zoom-out button")
+        for attempt in 0..<6 {
+            if attempt % 2 == 0 {
+                zoomOut.tap()
+            } else {
+                zoomOut.coordinate(withNormalizedOffset: CGVector(dx: -0.71, dy: 0.5)).tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            if !subtitleEditorIsEditable(in: app) {
+                return
+            }
+        }
+        XCTFail(
+            "Could not step below the triangle preset. "
+                + editingGateDescription(in: app)
+        )
+    }
+
+    /// Screenshot into the xcresult AND onto the host report directory, so a
+    /// verdict can cite a file path without unpacking the bundle.
+    @MainActor
+    private func attachScreenshot(named name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        let reportURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/20260804-owner-batch", isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: reportURL,
+            withIntermediateDirectories: true
+        )
+        try? screenshot.pngRepresentation.write(
+            to: reportURL.appendingPathComponent("\(name).png", isDirectory: false)
+        )
+    }
+
     /// Owner request: tapping the row's "S1" speaker badge opens the speaker
     /// selection popup; picking a slot reassigns only that row's speaker.
     @MainActor

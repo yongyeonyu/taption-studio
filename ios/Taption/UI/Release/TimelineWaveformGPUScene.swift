@@ -2,6 +2,7 @@ import Foundation
 import Metal
 import QuartzCore
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 /// Launch-frozen escape hatch for the persistent waveform scene.
@@ -943,17 +944,82 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
     /// contract. Paused pan/scrub/trim instead uses the already-resident Canvas
     /// because its CALayer translation lands in the same transaction as every
     /// other retained lane.
+    ///
+    /// `retainedPagePresentsCurrentGeometry` is the present-until-replaced
+    /// gate: the hand-off hides a surface that HAS pixels, so it may only
+    /// happen toward a page that has them too. It defaults to `true`, which is
+    /// the exact shipping decision for every caller that cannot observe the
+    /// retained page.
     static func presentsRetainedCanvas(
         isInteractionActive: Bool,
         isPinchActive: Bool,
         isGPUSceneReady: Bool,
-        cacheIsEmpty: Bool
+        cacheIsEmpty: Bool,
+        retainedPagePresentsCurrentGeometry: Bool = true
     ) -> Bool {
         isInteractionActive
             && !isPinchActive
             && isGPUSceneReady
             && !cacheIsEmpty
+            && retainedPagePresentsCurrentGeometry
     }
+
+    /// Float noise only. Both owners derive the content width from the same
+    /// zoom state, so a real zoom step is orders of magnitude larger than this.
+    nonisolated static let contentWidthMatchTolerance: CGFloat =
+        WaveformRetainedPagePlan.defaultContentWidthMatchTolerance
+
+    /// Whether the retained ruler/waveform page can present the geometry the
+    /// Metal surface is presenting right now.
+    ///
+    /// Owner build 38 ("웨이브폼이 줌인아웃을 하고 드래그를 하면 처음에 사라졌다가
+    /// 다시나옴"): a zoom changes the retained page's geometry, so the first drag
+    /// after it either hands over to a page built for the OUTGOING content width
+    /// or replaces the page mid-gesture. Device session
+    /// `6563299C-B81B-414F-88FF-8386F92B0AE1` shows both shapes — e.g.
+    /// `09:42:17.077 interaction_gate` (Metal hidden) followed 11 ms later by
+    /// `09:42:17.088 page_replaced_during_interaction placed_stale=true`, with
+    /// the Metal layer staying hidden for the next 845 ms. Hiding the proven
+    /// surface for a page that is being re-rastered IS the blank.
+    ///
+    /// Pure function of the joint surface record the retained lane already
+    /// writes, so it can never disagree with what the page reported.
+    nonisolated static func retainedPagePresentsCurrentGeometry(
+        _ snapshot: WaveformSurfaceStateSnapshot,
+        presentedContentWidth: CGFloat,
+        contentWidthMatchTolerance: CGFloat = contentWidthMatchTolerance
+    ) -> Bool {
+        WaveformRetainedPagePlan.presentsCurrentGeometry(
+            pageWidth: snapshot.windowWidth,
+            pageContentWidth: snapshot.contentWidth,
+            presentedContentWidth: presentedContentWidth,
+            // A page whose raster could not follow its placement has no pixels
+            // for the position it now occupies.
+            isRasterStale: snapshot.placedStale,
+            // A page that does not cover the visible viewport cannot replace a
+            // surface that does.
+            uncoveredViewportRatio: snapshot.uncoveredViewportRatio,
+            contentWidthMatchTolerance: contentWidthMatchTolerance
+        )
+    }
+
+    /// Launch-frozen kill switch for the present-until-replaced gate.
+    /// `AISS_WAVEFORM_PRESENT_UNTIL_REPLACED=0` restores the unconditional
+    /// hand-off without a rebuild, which is also the measurement arm that
+    /// reproduces the blank.
+    nonisolated static let keepsProvenSurfaceUntilReplaced: Bool = {
+        guard let rawValue = getenv("AISS_WAVEFORM_PRESENT_UNTIL_REPLACED") else {
+            return true
+        }
+        switch String(cString: rawValue)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return true
+        }
+    }()
 }
 
 /// Which owner is presenting the visible waveform pixels right now.
@@ -1070,30 +1136,15 @@ nonisolated enum WaveformSurfaceStatePolicy {
         viewportWidth: CGFloat,
         contentWidth: CGFloat
     ) -> Double {
-        guard windowOriginX.isFinite,
-              windowWidth.isFinite,
-              windowWidth > 0,
-              contentOffsetX.isFinite,
-              viewportWidth.isFinite,
-              viewportWidth > 0,
-              contentWidth.isFinite,
-              contentWidth > 0 else {
-            return 0
-        }
-        let visibleStartX = min(
-            max(0, -contentOffsetX),
-            max(0, contentWidth - viewportWidth)
+        WaveformRetainedPagePlan.uncoveredViewportRatio(
+            window: WaveformRetainedPageWindow(
+                originX: windowOriginX,
+                width: windowWidth
+            ),
+            contentOffsetX: contentOffsetX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth
         )
-        let visibleEndX = min(contentWidth, visibleStartX + viewportWidth)
-        let visibleWidth = max(0, visibleEndX - visibleStartX)
-        guard visibleWidth > 0 else { return 0 }
-        let pageStartX = max(0, windowOriginX)
-        let pageEndX = min(contentWidth, windowOriginX + windowWidth)
-        let covered = max(
-            0,
-            min(visibleEndX, pageEndX) - max(visibleStartX, pageStartX)
-        )
-        return Double(max(0, min(1, 1 - covered / visibleWidth)))
     }
 
     /// Emit on any observable state change, otherwise at most once per
@@ -1470,6 +1521,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     /// transaction used by the ruler, clip and subtitle lanes, while this
     /// immediate-present Metal layer cannot.
     private var isInteractionFallbackActive = false
+    /// One record per hand-off in the measurement arm, so the kill-switch lane
+    /// cannot turn a gesture into per-frame logging.
+    private var interactionFallbackReportedStaleRetainedPage = false
     private var interactionFallbackBeganAt: CFTimeInterval?
     private var pendingInteractionFallbackExitGeneration: UInt64?
     private var pendingInteractionFallbackExitProjectFrame: Int?
@@ -1979,6 +2033,14 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         scene: TimelineSceneSnapshot,
         packet: TimelinePresentationPacket
     ) -> TimelineWaveformGPUSceneRenderExitReason? {
+        // Measured unconditionally so the kill-switch arm still records WHY a
+        // hand-off was unsafe instead of only whether it happened.
+        let retainedPageIsCurrent =
+            TimelineWaveformInteractionFallbackPolicy
+                .retainedPagePresentsCurrentGeometry(
+                    WaveformSurfaceStateLedger.shared.snapshot,
+                    presentedContentWidth: packet.contentWidth
+                )
         let presentsRetainedCanvas =
             TimelineWaveformInteractionFallbackPolicy
                 .presentsRetainedCanvas(
@@ -1987,12 +2049,32 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                             .isInteractionActive,
                     isPinchActive: isPinchActive,
                     isGPUSceneReady: isReady,
-                    cacheIsEmpty: configuration?.cache.isEmpty ?? true
+                    cacheIsEmpty: configuration?.cache.isEmpty ?? true,
+                    retainedPagePresentsCurrentGeometry:
+                        TimelineWaveformInteractionFallbackPolicy
+                            .keepsProvenSurfaceUntilReplaced
+                            ? retainedPageIsCurrent
+                            : true
                 )
         if presentsRetainedCanvas {
-            beginInteractionFallback(packet: packet)
+            beginInteractionFallback(
+                packet: packet,
+                retainedPageIsCurrent: retainedPageIsCurrent
+            )
             return nil
         }
+        // IMPORTANT!! Present-until-replaced. A hand-off that is already in
+        // flight keeps the Metal layer hidden until a drawable acknowledgement
+        // arrives, and none is coming while the gesture continues. If the
+        // retained page loses the pixels for this geometry inside that window
+        // — a mid-gesture page replacement, a capacity change, or a zoom the
+        // page has not been rebuilt for — the lane has NO owner at all. The
+        // hidden layer still holds the last complete waveform frame, so it is
+        // restored on that exact edge instead of at some later gesture.
+        resolveInteractionFallbackForRetainedPage(
+            retainedPageIsCurrent: retainedPageIsCurrent,
+            packet: packet
+        )
         if isInteractionFallbackActive {
             pendingInteractionFallbackExitGeneration = packet.generation
             pendingInteractionFallbackExitProjectFrame = packet.projectFrame
@@ -2001,13 +2083,15 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     }
 
     private func beginInteractionFallback(
-        packet: TimelinePresentationPacket
+        packet: TimelinePresentationPacket,
+        retainedPageIsCurrent: Bool
     ) {
         pendingInteractionFallbackExitGeneration = nil
         pendingInteractionFallbackExitProjectFrame = nil
         if !isInteractionFallbackActive {
             isInteractionFallbackActive = true
             interactionFallbackBeganAt = CACurrentMediaTime()
+            interactionFallbackReportedStaleRetainedPage = false
             setMetalLayerHidden(true)
             WaveformSurfaceStateLedger.shared.recordRenderer(
                 .fallbackCanvas,
@@ -2021,11 +2105,71 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                         Int(clamping: packet.generation)
                     ),
                     "project_frame": .int(packet.projectFrame),
+                    "retained_page_current": .bool(retainedPageIsCurrent),
                     "status": .string("retained_canvas_presented")
                 ]
             )
         }
         armInteractionFallbackExitCheck()
+    }
+
+    /// The present-until-replaced edge inside a live hand-off.
+    ///
+    /// With the gate enabled the proven Metal surface comes back the moment the
+    /// retained page stops being able to present this geometry. With
+    /// `AISS_WAVEFORM_PRESENT_UNTIL_REPLACED=0` the shipping behavior is kept
+    /// and the same edge is recorded once per hand-off, which is the
+    /// measurement arm for the owner's blank.
+    private func resolveInteractionFallbackForRetainedPage(
+        retainedPageIsCurrent: Bool,
+        packet: TimelinePresentationPacket
+    ) {
+        guard isInteractionFallbackActive,
+              !retainedPageIsCurrent,
+              !isPinchActive else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        let hiddenMilliseconds =
+            interactionFallbackBeganAt.map { (now - $0) * 1_000 } ?? 0
+        guard TimelineWaveformInteractionFallbackPolicy
+            .keepsProvenSurfaceUntilReplaced else {
+            guard !interactionFallbackReportedStaleRetainedPage else { return }
+            interactionFallbackReportedStaleRetainedPage = true
+            AutomationLogger.shared.log(
+                "timeline_gpu_waveform_interaction_fallback",
+                fields: [
+                    "fallback_duration_ms": .double(hiddenMilliseconds),
+                    "project_frame": .int(packet.projectFrame),
+                    "retained_page_current": .bool(false),
+                    "status": .string("retained_page_not_current_while_hidden")
+                ]
+            )
+            return
+        }
+        interactionFallbackExitTask?.cancel()
+        interactionFallbackExitTask = nil
+        pendingInteractionFallbackExitGeneration = nil
+        pendingInteractionFallbackExitProjectFrame = nil
+        isInteractionFallbackActive = false
+        interactionFallbackBeganAt = nil
+        interactionFallbackReportedStaleRetainedPage = false
+        setMetalLayerHidden(false)
+        metalLayerVisibleSince = now
+        WaveformSurfaceStateLedger.shared.recordRenderer(
+            .metal,
+            reason: "retained_page_not_current",
+            projectFrame: packet.projectFrame
+        )
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_interaction_fallback",
+            fields: [
+                "fallback_duration_ms": .double(hiddenMilliseconds),
+                "project_frame": .int(packet.projectFrame),
+                "retained_page_current": .bool(false),
+                "status": .string("metal_restored_retained_page_not_current")
+            ]
+        )
     }
 
     private func armInteractionFallbackExitCheck() {

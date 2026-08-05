@@ -69,14 +69,22 @@ nonisolated enum YouTubeChapterExport {
         return String(format: "%d:%02d", minutes, secondsWithinMinute)
     }
 
-    /// Single-line, length-capped chapter title. Falls back to
-    /// `"<prefix> <n>"` when the marker has no memo so every line has a title.
-    static func chapterTitle(_ label: String, index: Int, titlePrefix: String = defaultTitlePrefix) -> String {
-        let singleLine = label
+    /// The single-line, *uncapped* form of a marker field: newlines collapse to
+    /// spaces and blank lines disappear. `chapterTitle(_:index:)` is this value
+    /// capped at `maximumTitleLength`; `ChapterNavigationList` needs the uncapped
+    /// form so it can show exactly the remainder the cap dropped.
+    static func singleLineText(_ label: String) -> String {
+        label
             .split(whereSeparator: { $0 == "\n" || $0 == "\r" })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .joined(separator: " ")
+    }
+
+    /// Single-line, length-capped chapter title. Falls back to
+    /// `"<prefix> <n>"` when the marker has no memo so every line has a title.
+    static func chapterTitle(_ label: String, index: Int, titlePrefix: String = defaultTitlePrefix) -> String {
+        let singleLine = singleLineText(label)
         guard !singleLine.isEmpty else {
             let prefix = titlePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
             let resolvedPrefix = prefix.isEmpty ? defaultTitlePrefix : prefix

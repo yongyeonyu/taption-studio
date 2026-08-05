@@ -124,6 +124,62 @@ nonisolated enum SubtitleWarningDetailFactory {
                 AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorReasonTemplate,
                 ["{detail}": detail]
             )
+        case .truncatedEnding, .anomalousWord, .spellingError:
+            return linguisticDetail(for: finding)
+        }
+    }
+
+    /// Owner (build 38): each linguistic signal gets its own sentence. A single
+    /// "something is wrong with this text" line would have been unusable —
+    /// a broken syllable, a stuttered word and a wrong 맞춤법 need different
+    /// fixes, so the evidence selects the template and the offending fragment
+    /// travels beside it as `{detail}`.
+    private static func linguisticDetail(for finding: SubtitleLintFinding) -> SubtitleWarningDetail {
+        let sample = finding.detail ?? ""
+        switch finding.evidence {
+        case .midWordCut:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailTruncatedEndingMidWordTemplate,
+                ["{detail}": sample]
+            )
+        case .hangingParticle:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailTruncatedEndingHangingParticleTemplate,
+                ["{detail}": sample]
+            )
+        case .brokenSyllable:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailAnomalousWordBrokenSyllableTemplate,
+                ["{detail}": sample]
+            )
+        case .repeatedCharacters:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailAnomalousWordRepeatedCharactersTemplate,
+                ["{detail}": sample]
+            )
+        case .mixedScript:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailAnomalousWordMixedScriptTemplate,
+                ["{detail}": sample]
+            )
+        case .nonwordRun:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailAnomalousWordNonwordRunTemplate,
+                ["{detail}": sample]
+            )
+        case .koreanConfusable:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailSpellingKoreanTemplate,
+                ["{detail}": sample]
+            )
+        case .dictionary, .none:
+            return SubtitleWarningDetail(
+                AppUIStrings.subtitleWarningDetailSpellingDictionaryTemplate,
+                [
+                    "{count}": integer(max(1, finding.observed)),
+                    "{detail}": sample
+                ]
+            )
         }
     }
 

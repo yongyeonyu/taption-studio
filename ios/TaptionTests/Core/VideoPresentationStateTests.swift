@@ -431,9 +431,11 @@ struct VideoPresentationStateTests {
         #expect(state.videoInfoDetailRows.allSatisfy { row in
             row.id == "fps" ? row.value == "30 fps" : !row.value.isEmpty
         })
-        #expect(state.videoInfoDetailRows.first(where: { $0.id == "recorded" })?.value == AppUIStrings.videoInfoUnavailableValue)
-        #expect(state.videoInfoDetailRows.first(where: { $0.id == "camera" })?.value == AppUIStrings.videoInfoUnavailableValue)
-        #expect(state.videoInfoDetailRows.first(where: { $0.id == "location" })?.value == AppUIStrings.videoInfoUnavailableValue)
+        // Owner (build 38): provenance a file never carried is not printed as
+        // 정보없음 any more — the row is dropped.
+        #expect(!state.videoInfoDetailRows.contains { $0.id == "recorded" })
+        #expect(!state.videoInfoDetailRows.contains { $0.id == "camera" })
+        #expect(!state.videoInfoDetailRows.contains { $0.id == "location" })
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "file_size" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "container" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "codec" })?.value == AppUIStrings.videoInfoUnknownValue)

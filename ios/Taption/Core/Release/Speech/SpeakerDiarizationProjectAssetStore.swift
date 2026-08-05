@@ -29,7 +29,11 @@ import Foundation
 nonisolated enum SpeakerDiarizationProjectAssetStore {
     static let sidecarFilename = "speaker-recognition.json"
     static let manifestFilename = "speaker-recognition.manifest.json"
-    static let schema = "taption.project.speaker_recognition.v1"
+    /// v2 adds the run's confidence grade and the measured co-speaker set.
+    /// Owner decision (2026-08-05): no backward compatibility is required — a
+    /// project written by an older build simply has no diarization section, and
+    /// `restore` already fails closed on a schema it does not recognize.
+    static let schema = "taption.project.speaker_recognition.v2"
     static let voiceProfileDirectoryName = "Speakers"
 
     /// Bounds decode allocation for a corrupt payload. Far above any real
@@ -75,9 +79,23 @@ nonisolated enum SpeakerDiarizationProjectAssetStore {
         let analyzedWindowCount: Int
         let speechWindowCount: Int
         let reidentifiedSpeakerCount: Int
+        /// `confident` / `provisional` / `indeterminate` for the run that wrote
+        /// these records, so reopening a project can tell a graded result from a
+        /// guess without re-deriving it from the score.
+        let separationConfidence: String
+        let selectedClusterCount: Int
+        let minorityWindowShare: Double
         /// Whole-second epoch so encode → readback → decode equality is exact.
         let createdAtEpochSeconds: Int
         let records: [AssignmentRecord]
+
+        /// Rows this run attributed. A later run treats them as *machine*
+        /// attribution: it overwrites them and refuses to let them anchor its
+        /// own slot numbering, which is what makes a re-run a replacement
+        /// instead of a merge.
+        var assignedSubtitleIDs: Set<UUID> {
+            Set(records.compactMap { UUID(uuidString: $0.subtitleID) })
+        }
 
         enum CodingKeys: String, CodingKey {
             case schema
@@ -94,6 +112,9 @@ nonisolated enum SpeakerDiarizationProjectAssetStore {
             case analyzedWindowCount = "analyzed_window_count"
             case speechWindowCount = "speech_window_count"
             case reidentifiedSpeakerCount = "reidentified_speaker_count"
+            case separationConfidence = "separation_confidence"
+            case selectedClusterCount = "selected_cluster_count"
+            case minorityWindowShare = "minority_window_share"
             case createdAtEpochSeconds = "created_at_epoch_seconds"
             case records
         }

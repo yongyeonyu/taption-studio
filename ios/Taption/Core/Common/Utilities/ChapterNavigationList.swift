@@ -17,6 +17,10 @@ nonisolated struct ChapterNavigationEntry: Equatable, Sendable, Identifiable {
     let timestamp: String
     /// Resolved title (marker chapter title, else memo, else `"Chapter N"`).
     let title: String
+    /// The marker memo rendered as the row's gray secondary line, or `""` when
+    /// the row has nothing to add under its title.  See
+    /// `ChapterNavigationList.memoLine(marker:title:)` for the exact rule.
+    let memo: String
 }
 
 /// Builds the chapter *navigation* list from the same markers that feed
@@ -40,18 +44,50 @@ nonisolated enum ChapterNavigationList {
         let sorted = markers.sorted { $0.frame < $1.frame }
         return sorted.enumerated().map { index, marker in
             let seconds = FrameClockSync.time(for: marker.frame, fps: normalizedFPS)
+            let title = YouTubeChapterExport.chapterTitle(
+                marker.hasChapterTitle ? marker.chapterTitle : marker.label,
+                index: index,
+                titlePrefix: titlePrefix
+            )
             return ChapterNavigationEntry(
                 id: marker.id,
                 index: index,
                 frame: marker.frame,
                 timestamp: YouTubeChapterExport.timestamp(forSeconds: seconds),
-                title: YouTubeChapterExport.chapterTitle(
-                    marker.hasChapterTitle ? marker.chapterTitle : marker.label,
-                    index: index,
-                    titlePrefix: titlePrefix
-                )
+                title: title,
+                memo: memoLine(marker: marker, title: title)
             )
         }
+    }
+
+    /// The row's gray secondary line: the marker's MEMO, never its title.
+    ///
+    /// Owner 2026-08-05 ("챕터 목록에 하단에 메모내용도 표시. 회색으로").  A marker
+    /// persists two independent fields — `TimelineMarker.label` is the private
+    /// memo and `TimelineMarker.chapterTitle` is the YouTube chapter title — so
+    /// "memo content" is always `label`.  Two readings exist and this is the
+    /// split:
+    ///
+    /// - The marker HAS a chapter title.  Every row the panel actually shows is
+    ///   in this state (`YouTubeChapterExport.chapterMarkers` is its only
+    ///   source), the title line came from `chapterTitle`, and the whole memo is
+    ///   new information: return the trimmed memo verbatim.
+    /// - The marker has NO chapter title, so the title line was derived from
+    ///   this very memo.  Reprinting it would render the same sentence twice, so
+    ///   only the part the title could not show is returned — the tail past
+    ///   `YouTubeChapterExport.maximumTitleLength` — and `""` when the title
+    ///   already shows all of it.  Adding information, never duplicating it.
+    static func memoLine(marker: TimelineMarker, title: String) -> String {
+        let memo = marker.label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !memo.isEmpty else { return "" }
+        guard !marker.hasChapterTitle else { return memo }
+
+        // Title-from-memo: the title is the flattened memo capped at
+        // `maximumTitleLength`, so the remainder is what the cap dropped.
+        let flattened = YouTubeChapterExport.singleLineText(marker.label)
+        guard flattened.hasPrefix(title) else { return memo }
+        return String(flattened.dropFirst(title.count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Copy text for the in-app chapter panel.  This is intentionally distinct

@@ -359,8 +359,14 @@ struct SpeakerDiarizationTests {
     }
 
     /// A caption the author already wrote as two dialogue lines keeps its exact
-    /// text and gains only the per-line attribution.
-    @Test func alreadyTwoLineDialogueCaptionGainsLineAssignmentsWithoutTextEdit() {
+    /// text and gains only the per-line attribution — but only for speakers the
+    /// run actually measured.
+    ///
+    /// Owner report (2026-08-05, 화자3,4 동시 → 필터 화자2): the partner speaker
+    /// used to come from a fixed `nextSpeaker(after:)` table, so a caption whose
+    /// real speakers were S3 and S4 was filed under S4 and the entirely unused
+    /// S2. A run that measured one speaker now attributes one speaker.
+    @Test func twoLineDialogueCaptionUsesMeasuredSpeakersOnly() {
         let segment = SubtitleSegment(
             index: 1,
             start: 0,
@@ -368,18 +374,32 @@ struct SpeakerDiarizationTests {
             text: "- First turn\n- Second turn"
         )
 
-        let result = SpeakerDiarizationSubtitleAssembler.apply(
+        let single = SpeakerDiarizationSubtitleAssembler.apply(
             assignments: [
                 SpeakerDiarizationAssignment(segmentID: segment.id, speakerID: "00")
             ],
             to: [segment]
         )
+        #expect(single.subtitles[0].text == "- First turn\n- Second turn")
+        #expect(single.subtitles[0].speaker == "00")
+        #expect(single.subtitles[0].speakerLineAssignments == nil)
+        #expect(single.twoLineDialogueCount == 0)
 
-        #expect(result.subtitles[0].text == "- First turn\n- Second turn")
-        #expect(result.subtitles[0].speakerLineAssignments == ["00", "01"])
-        #expect(result.subtitles[0].start == 0)
-        #expect(result.subtitles[0].end == 2)
-        #expect(result.twoLineDialogueCount == 1)
+        let measured = SpeakerDiarizationSubtitleAssembler.apply(
+            assignments: [
+                SpeakerDiarizationAssignment(
+                    segmentID: segment.id,
+                    speakerID: "02",
+                    coSpeakerIDs: ["03"]
+                )
+            ],
+            to: [segment]
+        )
+        #expect(measured.subtitles[0].text == "- First turn\n- Second turn")
+        #expect(measured.subtitles[0].speakerLineAssignments == ["02", "03"])
+        #expect(measured.subtitles[0].start == 0)
+        #expect(measured.subtitles[0].end == 2)
+        #expect(measured.twoLineDialogueCount == 1)
     }
 
     /// The single-line "- A - B" form is left exactly as written: splitting it

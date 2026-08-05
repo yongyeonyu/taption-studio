@@ -320,9 +320,9 @@ struct PadBottomMenuBarView: View {
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
-                fontSize: 16,
-                minWidth: 44,
-                minHeight: 34,
+                fontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
+                minWidth: TaptionControlMetrics.minimumTouchTargetHeight,
+                minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
                 showsPremiumBadge: false
             )
                 .foregroundStyle(
@@ -353,9 +353,9 @@ struct PadBottomMenuBarView: View {
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.projectMenuTitle),
-                fontSize: 16,
-                minWidth: 44,
-                minHeight: 34,
+                fontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
+                minWidth: TaptionControlMetrics.minimumTouchTargetHeight,
+                minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
                 showsPremiumBadge: false
             )
                 .foregroundStyle(
@@ -451,8 +451,8 @@ struct PadBottomMenuBarView: View {
             showsPremiumBadge: showsPremiumBadge,
             selectedMenuID: selectedMenuID,
             accessibilityID: "button.\(itemID.rawValue)",
-            compactMenuFontSize: 16,
-            minHeight: 34,
+            compactMenuFontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
+            minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
             backgroundColor: backgroundColor,
             borderColor: borderColor,
             progressFraction: progressFraction,

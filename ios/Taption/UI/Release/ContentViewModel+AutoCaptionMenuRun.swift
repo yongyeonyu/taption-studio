@@ -21,6 +21,42 @@ import Foundation
 /// 3. Speaker recognition runs LAST, because `startSpeakerDiarization()` refuses
 ///    to run without subtitles — the captions the same run just produced.
 extension ContentViewModel {
+    /// 적용: commit the whole menu's configuration in one action (owner
+    /// 2026-08-05 "적용 버튼을 … 누르면 모든 자동자막 설정이 적용되게").
+    ///
+    /// The caller has already handed the VAD tab's drafted settings to
+    /// `applyEditorInterfaceSettings`, which is the only PENDING state the menu
+    /// holds — the 자동 자막, 컷 분석 and 화자 인식 controls write their own
+    /// stores as they are touched. So this closes the action rather than
+    /// duplicating it: the STT lanes are re-resolved against the models that
+    /// are actually installed, and one bounded row records the configuration
+    /// the whole menu now carries, live-applied settings included.
+    func applyAutoCaptionMenuSettings(resetTimelineForFreshVAD: Bool) {
+        resolveWhisperRecognitionSelectionForInstalledModels(reason: "settings_applied")
+        let menuState = whisperRecognitionMenuState
+        let settings = editorInterfaceSettings
+        logAutomation(
+            "auto_caption_settings_applied",
+            fields: [
+                "stt1_model_id": .string(menuState.stt1ModelID?.rawValue ?? ""),
+                "stt2_model_id": .string(menuState.stt2ModelID?.rawValue ?? ""),
+                "stt2_cross_validation": .bool(menuState.usesFullSTT2Comparison),
+                "aligns_cuts_and_gaps": .bool(autoCaptionAlignsCutsAndGapsOnStart),
+                "vad_enabled": .bool(settings.waveformVADEnabled),
+                "vad_preset_level": .int(settings.waveformVADPresetLevel),
+                "vad_noise_suppression": .bool(settings.waveformVADNoiseSuppressionEnabled),
+                "auto_cut_during_vad": .bool(autoCutBoundaryDuringVADEnabled),
+                "cut_precision_step": .int(clipAnalysisPrecisionStep),
+                "subtitle_auto_snap": .bool(subtitleAutoSnapToCutEnabled),
+                "speaker_recognition": .bool(isSpeakerRecognitionEnabled),
+                "speaker_learning": .bool(isSpeakerLearningEnabled),
+                "speaker_engine": .string(selectedSpeakerDiarizationEngine.rawValue),
+                "timeline_reset_for_fresh_vad": .bool(resetTimelineForFreshVAD),
+                "status": .string("applied")
+            ]
+        )
+    }
+
     /// 시작: one run across 자동 자막 + VAD + 컷 분석 + 화자 인식.
     ///
     /// The caller applies the menu's drafted settings first (the VAD tab's

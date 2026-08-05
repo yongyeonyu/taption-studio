@@ -178,3 +178,111 @@ nonisolated enum SpeechRecognitionEngineLaneCapability {
         return nil
     }
 }
+
+/// Owner 2026-08-05 ("스몰모델이 없는데 처음엔 선택이 되어 있음. 선택 안되게.
+/// 아무 모델도 없으면 애플 모델만 에스티티 1로 설정"):
+///
+/// which model may hold a lane is decided by what is actually installed, never
+/// by a compiled-in favourite. A Whisper model that was never downloaded must
+/// not arrive pre-selected, and with no downloaded model at all the
+/// system-managed Apple engine — the only one that needs no download — owns
+/// STT1 alone.
+///
+/// The type is pure and engine-neutral so the truth table is testable without a
+/// device: the caller passes the installed set and the Apple availability it
+/// measured. Resolution only ever REMOVES a lane a run could not execute; a
+/// model that finishes downloading later never steals a lane, because adopting
+/// it would overwrite a pick the user made.
+nonisolated enum SpeechRecognitionInstalledModelResolution {
+    /// Why a selection was rewritten. Bounded on purpose: the field log prints
+    /// this raw value.
+    nonisolated enum DowngradeReason: String, Equatable, CaseIterable, Sendable {
+        case modelMissing = "model_missing"
+    }
+
+    nonisolated struct Resolution: Equatable, Sendable {
+        let orderedModelIDs: [WhisperRecognitionModelID]
+        /// The picks that were dropped because their model is not on disk.
+        let removedModelIDs: [WhisperRecognitionModelID]
+        let downgradeReason: DowngradeReason?
+
+        var didChange: Bool { downgradeReason != nil }
+        var stt1: WhisperRecognitionModelID? { orderedModelIDs.first }
+    }
+
+    /// Downloadable models in the order a launch default prefers them. Small
+    /// leads because it is the documented progressive default route; the Apple
+    /// engine is not in this list because it is never "installed", it is
+    /// available or it is not.
+    static let downloadedModelPreferenceOrder: [WhisperRecognitionModelID] = [
+        .smallMultilingual,
+        .mediumMultilingual,
+        .largeMultilingual,
+        .largeV3TurboSTT2
+    ]
+
+    /// Whether `modelID` can actually drive a lane right now.
+    static func isReady(
+        _ modelID: WhisperRecognitionModelID,
+        installedModelIDs: Set<WhisperRecognitionModelID>,
+        appleSpeechEnabled: Bool
+    ) -> Bool {
+        guard !SpeechRecognitionEngineLaneCapability.isSystemManagedEngine(modelID) else {
+            return appleSpeechEnabled
+        }
+        return installedModelIDs.contains(modelID)
+    }
+
+    /// The selection a launch owns before the user has picked anything: the
+    /// preferred DOWNLOADED model, otherwise the Apple engine, otherwise
+    /// nothing at all. An empty result is legal and fails closed — it is the
+    /// honest state of a device with no usable engine.
+    static func launchDefaultOrder(
+        installedModelIDs: Set<WhisperRecognitionModelID>,
+        appleSpeechEnabled: Bool
+    ) -> [WhisperRecognitionModelID] {
+        if let installed = downloadedModelPreferenceOrder.first(
+            where: installedModelIDs.contains
+        ) {
+            return [installed]
+        }
+        return appleSpeechEnabled ? [.appleSpeechTranscriber] : []
+    }
+
+    /// Rewrites the STT1 lane when the model holding it is not on disk: the
+    /// Apple engine takes the lane, or — where that engine is unavailable — the
+    /// STT2 pick is promoted into it, exactly as releasing a slot already does.
+    ///
+    /// Deliberately scoped to STT1. STT2 is a candidate lane: it is queued, it
+    /// reports `not_run`, and its own prepare stage already handles a model
+    /// that is not installed yet. Dropping it here would silently retire a
+    /// configuration the user can see and the run already describes.
+    static func resolving(
+        order: [WhisperRecognitionModelID],
+        installedModelIDs: Set<WhisperRecognitionModelID>,
+        appleSpeechEnabled: Bool
+    ) -> Resolution {
+        let normalized = SpeechRecognitionModelSlotOrderPolicy.normalized(order)
+        guard let stt1 = normalized.first,
+              !isReady(
+                  stt1,
+                  installedModelIDs: installedModelIDs,
+                  appleSpeechEnabled: appleSpeechEnabled
+              ) else {
+            return Resolution(
+                orderedModelIDs: normalized,
+                removedModelIDs: [],
+                downgradeReason: nil
+            )
+        }
+        let remaining = Array(normalized.dropFirst())
+        let resolved = SpeechRecognitionModelSlotOrderPolicy.normalized(
+            appleSpeechEnabled ? [.appleSpeechTranscriber] + remaining : remaining
+        )
+        return Resolution(
+            orderedModelIDs: resolved,
+            removedModelIDs: [stt1],
+            downgradeReason: .modelMissing
+        )
+    }
+}

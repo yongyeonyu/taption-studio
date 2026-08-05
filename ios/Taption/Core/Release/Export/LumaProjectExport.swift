@@ -43,6 +43,10 @@ enum LumaProjectExportError: LocalizedError, Equatable {
     case noSubtitles
     case noVideo
     case photoLibraryVideoUnsupported
+    case photoLibraryClipUnsupported
+    case sourceUnreadable(String)
+    case mediaTooLarge(String)
+    case insufficientFreeSpace(requiredByteCount: Int64, availableByteCount: Int64)
     case missingTargetTrack
     case writeFailed(String)
 
@@ -58,6 +62,23 @@ enum LumaProjectExportError: LocalizedError, Equatable {
             return AppUIStrings.lumaProjectNoVideoMessage
         case .photoLibraryVideoUnsupported:
             return AppUIStrings.lumaProjectPhotosUnsupportedMessage
+        case .photoLibraryClipUnsupported:
+            return AppUIStrings.lumaProjectPhotosClipUnsupportedMessage
+        case .sourceUnreadable(let filename):
+            return AppUIStrings.lumaProjectSourceUnreadableMessage(filename)
+        case .mediaTooLarge(let filename):
+            return AppUIStrings.lumaProjectMediaTooLargeMessage(filename)
+        case .insufficientFreeSpace(let requiredByteCount, let availableByteCount):
+            return AppUIStrings.lumaProjectNeedsFreeSpaceMessage(
+                requiredSize: ByteCountFormatter.string(
+                    fromByteCount: requiredByteCount,
+                    countStyle: .file
+                ),
+                availableSize: ByteCountFormatter.string(
+                    fromByteCount: availableByteCount,
+                    countStyle: .file
+                )
+            )
         case .missingTargetTrack:
             return AppUIStrings.lumaProjectNoOverlayTrackMessage
         case .writeFailed(let reason):
@@ -207,12 +228,22 @@ enum LumaProjectExport {
         _ = trackOffset
     }
 
+    /// - Parameters:
+    ///   - mediaSources: media the package must embed, already resolved to the
+    ///     URL objects that still carry read access (see
+    ///     `LumaProjectExportSourcePolicy`). Empty resolves the sources from
+    ///     `video`/`clips`, which keeps the app-container single-source path
+    ///     byte-identical.
+    ///   - reportProgress: 0...1 over the media bytes this package reads and
+    ///     writes; the caller drives the shared export progress surface with it.
     nonisolated static func createNewProjectPackage(
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings,
         outputDirectoryURL: URL,
-        clips: [FinalCutProjectExportClip] = []
+        clips: [FinalCutProjectExportClip] = [],
+        mediaSources: [LumaProjectExportMediaSource] = [],
+        reportProgress: (@Sendable (Double) -> Void)? = nil
     ) throws -> [URL] {
         guard let sourceVideoURL = video.fileURL else {
             throw LumaProjectExportError.noVideo
@@ -222,8 +253,15 @@ enum LumaProjectExport {
             throw LumaProjectExportError.noSubtitles
         }
 
+        let resolvedSources = try mediaSources.isEmpty
+            ? resolvedMediaSources(primaryVideoURL: sourceVideoURL, clips: clips)
+            : mediaSources
         let projectTitle = video.displayName.deletingPathExtensionIfNeeded
-        let videoFilename = sourceVideoURL.lastPathComponent
+        let videoFilename = LumaProjectExportSourcePolicy.packagedFilename(
+            forClipSource: nil,
+            primaryVideoURL: sourceVideoURL,
+            in: resolvedSources
+        )
 
         let namespace = UUID().uuidString.uppercased()
         let payload = makeFreshProjectArchive(
@@ -233,7 +271,8 @@ enum LumaProjectExport {
             video: video,
             cues: cues,
             styleSettings: styleSettings.normalized,
-            clips: clips
+            clips: clips,
+            mediaSources: resolvedSources
         )
 
         let archiveData: Data
@@ -244,14 +283,22 @@ enum LumaProjectExport {
         }
 
         let archiveEntry = try LumaStoreZipEntry(name: "\(projectTitle).lfarchive", data: archiveData)
-        // Package every distinct source file the clips reference (falling back to
-        // the primary video for single-clip / nil-URL clips), keyed by filename
-        // so same-source cuts package the media once.
-        let mediaEntries = try packagedMediaEntries(
-            clips: clips,
-            primaryVideoURL: sourceVideoURL,
-            primaryVideoFilename: videoFilename
-        )
+        // Every distinct source the clips reference travels inside the package
+        // under the exact filename its clips' `assetURL` uses, so same-source
+        // cuts package the media once and two same-named sources stay distinct.
+        let progress = reportProgress.map { report in
+            LumaStoreZipProgressReporter(
+                totalByteCount: totalMediaByteCount(of: resolvedSources),
+                report: report
+            )
+        }
+        let mediaEntries = try resolvedSources.map { source in
+            try LumaStoreZipEntry(
+                name: source.packagedFilename,
+                fileURL: source.url,
+                progress: progress
+            )
+        }
 
         let packageURL = outputDirectoryURL.appendingPathComponent("\(projectTitle).lfpackage")
         if FileManager.default.fileExists(atPath: packageURL.path) {
@@ -259,38 +306,53 @@ enum LumaProjectExport {
         }
 
         do {
-            try LumaStoreZipCreator.writeZip(entries: [archiveEntry] + mediaEntries, to: packageURL)
+            try LumaStoreZipCreator.writeZip(
+                entries: [archiveEntry] + mediaEntries,
+                to: packageURL,
+                progress: progress
+            )
+        } catch let error as LumaProjectExportError {
+            try? FileManager.default.removeItem(at: packageURL)
+            throw error
         } catch {
             try? FileManager.default.removeItem(at: packageURL)
             throw LumaProjectExportError.writeFailed(error.localizedDescription)
         }
 
+        reportProgress?(1)
         return [packageURL]
     }
 
-    /// Distinct media files to embed in the `.lfpackage`. Single-clip / empty
-    /// keeps the original single-video entry; multiclip embeds each unique source
-    /// filename once (matching the `assetURL` filenames the clips reference).
-    private nonisolated static func packagedMediaEntries(
-        clips: [FinalCutProjectExportClip],
+    /// Distinct media files to embed in the `.lfpackage` when the caller did not
+    /// resolve them (tests and the app-container single-source path).
+    private nonisolated static func resolvedMediaSources(
         primaryVideoURL: URL,
-        primaryVideoFilename: String
-    ) throws -> [LumaStoreZipEntry] {
-        guard !clips.isEmpty else {
-            return [try LumaStoreZipEntry(name: primaryVideoFilename, fileURL: primaryVideoURL)]
+        clips: [FinalCutProjectExportClip]
+    ) throws -> [LumaProjectExportMediaSource] {
+        switch LumaProjectExportSourcePolicy.resolve(
+            primaryVideoURL: primaryVideoURL,
+            photoLibraryVideoIdentifier: nil,
+            clipSourceURLs: clips.map(\.fileURL)
+        ) {
+        case .sources(let sources):
+            return sources
+        case .blocked(.photoLibraryClipInTimeline):
+            throw LumaProjectExportError.photoLibraryClipUnsupported
+        case .blocked(.photoLibraryOnly):
+            throw LumaProjectExportError.photoLibraryVideoUnsupported
+        case .blocked(.noVideoLoaded):
+            throw LumaProjectExportError.noVideo
         }
-        var seen = Set<String>()
-        var entries: [LumaStoreZipEntry] = []
-        for clip in clips {
-            let url = clip.fileURL ?? primaryVideoURL
-            let name = url.lastPathComponent
-            guard seen.insert(name).inserted else { continue }
-            entries.append(try LumaStoreZipEntry(name: name, fileURL: url))
+    }
+
+    private nonisolated static func totalMediaByteCount(
+        of sources: [LumaProjectExportMediaSource]
+    ) -> Int64 {
+        sources.reduce(into: Int64(0)) { total, source in
+            let size = (try? FileManager.default.attributesOfItem(atPath: source.url.path)[.size] as? NSNumber)?
+                .int64Value ?? 0
+            total += size
         }
-        if entries.isEmpty {
-            entries.append(try LumaStoreZipEntry(name: primaryVideoFilename, fileURL: primaryVideoURL))
-        }
-        return entries
     }
 
     private nonisolated static func fileKind(for url: URL) -> LumaProjectFileKind? {
@@ -423,7 +485,8 @@ enum LumaProjectExport {
         video: FinalCutProjectExportVideo,
         cues: [LumaCue],
         styleSettings: SubtitleStyleSettings,
-        clips: [FinalCutProjectExportClip] = []
+        clips: [FinalCutProjectExportClip] = [],
+        mediaSources: [LumaProjectExportMediaSource] = []
     ) -> JSONObject {
         let fullDurationValue = max(1, Int(round(video.duration * Double(Constants.videoTimescale))))
         // Timeline length = the end of the last clip when multiclip, else the
@@ -479,7 +542,8 @@ enum LumaProjectExport {
             namespace: namespace,
             packagedVideoFilename: packagedVideoFilename,
             video: video,
-            clips: clips
+            clips: clips,
+            mediaSources: mediaSources
         )
         let videoTrack = makeVideoTrack(namespace: namespace, clips: videoClips, stepValue: stepValue)
         // Subtitle clips/streams are numbered after every video clip (each video
@@ -593,7 +657,8 @@ enum LumaProjectExport {
         namespace: String,
         packagedVideoFilename: String,
         video: FinalCutProjectExportVideo,
-        clips: [FinalCutProjectExportClip]
+        clips: [FinalCutProjectExportClip],
+        mediaSources: [LumaProjectExportMediaSource] = []
     ) -> [JSONObject] {
         guard !clips.isEmpty else {
             return [
@@ -618,7 +683,11 @@ enum LumaProjectExport {
 
         let timescale = Double(Constants.videoTimescale)
         return clips.enumerated().map { index, clip in
-            let filename = clip.fileURL?.lastPathComponent ?? packagedVideoFilename
+            let filename = packagedFilename(
+                for: clip,
+                fallback: packagedVideoFilename,
+                mediaSources: mediaSources
+            )
             return makeVideoClip(
                 namespace: namespace,
                 clipNumber: index + 1,
@@ -633,6 +702,22 @@ enum LumaProjectExport {
                 assetIDSuffix: assetSuffix(for: filename)
             )
         }
+    }
+
+    /// The packaged entry name this clip's media travels under. Falls back to the
+    /// primary video filename for a clip with no own source.
+    private nonisolated static func packagedFilename(
+        for clip: FinalCutProjectExportClip,
+        fallback: String,
+        mediaSources: [LumaProjectExportMediaSource]
+    ) -> String {
+        guard let clipSourceURL = clip.fileURL else { return fallback }
+        guard !mediaSources.isEmpty else { return clipSourceURL.lastPathComponent }
+        let key = LumaProjectExportSourcePolicy.sourceKey(for: clipSourceURL)
+        return mediaSources
+            .first { LumaProjectExportSourcePolicy.sourceKey(for: $0.url) == key }?
+            .packagedFilename
+            ?? clipSourceURL.lastPathComponent
     }
 
     private nonisolated static func makeVideoClip(

@@ -140,6 +140,14 @@ extension EditorCanvasView {
                 )
             }
         }
+        // This layer draws ABOVE every widget, so the Canvas card — which now
+        // reaches past the video widget so all of it is visible — would be
+        // crossed by the playhead knob and the panel boundary lines. The same
+        // popover already suppresses the playhead widgets and the corner
+        // handle; the rest of the layer follows the identical condition and is
+        // restored, live and in place, when the card closes.
+        .opacity(isVideoCanvasSettingsPopoverPresented ? 0 : 1)
+        .allowsHitTesting(!isVideoCanvasSettingsPopoverPresented)
     }
 
     /// Flag-on host path (EditorWidgetHostInteractionFencePolicy): wraps each
@@ -228,7 +236,13 @@ extension EditorCanvasView {
         case .videoPlayer:
             videoPlayerWidgetView(
                 editorUIMode: editorUIMode,
-                topReservedHeight: topReservedHeight
+                topReservedHeight: topReservedHeight,
+                canvasControlsAvailableHeight: canvasControlsAvailableHeight(
+                    editorUIMode: editorUIMode,
+                    renderedSpecs: renderedSpecs,
+                    topReservedHeight: topReservedHeight,
+                    containerHeight: containerHeight
+                )
             )
         case .waveform:
             waveformWidgetView(
@@ -255,5 +269,26 @@ extension EditorCanvasView {
             KeyboardEditBarView()
                 .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         }
+    }
+
+    /// Owner ("캔버스 메뉴 팝업이 하단 잘림. 다 보이게 맞춰죠"): the Canvas card is
+    /// anchored inside the video widget, but the space it may occupy runs down
+    /// to the bottom-menu band (or the software keyboard, whichever is higher).
+    /// The landscape-editing video frame clips its slot content, so that route
+    /// keeps the widget-sized placement it already had.
+    func canvasControlsAvailableHeight(
+        editorUIMode: EditorUIMode?,
+        renderedSpecs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat
+    ) -> CGFloat {
+        let hostHeight = max(1, containerHeight - topReservedHeight)
+        return VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+            videoWidgetFrame: renderedSpecs.first { $0.kind == .videoPlayer }?.frame ?? .zero,
+            hostHeight: hostHeight,
+            bottomLimitY: renderedSpecs.first { $0.kind == .bottomMenu }?.frame.minY,
+            keyboardHeight: layoutKeyboardHeight,
+            isConstrainedToWidget: editorUIMode == .landscapeEditing
+        )
     }
 }

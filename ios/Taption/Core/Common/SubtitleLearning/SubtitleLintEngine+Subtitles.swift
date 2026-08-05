@@ -39,12 +39,31 @@ extension SubtitleLintEngine {
 
     nonisolated static func lintDocument(
         _ inputs: [SubtitleLintInput],
-        policy: FittedPackagingPolicy
+        policy: FittedPackagingPolicy,
+        linguisticRules: Set<SubtitleLinguisticWarningPolicy.Rule> =
+            SubtitleLinguisticWarningPolicy.Rule.defaultEnabled
     ) -> [UUID: [SubtitleLintFinding]] {
         var result: [UUID: [SubtitleLintFinding]] = [:]
-        for input in inputs {
+        // Owner (build 38): 끝말 잘림 is a property of a *pair* of captions, so
+        // the linguistic pass runs here — where the neighbour is known — and
+        // not in the single-caption packaging lint that learning guidance
+        // shares. One forward scan keeps the whole pass linear.
+        var nextNonGapText: [String?] = Array(repeating: nil, count: inputs.count)
+        var following: String?
+        for index in inputs.indices.reversed() {
+            nextNonGapText[index] = following
+            if !inputs[index].isGap { following = inputs[index].text }
+        }
+        for (index, input) in inputs.enumerated() {
             guard !input.isGap else { continue }
-            let findings = lint(text: input.text, duration: input.duration, policy: policy)
+            var findings = lint(text: input.text, duration: input.duration, policy: policy)
+            findings.append(
+                contentsOf: SubtitleLinguisticWarningPolicy.findings(
+                    text: input.text,
+                    nextText: nextNonGapText[index],
+                    rules: linguisticRules
+                ).map(SubtitleLintFinding.init)
+            )
             if !findings.isEmpty { result[input.id] = findings }
         }
         guard inputs.count >= 2 else { return result }

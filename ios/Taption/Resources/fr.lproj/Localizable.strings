@@ -4,9 +4,6 @@
 "chapterCopiedForYouTubeMessage" = "Chapitres copiés pour YouTube.";
 "chapters.copied" = "Chapitres copiés pour YouTube.";
 "Chapters copied for YouTube." = "Chapitres copiés pour YouTube.";
-"chapterNavigationListCopiedMessage" = "Liste des chapitres copiée.";
-"chapters.navigation_list.copied" = "Liste des chapitres copiée.";
-"Chapter list copied." = "Liste des chapitres copiée.";
 "chapterDefaultTitlePrefix" = "Chapitre";
 "chapters.default_title_prefix" = "Chapitre";
 "chapterListAddAtPlayheadTitle" = "Ajouter un marqueur";
@@ -17,6 +14,9 @@
 "chapterListTitle" = "Liste des chapitres";
 "chapters.list" = "Liste des chapitres";
 "Chapter List" = "Liste des chapitres";
+"chapterNavigationListCopiedMessage" = "Liste des chapitres copiée.";
+"chapters.navigation_list.copied" = "Liste des chapitres copiée.";
+"Chapter list copied." = "Liste des chapitres copiée.";
 "youTubeChaptersMenuTitle" = "Chapitres";
 "youtube.chapters" = "Chapitres";
 "Chapters" = "Chapitres";

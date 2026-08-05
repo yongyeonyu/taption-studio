@@ -2,13 +2,21 @@ import SwiftUI
 
 struct EditorWidgetHostView<Content: View>: View {
     let specs: [EditorWidgetSpec]
+    /// A widget that owns a presented popup which reaches OUTSIDE its own
+    /// frame draws above its neighbours for as long as that popup is up.
+    /// Owner ("캔버스 메뉴 팝업이 하단 잘림"): on the phone the subtitle editor sits
+    /// directly under the video widget and otherwise covers the Canvas card's
+    /// lower half.
+    let raisedKind: EditorWidgetKind?
     let content: (EditorWidgetSpec) -> Content
 
     init(
         specs: [EditorWidgetSpec],
+        raisedKind: EditorWidgetKind? = nil,
         @ViewBuilder content: @escaping (EditorWidgetSpec) -> Content
     ) {
         self.specs = specs
+        self.raisedKind = raisedKind
         self.content = content
     }
 
@@ -27,7 +35,10 @@ struct EditorWidgetHostView<Content: View>: View {
     }
 
     private func zIndex(for kind: EditorWidgetKind) -> Double {
-        switch kind {
+        // Above the subtitle editor, still below the bottom menu band and the
+        // keyboard edit bar, which own the canvas edges the card stops at.
+        if let raisedKind, kind == raisedKind { return 39 }
+        return switch kind {
         case .keyboardEditBar:
             50
         case .bottomMenu:

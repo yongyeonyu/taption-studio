@@ -386,6 +386,12 @@ extension ContentViewModel {
                     )
                 }
             }
+            await Self.appendDictionarySpellingFindings(
+                to: &findings,
+                segments: lintSegments,
+                skipping: lowConfidenceIDs,
+                language: language
+            )
             guard !Task.isCancelled, let self, self.subtitleSourceRevision == revision else {
                 return
             }
@@ -397,6 +403,73 @@ extension ContentViewModel {
                 for (id, value) in findings { updated[id] = value }
                 self.subtitleLintFindings = updated
             }
+        }
+    }
+
+    /// How many captions go to `UITextChecker` per main-actor slice.
+    ///
+    /// The checker is main-thread only, so the whole-document 맞춤법 pass is cut
+    /// into slices with a cooperative yield between them: 64 captions is ~2 ms
+    /// of measured checker work, short enough that a scroll or a keystroke does
+    /// not wait behind it, while still amortizing the actor hop.
+    static let subtitleSpellCheckBatchSize = 64
+
+    /// Owner (build 38) 맞춤법 틀림, dictionary half.
+    ///
+    /// The pre-existing `possibleMisspelling` rule only ever looked at Whisper
+    /// low-confidence rows, so an imported subtitle file or an Apple Speech
+    /// result never got a spelling warning at all. This pass covers every other
+    /// caption; those low-confidence rows are skipped here precisely so a row
+    /// can never show two spelling reasons at once.
+    ///
+    /// Capability limit, verified rather than assumed: `UITextChecker` ships no
+    /// Korean, Japanese or Chinese dictionary on iOS, so for those languages
+    /// this pass produces nothing and the deterministic
+    /// `SubtitleLinguisticWarningPolicy` orthography rules are the only 맞춤법
+    /// coverage. See
+    /// `ios/Reports/20260804-owner-batch/subtitle-warning-linguistic-capability-probe.txt`.
+    private static func appendDictionarySpellingFindings(
+        to findings: inout [UUID: [SubtitleLintFinding]],
+        segments: [SubtitleSegment],
+        skipping skippedIDs: Set<UUID>,
+        language: String?
+    ) async {
+        let candidates = segments.filter { segment in
+            !segment.isGap
+                && !skippedIDs.contains(segment.id)
+                && !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard !candidates.isEmpty,
+              !Task.isCancelled,
+              await SpellCheckStage.hasDictionary(for: language) else {
+            return
+        }
+        var index = 0
+        while index < candidates.count, !Task.isCancelled {
+            let upperBound = min(index + subtitleSpellCheckBatchSize, candidates.count)
+            let batch = Array(candidates[index..<upperBound])
+            let scanned = await SpellCheckStage.suspectedWords(
+                inBatch: batch.map(\.text),
+                language: language
+            )
+            for (offset, words) in scanned.enumerated() where !words.isEmpty {
+                let suspects = SubtitleLinguisticWarningPolicy.dictionarySpellingSuspects(
+                    words,
+                    in: batch[offset].text
+                )
+                guard !suspects.isEmpty else { continue }
+                findings[batch[offset].id, default: []].append(
+                    SubtitleLintFinding(
+                        kind: .spellingError,
+                        observed: Double(suspects.count),
+                        limit: 0,
+                        detail: suspects.prefix(3).joined(separator: ", "),
+                        evidence: .dictionary
+                    )
+                )
+            }
+            index = upperBound
+            await Task.yield()
         }
     }
 

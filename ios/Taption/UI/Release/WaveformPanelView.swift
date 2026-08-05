@@ -458,11 +458,22 @@ struct WaveformPanelView: View {
                         }
                     }
                 ) { layout, size in
+                    // Call-site audit (owner: "호출하는 함수 확인해서 최적화"):
+                    // capacity used to be resolved TWICE per body pass — once as
+                    // the resolve's default argument and once again inside the
+                    // ledger record — and every resolve also WRITES the shared
+                    // capacity hold. One sample per pass keeps the reported
+                    // capacity provably equal to the one the page was placed
+                    // with, and halves the hold traffic on the drag path.
+                    let residentViewportCount =
+                        AdaptiveRetainedPageCapacityPolicy
+                            .currentResidentViewportCount()
                     let retainedPixelWindow = retainedRenderWindowCache.resolve(
                         contentOffsetX: layout.contentOffsetX,
                         viewportWidth: layout.viewportWidth,
                         contentWidth: layout.contentWidth,
                         isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled,
+                        residentViewportCount: residentViewportCount,
                         direction: refillDirectionTracker.direction(
                             contentOffsetX: layout.contentOffsetX,
                             viewportWidth: layout.viewportWidth,
@@ -474,7 +485,8 @@ struct WaveformPanelView: View {
                     // bounded `waveform_surface_state` record.
                     let _ = recordWaveformSurfaceState(
                         window: retainedPixelWindow,
-                        layout: layout
+                        layout: layout,
+                        residentViewportCount: residentViewportCount
                     )
                     // C-2 instrumentation. This closure IS the retained page's
                     // rebuild, so a key change here is exactly one rebuild of
@@ -504,12 +516,23 @@ struct WaveformPanelView: View {
                     // row per surface per startup / mode transition, so a device
                     // log answers "did the ruler and the waveform actually show
                     // up" in one grep instead of only in a recording.
+                    // Call-site audit: the ruler's raster-safe sub-window was
+                    // derived twice per body pass — once for the visibility
+                    // check and once for the ruler itself. One derivation also
+                    // removes the possibility of the check reporting a window
+                    // the ruler did not draw.
+                    let rulerFrameWindow = rulerRetainedFrameWindow(
+                        layout: layout,
+                        totalFrames: totalFrames,
+                        retainedPixelWindow: retainedPixelWindow
+                    )
                     let _ = recordSurfaceVisibilityChecks(
                         layout: layout,
                         totalFrames: totalFrames,
                         rulerHeight: rulerHeight,
                         waveformHeight: waveformPanelHeight,
-                        retainedPixelWindow: retainedPixelWindow
+                        retainedPixelWindow: retainedPixelWindow,
+                        rulerFrameWindow: rulerFrameWindow
                     )
                     VStack(alignment: .leading, spacing: 0) {
                         // EditorPanelBoundaryLayer is the single owner of
@@ -521,7 +544,7 @@ struct WaveformPanelView: View {
                             totalFrames: totalFrames,
                             rulerHeight: rulerHeight,
                             dividerHeight: rulerDividerHeight,
-                            retainedPixelWindow: retainedPixelWindow
+                            rulerFrameWindow: rulerFrameWindow
                         )
                         ZStack(alignment: .topLeading) {
                             // Keep clip interaction above the waveform; the
@@ -613,15 +636,14 @@ struct WaveformPanelView: View {
     /// gesture is in flight, with a hard per-session cap.
     private func recordWaveformSurfaceState(
         window: WaveformRetainedPixelWindow?,
-        layout: TimelineViewportLayout
+        layout: TimelineViewportLayout,
+        residentViewportCount: CGFloat
     ) {
         guard let window else { return }
         WaveformSurfaceStateLedger.shared.recordRetainedPage(
             originX: window.startX,
             width: window.width,
-            residentViewportCount:
-                AdaptiveRetainedPageCapacityPolicy
-                    .currentResidentViewportCount(),
+            residentViewportCount: residentViewportCount,
             direction: refillDirectionTracker.currentDirection,
             contentOffsetX: layout.contentOffsetX,
             viewportWidth: layout.viewportWidth,
@@ -643,7 +665,8 @@ struct WaveformPanelView: View {
         totalFrames: Int,
         rulerHeight: CGFloat,
         waveformHeight: CGFloat,
-        retainedPixelWindow: WaveformRetainedPixelWindow?
+        retainedPixelWindow: WaveformRetainedPixelWindow?,
+        rulerFrameWindow: (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)?
     ) {
         // A pre-media / pre-geometry body pass has nothing to show yet, and
         // consuming the epoch there would answer a question nobody asked. Wait
@@ -654,13 +677,9 @@ struct WaveformPanelView: View {
             return
         }
         let ledger = UISurfaceVisibilityCheckLedger.shared
-        // Ruler: a frame window resolved from the presentable page, AND that
-        // page is narrow enough for one rasterized surface to actually draw it.
-        let rulerFrameWindow = rulerRetainedFrameWindow(
-            layout: layout,
-            totalFrames: totalFrames,
-            retainedPixelWindow: retainedPixelWindow
-        )
+        // Ruler: the frame window the ruler is actually drawing this pass — the
+        // caller resolved it once from the presentable page — AND a page narrow
+        // enough for one rasterized surface to actually draw it.
         let rulerPageWidth = rulerFrameWindow?.width ?? layout.viewportWidth
         // "Tick content drawn" is a real count, not an assumption: the same pure
         // policy the ruler renders from, asked for the same window.
@@ -892,18 +911,14 @@ struct WaveformPanelView: View {
         totalFrames: Int,
         rulerHeight: CGFloat,
         dividerHeight: CGFloat,
-        retainedPixelWindow: WaveformRetainedPixelWindow?
+        rulerFrameWindow: (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)?
     ) -> some View {
         // Empty session (no media loaded): draw no ruler at all — a lone
         // "00:00" tick over the placeholder reads as debris (owner 2026-07-11).
         if videoState.duration <= 0, videoState.totalFrames <= 0 {
             Color.clear
                 .frame(width: layout.viewportWidth, height: rulerHeight + dividerHeight)
-        } else if let frameWindow = rulerRetainedFrameWindow(
-            layout: layout,
-            totalFrames: totalFrames,
-            retainedPixelWindow: retainedPixelWindow
-        ) {
+        } else if let frameWindow = rulerFrameWindow {
             // Retained window: placed in content space so the parent's
             // scroll offset carries it; ticks re-render only when the
             // window slides to a new page, not on every scroll tick.

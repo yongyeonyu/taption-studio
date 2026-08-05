@@ -539,7 +539,7 @@ struct SubtitleActionGridButton: View {
         Button(action: performAction) {
             ZStack {
                 Text(title)
-                    .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                    .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
 
@@ -554,7 +554,7 @@ struct SubtitleActionGridButton: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
+            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
         }
             .buttonStyle(
                 SubtitleActionGridButtonStyle(
@@ -582,6 +582,11 @@ struct SubtitleActionGridButton: View {
                     style: .continuous
                 )
             )
+            // Owner (build 38) button audit: the split popup's own Cancel/OK
+            // already bought a 44pt finger target with symmetric outer padding
+            // while these grid actions — the same family, in the same popups —
+            // shipped a 36pt one. One family, one target.
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .disabled(!enabled || isProcessing)
             .accessibilityIdentifier(accessibilityID)
     }
@@ -620,7 +625,7 @@ private struct SubtitleSelectionRangeStepButton: View {
                     weight: .semibold
                 ))
                 .frame(width: 56)
-                .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
         }
         .buttonStyle(
             SubtitleActionGridButtonStyle(
@@ -630,6 +635,7 @@ private struct SubtitleSelectionRangeStepButton: View {
                 isProcessing: false
             )
         )
+        .taptionButtonFamilyHitTarget(.touchWidgetAction)
         .disabled(!enabled)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityID)

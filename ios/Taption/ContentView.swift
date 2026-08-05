@@ -912,6 +912,11 @@ struct ContentView: View {
             onStopCombinedAutoCaptionRun: {
                 model.stopCombinedAutoCaptionMenuRun()
             },
+            onApplyAutoCaptionMenuSettings: { resetTimelineForFreshVAD in
+                model.applyAutoCaptionMenuSettings(
+                    resetTimelineForFreshVAD: resetTimelineForFreshVAD
+                )
+            },
             onStartWaveformVADDetection: {
                 model.startManualWaveformSpeechRegionDetection(reason: .settingsChange)
             },

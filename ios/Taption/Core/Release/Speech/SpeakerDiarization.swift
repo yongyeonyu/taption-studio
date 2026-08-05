@@ -10,6 +10,21 @@ nonisolated struct SpeakerDiarizationAudio: Sendable {
 nonisolated struct SpeakerDiarizationAssignment: Equatable, Sendable {
     let segmentID: UUID
     let speakerID: String
+    /// Speakers that were measured as speaking *at the same time* as
+    /// `speakerID` inside this subtitle's span, strongest first and never
+    /// containing `speakerID`.
+    ///
+    /// Only an engine that emits genuinely overlapping speaker spans can fill
+    /// this. The first-party acoustic clusterer labels one speaker per analysis
+    /// window and therefore always reports `[]` — a turn change inside a caption
+    /// is not simultaneous speech and must not be reported as one.
+    let coSpeakerIDs: [String]
+
+    init(segmentID: UUID, speakerID: String, coSpeakerIDs: [String] = []) {
+        self.segmentID = segmentID
+        self.speakerID = speakerID
+        self.coSpeakerIDs = coSpeakerIDs.filter { $0 != speakerID }
+    }
 }
 
 /// How much this run trusts the multi-speaker split it produced.
@@ -277,6 +292,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         subtitles: [SubtitleSegment],
         maximumSpeakers: Int = maximumSpeakerCount,
         learnedProfiles: SpeakerVoiceProfileLibrary = .empty,
+        previousRunSubtitleIDs: Set<UUID> = [],
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> SpeakerDiarizationAnalysisResult {
         let candidates = subtitles
@@ -358,7 +374,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         let speakerIDByLabel = anchoredSpeakerIDMapping(
             windows: analysisWindows,
             labels: labels,
-            subtitles: candidates,
+            subtitles: candidates.filter { !previousRunSubtitleIDs.contains($0.id) },
             learnedSpeakerIDByLabel: learnedIDByLabel
         )
         let assignments = candidates.map { segment in
@@ -510,9 +526,15 @@ nonisolated enum OnDeviceSpeakerDiarizer {
 
     /// Existing-assignment anchoring, then first-appearance order. Shared by
     /// every engine for the same reason as `speakerLabel`.
+    ///
+    /// `ignoringSubtitleIDs` is how a re-run overwrites instead of merging: rows
+    /// whose current speaker was written by the previous automatic run carry no
+    /// anchor authority, so one bad run cannot pin the next run's slot numbers.
+    /// A manual or imported assignment still anchors.
     static func anchoredSpeakerIDMapping(
         labeledWindows windows: [(start: TimeInterval, end: TimeInterval, label: Int)],
-        subtitles: [SubtitleSegment]
+        subtitles: [SubtitleSegment],
+        ignoringSubtitleIDs: Set<UUID> = []
     ) -> [Int: Int] {
         let timed = windows.map {
             TimedFeatureVector(start: $0.start, end: $0.end, vector: [Double($0.label)])
@@ -520,8 +542,53 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         return anchoredSpeakerIDMapping(
             windows: timed,
             labels: windows.map(\.label),
-            subtitles: subtitles
+            subtitles: subtitles.filter { !ignoringSubtitleIDs.contains($0.id) }
         )
+    }
+
+    /// Minimum share of the caption that two speakers must be measured talking
+    /// over each other before the caption is attributed to both.
+    static let minimumSimultaneousSpeechShare = 0.2
+
+    /// Labels that overlap `primaryLabel` *in time* inside `[start, end]`,
+    /// strongest first.
+    ///
+    /// `overlappingWindows` must come from an engine that emits concurrent
+    /// speaker spans (FluidAudio with exclusive post-processing turned off).
+    /// Passing exclusive windows here can only return `[]`, because two
+    /// non-overlapping spans have no simultaneous duration.
+    static func coSpeakerLabels(
+        start: TimeInterval,
+        end: TimeInterval,
+        primaryLabel: Int,
+        overlappingWindows windows: [(start: TimeInterval, end: TimeInterval, label: Int)],
+        maximumCoSpeakers: Int = maximumSpeakerCount - 1
+    ) -> [Int] {
+        let captionDuration = max(0, end - start)
+        guard captionDuration > 0, maximumCoSpeakers > 0 else { return [] }
+        let clipped = windows.compactMap {
+            (label: $0.label, lower: max(start, $0.start), upper: min(end, $0.end))
+        }.filter { $0.upper > $0.lower }
+        let primarySpans = clipped.filter { $0.label == primaryLabel }
+        guard !primarySpans.isEmpty else { return [] }
+
+        var simultaneousByLabel: [Int: TimeInterval] = [:]
+        for span in clipped where span.label != primaryLabel {
+            for primary in primarySpans {
+                let overlap = min(span.upper, primary.upper) - max(span.lower, primary.lower)
+                if overlap > 0 {
+                    simultaneousByLabel[span.label, default: 0] += overlap
+                }
+            }
+        }
+        return simultaneousByLabel
+            .filter { $0.value / captionDuration >= minimumSimultaneousSpeechShare }
+            .sorted {
+                if $0.value != $1.value { return $0.value > $1.value }
+                return $0.key < $1.key
+            }
+            .prefix(maximumCoSpeakers)
+            .map(\.key)
     }
 
     private static func timelineFrameFeatures(

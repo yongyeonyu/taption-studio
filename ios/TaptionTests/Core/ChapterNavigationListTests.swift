@@ -207,6 +207,142 @@ struct ChapterNavigationListTests {
         #expect(!source.contains("seek(toFrame:"))
     }
 
+    // MARK: - Owner 2026-08-05: the gray memo line under each chapter row
+
+    @Test func chapterRowsCarryTheMarkerMemoAsTheirSecondLine() {
+        // The panel's real feed: chapter-titled markers. Title and memo are
+        // separate persisted fields, so the whole memo is new information.
+        let markers = [
+            TimelineMarker(id: "a", frame: 0, label: "check the mic level", chapterTitle: "Intro"),
+            TimelineMarker(id: "b", frame: 900, chapterTitle: "Body"),
+            TimelineMarker(id: "c", frame: 1_800, label: "line one\nline two", chapterTitle: "Outro")
+        ]
+        let entries = ChapterNavigationList.entries(
+            markers: YouTubeChapterExport.chapterMarkers(markers),
+            fps: fps
+        )
+        #expect(entries.map(\.title) == ["Intro", "Body", "Outro"])
+        // Row 2 has no memo at all -> empty string -> the view builds no
+        // secondary line, so a memo-less row keeps its exact height.
+        #expect(entries.map(\.memo) == ["check the mic level", "", "line one\nline two"])
+    }
+
+    @Test func whitespaceOnlyMemoAddsNoSecondLine() {
+        let entries = ChapterNavigationList.entries(
+            markers: [TimelineMarker(id: "a", frame: 0, label: "  \n \n ", chapterTitle: "Intro")],
+            fps: fps
+        )
+        #expect(entries[0].memo == "")
+    }
+
+    @Test func aTitleDerivedFromTheMemoIsNeverPrintedTwice() {
+        // No chapter title: the title line already IS this memo, so the row
+        // must not repeat it underneath.
+        let marker = TimelineMarker(id: "a", frame: 0, label: "Memo line one\nline two")
+        let entries = ChapterNavigationList.entries(markers: [marker], fps: fps)
+        #expect(entries[0].title == "Memo line one line two")
+        #expect(entries[0].memo == "")
+        #expect(ChapterNavigationList.memoLine(marker: marker, title: entries[0].title) == "")
+    }
+
+    @Test func aTitleDerivedFromTheMemoShowsOnlyWhatTheLengthCapDropped() {
+        // The one case where a title-from-memo row still has something to add:
+        // the title cap truncated the memo, so the remainder is new text.
+        let head = String(repeating: "a", count: YouTubeChapterExport.maximumTitleLength)
+        let tail = " and the part the title had to drop"
+        let marker = TimelineMarker(id: "a", frame: 0, label: head + tail)
+        let entries = ChapterNavigationList.entries(markers: [marker], fps: fps)
+        #expect(entries[0].title == head)
+        #expect(entries[0].memo == tail.trimmingCharacters(in: .whitespaces))
+        // The numbered fallback title consumed nothing, so an empty memo stays
+        // empty rather than borrowing the fallback's characters.
+        #expect(
+            ChapterNavigationList.memoLine(
+                marker: TimelineMarker(id: "b", frame: 0),
+                title: "Chapter 1"
+            ) == ""
+        )
+    }
+
+    @Test func memoLineNeverLeaksTheChapterTitleItself() {
+        // Guards the field choice: the second line reads TimelineMarker.label,
+        // never chapterTitle. A chapter-only marker adds no line.
+        let chapterOnly = TimelineMarker(id: "a", frame: 0, chapterTitle: "Sponsor break")
+        #expect(ChapterNavigationList.memoLine(marker: chapterOnly, title: "Sponsor break") == "")
+
+        let both = TimelineMarker(id: "b", frame: 0, label: "re-record", chapterTitle: "Sponsor break")
+        #expect(ChapterNavigationList.memoLine(marker: both, title: "Sponsor break") == "re-record")
+    }
+
+    @Test func copyTextStaysTimestampAndTitleOnly() {
+        // The memo is a display-only second line; the clipboard block (and the
+        // YouTube export behind it) must not gain a memo column.
+        let entries = ChapterNavigationList.entries(
+            markers: [
+                TimelineMarker(id: "a", frame: 900, label: "private note", chapterTitle: "Intro"),
+                TimelineMarker(id: "b", frame: 3_690, chapterTitle: "Topic")
+            ],
+            fps: fps
+        )
+        #expect(ChapterNavigationList.copyText(entries: entries) == "0:30 Intro\n2:03 Topic")
+    }
+
+    @Test func exportTitleFlatteningIsUnchangedByTheMemoLine() {
+        // memoLine reuses the export's flattening helper; the export's own
+        // output must be byte-identical to before the split.
+        #expect(YouTubeChapterExport.singleLineText("one\n\n two \r three") == "one two three")
+        #expect(YouTubeChapterExport.singleLineText("   ") == "")
+        #expect(
+            YouTubeChapterExport.chapterTitle("one\n\n two \r three", index: 0)
+                == "one two three"
+        )
+        #expect(YouTubeChapterExport.chapterTitle("   ", index: 4) == "Chapter 5")
+    }
+
+    @Test func chapterRowRendersTheMemoAsAGraySecondaryLine() throws {
+        let panel = try Self.sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        let row = try Self.sourceSlice(
+            in: panel,
+            from: "private func row(for entry: ChapterNavigationEntry)",
+            to: "HStack(spacing: 4) {"
+        )
+        // Under the title, gray via the palette's secondary text role, smaller
+        // than the title, two lines then tail truncation.
+        let title = try #require(row.range(of: "Text(entry.title)"))
+        let memo = try #require(row.range(of: "Text(entry.memo)"))
+        #expect(title.lowerBound < memo.lowerBound)
+        #expect(row.contains("if !entry.memo.isEmpty {"))
+        #expect(row.contains("editorInterfaceSettings.palette.secondaryText"))
+        #expect(row.contains("size: TaptionTypographyMetrics.metadataFontSize"))
+        #expect(
+            TaptionTypographyMetrics.metadataFontSize < TaptionTypographyMetrics.bodyFontSize,
+            "the memo line must stay smaller than the chapter title"
+        )
+        #expect(row.contains(".truncationMode(.tail)"))
+        #expect(row.contains("label.chapter.memo.\\(entry.index)"))
+        // Theme-aware role only: no hardcoded gray survives white/dark/split.
+        #expect(!row.contains("Color.gray"))
+        #expect(!row.contains("Color(white:"))
+        #expect(!row.contains("Color(red:"))
+        #expect(!row.contains("#colorLiteral"))
+        // VoiceOver hears the memo too, but only when there is one.
+        #expect(row.contains(".accessibilityLabel("))
+        #expect(row.contains("\"\\(entry.timestamp) \\(entry.title), \\(entry.memo)\""))
+    }
+
+    private static func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle), Comment(rawValue: startNeedle))
+        let end = try #require(
+            source.range(of: endNeedle, range: start.upperBound..<source.endIndex),
+            Comment(rawValue: endNeedle)
+        )
+        return source[start.upperBound..<end.lowerBound]
+    }
+
     private static func sourceText(_ path: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()  // Core

@@ -176,7 +176,8 @@ extension EditorCanvasView {
 
     func videoPlayerWidgetView(
         editorUIMode: EditorUIMode?,
-        topReservedHeight: CGFloat
+        topReservedHeight: CGFloat,
+        canvasControlsAvailableHeight: CGFloat = 0
     ) -> some View {
         let preservesVideoKeyboardOnTouch = isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
         let hidesSoftwareKeyboardEditingChrome =
@@ -251,6 +252,7 @@ extension EditorCanvasView {
             // hamburger is retired — its actions live in the bottom tab bar's
             // 더보기 popup (1:1 mapping in PhoneTabBarCatalog).
             topMenuRailLift: topReservedHeight,
+            canvasControlsAvailableHeight: canvasControlsAvailableHeight,
             hidesTopMenu: hidesSoftwareKeyboardEditingChrome,
             videoHorizontalAlignment: editorUIMode == .landscapeEditing
                 ? .center

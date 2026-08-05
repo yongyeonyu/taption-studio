@@ -34,6 +34,11 @@ struct SubtitleStylePopupView: View {
     @State var selectedTab: StyleTab = .text
     @State var avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
     @State var activeAvatarLibrarySpeakerIndex: Int?
+    /// Owner ("화자 부분에 내용이 많은데 스크롤이 되는 영역 축소되야 할 듯"):
+    /// the speaker tab edits one slot at a time instead of stacking four full
+    /// cards, so its scroll region stays inside the panel's content budget.
+    @State var selectedSpeakerIndex: Int = 0
+    @State var activePrefixStyleSpeakerIndex: Int?
     @State var pendingAvatarImportSpeakerIndex: Int?
     @State var isAvatarImporterPresented = false
     @State var avatarImportMessage: String?
@@ -185,7 +190,11 @@ struct SubtitleStylePopupView: View {
                 ) {
                     iconAlignmentMenu
                 }
-                tabContentContainer
+                tabContentContainer(
+                    bottomInset: PopupViewportPolicy.scrollContentBottomInset(
+                        overlaidFooterHeight: isViewportConstrained ? footerBandHeight : 0
+                    )
+                )
                     .frame(height: resolvedTabContentHeight, alignment: .top)
                 Spacer(minLength: 0)
                 if !isViewportConstrained {
@@ -213,6 +222,11 @@ struct SubtitleStylePopupView: View {
 
             if let activeAvatarLibrarySpeakerIndex {
                 speakerAvatarLibraryOverlay(for: activeAvatarLibrarySpeakerIndex)
+            }
+
+            if let activePrefixStyleSpeakerIndex {
+                speakerPrefixStyleOverlay(for: activePrefixStyleSpeakerIndex)
+                    .zIndex(80)
             }
 
             if isPresetOverlayPresented {
@@ -352,12 +366,21 @@ struct SubtitleStylePopupView: View {
         .zIndex(1)
     }
 
+    /// Two speaker lines of clearly different length. The long second line is what
+    /// makes Alignment and Icon Alignment produce a visible difference in the
+    /// preview instead of two equally sized rows that look identical in every mode.
+    var previewSampleText: String {
+        uiText(AppUIStrings.subtitleStylePreviewSpeaker1Sample)
+            + "\n"
+            + uiText(AppUIStrings.subtitleStylePreviewSpeaker2Sample)
+    }
+
     private var preview: some View {
         ZStack {
             TransparentCheckerboardView(squareSize: horizontalSizeClass == .compact ? 9 : 12)
             GeometryReader { proxy in
                 StyledSubtitleTextView(
-                    text: "Speaker 1 preview\nSpeaker 2 preview",
+                    text: previewSampleText,
                     settings: draft,
                     compact: horizontalSizeClass == .compact,
                     speaker: "00",
@@ -395,10 +418,21 @@ struct SubtitleStylePopupView: View {
         }
     }
 
-    var tabContentContainer: some View {
+    /// Height the footer occupies when it is drawn *over* the panel instead of
+    /// below it (viewport-constrained layouts). The scrolling tab content has to
+    /// reserve it, or its last row stays under the footer buttons forever.
+    var footerBandHeight: CGFloat {
+        TaptionControlMetrics.minimumTouchTargetHeight + 16
+    }
+
+    /// Owner ("자막 스타일에 하단 메뉴가 잘림. 마진 추가"): the tab content is a
+    /// fixed-height scroll region, so its last row needs a bottom inset to clear
+    /// the footer band and the panel's own bottom edge.
+    func tabContentContainer(bottomInset: CGFloat) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             tabContent
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.bottom, bottomInset)
         }
         .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
         .clipped()

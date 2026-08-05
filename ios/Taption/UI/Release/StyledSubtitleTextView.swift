@@ -92,7 +92,15 @@ struct StyledSubtitleTextView: View {
                         )
                     }
                 )
-                .frame(width: lineFrameWidth, alignment: frameAlignment(for: effectiveAlignment))
+                .frame(
+                    width: lineFrameWidth,
+                    alignment: SubtitleLongestLineAlignmentPolicy.pinsLineToLeadingEdge(
+                        iconAlignmentMode: settings.iconAlignmentMode,
+                        lineHasIcon: line.avatarToken?.isEmpty == false
+                    )
+                        ? .leading
+                        : frameAlignment(for: effectiveAlignment)
+                )
             }
         }
         .onPreferenceChange(SubtitleLineWidthPreferenceKey.self) { nextWidths in
@@ -101,30 +109,115 @@ struct StyledSubtitleTextView: View {
     }
 
     private func subtitleFont(for settings: SubtitleStyleSettings) -> Font {
-        let size = overlayFontSize(for: settings)
-        let weight: Font.Weight = settings.isBold ? .bold : .regular
-        if settings.fontFamily == "System" {
+        font(family: settings.fontFamily, baseSize: settings.fontSize, isBold: settings.isBold)
+    }
+
+    private func font(family: String, baseSize: Int, isBold: Bool) -> Font {
+        let size = overlayFontSize(baseFontSize: baseSize)
+        let weight: Font.Weight = isBold ? .bold : .regular
+        if family == "System" {
             return .system(size: size, weight: weight)
         }
         return .custom(
             SubtitleStyleFontCatalog.presentationFontName(
-                for: settings.fontFamily,
-                isBold: settings.isBold
+                for: family,
+                isBold: isBold
             ),
             size: size
         ).weight(weight)
     }
 
     private func overlayFontSize(for settings: SubtitleStyleSettings) -> CGFloat {
+        overlayFontSize(baseFontSize: settings.fontSize)
+    }
+
+    private func overlayFontSize(baseFontSize: Int) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.fontSize(
-                baseFontSize: settings.fontSize,
+                baseFontSize: baseFontSize,
                 containerWidth: presentationContainerWidth,
                 containerHeight: presentationContainerHeight
             )
         }
         let scale = compact ? 0.28 : 0.34
-        return max(compact ? 12 : 14, min(compact ? 26 : 34, CGFloat(settings.fontSize) * scale))
+        return max(compact ? 12 : 14, min(compact ? 26 : 34, CGFloat(baseFontSize) * scale))
+    }
+
+    /// The prefix span. With an untouched style this resolves to the caption
+    /// font, the speaker color and the legacy trailing space, i.e. byte-for-byte
+    /// the drawing this view produced before per-speaker prefix styling existed.
+    @ViewBuilder
+    private func prefixSpan(
+        _ prefixText: String,
+        style: ResolvedSubtitlePrefixStyle
+    ) -> some View {
+        let padding = prefixBackgroundPadding(for: style)
+        Text(prefixText + SubtitlePrefixStylePresentation.trailingGapText(for: style))
+            .font(font(family: style.fontFamily, baseSize: style.fontSize, isBold: style.isBold))
+            .foregroundStyle(SpeakerPalette.color(hex: style.textColorHex))
+            .fixedSize(horizontal: true, vertical: false)
+            .subtitleTextOutline(
+                color: SpeakerPalette.color(hex: style.borderColorHex),
+                width: style.borderWidth
+            )
+            .shadow(
+                color: style.isShadowEnabled
+                    ? SpeakerPalette.color(hex: style.shadowColorHex).opacity(0.78)
+                    : .clear,
+                radius: 0,
+                x: CGFloat(style.shadowOffsetX) * 0.28,
+                y: CGFloat(style.shadowOffsetY) * 0.28
+            )
+            .padding(.horizontal, padding.horizontal)
+            .padding(.vertical, padding.vertical)
+            .background {
+                if style.isBackgroundEnabled {
+                    RoundedRectangle(
+                        cornerRadius: prefixBackgroundCornerRadius(for: style),
+                        style: .continuous
+                    )
+                    .fill(
+                        SpeakerPalette.color(hex: style.backgroundColorHex)
+                            .opacity(Double(style.backgroundOpacityPercent) / 100.0)
+                    )
+                }
+            }
+    }
+
+    private func prefixBackgroundPadding(
+        for style: ResolvedSubtitlePrefixStyle
+    ) -> (horizontal: CGFloat, vertical: CGFloat) {
+        guard style.isBackgroundEnabled else { return (0, 0) }
+        let scaled = scaledBackgroundMargin(style.backgroundMargin)
+        return (max(2, scaled * 0.42), max(1, scaled * 0.2))
+    }
+
+    private func prefixBackgroundCornerRadius(for style: ResolvedSubtitlePrefixStyle) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return max(
+                0,
+                SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+                    baseCornerRadius: style.backgroundCornerRadius,
+                    containerWidth: presentationContainerWidth,
+                    containerHeight: presentationContainerHeight
+                ) * 0.6
+            )
+        }
+        return max(
+            0,
+            min(compact ? 14 : 20, CGFloat(style.backgroundCornerRadius) * (compact ? 0.18 : 0.24))
+        )
+    }
+
+    private func scaledBackgroundMargin(_ baseMargin: Int) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.backgroundMargin(
+                baseMargin: baseMargin,
+                containerWidth: presentationContainerWidth,
+                containerHeight: presentationContainerHeight
+            )
+        }
+        return min(28, CGFloat(baseMargin) * 0.7)
     }
 
     private func avatarSize(for settings: SubtitleStyleSettings) -> CGFloat {
@@ -289,10 +382,13 @@ struct StyledSubtitleTextView: View {
             }
 
             if let prefixText = line.prefixText, !prefixText.isEmpty {
-                Text(prefixText + " ")
-                    .font(subtitleFont(for: settings))
-                    .foregroundStyle(speakerColor(for: line.speakerID))
-                    .fixedSize(horizontal: true, vertical: false)
+                prefixSpan(
+                    prefixText,
+                    style: SubtitlePrefixStylePresentation.resolve(
+                        settings: settings,
+                        speakerID: line.speakerID
+                    )
+                )
             }
 
             Text(line.text.isEmpty ? " " : line.text)

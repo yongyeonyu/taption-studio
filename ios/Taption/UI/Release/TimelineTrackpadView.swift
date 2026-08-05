@@ -145,11 +145,11 @@ struct TimelineTrackpadView: View {
                         )
                     },
                     onSingleTap: { _ in
-                        logTrackpadGestureRoute(gesture: "single_tap")
+                        logTrackpadGestureRoute(gesture: "single_tap", isOneFingerTap: true)
                         onTrackpadSingleTap()
                     },
                     onDoubleTap: { location in
-                        logTrackpadGestureRoute(gesture: "double_tap")
+                        logTrackpadGestureRoute(gesture: "double_tap", isOneFingerTap: true)
                         // Owner (screenshot): on Home the double tap opens the
                         // highlighted 최근 프로젝트 row. Everywhere else it keeps
                         // its shipped meaning (Marker & Memo / split confirm).
@@ -257,6 +257,7 @@ struct TimelineTrackpadView: View {
                         onPlayheadMovementModeChanged(isActive)
                     },
                     forcesPlayheadMovementMode: forcePlayheadMovementMode,
+                    recognizesTapsWhilePlayheadMovementForced: claimsOneFingerTaps,
                     automationTwoFingerSliceReplayToken: automationTwoFingerSliceReplayToken
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
@@ -438,14 +439,20 @@ struct TimelineTrackpadView: View {
     /// never from an update sample — so a 240 Hz drag still produces exactly one
     /// record, and a report of "터치 위젯이 안 먹음" separates a gesture that never
     /// started from one a popup or the 자막 분할 handle legitimately claimed.
-    private func logTrackpadGestureRoute(gesture: String) {
-        let claimsSplitHandle = routedSubtitleSplitHandle != nil
-        let claimsHomeRecentList = !claimsSplitHandle && routedHomeRecentList != nil
+    private func logTrackpadGestureRoute(gesture: String, isOneFingerTap: Bool = false) {
+        // A tap inside 자막 분할 모드 reaches the dialog's 취소/확인, not the handle
+        // the same dialog gives the drag. Name that owner instead.
+        let claimsSplitTapAction = isOneFingerTap && claimsOneFingerTaps
+        let claimsSplitHandle = !claimsSplitTapAction && routedSubtitleSplitHandle != nil
+        let claimsHomeRecentList = !claimsSplitTapAction
+            && !claimsSplitHandle
+            && routedHomeRecentList != nil
         let destination = interactionState.trackpadFrameDestination
         let route = TouchWidgetTrackpadGestureRoute.resolve(
             destination: destination,
             claimsSubtitleSplitHandle: claimsSplitHandle,
-            claimsHomeRecentList: claimsHomeRecentList
+            claimsHomeRecentList: claimsHomeRecentList,
+            claimsSubtitleSplitTapAction: claimsSplitTapAction
         )
         AutomationLogger.shared.log(
             "trackpad_gesture_route_resolved",
@@ -502,6 +509,12 @@ struct TimelineTrackpadView: View {
     /// playing player behind it (owner Q7: release always stops).
     private func beginShuttle(totalFrames resolvedTotalFrames: Int) {
         logTrackpadGestureRoute(gesture: "shuttle")
+        // The split gate claims the pad's one-finger taps for 취소/확인 and its
+        // drag for the dialog handle; the shuttle — the HELD tail of a double
+        // tap — has no route there, and letting it run would scrub the split
+        // divider instead. Withheld exactly like the two-finger slice, and
+        // before `begin`, so wake/park stays paired.
+        guard !claimsOneFingerTaps else { return }
         if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
             onUserNavigationStarted()
             viewportState.releasePlaybackFollow()
@@ -550,6 +563,19 @@ struct TimelineTrackpadView: View {
             x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
         )
         return true
+    }
+
+    /// True while a presentation-scoped gate owns the pad's one-finger taps.
+    ///
+    /// Read from the SAME gate that gives those taps their meaning
+    /// (`routesTapToSplitCancel` / `routesDoubleTapToSplitConfirm`), so the
+    /// touch surface can never recognize a tap the routing layer would then
+    /// drop, and dismissing the dialog restores the shipped tap contract with
+    /// no second source of truth.
+    private var claimsOneFingerTaps: Bool {
+        SubtitleSplitTrackpadHandleRoutingPolicy.routesTapToSplitCancel(
+            isSplitDialogPresented: interactionState.routesTrackpadToIsolatedSubtitleSplit
+        )
     }
 
     private var routedSubtitleSplitHandle: SubtitleSplitTrackpadHandleState? {

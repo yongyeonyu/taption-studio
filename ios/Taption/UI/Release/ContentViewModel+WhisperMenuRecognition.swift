@@ -88,6 +88,9 @@ extension ContentViewModel {
             return
         }
         let slot = selection.slot(for: modelID)
+        // From here the selection is the user's, so launch hydration may no
+        // longer complete it with whatever it finds on disk.
+        whisperMenuUserChoseModelExplicitly = true
         updateWhisperRecognitionMenuState(
             modelSelectionOrder: selection.orderedModelIDs,
             phase: whisperRecognitionMenuState.phase.isBusy ? whisperRecognitionMenuState.phase : .idle,
@@ -168,9 +171,106 @@ extension ContentViewModel {
     }
 
     func prewarmSelectedWhisperRecognitionModelForMenu() {
+        // The menu must open on a selection a run could actually execute, so
+        // the resolution publishes BEFORE the popup renders its rows and its
+        // start gate. This callback owns that publication; nothing here waits
+        // for a later tick.
+        resolveWhisperRecognitionSelectionForInstalledModels(reason: "menu_opened")
         prewarmWhisperMenuModelIfAvailable(
             whisperRecognitionMenuState.selectedModelID,
             reason: "popup_opened"
+        )
+    }
+
+    /// Rewrites the STT1/STT2 picks whose model is not on disk (owner
+    /// 2026-08-05). A missing pick is replaced by the Apple engine rather than
+    /// left pointing at a model that cannot run, and the downgrade is logged so
+    /// the field log explains the switch. Returns whether anything changed.
+    @discardableResult
+    func resolveWhisperRecognitionSelectionForInstalledModels(reason: String) -> Bool {
+        let previousOrder = whisperRecognitionMenuState.modelSelectionOrder
+        let resolution = SpeechRecognitionInstalledModelResolution.resolving(
+            order: previousOrder,
+            installedModelIDs: whisperRecognitionMenuState.installedModelIDs,
+            appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+        )
+        guard resolution.didChange, resolution.orderedModelIDs != previousOrder else {
+            return false
+        }
+        applyResolvedWhisperRecognitionSelection(
+            resolution.orderedModelIDs,
+            previousOrder: previousOrder,
+            removedModelIDs: resolution.removedModelIDs,
+            downgradeReason: resolution.downgradeReason?.rawValue ?? "",
+            trigger: reason
+        )
+        return true
+    }
+
+    /// Completes the unresolved launch default once the disk scan says which
+    /// models exist. It runs only while the user has not picked anything, so a
+    /// download that lands later can never steal the lane.
+    func adoptWhisperRecognitionLaunchDefaultForInstalledModels(reason: String) {
+        guard !whisperMenuUserChoseModelExplicitly else {
+            resolveWhisperRecognitionSelectionForInstalledModels(reason: reason)
+            return
+        }
+        let previousOrder = whisperRecognitionMenuState.modelSelectionOrder
+        let launchDefault = SpeechRecognitionInstalledModelResolution.launchDefaultOrder(
+            installedModelIDs: whisperRecognitionMenuState.installedModelIDs,
+            appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+        )
+        guard launchDefault != previousOrder else { return }
+        applyResolvedWhisperRecognitionSelection(
+            launchDefault,
+            previousOrder: previousOrder,
+            removedModelIDs: previousOrder.filter { !launchDefault.contains($0) },
+            downgradeReason: "launch_default",
+            trigger: reason
+        )
+    }
+
+    private func applyResolvedWhisperRecognitionSelection(
+        _ resolvedOrder: [WhisperRecognitionModelID],
+        previousOrder: [WhisperRecognitionModelID],
+        removedModelIDs: [WhisperRecognitionModelID],
+        downgradeReason: String,
+        trigger: String
+    ) {
+        updateWhisperRecognitionMenuState(
+            modelSelectionOrder: resolvedOrder,
+            phase: whisperRecognitionMenuState.phase,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: whisperRecognitionMenuState.detailText,
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                stt1: resolvedOrder.isEmpty ? .off : .on,
+                stt2: resolvedOrder.count > 1 ? .queued : .off,
+                vad: whisperMenuCurrentLaneStatus(.vad, fallback: .on)
+            )
+        )
+        logAutomation(
+            "whisper_menu_model_selection_resolved",
+            fields: [
+                "trigger": .string(trigger),
+                "reason": .string(downgradeReason),
+                "previous_selection_order": .string(
+                    previousOrder.map(\.rawValue).joined(separator: ",")
+                ),
+                "resolved_selection_order": .string(
+                    resolvedOrder.map(\.rawValue).joined(separator: ",")
+                ),
+                "removed_model_ids": .string(
+                    removedModelIDs.map(\.rawValue).joined(separator: ",")
+                ),
+                "stt1_model_id": .string(resolvedOrder.first?.rawValue ?? ""),
+                "installed_model_count": .int(
+                    whisperRecognitionMenuState.installedModelIDs.count
+                ),
+                "apple_speech_status": .string(
+                    AppleSpeechTranscriberModelAvailability.currentStatus.rawValue
+                ),
+                "status": .string("ok")
+            ]
         )
     }
 
@@ -313,6 +413,10 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        // The disk scan is the first moment the app knows which models exist,
+        // so the launch default is completed here — and only here, while the
+        // user has picked nothing.
+        adoptWhisperRecognitionLaunchDefaultForInstalledModels(reason: reason)
     }
 
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
@@ -1387,6 +1491,9 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+            // Deleting the model a lane points at must not leave that lane
+            // pointing at nothing; the Apple engine takes STT1 immediately.
+            resolveWhisperRecognitionSelectionForInstalledModels(reason: "model_deleted")
         } catch {
             updateWhisperRecognitionMenuState(
                 phase: .failed,

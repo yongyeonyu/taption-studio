@@ -27,8 +27,25 @@ nonisolated struct VideoFileExtendedMetadata: Equatable {
     var chromaSubsampling: String?
     var pixelFormat: String?
     var hdrSummary: String?
+    /// Coded luma bit depth read from the codec configuration record. Feeds the
+    /// derived pixel-format label and the SDR determination.
+    var videoBitDepth: Int?
+    /// `0` means the source really has no audio track, `nil` means not resolved
+    /// yet. The 영상 정보 popup drops the per-field audio rows for `0` instead of
+    /// printing "Information not available" six times.
+    var audioTrackCount: Int?
+    /// True only for the stage-1 ("core") snapshot: the supplement load is still
+    /// running, so a missing value is "loading", not "the file lacks it".
+    var isAwaitingSupplement: Bool = false
 
     static let empty = VideoFileExtendedMetadata()
+}
+
+/// Exact coded chroma format and luma bit depth, read from the container's
+/// codec configuration record rather than guessed from a decoded buffer.
+nonisolated struct VideoCodingParameters: Equatable, Sendable {
+    var chromaSubsampling: String?
+    var bitDepth: Int?
 }
 
 nonisolated enum VideoSourceTimecodeFormat: String, Equatable, Sendable {
@@ -220,6 +237,8 @@ nonisolated struct VideoFileMetadata: Equatable {
         let durationValue = loaded?.0 ?? .zero
         let duration = max(FrameTimeQuantizer.seconds(from: durationValue), 0)
         let videoTracks = (loaded?.1 ?? []).filter { $0.mediaType == .video }
+        var pendingDetails = VideoFileExtendedMetadata.empty
+        pendingDetails.isAwaitingSupplement = true
 
         guard let track = videoTracks.first else {
             return VideoFileCoreMetadataLoadResult(
@@ -227,7 +246,7 @@ nonisolated struct VideoFileMetadata: Equatable {
                     duration: duration,
                     fps: 30,
                     resolution: .zero,
-                    details: .empty,
+                    details: pendingDetails,
                     sourceTimecode: nil
                 ),
                 hasVideoTrack: false,
@@ -253,17 +272,10 @@ nonisolated struct VideoFileMetadata: Equatable {
         let nominalFrameRate = trackLoaded?.2 ?? 30
         let fps = max(Double(nominalFrameRate), 1)
         let transformedSize = naturalSize.applying(preferredTransform)
-        var coreDetails = VideoFileExtendedMetadata.empty
+        var coreDetails = pendingDetails
         coreDetails.container = containerLabel(for: (asset as? AVURLAsset)?.url)
         if let formatDescription = trackLoaded?.3.first {
-            let extensions = CMFormatDescriptionGetExtensions(formatDescription) as NSDictionary?
-            coreDetails.codec = codecLabel(
-                codecType: CMFormatDescriptionGetMediaSubType(formatDescription),
-                formatName: stringValue(
-                    forExtensionKey: kCMFormatDescriptionExtension_FormatName,
-                    in: extensions
-                )
-            )
+            applyVideoFormatDetails(from: formatDescription, into: &coreDetails)
         }
         return VideoFileCoreMetadataLoadResult(
             metadata: VideoFileMetadata(
@@ -294,20 +306,31 @@ nonisolated struct VideoFileMetadata: Equatable {
         var timings: [VideoFileMetadataStageTiming] = []
         var stageStartedAt = ProcessInfo.processInfo.systemUptime
         let sourceURL = (asset as? AVURLAsset)?.url
-        let loaded = try? await asset.load(.commonMetadata, .availableMetadataFormats, .tracks)
+        // `.creationDate` rides along in the same load (no extra round trip).
+        // Containers that keep the recording time in `mvhd`/`udta` only surface
+        // it through this synthesized item, so the Recording Date row fills for
+        // files whose `commonMetadata` carries no creation tag.
+        let loaded = try? await asset.load(
+            .commonMetadata,
+            .availableMetadataFormats,
+            .tracks,
+            .creationDate
+        )
         let commonMetadata = loaded?.0 ?? []
         let availableMetadataFormats = loaded?.1 ?? []
         let formatMetadata = await metadataItems(for: availableMetadataFormats, in: asset)
         let assetMetadata = commonMetadata + formatMetadata
         appendStageTiming("supplement_metadata_items", since: &stageStartedAt, into: &timings)
         let assetTracks = loaded?.2 ?? []
+        let assetCreationDate = loaded?.3 ?? nil
         let videoTracks = assetTracks.filter { $0.mediaType == .video }
         let audioTracks = assetTracks.filter { $0.mediaType == .audio }
         let details = await loadDetails(
             from: videoTracks.first,
             audioTracks: audioTracks,
             sourceURL: sourceURL,
-            assetMetadata: assetMetadata
+            assetMetadata: assetMetadata,
+            assetCreationDate: assetCreationDate
         )
         appendStageTiming("supplement_details", since: &stageStartedAt, into: &timings)
 
@@ -357,18 +380,23 @@ nonisolated struct VideoFileMetadata: Equatable {
         from videoTrack: AVAssetTrack?,
         audioTracks: [AVAssetTrack],
         sourceURL: URL?,
-        assetMetadata: [AVMetadataItem]
+        assetMetadata: [AVMetadataItem],
+        assetCreationDate: AVMetadataItem?
     ) async -> VideoFileExtendedMetadata {
         var details = VideoFileExtendedMetadata.empty
         details.container = containerLabel(for: sourceURL)
         let audioDetails = await audioTrackDetails(for: audioTracks)
+        details.audioTrackCount = audioTracks.count
         details.audioSummary = audioDetails.summary
         details.audioFormat = audioDetails.format
         details.audioSampleRate = audioDetails.sampleRate
         details.audioBitDepth = audioDetails.bitDepth
         details.audioChannels = audioDetails.channels
         details.audioBitrate = audioDetails.bitrate
-        details.recordedDate = await recordedDateLabel(from: assetMetadata)
+        details.recordedDate = await recordedDateLabel(
+            from: assetMetadata,
+            assetCreationDate: assetCreationDate
+        )
         let fileDates = fileTimestampDetails(for: sourceURL)
         details.fileSizeBytes = fileDates.fileSizeBytes
         details.modifiedDate = fileDates.modified
@@ -392,6 +420,18 @@ nonisolated struct VideoFileMetadata: Equatable {
             return details
         }
 
+        applyVideoFormatDetails(from: formatDescription, into: &details)
+        return details
+    }
+
+    /// Everything one video format description can answer on its own.
+    /// Stage 1 and stage 2 share it, so codec, colour, chroma, pixel format and
+    /// HDR publish with the first (cheap) load instead of reading
+    /// "Information not available" until the supplement lands.
+    private static func applyVideoFormatDetails(
+        from formatDescription: CMFormatDescription,
+        into details: inout VideoFileExtendedMetadata
+    ) {
         let extensions = CMFormatDescriptionGetExtensions(formatDescription) as NSDictionary?
         let formatName = stringValue(forExtensionKey: kCMFormatDescriptionExtension_FormatName, in: extensions)
         details.codec = codecLabel(
@@ -408,19 +448,22 @@ nonisolated struct VideoFileMetadata: Equatable {
             stringValue(forExtensionKey: kCMFormatDescriptionExtension_YCbCrMatrix, in: extensions),
             fullRange: boolValue(forExtensionKey: kCMFormatDescriptionExtension_FullRangeVideo, in: extensions)
         )
+        let coding = codingParameters(from: extensions)
+        details.videoBitDepth = coding.bitDepth
         details.chromaSubsampling = mappedChromaSubsampling(
             stringValue(forExtensionKey: kCVImageBufferChromaSubsamplingKey, in: extensions)
-        )
-        details.pixelFormat = mappedPixelFormat(
-            numberValue(forExtensionKey: kCVPixelBufferPixelFormatTypeKey, in: extensions),
-            fallback: formatName
+        ) ?? coding.chromaSubsampling
+        details.pixelFormat = pixelFormatLabel(
+            pixelFormatType: numberValue(forExtensionKey: kCVPixelBufferPixelFormatTypeKey, in: extensions),
+            chromaSubsampling: details.chromaSubsampling,
+            bitDepth: coding.bitDepth
         )
         details.hdrSummary = hdrSummary(
             transferFunction: details.transferFunction,
             codec: details.codec,
-            colorPrimaries: details.colorPrimaries
+            colorPrimaries: details.colorPrimaries,
+            bitDepth: coding.bitDepth
         )
-        return details
     }
 
     private static func containerLabel(for sourceURL: URL?) -> String? {
@@ -528,7 +571,10 @@ nonisolated struct VideoFileMetadata: Equatable {
         return items
     }
 
-    private static func recordedDateLabel(from metadataItems: [AVMetadataItem]) async -> String? {
+    private static func recordedDateLabel(
+        from metadataItems: [AVMetadataItem],
+        assetCreationDate: AVMetadataItem?
+    ) async -> String? {
         for item in metadataItems where matchesMetadataTag(item, kind: .creationDate) {
             if let date = try? await item.load(.dateValue) {
                 return metadataDateFormatter.string(from: date)
@@ -537,7 +583,11 @@ nonisolated struct VideoFileMetadata: Equatable {
                 return normalizedMetadataText(text)
             }
         }
-        return nil
+        guard let assetCreationDate else { return nil }
+        if let date = try? await assetCreationDate.load(.dateValue) {
+            return metadataDateFormatter.string(from: date)
+        }
+        return await metadataTextValue(from: assetCreationDate)
     }
 
     private static func cameraSummary(from metadataItems: [AVMetadataItem]) async -> String? {
@@ -801,15 +851,44 @@ nonisolated struct VideoFileMetadata: Equatable {
         return rawValue
     }
 
-    private static func mappedPixelFormat(_ rawValue: NSNumber?, fallback: String?) -> String? {
-        guard let rawValue else { return fallback?.isEmpty == false ? fallback : nil }
-        return fourCharacterCode(rawValue.uint32Value).uppercased()
+    /// Owner (build 38): the Pixel Format row used to fall back to the format
+    /// description's `FormatName`, so a plain H.264 file printed its encoder
+    /// string ("Lavc… libx264") where a pixel format belongs. A compressed
+    /// track never publishes `PixelFormatType`; the planar name is composed
+    /// from the coded chroma format and bit depth instead, which are exact.
+    private static func pixelFormatLabel(
+        pixelFormatType: NSNumber?,
+        chromaSubsampling: String?,
+        bitDepth: Int?
+    ) -> String? {
+        if let pixelFormatType {
+            return fourCharacterCode(pixelFormatType.uint32Value).uppercased()
+        }
+        guard let chromaSubsampling else { return nil }
+        let planar: String
+        switch chromaSubsampling {
+        case "4:0:0":
+            planar = "gray"
+        case "4:1:1":
+            planar = "yuv411p"
+        case "4:2:0":
+            planar = "yuv420p"
+        case "4:2:2":
+            planar = "yuv422p"
+        case "4:4:4":
+            planar = "yuv444p"
+        default:
+            return nil
+        }
+        guard let bitDepth, bitDepth > 8 else { return planar }
+        return "\(planar)\(bitDepth)"
     }
 
     private static func hdrSummary(
         transferFunction: String?,
         codec: String?,
-        colorPrimaries: String?
+        colorPrimaries: String?,
+        bitDepth: Int?
     ) -> String? {
         if codec?.localizedCaseInsensitiveContains("Dolby Vision") == true {
             return "Dolby Vision"
@@ -819,15 +898,169 @@ nonisolated struct VideoFileMetadata: Equatable {
             return "HDR10 / PQ"
         case "HLG":
             return "HLG"
-        case nil:
-            return nil
         default:
             break
         }
         if colorPrimaries != nil || transferFunction != nil {
             return "SDR"
         }
+        // An 8-bit coded track cannot carry an HDR transfer (HDR10 and HLG are
+        // 10-bit signals, and a Dolby Vision track is named above), so an
+        // undeclared 8-bit file is exactly SDR rather than unknown.
+        if let bitDepth, bitDepth <= 8 {
+            return "SDR"
+        }
         return nil
+    }
+
+    private static func codingParameters(from extensions: NSDictionary?) -> VideoCodingParameters {
+        guard let atoms = extensionValue(
+            for: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
+            in: extensions
+        ) as? NSDictionary else {
+            return VideoCodingParameters()
+        }
+        var records: [String: Data] = [:]
+        for (key, value) in atoms {
+            guard let name = key as? String, let record = value as? Data else { continue }
+            records[name] = record
+        }
+        return videoCodingParameters(fromSampleDescriptionAtoms: records)
+    }
+
+    /// Chroma format and bit depth read from the codec configuration record the
+    /// container already carries (`avcC`, `hvcC`, `av1C`). AVFoundation exposes
+    /// `ChromaSubsampling`/`PixelFormatType` only for decoded/uncompressed
+    /// descriptions, so before this the popup printed
+    /// "Information not available" for facts the file states exactly.
+    static func videoCodingParameters(
+        fromSampleDescriptionAtoms atoms: [String: Data]
+    ) -> VideoCodingParameters {
+        if let record = atoms["avcC"] {
+            return avcCodingParameters(from: [UInt8](record))
+        }
+        if let record = atoms["hvcC"] {
+            return hevcCodingParameters(from: [UInt8](record))
+        }
+        if let record = atoms["av1C"] {
+            return av1CodingParameters(from: [UInt8](record))
+        }
+        return VideoCodingParameters()
+    }
+
+    /// ISO/IEC 14496-15 `AVCDecoderConfigurationRecord`.
+    ///
+    /// The explicit chroma/bit-depth trailer is optional in practice — ffmpeg
+    /// writes it, VideoToolbox (every iPhone recording) does not — so the
+    /// profile's own definition is the fallback: Baseline/Main/Extended/High
+    /// are 4:2:0 8-bit only, and the extended-chroma profiles at least pin
+    /// their chroma format.
+    private static func avcCodingParameters(from bytes: [UInt8]) -> VideoCodingParameters {
+        guard bytes.count > 5 else { return VideoCodingParameters() }
+        let profile = Int(bytes[1])
+        let profileImplied: VideoCodingParameters
+        switch profile {
+        case 66, 77, 88, 100:
+            profileImplied = VideoCodingParameters(chromaSubsampling: "4:2:0", bitDepth: 8)
+        case 110:
+            profileImplied = VideoCodingParameters(chromaSubsampling: "4:2:0", bitDepth: nil)
+        case 122:
+            profileImplied = VideoCodingParameters(chromaSubsampling: "4:2:2", bitDepth: nil)
+        case 44, 244:
+            profileImplied = VideoCodingParameters(chromaSubsampling: "4:4:4", bitDepth: nil)
+        default:
+            profileImplied = VideoCodingParameters()
+        }
+        let explicitTrailerProfiles: Set<Int> = [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135]
+        guard explicitTrailerProfiles.contains(profile) else {
+            return profileImplied
+        }
+
+        // Skip the length-prefixed SPS array, then the PPS array.
+        var offset = 5
+        let sequenceParameterSetCount = Int(bytes[offset] & 0x1F)
+        offset += 1
+        guard skipParameterSets(count: sequenceParameterSetCount, in: bytes, from: &offset) else {
+            return profileImplied
+        }
+        guard offset < bytes.count else { return profileImplied }
+        let pictureParameterSetCount = Int(bytes[offset])
+        offset += 1
+        guard skipParameterSets(count: pictureParameterSetCount, in: bytes, from: &offset) else {
+            return profileImplied
+        }
+
+        // VideoToolbox stops the record here; ffmpeg appends the trailer.
+        guard offset + 2 < bytes.count else { return profileImplied }
+        return VideoCodingParameters(
+            chromaSubsampling: chromaSubsamplingLabel(chromaFormatIDC: Int(bytes[offset] & 0x03)),
+            bitDepth: 8 + Int(bytes[offset + 1] & 0x07)
+        )
+    }
+
+    private static func skipParameterSets(
+        count: Int,
+        in bytes: [UInt8],
+        from offset: inout Int
+    ) -> Bool {
+        for _ in 0..<count {
+            guard offset + 1 < bytes.count else { return false }
+            offset += 2 + (Int(bytes[offset]) << 8 | Int(bytes[offset + 1]))
+        }
+        return true
+    }
+
+    /// ISO/IEC 14496-15 `HEVCDecoderConfigurationRecord`: `chromaFormat` and
+    /// `bitDepthLumaMinus8` sit at fixed offsets 16 and 17.
+    private static func hevcCodingParameters(from bytes: [UInt8]) -> VideoCodingParameters {
+        guard bytes.count > 17 else { return VideoCodingParameters() }
+        return VideoCodingParameters(
+            chromaSubsampling: chromaSubsamplingLabel(chromaFormatIDC: Int(bytes[16] & 0x03)),
+            bitDepth: 8 + Int(bytes[17] & 0x07)
+        )
+    }
+
+    /// AV1 codec configuration box: sequence-header flags in byte 2.
+    private static func av1CodingParameters(from bytes: [UInt8]) -> VideoCodingParameters {
+        guard bytes.count > 2 else { return VideoCodingParameters() }
+        let sequenceProfile = Int((bytes[1] >> 5) & 0x07)
+        let highBitDepth = (bytes[2] & 0x40) != 0
+        let twelveBit = (bytes[2] & 0x20) != 0
+        let monochrome = (bytes[2] & 0x10) != 0
+        let subsamplingX = (bytes[2] & 0x08) != 0
+        let subsamplingY = (bytes[2] & 0x04) != 0
+        let bitDepth: Int
+        if sequenceProfile == 2, highBitDepth {
+            bitDepth = twelveBit ? 12 : 10
+        } else {
+            bitDepth = highBitDepth ? 10 : 8
+        }
+        let chromaSubsampling: String
+        if monochrome {
+            chromaSubsampling = "4:0:0"
+        } else if subsamplingX, subsamplingY {
+            chromaSubsampling = "4:2:0"
+        } else if subsamplingX {
+            chromaSubsampling = "4:2:2"
+        } else {
+            chromaSubsampling = "4:4:4"
+        }
+        return VideoCodingParameters(chromaSubsampling: chromaSubsampling, bitDepth: bitDepth)
+    }
+
+    private static func chromaSubsamplingLabel(chromaFormatIDC: Int) -> String? {
+        switch chromaFormatIDC {
+        case 0:
+            return "4:0:0"
+        case 1:
+            return "4:2:0"
+        case 2:
+            return "4:2:2"
+        case 3:
+            return "4:4:4"
+        default:
+            return nil
+        }
     }
 
     private static func fourCharacterCode(_ code: FourCharCode) -> String {

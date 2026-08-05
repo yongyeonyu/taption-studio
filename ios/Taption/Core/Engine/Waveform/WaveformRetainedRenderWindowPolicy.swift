@@ -116,7 +116,8 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         AdaptiveRetainedPageCapacityPolicy.minimumResidentViewportCount
     /// Rebuild only after the visible viewport consumes 1.25 of the initial
     /// 1.5-page pad, leaving a quarter-viewport safety strip.
-    nonisolated static let refreshSafetyViewportCount: CGFloat = 0.25
+    nonisolated static let refreshSafetyViewportCount: CGFloat =
+        WaveformRetainedPagePlan.defaultRefreshSafetyViewportCount
 
     /// Widest surface, in PIXELS, that Core Animation will still rasterize for
     /// the one lane on this page it draws itself: the SwiftUI ruler
@@ -281,25 +282,8 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         direction: SubtitleSegmentMaterializationDirection? = nil,
         recentCenterFrameDelta: Int = 0
     ) -> WaveformRetainedPixelWindow? {
-        guard viewportWidth.isFinite, viewportWidth > 0,
-              contentWidth.isFinite, contentWidth > 0,
-              contentOffsetX.isFinite else {
-            return nil
-        }
         let residentPageCount = AdaptiveRetainedPageCapacityPolicy.clamped(
             residentViewportCount
-        )
-        if contentWidth <= viewportWidth * residentPageCount {
-            return WaveformRetainedPixelWindow(startX: 0, width: contentWidth)
-        }
-
-        let visibleLeft = min(
-            max(0, -contentOffsetX),
-            max(0, contentWidth - viewportWidth)
-        )
-        let residentWidth = min(
-            contentWidth,
-            viewportWidth * residentPageCount
         )
         let trailingPad = WaveformRetainedPageRefillDirectionPolicy
             .refillWindow(
@@ -308,14 +292,21 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
                 recentCenterFrameDelta: recentCenterFrameDelta
             )
             .trailingViewportCount
-        let maximumStartX = max(0, contentWidth - residentWidth)
-        let startX = min(
-            max(0, visibleLeft - viewportWidth * trailingPad),
-            maximumStartX
-        )
+        // Package-owned placement: the retained content layer resolves the SAME
+        // page from the same function, so the rasterized window and the layer
+        // clip cannot drift apart.
+        guard let window = WaveformRetainedPagePlan.residentWindow(
+            contentOffsetX: contentOffsetX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            residentViewportCount: residentPageCount,
+            trailingViewportCount: trailingPad
+        ) else {
+            return nil
+        }
         return WaveformRetainedPixelWindow(
-            startX: startX,
-            width: residentWidth
+            startX: window.originX,
+            width: window.width
         )
     }
 
@@ -390,33 +381,16 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         viewportWidth: CGFloat,
         contentWidth: CGFloat
     ) -> Bool {
-        guard retainedWindow.startX.isFinite,
-              retainedWindow.width.isFinite,
-              contentOffsetX.isFinite,
-              viewportWidth.isFinite,
-              contentWidth.isFinite,
-              retainedWindow.width > 0,
-              viewportWidth > 0,
-              contentWidth > 0 else {
-            return false
-        }
-        if retainedWindow.width >= contentWidth {
-            return true
-        }
-
-        let maximumStartX = max(0, contentWidth - retainedWindow.width)
-        let startX = min(max(0, retainedWindow.startX), maximumStartX)
-        let endX = min(contentWidth, startX + retainedWindow.width)
-        let visibleStartX = min(
-            max(0, -contentOffsetX),
-            max(0, contentWidth - viewportWidth)
+        WaveformRetainedPagePlan.canReuseWindow(
+            WaveformRetainedPageWindow(
+                originX: retainedWindow.startX,
+                width: retainedWindow.width
+            ),
+            contentOffsetX: contentOffsetX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            refreshSafetyViewportCount: refreshSafetyViewportCount
         )
-        let visibleEndX = min(contentWidth, visibleStartX + viewportWidth)
-        let safetyWidth = viewportWidth * refreshSafetyViewportCount
-        let leadingSafety = startX > 0 ? safetyWidth : 0
-        let trailingSafety = endX < contentWidth ? safetyWidth : 0
-        return visibleStartX >= startX + leadingSafety
-            && visibleEndX <= endX - trailingSafety
     }
 
     /// Shared page-aligned pixel window in content space, or `nil` when the

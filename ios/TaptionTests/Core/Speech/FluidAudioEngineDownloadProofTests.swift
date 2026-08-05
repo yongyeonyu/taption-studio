@@ -90,6 +90,23 @@ struct FluidAudioEngineDownloadProofTests {
         // Subtitle truth is untouched by construction: the engine only returns
         // attributions keyed by the caller's own subtitle ids.
         #expect(Set(result.assignments.map(\.segmentID)) == Set(subtitles.map(\.id)))
+        // The engine has to actually separate the two voices. Before the
+        // pipeline bounds were passed to the SDK this came back as one speaker
+        // and Taption assigned nothing at all (field session 0C6F871B).
+        #expect(result.speakerCount >= 2)
+        #expect(result.selectedClusterCount >= 2)
+        #expect(result.separationConfidence != .indeterminate)
+        // Window accounting must name three different quantities.
+        #expect(result.analyzedWindowCount > 0)
+        #expect(result.subtitleWindowCount > 0)
+        #expect(result.speechWindowCount > 0)
+
+        // Same fixture through the first-party clusterer, so the two engines'
+        // cluster statistics are comparable in one run.
+        let builtIn = try await OnDeviceSpeakerDiarizer.analyze(
+            audio: audio,
+            subtitles: subtitles
+        )
 
         let audioSeconds = Self.turnSeconds * Double(turnCount)
         print(
@@ -104,7 +121,32 @@ struct FluidAudioEngineDownloadProofTests {
             rss_after_mb=\(residentAfter / (1024 * 1024)) \
             speakers=\(result.speakerCount) \
             confidence=\(result.separationConfidence.rawValue) \
-            score=\(String(format: "%.4f", result.clusterScore))
+            score=\(String(format: "%.4f", result.clusterScore)) \
+            k=\(result.selectedClusterCount) \
+            minority=\(String(format: "%.4f", result.minorityWindowShare)) \
+            analysis_windows=\(result.analyzedWindowCount) \
+            subtitle_windows=\(result.subtitleWindowCount) \
+            speech_windows=\(result.speechWindowCount) \
+            assigned=\(result.assignments.map(\.speakerID).joined(separator: ",")) \
+            multi_speaker_rows=\(result.assignments.filter { !$0.coSpeakerIDs.isEmpty }.count)
+            """
+        )
+        print(
+            """
+            BUILTIN_COMPARISON \
+            speakers=\(builtIn.speakerCount) \
+            confidence=\(builtIn.separationConfidence.rawValue) \
+            score=\(String(format: "%.4f", builtIn.clusterScore)) \
+            k=\(builtIn.selectedClusterCount) \
+            minority=\(String(format: "%.4f", builtIn.minorityWindowShare)) \
+            analysis_windows=\(builtIn.analyzedWindowCount) \
+            subtitle_windows=\(builtIn.subtitleWindowCount) \
+            speech_windows=\(builtIn.speechWindowCount) \
+            assigned=\(builtIn.assignments.map(\.speakerID).joined(separator: ",")) \
+            multi_speaker_rows=\(builtIn.assignments.filter { !$0.coSpeakerIDs.isEmpty }.count) \
+            scores_by_k=\(builtIn.clusterScoreByCount.sorted { $0.key < $1.key }
+                .map { "k\($0.key)=\(String(format: "%.4f", $0.value))" }
+                .joined(separator: ","))
             """
         )
 

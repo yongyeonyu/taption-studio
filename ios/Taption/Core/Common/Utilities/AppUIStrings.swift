@@ -53,6 +53,25 @@ enum AppUIStrings {
         "Possible recognition error — the on-device language model flagged this low-confidence caption. Compare it against the audio."
     static let subtitleWarningDetailPossibleRecognitionErrorReasonTemplate =
         "Possible recognition error — the on-device language model reviewed this low-confidence caption and reported: {detail}"
+    // Owner (build 38): 끝말 잘림/어색, 맞춤법 틀림 and 단어 이상. `{detail}` is
+    // the offending fragment taken verbatim from the caption, so the reader can
+    // see which word is meant without hunting for it in the row.
+    static let subtitleWarningDetailTruncatedEndingMidWordTemplate =
+        "Cut off mid-word — this caption ends inside a word ({detail}) and the next caption finishes it. Move the break to a word boundary, or merge the two captions."
+    static let subtitleWarningDetailTruncatedEndingHangingParticleTemplate =
+        "Awkward split — the particle {detail} is separated from the word it belongs to. Move the break so the word and its particle stay in the same caption."
+    static let subtitleWarningDetailAnomalousWordBrokenSyllableTemplate =
+        "Broken syllable — {detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio."
+    static let subtitleWarningDetailAnomalousWordRepeatedCharactersTemplate =
+        "Stuttered word — {detail} repeats the same character four or more times. That is normally a recognition artifact; correct the spelling."
+    static let subtitleWarningDetailAnomalousWordMixedScriptTemplate =
+        "Mixed alphabets — {detail} combines writing systems that do not occur together inside one word. Check it against the audio."
+    static let subtitleWarningDetailAnomalousWordNonwordRunTemplate =
+        "Not a word — {detail} has no readable letter pattern. That is normally a recognition artifact; correct it or delete it."
+    static let subtitleWarningDetailSpellingKoreanTemplate =
+        "Spelling — {detail}. This form is not standard Korean; correct it before export."
+    static let subtitleWarningDetailSpellingDictionaryTemplate =
+        "Spelling — the on-device dictionary does not know {count} word(s) in this caption: {detail}. Correct them, or leave them if they are names."
     static let subtitleWarningDetailTimingOverlapTemplate =
         "Timing overlap — this caption's time range runs into another caption, so both would be on screen at once. Move a start or end time; most subtitle formats reject overlapping cues."
     static let subtitleWarningDetailTextChangedTemplate =
@@ -254,6 +273,12 @@ enum AppUIStrings {
     /// Per-tab start for Auto Caption only, next to the merged menu's combined
     /// 시작 / 정지 bar.
     static let autoCaptionStartButtonTitle = "Start Auto Caption"
+    /// Per-tab descriptions of the merged Auto Caption menu (owner 2026-08-05
+    /// "각 탭별로 설명을 추가"). 컷 분석 already shipped one; these give the
+    /// other tabs the same plain title + detail introduction.
+    static let autoCaptionSectionDetail = "Turns the video's speech into subtitles on this device, using the recognition model you select below."
+    static let vadSectionTitle = "Speech Region Detection (VAD)"
+    static let vadSectionDetail = "Finds where speech actually occurs in the audio, so subtitles and cut boundaries follow real speech instead of silence."
     static let cutAnalysisSectionTitle = "Video Cut Analysis (Clip Split)"
     static let cutAnalysisSectionDetail = "Independently of speech VAD, finds scene changes with 1-frame precision and splits clips."
     static let cutAnalysisPrecisionTitle = "Precision"
@@ -534,6 +559,10 @@ enum AppUIStrings {
     static let voiceScriptAuthoringUnavailableMessage = "Script mode unavailable."
     static let voiceInputVADSegmentsUnavailableMessage = "Voice subtitles unavailable."
     static let subtitleStyleTitle = "Subtitle Style"
+    static let subtitleStylePreviewSpeaker1Sample = "Speaker 1 preview"
+    /// Owner: the speaker-2 sample runs long on purpose so alignment and icon
+    /// alignment differences are visible in the preview.
+    static let subtitleStylePreviewSpeaker2Sample = "Speaker 2 preview line, long enough to show alignment"
     static let subtitleStyleTextTabTitle = "Text"
     static let subtitleStyleEffectTabTitle = "Effect"
     static let subtitleStyleBackgroundTabTitle = "Background"
@@ -542,6 +571,14 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerCustomizationTitle = "Premium Speaker Customization"
     static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to the S1 through S4 speakers."
     static let subtitleStyleSpeakerPrefixTitle = "Prefix"
+    static let subtitleStyleSpeakerPrefixStyleButtonTitle = "Style"
+    static let subtitleStyleSpeakerPrefixStyleTitle = "Prefix Style"
+    static let subtitleStyleSpeakerPrefixStyleDetail = "These settings apply to the prefix text only, not to the caption body."
+    static let subtitleStyleSpeakerPrefixStyleCustomFontTitle = "Custom Font"
+    static let subtitleStyleSpeakerPrefixStyleCustomTextColorTitle = "Custom Text Color"
+    static let subtitleStyleSpeakerPrefixStyleInheritedDetail = "Prefix follows the caption font and the speaker color."
+    static let subtitleStyleSpeakerPrefixStyleResetTitle = "Reset Prefix Style"
+    static let subtitleStyleSpeakerPrefixStyleDoneTitle = "Done"
     static let subtitleStyleSpeakerAvatarTitle = "Avatar"
     static let subtitleStyleSpeakerAvatarNoneTitle = "None"
     static let subtitleStyleSpeakerAvatarFavoritesTitle = "Favorites"

@@ -235,6 +235,27 @@ struct TouchWidgetPopupRoutingTests {
                 claimsHomeRecentList: true
             ) == .subtitleSplitHandle
         )
+        // Owner (build 38): a TAP inside 자막 분할 모드 reaches the dialog's own
+        // 취소/확인, so it outranks the handle the same dialog gives the drag.
+        // Everything else is unchanged when no tap action is claimed.
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .subtitleSplitDivider,
+                claimsSubtitleSplitHandle: true,
+                claimsHomeRecentList: false,
+                claimsSubtitleSplitTapAction: true
+            ) == .subtitleSplitTapAction
+        )
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .subtitleSplitDivider,
+                claimsSubtitleSplitHandle: true,
+                claimsHomeRecentList: false,
+                claimsSubtitleSplitTapAction: false
+            ) == .subtitleSplitHandle
+        )
+        #expect(TouchWidgetTrackpadGestureRoute.subtitleSplitTapAction.rawValue
+            == "subtitle_split_tap_action")
     }
 
     @Test func routeDiagnosticNamesAreStableSnakeCase() {
@@ -274,8 +295,11 @@ struct TouchWidgetPopupRoutingTests {
             "two_finger_slice",
             "pinch"
         ] {
+            // Prefix only: the two one-finger taps additionally declare
+            // themselves as taps so the row can name the dialog action they
+            // reach instead of the handle the same dialog gives the drag.
             #expect(
-                view.contains(#"logTrackpadGestureRoute(gesture: "\#(gesture)")"#),
+                view.contains(#"logTrackpadGestureRoute(gesture: "\#(gesture)""#),
                 "gesture \(gesture) must name its winning route"
             )
         }

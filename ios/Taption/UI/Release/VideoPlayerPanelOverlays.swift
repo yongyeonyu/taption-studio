@@ -22,6 +22,11 @@ struct VideoCanvasControlsInteractionFramePreferenceKey: PreferenceKey {
 }
 
 nonisolated enum VideoCanvasControlsPopoverLayoutPolicy {
+    /// Gap kept between the card's bottom edge and whatever bounds it (the
+    /// software keyboard or the bottom-menu band). Same constant the marker
+    /// popups use, so both surfaces clear an obstruction identically.
+    static let boundaryGap = TouchWidgetPopupPlacementPolicy.keyboardGap
+
     static func buttonHeight(compact: Bool) -> CGFloat {
         compact ? 22 : 24
     }
@@ -30,27 +35,74 @@ nonisolated enum VideoCanvasControlsPopoverLayoutPolicy {
         compact ? 6 : 8
     }
 
+    /// The pinned Apply All footer's laid-out height (button + its padding +
+    /// the 1pt separator), so a content-fitted card can reserve it without
+    /// measuring the footer separately.
+    static func footerHeight(compact: Bool) -> CGFloat {
+        (compact ? 26 : 28) + (compact ? 8 : 10) * 2 + 1
+    }
+
+    /// Owner ("캔버스 메뉴 팝업이 하단 잘림. 다 보이게 맞춰죠"): the card is
+    /// anchored under the Canvas button INSIDE the video widget, but the space
+    /// it may occupy is the editor canvas below that button — not the video
+    /// widget's own height. Measured from the video widget's top edge, so the
+    /// result feeds `size(availableHeight:)` unchanged.
+    ///
+    /// The result is never smaller than the video widget itself, so a layout
+    /// with no free canvas below keeps exactly its previous placement.
+    static func canvasAvailableHeight(
+        videoWidgetFrame: CGRect,
+        hostHeight: CGFloat,
+        bottomLimitY: CGFloat?,
+        keyboardHeight: CGFloat,
+        isConstrainedToWidget: Bool
+    ) -> CGFloat {
+        let widgetHeight = max(1, videoWidgetFrame.height)
+        guard !isConstrainedToWidget else { return widgetHeight }
+        var limit = min(bottomLimitY ?? hostHeight, hostHeight)
+        if keyboardHeight > 0 {
+            limit = min(limit, hostHeight - keyboardHeight - boundaryGap)
+        }
+        return max(widgetHeight, limit - videoWidgetFrame.minY)
+    }
+
     static func size(
         availableWidth: CGFloat,
         availableHeight: CGFloat,
-        compact: Bool
+        compact: Bool,
+        preferredContentHeight: CGFloat = 0
     ) -> CGSize {
         let horizontalInset: CGFloat = compact ? 16 : 20
         let bottomInset: CGFloat = compact ? 6 : 8
         let maximumWidth: CGFloat = compact ? 278 : 326
         let maximumHeight: CGFloat = compact ? 430 : 510
         let width = min(maximumWidth, max(1, availableWidth - horizontalInset))
-        let height = min(
-            maximumHeight,
-            max(
-                1,
-                availableHeight
-                    - buttonHeight(compact: compact)
-                    - spacing(compact: compact)
-                    - bottomInset
-            )
+        let fittingHeight = max(
+            1,
+            availableHeight
+                - buttonHeight(compact: compact)
+                - spacing(compact: compact)
+                - bottomInset
         )
-        return CGSize(width: width, height: height)
+        // The card asks for exactly as much as its content needs; only the
+        // space that actually exists clamps it. Without a measured content
+        // height the previous fixed maximum is the request, so the resting
+        // placement is unchanged.
+        let requestedHeight = preferredContentHeight > 0
+            ? preferredContentHeight
+            : maximumHeight
+        return CGSize(width: width, height: min(max(1, requestedHeight), fittingHeight))
+    }
+}
+
+/// The canvas card's natural content height, published by the scrollable
+/// section stack so the card can size itself to its rows instead of a fixed
+/// maximum that cut the last ones off.
+struct VideoCanvasControlsContentHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
@@ -346,6 +398,10 @@ struct VideoCanvasControlsMenuView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Binding var isPresented: Bool
     @State private var isCanvasSizeEditorPresented = false
+    /// The scrollable section stack's own laid-out height. The card is sized to
+    /// it (clamped by the canvas), so every row — including the last Fit Method
+    /// row — is visible instead of falling below a fixed maximum height.
+    @State private var measuredContentHeight: CGFloat = 0
     @State private var customWidthText = ""
     @State private var customHeightText = ""
     @State private var customAspectWidthText = ""
@@ -399,8 +455,15 @@ struct VideoCanvasControlsMenuView: View {
         VideoCanvasControlsPopoverLayoutPolicy.size(
             availableWidth: availableWidth,
             availableHeight: availableHeight,
-            compact: compact
+            compact: compact,
+            preferredContentHeight: preferredCardHeight
         )
+    }
+
+    private var preferredCardHeight: CGFloat {
+        guard measuredContentHeight > 0 else { return 0 }
+        return measuredContentHeight
+            + VideoCanvasControlsPopoverLayoutPolicy.footerHeight(compact: compact)
     }
 
     private var interactionFrameReporter: some View {
@@ -461,6 +524,8 @@ struct VideoCanvasControlsMenuView: View {
         .frame(width: resolvedPopoverWidth, height: resolvedPopoverHeight)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .zIndex(10_001)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("card.video.canvas_settings")
     }
 
     /// Apply All lives in a pinned footer OUTSIDE the scroll content: on the
@@ -560,9 +625,24 @@ struct VideoCanvasControlsMenuView: View {
                 }
             }
             .padding(compact ? 10 : 12)
+            // Laid out at its ideal height inside the scroll view, so this is
+            // the card's natural content height and never depends on the card
+            // height it feeds.
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: VideoCanvasControlsContentHeightPreferenceKey.self,
+                        value: proxy.size.height
+                    )
+                }
+            }
         }
         .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
         .accessibilityIdentifier("panel.video.canvas_settings")
+        .onPreferenceChange(VideoCanvasControlsContentHeightPreferenceKey.self) { height in
+            guard abs(measuredContentHeight - height) > 0.5 else { return }
+            measuredContentHeight = height
+        }
     }
 
     private var canvasSizeEditor: some View {

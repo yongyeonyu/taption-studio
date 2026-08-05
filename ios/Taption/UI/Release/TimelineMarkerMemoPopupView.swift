@@ -156,12 +156,13 @@ struct TimelineMarkerMemoPopupView: View {
                             isDeleteConfirmationPresented = true
                         } label: {
                             Text(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle))
-                                .font(.system(
-                                    size: TaptionControlMetrics.textButtonFontSize,
-                                    weight: .semibold
-                                ))
+                                .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
                                 .foregroundStyle(palette.destructiveAccent)
-                                .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                                .frame(
+                                    minWidth: 82,
+                                    minHeight: TaptionButtonFamily.touchWidgetAction
+                                        .metrics.visibleHeight
+                                )
                                 .background(palette.subtleControlFill)
                                 .clipShape(
                                     RoundedRectangle(
@@ -178,14 +179,19 @@ struct TimelineMarkerMemoPopupView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .taptionButtonFamilyHitTarget(.touchWidgetAction)
                         .accessibilityIdentifier("button.timeline_marker.memo.delete")
 
                         Spacer(minLength: 0)
                         Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), action: onCancel)
                             .buttonStyle(.plain)
-                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                            .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
                             .foregroundStyle(palette.primaryText)
-                            .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                            .frame(
+                                    minWidth: 82,
+                                    minHeight: TaptionButtonFamily.touchWidgetAction
+                                        .metrics.visibleHeight
+                                )
                             .background(palette.subtleControlFill)
                             .clipShape(
                                 RoundedRectangle(
@@ -200,18 +206,20 @@ struct TimelineMarkerMemoPopupView: View {
                                 )
                                 .stroke(palette.cardBorder, lineWidth: 1)
                             )
+                            .taptionButtonFamilyHitTarget(.touchWidgetAction)
                             .accessibilityIdentifier("button.timeline_marker.memo.cancel")
 
                         Button {
                             onSave(memo, chapterTitle)
                         } label: {
                             Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
-                                .font(.system(
-                                    size: TaptionControlMetrics.textButtonFontSize,
-                                    weight: .semibold
-                                ))
+                                .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
                                 .foregroundStyle(palette.accentOnPrimary)
-                                .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                                .frame(
+                                    minWidth: 82,
+                                    minHeight: TaptionButtonFamily.touchWidgetAction
+                                        .metrics.visibleHeight
+                                )
                                 .background(palette.accentPrimaryStrongFill)
                                 .clipShape(
                                     RoundedRectangle(
@@ -221,6 +229,7 @@ struct TimelineMarkerMemoPopupView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .taptionButtonFamilyHitTarget(.touchWidgetAction)
                         .accessibilityIdentifier("button.timeline_marker.memo.save")
                     }
                 }

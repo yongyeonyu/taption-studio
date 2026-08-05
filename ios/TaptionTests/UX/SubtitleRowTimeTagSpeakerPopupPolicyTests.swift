@@ -141,6 +141,95 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         ))
     }
 
+    // MARK: - A: overview-zoom reachability (owner build 38)
+
+    /// Owner (build 38, device): "태그 눌러서 시간 조정하는 메뉴 사라짐".
+    ///
+    /// The numbers come from the owner's own session log
+    /// (`TaptionLogs-20260805-185038`): project 1692.583 s with an 8 s zoom
+    /// window, so the triangle threshold is 211.573. Two subtitle boundary
+    /// drags COMMITTED at zoom scale 175.568 (`subtitle_boundary_adjusted`
+    /// 09:49:03.737 and 09:49:08.289), then nine time-tag taps at that same
+    /// scale produced only `subtitle_select_from_editor`.
+    ///
+    /// The zoom gate itself is correct and must stay false here — this pins
+    /// that the time-tag popup no longer depends on it.
+    @Test func ownerBuild38OverviewZoomKeepsTheTimeTagReachable() {
+        let totalDuration = 1692.5833333333333
+        let detailWindow = 8.0
+        let observedScale = 175.568
+
+        #expect(
+            TimelineZoomState.timelineEditingScaleThreshold(
+                totalDuration: totalDuration,
+                detailWindowDuration: detailWindow
+            ) == 211.57291666666666
+        )
+        #expect(!TimelineZoomState(scale: observedScale).allowsTimelineEditing(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindow
+        ))
+        #expect(
+            SubtitleEditorTimeTagInteractionPolicy.isAvailable(
+                showsTimeTags: true,
+                isGap: false
+            )
+        )
+    }
+
+    @Test func timeTagAvailabilityFollowsTheDrawnTagOnRealSubtitleRows() {
+        #expect(
+            SubtitleEditorTimeTagInteractionPolicy.isAvailable(
+                showsTimeTags: true,
+                isGap: false
+            )
+        )
+        // No drawn tag, no tap target.
+        #expect(
+            !SubtitleEditorTimeTagInteractionPolicy.isAvailable(
+                showsTimeTags: false,
+                isGap: false
+            )
+        )
+        // A silence row's tags keep the editing gate they always had.
+        #expect(
+            !SubtitleEditorTimeTagInteractionPolicy.isAvailable(
+                showsTimeTags: true,
+                isGap: true
+            )
+        )
+    }
+
+    @Test func timeTagStaysTouchableWhenTheTimelineIsReadOnly() throws {
+        let componentsSource = try sourceFile("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+        let buttonSource = try sourceSlice(
+            componentsSource,
+            from: "var subtitleTimeTagButton: some View",
+            to: "var speakerIconLane: some View"
+        )
+        #expect(buttonSource.contains("allowsContentEditing || allowsTimeTagInteraction"))
+
+        let rowSource = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
+        #expect(rowSource.contains("SubtitleEditorTimeTagInteractionPolicy.isAvailable"))
+        let handlerSource = try sourceSlice(
+            rowSource,
+            from: "func handleTimeTagTap()",
+            to: "func selectRowIfDisplayMode()"
+        )
+        #expect(handlerSource.contains("guard allowsContentEditing || allowsTimeTagInteraction else"))
+
+        // The panel's read-only lid must not cover the button the row just
+        // kept alive.
+        let panelSource = try sourceFile("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        #expect(panelSource.contains("let allowsTimeTagInteraction"))
+        #expect(panelSource.contains(
+            "allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction"
+        ))
+        #expect(panelSource.contains(
+            "!allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction"
+        ))
+    }
+
     // MARK: - B: speaker badge picker wiring guards
 
     @Test func speakerBadgeOpensPickerInsteadOfBlindCycling() throws {

@@ -16,8 +16,8 @@ nonisolated enum SpeakerDiarizationSubtitleAssembler {
         assignments: [SpeakerDiarizationAssignment],
         to subtitles: [SubtitleSegment]
     ) -> SpeakerDiarizationSubtitleAssemblyResult {
-        let speakerByID = Dictionary(
-            assignments.map { ($0.segmentID, normalizedSpeakerID($0.speakerID)) },
+        let assignmentByID = Dictionary(
+            assignments.map { ($0.segmentID, $0) },
             uniquingKeysWith: { _, newer in newer }
         )
         var twoLineDialogueCount = 0
@@ -25,19 +25,43 @@ nonisolated enum SpeakerDiarizationSubtitleAssembler {
         // insertion. Position i in equals position i out.
         let output = subtitles.map { segment -> SubtitleSegment in
             guard !segment.isGap,
-                  let speaker = speakerByID[segment.id] else {
+                  let assignment = assignmentByID[segment.id] else {
                 return segment
             }
-            guard isTwoTurnDialogueCaption(segment.text) else {
-                return segment.updatingSpeaker(speaker)
+            let speaker = normalizedSpeakerID(assignment.speakerID)
+            let coSpeakers = assignment.coSpeakerIDs
+                .map(normalizedSpeakerID)
+                .filter { $0 != speaker }
+            guard !coSpeakers.isEmpty else {
+                // Overwrite, not merge: a plain single-speaker result must also
+                // erase a multi-speaker attribution an earlier run wrote, or the
+                // stale extra speaker keeps matching the editor's speaker filter
+                // forever. `updatingSpeaker` alone rewrites the array in place
+                // instead of dropping it.
+                return segment.speakerLineAssignments == nil
+                    ? segment.updatingSpeaker(speaker)
+                    : SubtitleSegment(
+                        id: segment.id,
+                        index: segment.index,
+                        start: segment.start,
+                        end: segment.end,
+                        text: segment.text,
+                        speaker: speaker,
+                        speakerLineAssignments: nil,
+                        isGap: segment.isGap,
+                        source: segment.source
+                    )
             }
-            twoLineDialogueCount += 1
-            // A caption the author already wrote as two dialogue lines keeps its
-            // exact text; only the per-line attribution is added, so the two-line
-            // presentation is metadata rather than a rewrite.
-            return segment.updatingSpeakerLineAssignments(
-                [speaker, nextSpeaker(after: speaker)]
-            )
+            if isTwoTurnDialogueCaption(segment.text) {
+                twoLineDialogueCount += 1
+            }
+            // Measured simultaneous speakers, primary first. The caption text is
+            // never touched; on a caption that is already written as two dialogue
+            // lines the same array also drives per-line decoration, which is why
+            // this replaced the old fabricated `nextSpeaker(after:)` partner —
+            // that partner was a fixed table lookup, so a caption whose speakers
+            // were S3 and S4 was filed under S4 and the *unused* S2.
+            return segment.updatingSpeakerLineAssignments([speaker] + coSpeakers)
         }
         return SpeakerDiarizationSubtitleAssemblyResult(
             subtitles: output,
@@ -78,14 +102,5 @@ nonisolated enum SpeakerDiarizationSubtitleAssembler {
 
     private static func normalizedSpeakerID(_ raw: String) -> String {
         SpeakerPresentation.normalizedID(raw) ?? "00"
-    }
-
-    private static func nextSpeaker(after speaker: String) -> String {
-        switch normalizedSpeakerID(speaker) {
-        case "00": return "01"
-        case "01": return "00"
-        case "02": return "00"
-        default: return "01"
-        }
     }
 }

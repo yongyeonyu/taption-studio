@@ -733,6 +733,9 @@ extension EditorCanvasView {
             isSubtitleStylePopupPresented = false
             isEditorSettingsPopupPresented = false
             cancelVoiceInputPanels()
+            // Same menu-open contract as the bottom-menu entry: the selection
+            // is resolved against the installed models before the popup renders.
+            onPrewarmWhisperRecognitionModel()
             autoCaptionMenuInitialTab = .vad
             isWhisperRecognitionPopupPresented = true
         }
@@ -1502,11 +1505,17 @@ extension EditorCanvasView {
                         }
                     ),
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
+                    // 적용 (owner 2026-08-05): one press commits the WHOLE
+                    // menu. The VAD tab's drafted settings are the only pending
+                    // state, so they land first and the model then closes the
+                    // action for every tab — including the controls that
+                    // already applied themselves as they were touched.
                     onApply: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
                         if startFresh {
                             onResetNLETimelineForFreshVAD()
                         }
+                        onApplyAutoCaptionMenuSettings(startFresh)
                     },
                     onStart: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)

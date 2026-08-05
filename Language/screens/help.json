@@ -1609,6 +1609,25 @@
       "topicOrder": 23
     },
     {
+      "variable": "helpTouchWidgetSlide10",
+      "source": "Zoom buttons — four buttons at the top of the control column. + and - change the zoom one step, the seconds button (8s by default, set in Settings) fits the visible width to that duration, and the percent button shows the current zoom and returns to fit-to-view when tapped. Subtitle editing is available from the seconds-button zoom through maximum zoom.",
+      "eng": "Zoom buttons — four buttons at the top of the control column. + and - change the zoom one step, the seconds button (8s by default, set in Settings) fits the visible width to that duration, and the percent button shows the current zoom and returns to fit-to-view when tapped. Subtitle editing is available from the seconds-button zoom through maximum zoom.",
+      "kor": "줌 버튼 — 제어 열 맨 위의 네 버튼입니다. +와 −는 배율을 한 단계씩 바꾸고, 초 버튼(기본 8s, 설정에서 변경)은 화면 너비를 그 길이에 맞추며, % 버튼은 현재 배율을 보여 주고 누르면 전체 보기로 돌아갑니다. 자막 편집은 초 버튼 배율부터 최대 확대까지 가능합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "kind": "helpSlide",
+      "topicID": "help-touch-widget",
+      "slideID": "help-touch-widget-slide-10",
+      "slideOrder": 10,
+      "imageName": "help_touch_widget_zoom_buttons",
+      "topicOrder": 23
+    },
+    {
       "variable": "helpTouchWidgetSlide2",
       "source": "Precise scrub — press and hold for about 0.2 seconds, then drag. The playhead turns purple, the red knob turns square, and the timeline steps one frame per fixed amount of travel with one haptic tick per frame. The step is the same at every zoom, so you can land on a frame without zooming in, and Settings › Detail Search Rate sets how far the finger travels per frame.",
       "eng": "Precise scrub — press and hold for about 0.2 seconds, then drag. The playhead turns purple, the red knob turns square, and the timeline steps one frame per fixed amount of travel with one haptic tick per frame. The step is the same at every zoom, so you can land on a frame without zooming in, and Settings › Detail Search Rate sets how far the finger travels per frame.",
@@ -1758,25 +1777,6 @@
       "slideID": "help-touch-widget-slide-9",
       "slideOrder": 9,
       "imageName": "help_touch_widget_special_buttons",
-      "topicOrder": 23
-    },
-    {
-      "variable": "helpTouchWidgetSlide10",
-      "source": "Zoom buttons — four buttons at the top of the control column. + and - change the zoom one step, the seconds button (8s by default, set in Settings) fits the visible width to that duration, and the percent button shows the current zoom and returns to fit-to-view when tapped. Subtitle editing is available from the seconds-button zoom through maximum zoom.",
-      "eng": "Zoom buttons — four buttons at the top of the control column. + and - change the zoom one step, the seconds button (8s by default, set in Settings) fits the visible width to that duration, and the percent button shows the current zoom and returns to fit-to-view when tapped. Subtitle editing is available from the seconds-button zoom through maximum zoom.",
-      "kor": "줌 버튼 — 제어 열 맨 위의 네 버튼입니다. +와 −는 배율을 한 단계씩 바꾸고, 초 버튼(기본 8s, 설정에서 변경)은 화면 너비를 그 길이에 맞추며, % 버튼은 현재 배율을 보여 주고 누르면 전체 보기로 돌아갑니다. 자막 편집은 초 버튼 배율부터 최대 확대까지 가능합니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "kind": "helpSlide",
-      "topicID": "help-touch-widget",
-      "slideID": "help-touch-widget-slide-10",
-      "slideOrder": 10,
-      "imageName": "help_touch_widget_zoom_buttons",
       "topicOrder": 23
     },
     {

@@ -6,6 +6,38 @@ enum LumaStoreZipPayload: Sendable {
     case file(URL)
 }
 
+/// Byte-level progress for a package write. The writer streams every media file
+/// twice (checksum pass, then payload pass), so the reporter's total is twice
+/// the media byte count and a large Files-imported source still advances the
+/// shared export progress surface smoothly.
+nonisolated final class LumaStoreZipProgressReporter: @unchecked Sendable {
+    private let totalWorkByteCount: Int64
+    private let report: @Sendable (Double) -> Void
+    private let lock = NSLock()
+    private var processedByteCount: Int64 = 0
+    private var lastReportedFraction: Double = -1
+
+    nonisolated init(totalByteCount: Int64, report: @escaping @Sendable (Double) -> Void) {
+        self.totalWorkByteCount = max(1, totalByteCount * 2)
+        self.report = report
+    }
+
+    nonisolated func advance(byteCount: Int) {
+        var fractionToReport: Double?
+        lock.lock()
+        processedByteCount += Int64(byteCount)
+        let fraction = min(1, Double(processedByteCount) / Double(totalWorkByteCount))
+        if fraction - lastReportedFraction >= 0.005 || fraction >= 1 {
+            lastReportedFraction = fraction
+            fractionToReport = fraction
+        }
+        lock.unlock()
+        if let fractionToReport {
+            report(fractionToReport)
+        }
+    }
+}
+
 struct LumaStoreZipEntry: Sendable {
     let name: String
     let payload: LumaStoreZipPayload
@@ -16,7 +48,7 @@ struct LumaStoreZipEntry: Sendable {
 
     nonisolated init(name: String, data: Data) throws {
         guard data.count <= Int(UInt32.max) else {
-            throw LumaProjectExportError.writeFailed("Luma package entries over 4 GB are not supported yet.")
+            throw LumaProjectExportError.mediaTooLarge(name)
         }
         self.name = name
         self.payload = .data(data)
@@ -27,8 +59,12 @@ struct LumaStoreZipEntry: Sendable {
         self.crc = Self.crc32(for: data)
     }
 
-    nonisolated init(name: String, fileURL: URL) throws {
-        let checksum = try Self.crc32AndSize(for: fileURL)
+    nonisolated init(
+        name: String,
+        fileURL: URL,
+        progress: LumaStoreZipProgressReporter? = nil
+    ) throws {
+        let checksum = try Self.crc32AndSize(for: fileURL, name: name, progress: progress)
         self.name = name
         self.payload = .file(fileURL)
         self.size = checksum.size
@@ -47,8 +83,17 @@ struct LumaStoreZipEntry: Sendable {
         }
     }
 
-    private nonisolated static func crc32AndSize(for fileURL: URL) throws -> (crc: UInt32, size: UInt32) {
-        let handle = try FileHandle(forReadingFrom: fileURL)
+    private nonisolated static func crc32AndSize(
+        for fileURL: URL,
+        name: String,
+        progress: LumaStoreZipProgressReporter?
+    ) throws -> (crc: UInt32, size: UInt32) {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else {
+            // A Files-imported source that is missing, not downloaded, or outside
+            // the current sandbox grant fails here; the caller turns this into the
+            // localized "reopen it from Files" message instead of a raw POSIX one.
+            throw LumaProjectExportError.sourceUnreadable(name)
+        }
         defer { try? handle.close() }
 
         var crcValue: UInt32 = 0
@@ -62,8 +107,9 @@ struct LumaStoreZipEntry: Sendable {
 
             totalSize += UInt64(chunk.count)
             guard totalSize <= UInt64(UInt32.max) else {
-                throw LumaProjectExportError.writeFailed("Luma package entries over 4 GB are not supported yet.")
+                throw LumaProjectExportError.mediaTooLarge(name)
             }
+            progress?.advance(byteCount: chunk.count)
             crcValue = chunk.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) -> UInt32 in
                 guard let baseAddress = ptr.baseAddress else {
                     return crcValue
@@ -104,7 +150,11 @@ struct LumaStoreZipCreator {
         let localHeaderOffset: UInt32
     }
 
-    nonisolated static func writeZip(entries: [LumaStoreZipEntry], to url: URL) throws {
+    nonisolated static func writeZip(
+        entries: [LumaStoreZipEntry],
+        to url: URL,
+        progress: LumaStoreZipProgressReporter? = nil
+    ) throws {
         try Task.checkCancellation()
         guard entries.count <= Int(UInt16.max) else {
             throw LumaProjectExportError.writeFailed("Luma package contains too many entries.")
@@ -126,7 +176,12 @@ struct LumaStoreZipCreator {
             let nameData = try zipNameData(for: entry.name)
             let localHeaderOffset = UInt32(currentOffset)
             try writeLocalHeader(entry: entry, nameData: nameData, to: handle, currentOffset: &currentOffset)
-            let writtenSize = try writePayload(entry.payload, to: handle, currentOffset: &currentOffset)
+            let writtenSize = try writePayload(
+                entry.payload,
+                to: handle,
+                currentOffset: &currentOffset,
+                progress: progress
+            )
             guard writtenSize == UInt64(entry.size) else {
                 throw LumaProjectExportError.writeFailed("Luma package source changed while writing.")
             }
@@ -225,7 +280,8 @@ struct LumaStoreZipCreator {
     private nonisolated static func writePayload(
         _ payload: LumaStoreZipPayload,
         to handle: FileHandle,
-        currentOffset: inout UInt64
+        currentOffset: inout UInt64,
+        progress: LumaStoreZipProgressReporter?
     ) throws -> UInt64 {
         var writtenSize: UInt64 = 0
         switch payload {
@@ -244,6 +300,7 @@ struct LumaStoreZipCreator {
                 }
                 try write(chunk, to: handle, currentOffset: &currentOffset)
                 writtenSize += UInt64(chunk.count)
+                progress?.advance(byteCount: chunk.count)
             }
         }
         return writtenSize

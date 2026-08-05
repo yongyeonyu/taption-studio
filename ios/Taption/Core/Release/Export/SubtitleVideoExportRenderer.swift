@@ -11,19 +11,31 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool
     let speakerColorHex: String?
+    /// Leading speaker prefix inside `text`, and the span style it carries.
+    ///
+    /// Owner (build 38): the 접두어 can be styled on its own, and this renderer
+    /// draws both the burned-in export and the live video overlay raster, so the
+    /// styled span has to exist here or the video would keep showing the old
+    /// look. `nil`/inherited leaves every glyph exactly as before.
+    let prefixText: String?
+    let prefixStyle: ResolvedSubtitlePrefixStyle?
 
     nonisolated init(
         text: String,
         avatarToken: String?,
         avatarCropMode: SpeakerAvatarCropMode?,
         avatarShowsBorder: Bool,
-        speakerColorHex: String?
+        speakerColorHex: String?,
+        prefixText: String? = nil,
+        prefixStyle: ResolvedSubtitlePrefixStyle? = nil
     ) {
         self.text = text
         self.avatarToken = avatarToken
         self.avatarCropMode = avatarCropMode
         self.avatarShowsBorder = avatarShowsBorder
         self.speakerColorHex = speakerColorHex
+        self.prefixText = prefixText
+        self.prefixStyle = prefixStyle
     }
 }
 
@@ -64,7 +76,9 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
                     $0.avatarToken ?? "",
                     $0.avatarCropMode?.rawValue ?? "",
                     $0.avatarShowsBorder ? "border" : "no-border",
-                    $0.speakerColorHex ?? ""
+                    $0.speakerColorHex ?? "",
+                    $0.prefixText ?? "",
+                    $0.prefixStyle.map { String(reflecting: $0) } ?? ""
                 ].joined(separator: "~")
             }.joined(separator: "^")
         ].joined(separator: "|")
@@ -410,6 +424,21 @@ enum SubtitleVideoExportRenderer {
         let iconAlignmentMode: SubtitleIconAlignmentMode
         let renderWidth: CGFloat
         let renderHeight: CGFloat
+        /// The container the presentation metrics were scaled against, kept so a
+        /// prefix span can be scaled through the same functions as the caption.
+        let metricsContainerWidth: CGFloat
+        let metricsContainerHeight: CGFloat?
+    }
+
+    /// Everything the CoreText passes need to draw one styled prefix span.
+    private struct PrefixSpanPlan {
+        let range: NSRange
+        nonisolated(unsafe) let font: CTFont?
+        let textColor: CGColor?
+        let boxColor: CGColor?
+        let boxPaddingX: CGFloat
+        let boxPaddingY: CGFloat
+        let boxCornerRadius: CGFloat
     }
 
     private struct RenderedLineLayout {
@@ -420,6 +449,8 @@ enum SubtitleVideoExportRenderer {
         let avatarImage: CGImage?
         let avatarSize: CGFloat
         let avatarGap: CGFloat
+        let prefixSpan: PrefixSpanPlan?
+        nonisolated(unsafe) let prefixBoxAttributes: [NSAttributedString.Key: Any]?
 
         nonisolated var avatarBlockWidth: CGFloat {
             avatarImage == nil ? 0 : avatarSize + avatarGap
@@ -785,7 +816,14 @@ enum SubtitleVideoExportRenderer {
                 avatarToken: trimmedAvatarToken.isEmpty ? nil : trimmedAvatarToken,
                 avatarCropMode: trimmedAvatarToken.isEmpty ? nil : line.avatarCropMode,
                 avatarShowsBorder: line.avatarShowsBorder ?? false,
-                speakerColorHex: line.speakerID.flatMap { normalized.speakerColorHex(forSpeakerID: $0) }
+                speakerColorHex: line.speakerID.flatMap { normalized.speakerColorHex(forSpeakerID: $0) },
+                prefixText: trimmedPrefix.isEmpty ? nil : trimmedPrefix,
+                prefixStyle: trimmedPrefix.isEmpty
+                    ? nil
+                    : SubtitlePrefixStylePresentation.resolve(
+                        settings: normalized,
+                        speakerID: line.speakerID
+                    )
             )
         }
         let text = renderedLines.map(\.text).joined(separator: "\n")
@@ -1088,8 +1126,188 @@ enum SubtitleVideoExportRenderer {
                 : nil,
             iconAlignmentMode: normalized.iconAlignmentMode,
             renderWidth: CGFloat(width),
-            renderHeight: CGFloat(height)
+            renderHeight: CGFloat(height),
+            metricsContainerWidth: containerWidth,
+            metricsContainerHeight: containerHeight
         )
+    }
+
+    /// Resolves the styled prefix span for one rendered line.
+    ///
+    /// Returns `nil` — and therefore changes nothing — whenever the line has no
+    /// prefix or its style is still inherited, so every legacy cue renders
+    /// exactly as it did before per-speaker prefix styling existed.
+    private nonisolated static func prefixSpanPlan(
+        for line: SubtitleVideoExportRenderedLine,
+        style: RenderStyle
+    ) -> PrefixSpanPlan? {
+        guard
+            let prefixText = line.prefixText,
+            !prefixText.isEmpty,
+            let prefixStyle = line.prefixStyle
+        else {
+            return nil
+        }
+        let prefixLength = (prefixText as NSString).length
+        guard prefixLength > 0, (line.text as NSString).length >= prefixLength else {
+            return nil
+        }
+        let carriesCustomization = prefixStyle.hasCustomFont
+            || prefixStyle.hasCustomTextColor
+            || prefixStyle.isBackgroundEnabled
+        guard carriesCustomization else { return nil }
+
+        let font: CTFont?
+        if prefixStyle.hasCustomFont {
+            let size = SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: prefixStyle.fontSize,
+                containerWidth: style.metricsContainerWidth,
+                containerHeight: style.metricsContainerHeight
+            )
+            font = makeFont(
+                family: prefixStyle.fontFamily,
+                size: size,
+                isBold: prefixStyle.isBold
+            )
+        } else {
+            font = nil
+        }
+
+        let boxColor = prefixStyle.isBackgroundEnabled
+            ? color(
+                from: prefixStyle.backgroundColorHex,
+                alpha: CGFloat(prefixStyle.backgroundOpacityPercent) / 100.0
+            )
+            : nil
+        let scaledMargin = SubtitleOverlayPresentationMetrics.backgroundMargin(
+            baseMargin: prefixStyle.backgroundMargin,
+            containerWidth: style.metricsContainerWidth,
+            containerHeight: style.metricsContainerHeight
+        )
+        return PrefixSpanPlan(
+            range: NSRange(location: 0, length: prefixLength),
+            font: font,
+            textColor: prefixStyle.hasCustomTextColor
+                ? color(from: prefixStyle.textColorHex, alpha: 1)
+                : nil,
+            boxColor: boxColor,
+            boxPaddingX: boxColor == nil ? 0 : max(2, scaledMargin * 0.42),
+            boxPaddingY: boxColor == nil ? 0 : max(1, scaledMargin * 0.2),
+            boxCornerRadius: boxColor == nil
+                ? 0
+                : max(
+                    0,
+                    SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+                        baseCornerRadius: prefixStyle.backgroundCornerRadius,
+                        containerWidth: style.metricsContainerWidth,
+                        containerHeight: style.metricsContainerHeight
+                    ) * 0.6
+                )
+        )
+    }
+
+    /// Applies a prefix span to one CoreText pass.
+    ///
+    /// `appliesTextColor` is false for the stroke/shadow passes, whose colors are
+    /// owned by the caption's border and shadow.
+    private nonisolated static func attributedLineString(
+        text: String,
+        attributes: [NSAttributedString.Key: Any],
+        prefixSpan: PrefixSpanPlan?,
+        appliesTextColor: Bool
+    ) -> NSAttributedString {
+        guard let prefixSpan else {
+            return NSAttributedString(string: text, attributes: attributes)
+        }
+        let string = NSMutableAttributedString(string: text, attributes: attributes)
+        if let font = prefixSpan.font {
+            string.addAttribute(
+                NSAttributedString.Key(kCTFontAttributeName as String),
+                value: font,
+                range: prefixSpan.range
+            )
+        }
+        if appliesTextColor, let textColor = prefixSpan.textColor {
+            string.addAttribute(
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+                value: textColor,
+                range: prefixSpan.range
+            )
+        }
+        // The background box needs room on both sides. Widening the advance of
+        // the prefix's last glyph reserves it inside the same measured line, so
+        // the body text never lands under the box.
+        if prefixSpan.boxColor != nil, prefixSpan.range.length > 0 {
+            string.addAttribute(
+                NSAttributedString.Key(kCTKernAttributeName as String),
+                value: prefixSpan.boxPaddingX * 2,
+                range: NSRange(
+                    location: prefixSpan.range.length - 1,
+                    length: 1
+                )
+            )
+        }
+        return string
+    }
+
+    /// The rounded box behind a styled prefix span, in render coordinates.
+    private nonisolated static func prefixBoxRect(
+        prefixSpan: PrefixSpanPlan,
+        prefixText: String,
+        attributes: [NSAttributedString.Key: Any],
+        textRect: CGRect
+    ) -> CGRect? {
+        guard prefixSpan.boxColor != nil else { return nil }
+        let measured = attributedSize(
+            attributedLineString(
+                text: prefixText,
+                attributes: attributes,
+                prefixSpan: PrefixSpanPlan(
+                    range: NSRange(location: 0, length: (prefixText as NSString).length),
+                    font: prefixSpan.font,
+                    textColor: prefixSpan.textColor,
+                    boxColor: nil,
+                    boxPaddingX: 0,
+                    boxPaddingY: 0,
+                    boxCornerRadius: 0
+                ),
+                appliesTextColor: true
+            ),
+            maxWidth: max(24, textRect.width)
+        )
+        guard measured.width > 0 else { return nil }
+        return CGRect(
+            x: textRect.minX - prefixSpan.boxPaddingX,
+            y: textRect.minY - prefixSpan.boxPaddingY,
+            width: measured.width + prefixSpan.boxPaddingX * 2,
+            height: textRect.height + prefixSpan.boxPaddingY * 2
+        ).integral
+    }
+
+    private nonisolated static func drawPrefixBox(
+        _ rect: CGRect,
+        prefixSpan: PrefixSpanPlan,
+        style: RenderStyle,
+        context: CGContext
+    ) {
+        guard
+            let boxColor = prefixSpan.boxColor,
+            let visibleRect = visibleRenderRect(rect, style: style)
+        else {
+            return
+        }
+        context.saveGState()
+        context.setFillColor(boxColor)
+        context.addPath(
+            CGPath(
+                roundedRect: visibleRect,
+                cornerWidth: prefixSpan.boxCornerRadius,
+                cornerHeight: prefixSpan.boxCornerRadius,
+                transform: nil
+            )
+        )
+        context.fillPath()
+        context.restoreGState()
     }
 
     private nonisolated static func makeFrameImage(
@@ -1297,18 +1515,36 @@ enum SubtitleVideoExportRenderer {
                     : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
                 let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
                 let textMeasurementWidth = max(24, style.maxTextWidth - (avatarSize + avatarGap))
-                let fillString = NSAttributedString(string: line.text, attributes: fillAttributes)
+                let prefixSpan = prefixSpanPlan(for: line, style: style)
+                let fillString = attributedLineString(
+                    text: line.text,
+                    attributes: fillAttributes,
+                    prefixSpan: prefixSpan,
+                    appliesTextColor: true
+                )
                 let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
                 return RenderedLineLayout(
                     line: line,
-                    strokeString: NSAttributedString(string: line.text, attributes: strokeAttributes),
+                    strokeString: attributedLineString(
+                        text: line.text,
+                        attributes: strokeAttributes,
+                        prefixSpan: prefixSpan,
+                        appliesTextColor: true
+                    ),
                     shadowString: shadowAttributes.map {
-                        NSAttributedString(string: line.text, attributes: $0)
+                        attributedLineString(
+                            text: line.text,
+                            attributes: $0,
+                            prefixSpan: prefixSpan,
+                            appliesTextColor: false
+                        )
                     },
                     textSize: textSize,
                     avatarImage: avatarImage,
                     avatarSize: avatarSize,
-                    avatarGap: avatarGap
+                    avatarGap: avatarGap,
+                    prefixSpan: prefixSpan,
+                    prefixBoxAttributes: prefixSpan == nil ? nil : fillAttributes
                 )
             }
         guard !layouts.isEmpty else {
@@ -1405,6 +1641,19 @@ enum SubtitleVideoExportRenderer {
                     borderColor: color(from: layout.line.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
                     context: context
                 )
+            }
+
+            // Behind the glyphs, so the styled prefix reads as a chip.
+            if let prefixSpan = layout.prefixSpan,
+               let prefixText = layout.line.prefixText,
+               let prefixBoxAttributes = layout.prefixBoxAttributes,
+               let boxRect = prefixBoxRect(
+                   prefixSpan: prefixSpan,
+                   prefixText: prefixText,
+                   attributes: prefixBoxAttributes,
+                   textRect: textRect
+               ) {
+                drawPrefixBox(boxRect, prefixSpan: prefixSpan, style: style, context: context)
             }
 
             if let shadowString = layout.shadowString {

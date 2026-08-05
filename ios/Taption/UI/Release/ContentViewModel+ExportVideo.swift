@@ -19,6 +19,12 @@ actor SubtitleVideoExportProgressRelay {
 extension ContentViewModel {
     func cancelActiveSubtitleVideoExport() {
         guard isSubtitleVideoExportInProgress else { return }
+        // The Luma package build shares this progress surface but owns its own
+        // preparation task, prepared files and cancelled message.
+        if subtitleVideoExportOperation == .lumaProjectPackage {
+            cancelActiveLumaProjectPackaging()
+            return
+        }
         subtitleVideoExportTask?.cancel()
         subtitleVideoExportTask = nil
         isSubtitleVideoExportInProgress = false
@@ -480,6 +486,8 @@ extension ContentViewModel {
             return AppUIStrings.videoWithSubtitlesExportInProgressMessage
         case .fcpxmlIncludeVideo:
             return AppUIStrings.fcpxmlExportInProgressMessage
+        case .lumaProjectPackage:
+            return AppUIStrings.lumaProjectPackagingInProgressMessage
         case .subtitleOnly, .none:
             return AppUIStrings.subtitleVideoExportInProgressMessage
         }

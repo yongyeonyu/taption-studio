@@ -18,22 +18,48 @@ public nonisolated struct SubtitleLintFinding: Equatable, Sendable {
         case lowConfidence
         case possibleMisspelling
         case possibleRecognitionError
+        // Owner (build 38) linguistic rules. `evidence` names which signal
+        // inside the rule fired, so the popup can say *why* instead of showing
+        // one sentence for four different defects.
+        case truncatedEnding          // 끝말 잘림/어색
+        case anomalousWord            // 단어 이상
+        case spellingError            // 맞춤법 틀림
     }
     public let kind: Kind
     public let observed: Double
     public let limit: Double
     public let detail: String?
+    public let evidence: SubtitleLinguisticWarningPolicy.Evidence?
 
     public init(
         kind: Kind,
         observed: Double,
         limit: Double,
-        detail: String? = nil
+        detail: String? = nil,
+        evidence: SubtitleLinguisticWarningPolicy.Evidence? = nil
     ) {
         self.kind = kind
         self.observed = observed
         self.limit = limit
         self.detail = detail
+        self.evidence = evidence
+    }
+
+    /// Maps a pure-policy finding onto the editor's warning model.
+    init(_ finding: SubtitleLinguisticWarningPolicy.Finding) {
+        let kind: Kind
+        switch finding.rule {
+        case .truncatedEnding: kind = .truncatedEnding
+        case .anomalousWord: kind = .anomalousWord
+        case .spellingError: kind = .spellingError
+        }
+        self.init(
+            kind: kind,
+            observed: 1,
+            limit: 0,
+            detail: finding.sample,
+            evidence: finding.evidence
+        )
     }
 
     /// Owner (07-29) 2: the localizable reason shown in the warning popup.

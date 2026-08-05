@@ -4,9 +4,6 @@
 "chapterCopiedForYouTubeMessage" = "YouTube用のチャプターをコピーしました。";
 "chapters.copied" = "YouTube用のチャプターをコピーしました。";
 "Chapters copied for YouTube." = "YouTube用のチャプターをコピーしました。";
-"chapterNavigationListCopiedMessage" = "チャプターリストをコピーしました。";
-"chapters.navigation_list.copied" = "チャプターリストをコピーしました。";
-"Chapter list copied." = "チャプターリストをコピーしました。";
 "chapterDefaultTitlePrefix" = "チャプター";
 "chapters.default_title_prefix" = "チャプター";
 "chapterListAddAtPlayheadTitle" = "マーカーを追加";
@@ -17,6 +14,9 @@
 "chapterListTitle" = "チャプターリスト";
 "chapters.list" = "チャプターリスト";
 "Chapter List" = "チャプターリスト";
+"chapterNavigationListCopiedMessage" = "チャプターリストをコピーしました。";
+"chapters.navigation_list.copied" = "チャプターリストをコピーしました。";
+"Chapter list copied." = "チャプターリストをコピーしました。";
 "youTubeChaptersMenuTitle" = "チャプター";
 "youtube.chapters" = "チャプター";
 "Chapters" = "チャプター";

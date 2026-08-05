@@ -322,6 +322,87 @@ struct TimelineLaneSilenceAddHitTargetTests {
                 > contract.diamondChromeZ(isLiveMoveParticipant: false))
     }
 
+    /// Cross-surface half of "다이아몬드 항상 앞". `diamondChromeZ` only orders
+    /// nodes INSIDE the retained vector scene, and that scene is hosted below
+    /// the whole SwiftUI page, so a stroke the page draws lands on top of the
+    /// retained diamonds no matter what z either surface uses internally. The
+    /// page must therefore own the diamond pixels of every segment it strokes.
+    @Test func SwiftUIPageOwnsDiamondPixelsWheneverItStrokesTheSegment() {
+        let contract = SubtitleSegmentVisualContract.self
+        // Resting shipping lane: the retained vector scene keeps the pixels.
+        #expect(!contract.swiftUIPageOwnsDiamondPixels(
+            swiftUIPageBuildsBaseArtwork: false,
+            ownsInlineEditingOverlay: false,
+            swiftUIPageDrawsSegmentOutline: false
+        ))
+        #expect(contract.swiftUIPageOwnsDiamondPixels(
+            swiftUIPageBuildsBaseArtwork: false,
+            ownsInlineEditingOverlay: false,
+            swiftUIPageDrawsSegmentOutline: true
+        ))
+        #expect(contract.swiftUIPageOwnsDiamondPixels(
+            swiftUIPageBuildsBaseArtwork: false,
+            ownsInlineEditingOverlay: true,
+            swiftUIPageDrawsSegmentOutline: false
+        ))
+        #expect(contract.swiftUIPageOwnsDiamondPixels(
+            swiftUIPageBuildsBaseArtwork: true,
+            ownsInlineEditingOverlay: false,
+            swiftUIPageDrawsSegmentOutline: false
+        ))
+        // A live boundary drag is exactly the state the owner reported: the
+        // page strokes the dragged segment, so it now also owns its diamonds.
+        #expect(
+            SubtitleLaneBasePresentationOwnerPolicy
+                .swiftUIPageDrawsSegmentOutline(
+                    vectorSceneEnabled: true,
+                    isGap: false,
+                    isOverlappingSegment: false,
+                    isBoundaryDragAdjustedSegment: true,
+                    isMergePreviewSegment: false
+                )
+        )
+        // The page's diamond mounts sit at the top of the handle band, above
+        // every stroke the same page can draw for a body.
+        #expect(contract.activeHandleZ > contract.maximumSegmentBodyZ + 1)
+        #expect(contract.inactiveHandleZ > contract.maximumSegmentBodyZ + 1)
+    }
+
+    /// Owner 2026-08-05 ("다이아몬드 버튼 디밍하지 말고"): a visible diamond
+    /// renders at full strength in both lanes, and neither lane may re-derive
+    /// the value as a local literal.
+    @Test func VisibleDiamondsAreNeverDimmed() throws {
+        #expect(
+            SubtitleSegmentVisualContract.selectedDiamondOpacity
+                == SubtitleSegmentVisualContract.sharpSegmentOpacity
+        )
+        #expect(SubtitleSegmentVisualContract.selectedDiamondOpacity == 1)
+        let handleSource = try sourceText(
+            "Taption/UI/Release/TimelineDiamondHandleView.swift"
+        )
+        #expect(
+            handleSource.contains(
+                "? SubtitleSegmentVisualContract.selectedDiamondOpacity\n"
+                    + "                                : SubtitleSegmentVisualContract"
+                    + ".sharpSegmentOpacity"
+            )
+        )
+        let diamondGlyph = try sourceSlice(
+            in: handleSource,
+            from: "struct DesktopLikeDiamondView: View {",
+            to: "private extension Color {"
+        )
+        #expect(!diamondGlyph.contains("0.7"))
+        let hostSource = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        #expect(
+            hostSource.contains(
+                "SubtitleSegmentVisualContract.selectedDiamondOpacity"
+            )
+        )
+    }
+
     // MARK: - Source contracts
 
     /// The lane mounts the target ABOVE the handle band — a mount at body z is

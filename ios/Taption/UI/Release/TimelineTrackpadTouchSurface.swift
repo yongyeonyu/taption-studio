@@ -37,6 +37,8 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPlayheadDragEnded: (CGPoint) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let forcesPlayheadMovementMode: Bool
+    /// See `TimelineTrackpadUIView.recognizesTapsWhilePlayheadMovementForced`.
+    var recognizesTapsWhilePlayheadMovementForced = false
     let automationTwoFingerSliceReplayToken: Int
 
     func makeUIView(context: Context) -> TimelineTrackpadUIView {
@@ -82,6 +84,8 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPlayheadDragEnded = onPlayheadDragEnded
         view.onPlayheadMovementModeChanged = onPlayheadMovementModeChanged
         view.forcesPlayheadMovementMode = forcesPlayheadMovementMode
+        view.recognizesTapsWhilePlayheadMovementForced =
+            recognizesTapsWhilePlayheadMovementForced
     }
 
     private func updateTouchIndicators(on view: TimelineTrackpadUIView) {
@@ -188,6 +192,11 @@ final class TimelineTrackpadUIView: UIView {
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
     var onPlayheadMovementModeChanged: (Bool) -> Void = { _ in }
     var forcesPlayheadMovementMode = false
+    /// True while a presentation-scoped gate gives the pad's one-finger taps a
+    /// meaning of their own (자막 분할 모드: 한 번 탭 = 취소, 두 번 탭 = 확인). Only
+    /// then may a forced precise-scrub mode still classify a stationary lift as
+    /// a tap.
+    var recognizesTapsWhilePlayheadMovementForced = false
 
     private var activeTouches: [UITouch: CGPoint] = [:]
     private var startTouchPoints: [UITouch: CGPoint] = [:]
@@ -1231,11 +1240,25 @@ final class TimelineTrackpadUIView: UIView {
 
     private func updateSingleTapCandidateIfNeeded() {
         guard activeTouches.count == 1, let location = activeTouches.values.first else { return }
+        let tapTravelLimit = TimelineTrackpadGesturePolicy.singleFingerTapMaximumTravel
         switch mode {
         case .pan:
-            guard abs(lastPanTranslationX) < 6 else { return }
+            guard abs(lastPanTranslationX) < tapTravelLimit else { return }
         case .singleFingerPending:
-            guard currentSingleFingerTravelDistanceSquared() < 36 else { return }
+            guard currentSingleFingerTravelDistanceSquared()
+                    < tapTravelLimit * tapTravelLimit else { return }
+        case .singleFingerPlayheadDrag:
+            // Forced precise-scrub mode locks on touch-DOWN, so a plain tap
+            // inside 자막 분할 모드 never reaches `.singleFingerPending` and used to
+            // be swallowed here. It is still a tap when the finger did not
+            // travel, and the presentation that claims it decides that.
+            guard TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                forcesPlayheadMovementMode: forcesPlayheadMovementMode,
+                presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+                travelDistanceSquared: currentSingleFingerTravelDistanceSquared()
+            ) else {
+                return
+            }
         default:
             return
         }

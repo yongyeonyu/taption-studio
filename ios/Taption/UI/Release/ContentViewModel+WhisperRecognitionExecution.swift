@@ -16,6 +16,10 @@ nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
 extension ContentViewModel {
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
+        // Owner 2026-08-05: the run starts on the engine the menu resolved, so
+        // a pick whose model disappeared between menu open and start lands on
+        // the Apple engine here instead of failing the pass.
+        resolveWhisperRecognitionSelectionForInstalledModels(reason: "recognition_start")
         // Owner 2026-07-30: an empty selection is legal, and it must fail
         // closed here. Reading `selectedModelID` would silently start the
         // launch-default model the user just deselected.

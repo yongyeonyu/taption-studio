@@ -36,6 +36,9 @@ extension AppUIStrings {
     static let videoInfoTransferTitle = "Transfer Function"
     static let videoInfoYCbCrMatrixTitle = "YCbCr Matrix"
     static let videoInfoHDRTitle = "HDR Format"
+    /// Shown while a staged metadata load is still running, so a row never
+    /// accuses the file of missing information that is simply not read yet.
+    static let videoInfoCheckingValue = "Checking..."
     static let videoInfoUnavailableValue = "Information not available"
     static let videoInfoUnknownValue = "Information unknown"
     static let videoInfoNoAudioTrackValue = "No audio track in this video"

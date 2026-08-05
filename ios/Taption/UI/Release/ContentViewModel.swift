@@ -820,7 +820,18 @@ final class ContentViewModel: ObservableObject {
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
-    @Published var whisperRecognitionMenuState = WhisperRecognitionMenuState()
+    /// Owner 2026-08-05: the launch selection is resolved from what is actually
+    /// installed, so a Whisper model nobody downloaded can never arrive
+    /// pre-selected. Nothing is known to be installed this early, which is
+    /// exactly the fresh-install case: STT1 becomes the Apple engine alone (or
+    /// stays empty where that engine is unavailable). The launch disk hydration
+    /// adopts a downloaded model afterwards, before the user has picked.
+    @Published var whisperRecognitionMenuState = WhisperRecognitionMenuState(
+        modelSelectionOrder: SpeechRecognitionInstalledModelResolution.launchDefaultOrder(
+            installedModelIDs: [],
+            appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+        )
+    )
     /// Auto Caption menu 컷·공백 정렬 switch (owner 2026-08-04 item 4). Persisted
     /// like the other menu preferences; a run reads it once when it starts.
     @Published var autoCaptionAlignsCutsAndGapsOnStart: Bool =
@@ -1306,6 +1317,10 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
     var whisperMenuLaunchHydrationTask: Task<Void, Never>?
+    /// Set once the user picks a model row themselves. Launch hydration may
+    /// complete the unresolved launch default with a model it finds on disk,
+    /// but it must never overwrite a pick the user already made.
+    var whisperMenuUserChoseModelExplicitly = false
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
     var whisperMenuLastRecognitionPrepareProofFields: [String: AutomationLogValue] = [:]
     var whisperProgressivePlaceholderSegmentIDs: Set<UUID> = []

@@ -38,6 +38,23 @@ enum SubtitleLongestLineAlignmentPolicy {
     ) -> Bool {
         lineCount > 1 || iconAlignmentMode == .longestLine
     }
+
+    /// Whether one decorated line pins its content to the shared frame's leading
+    /// edge instead of following the caption alignment.
+    ///
+    /// Owner ("아이콘 정렬 메뉴를 눌러도 미리보기에서 차이가 안보임"): the
+    /// on-canvas overlay only ever varied the shared *frame width*, and a
+    /// multi-line cue already took that frame regardless of the mode, so the
+    /// control could not change anything visible. The burned-in export has
+    /// always had the real semantic — `rowX = contentX` for icon rows — so the
+    /// overlay mirrors it here: icon rows line up in one column while every
+    /// other row keeps the caption alignment.
+    nonisolated static func pinsLineToLeadingEdge(
+        iconAlignmentMode: SubtitleIconAlignmentMode,
+        lineHasIcon: Bool
+    ) -> Bool {
+        iconAlignmentMode == .longestLine && lineHasIcon
+    }
 }
 
 enum SpeakerDecoratedTextLayout {

@@ -287,6 +287,12 @@ struct ContentViewModelTests {
         #expect(model.selectedVideoURL == videoURL)
         #expect(model.isVideoLoaded)
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 

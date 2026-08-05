@@ -167,6 +167,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case speakerS2AvatarCropMode
         case speakerS3AvatarCropMode
         case speakerS4AvatarCropMode
+        case speakerS1PrefixStyle
+        case speakerS2PrefixStyle
+        case speakerS3PrefixStyle
+        case speakerS4PrefixStyle
     }
 
     var fontFamily: String
@@ -211,6 +215,13 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var speakerS2AvatarCropMode: SpeakerAvatarCropMode
     var speakerS3AvatarCropMode: SpeakerAvatarCropMode
     var speakerS4AvatarCropMode: SpeakerAvatarCropMode
+    /// Owner (build 38): the 접두어 span carries its own font/color/background.
+    /// One value per presentation slot, defaulting to `.inherited` so an
+    /// untouched speaker keeps drawing its prefix exactly as before.
+    var speakerS1PrefixStyle: SubtitlePrefixStyle
+    var speakerS2PrefixStyle: SubtitlePrefixStyle
+    var speakerS3PrefixStyle: SubtitlePrefixStyle
+    var speakerS4PrefixStyle: SubtitlePrefixStyle
 
     init(
         fontFamily: String = SubtitleStyleFontCatalog.defaultFontFamily,
@@ -254,7 +265,11 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         speakerS1AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS2AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS3AvatarCropMode: SpeakerAvatarCropMode = .circle,
-        speakerS4AvatarCropMode: SpeakerAvatarCropMode = .circle
+        speakerS4AvatarCropMode: SpeakerAvatarCropMode = .circle,
+        speakerS1PrefixStyle: SubtitlePrefixStyle = .inherited,
+        speakerS2PrefixStyle: SubtitlePrefixStyle = .inherited,
+        speakerS3PrefixStyle: SubtitlePrefixStyle = .inherited,
+        speakerS4PrefixStyle: SubtitlePrefixStyle = .inherited
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -298,6 +313,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.speakerS2AvatarCropMode = speakerS2AvatarCropMode
         self.speakerS3AvatarCropMode = speakerS3AvatarCropMode
         self.speakerS4AvatarCropMode = speakerS4AvatarCropMode
+        self.speakerS1PrefixStyle = speakerS1PrefixStyle
+        self.speakerS2PrefixStyle = speakerS2PrefixStyle
+        self.speakerS3PrefixStyle = speakerS3PrefixStyle
+        self.speakerS4PrefixStyle = speakerS4PrefixStyle
     }
 
     nonisolated static let desktopDefault = SubtitleStyleSettings()
@@ -339,6 +358,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.speakerS2Image = speakerS2Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS3Image = speakerS3Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS4Image = speakerS4Image.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS1PrefixStyle = speakerS1PrefixStyle.normalized
+        copy.speakerS2PrefixStyle = speakerS2PrefixStyle.normalized
+        copy.speakerS3PrefixStyle = speakerS3PrefixStyle.normalized
+        copy.speakerS4PrefixStyle = speakerS4PrefixStyle.normalized
         return copy
     }
 
@@ -478,6 +501,32 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return speakerS3AvatarCropMode
         default:
             return speakerS4AvatarCropMode
+        }
+    }
+
+    nonisolated func speakerPrefixStyle(for index: Int) -> SubtitlePrefixStyle {
+        switch index {
+        case 0:
+            return speakerS1PrefixStyle
+        case 1:
+            return speakerS2PrefixStyle
+        case 2:
+            return speakerS3PrefixStyle
+        default:
+            return speakerS4PrefixStyle
+        }
+    }
+
+    mutating func setSpeakerPrefixStyle(_ value: SubtitlePrefixStyle, for index: Int) {
+        switch index {
+        case 0:
+            speakerS1PrefixStyle = value
+        case 1:
+            speakerS2PrefixStyle = value
+        case 2:
+            speakerS3PrefixStyle = value
+        default:
+            speakerS4PrefixStyle = value
         }
     }
 
@@ -622,7 +671,11 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS1AvatarCropMode) ?? .circle,
             speakerS2AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS2AvatarCropMode) ?? .circle,
             speakerS3AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS3AvatarCropMode) ?? .circle,
-            speakerS4AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS4AvatarCropMode) ?? .circle
+            speakerS4AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS4AvatarCropMode) ?? .circle,
+            speakerS1PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS1PrefixStyle) ?? .inherited,
+            speakerS2PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS2PrefixStyle) ?? .inherited,
+            speakerS3PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS3PrefixStyle) ?? .inherited,
+            speakerS4PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS4PrefixStyle) ?? .inherited
         )
     }
 
@@ -670,5 +723,9 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(speakerS2AvatarCropMode, forKey: .speakerS2AvatarCropMode)
         try container.encode(speakerS3AvatarCropMode, forKey: .speakerS3AvatarCropMode)
         try container.encode(speakerS4AvatarCropMode, forKey: .speakerS4AvatarCropMode)
+        try container.encode(speakerS1PrefixStyle, forKey: .speakerS1PrefixStyle)
+        try container.encode(speakerS2PrefixStyle, forKey: .speakerS2PrefixStyle)
+        try container.encode(speakerS3PrefixStyle, forKey: .speakerS3PrefixStyle)
+        try container.encode(speakerS4PrefixStyle, forKey: .speakerS4PrefixStyle)
     }
 }

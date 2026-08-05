@@ -157,16 +157,22 @@ struct PlayheadKnobActionPopupView: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(TaptionButtonFamily.listRowAction.metrics.font())
                     .foregroundStyle(tint)
                     .frame(width: 22)
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(TaptionButtonFamily.listRowAction.metrics.font())
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
+            // Owner (build 38) button audit: this command row measured ~33pt
+            // while the project/Auto Caption rows it reads as a sibling of are
+            // 44pt. One list-row-action family, one height.
+            .frame(
+                minHeight: TaptionButtonFamily.listRowAction.metrics.visibleHeight
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

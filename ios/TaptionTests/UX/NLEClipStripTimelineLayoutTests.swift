@@ -1285,8 +1285,26 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("scrollView.panGestureRecognizer.require(toFail: stagePan)"))
         #expect(panelSource.contains("onTap: handleVideoSurfacePlaybackToggle"))
         #expect(panelSource.contains(#""subtitle_scroll_forwarded": .bool(false)"#))
-        #expect(!panelSource.contains("scrollView.isScrollEnabled = false"))
-        #expect(!panelSource.contains("scrollView.setContentOffset"))
+        // Owner (build 38): the stage ownership now DOES suspend sibling
+        // scrolling, for exactly the owned pan. `require(toFail:)` only decides
+        // who WINS the recognizer contest, and by `began` that contest is over
+        // — a coast carried in from an earlier editor flick, a second finger,
+        // and a scroll view that never entered the contest all survived it,
+        // while the owner's rule is absolute: while a video-stage pan owns the
+        // touch the subtitle editor must not scroll AT ALL.
+        //
+        // What stays forbidden is an UNPAIRED mutation. Every suspension
+        // records the value it replaced and is restored through the single
+        // `endPanOwnership` route, so the enabled flag is never re-asserted
+        // from a literal.
+        #expect(panelSource.contains("private func suspendSiblingScrolling() -> Int"))
+        #expect(panelSource.contains("private func restoreSiblingScrolling() -> Int"))
+        #expect(
+            panelSource.contains(
+                "VideoStagePanScrollSuspensionPolicy.restoredScrollEnabled("
+            )
+        )
+        #expect(!panelSource.contains("scrollView.isScrollEnabled = true"))
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
         #expect(panelSource.contains("@State private var liveCanvasAdjustmentPreview"))
         #expect(!panelSource.contains("VideoWidgetKeyboardPreservingTouchOverlay("))
@@ -1621,16 +1639,20 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         // Read-only rows still select, while editing actions stay disabled.
-        // The speaker badge is the one sanctioned read-only interaction
-        // (speaker filter assignment), so the hit-testing gate carries that
-        // single exception; everything else remains editing-gated.
+        // Two sanctioned read-only interactions carry an exception in the
+        // hit-testing gate: the speaker badge (speaker filter assignment) and,
+        // since the owner's build-38 report, the time tag (numeric start/end
+        // popup — `SubtitleEditorTimeTagInteractionPolicy`). Everything else,
+        // including text editing, Del and reorder, remains editing-gated.
         #expect(rowSource.contains(
-            ".allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction)"
+            ".allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)"
         ))
         #expect(rowSource.contains(
-            ".accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction)"
+            ".accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction)"
         ))
-        #expect(rowSource.contains("if !allowsEditing && !allowsSpeakerBadgeInteraction"))
+        #expect(rowSource.contains(
+            "if !allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction"
+        ))
         #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
         #expect(rowSource.contains("row.subtitle_segment."))
         // Row reorder is an editing action: never reachable read-only.
@@ -1787,7 +1809,9 @@ struct NLEClipStripTimelineLayoutTests {
         let editorPopupSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
 
         #expect(popupSource.contains("let nleTimelineClips: [AISSProjectMappedClip]"))
-        #expect(popupSource.contains("videoState.multiclipVideoInfoDetailSections(for: nleTimelineClips)"))
+        #expect(popupSource.contains("videoState.multiclipVideoInfoDetailSections("))
+        #expect(popupSource.contains("for: nleTimelineClips,"))
+        #expect(popupSource.contains("sourceMetadata: sourceMetadataStore.entries"))
         #expect(editorPopupSource.contains("nleTimelineClips: nleTimelineClips"))
     }
 

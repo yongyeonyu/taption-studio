@@ -16,6 +16,19 @@ nonisolated enum PopupViewportPolicy {
         )
     }
 
+    /// Bottom inset for a popup's fixed-height scrolling content.
+    ///
+    /// A scroll region that ends flush with the panel edge leaves its last row
+    /// touching (or, when the footer is overlaid on the panel, hidden behind)
+    /// the bottom menu. The inset is the overlaid footer band plus a resting
+    /// margin, so scrolling to the end always exposes the final row completely.
+    static func scrollContentBottomInset(
+        overlaidFooterHeight: CGFloat,
+        baseMargin: CGFloat = 12
+    ) -> CGFloat {
+        max(0, baseMargin) + max(0, overlaidFooterHeight)
+    }
+
     static func flexibleContentHeight(
         preferred: CGFloat,
         preferredPanelHeight: CGFloat,

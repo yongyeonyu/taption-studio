@@ -3829,6 +3829,38 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let ownsInlineEditingOverlay =
                         preservesKeyboardOnTouch
                         && context.editingSubtitleID == block.segment.id
+                    // The retained vector scene paints the resting diamonds
+                    // from a host mounted BELOW this page, so any stroke this
+                    // page draws for the same segment covers them — during a
+                    // boundary drag that is the live dashed border, which is
+                    // exactly the moment the owner needs the handle in front.
+                    // Whenever the page owns a stroke it owns the diamonds too,
+                    // and the activeHandleZ/inactiveHandleZ mounts below then
+                    // put them in front of it.
+                    let swiftUIPageOwnsDiamondPixels = SubtitleSegmentVisualContract
+                        .swiftUIPageOwnsDiamondPixels(
+                            swiftUIPageBuildsBaseArtwork: swiftUIPageBuildsBaseArtwork,
+                            ownsInlineEditingOverlay: ownsInlineEditingOverlay,
+                            swiftUIPageDrawsSegmentOutline:
+                                SubtitleLaneBasePresentationOwnerPolicy
+                                    .swiftUIPageDrawsSegmentOutline(
+                                        vectorSceneEnabled:
+                                            retainedVectorGeometryIsReady,
+                                        isGap: block.segment.isGap,
+                                        isOverlappingSegment:
+                                            renderedOverlapSegmentIDs
+                                                .contains(block.segment.id),
+                                        isBoundaryDragAdjustedSegment:
+                                            renderedBoundaryDragAdjustedSegmentIDsForDisplay
+                                                .contains(block.segment.id),
+                                        isMergePreviewSegment:
+                                            renderedMergePreviewCandidateSegmentIDs
+                                                .contains(block.segment.id),
+                                        isEditingSessionCoveredSegment:
+                                            context.editingSubtitleID
+                                                == block.segment.id
+                                    )
+                        )
                     let isSegmentReorder = gestureManager.isSegmentReordering(
                         block.segment.id
                     )
@@ -3995,9 +4027,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual:
-                                swiftUIPageBuildsBaseArtwork
-                                || ownsInlineEditingOverlay,
+                            showsVisual: swiftUIPageOwnsDiamondPixels,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -4035,9 +4065,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual:
-                                swiftUIPageBuildsBaseArtwork
-                                || ownsInlineEditingOverlay,
+                            showsVisual: swiftUIPageOwnsDiamondPixels,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -4197,9 +4225,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual:
-                                swiftUIPageBuildsBaseArtwork
-                                || ownsInlineEditingOverlay,
+                            showsVisual: swiftUIPageOwnsDiamondPixels,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -4237,9 +4263,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual:
-                                swiftUIPageBuildsBaseArtwork
-                                || ownsInlineEditingOverlay,
+                            showsVisual: swiftUIPageOwnsDiamondPixels,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,

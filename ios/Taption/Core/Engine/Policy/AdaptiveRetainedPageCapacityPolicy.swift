@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import os
 
 /// Owner item ("Adaptive retained-page capacity and I/O throughput"): the
@@ -32,9 +33,13 @@ import os
 /// reuse remain with the existing lane owners.
 nonisolated enum AdaptiveRetainedPageCapacityPolicy {
     /// Proven baseline: visible viewport + 1.5 viewports on each side.
-    static let minimumResidentViewportCount: CGFloat = 4
+    /// The band itself belongs to the package's page plan, so capacity and
+    /// placement cannot clamp to two different ranges.
+    static let minimumResidentViewportCount: CGFloat =
+        WaveformRetainedPagePlan.minimumResidentViewportCount
     /// Ceiling from the owner item ("adaptive target of 5–10 viewports").
-    static let maximumResidentViewportCount: CGFloat = 10
+    static let maximumResidentViewportCount: CGFloat =
+        WaveformRetainedPagePlan.maximumResidentViewportCount
     /// A high tier alone is not enough; below this live cache budget the
     /// retained page stays at the baseline.
     static let baselineCacheBudgetBytes = 128 * 1_024 * 1_024
@@ -171,7 +176,9 @@ nonisolated enum AdaptiveRetainedPageCapacityPolicy {
     static func trailingPaddingViewportCount(
         residentViewportCount count: CGFloat
     ) -> CGFloat {
-        max(0, (clamped(count) - 1) / 2)
+        WaveformRetainedPagePlan.symmetricTrailingViewportCount(
+            residentViewportCount: count
+        )
     }
 
     /// Directional residency: the pad grows in the movement direction while the
@@ -224,11 +231,7 @@ nonisolated enum AdaptiveRetainedPageCapacityPolicy {
     }
 
     static func clamped(_ count: CGFloat) -> CGFloat {
-        guard count.isFinite else { return minimumResidentViewportCount }
-        return min(
-            maximumResidentViewportCount,
-            max(minimumResidentViewportCount, count)
-        )
+        WaveformRetainedPagePlan.clampedResidentViewportCount(count)
     }
 }
 

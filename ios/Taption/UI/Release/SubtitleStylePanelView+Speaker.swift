@@ -69,244 +69,316 @@ extension SubtitleStylePopupView {
                 )
                 .padding(.top, 4)
             } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    // Every presentation slot, never a literal count: S4 shipped a
-                    // color and a badge-picker row while this list still stopped
-                    // at three, so S4 could not be customized at all.
-                    // `SpeakerSlotFourParityTests.speakerStyleMenuEnumeratesSlotsInsteadOfALiteralCount`
-                    // pins this exact enumeration shape.
-                    ForEach(Array(SpeakerPresentation.slots.enumerated()), id: \.offset) { index, slot in
-                        let slotName = "S\(index + 1) (\(displaySpeakerName(for: index, slot: slot)))"
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(SpeakerPalette.color(hex: draft.speakerColorHex(for: index)))
-                                    .frame(width: 8, height: 8)
-                                Text(slotName)
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                                        weight: .semibold
-                                    ))
-                                    .foregroundStyle(SpeakerPalette.color(hex: draft.speakerColorHex(for: index)))
-                            }
-
-                            HStack(spacing: 12) {
-                                Text(uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.metadataFontSize,
-                                        weight: .regular
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                                    .frame(width: 50, alignment: .leading)
-
-                                TextField(uiText(AppUIStrings.subtitleStyleSpeakerPrefixPlaceholder(index + 1)), text: Binding(
-                                    get: { draft.speakerPrefix(for: index) },
-                                    set: { draft.setSpeakerPrefix($0, for: index) }
-                                ))
-                                .textFieldStyle(.plain)
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.bodyFontSize,
-                                    weight: .regular
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                                .padding(.horizontal, 10)
-                                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                                .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                                .taptionSoftControlChrome(
-                                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                                )
-                            }
-
-                            HStack(spacing: 12) {
-                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTitle))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.metadataFontSize,
-                                        weight: .regular
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                                    .frame(width: 50, alignment: .leading)
-
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 6) {
-                                        speakerAvatarMainPickerButton(
-                                            token: nil,
-                                            speakerIndex: index
-                                        )
-                                        ForEach(avatarLibrarySnapshot.favoriteTokensForPicker(including: speakerImage(for: index)), id: \.self) { token in
-                                            speakerAvatarMainPickerButton(
-                                                token: token,
-                                                speakerIndex: index
-                                            )
-                                        }
-                                    }
-                                    .padding(.vertical, 2)
-                                    .padding(.horizontal, 2)
-                                }
-                            }
-
-                            HStack(spacing: 8) {
-                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoritesTitle))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.metadataFontSize,
-                                        weight: .regular
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                                    .frame(width: 50, alignment: .leading)
-
-                                HStack(spacing: 8) {
-                                    Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarMoreTitle)) {
-                                        activeAvatarLibrarySpeakerIndex = index
-                                    }
-                                    .buttonStyle(.plain)
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.buttonFontSize,
-                                        weight: .semibold
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                                    .padding(.horizontal, 10)
-                                    .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                                    .taptionSoftControlChrome(
-                                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                                    )
-
-                                    Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
-                                        pendingAvatarImportSpeakerIndex = index
-                                        isAvatarImporterPresented = true
-                                    }
-                                    .buttonStyle(.plain)
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.buttonFontSize,
-                                        weight: .semibold
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                                    .padding(.horizontal, 10)
-                                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                                    .taptionSoftControlChrome(
-                                        border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
-                                    )
-                                }
-                            }
-
-                            HStack(spacing: 12) {
-                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.metadataFontSize,
-                                        weight: .regular
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                                    .frame(width: 50, alignment: .leading)
-
-                                HStack(spacing: 6) {
-                                    speakerAvatarCropModeButton(
-                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCircleTitle),
-                                        mode: .circle,
-                                        speakerIndex: index
-                                    )
-                                    speakerAvatarCropModeButton(
-                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle),
-                                        mode: .original,
-                                        speakerIndex: index
-                                    )
-                                }
-                            }
-
-                            HStack(spacing: 12) {
-                                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.metadataFontSize,
-                                        weight: .regular
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                                    .frame(width: 50, alignment: .leading)
-
-                                HStack(spacing: 6) {
-                                    speakerAvatarBorderButton(
-                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle),
-                                        showsBorder: true,
-                                        speakerIndex: index
-                                    )
-                                    speakerAvatarBorderButton(
-                                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle),
-                                        showsBorder: false,
-                                        speakerIndex: index
-                                    )
-                                }
-                            }
-
-                            if let avatarImportMessage, !avatarImportMessage.isEmpty {
-                                Text(avatarImportMessage)
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.metadataFontSize,
-                                        weight: .regular
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.top, 2)
-                            }
-                        }
-                        .padding(10)
-                        .background(editorInterfaceSettings.palette.chromeWash(0.015))
-                        .taptionSoftCardChrome(
-                            border: editorInterfaceSettings.palette.chromeOutline(0.06)
-                        )
-                        .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
-                    }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingTitle))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.panelTitleFontSize,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-
-                        Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDetail))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.metadataFontSize,
-                                weight: .regular
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        // Opening S4 for customization made a color clash easy to
-                        // reach (S1 set to S4's default violet, say). The map stays
-                        // deterministic, but a plain SRT still cannot carry both, so
-                        // say so instead of losing a speaker quietly on reopen.
-                        if draft.hasDuplicateSpeakerColors {
-                            Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDuplicateDetail))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.metadataFontSize,
-                                    weight: .semibold
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("text.subtitle_style.speaker_color.duplicate_warning")
-                        }
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array(SpeakerPresentation.directAssignmentSlots.enumerated()), id: \.offset) { offset, slot in
-                                colorSelector(
-                                    title: "S\(offset + 1)",
-                                    selection: speakerColorBinding(for: offset),
-                                    recommendations: Self.srtColorRecommendations
-                                )
-                                .accessibilityIdentifier("row.subtitle_style.speaker_color.\(slot.id)")
-                            }
-                        }
-                        .padding(10)
-                        .background(editorInterfaceSettings.palette.chromeWash(0.02))
-                        .taptionSoftCardChrome(
-                            border: editorInterfaceSettings.palette.chromeOutline(0.08)
-                        )
-                    }
-
+                VStack(alignment: .leading, spacing: 12) {
+                    speakerSlotSelector
+                    speakerSlotCard(for: selectedSpeakerIndex)
+                    speakerColorMappingNote
                     speakerVoiceLearningSection
                 }
             }
         }
+    }
+
+    /// The slot picker that replaced four stacked cards.
+    ///
+    /// Every presentation slot, never a literal count: S4 shipped a color and a
+    /// badge-picker row while the old list stopped at three, so S4 could not be
+    /// customized at all.
+    /// `SpeakerSlotFourParityTests.speakerStyleMenuEnumeratesSlotsInsteadOfALiteralCount`
+    /// pins this exact enumeration shape.
+    var speakerSlotSelector: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(SpeakerPresentation.slots.enumerated()), id: \.offset) { index, slot in
+                let isSelected = selectedSpeakerIndex == index
+                let slotColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: index))
+                Button {
+                    selectedSpeakerIndex = index
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(slotColor)
+                            .frame(width: 8, height: 8)
+                        Text("S\(index + 1)")
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(
+                                isSelected
+                                    ? editorInterfaceSettings.palette.accentOnPrimary
+                                    : editorInterfaceSettings.palette.chromeInk(0.78)
+                            )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .background(
+                        isSelected
+                            ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                            : editorInterfaceSettings.palette.chromeWash(0.045)
+                    )
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(isSelected ? 0.9 : 0.14)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.subtitle_style.speaker_slot.\(slot.id)")
+            }
+        }
+    }
+
+    /// One selected speaker, with prefix (and its style button), avatar, shape,
+    /// background and SRT color in a single compact card.
+    func speakerSlotCard(for index: Int) -> some View {
+        let slot = SpeakerPresentation.slots[index]
+        let slotColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: index))
+        let slotName = "S\(index + 1) (\(displaySpeakerName(for: index, slot: slot)))"
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(slotColor)
+                    .frame(width: 8, height: 8)
+                Text(slotName)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(slotColor)
+            }
+
+            HStack(spacing: 8) {
+                speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle))
+
+                TextField(uiText(AppUIStrings.subtitleStyleSpeakerPrefixPlaceholder(index + 1)), text: Binding(
+                    get: { draft.speakerPrefix(for: index) },
+                    set: { draft.setSpeakerPrefix($0, for: index) }
+                ))
+                .textFieldStyle(.plain)
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                .padding(.horizontal, 10)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
+                .accessibilityIdentifier("field.subtitle_style.speaker.prefix.\(slot.id)")
+
+                speakerPrefixStyleButton(for: index, slot: slot)
+            }
+
+            HStack(spacing: 8) {
+                speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTitle))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        speakerAvatarMainPickerButton(
+                            token: nil,
+                            speakerIndex: index
+                        )
+                        ForEach(avatarLibrarySnapshot.favoriteTokensForPicker(including: speakerImage(for: index)), id: \.self) { token in
+                            speakerAvatarMainPickerButton(
+                                token: token,
+                                speakerIndex: index
+                            )
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 2)
+                }
+
+                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarMoreTitle)) {
+                    activeAvatarLibrarySpeakerIndex = index
+                }
+                .buttonStyle(.plain)
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .padding(.horizontal, 10)
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
+
+                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
+                    pendingAvatarImportSpeakerIndex = index
+                    isAvatarImporterPresented = true
+                }
+                .buttonStyle(.plain)
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .padding(.horizontal, 10)
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
+                )
+            }
+
+            // Shape and background sat on two full rows each. On a regular-width
+            // panel they fit on one, which is a whole row of scroll length saved.
+            if horizontalSizeClass == .compact {
+                HStack(spacing: 8) {
+                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
+                    speakerAvatarCropRow(for: index)
+                }
+                HStack(spacing: 8) {
+                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
+                    speakerAvatarBorderRow(for: index)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
+                    speakerAvatarCropRow(for: index)
+                    Spacer(minLength: 6)
+                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
+                    speakerAvatarBorderRow(for: index)
+                }
+            }
+
+            colorSelector(
+                title: uiText(AppUIStrings.subtitleStyleSpeakerColorMappingTitle),
+                selection: speakerColorBinding(for: index),
+                recommendations: Self.srtColorRecommendations
+            )
+            .accessibilityIdentifier("row.subtitle_style.speaker_color.\(slot.id)")
+
+            if let avatarImportMessage, !avatarImportMessage.isEmpty {
+                Text(avatarImportMessage)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.chromeWash(0.015))
+        .taptionSoftCardChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.06)
+        )
+        .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
+    }
+
+    /// Owner request: the prefix keeps its own font/background, edited next to
+    /// the field that produces it.
+    func speakerPrefixStyleButton(for index: Int, slot: SpeakerSlot) -> some View {
+        let isCustomized = !draft.speakerPrefixStyle(for: index).isInherited
+        return Button {
+            activePrefixStyleSpeakerIndex = index
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "textformat")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
+                Text(uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleButtonTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+            }
+            .foregroundStyle(
+                isCustomized
+                    ? editorInterfaceSettings.palette.accentOnPrimary
+                    : editorInterfaceSettings.palette.chromeInk(0.9)
+            )
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+            .padding(.horizontal, 10)
+            .background(
+                isCustomized
+                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                    : editorInterfaceSettings.palette.chromeWash(0.045)
+            )
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(isCustomized ? 0.9 : 0.14)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.subtitle_style.speaker.prefix_style.\(slot.id)")
+    }
+
+    func speakerAvatarCropRow(for index: Int) -> some View {
+        HStack(spacing: 6) {
+            speakerAvatarCropModeButton(
+                title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCircleTitle),
+                mode: .circle,
+                speakerIndex: index
+            )
+            speakerAvatarCropModeButton(
+                title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle),
+                mode: .original,
+                speakerIndex: index
+            )
+        }
+    }
+
+    func speakerAvatarBorderRow(for index: Int) -> some View {
+        HStack(spacing: 6) {
+            speakerAvatarBorderButton(
+                title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle),
+                showsBorder: true,
+                speakerIndex: index
+            )
+            speakerAvatarBorderButton(
+                title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle),
+                showsBorder: false,
+                speakerIndex: index
+            )
+        }
+    }
+
+    func speakerRowLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .regular
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    /// The SRT color explanation stays, but the four color rows now live inside
+    /// each speaker's card, so only the mapping caveat and the collision warning
+    /// remain here.
+    ///
+    /// Opening S4 for customization made a color clash easy to reach (S1 set to
+    /// S4's default violet, say). The map stays deterministic, but a plain SRT
+    /// still cannot carry both, so say so instead of losing a speaker quietly on
+    /// reopen.
+    var speakerColorMappingNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDetail))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+                .fixedSize(horizontal: false, vertical: true)
+
+            if draft.hasDuplicateSpeakerColors {
+                Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDuplicateDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("text.subtitle_style.speaker_color.duplicate_warning")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// 화자 목소리 학습, mirrored into 자막 > 화자 on owner request (2026-07-29).
@@ -517,7 +589,7 @@ extension SubtitleStylePopupView {
         ))
         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
         .frame(
-            width: 92,
+            width: horizontalSizeClass == .compact ? 92 : 84,
             height: TaptionControlMetrics.minimumTouchTargetHeight
         )
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
@@ -542,7 +614,7 @@ extension SubtitleStylePopupView {
         ))
         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
         .frame(
-            width: 92,
+            width: horizontalSizeClass == .compact ? 92 : 84,
             height: TaptionControlMetrics.minimumTouchTargetHeight
         )
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))

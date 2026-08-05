@@ -35,6 +35,168 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(compactOffset + compact.height + 6 == 240)
     }
 
+    /// OWNER (build 38, device): "캔버스 메뉴 팝업이 하단 잘림. 다 보이게 맞춰죠".
+    ///
+    /// The card was sized against the VIDEO WIDGET, so on every real layout it
+    /// was shorter than its own content and the last Fit Method rows fell below
+    /// its bottom edge. It is now sized against the editor canvas below the
+    /// Canvas button and asks for exactly its content height.
+    @Test func canvasCardFitsItsWholeContentInsideTheEditorCanvas() {
+        // iPad Pro 13 landscape, normal mode: the video widget is the top-right
+        // half of the canvas, and the bottom-menu band closes the canvas.
+        let videoWidget = CGRect(x: 683, y: 0, width: 683, height: 396)
+        let available = VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+            videoWidgetFrame: videoWidget,
+            hostHeight: 1_003,
+            bottomLimitY: 967,
+            keyboardHeight: 0,
+            isConstrainedToWidget: false
+        )
+        #expect(available == 967)
+
+        // The card's own content, measured by the scrollable section stack.
+        let naturalCardHeight: CGFloat = 490
+        let card = VideoCanvasControlsPopoverLayoutPolicy.size(
+            availableWidth: videoWidget.width,
+            availableHeight: available,
+            compact: false,
+            preferredContentHeight: naturalCardHeight
+        )
+        #expect(card.height == naturalCardHeight)
+
+        // The clipped state the owner reported: the same card clamped to the
+        // video widget lost 134pt — the bottom of the Fit Method section.
+        let widgetClamped = VideoCanvasControlsPopoverLayoutPolicy.size(
+            availableWidth: videoWidget.width,
+            availableHeight: videoWidget.height,
+            compact: false,
+            preferredContentHeight: naturalCardHeight
+        )
+        #expect(widgetClamped.height == 356)
+
+        // Anchored under the rail button, the WHOLE card stays on the canvas.
+        let buttonHeight = VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: false)
+        let cardTop = (EditorTopChromePresentation.topMenuBarHeight - buttonHeight) / 2
+            + buttonHeight
+            + VideoCanvasControlsPopoverLayoutPolicy.spacing(compact: false)
+        #expect(cardTop + card.height <= available)
+    }
+
+    /// Phone portrait: the video widget is only 230pt tall, so the whole card
+    /// only fits because the canvas below it is part of the placement rect.
+    @Test func canvasCardUsesTheCanvasBelowAShortPhoneVideoWidget() {
+        let videoWidget = CGRect(x: 0, y: 0, width: 393, height: 230)
+        let available = VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+            videoWidgetFrame: videoWidget,
+            hostHeight: 793,
+            bottomLimitY: 751,
+            keyboardHeight: 0,
+            isConstrainedToWidget: false
+        )
+        #expect(available == 751)
+
+        let naturalCardHeight: CGFloat = 424
+        let card = VideoCanvasControlsPopoverLayoutPolicy.size(
+            availableWidth: videoWidget.width,
+            availableHeight: available,
+            compact: true,
+            preferredContentHeight: naturalCardHeight
+        )
+        #expect(card.height == naturalCardHeight)
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.size(
+                availableWidth: videoWidget.width,
+                availableHeight: videoWidget.height,
+                compact: true,
+                preferredContentHeight: naturalCardHeight
+            ).height == 196
+        )
+    }
+
+    /// The placement rect stops above the software keyboard and above the
+    /// bottom-menu band, and never shrinks below the previous widget-sized
+    /// placement — including the landscape-editing video frame, which clips its
+    /// slot content and therefore keeps exactly its old placement.
+    @Test func canvasCardPlacementClearsTheKeyboardAndKeepsItsOldFloor() {
+        let videoWidget = CGRect(x: 0, y: 0, width: 393, height: 230)
+        let withKeyboard = VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+            videoWidgetFrame: videoWidget,
+            hostHeight: 793,
+            bottomLimitY: 751,
+            keyboardHeight: 336,
+            isConstrainedToWidget: false
+        )
+        #expect(
+            withKeyboard
+                == 793 - 336 - VideoCanvasControlsPopoverLayoutPolicy.boundaryGap
+        )
+
+        // A keyboard that leaves less room than the widget itself never makes
+        // the card smaller than it already was.
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+                videoWidgetFrame: videoWidget,
+                hostHeight: 793,
+                bottomLimitY: 751,
+                keyboardHeight: 700,
+                isConstrainedToWidget: false
+            ) == videoWidget.height
+        )
+
+        // Landscape editing: the slot clips, so the widget is the placement rect.
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+                videoWidgetFrame: CGRect(x: 0, y: 420, width: 500, height: 380),
+                hostHeight: 1_003,
+                bottomLimitY: 967,
+                keyboardHeight: 0,
+                isConstrainedToWidget: true
+            ) == 380
+        )
+
+        // A video widget that starts lower on the canvas only gains the space
+        // that is actually below it.
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.canvasAvailableHeight(
+                videoWidgetFrame: CGRect(x: 0, y: 420, width: 500, height: 380),
+                hostHeight: 1_003,
+                bottomLimitY: 967,
+                keyboardHeight: 0,
+                isConstrainedToWidget: false
+            ) == 547
+        )
+    }
+
+    /// Without a measured content height the placement is byte-for-byte the
+    /// previous one, so an unmeasured first frame cannot move the card.
+    @Test func canvasCardKeepsItsPreviousSizeWithoutAMeasuredContentHeight() {
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.size(
+                availableWidth: 600,
+                availableHeight: 360,
+                compact: false,
+                preferredContentHeight: 0
+            ) == VideoCanvasControlsPopoverLayoutPolicy.size(
+                availableWidth: 600,
+                availableHeight: 360,
+                compact: false
+            )
+        )
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.size(
+                availableWidth: 600,
+                availableHeight: 4_000,
+                compact: false
+            ).height == 510
+        )
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.footerHeight(compact: true) == 43
+        )
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.footerHeight(compact: false) == 49
+        )
+    }
+
     @Test func volumeWidgetUsesNarrowTrailingRail() {
         #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
         #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)

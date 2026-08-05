@@ -20,7 +20,7 @@ enum EngineVersion {
     /// Bump when an engine boundary contract changes: a layer is added or
     /// removed, a public engine type moves between layers, or the UI-free
     /// import rule changes.
-    static let current = "01.04.00"
+    static let current = "01.05.00"
 
     static let contractTag = "engine-v\(current)"
 

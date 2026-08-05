@@ -4,6 +4,7 @@ enum SubtitleVideoExportProgressOperation: Equatable, Sendable {
     case subtitleOnly
     case videoWithSubtitles
     case fcpxmlIncludeVideo
+    case lumaProjectPackage
 }
 
 struct SubtitleVideoExportProgressPopupView: View {
@@ -114,6 +115,8 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressTitle)
         case .fcpxmlIncludeVideo:
             return uiText(AppUIStrings.fcpxmlExportProgressTitle)
+        case .lumaProjectPackage:
+            return uiText(AppUIStrings.lumaProjectPackagingProgressTitle)
         }
     }
 
@@ -125,11 +128,13 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.videoWithSubtitlesExportProgressDetail)
         case .fcpxmlIncludeVideo:
             return uiText(AppUIStrings.fcpxmlExportProgressDetail)
+        case .lumaProjectPackage:
+            return uiText(AppUIStrings.lumaProjectPackagingProgressDetail)
         }
     }
 
     private var showsFormatRow: Bool {
-        operation != .fcpxmlIncludeVideo
+        operation != .fcpxmlIncludeVideo && operation != .lumaProjectPackage
     }
 
     private var clampedProgress: Double {

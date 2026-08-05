@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 #if DEBUG
@@ -1090,24 +1091,8 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
         direction: SubtitleSegmentMaterializationDirection? = nil,
         recentCenterFrameDelta: Int = 0
     ) -> TimelineRetainedContentLayerWindow {
-        guard contentOffsetX.isFinite,
-              contentWidth.isFinite,
-              viewportWidth.isFinite,
-              contentWidth > 0,
-              viewportWidth > 0 else {
-            return .unit
-        }
         let residentPageCount = AdaptiveRetainedPageCapacityPolicy.clamped(
             resolvedResidentViewportCount
-        )
-        let residentWidth = min(
-            contentWidth,
-            viewportWidth * residentPageCount
-        )
-        let maximumOriginX = max(0, contentWidth - residentWidth)
-        let visibleOriginX = min(
-            max(0, -contentOffsetX),
-            max(0, contentWidth - viewportWidth)
         )
         let refillWindow = WaveformRetainedPageRefillDirectionPolicy
             .refillWindow(
@@ -1115,17 +1100,20 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
                 residentViewportCount: residentPageCount,
                 recentCenterFrameDelta: recentCenterFrameDelta
             )
-        let originX = min(
-            max(
-                0,
-                visibleOriginX
-                    - viewportWidth * refillWindow.trailingViewportCount
-            ),
-            maximumOriginX
-        )
+        // Package-owned placement, shared with the waveform pixel window. This
+        // lane only adds its own degenerate fallback and its one-point floor.
+        guard let window = WaveformRetainedPagePlan.residentWindow(
+            contentOffsetX: contentOffsetX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            residentViewportCount: residentPageCount,
+            trailingViewportCount: refillWindow.trailingViewportCount
+        ) else {
+            return .unit
+        }
         return TimelineRetainedContentLayerWindow(
-            originX: originX,
-            width: max(1, residentWidth)
+            originX: window.originX,
+            width: max(1, window.width)
         )
     }
 

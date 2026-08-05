@@ -125,7 +125,35 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
     static let doubleTapInterval: TimeInterval = 0.35
     static let doubleTapMaximumDistance: CGFloat = 24
+    /// Travel a one-finger lift may show and still be a tap. Already the
+    /// shipped `.singleFingerPending` radius (36 = 6²); named here so the
+    /// forced-mode answer below cannot drift from it.
+    static let singleFingerTapMaximumTravel: CGFloat = 6
     static let trackpadFocusCommandMinimumFrameDelta = 2
+
+    /// Whether a lift still counts as a one-finger tap when the pad locked
+    /// FORCED precise-scrub mode on touch-down.
+    ///
+    /// Owner (build 38, device): in 자막 분할 모드 a single tap on the touch widget
+    /// did not cancel. `forceTrackpadPlayheadMovementMode` is true for the whole
+    /// dialog, so every finger entered `.singleFingerPlayheadDrag` at touch-DOWN
+    /// and the pad's tap classifier — which only ever ran for `.pan` and
+    /// `.singleFingerPending` — never armed a tap candidate. The device log for
+    /// that session shows six one-finger touches inside the dialog window, all
+    /// `playhead_drag`, and zero `single_tap`/`double_tap` rows.
+    ///
+    /// `presentationClaimsTaps` keeps this scoped to a presentation that gives
+    /// the pad's taps a meaning (the split dialog's 취소/확인). The plain
+    /// force-lock keeps its shipped tap-free behavior.
+    static func recognizesTapWhilePlayheadMovementForced(
+        forcesPlayheadMovementMode: Bool,
+        presentationClaimsTaps: Bool,
+        travelDistanceSquared: CGFloat,
+        maximumTravel: CGFloat = Self.singleFingerTapMaximumTravel
+    ) -> Bool {
+        guard forcesPlayheadMovementMode, presentationClaimsTaps else { return false }
+        return travelDistanceSquared < maximumTravel * maximumTravel
+    }
 
     /// A simple one-finger double tap opens Marker & Memo on release. A
     /// cancelled sequence or a held horizontal shuttle owns no marker action.

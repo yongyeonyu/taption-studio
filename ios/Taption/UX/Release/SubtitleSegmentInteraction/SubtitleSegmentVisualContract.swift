@@ -12,7 +12,17 @@ nonisolated enum SubtitleSegmentVisualContract {
     static let sourceGhostStrokeOpacity: CGFloat = 0.92
     static let dimmedSegmentOpacity: Float = 0.30
     static let sharpSegmentOpacity: Float = 1
-    static let selectedDiamondOpacity: Float = 0.70
+    /// Owner directive 2026-08-05 ("다이아몬드 버튼 디밍하지 말고"): a visible
+    /// boundary diamond is never dimmed.
+    ///
+    /// The selected diamond used to render at `0.70` in both lanes, which is
+    /// the state a drag is always in — the handle the finger is on was the one
+    /// faded. Selected and idle diamonds stay distinguishable without it: they
+    /// already differ by fill colour (`diamondSelected` vs `diamondIdle`),
+    /// outline width (`1.8` vs `1.2`) and the selected/merge shadow below.
+    /// There is no disabled diamond state; an unavailable boundary handle is
+    /// not mounted at all.
+    static let selectedDiamondOpacity: Float = 1
     static let selectedDiamondShadowOpacity: Double = 0.28
     static let mergeDiamondShadowOpacity: Double = 0.76
     static let segmentMoveShadowOpacity: Float = 0.58
@@ -36,6 +46,28 @@ nonisolated enum SubtitleSegmentVisualContract {
     /// never be assigned a z at or above `inactiveHandleZ`.
     static func diamondChromeZ(isLiveMoveParticipant: Bool) -> CGFloat {
         isLiveMoveParticipant ? activeHandleZ : inactiveHandleZ
+    }
+
+    /// Owner directive 2026-08-05 ("드래그할 때 하이라이트 테두리보다 앞에 나오게"):
+    /// which surface paints a segment's diamond pixels.
+    ///
+    /// `diamondChromeZ` above only orders nodes INSIDE the retained vector
+    /// scene, and that scene is hosted BELOW the whole SwiftUI subtitle page.
+    /// So every stroke the page draws for a segment — the dashed
+    /// boundary-drag border, the overlap border, the merge-preview border, the
+    /// edit-session selection border — lands on top of the retained diamonds,
+    /// and no z inside either surface can undo it. Whenever the page owns a
+    /// stroke it must therefore also own that segment's diamond pixels: its
+    /// handle mounts already sit at `inactiveHandleZ`/`activeHandleZ`, above
+    /// every stroke the page draws.
+    static func swiftUIPageOwnsDiamondPixels(
+        swiftUIPageBuildsBaseArtwork: Bool,
+        ownsInlineEditingOverlay: Bool,
+        swiftUIPageDrawsSegmentOutline: Bool
+    ) -> Bool {
+        swiftUIPageBuildsBaseArtwork
+            || ownsInlineEditingOverlay
+            || swiftUIPageDrawsSegmentOutline
     }
 
     /// Highest z any segment BODY may occupy. Kept next to the diamond band so

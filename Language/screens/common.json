@@ -85,20 +85,6 @@
       "key": "chapters.copied"
     },
     {
-      "variable": "chapterNavigationListCopiedMessage",
-      "source": "Chapter list copied.",
-      "eng": "Chapter list copied.",
-      "kor": "챕터 목록을 복사했습니다.",
-      "jpn": "チャプターリストをコピーしました。",
-      "spa": "Lista de capítulos copiada.",
-      "fra": "Liste des chapitres copiée.",
-      "deu": "Kapitelliste kopiert.",
-      "por": "Lista de capítulos copiada.",
-      "hin": "अध्याय सूची कॉपी की गई।",
-      "zho": "已复制章节列表。",
-      "key": "chapters.navigation_list.copied"
-    },
-    {
       "variable": "chapterDefaultTitlePrefix",
       "source": "Chapter",
       "jpn": "チャプター",
@@ -153,6 +139,20 @@
       "hin": "अध्याय सूची",
       "zho": "章节列表",
       "key": "chapters.list"
+    },
+    {
+      "variable": "chapterNavigationListCopiedMessage",
+      "source": "Chapter list copied.",
+      "eng": "Chapter list copied.",
+      "kor": "챕터 목록을 복사했습니다.",
+      "jpn": "チャプターリストをコピーしました。",
+      "spa": "Lista de capítulos copiada.",
+      "fra": "Liste des chapitres copiée.",
+      "deu": "Kapitelliste kopiert.",
+      "por": "Lista de capítulos copiada.",
+      "hin": "अध्याय सूची कॉपी की गई।",
+      "zho": "已复制章节列表。",
+      "key": "chapters.navigation_list.copied"
     },
     {
       "variable": "clearCacheMenuTitle",
@@ -1520,6 +1520,20 @@
       "zho": "N/A"
     },
     {
+      "variable": "moreMenuTitle",
+      "source": "More",
+      "eng": "More",
+      "kor": "더보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "menu.more"
+    },
+    {
       "variable": "nextCutTitle",
       "source": "Next Cut",
       "eng": "Next Cut",
@@ -1558,20 +1572,6 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "menu.file"
-    },
-    {
-      "variable": "moreMenuTitle",
-      "source": "More",
-      "eng": "More",
-      "kor": "더보기",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "key": "menu.more"
     },
     {
       "variable": "pairedFilesMessage",
@@ -1930,6 +1930,58 @@
       "zho": "N/A"
     },
     {
+      "variable": "speechModelDownloadInterruptedTemplate",
+      "source": "{model} download was interrupted. Tap Download to resume where it stopped.",
+      "eng": "{model} download was interrupted. Tap Download to resume where it stopped.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speechModelDownloadNeedsFreeSpaceTemplate",
+      "source": "{model} needs {required} of free space. Only {available} is available. Free up space and try again.",
+      "eng": "{model} needs {required} of free space. Only {available} is available. Free up space and try again.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speechModelDownloadOutOfSpaceTemplate",
+      "source": "{model} download stopped: the device ran out of space. Free up space and tap Download to resume.",
+      "eng": "{model} download stopped: the device ran out of space. Free up space and tap Download to resume.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speechModelDownloadVerificationFailedTemplate",
+      "source": "{model} download failed verification. Tap Download to fetch the model again.",
+      "eng": "{model} download failed verification. Tap Download to fetch the model again.",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "splitMenuTitle",
       "source": "Row",
       "eng": "Row",
@@ -2152,58 +2204,6 @@
       "hin": "अध्याय",
       "zho": "章节",
       "key": "youtube.chapters"
-    },
-    {
-      "variable": "speechModelDownloadInterruptedTemplate",
-      "source": "{model} download was interrupted. Tap Download to resume where it stopped.",
-      "eng": "{model} download was interrupted. Tap Download to resume where it stopped.",
-      "kor": "N/A",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "speechModelDownloadNeedsFreeSpaceTemplate",
-      "source": "{model} needs {required} of free space. Only {available} is available. Free up space and try again.",
-      "eng": "{model} needs {required} of free space. Only {available} is available. Free up space and try again.",
-      "kor": "N/A",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "speechModelDownloadOutOfSpaceTemplate",
-      "source": "{model} download stopped: the device ran out of space. Free up space and tap Download to resume.",
-      "eng": "{model} download stopped: the device ran out of space. Free up space and tap Download to resume.",
-      "kor": "N/A",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "speechModelDownloadVerificationFailedTemplate",
-      "source": "{model} download failed verification. Tap Download to fetch the model again.",
-      "eng": "{model} download failed verification. Tap Download to fetch the model again.",
-      "kor": "N/A",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
     }
   ]
 }

@@ -903,9 +903,11 @@ struct DesktopLikeDiamondView: View {
             DiamondShape()
                 .fill(
                     Color(visualState.fill).opacity(
-                        visualState.fill == EditorAccentThemeRuntime.currentTheme.boundaryHandleColors.diamondSelected
-                            ? 0.7
-                            : 1.0
+                        Double(
+                            visualState.fill == EditorAccentThemeRuntime.currentTheme.boundaryHandleColors.diamondSelected
+                                ? SubtitleSegmentVisualContract.selectedDiamondOpacity
+                                : SubtitleSegmentVisualContract.sharpSegmentOpacity
+                        )
                     )
                 )
                 .overlay(

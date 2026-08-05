@@ -151,6 +151,15 @@ extension ContentViewModel {
 
         guard !isSubtitleVideoExportInProgress else {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
+            logAutomation(
+                "luma_export_requested",
+                fields: [
+                    "status": .string("ignored"),
+                    "action": .string(action.rawValue),
+                    "reason": .string("already_running"),
+                    "active_operation": .string(exportProgressOperationName(subtitleVideoExportOperation))
+                ]
+            )
             return
         }
 
@@ -633,27 +642,65 @@ extension ContentViewModel {
 
     private func prepareLumaNewProjectExport(subtitles: [SubtitleSegment]) {
         guard let video = fallbackFinalCutProjectExportVideo else {
-            statusMessage = AppUIStrings.lumaProjectNoVideoMessage
-            return
-        }
-        guard let sourceVideoURL = video.fileURL else {
-            statusMessage = selectedPhotoLibraryVideoIdentifier == nil
-                ? AppUIStrings.lumaProjectNoVideoMessage
-                : AppUIStrings.lumaProjectPhotosUnsupportedMessage
+            failLumaNewProjectExport(
+                reason: "missing_video",
+                message: AppUIStrings.lumaProjectNoVideoMessage
+            )
             return
         }
 
-        let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
-        let styleSettings = subtitleStyleSettings
         // Emit the edited spine (cuts/trims); empty timeline = single full clip.
         let exportClips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
+        // Resolve the media the package must embed from the LIVE selection, not
+        // from the export video's standardized copy: a Files-imported source is
+        // readable only through the URL object the app still holds, so a
+        // re-derived URL cannot take its security scope.
+        let resolution = LumaProjectExportSourcePolicy.resolve(
+            primaryVideoURL: selectedVideoURL ?? video.fileURL,
+            photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
+            clipSourceURLs: exportClips.map(\.fileURL),
+            scopeCarryingURLs: lumaExportScopeCarryingURLs
+        )
+        guard case .sources(let mediaSources) = resolution else {
+            guard case .blocked(let block) = resolution else { return }
+            failLumaNewProjectExport(
+                reason: lumaExportBlockReason(block),
+                message: lumaExportBlockMessage(block)
+            )
+            return
+        }
+
+        let accessedURLs = mediaSources
+            .map(\.url)
+            .filter { $0.startAccessingSecurityScopedResource() }
+        if let failure = LumaProjectExportPreflight.evaluate(
+            sources: mediaSources,
+            byteCount: { LumaProjectExportPreflight.readableByteCount(at: $0) },
+            availableByteCount: Self.lumaExportAvailableByteCount()
+        ) {
+            accessedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
+            failLumaNewProjectExport(
+                reason: lumaExportPreflightReason(failure),
+                message: lumaExportPreflightMessage(failure)
+            )
+            return
+        }
+
+        let styleSettings = subtitleStyleSettings
         statusMessage = AppUIStrings.lumaProjectPreparingMessage
+        beginLumaExportProgress()
+        let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+            guard let self, self.subtitleVideoExportOperation == .lumaProjectPackage else { return }
+            // Independent report hops may arrive out of order; the bar only advances.
+            self.subtitleVideoExportProgress = max(self.subtitleVideoExportProgress, progress)
+        }
+        let reportProgress: @Sendable (Double) -> Void = { progress in
+            Task { await progressRelay.report(progress) }
+        }
         let preparationID = beginLumaProjectPreparation()
-        lumaProjectPreparationTask = Task { [weak self] in
+        let preparationTask = Task { [weak self] in
             defer {
-                if didAccess {
-                    sourceVideoURL.stopAccessingSecurityScopedResource()
-                }
+                accessedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
             }
             guard let self else { return }
             do {
@@ -661,10 +708,13 @@ extension ContentViewModel {
                     video: video,
                     subtitles: subtitles,
                     styleSettings: styleSettings,
-                    clips: exportClips
+                    clips: exportClips,
+                    mediaSources: mediaSources,
+                    reportProgress: reportProgress
                 )
                 await MainActor.run {
                     guard self.lumaProjectPreparationID == preparationID else { return }
+                    self.finishLumaExportProgress()
                     self.lumaPreparedDirectoryURL = preparedPackage.directoryURL
                     self.completePreparedLumaExport(
                         primaryURL: preparedPackage.exportURLs.first,
@@ -676,6 +726,10 @@ extension ContentViewModel {
                         fields: [
                             "status": .string("ok"),
                             "action": .string(LumaProjectAction.newProject.rawValue),
+                            "media_source_count": .int(mediaSources.count),
+                            "media_filenames": .string(
+                                mediaSources.map(\.packagedFilename).joined(separator: ",")
+                            ),
                             "export_file_count": .int(preparedPackage.exportURLs.count),
                             "output_filenames": .string(preparedPackage.exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
                         ]
@@ -685,7 +739,19 @@ extension ContentViewModel {
             } catch {
                 await MainActor.run {
                     guard self.lumaProjectPreparationID == preparationID else { return }
+                    self.finishLumaExportProgress()
                     self.clearPreparedLumaExport(removeFiles: true)
+                    if error is CancellationError {
+                        self.statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+                        self.logAutomation(
+                            "luma_project_prepared",
+                            fields: [
+                                "status": .string("cancelled"),
+                                "action": .string(LumaProjectAction.newProject.rawValue)
+                            ]
+                        )
+                        return
+                    }
                     self.statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
                     self.logAutomation(
                         "luma_project_prepared",
@@ -698,6 +764,135 @@ extension ContentViewModel {
                 }
             }
         }
+        lumaProjectPreparationTask = preparationTask
+        // The shared export progress popup cancels through this task.
+        subtitleVideoExportTask = preparationTask
+    }
+
+    /// Cancels an in-flight Luma package build from the shared export progress
+    /// popup, keeping the Luma prepared state and cancelled message.
+    func cancelActiveLumaProjectPackaging() {
+        finishLumaExportProgress()
+        clearPreparedLumaExport(removeFiles: true)
+        statusMessage = AppUIStrings.lumaProjectExportCancelledMessage
+        logAutomation(
+            "luma_project_prepared",
+            fields: [
+                "status": .string("cancelled"),
+                "action": .string(LumaProjectAction.newProject.rawValue),
+                "reason": .string("user_cancelled")
+            ]
+        )
+    }
+
+    private func beginLumaExportProgress() {
+        isSubtitleVideoExportInProgress = true
+        subtitleVideoExportOperation = .lumaProjectPackage
+        subtitleVideoExportProgress = 0
+    }
+
+    private func finishLumaExportProgress() {
+        subtitleVideoExportTask = nil
+        isSubtitleVideoExportInProgress = false
+        subtitleVideoExportOperation = nil
+        subtitleVideoExportProgress = 0
+    }
+
+    /// URL objects that still carry a live sandbox grant for the loaded media.
+    private var lumaExportScopeCarryingURLs: [URL] {
+        var urls: [URL] = []
+        if let selectedVideoURL {
+            urls.append(selectedVideoURL)
+        }
+        urls.append(contentsOf: activeImportSecurityScopedURLs)
+        urls.append(contentsOf: nleTimelineClips.compactMap(\.sourceURL))
+        return urls
+    }
+
+    private func failLumaNewProjectExport(reason: String, message: String) {
+        statusMessage = message
+        logAutomation(
+            "luma_project_prepared",
+            fields: [
+                "status": .string("validation_failed"),
+                "action": .string(LumaProjectAction.newProject.rawValue),
+                "reason": .string(reason)
+            ]
+        )
+    }
+
+    private func lumaExportBlockMessage(_ block: LumaProjectExportSourceBlock) -> String {
+        switch block {
+        case .noVideoLoaded:
+            return AppUIStrings.lumaProjectNoVideoMessage
+        case .photoLibraryOnly:
+            return AppUIStrings.lumaProjectPhotosUnsupportedMessage
+        case .photoLibraryClipInTimeline:
+            return AppUIStrings.lumaProjectPhotosClipUnsupportedMessage
+        }
+    }
+
+    private func lumaExportBlockReason(_ block: LumaProjectExportSourceBlock) -> String {
+        switch block {
+        case .noVideoLoaded:
+            return "missing_files_video"
+        case .photoLibraryOnly:
+            return "photos_media_reference"
+        case .photoLibraryClipInTimeline:
+            return "photos_timeline_clip"
+        }
+    }
+
+    private func lumaExportPreflightMessage(
+        _ failure: LumaProjectExportPreflightFailure
+    ) -> String {
+        switch failure {
+        case .unreadableSource(let filename):
+            return AppUIStrings.lumaProjectSourceUnreadableMessage(filename)
+        case .mediaTooLarge(let filename):
+            return AppUIStrings.lumaProjectMediaTooLargeMessage(filename)
+        case .packageTooLarge:
+            // Every entry fits, but the store-ZIP's 32-bit offsets cannot address
+            // the combined package.
+            return AppUIStrings.lumaProjectPackageTooLargeMessage
+        case .insufficientFreeSpace(let requiredByteCount, let availableByteCount):
+            return AppUIStrings.lumaProjectNeedsFreeSpaceMessage(
+                requiredSize: ByteCountFormatter.string(
+                    fromByteCount: requiredByteCount,
+                    countStyle: .file
+                ),
+                availableSize: ByteCountFormatter.string(
+                    fromByteCount: availableByteCount,
+                    countStyle: .file
+                )
+            )
+        }
+    }
+
+    private func lumaExportPreflightReason(
+        _ failure: LumaProjectExportPreflightFailure
+    ) -> String {
+        switch failure {
+        case .unreadableSource:
+            return "source_unreadable"
+        case .mediaTooLarge:
+            return "media_too_large"
+        case .packageTooLarge:
+            return "package_too_large"
+        case .insufficientFreeSpace:
+            return "insufficient_free_space"
+        }
+    }
+
+    /// Free bytes on the volume that receives the package; `nil` means the sample
+    /// is unavailable and the write proceeds.
+    private nonisolated static func lumaExportAvailableByteCount(
+        fileManager: FileManager = .default
+    ) -> Int64? {
+        let values = try? fileManager.temporaryDirectory.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+        )
+        return values?.volumeAvailableCapacityForImportantUsage
     }
 
     private func beginLumaProjectPreparation() -> UUID {
@@ -754,19 +949,28 @@ extension ContentViewModel {
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings,
-        clips: [FinalCutProjectExportClip]
+        clips: [FinalCutProjectExportClip],
+        mediaSources: [LumaProjectExportMediaSource] = [],
+        reportProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> (directoryURL: URL, exportURLs: [URL]) {
         try Task.checkCancellation()
         let directoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
-        let exportURLs = try LumaProjectExport.createNewProjectPackage(
-            video: video,
-            subtitles: subtitles,
-            styleSettings: styleSettings,
-            outputDirectoryURL: directoryURL,
-            clips: clips
-        )
-        try Task.checkCancellation()
-        return (directoryURL, exportURLs)
+        do {
+            let exportURLs = try LumaProjectExport.createNewProjectPackage(
+                video: video,
+                subtitles: subtitles,
+                styleSettings: styleSettings,
+                outputDirectoryURL: directoryURL,
+                clips: clips,
+                mediaSources: mediaSources,
+                reportProgress: reportProgress
+            )
+            try Task.checkCancellation()
+            return (directoryURL, exportURLs)
+        } catch {
+            try? FileManager.default.removeItem(at: directoryURL)
+            throw error
+        }
     }
 
     private func makeLumaTrackPrompt(

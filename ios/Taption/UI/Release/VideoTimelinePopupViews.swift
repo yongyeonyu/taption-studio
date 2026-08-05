@@ -53,6 +53,9 @@ struct VideoInfoDetailPopupView: View {
     /// and destroyed when it leaves — which makes it the pairing key for the
     /// ledger's `presented`/`dismissed` rows.
     @State private var presentationToken = UUID().uuidString
+    /// Per-source metadata for a multi-source timeline, loaded while the card is
+    /// on screen. Single-source timelines never request anything.
+    @StateObject private var sourceMetadataStore = VideoInfoSourceMetadataStore()
 
     var body: some View {
         GeometryReader { proxy in
@@ -150,8 +153,12 @@ struct VideoInfoDetailPopupView: View {
                 presentationToken: presentationToken,
                 keyboardHeight: keyboardHeight
             )
+            sourceMetadataStore.load(
+                videoState.usedVideoSourceReferences(for: nleTimelineClips)
+            )
         }
         .onDisappear {
+            sourceMetadataStore.cancelPendingLoads()
             UIPopupLifecycleLedger.shared.recordDismissed(
                 popupKind: Self.popupKind,
                 presentationToken: presentationToken,
@@ -161,22 +168,16 @@ struct VideoInfoDetailPopupView: View {
     }
 
     private var videoInfoSections: [VideoInfoDetailSection] {
-        videoState.multiclipVideoInfoDetailSections(for: nleTimelineClips)
+        videoState.multiclipVideoInfoDetailSections(
+            for: nleTimelineClips,
+            sourceMetadata: sourceMetadataStore.entries
+        )
     }
 
     private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
+        // Owner (build 38): the 비디오 코덱 row carried a leading filled-video SF
+        // Symbol no other row had. Text only now — every cell is title + value.
         HStack(alignment: .top, spacing: 6) {
-            if let iconName = leadingIconName(for: row) {
-                Image(systemName: iconName)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.standardIconSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                    .frame(width: 14, height: 14, alignment: .center)
-                    .accessibilityHidden(true)
-            }
-
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(row.title))
                     .font(.system(
@@ -200,10 +201,6 @@ struct VideoInfoDetailPopupView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func leadingIconName(for row: VideoInfoDetailRow) -> String? {
-        row.id == "codec" ? "video.fill" : nil
     }
 
     private func valueFontDesign(for row: VideoInfoDetailRow) -> Font.Design {
@@ -723,12 +720,12 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(
-                size: TaptionTypographyMetrics.buttonFontSize,
-                weight: .semibold
-            ))
+            .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
             .foregroundStyle(accented ? EditorChromePalette.runtimeMirror.accentOnPrimary : EditorChromePalette.runtimeMirror.chromeInk(0.92))
-            .frame(width: 82, height: TaptionControlMetrics.textButtonVisibleHeight)
+            .frame(
+                width: 82,
+                height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight
+            )
             // A ButtonStyle is not a View, so @Environment is never populated here;
             // the accent has to come from the process-wide theme mirror.
             .background(
@@ -755,5 +752,8 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
                     lineWidth: 1
                 )
             )
+            // Owner (build 38) button audit: same family, same finger target as
+            // the split/merge grid actions.
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
     }
 }

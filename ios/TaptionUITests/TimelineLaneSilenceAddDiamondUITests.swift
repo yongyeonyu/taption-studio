@@ -208,4 +208,82 @@ final class TimelineLaneSilenceAddDiamondUITests: XCTestCase {
             "Subtitle tiles must survive a whole-segment move"
         )
     }
+
+    /// Owner acceptance 2026-08-05: "다이아몬드 버튼 디밍하지 말고 드래그할 때
+    /// 하이라이트 테두리보다 앞에 나오게".
+    ///
+    /// A boundary-diamond drag is the only state in which the SwiftUI page
+    /// strokes the dragged segment's live border across the same pixels the
+    /// diamonds occupy, so the finger is held down through it and
+    /// `DIAMONDDRAG_WINDOW_*` marks the window the host capture loop
+    /// photographs. `DIAMONDDRAG_HANDLE` carries the handle's screen rect so
+    /// the host can sample the exact crossing point.
+    @MainActor
+    func testBoundaryDiamondStaysInFrontOfTheLiveDragBorder() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        zoomUntilEditableSilenceIsVisible(app)
+
+        let subtitles = tiles(app, prefix: "tile.subtitle_segment.")
+        XCTAssertFalse(
+            subtitles.isEmpty,
+            "Harness precondition unmet — no tile.subtitle_segment.* in the lane"
+        )
+        guard let tile = subtitles
+            .filter({ $0.frame.width > 24 })
+            .max(by: { $0.frame.width < $1.frame.width })
+        else {
+            XCTFail("Harness precondition unmet — no measurable subtitle tile")
+            return
+        }
+        // Selection is what promotes the pair to the red boundary style the
+        // owner is looking at.
+        tile.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+
+        let handles = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "handle.diamond.")
+        ).allElementsBoundByIndex
+        for handle in handles {
+            print("DIAMONDDRAG_CANDIDATE id=\(handle.identifier)"
+                  + " frame=\(handle.frame) hittable=\(handle.isHittable)")
+        }
+        let window = app.windows.element(boundBy: 0).frame
+        print("DIAMONDDRAG_WINDOW_FRAME \(window)")
+        guard let handle = handles.first(where: {
+            $0.isHittable && window.contains($0.frame.origin)
+        }) else {
+            throw XCTSkip(
+                "Harness precondition unmet — no hittable handle.diamond.* is"
+                    + " mounted inside the \(window.size) window"
+            )
+        }
+        attach("diamond-before-drag")
+
+        let origin = handle.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+        )
+        let target = origin.withOffset(CGVector(dx: 70, dy: 0))
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        print("DIAMONDDRAG_HANDLE id=\(handle.identifier)"
+              + " frame=\(handle.frame)"
+              + " origin_screen=\(origin.screenPoint)"
+              + " target_screen=\(target.screenPoint)")
+        print("DIAMONDDRAG_WINDOW_BEGIN at=\(formatter.string(from: Date()))")
+        origin.press(
+            forDuration: 0.25,
+            thenDragTo: target,
+            withVelocity: .slow,
+            thenHoldForDuration: 3.0
+        )
+        print("DIAMONDDRAG_WINDOW_END at=\(formatter.string(from: Date()))")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        attach("diamond-after-drag")
+
+        XCTAssertFalse(
+            tiles(app, prefix: "tile.subtitle_segment.").isEmpty,
+            "Subtitle tiles must survive a boundary-diamond drag"
+        )
+    }
 }

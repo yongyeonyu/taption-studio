@@ -530,170 +530,159 @@ struct VideoPresentationState: Equatable {
 
     var videoInfoDetailSections: [VideoInfoDetailSection] {
         let fileRows: [VideoInfoDetailRow] = [
-            VideoInfoDetailRow(
+            infoRow(
                 id: "file",
                 title: AppUIStrings.videoInfoFileTitle,
-                value: sourceName.isEmpty ? AppUIStrings.videoInfoUnknownValue : sourceName
+                sourceName.isEmpty ? .unknown : .known(sourceName)
             ),
-            VideoInfoDetailRow(
-                id: "file_size",
-                title: AppUIStrings.videoInfoFileSizeTitle,
-                value: fileSizeDetailText
-            ),
-            VideoInfoDetailRow(
-                id: "container",
-                title: AppUIStrings.videoInfoContainerTitle,
-                value: details.container ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "created",
-                title: AppUIStrings.videoInfoCreatedTitle,
-                value: details.createdDate ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "imported",
-                title: AppUIStrings.videoInfoImportedTitle,
-                value: details.importedDate ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "modified",
-                title: AppUIStrings.videoInfoModifiedTitle,
-                value: details.modifiedDate ?? AppUIStrings.videoInfoUnavailableValue
-            )
-        ]
+            infoRow(id: "file_size", title: AppUIStrings.videoInfoFileSizeTitle, resolved(fileSizeDetailText)),
+            infoRow(id: "container", title: AppUIStrings.videoInfoContainerTitle, resolved(details.container)),
+            infoRow(id: "created", title: AppUIStrings.videoInfoCreatedTitle, carried(details.createdDate)),
+            infoRow(id: "imported", title: AppUIStrings.videoInfoImportedTitle, carried(details.importedDate)),
+            infoRow(id: "modified", title: AppUIStrings.videoInfoModifiedTitle, carried(details.modifiedDate))
+        ].compactMap { $0 }
 
         let timeRows: [VideoInfoDetailRow] = [
-            VideoInfoDetailRow(
-                id: "recorded",
-                title: AppUIStrings.videoInfoRecordedTitle,
-                value: details.recordedDate ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "duration",
-                title: AppUIStrings.videoInfoDurationTitle,
-                value: durationDetailText
-            ),
-            VideoInfoDetailRow(
+            infoRow(id: "recorded", title: AppUIStrings.videoInfoRecordedTitle, carried(details.recordedDate)),
+            infoRow(id: "duration", title: AppUIStrings.videoInfoDurationTitle, .known(durationDetailText)),
+            infoRow(
                 id: "frames",
                 title: AppUIStrings.videoInfoFramesTitle,
-                value: timelinePosition.totalFrames > 0 ? "\(timelinePosition.totalFrames)" : AppUIStrings.videoInfoUnavailableValue
+                timelinePosition.totalFrames > 0 ? .known("\(timelinePosition.totalFrames)") : .undeclared
             ),
-            VideoInfoDetailRow(
+            infoRow(
                 id: "current",
                 title: AppUIStrings.videoInfoCurrentTitle,
-                value: timelinePosition.totalFrames > 0 ? "\(timeText) | \(frameText)" : AppUIStrings.videoInfoUnavailableValue
+                timelinePosition.totalFrames > 0 ? .known("\(timeText) | \(frameText)") : .undeclared
             )
-        ]
+        ].compactMap { $0 }
 
         let videoRows: [VideoInfoDetailRow] = [
-            VideoInfoDetailRow(
-                id: "resolution",
-                title: AppUIStrings.videoInfoResolutionTitle,
-                value: resolutionDetailText
-            ),
-            VideoInfoDetailRow(
-                id: "fps",
-                title: AppUIStrings.videoInfoFPSTitle,
-                value: fpsDetailText
-            ),
-            VideoInfoDetailRow(
-                id: "camera",
-                title: AppUIStrings.videoInfoCameraTitle,
-                value: details.cameraSummary ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "location",
-                title: AppUIStrings.videoInfoLocationTitle,
-                value: details.locationSummary ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
+            infoRow(id: "resolution", title: AppUIStrings.videoInfoResolutionTitle, .known(resolutionDetailText)),
+            infoRow(id: "fps", title: AppUIStrings.videoInfoFPSTitle, .known(fpsDetailText)),
+            infoRow(id: "camera", title: AppUIStrings.videoInfoCameraTitle, carried(details.cameraSummary)),
+            infoRow(id: "location", title: AppUIStrings.videoInfoLocationTitle, carried(details.locationSummary)),
+            infoRow(
                 id: "codec",
                 title: AppUIStrings.videoInfoCodecTitle,
-                value: details.codec ?? AppUIStrings.videoInfoUnknownValue
+                details.codec.map { VideoInfoRowFill.known($0) }
+                    ?? (details.isAwaitingSupplement ? .loading : .unknown)
             ),
-            VideoInfoDetailRow(
-                id: "bitrate",
-                title: AppUIStrings.videoInfoVideoBitrateTitle,
-                value: bitrateDetailText
-            ),
-            VideoInfoDetailRow(
-                id: "pixel_format",
-                title: AppUIStrings.videoInfoPixelFormatTitle,
-                value: details.pixelFormat ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "chroma",
-                title: AppUIStrings.videoInfoChromaTitle,
-                value: details.chromaSubsampling ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
+            infoRow(id: "bitrate", title: AppUIStrings.videoInfoVideoBitrateTitle, resolved(bitrateDetailText)),
+            infoRow(id: "pixel_format", title: AppUIStrings.videoInfoPixelFormatTitle, resolved(details.pixelFormat)),
+            infoRow(id: "chroma", title: AppUIStrings.videoInfoChromaTitle, resolved(details.chromaSubsampling)),
+            infoRow(
                 id: "color_primaries",
                 title: AppUIStrings.videoInfoColorPrimariesTitle,
-                value: details.colorPrimaries ?? AppUIStrings.videoInfoUnavailableValue
+                resolved(details.colorPrimaries)
             ),
-            VideoInfoDetailRow(
-                id: "transfer",
-                title: AppUIStrings.videoInfoTransferTitle,
-                value: details.transferFunction ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "ycbcr",
-                title: AppUIStrings.videoInfoYCbCrMatrixTitle,
-                value: details.yCbCrMatrix ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "hdr",
-                title: AppUIStrings.videoInfoHDRTitle,
-                value: details.hdrSummary ?? AppUIStrings.videoInfoUnavailableValue
-            )
-        ]
+            infoRow(id: "transfer", title: AppUIStrings.videoInfoTransferTitle, resolved(details.transferFunction)),
+            infoRow(id: "ycbcr", title: AppUIStrings.videoInfoYCbCrMatrixTitle, resolved(details.yCbCrMatrix)),
+            infoRow(id: "hdr", title: AppUIStrings.videoInfoHDRTitle, resolved(details.hdrSummary))
+        ].compactMap { $0 }
 
         let audioRows: [VideoInfoDetailRow] = [
-            VideoInfoDetailRow(
-                id: "audio",
-                title: AppUIStrings.videoInfoAudioTitle,
-                value: details.audioSummary ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
-                id: "audio_format",
-                title: AppUIStrings.videoInfoAudioFormatTitle,
-                value: details.audioFormat ?? AppUIStrings.videoInfoUnavailableValue
-            ),
-            VideoInfoDetailRow(
+            infoRow(id: "audio", title: AppUIStrings.videoInfoAudioTitle, resolved(details.audioSummary)),
+            infoRow(id: "audio_format", title: AppUIStrings.videoInfoAudioFormatTitle, audioFill(details.audioFormat)),
+            infoRow(
                 id: "audio_sample_rate",
                 title: AppUIStrings.videoInfoAudioSampleRateTitle,
-                value: audioSampleRateDetailText
+                audioFill(audioSampleRateDetailText)
             ),
-            VideoInfoDetailRow(
+            infoRow(
                 id: "audio_bit_depth",
                 title: AppUIStrings.videoInfoAudioBitDepthTitle,
-                value: audioBitDepthDetailText
+                // Compressed audio (AAC, Opus, MP3…) has no PCM bit depth at
+                // all, so the row is dropped instead of claiming the file is
+                // missing information; PCM/ALAC sources still fill it.
+                audioBitDepthDetailText.map { VideoInfoRowFill.known($0) }
+                    ?? (details.isAwaitingSupplement ? .loading : .inapplicable)
             ),
-            VideoInfoDetailRow(
+            infoRow(
                 id: "audio_channels",
                 title: AppUIStrings.videoInfoAudioChannelsTitle,
-                value: audioChannelsDetailText
+                audioFill(audioChannelsDetailText)
             ),
-            VideoInfoDetailRow(
+            infoRow(
                 id: "audio_bitrate",
                 title: AppUIStrings.videoInfoAudioBitrateTitle,
-                value: audioBitrateDetailText
+                audioFill(audioBitrateDetailText)
             )
-        ]
+        ].compactMap { $0 }
 
         return [
             VideoInfoDetailSection(id: "file", title: AppUIStrings.videoInfoFileSectionTitle, rows: fileRows),
             VideoInfoDetailSection(id: "time", title: AppUIStrings.videoInfoTimeSectionTitle, rows: timeRows),
             VideoInfoDetailSection(id: "video", title: AppUIStrings.videoInfoVideoSectionTitle, rows: videoRows),
             VideoInfoDetailSection(id: "audio", title: AppUIStrings.videoInfoAudioSectionTitle, rows: audioRows)
-        ]
+        ].filter { !$0.rows.isEmpty }
+    }
+
+    /// Row information architecture (owner, build 38 — "정보없음이 너무 많이 뜬다").
+    /// Every 영상 정보 row resolves into exactly one of these:
+    ///
+    /// - `known`: the value the file states;
+    /// - `loading`: stage-1 metadata is on screen and the staged supplement is
+    ///   still running, so the row says "Checking…" instead of accusing the file;
+    /// - `inapplicable`: the field cannot exist for this source (no audio track,
+    ///   compressed audio has no PCM bit depth, no camera/GPS/recording
+    ///   provenance in the container) — the row is dropped, not printed empty;
+    /// - `undeclared`/`unknown`: the field applies and the finished load found
+    ///   nothing, which is the only case that still prints 정보없음.
+    private enum VideoInfoRowFill {
+        case known(String)
+        case loading
+        case undeclared
+        case unknown
+        case inapplicable
+    }
+
+    private func infoRow(id: String, title: String, _ fill: VideoInfoRowFill) -> VideoInfoDetailRow? {
+        switch fill {
+        case .known(let value):
+            return VideoInfoDetailRow(id: id, title: title, value: value)
+        case .loading:
+            return VideoInfoDetailRow(id: id, title: title, value: AppUIStrings.videoInfoCheckingValue)
+        case .undeclared:
+            return VideoInfoDetailRow(id: id, title: title, value: AppUIStrings.videoInfoUnavailableValue)
+        case .unknown:
+            return VideoInfoDetailRow(id: id, title: title, value: AppUIStrings.videoInfoUnknownValue)
+        case .inapplicable:
+            return nil
+        }
+    }
+
+    /// Technical field the container is expected to declare.
+    private func resolved(_ value: String?) -> VideoInfoRowFill {
+        if let value, !value.isEmpty {
+            return .known(value)
+        }
+        return details.isAwaitingSupplement ? .loading : .undeclared
+    }
+
+    /// Optional provenance the file either carries or never had.
+    private func carried(_ value: String?) -> VideoInfoRowFill {
+        guard let value, !value.isEmpty else { return .inapplicable }
+        return .known(value)
+    }
+
+    /// Per-field audio row: dropped entirely when the source has no audio track
+    /// (the 오디오 요약 row already says so once).
+    private func audioFill(_ value: String?) -> VideoInfoRowFill {
+        if details.audioTrackCount == 0 {
+            return .inapplicable
+        }
+        return resolved(value)
     }
 
     var videoInfoDetailRows: [VideoInfoDetailRow] {
         videoInfoDetailSections.flatMap(\.rows)
     }
 
-    func multiclipVideoInfoDetailSections(for clips: [AISSProjectMappedClip]) -> [VideoInfoDetailSection] {
+    func multiclipVideoInfoDetailSections(
+        for clips: [AISSProjectMappedClip],
+        sourceMetadata: [String: VideoInfoSourceMetadataEntry] = [:]
+    ) -> [VideoInfoDetailSection] {
         let orderedVideoClips = clips
             .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
             .sorted { lhs, rhs in
@@ -718,7 +707,7 @@ struct VideoPresentationState: Equatable {
         var orderedKeys: [String] = []
         var usedVideosByKey: [String: UsedVideo] = [:]
         for clip in orderedVideoClips {
-            let key = clip.sourceURL?.standardizedFileURL.path ?? clip.displayName
+            let key = Self.usedVideoSourceKey(for: clip)
             let pieceSeconds = max(0, clip.timelineEnd - clip.timelineStart)
             let pieceFrames = max(0, clip.timelineEndFrame - clip.timelineStartFrame)
             if var existing = usedVideosByKey[key] {
@@ -746,16 +735,46 @@ struct VideoPresentationState: Equatable {
             return VideoInfoDetailSection(
                 id: "used_video_\(clip.id)",
                 title: title,
-                rows: usedVideoInfoRows(for: video.representative, pieceCount: video.pieceCount, usedSeconds: video.usedSeconds, usedFrames: video.usedFrames)
+                rows: usedVideoInfoRows(
+                    for: video.representative,
+                    pieceCount: video.pieceCount,
+                    usedSeconds: video.usedSeconds,
+                    usedFrames: video.usedFrames,
+                    sourceMetadata: sourceMetadata[key]
+                )
             )
         }
+    }
+
+    /// Identity the popup dedupes used videos by, shared with the per-source
+    /// metadata loader so a loaded entry lands on the right section.
+    nonisolated static func usedVideoSourceKey(for clip: AISSProjectMappedClip) -> String {
+        clip.sourceURL?.standardizedFileURL.path ?? clip.displayName
+    }
+
+    /// Distinct file-backed sources whose sections the multi-source popup shows.
+    /// Empty when the timeline uses one source, because that case renders the
+    /// whole-state sections instead.
+    func usedVideoSourceReferences(
+        for clips: [AISSProjectMappedClip]
+    ) -> [VideoInfoUsedSourceReference] {
+        var orderedReferences: [VideoInfoUsedSourceReference] = []
+        var seenKeys: Set<String> = []
+        for clip in clips where clip.kind == .video && clip.timelineEndFrame > clip.timelineStartFrame {
+            let key = Self.usedVideoSourceKey(for: clip)
+            guard seenKeys.insert(key).inserted else { continue }
+            orderedReferences.append(VideoInfoUsedSourceReference(key: key, url: clip.sourceURL))
+        }
+        guard orderedReferences.count > 1 else { return [] }
+        return orderedReferences.filter { $0.url != nil }
     }
 
     private func usedVideoInfoRows(
         for clip: AISSProjectMappedClip,
         pieceCount: Int,
         usedSeconds: Double,
-        usedFrames: Int
+        usedFrames: Int,
+        sourceMetadata: VideoInfoSourceMetadataEntry?
     ) -> [VideoInfoDetailRow] {
         [
             VideoInfoDetailRow(
@@ -791,7 +810,50 @@ struct VideoPresentationState: Equatable {
                 title: AppUIStrings.videoInfoFPSTitle,
                 value: fpsText(clip.fps)
             )
-        ]
+        ] + usedVideoSourceMetadataRows(for: clip, sourceMetadata: sourceMetadata)
+    }
+
+    /// Container, codec, bit rate, file size and audio for one used source.
+    /// A multi-source timeline used to drop these rows entirely (the project
+    /// clip model carries no codec), so the popup lost exactly the facts it
+    /// shows for a single-source timeline. The popup loads them per source and
+    /// the rows read "Checking…" until that load lands.
+    private func usedVideoSourceMetadataRows(
+        for clip: AISSProjectMappedClip,
+        sourceMetadata: VideoInfoSourceMetadataEntry?
+    ) -> [VideoInfoDetailRow] {
+        guard let sourceMetadata else { return [] }
+        let details: VideoFileExtendedMetadata?
+        switch sourceMetadata {
+        case .loading:
+            details = nil
+        case .loaded(let loadedDetails):
+            details = loadedDetails
+        }
+
+        func row(id: String, title: String, value: String?) -> VideoInfoDetailRow? {
+            guard details != nil else {
+                return VideoInfoDetailRow(
+                    id: "used_video_\(clip.id)_\(id)",
+                    title: title,
+                    value: AppUIStrings.videoInfoCheckingValue
+                )
+            }
+            guard let value, !value.isEmpty else { return nil }
+            return VideoInfoDetailRow(id: "used_video_\(clip.id)_\(id)", title: title, value: value)
+        }
+
+        return [
+            row(id: "file_size", title: AppUIStrings.videoInfoFileSizeTitle, value: Self.fileSizeText(details?.fileSizeBytes)),
+            row(id: "container", title: AppUIStrings.videoInfoContainerTitle, value: details?.container),
+            row(id: "codec", title: AppUIStrings.videoInfoCodecTitle, value: details?.codec),
+            row(
+                id: "bitrate",
+                title: AppUIStrings.videoInfoVideoBitrateTitle,
+                value: details?.bitrate.flatMap { $0 > 0 ? Self.bitrateText($0) : nil }
+            ),
+            row(id: "audio", title: AppUIStrings.videoInfoAudioTitle, value: details?.audioSummary)
+        ].compactMap { $0 }
     }
 
     private var timelinePosition: TimelinePlayerPosition {
@@ -870,10 +932,14 @@ struct VideoPresentationState: Equatable {
         return String(format: "%@ (%.1fs)", clock, seconds)
     }
 
-    private var bitrateDetailText: String {
+    private var bitrateDetailText: String? {
         guard let bitrate = details.bitrate, bitrate > 0 else {
-            return AppUIStrings.videoInfoUnavailableValue
+            return nil
         }
+        return Self.bitrateText(bitrate)
+    }
+
+    private static func bitrateText(_ bitrate: Int) -> String {
         if bitrate >= 1_000_000 {
             return String(format: "%.2f Mbps", Double(bitrate) / 1_000_000)
         }
@@ -883,9 +949,13 @@ struct VideoPresentationState: Equatable {
         return "\(bitrate) bps"
     }
 
-    private var fileSizeDetailText: String {
-        guard let fileSizeBytes = details.fileSizeBytes, fileSizeBytes > 0 else {
-            return AppUIStrings.videoInfoUnavailableValue
+    private var fileSizeDetailText: String? {
+        Self.fileSizeText(details.fileSizeBytes)
+    }
+
+    private static func fileSizeText(_ fileSizeBytes: Int64?) -> String? {
+        guard let fileSizeBytes, fileSizeBytes > 0 else {
+            return nil
         }
         if fileSizeBytes >= 1_000_000_000 {
             return String(format: "%.2f GB", Double(fileSizeBytes) / 1_000_000_000)
@@ -899,38 +969,32 @@ struct VideoPresentationState: Equatable {
         return "\(fileSizeBytes) bytes"
     }
 
-    private var audioSampleRateDetailText: String {
+    private var audioSampleRateDetailText: String? {
         guard let sampleRate = details.audioSampleRate, sampleRate > 0 else {
-            return AppUIStrings.videoInfoUnavailableValue
+            return nil
         }
         return String(format: "%.1f kHz", sampleRate / 1000)
     }
 
-    private var audioBitDepthDetailText: String {
+    private var audioBitDepthDetailText: String? {
         guard let bitDepth = details.audioBitDepth, bitDepth > 0 else {
-            return AppUIStrings.videoInfoUnavailableValue
+            return nil
         }
         return "\(bitDepth)-bit"
     }
 
-    private var audioChannelsDetailText: String {
+    private var audioChannelsDetailText: String? {
         guard let channels = details.audioChannels, channels > 0 else {
-            return AppUIStrings.videoInfoUnavailableValue
+            return nil
         }
         return "\(channels) ch"
     }
 
-    private var audioBitrateDetailText: String {
+    private var audioBitrateDetailText: String? {
         guard let bitrate = details.audioBitrate, bitrate > 0 else {
-            return AppUIStrings.videoInfoUnavailableValue
+            return nil
         }
-        if bitrate >= 1_000_000 {
-            return String(format: "%.2f Mbps", Double(bitrate) / 1_000_000)
-        }
-        if bitrate >= 1_000 {
-            return String(format: "%.0f kbps", Double(bitrate) / 1_000)
-        }
-        return "\(bitrate) bps"
+        return Self.bitrateText(bitrate)
     }
 }
 

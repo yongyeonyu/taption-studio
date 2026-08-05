@@ -916,6 +916,12 @@ final class SubtitleEditorScrollDriver {
     private var lastNotifiedOffsetY: CGFloat?
     private var movementSettleTimer: Timer?
     private var isMovementSettled = true
+    /// Bounded leak probe (`subtitle_editor_scroll_offset_changed`). See
+    /// `SubtitleEditorScrollLeakProbePolicy`: the editor's own motion had no
+    /// automation event at all, so "the video pan owned the touch" could be
+    /// proven on device while "and the editor stayed still" could not.
+    private var lastLeakProbeRowAt: TimeInterval?
+    private var leakProbeRowCount = 0
     var onScrollOffsetChangedForScrollbar: ((CGFloat) -> Void)?
     /// Promoted retained scrub transcript mirror (owner 07-29). Fired from the
     /// same KVO turn that moves the shipping list's pixels, so the transcript
@@ -1075,17 +1081,99 @@ final class SubtitleEditorScrollDriver {
         let didMove = lastNotifiedOffsetY.map { abs($0 - offsetY) > 0.5 } ?? false
         lastNotifiedOffsetY = offsetY
         if didMove {
+            // Sampled before the settle flag flips, so the first movement of a
+            // session is recorded as `begin` rather than as another `move`.
+            let wasMoving = !isMovementSettled
             setMovementSettled(false)
             armMovementSettleTimer()
+            emitScrollOwnershipProbe(
+                offsetY: offsetY,
+                isMoving: true,
+                wasMoving: wasMoving,
+                source: source
+            )
         }
         onScrollOffsetChanged?(offsetY)
         onScrollOffsetChangedForScrollbar?(offsetY)
         onScrollOffsetChangedForScrubMirror?(offsetY)
     }
 
+    /// One row per movement-session edge, plus at most one sampled row per
+    /// `movementRowInterval` in between.
+    ///
+    /// `active_video_pan` is the field the owner's report needs: it is read from
+    /// the video stage's live pan owner on the same main-actor turn that moved
+    /// these pixels, so a single row states both facts at once instead of
+    /// requiring a timestamp join across two event families.
+    private func emitScrollOwnershipProbe(
+        offsetY: CGFloat,
+        isMoving: Bool,
+        wasMoving: Bool,
+        source: SubtitleEditorScrollNotificationSource
+    ) {
+        guard SubtitleEditorScrollLeakProbePolicy.emits(
+            recordedRowCount: leakProbeRowCount
+        ) else {
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let phase = SubtitleEditorScrollLeakProbePolicy.phase(
+            isMoving: isMoving,
+            wasMoving: wasMoving,
+            now: now,
+            lastMovementRowAt: lastLeakProbeRowAt
+        ) else {
+            return
+        }
+        if isMoving {
+            lastLeakProbeRowAt = now
+        } else {
+            lastLeakProbeRowAt = nil
+        }
+        leakProbeRowCount += 1
+        let isTracking = scrollView?.isTracking ?? false
+        let isDragging = scrollView?.isDragging ?? false
+        let isDecelerating = scrollView?.isDecelerating ?? false
+        let ownership = VideoStagePanOwnershipState.shared
+        AutomationLogger.shared.log(
+            "subtitle_editor_scroll_offset_changed",
+            fields: [
+                "phase": .string(phase.rawValue),
+                "offset_y": .double(Double(offsetY)),
+                "is_user_driven": .bool(
+                    SubtitleEditorScrollLeakProbePolicy.isUserDriven(
+                        isTracking: isTracking,
+                        isDragging: isDragging,
+                        isDecelerating: isDecelerating,
+                        isScrollbarDragging: isScrollbarDragging
+                    )
+                ),
+                "active_video_pan": .bool(ownership.hasLivePanOwner),
+                "video_pan_stage_id": .string(
+                    ownership.panOwnerStageIdentifier ?? ""
+                ),
+                "is_tracking": .bool(isTracking),
+                "is_dragging": .bool(isDragging),
+                "is_decelerating": .bool(isDecelerating),
+                "is_scrollbar_dragging": .bool(isScrollbarDragging),
+                "is_scroll_enabled": .bool(scrollView?.isScrollEnabled ?? false),
+                "notification_source": .string(source.rawValue),
+                "row_index": .int(leakProbeRowCount)
+            ]
+        )
+    }
+
     private func setMovementSettled(_ settled: Bool) {
         guard isMovementSettled != settled else { return }
         isMovementSettled = settled
+        if settled {
+            emitScrollOwnershipProbe(
+                offsetY: lastNotifiedOffsetY ?? currentContentOffsetY ?? 0,
+                isMoving: false,
+                wasMoving: true,
+                source: lastNotificationSource ?? .liveScroll
+            )
+        }
         BackgroundAnalysisInteractionGate.shared.setActive(
             !settled,
             for: .scrub,

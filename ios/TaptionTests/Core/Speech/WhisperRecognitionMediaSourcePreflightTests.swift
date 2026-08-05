@@ -332,6 +332,12 @@ struct WhisperRecognitionProjectDocumentMediaGateTests {
         model.selectedVideoURL = projectURL
         model.videoState = Self.loadedVideoState(sourceName: projectURL.lastPathComponent)
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -381,6 +387,12 @@ struct WhisperRecognitionProjectDocumentMediaGateTests {
         model.selectedVideoURL = mediaURL
         model.videoState = Self.loadedVideoState(sourceName: mediaURL.lastPathComponent)
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -455,6 +467,12 @@ struct WhisperRecognitionOpenProjectMediaGateTests {
             Self.projectClip(sourcePath: Self.missingProjectMediaURL.path)
         ]
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -490,6 +508,12 @@ struct WhisperRecognitionOpenProjectMediaGateTests {
         model.videoState = Self.loadedVideoState(sourceName: mediaURL.lastPathComponent)
         model.nleTimelineClips = [Self.projectClip(sourcePath: mediaURL.path)]
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -510,6 +534,12 @@ struct WhisperRecognitionOpenProjectMediaGateTests {
             url: URL(fileURLWithPath: "/tmp/d7-open-project/other-clip.mp4")
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 

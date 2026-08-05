@@ -75,6 +75,34 @@ struct SpeakerSlotFourParityTests {
         #expect(style.speakerS3Prefix == "P2")
     }
 
+    /// Owner build 38: the per-speaker 접두어 style is a slot-indexed value like
+    /// every other speaker customization, so S4 must own its own copy instead of
+    /// falling into S3's through a `default:` branch.
+    @Test func prefixStyleCustomizesEverySlotIndependently() {
+        var style = SubtitleStyleSettings.desktopDefault
+        for index in SpeakerPresentation.slots.indices {
+            style.setSpeakerPrefixStyle(
+                SubtitlePrefixStyle(
+                    usesCustomFont: true,
+                    fontSize: 20 + index,
+                    usesCustomTextColor: true,
+                    textColorHex: "#00000\(index)",
+                    isBackgroundEnabled: index.isMultiple(of: 2)
+                ),
+                for: index
+            )
+        }
+
+        for index in SpeakerPresentation.slots.indices {
+            let prefixStyle = style.speakerPrefixStyle(for: index)
+            #expect(prefixStyle.fontSize == 20 + index)
+            #expect(prefixStyle.textColorHex == "#00000\(index)")
+            #expect(prefixStyle.isBackgroundEnabled == index.isMultiple(of: 2))
+        }
+        #expect(style.speakerS4PrefixStyle.fontSize == 23)
+        #expect(style.speakerS3PrefixStyle.fontSize == 22)
+    }
+
     @Test func styleSettingsDefaultSpeakerFourMatchesPresentationSlot() {
         let style = SubtitleStyleSettings.desktopDefault
         #expect(style.speakerS4Prefix == "")

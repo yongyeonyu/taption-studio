@@ -227,7 +227,8 @@ extension ContentViewModel {
             engine: effectiveEngine,
             engineModelDirectory: SpeakerDiarizationEngineModelInstaller.installDirectoryURL(
                 for: effectiveEngine
-            )
+            ),
+            projectURL: loadedAISSProjectURL
         )
         let owner = WeakSpeakerDiarizationOwner(self)
         speakerDiarizationTask = Task.detached(priority: .userInitiated) {
@@ -262,6 +263,11 @@ extension ContentViewModel {
                         )
                     }
                 }
+                // Re-run semantics (owner, 2026-08-05: 다시하면 오버라이트). The
+                // previous run's own rows must not anchor this one, or a wrong
+                // run pins every later run's slot numbering. Manual and imported
+                // assignments still anchor, because they are not in this set.
+                let previousRunSubtitleIDs = request.previousRunSubtitleIDs()
                 // Routing. Both engines return the same result type and go
                 // through the same commit + provisional/indeterminate
                 // presentation below, so nothing downstream knows which ran.
@@ -272,6 +278,7 @@ extension ContentViewModel {
                         audio: audio,
                         subtitles: request.subtitles,
                         modelDirectory: request.engineModelDirectory,
+                        previousRunSubtitleIDs: previousRunSubtitleIDs,
                         onProgress: reportProgress
                     )
                 case .acousticWindowClusterV2:
@@ -279,6 +286,7 @@ extension ContentViewModel {
                         audio: audio,
                         subtitles: request.subtitles,
                         learnedProfiles: request.learnedProfiles,
+                        previousRunSubtitleIDs: previousRunSubtitleIDs,
                         onProgress: reportProgress
                     )
                 }
@@ -537,6 +545,9 @@ extension ContentViewModel {
             "subtitle_window_count": .int(result.subtitleWindowCount),
             "speech_window_count": .int(result.speechWindowCount),
             "two_line_dialogue_count": .int(assembly.twoLineDialogueCount),
+            "multi_speaker_subtitle_count": .int(
+                result.assignments.filter { !$0.coSpeakerIDs.isEmpty }.count
+            ),
             "subtitle_count_before": .int(before.count),
             "subtitle_count_after": .int(after.count),
             "real_subtitle_count_before": .int(realBefore.count),
@@ -590,6 +601,9 @@ extension ContentViewModel {
             analyzedWindowCount: result.analyzedWindowCount,
             speechWindowCount: result.speechWindowCount,
             reidentifiedSpeakerCount: result.reidentifiedSpeakerCount,
+            separationConfidence: result.separationConfidence.rawValue,
+            selectedClusterCount: result.selectedClusterCount,
+            minorityWindowShare: result.minorityWindowShare,
             createdAtEpochSeconds: Int(Date().timeIntervalSince1970),
             records: records
         )
@@ -731,6 +745,23 @@ private nonisolated struct SpeakerDiarizationAssetRequest: @unchecked Sendable {
     let engine: SpeakerDiarizationEngineID
     /// Root handed to the engine SDK. Already digest-verified.
     let engineModelDirectory: URL
+    /// Captured on the main actor so the detached run reads the project the
+    /// owner actually had open when they pressed start.
+    let projectURL: URL?
+
+    /// Rows the last completed run attributed, read off the project's own
+    /// diarization section. Empty when there is no project or no previous run,
+    /// which is exactly the first-run behavior.
+    func previousRunSubtitleIDs() -> Set<UUID> {
+        guard let projectURL else { return [] }
+        guard case let .restored(sidecar) = SpeakerDiarizationProjectAssetStore.restore(
+            projectURL: projectURL,
+            expectedProjectIdentity: projectURL.lastPathComponent
+        ) else {
+            return []
+        }
+        return sidecar.assignedSubtitleIDs
+    }
 }
 
 private nonisolated final class WeakSpeakerDiarizationOwner: @unchecked Sendable {

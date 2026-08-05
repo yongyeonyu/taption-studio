@@ -331,6 +331,32 @@ nonisolated enum SubtitleEditorSpeakerBadgeInteractionPolicy {
     }
 }
 
+/// The row time tag opens the numeric start/end adjust popup: the TYPED form of
+/// the retiming a timeline boundary drag performs, not a timeline gesture. Its
+/// commit (`ContentViewModel.updateSubtitleTiming`) is a document edit that
+/// never consults zoom.
+///
+/// Owner (build 38, device) — "태그 눌러서 시간 조정하는 메뉴 사라짐". Measured in
+/// the owner's own session (`TaptionLogs-20260805-185038`, project 1692.583 s /
+/// 101555 frames, 8 s zoom window, so the triangle threshold is 211.573): two
+/// subtitle boundary drags COMMITTED at zoom scale 175.568, and nine time-tag
+/// taps at that same scale produced nothing but `subtitle_select_from_editor`.
+/// The tag was riding the triangle-zoom gate together with text editing, Del
+/// and reorder, so one zoom-out step silently removed a control that stayed
+/// fully drawn — while the drag it substitutes for kept working.
+///
+/// So the tag joins the speaker badge on the metadata side of that gate.
+/// Everything else the gate protects (text editing, Del, reorder, every
+/// timeline gesture) is unchanged.
+nonisolated enum SubtitleEditorTimeTagInteractionPolicy {
+    static func isAvailable(
+        showsTimeTags: Bool,
+        isGap: Bool
+    ) -> Bool {
+        showsTimeTags && !isGap
+    }
+}
+
 /// Owner (07-29) 1-F(2): the subtitle-count readout beside the search glass
 /// grows by two points.
 ///

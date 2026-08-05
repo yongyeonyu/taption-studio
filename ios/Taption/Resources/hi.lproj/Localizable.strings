@@ -4,9 +4,6 @@
 "chapterCopiedForYouTubeMessage" = "YouTube के लिए अध्याय कॉपी किए गए।";
 "chapters.copied" = "YouTube के लिए अध्याय कॉपी किए गए।";
 "Chapters copied for YouTube." = "YouTube के लिए अध्याय कॉपी किए गए।";
-"chapterNavigationListCopiedMessage" = "अध्याय सूची कॉपी की गई।";
-"chapters.navigation_list.copied" = "अध्याय सूची कॉपी की गई।";
-"Chapter list copied." = "अध्याय सूची कॉपी की गई।";
 "chapterDefaultTitlePrefix" = "अध्याय";
 "chapters.default_title_prefix" = "अध्याय";
 "chapterListAddAtPlayheadTitle" = "मार्कर जोड़ें";
@@ -17,6 +14,9 @@
 "chapterListTitle" = "अध्याय सूची";
 "chapters.list" = "अध्याय सूची";
 "Chapter List" = "अध्याय सूची";
+"chapterNavigationListCopiedMessage" = "अध्याय सूची कॉपी की गई।";
+"chapters.navigation_list.copied" = "अध्याय सूची कॉपी की गई।";
+"Chapter list copied." = "अध्याय सूची कॉपी की गई।";
 "youTubeChaptersMenuTitle" = "अध्याय";
 "youtube.chapters" = "अध्याय";
 "Chapters" = "अध्याय";

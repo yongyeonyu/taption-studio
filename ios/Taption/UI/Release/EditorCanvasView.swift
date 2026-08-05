@@ -117,6 +117,10 @@ struct EditorCanvasView: View {
     var onStartCombinedAutoCaptionRun: () -> Void = {}
     /// The merged menu's 정지: stops whatever that run started.
     var onStopCombinedAutoCaptionRun: () -> Void = {}
+    /// The merged menu's 적용: commits the whole menu's configuration in one
+    /// action and records it. Defaulted so preview and test construction sites
+    /// stay unchanged.
+    var onApplyAutoCaptionMenuSettings: (Bool) -> Void = { _ in }
     let onStartWaveformVADDetection: () -> Void
     let onStartVideoClipAnalysis: () -> Void
     let clipAnalysisPrecisionStep: Int
@@ -909,7 +913,12 @@ struct EditorCanvasView: View {
                             // fences — a zoom/viewport publish re-evaluates only
                             // the widgets that consume it, not all six through
                             // the host's AnyView box.
-                            EditorWidgetHostView(specs: widgetSpecs) { spec in
+                            EditorWidgetHostView(
+                                specs: widgetSpecs,
+                                raisedKind: isVideoCanvasSettingsPopoverPresented
+                                    ? .videoPlayer
+                                    : nil
+                            ) { spec in
                                 AnyView(
                                     fencedWidgetView(
                                         for: spec.kind,
@@ -924,7 +933,12 @@ struct EditorCanvasView: View {
                             .frame(width: layoutSize.width, height: layoutSize.height)
                         } else {
                             TimelineInteractionReader(store: timelineInteraction) {
-                                EditorWidgetHostView(specs: widgetSpecs) { spec in
+                                EditorWidgetHostView(
+                                    specs: widgetSpecs,
+                                    raisedKind: isVideoCanvasSettingsPopoverPresented
+                                        ? .videoPlayer
+                                        : nil
+                                ) { spec in
                                     AnyView(
                                         widgetView(
                                             for: spec.kind,

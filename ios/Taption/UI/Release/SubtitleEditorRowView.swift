@@ -614,8 +614,19 @@ struct SubtitleEditorRowView: View, Equatable {
         segment.isGap && !isEditingText && activeEditingSubtitleEditorID != segment.id
     }
 
+    /// Owner (build 38): the time tag survives the triangle-zoom gate — see
+    /// `SubtitleEditorTimeTagInteractionPolicy`. Derived from values the row
+    /// already stores and already compares in `==`, so no new stored property
+    /// and no change to the row's equatable identity.
+    var allowsTimeTagInteraction: Bool {
+        SubtitleEditorTimeTagInteractionPolicy.isAvailable(
+            showsTimeTags: showsTimeTags,
+            isGap: segment.isGap
+        )
+    }
+
     func handleTimeTagTap() {
-        guard allowsContentEditing else { return }
+        guard allowsContentEditing || allowsTimeTagInteraction else { return }
         switch SubtitleEditorTapGesturePolicy.timeTagIntent(
             hasActiveEditingSession: hasAnyActiveEditingSession
         ) {

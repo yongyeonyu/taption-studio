@@ -515,6 +515,8 @@ extension ContentViewModel {
             return "video_with_subtitles"
         case .fcpxmlIncludeVideo:
             return "fcpxml_include_video"
+        case .lumaProjectPackage:
+            return "luma_project_package"
         case .none:
             return "unknown"
         }

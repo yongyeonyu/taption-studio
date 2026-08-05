@@ -119,10 +119,30 @@ extension ContentViewModelTests {
             events.append(event)
         })
 
-        // Launch default already owns STT1.
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        // Owner 2026-08-05: the launch default is resolved from the installed
+        // set, so nothing is installed here and an undownloaded Whisper model
+        // can never own STT1. The host decides only whether the Apple engine is
+        // available, so the expectation is taken from the same policy.
+        #expect(
+            model.whisperRecognitionMenuState.modelSelectionOrder
+                == SpeechRecognitionInstalledModelResolution.launchDefaultOrder(
+                    installedModelIDs: [],
+                    appleSpeechEnabled: AppleSpeechTranscriberModelAvailability
+                        .isEnabledOnCurrentDevice
+                )
+        )
+        #expect(!model.whisperRecognitionMenuState.modelSelectionOrder.contains(.smallMultilingual))
         #expect(model.whisperRecognitionMenuState.stt2ModelID == nil)
         #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
+
+        // The slot-order contract below is about ordering, not about the launch
+        // default or the install gate, so it starts from an explicit Small STT1
+        // pick with both Whisper models present. Installed picks are never
+        // rewritten, which keeps the assertions host-independent.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual, .mediumMultilingual]
+        )
 
         // Second pick fills STT2, it does NOT replace STT1.
         model.selectWhisperRecognitionModel(.mediumMultilingual)
@@ -177,7 +197,14 @@ extension ContentViewModelTests {
             }
         })
 
-        // Exactly the 668 starting state: Small owns STT1, STT2 empty.
+        // Exactly the 668 starting state: Small owns STT1, STT2 empty. Owner
+        // 2026-08-05: the launch default no longer pre-selects an undownloaded
+        // model, so this release contract states its starting pick.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
+
         #expect(model.whisperRecognitionMenuState.stt1ModelID == .smallMultilingual)
         #expect(model.whisperRecognitionMenuState.stt2ModelID == nil)
 
@@ -646,6 +673,12 @@ extension ContentViewModelTests {
                 }
             )
 
+            // Owner 2026-08-05: STT2 rides on an STT1 pick, and the launch
+            // default no longer pre-selects an undownloaded model.
+            model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: .smallMultilingual,
+                installedModelIDs: [.smallMultilingual]
+            )
             model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
             #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
@@ -703,6 +736,12 @@ extension ContentViewModelTests {
 
         #expect(model.showsWhisperSTT2CandidateControls)
 
+        // Owner 2026-08-05: STT2 rides on an STT1 pick, and the launch
+        // default no longer pre-selects an undownloaded model.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
         #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
@@ -725,6 +764,12 @@ extension ContentViewModelTests {
         #expect(model.internalBuildConfiguration != nil)
         #expect(model.showsWhisperSTT2CandidateControls)
 
+        // Owner 2026-08-05: STT2 rides on an STT1 pick, and the launch
+        // default no longer pre-selects an undownloaded model.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
         #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
@@ -749,6 +794,12 @@ extension ContentViewModelTests {
             sourceName: "recognition-source.mp4"
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -837,6 +888,12 @@ extension ContentViewModelTests {
             sourceName: mediaURL.lastPathComponent
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -942,6 +999,12 @@ extension ContentViewModelTests {
             sourceName: "Camera Roll Clip.mov"
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -1011,6 +1074,12 @@ extension ContentViewModelTests {
             sourceName: "2 clips"
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -1080,6 +1149,12 @@ extension ContentViewModelTests {
             sourceName: "2 clips"
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -1117,6 +1192,12 @@ extension ContentViewModelTests {
                 sourceName: "recognition-source.mp4"
             )
 
+            // Owner 2026-08-05: the launch selection is installed-aware now, so a
+            // test of the WhisperKit path states its own installed STT1.
+            model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: .smallMultilingual,
+                installedModelIDs: [.smallMultilingual]
+            )
             model.setWhisperRecognitionSTT2CandidateEnabled(true)
             model.startWhisperRecognition()
             defer { model.stopWhisperRecognition() }
@@ -1168,6 +1249,12 @@ extension ContentViewModelTests {
                 sourceName: "recognition-source.mp4"
             )
 
+            // Owner 2026-08-05: the launch selection is installed-aware now, so a
+            // test of the WhisperKit path states its own installed STT1.
+            model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: .smallMultilingual,
+                installedModelIDs: [.smallMultilingual]
+            )
             model.startWhisperRecognition()
             defer { model.stopWhisperRecognition() }
             model.setWhisperRecognitionSTT2CandidateEnabled(true)
@@ -1829,6 +1916,12 @@ extension ContentViewModelTests {
             sourceName: "cut-gap-alignment-source.mp4"
         )
 
+        // Owner 2026-08-05: the launch selection is installed-aware now, so a
+        // test of the WhisperKit path states its own installed STT1.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
         model.startWhisperRecognition()
         defer { model.stopWhisperRecognition() }
 
@@ -1843,6 +1936,13 @@ extension ContentViewModelTests {
 
     @Test func selectingAModelUpdatesTheStatusWindowImmediately() {
         let model = ContentViewModel(previewMode: false)
+
+        // Owner 2026-08-05: the launch selection is installed-aware, so this
+        // status-window contract states the STT1 pick it is about.
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual, .mediumMultilingual]
+        )
 
         #expect(model.whisperRecognitionMenuState.stt1ModelID == .smallMultilingual)
         #expect(

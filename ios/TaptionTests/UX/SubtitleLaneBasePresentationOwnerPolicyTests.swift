@@ -239,12 +239,33 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         // All six handle mounts still key their visual off the base-artwork
         // owner; the edit-mode inline editing overlay is the one sanctioned
         // additional owner (an opaque text editor must not cover the handles).
+        // The four diamond mounts reach that owner through the shared
+        // `swiftUIPageOwnsDiamondPixels` decision, which adds exactly one more
+        // sanctioned owner: a segment this page itself strokes, whose stroke
+        // would otherwise land on top of the retained diamonds below it
+        // (owner 2026-08-05, "드래그할 때 하이라이트 테두리보다 앞에 나오게").
         #expect(
             track.components(
-                separatedBy: "showsVisual:\n"
-                    + "                                swiftUIPageBuildsBaseArtwork\n"
-                    + "                                || ownsInlineEditingOverlay"
+                separatedBy: "showsVisual: swiftUIPageOwnsDiamondPixels,"
             ).count - 1 == 4
+        )
+        #expect(
+            track.contains(
+                "let swiftUIPageOwnsDiamondPixels = SubtitleSegmentVisualContract\n"
+                    + "                        .swiftUIPageOwnsDiamondPixels("
+            )
+        )
+        #expect(
+            track.contains(
+                "swiftUIPageBuildsBaseArtwork: swiftUIPageBuildsBaseArtwork,\n"
+                    + "                            ownsInlineEditingOverlay: ownsInlineEditingOverlay,"
+            )
+        )
+        #expect(
+            track.contains(
+                "SubtitleLaneBasePresentationOwnerPolicy\n"
+                    + "                                    .swiftUIPageDrawsSegmentOutline("
+            )
         )
         #expect(
             track.components(

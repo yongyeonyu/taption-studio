@@ -216,6 +216,80 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
         )
     }
 
+    /// Owner (build 38, device): "자막 분할모드에서 더블탭 확인 [works]. 싱글탭 취소
+    /// 안됨. 터치위젯 부분에서".
+    ///
+    /// The routing gate above was already correct — the pad simply never
+    /// produced a tap to route. `forceTrackpadPlayheadMovementMode` is true for
+    /// the whole dialog, so every finger locked `.singleFingerPlayheadDrag` on
+    /// touch-DOWN; the owner's build-38 session logged six one-finger touches
+    /// inside the dialog window, all `playhead_drag`, and zero
+    /// `single_tap`/`double_tap` rows. These pins keep the touch surface's tap
+    /// eligibility tied to the same gate that gives the taps their meaning.
+    @Test func forcedSplitScrubModeStillDeliversTheDialogsTaps() throws {
+        let viewSource = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
+        let surfaceSource = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+
+        // One source of truth: the flag the touch surface obeys is READ from the
+        // gate, so a tap can never be recognized that the routing layer drops.
+        let claim = try Self.body(
+            of: "private var claimsOneFingerTaps: Bool {",
+            in: viewSource,
+            terminator: "\n    }"
+        )
+        #expect(claim.contains("SubtitleSplitTrackpadHandleRoutingPolicy.routesTapToSplitCancel("))
+        #expect(
+            claim.contains(
+                "isSplitDialogPresented: interactionState.routesTrackpadToIsolatedSubtitleSplit"
+            )
+        )
+        #expect(
+            viewSource.contains(
+                "recognizesTapsWhilePlayheadMovementForced: claimsOneFingerTaps"
+            )
+        )
+        #expect(
+            surfaceSource.contains(
+                "view.recognizesTapsWhilePlayheadMovementForced =\n            recognizesTapsWhilePlayheadMovementForced"
+            )
+        )
+
+        // The held tail of a double tap has no route inside the dialog; letting
+        // the shuttle run would scrub the split divider instead of confirming.
+        let shuttle = try Self.body(
+            of: "private func beginShuttle(totalFrames resolvedTotalFrames: Int) {",
+            in: viewSource,
+            terminator: "\n    }"
+        )
+        // Withheld BEFORE `begin`, so the shuttle's wake/park pairing holds.
+        let withhold = try #require(shuttle.range(of: "guard !claimsOneFingerTaps else { return }"))
+        let shuttleBegin = try #require(shuttle.range(of: "shuttleController.begin("))
+        #expect(withhold.lowerBound < shuttleBegin.lowerBound)
+
+        // The gesture-route diagnostic must name the owner a TAP reaches, not
+        // the handle the same dialog gives the drag.
+        #expect(
+            viewSource.contains(
+                "logTrackpadGestureRoute(gesture: \"single_tap\", isOneFingerTap: true)"
+            )
+        )
+        #expect(
+            viewSource.contains(
+                "logTrackpadGestureRoute(gesture: \"double_tap\", isOneFingerTap: true)"
+            )
+        )
+        #expect(
+            TouchWidgetTrackpadGestureRoute.resolve(
+                destination: .subtitleSplitDivider,
+                claimsSubtitleSplitHandle: true,
+                claimsHomeRecentList: false,
+                claimsSubtitleSplitTapAction: true
+            ) == .subtitleSplitTapAction
+        )
+    }
+
     // MARK: - Step metric
 
     @Test func handleStepIntervalIsTheShippedTrackpadDetentInterval() {

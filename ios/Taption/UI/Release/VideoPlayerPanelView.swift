@@ -354,6 +354,31 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
 private final class VideoSurfacePanGestureRecognizer: UIPanGestureRecognizer {
 }
 
+/// The live video-stage pan owner, published for the sibling surfaces that must
+/// answer for it.
+///
+/// Two readers, one fact. The subtitle editor's scroll driver stamps
+/// `active_video_pan` on its own motion probe from here, so a device row can say
+/// "the editor moved WHILE the video owned the touch" in one line instead of
+/// requiring a timestamp join across two event families. The ownership manager
+/// itself reads it back when it suspends and restores sibling scrolling.
+///
+/// It is deliberately a value, not a notification hub: the manager writes it
+/// inside the same main-actor callback that begins and ends the pan, so any
+/// reader on the main actor sees the pan state the current touch actually has.
+@MainActor
+final class VideoStagePanOwnershipState {
+    static let shared = VideoStagePanOwnershipState()
+
+    private(set) var panOwnerStageIdentifier: String?
+
+    var hasLivePanOwner: Bool { panOwnerStageIdentifier != nil }
+
+    func setPanOwner(_ stageIdentifier: String?) {
+        panOwnerStageIdentifier = stageIdentifier
+    }
+}
+
 @MainActor
 private final class VideoSurfaceDragOwnershipManager: NSObject {
     static let shared = VideoSurfaceDragOwnershipManager()
@@ -383,8 +408,21 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     /// is rejected by `shouldReceive` immediately, while a touch inside the
     /// video is owned before any sibling/ancestor scroll view can mutate its
     /// offset. This relationship is stable for the recognizer lifetime and
-    /// never toggles `isScrollEnabled` or rewrites a SwiftUI scroll position.
+    /// never rewrites a SwiftUI scroll position.
+    ///
+    /// It decides who WINS the recognizer contest and nothing more, which is
+    /// why `suspendedScrollViews` exists beside it: by the time the stage pan
+    /// has won, the contest is over and a coast, a second finger or a scroll
+    /// view that never entered it are all still free to move.
     private let scrollDependencies = NSHashTable<UIScrollView>.weakObjects()
+    /// Scroll views whose `isScrollEnabled` this manager turned off for the live
+    /// owned pan, with the value each one had before. The failure requirement
+    /// above decides who WINS the recognizer contest; this is what makes the
+    /// owner's rule absolute once the stage pan has already won — deceleration
+    /// carried over from an earlier editor drag, a second finger, and a scroll
+    /// view that never entered the contest are all stopped by it.
+    private var suspendedScrollViews:
+        [ObjectIdentifier: (scrollView: UIScrollView, wasScrollEnabled: Bool)] = [:]
     private var claimDiagnosticCount = 0
     private var lastClaimDiagnostic: (
         claimed: Bool,
@@ -437,7 +475,12 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
             target: self,
             action: #selector(handleWindowPan(_:))
         )
-        recognizer.maximumNumberOfTouches = 1
+        // Two, not one. A second finger on a one-touch pan fails it from
+        // `.possible` — no claim row, no ownership row — and the subtitle
+        // editor's scroll view resolves the two-finger swipe that was entirely
+        // on the video. See `maximumOwnedTouchCount`.
+        recognizer.maximumNumberOfTouches =
+            VideoStagePanScrollSuspensionPolicy.maximumOwnedTouchCount
         recognizer.cancelsTouchesInView =
             VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView
         // Enters the stage pan into the indirect-scroll contest as well, so a
@@ -663,11 +706,18 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
             currentClaim: fallbackClaim
         )
         panOwnerStage = nil
+        // Paired with `began` through the same single exit: every phase that
+        // ends a pan — ended, cancelled, owner unregistered, recognizer removed
+        // — runs through here, so a suspended sibling can never be left
+        // unscrollable by a drag that died in an unusual way.
+        VideoStagePanOwnershipState.shared.setPanOwner(nil)
+        let restoredCount = restoreSiblingScrolling()
         target?.onTouchEnded()
         var fields: [String: AutomationLogValue] = [
             "phase": .string(phase),
             "ended_stage_id": .string(target?.stageIdentifier ?? ""),
             "ended_recorded_owner": .bool(wasOwner),
+            "restored_scroll_view_count": .int(restoredCount),
             "subtitle_scroll_forwarded": .bool(false)
         ]
         for (key, value) in extraFields {
@@ -682,6 +732,12 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         if panOwnerStage != nil {
             endPanOwnership(phase: "recognizer_removed")
         }
+        // Safety net for the one order the paired end cannot cover: the
+        // recognizers going away with a suspension still recorded. The scroll
+        // views outlive this manager, so leaving one disabled would be a dead
+        // subtitle editor.
+        VideoStagePanOwnershipState.shared.setPanOwner(nil)
+        restoreSiblingScrolling()
         if let recognizer = panGestureRecognizer {
             recognizer.view?.removeGestureRecognizer(recognizer)
         }
@@ -695,11 +751,70 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         panTouchDownWindowPoint = nil
     }
 
+    /// Turns every sibling list scroll view off for the live owned pan and
+    /// remembers what each one was, returning how many were changed.
+    ///
+    /// Owner rule: while a video-stage pan owns the touch the subtitle editor
+    /// must not scroll AT ALL. `require(toFail:)` alone cannot deliver that —
+    /// it only resolves the recognizer contest, and by `began` the contest is
+    /// already over. Deceleration carried in from an earlier editor drag, a
+    /// second finger landing on the editor mid-pan, and any scroll view that
+    /// never entered the contest all survive it. Disabling the scroll view
+    /// itself also cancels an in-flight scroll pan and halts deceleration in
+    /// the same turn.
+    @discardableResult
+    private func suspendSiblingScrolling() -> Int {
+        var suspendedCount = 0
+        for scrollView in scrollDependencies.allObjects {
+            let key = ObjectIdentifier(scrollView)
+            guard suspendedScrollViews[key] == nil else { continue }
+            suspendedScrollViews[key] = (scrollView, scrollView.isScrollEnabled)
+            // A coast already in flight is an animation the enabled flag does
+            // not cancel, so it is pinned to its current offset first.
+            if VideoStagePanScrollSuspensionPolicy.haltsDeceleration(
+                isDecelerating: scrollView.isDecelerating
+            ) {
+                scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+            }
+            guard scrollView.isScrollEnabled else { continue }
+            scrollView.isScrollEnabled = false
+            suspendedCount += 1
+        }
+        return suspendedCount
+    }
+
+    /// Restores exactly the values `suspendSiblingScrolling` recorded.
+    ///
+    /// Never a hard-coded `true`: a scroll view its own owner had already
+    /// disabled must not become scrollable because a video drag ended.
+    @discardableResult
+    private func restoreSiblingScrolling() -> Int {
+        guard !suspendedScrollViews.isEmpty else { return 0 }
+        var restoredCount = 0
+        for (_, entry) in suspendedScrollViews {
+            let restored = VideoStagePanScrollSuspensionPolicy.restoredScrollEnabled(
+                recorded: entry.wasScrollEnabled
+            )
+            guard entry.scrollView.isScrollEnabled != restored else { continue }
+            entry.scrollView.isScrollEnabled = restored
+            restoredCount += 1
+        }
+        suspendedScrollViews.removeAll(keepingCapacity: true)
+        return restoredCount
+    }
+
     private func installScrollFailureDependencies(
         in window: UIWindow,
         before stagePan: UIPanGestureRecognizer
     ) {
         var registeredCount = 0
+        // SwiftUI recreates the subtitle editor's backing scroll view on list,
+        // mode and layout changes, and this walk runs from the stage's own
+        // layout pass — including passes that happen inside a live drag. A
+        // scroll view that first appears mid-pan is suspended on the spot
+        // instead of arriving enabled behind the owner's finger.
+        let suspendsNewDependencies = VideoStagePanScrollSuspensionPolicy
+            .suspendsOnRegistration(hasLiveStagePanOwner: panOwnerStage != nil)
         func visit(_ view: UIView) {
             if let scrollView = view as? UIScrollView,
                !(scrollView is UITextView) {
@@ -707,6 +822,12 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                     scrollView.panGestureRecognizer.require(toFail: stagePan)
                     scrollDependencies.add(scrollView)
                     registeredCount += 1
+                    if suspendsNewDependencies,
+                       suspendedScrollViews[ObjectIdentifier(scrollView)] == nil {
+                        suspendedScrollViews[ObjectIdentifier(scrollView)] =
+                            (scrollView, scrollView.isScrollEnabled)
+                        scrollView.isScrollEnabled = false
+                    }
                 }
             }
             for subview in view.subviews {
@@ -720,7 +841,10 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                 fields: [
                     "new_dependency_count": .int(registeredCount),
                     "total_dependency_count": .int(scrollDependencies.count),
-                    "mutates_scroll_state": .bool(false)
+                    // True only for a scroll view that appears INSIDE a live
+                    // owned pan, which is suspended on arrival. Registration
+                    // outside a pan still touches no scroll state.
+                    "mutates_scroll_state": .bool(suspendsNewDependencies)
                 ]
             )
         }
@@ -742,6 +866,20 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
             // its `onTouchEnded` is guaranteed to reach the same stage.
             let owner = claimedPanStage
             panOwnerStage = owner
+            // Published BEFORE the owner callback so any main-actor reader that
+            // runs inside it — the subtitle editor's scroll probe included —
+            // already sees the pan as owned.
+            VideoStagePanOwnershipState.shared.setPanOwner(owner?.stageIdentifier)
+            // A scroll view SwiftUI rebuilt since the last stage layout pass is
+            // registered here, so the suspension below cannot miss a subtitle
+            // list that was recreated between that pass and this finger.
+            if let panGestureRecognizer {
+                installScrollFailureDependencies(
+                    in: window,
+                    before: panGestureRecognizer
+                )
+            }
+            let suspendedCount = suspendSiblingScrolling()
             owner?.onTouchBegan()
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership",
@@ -752,7 +890,8 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                     "subtitle_scroll_forwarded": .bool(false),
                     "input_kind": .string(inputKind),
                     "source": .string("window_pan"),
-                    "owner_stage_id": .string(owner?.stageIdentifier ?? "")
+                    "owner_stage_id": .string(owner?.stageIdentifier ?? ""),
+                    "suspended_scroll_view_count": .int(suspendedCount)
                 ]
             )
         case .ended, .cancelled, .failed:
@@ -1114,6 +1253,11 @@ struct VideoPlayerPanelView: View {
     let onDeleteNLEClip: () -> Void
     var phoneTopMenuOverlay: AnyView? = nil
     var topMenuRailLift: CGFloat = 0
+    /// Owner ("캔버스 메뉴 팝업이 하단 잘림"): the vertical space the Canvas card
+    /// may use, measured from this widget's TOP edge over the whole editor
+    /// canvas. `0` falls back to this widget's own height, which is what the
+    /// clipped landscape-editing video frame needs.
+    var canvasControlsAvailableHeight: CGFloat = 0
     var hidesTopMenu = false
     var videoHorizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     @State private var transientCenterOverlaySymbolName: String?
@@ -1570,7 +1714,14 @@ struct VideoPlayerPanelView: View {
                                     }
                                 },
                                 compact: compact,
-                                availableHeight: proxy.size.height,
+                                // The canvas below this widget is part of the
+                                // card's placement rect; without it the card was
+                                // clamped to the video widget and lost its last
+                                // rows.
+                                availableHeight: max(
+                                    proxy.size.height,
+                                    canvasControlsAvailableHeight
+                                ),
                                 availableWidth: proxy.size.width,
                                 isPresented: canvasControlsPresentedBinding
                             )

@@ -274,6 +274,9 @@ struct SpeakerDiarizationProjectAssetStoreTests {
             analyzedWindowCount: 60,
             speechWindowCount: 40,
             reidentifiedSpeakerCount: 0,
+            separationConfidence: "provisional",
+            selectedClusterCount: 2,
+            minorityWindowShare: 0.31,
             createdAtEpochSeconds: 1_784_990_000,
             records: records
         )

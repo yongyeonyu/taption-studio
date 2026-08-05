@@ -347,7 +347,14 @@ struct ProjectMenuPopupView: View {
         // Owner batch 2026-08-04 #4: this popup rises from the bottom menu
         // that opened it, matching the Canvas popup's anchored-near-its-button
         // placement, instead of floating centered.
-        ZStack(alignment: .bottom) {
+        //
+        // Owner 2026-08-05 ("하단 프로젝트를 누르면 팝업이 왼족 하단 정렬로
+        // 열리게"): the card is anchored to the BOTTOM-LEFT corner of the
+        // canvas. The bottom edge is unchanged — it still rises out of the menu
+        // band — only the horizontal anchor moves from center to leading, with
+        // `ProjectMenuPopupPlacement.leadingInset` of margin. The sibling
+        // `PhoneMoreMenuPopupView` deliberately keeps its own placement.
+        ZStack(alignment: .bottomLeading) {
             editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
@@ -413,16 +420,35 @@ struct ProjectMenuPopupView: View {
                 .accessibilityIdentifier("button.project_menu.open")
             }
             .padding(TaptionDesignMetrics.standardPadding)
-            .frame(width: 300, alignment: .topLeading)
+            .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.bottom, TaptionControlMetrics.minimumTouchTargetHeight
-                + TaptionDesignMetrics.standardPadding)
+            .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
+            .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.project_menu")
     }
+}
+
+/// Owner 2026-08-05: "하단 프로젝트를 누르면 팝업이 왼족 하단 정렬로 열리게."
+///
+/// The project popup's anchor, kept as one named policy so the alignment is a
+/// pinnable value rather than a literal buried in a view body.
+///
+/// `leadingInset` is the app's standard padding, NOT the status log's 40pt
+/// `stripLeadingInset`: that constant is a width-derivation inset for a
+/// CENTERED strip, so reusing it as a left margin would push the card inward
+/// rather than align it left. 16pt is the same margin the card already uses
+/// inside itself, so the popup reads as flush with the menu band's left region.
+nonisolated enum ProjectMenuPopupPlacement {
+    static let cardWidth: CGFloat = 300
+    static let leadingInset: CGFloat = TaptionDesignMetrics.standardPadding
+    static let bottomInset: CGFloat =
+        TaptionControlMetrics.minimumTouchTargetHeight
+            + TaptionDesignMetrics.standardPadding
+    static let alignment: Alignment = .bottomLeading
 }
 
 /// Phone Phase 1 (batch 2026-08-04 #10): the 더보기 tab opens this in-canvas
@@ -858,14 +884,28 @@ struct STTRecognitionPopupView: View {
     /// The tab's own title card, matching the sibling tabs of the merged menu
     /// (each one names itself and states its current condition). The close
     /// button moved to the shared popup, which owns dismissal for every tab.
+    ///
+    /// Owner 2026-08-05 ("각 탭별로 설명을 추가"): the description line uses the
+    /// same plain title + detail the 컷 분석 tab established — no card, no
+    /// border — so every tab of the merged menu introduces itself the same way.
+    /// The live model status stays underneath it, because it is a condition
+    /// rather than a description.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 .font(.system(
                     size: TaptionTypographyMetrics.panelTitleFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Text(appUILocalization.text(AppUIStrings.autoCaptionSectionDetail))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("text.auto_caption_menu.description.auto_caption")
             Text(appUILocalization.text(selectedModelStatusText))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
@@ -1543,7 +1583,7 @@ private struct STTManagedModelRow: View {
         Button(action: action) {
             VStack(spacing: 1) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(TaptionButtonFamily.listRowAction.metrics.font())
                 // Owner 2026-08-04 item 2: one point under the shared metadata
                 // token, local to this row's command labels.
                 Text(title)
@@ -1558,7 +1598,7 @@ private struct STTManagedModelRow: View {
                     : editorInterfaceSettings.palette.mutedText.opacity(0.58)
             )
             .frame(width: 54)
-            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .frame(minHeight: TaptionButtonFamily.listRowAction.metrics.visibleHeight)
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,
@@ -1593,15 +1633,12 @@ private struct STTPopupCommandButton: View {
     var body: some View {
         Button(action: action) {
             Label(appUILocalization.text(title), systemImage: systemImage)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
                 .foregroundStyle(foregroundColor)
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                .frame(minHeight: TaptionButtonFamily.listRowAction.metrics.visibleHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(isEnabled ? 0.06 : 0.025))
                 .clipShape(
                     RoundedRectangle(
@@ -2865,7 +2902,15 @@ struct BottomMenuTextLabel: View {
                 }
             }
             .frame(minWidth: minWidth, minHeight: minHeight)
-            .contentShape(Rectangle())
+            // Owner (build 38) button audit: the iPad menu items presented a
+            // 34pt finger target while the phone tab items presented 44pt. The
+            // target is grown to the full 44pt band WITHOUT changing the
+            // reported layout size, so the label, the band and the
+            // BottomMenuTextLabel snapshot are pixel-identical.
+            .taptionButtonFamilyLayoutNeutralHitTarget(
+                .menuBarItem,
+                visibleHeight: minHeight
+            )
             .overlay(alignment: .topLeading) {
                 if showsPremiumBadge {
                     PremiumCrownBadgeView(compact: true)

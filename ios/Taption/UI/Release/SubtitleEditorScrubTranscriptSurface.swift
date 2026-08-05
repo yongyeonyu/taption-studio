@@ -90,6 +90,14 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     let gapPrimaryActionText: String?
     let gapSecondaryActionText: String?
     let gapActionTextColor: UIColor
+    /// Owner 2026-08-05: the painted "+" carries the SAME enabled/disabled
+    /// state as the shipping row's button, so picture and finger cannot
+    /// disagree about whether the control is available. Defaulted, because the
+    /// promoted topology (the one this surface exists for) always owns the
+    /// glyph and is therefore always enabled.
+    var gapActionIsEnabled = true
+    /// Muted ink for the disabled glyph, resolved by the panel from the palette.
+    var gapActionDisabledColor: UIColor = .gray
 }
 
 /// Normal-mode timeline navigation uses a retained UIKit transcript instead of
@@ -714,18 +722,30 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         let frame = SubtitleEditorSilenceAddControlSlot.visualFrame(
             inColumn: column
         )
+        let isEnabled = presentation.gapActionIsEnabled
         let path = UIBezierPath(ovalIn: frame)
         presentation.deleteFillColor.setFill()
         path.fill()
-        presentation.gapActionTextColor.setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        // Owner 2026-08-05: the disabled state drops the ring, exactly like the
+        // shipping button's `SubtitleEditorSilenceAddIconStyle.drawsRing`.
+        if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
+            presentation.gapActionTextColor.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
+        let glyphColor = isEnabled
+            ? presentation.gapActionTextColor
+            : presentation.gapActionDisabledColor.withAlphaComponent(
+                SubtitleEditorSilenceAddIconStyle.disabledOpacity
+            )
         drawCenteredText(
             primary,
-            color: presentation.gapActionTextColor,
+            color: glyphColor,
             font: .systemFont(
                 ofSize: SubtitleEditorDeleteControlVisualContract.symbolSize,
-                weight: .bold
+                weight: SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(
+                    isEnabled: isEnabled
+                )
             ),
             in: frame
         )

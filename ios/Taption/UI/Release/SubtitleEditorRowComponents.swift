@@ -747,8 +747,19 @@ extension SubtitleEditorRowView {
                     )
                     .accessibilityHidden(true)
 
+                // Owner 2026-08-05: explicit enablement instead of a hard-coded
+                // `true`. The promoted retained transcript paints and owns this
+                // glyph (owner defect #5), which is why a read-only panel does
+                // NOT disable it there; in the legacy topology the live row is
+                // the visible surface and a read-only panel really does refuse
+                // the tap, so the control says so.
                 SubtitleEditorCircularAddButton(
-                    isEnabled: true,
+                    state: SubtitleEditorSilenceAddEnablementPolicy.state(
+                        isGap: segment.isGap,
+                        allowsContentEditing: allowsContentEditing,
+                        paintedGlyphIsOwnedByRetainedSurface:
+                            SubtitleEditorScrubSurfacePromotionPolicy.isPromotedInProcess
+                    ),
                     accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                     action: { onAddSubtitleFromSilenceSegment(segment) }
                 )
@@ -772,7 +783,11 @@ extension SubtitleEditorRowView {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .allowsHitTesting(allowsContentEditing)
+        // Owner (build 38): a read-only overview zoom must not take this
+        // control away — `SubtitleEditorTimeTagInteractionPolicy`. Without the
+        // second term the tap fell through to the row background, which
+        // selects the row and explains the owner's nine dead taps exactly.
+        .allowsHitTesting(allowsContentEditing || allowsTimeTagInteraction)
         .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
         .accessibilityIdentifier("button.subtitle_segment_select.\(displayIndex)")
     }
@@ -1319,34 +1334,47 @@ struct SubtitleEditorRowWarningPopover: View {
 /// Owner 2026-08-04 #6: its LAYOUT slot is the warning triangle's reserved
 /// column (`SubtitleEditorSilenceAddControlSlot.columnWidth`), while the finger
 /// target stays the delete control's 28pt square centered on that column.
+///
+/// Owner 2026-08-05: the two states are now visually distinct — the enabled
+/// control keeps the destructive ring and the bold glyph, the disabled one
+/// drops the ring (the delete control's own convention), steps down to the
+/// muted ink and lightens its stroke. Every frame is shared by both states, so
+/// nothing in the row moves when the state flips. A tap that arrives while the
+/// control is disabled is recorded instead of silently doing nothing.
 private struct SubtitleEditorCircularAddButton: View {
-    let isEnabled: Bool
+    let state: SubtitleEditorSilenceAddState
     let accessibilityID: String
     let action: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    private var isEnabled: Bool { state.isEnabled }
+
     var body: some View {
-        Button(action: action) {
+        Button(action: performAction) {
             ZStack {
                 Circle()
                     .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.92))
-                if SubtitleEditorDeleteControlVisualContract.drawsBorder(
-                    isSelected: isEnabled
-                ) {
+                if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
                     Circle()
                         .stroke(
                             editorInterfaceSettings.palette.destructiveAccent,
                             lineWidth: 1
                         )
                 }
-                Image(systemName: "plus")
+                Image(systemName: SubtitleEditorSilenceAddIconStyle.symbolName)
                     .font(.system(
                         size: SubtitleEditorDeleteControlVisualContract.symbolSize,
-                        weight: .bold
+                        weight: SubtitleEditorSilenceAddIconStyle.symbolWeight(
+                            isEnabled: isEnabled
+                        )
                     ))
-                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                    .foregroundStyle(
+                        isEnabled
+                            ? editorInterfaceSettings.palette.destructiveAccent
+                            : editorInterfaceSettings.palette.mutedText
+                    )
             }
             .frame(
                 width: SubtitleEditorSilenceAddControlSlot.visualDiameter,
@@ -1357,17 +1385,33 @@ private struct SubtitleEditorCircularAddButton: View {
                 height: SubtitleEditorSilenceAddControlSlot.hitTargetSize
             )
             .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.42)
+            .opacity(
+                isEnabled ? 1 : SubtitleEditorSilenceAddIconStyle.disabledOpacity
+            )
         }
         .buttonStyle(.plain)
-        .disabled(!isEnabled)
         // The warning triangle's column, so both editor surfaces agree on where
         // this control lives. The 28pt target above overflows it symmetrically.
         .frame(width: SubtitleEditorSilenceAddControlSlot.columnWidth)
         .accessibilityLabel(
             appUILocalization.text(AppUIStrings.addSilenceSubtitleTitle)
         )
+        // The state is exposed rather than hidden behind `.disabled`: a refused
+        // tap has to be able to reach `performAction` so it can be logged with
+        // its reason instead of silently doing nothing.
+        .accessibilityValue(state.rawValue)
         .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func performAction() {
+        guard state.isEnabled else {
+            SubtitleEditorSilenceAddRefusalDiagnostics.shared.recordRefusedTap(
+                reason: state.refusalReason ?? SubtitleEditorSilenceAddState.notSilenceRow.rawValue,
+                surface: "subtitle_editor_row"
+            )
+            return
+        }
+        action()
     }
 }
 

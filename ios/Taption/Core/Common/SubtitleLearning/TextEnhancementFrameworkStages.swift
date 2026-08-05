@@ -97,6 +97,68 @@ public nonisolated struct SpellCheckStage: TextEnhancementStage {
         }
     }
 
+    /// Owner (build 38) 맞춤법: the same warning-only scan for a whole batch of
+    /// captions, on one hop to the main actor.
+    ///
+    /// `UITextChecker` is documented as main-thread only, and the previous
+    /// per-row `MainActor.run` was affordable only because it ran on the
+    /// handful of low-confidence rows. Spell-checking every row of a
+    /// 1000-caption project through that shape would have been 1000 actor hops;
+    /// batching keeps the measured cost (0.03 ms/row on the reference
+    /// simulator) as one short slice per batch, and the caller yields between
+    /// batches so a long document never blocks input.
+    public static func suspectedWords(
+        inBatch texts: [String],
+        language: String?
+    ) async -> [[String]] {
+        guard !texts.isEmpty else { return [] }
+        return await MainActor.run {
+            guard let checkerLanguage = checkerLanguage(for: language) else {
+                return Array(repeating: [], count: texts.count)
+            }
+            let checker = UITextChecker()
+            return texts.map { text in
+                misspelledWords(in: text, checker: checker, language: checkerLanguage)
+            }
+        }
+    }
+
+    /// True when the OS actually ships a spell-check dictionary for `language`.
+    /// Korean, Japanese and Chinese do not have one on iOS.
+    public static func hasDictionary(for language: String?) async -> Bool {
+        await MainActor.run { checkerLanguage(for: language) != nil }
+    }
+
+    @MainActor
+    private static func misspelledWords(
+        in text: String,
+        checker: UITextChecker,
+        language: String
+    ) -> [String] {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let source = text as NSString
+        var cursor = 0
+        var words: [String] = []
+        var seen: Set<String> = []
+        while cursor < source.length {
+            let range = checker.rangeOfMisspelledWord(
+                in: text,
+                range: NSRange(location: cursor, length: source.length - cursor),
+                startingAt: cursor,
+                wrap: false,
+                language: language
+            )
+            guard range.location != NSNotFound else { break }
+            let word = source.substring(with: range)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !word.isEmpty, seen.insert(word.lowercased()).inserted {
+                words.append(word)
+            }
+            cursor = max(cursor + 1, NSMaxRange(range))
+        }
+        return words
+    }
+
     static func availabilityDescription(for language: String?) async -> String {
         let resolvedLanguage = await MainActor.run {
             Self.checkerLanguage(for: language)

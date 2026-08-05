@@ -226,22 +226,51 @@ struct ChapterNavigationListPanelView: View {
                         )
                         .frame(minWidth: 62, alignment: .leading)
 
-                    Text(entry.title)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.bodyFontSize,
-                            weight: isCurrent ? .semibold : .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(isCurrent ? 1.0 : 0.88))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Owner 2026-08-05: "챕터 목록에 하단에 메모내용도 표시. 회색으로".
+                    // Title on top, the marker's memo under it in the theme's
+                    // secondary ink. `entry.memo` already encodes the rule —
+                    // full memo when the title came from the marker's chapter
+                    // field, only the untitled remainder when the title WAS the
+                    // memo (see `ChapterNavigationList.memoLine`), and `""`
+                    // when there is nothing to add. An empty memo builds no
+                    // view at all, so a memo-less row keeps its exact height.
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.title)
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: isCurrent ? .semibold : .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(isCurrent ? 1.0 : 0.88))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if !entry.memo.isEmpty {
+                            Text(entry.memo)
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                                .lineLimit(2)
+                                .truncationMode(.tail)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("label.chapter.memo.\(entry.index)")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("row.chapter.\(entry.index)")
-            .accessibilityLabel("\(entry.timestamp) \(entry.title)")
+            .accessibilityLabel(
+                entry.memo.isEmpty
+                    ? "\(entry.timestamp) \(entry.title)"
+                    : "\(entry.timestamp) \(entry.title), \(entry.memo)"
+            )
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : [.isButton])
 
             HStack(spacing: 4) {

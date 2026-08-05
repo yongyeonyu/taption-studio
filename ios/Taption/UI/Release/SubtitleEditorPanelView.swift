@@ -1212,6 +1212,15 @@ struct SubtitleEditorPanelView: View {
             gapSecondaryActionText: nil,
             gapActionTextColor: UIColor(
                 editorInterfaceSettings.palette.destructiveAccent
+            ),
+            // Owner 2026-08-05: one enablement truth for both editor surfaces.
+            gapActionIsEnabled: SubtitleEditorSilenceAddEnablementPolicy.state(
+                isGap: segment.isGap,
+                allowsContentEditing: allowsEditing,
+                paintedGlyphIsOwnedByRetainedSurface: Self.usesPromotedScrubSurface
+            ).isEnabled,
+            gapActionDisabledColor: UIColor(
+                editorInterfaceSettings.palette.mutedText
             )
         )
     }
@@ -1255,6 +1264,15 @@ struct SubtitleEditorPanelView: View {
         let allowsSpeakerBadgeInteraction =
             SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(
                 showsSpeakerIcon: showsSpeakerIcon,
+                isGap: segment.isGap
+            )
+        // Owner (build 38): the time tag opens a numeric popup, so a read-only
+        // overview zoom must keep the row hit-testable and visible to
+        // accessibility for it — otherwise the panel's own read-only lid
+        // covers the button the row just re-enabled.
+        let allowsTimeTagInteraction =
+            SubtitleEditorTimeTagInteractionPolicy.isAvailable(
+                showsTimeTags: !hidesTimeTags,
                 isGap: segment.isGap
             )
         let isActive = forcedSelection
@@ -1332,10 +1350,10 @@ struct SubtitleEditorPanelView: View {
                 fps: timelineMarkersFPS
             )
             .equatable()
-            .allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction)
-            .accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction)
+            .allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)
+            .accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction)
 
-            if !allowsEditing && !allowsSpeakerBadgeInteraction {
+            if !allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction {
                 Rectangle()
                     .fill(Color.clear)
                     .contentShape(Rectangle())

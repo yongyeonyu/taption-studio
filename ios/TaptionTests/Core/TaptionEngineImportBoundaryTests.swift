@@ -226,6 +226,84 @@ struct TaptionEngineImportBoundaryTests {
         #expect(carryOverAdapter.contains("deinit {"))
     }
 
+    /// Engine contract `01.05.00`: the retained waveform page decision layer.
+    ///
+    /// Owner item ("웨이브폼 오류가 계속 발생하는데 별도 함수로 빼서 패키지로 묶고
+    /// 호출하는 함수 확인해서 최적화 해줘"). The page placement existed twice —
+    /// once for the rasterized pixel window, once for the retained content
+    /// layer's clip — and the coverage / reuse / hand-off decisions lived inside
+    /// UIKit files. This pins that all four now resolve through ONE package
+    /// owner, so the two lanes cannot place the same page differently.
+    @Test func localCoreEnginePackageOwnsTheRetainedWaveformPageDecisions() throws {
+        let relativePath =
+            "Sources/TaptionCoreEngine/Waveform/WaveformRetainedPagePlan.swift"
+        let source = try String(
+            contentsOf: Self.coreEnginePackageRootURL
+                .appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
+        for token in Self.forbiddenImportTokens + [
+            "import AVFoundation",
+            "import CoreMedia",
+            "import QuartzCore",
+            "import Metal",
+            "import Taption",
+            "CAMetalLayer",
+            "NSLock",
+            ".shared"
+        ] {
+            #expect(
+                !source.contains(token),
+                "Package page plan imports forbidden dependency: \(token)"
+            )
+        }
+        for symbol in [
+            "public static func residentWindow",
+            "public static func canReuseWindow",
+            "public static func uncoveredViewportRatio",
+            "public static func presentsCurrentGeometry",
+            "public static func clampedResidentViewportCount",
+            "public static func symmetricTrailingViewportCount"
+        ] {
+            #expect(source.contains(symbol), "Missing package surface: \(symbol)")
+        }
+
+        let pixelWindowAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Waveform/WaveformRetainedRenderWindowPolicy.swift"
+        )
+        let capacityAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Policy/AdaptiveRetainedPageCapacityPolicy.swift"
+        )
+        let layerAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let sceneAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+
+        #expect(pixelWindowAdapter.contains("WaveformRetainedPagePlan.residentWindow"))
+        #expect(pixelWindowAdapter.contains("WaveformRetainedPagePlan.canReuseWindow"))
+        #expect(
+            capacityAdapter.contains(
+                "WaveformRetainedPagePlan.clampedResidentViewportCount"
+            )
+        )
+        #expect(
+            capacityAdapter.contains(
+                "WaveformRetainedPagePlan.symmetricTrailingViewportCount"
+            )
+        )
+        // The retained content layer must resolve the same page as the pixel
+        // window instead of keeping its own copy of the placement.
+        #expect(layerAdapter.contains("WaveformRetainedPagePlan.residentWindow"))
+        #expect(
+            sceneAdapter.contains("WaveformRetainedPagePlan.uncoveredViewportRatio")
+        )
+        #expect(
+            sceneAdapter.contains("WaveformRetainedPagePlan.presentsCurrentGeometry")
+        )
+    }
+
     /// Engine contract `01.04.00`: the build-36 policy wave. Each of these was
     /// a pure `(inputs) -> decision` owner that happened to be declared next to
     /// a UIKit/SwiftUI view, a lock or a singleton. The computation moved into

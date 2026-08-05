@@ -309,7 +309,10 @@ struct MediaIngestCodecPolicyTests {
         )
 
         #expect(coreStage.contains(".formatDescriptions"))
-        #expect(coreStage.contains("coreDetails.codec = codecLabel("))
+        // Stage 1 now applies every format-description-derived field (codec,
+        // colour, chroma, pixel format, HDR) through the shared helper.
+        #expect(coreStage.contains("applyVideoFormatDetails(from: formatDescription, into: &coreDetails)"))
+        #expect(source.contains("details.codec = codecLabel("))
         #expect(coreStage.contains("coreDetails.container = containerLabel("))
         #expect(coreStage.contains("details: coreDetails"))
         // One shared naming table for the popup and the ingest probe.
@@ -436,7 +439,11 @@ struct MediaIngestCodecPolicyTests {
         #expect(source.contains(".frame(maxHeight: detailScrollMaximumHeight)"))
         #expect(!source.contains(".frame(maxHeight: 280)"))
         // One shared card on both idioms — the phone must not fork the surface.
-        #expect(source.contains("videoState.multiclipVideoInfoDetailSections(for: nleTimelineClips)"))
+        #expect(source.contains("videoState.multiclipVideoInfoDetailSections("))
+        #expect(source.contains("for: nleTimelineClips,"))
+        // Owner (build 38): the 비디오 코덱 row is text only — no leading glyph.
+        #expect(!source.contains("video.fill"))
+        #expect(!source.contains("leadingIconName"))
     }
 
     private func sourceText(_ path: String) throws -> String {
