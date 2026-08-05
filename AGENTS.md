@@ -65,6 +65,63 @@ product documents or skills.
   frame accuracy, tests or required runtime evidence merely to reduce tokens or
   line count.
 
+## Next work (owner handoff, build 39 device pass, 2026-08-06)
+
+Owner installed `7cc4eedee` on the iPad and reported: 비디오 세로 드래그 OK, 영상 정보
+OK, 루마퓨전 OK, 자막 스타일 OK. Two defects remain open. Do not re-fix the
+verified items.
+
+### 1. Waveform still wrong after zoom — instrument first, fix second
+
+Owner: "웨이브폼 - NG, 이거 로그 최대한 추가해줘. 디버깅이 안되네." Three fixes have
+now failed to close this family, and the owner cannot debug it from the log.
+**Treat logging as the deliverable, not a step toward one.**
+
+Already landed (do not repeat): per-stream settle hold; present-until-replaced
+(`WaveformRetainedPagePlan.presentsCurrentGeometry`, Metal stays visible while a
+retained page cannot present); `staleContentTransform(pageGeometry:currentGeometry:)`
+anchoring a stale page to `TimelineFrameXTransform` (engine `01.06.00`); raster-safe
+ruler window. Each was proved by unit tests and each left a visible defect on device,
+so the gap is between the proven policies and what actually reaches the screen.
+
+Add bounded per-gesture telemetry that makes the on-screen geometry reconstructible
+without the device in hand: for every presented waveform frame during a gesture,
+the page's own geometry (content width, pointsPerFrame, originX, raster generation),
+the live geometry it is being presented under, the resolved transform (scaleX,
+translationX, anchorPoint), which surface actually holds the pixels (Metal scene /
+retained SwiftUI page / legacy Canvas), and the frame span the viewport should be
+showing per the canonical mapping. Sample on state change plus a bounded cadence
+during the gesture — enough to plot the drift, not a per-frame firehose. The test
+is: from one device log, a reader can say which surface was showing which frames at
+which scale, and where that diverged from the ruler.
+
+Then reproduce from that evidence. Suspects not yet excluded: the two independent
+`WaveformRetainedPageRefillDirectionTracker` instances for one lane (`WaveformPanelView`
+vs `TimelineRetainedContentTranslationHost`) sampling at different cadences, and
+`TimelineRetainedContentRoot`'s `.offset(-originX)`/`.clipped()` window composing with
+the new transform.
+
+### 2. Diamond handles — edit mode only
+
+Owner: "일반 모드 ok, 편집모드 NG." Normal mode was fixed by routing the localized
+playback highlight's stroke through `SubtitleLaneBasePresentationOwnerPolicy`
+`.swiftUIPageDrawsSegmentOutline`, so the retained lane owns both stroke and diamonds.
+Edit mode takes a different ownership path — find which layer draws the segment
+outline there and whether `swiftUIPageOwnsDiamondPixels` is false while the page still
+strokes. Same acceptance as normal mode: full-strength diamond, in front of its
+segment's highlight border, identical glyph in both lanes.
+
+### Open items not yet scheduled
+
+- `PlayheadKnobShapePolicy` returns `.square` while `TrackpadShuttleAudioAndKnobShapeTests`
+  expects `.circle` (precise scrub 0.5, shuttle 0) — decide which side is right.
+- Speaker recognition separates two similar female voices poorly. Needs a device log
+  captured right after a run; `separation_confidence`, `cluster_score`,
+  `minority_window_share` and the FluidAudio vs built-in comparison are the inputs.
+- `video_info_opened` still logs from `videoState.details`, so a reopened project
+  prints empty fields even though the card is now correct; the upstream fix is a
+  details-only sweep during project open.
+
 ## Universal safety
 
 - Search with `rg` and edit narrowly. Do not rewrite unrelated files or clean
