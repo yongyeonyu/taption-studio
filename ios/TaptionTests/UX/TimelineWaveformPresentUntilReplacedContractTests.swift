@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import XCTest
 @testable import Taption
 
@@ -202,6 +203,314 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
                 isGPUSceneReady: true,
                 cacheIsEmpty: false
             )
+        )
+    }
+
+    // MARK: - Anchoring the page that stays present
+
+    /// Owner build 39 ("웨이브폼 - 사라지지는 않으나 웨이브폼의 레졸루션이 달라지고
+    /// 위치가 이동되서 보여지다가 릴리즈하면 원래 위치로 돌아옴. 이거 전체 시간을
+    /// fps와 싱크 맞추는 함수가 있는데 그거와 연계해서 전체 싱크가 맞게 해줘").
+    ///
+    /// The retained page is a CALayer whose horizontal anchor stays at its
+    /// default center, so this reproduces exactly what Core Animation composites
+    /// for `TimelineRetainedContentHostingController.applyLayerTranslation`:
+    /// the hosted root is `residentWindow.width` wide, centered in its own
+    /// bounds, and carries `CGAffineTransform(a: scaleX, tx: translationX)`.
+    private func presentedScreenX(
+        pageLocalX: CGFloat,
+        residentWidth: CGFloat,
+        scaleX: CGFloat,
+        layerTranslationX: CGFloat
+    ) -> CGFloat {
+        residentWidth / 2
+            + scaleX * (pageLocalX - residentWidth / 2)
+            + layerTranslationX
+    }
+
+    /// The canonical mapping every other lane is placed by: the total-time ↔ fps
+    /// sync's `totalFrames` over the live content width.
+    private func canonicalScreenX(
+        frame: Double,
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        contentOffsetX: CGFloat
+    ) -> CGFloat {
+        contentOffsetX
+            + TimelineFrameXTransform(
+                contentWidth: contentWidth,
+                totalFrames: totalFrames
+            ).contentX(forFrame: frame)
+    }
+
+    private func assertStalePageIsFrameAccurate(
+        pageContentWidth: CGFloat,
+        pageOriginX: CGFloat,
+        pageWidth: CGFloat,
+        presentedContentWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        totalFrames: Int = 27_923,
+        viewportWidth: CGFloat = 1_366,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: pageOriginX,
+            contentWidth: pageContentWidth,
+            totalFrames: totalFrames
+        )
+        let visibleOffsetX = TimelineRetainedContentLayerGeometry.visualOffsetX(
+            contentOffsetX: contentOffsetX,
+            contentWidth: presentedContentWidth,
+            viewportWidth: viewportWidth
+        )
+        let currentGeometry = WaveformRetainedPageGeometry(
+            contentWidth: presentedContentWidth,
+            totalFrames: totalFrames,
+            contentOffsetX: visibleOffsetX
+        )
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        let scaleX = TimelinePinchLayerTransformPolicy.clampedScaleX(
+            transform.scaleX
+        )
+        let layerTranslationX =
+            TimelinePinchLayerTransformPolicy.layerTranslationX(
+                contentTranslationX: transform.translationX,
+                residentWidth: pageWidth,
+                scaleX: scaleX
+            )
+        // Only frames the page actually holds pixels for.
+        let firstFrame = Double(pageOriginX / pageGeometry.pointsPerFrame)
+        let lastFrame = Double(
+            (pageOriginX + pageWidth) / pageGeometry.pointsPerFrame
+        )
+        for step in 0...8 {
+            let frame = firstFrame
+                + (lastFrame - firstFrame) * Double(step) / 8
+            let presented = presentedScreenX(
+                pageLocalX: pageGeometry.pageLocalX(forFrame: frame),
+                residentWidth: pageWidth,
+                scaleX: scaleX,
+                layerTranslationX: layerTranslationX
+            )
+            let canonical = canonicalScreenX(
+                frame: frame,
+                contentWidth: presentedContentWidth,
+                totalFrames: totalFrames,
+                contentOffsetX: visibleOffsetX
+            )
+            XCTAssertEqual(
+                presented,
+                canonical,
+                accuracy: 0.001,
+                "frame \(frame) must land where the ruler puts it",
+                file: file,
+                line: line
+            )
+        }
+    }
+
+    func testAPageBuiltForTheOutgoingZoomIsStretchedOntoTheCanonicalMapping() {
+        // Zoom in, then drag: the page still carries the 138 289.5 pt raster
+        // while the clock publishes 289 008.6 pt offsets.
+        assertStalePageIsFrameAccurate(
+            pageContentWidth: 138_289.5,
+            pageOriginX: 42_000,
+            pageWidth: 9_562,
+            presentedContentWidth: 289_008.6,
+            contentOffsetX: -96_120.25
+        )
+        // Zoom out, then drag: the exact build-38 device step.
+        assertStalePageIsFrameAccurate(
+            pageContentWidth: 289_008.6,
+            pageOriginX: 96_120.25,
+            pageWidth: 9_562,
+            presentedContentWidth: 138_289.5,
+            contentOffsetX: -42_000
+        )
+    }
+
+    func testTheAnchorHoldsAcrossTheWholeDragSweep() {
+        // The drag is what moves the offset while the page is frozen, so the
+        // anchoring has to survive every offset the gesture passes through.
+        let presentedContentWidth: CGFloat = 289_008.6
+        for step in 0...12 {
+            let contentOffsetX = -(presentedContentWidth - 1_366)
+                * CGFloat(step) / 12
+            assertStalePageIsFrameAccurate(
+                pageContentWidth: 138_289.5,
+                pageOriginX: 42_000,
+                pageWidth: 9_562,
+                presentedContentWidth: presentedContentWidth,
+                contentOffsetX: contentOffsetX
+            )
+        }
+    }
+
+    func testACurrentPageKeepsTheExactShippingHostTranslation() {
+        let residentWindow = TimelineRetainedContentLayerWindow(
+            originX: 10_052,
+            width: 9_562
+        )
+        let contentWidth: CGFloat = 41_988.887783942955
+        let contentOffsetX: CGFloat = -14_150
+        let viewportWidth: CGFloat = 1_366
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: WaveformRetainedPageGeometry(
+                originX: residentWindow.originX,
+                contentWidth: contentWidth,
+                totalFrames: 27_923
+            ),
+            currentGeometry: WaveformRetainedPageGeometry(
+                contentWidth: contentWidth,
+                totalFrames: 27_923,
+                contentOffsetX:
+                    TimelineRetainedContentLayerGeometry.visualOffsetX(
+                        contentOffsetX: contentOffsetX,
+                        contentWidth: contentWidth,
+                        viewportWidth: viewportWidth
+                    )
+            )
+        )
+        XCTAssertEqual(transform.scaleX, 1)
+        XCTAssertTrue(transform.presentsUnscaled)
+        XCTAssertEqual(
+            transform.translationX,
+            TimelineRetainedContentLayerGeometry.hostTranslationX(
+                contentOffsetX: contentOffsetX,
+                contentWidth: contentWidth,
+                viewportWidth: viewportWidth,
+                residentWindow: residentWindow
+            ),
+            "an unstretched page must keep the shipping placement bit for bit"
+        )
+        // At scale 1 the anchor correction and the pixel snap are the shipping
+        // values too, so nothing about an ordinary frame moved.
+        XCTAssertEqual(
+            TimelinePinchLayerTransformPolicy.layerTranslationX(
+                contentTranslationX: transform.translationX,
+                residentWidth: residentWindow.width,
+                scaleX: 1
+            ),
+            TimelinePinchLayerTransformPolicy.layerTranslationX(
+                baseTranslationX: transform.translationX,
+                residentWidth: residentWindow.width,
+                viewportWidth: viewportWidth,
+                scaleX: 1
+            )
+        )
+    }
+
+    /// `TimelineRetainedContentRoot` offsets the lane content by
+    /// `-residentWindow.originX` and clips it to `residentWindow.width`, so the
+    /// hosted layer's local space IS page space. The transform must therefore
+    /// place that clipped window exactly over the canonical span of the frames
+    /// it holds — otherwise the anchoring would be correct only for content the
+    /// clip has already thrown away.
+    func testTheClippedRetainedWindowCoversExactlyItsCanonicalFrameSpan() {
+        let totalFrames = 27_923
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 96_120.25,
+            contentWidth: 289_008.6,
+            totalFrames: totalFrames
+        )
+        let pageWidth: CGFloat = 9_562
+        let presentedContentWidth: CGFloat = 138_289.5
+        let contentOffsetX: CGFloat = -42_000
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: WaveformRetainedPageGeometry(
+                contentWidth: presentedContentWidth,
+                totalFrames: totalFrames,
+                contentOffsetX: contentOffsetX
+            )
+        )
+        let scaleX = TimelinePinchLayerTransformPolicy.clampedScaleX(
+            transform.scaleX
+        )
+        let layerTranslationX =
+            TimelinePinchLayerTransformPolicy.layerTranslationX(
+                contentTranslationX: transform.translationX,
+                residentWidth: pageWidth,
+                scaleX: scaleX
+            )
+        let leadingEdgeX = presentedScreenX(
+            pageLocalX: 0,
+            residentWidth: pageWidth,
+            scaleX: scaleX,
+            layerTranslationX: layerTranslationX
+        )
+        let trailingEdgeX = presentedScreenX(
+            pageLocalX: pageWidth,
+            residentWidth: pageWidth,
+            scaleX: scaleX,
+            layerTranslationX: layerTranslationX
+        )
+        let firstFrame = Double(
+            pageGeometry.originX / pageGeometry.pointsPerFrame
+        )
+        let lastFrame = Double(
+            (pageGeometry.originX + pageWidth) / pageGeometry.pointsPerFrame
+        )
+        XCTAssertEqual(
+            leadingEdgeX,
+            canonicalScreenX(
+                frame: firstFrame,
+                contentWidth: presentedContentWidth,
+                totalFrames: totalFrames,
+                contentOffsetX: contentOffsetX
+            ),
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            trailingEdgeX,
+            canonicalScreenX(
+                frame: lastFrame,
+                contentWidth: presentedContentWidth,
+                totalFrames: totalFrames,
+                contentOffsetX: contentOffsetX
+            ),
+            accuracy: 0.001
+        )
+        // The clipped window occupies exactly the scaled page width.
+        XCTAssertEqual(
+            trailingEdgeX - leadingEdgeX,
+            pageWidth * scaleX,
+            accuracy: 0.001
+        )
+    }
+
+    /// A pinch that begins while the page is still stale must continue from the
+    /// pixels on screen, so the two scales compose multiplicatively and only the
+    /// fixed-center anchor is the pinch's own.
+    func testAPinchOnAStalePageComposesWithTheAnchoringScale() {
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: WaveformRetainedPageGeometry(
+                originX: 42_000,
+                contentWidth: 138_289.5,
+                totalFrames: 27_923
+            ),
+            currentGeometry: WaveformRetainedPageGeometry(
+                contentWidth: 289_008.6,
+                totalFrames: 27_923,
+                contentOffsetX: -96_120.25
+            )
+        )
+        let pinchMagnification: CGFloat = 1.5
+        XCTAssertEqual(
+            TimelinePinchLayerTransformPolicy.clampedScaleX(
+                pinchMagnification * transform.scaleX
+            ),
+            pinchMagnification * (289_008.6 / 138_289.5),
+            accuracy: 0.000_01
+        )
+        // No pinch, current page: both factors are exactly 1.
+        XCTAssertEqual(
+            TimelinePinchLayerTransformPolicy.clampedScaleX(1 * 1),
+            1
         )
     }
 

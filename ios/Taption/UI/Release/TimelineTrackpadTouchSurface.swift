@@ -15,8 +15,8 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanBegan: (CGPoint) -> Void
     let onPanChanged: (CGFloat, CGPoint) -> Void
     let onPanEnded: (CGFloat, CGPoint) -> Void
-    let onSingleTap: (CGPoint) -> Void
-    let onDoubleTap: (CGPoint) -> Void
+    let onSingleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
+    let onDoubleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
     /// Shuttle claims the held-and-dragged tail of a double tap. A simple
     /// double tap fires `onDoubleTap` only when the second finger lifts, so it
     /// can open Marker & Memo without racing the shuttle.
@@ -105,7 +105,9 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
 }
 
 final class TimelineTrackpadUIView: UIView {
-    private static var doubleTapInterval: CFTimeInterval { TimelineTrackpadGesturePolicy.doubleTapInterval }
+    // The tap-decision window is asked per presentation
+    // (`TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval`), so this
+    // surface deliberately keeps no second name for it.
     private static var doubleTapMaximumDistance: CGFloat { TimelineTrackpadGesturePolicy.doubleTapMaximumDistance }
     private static let physicalUITouchEventSource = "ui_touch"
     private static let physicalUITouchEventPath = "physical_uikit_callback"
@@ -173,8 +175,8 @@ final class TimelineTrackpadUIView: UIView {
     var onPanBegan: (CGPoint) -> Void = { _ in }
     var onPanChanged: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
-    var onSingleTap: (CGPoint) -> Void = { _ in }
-    var onDoubleTap: (CGPoint) -> Void = { _ in }
+    var onSingleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void = { _, _ in }
+    var onDoubleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void = { _, _ in }
     var onShuttleBegan: () -> Void = {}
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
@@ -217,6 +219,13 @@ final class TimelineTrackpadUIView: UIView {
     private var lastSingleTapTimestamp: CFTimeInterval = 0
     private var lastSingleTapLocation: CGPoint = .zero
     private var pendingSingleTapWorkItem: DispatchWorkItem?
+    /// When the last one-finger contact that was NOT a tap ended — the handle
+    /// scrub the owner just finished. A tap landing inside the policy's grace
+    /// after this must not discard that adjustment.
+    private var lastHandleScrubEndedTimestamp: CFTimeInterval = 0
+    /// What the second tap measured when it latched. Published with the action
+    /// on release so the route row can carry the same numbers.
+    private var doubleTapTiming: TimelineTrackpadTapTiming?
     private var lastMultiTouchInteractionTimestamp: CFTimeInterval?
     private var lastTwoFingerTapTimestamp: CFTimeInterval = 0
     private var lastTwoFingerTapCentroid: CGPoint = .zero
@@ -1088,11 +1097,22 @@ final class TimelineTrackpadUIView: UIView {
             return false
         }
         let location = touch.location(in: self)
+        // The acceptance window is the same one the candidate was scheduled
+        // with, so a presentation that widened it cannot have its 확인 eaten by
+        // a narrower test here.
+        let decisionWindow = TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+        )
         let isDoubleTap = lastSingleTapTimestamp > 0
-            && (now - lastSingleTapTimestamp) <= Self.doubleTapInterval
+            && (now - lastSingleTapTimestamp) <= decisionWindow
             && location.squaredDistance(to: lastSingleTapLocation) <= Self.doubleTapMaximumDistance * Self.doubleTapMaximumDistance
         suppressedTouchSequence = isDoubleTap ? .doubleTap : .none
         if isDoubleTap {
+            doubleTapTiming = TimelineTrackpadTapTiming(
+                secondsSincePreviousTap: max(0, now - lastSingleTapTimestamp),
+                secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: now),
+                decisionWindow: decisionWindow
+            )
             cancelPendingSingleTapCandidate()
             finishCurrentMode()
             // Latch the second tap but do not publish its action until release.
@@ -1156,6 +1176,8 @@ final class TimelineTrackpadUIView: UIView {
                 didEngageShuttle: didDoubleTapShuttleEngage
             )
         let actionLocation = doubleTapActionLocation
+        let actionTiming = doubleTapTiming ?? .notObserved
+        doubleTapTiming = nil
         endShuttleIfNeeded()
         cancelPendingSingleTapCandidate()
         for touch in touches {
@@ -1182,7 +1204,7 @@ final class TimelineTrackpadUIView: UIView {
         didDoubleTapShuttleEngage = false
         if shouldPerformDoubleTapAction, let actionLocation {
             TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
-                onDoubleTap(actionLocation)
+                onDoubleTap(actionLocation, actionTiming)
             }
             logTouchMode("double_tap", flush: true)
         }
@@ -1206,6 +1228,15 @@ final class TimelineTrackpadUIView: UIView {
         }
 
         let location = touch.location(in: self)
+        let timing = TimelineTrackpadTapTiming(
+            secondsSincePreviousTap: lastSingleTapTimestamp > 0
+                ? max(0, currentTime - lastSingleTapTimestamp)
+                : nil,
+            secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: currentTime),
+            decisionWindow: TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+            )
+        )
         endShuttleIfNeeded()
         for touch in touches {
             activeTouches.removeValue(forKey: touch)
@@ -1225,7 +1256,7 @@ final class TimelineTrackpadUIView: UIView {
             source: backgroundAnalysisInteractionGateSource
         )
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
-            onDoubleTap(location)
+            onDoubleTap(location, timing)
         }
         logTouchMode("double_tap", flush: true)
         return true
@@ -1241,6 +1272,12 @@ final class TimelineTrackpadUIView: UIView {
     private func updateSingleTapCandidateIfNeeded() {
         guard activeTouches.count == 1, let location = activeTouches.values.first else { return }
         let tapTravelLimit = TimelineTrackpadGesturePolicy.singleFingerTapMaximumTravel
+        let now = CACurrentMediaTime()
+        let decision = TimelineTrackpadGesturePolicy.presentationTapDecision(
+            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+            contactDuration: max(0, now - singleFingerStartTimestamp),
+            secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: singleFingerStartTimestamp)
+        )
         switch mode {
         case .pan:
             guard abs(lastPanTranslationX) < tapTravelLimit else { return }
@@ -1257,14 +1294,35 @@ final class TimelineTrackpadUIView: UIView {
                 presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
                 travelDistanceSquared: currentSingleFingerTravelDistanceSquared()
             ) else {
+                noteHandleScrubEnded(at: now)
                 return
             }
         default:
             return
         }
+        // Owner (build 39, device): a 자막 분할 handle drag that ended back inside
+        // the 6 pt radius still read as a tap and cancelled the dialog. A
+        // contact held far past a tap is the scrub itself — it owns no action
+        // and arms none, so 확인 stays a genuine double tap.
+        guard decision != .notATap else {
+            noteHandleScrubEnded(at: now)
+            return
+        }
+        let previousTapTimestamp = lastSingleTapTimestamp
+        let decisionWindow = TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+        )
         cancelPendingSingleTapCandidate()
-        lastSingleTapTimestamp = CACurrentMediaTime()
+        lastSingleTapTimestamp = now
         lastSingleTapLocation = location
+        let timing = TimelineTrackpadTapTiming(
+            secondsSincePreviousTap: previousTapTimestamp > 0
+                ? max(0, singleFingerStartTimestamp - previousTapTimestamp)
+                : nil,
+            secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: singleFingerStartTimestamp),
+            decisionWindow: decisionWindow
+        )
+        let deliversTapAction = decision == .tapAction
         let expectedTimestamp = lastSingleTapTimestamp
         let workItem = DispatchWorkItem { [weak self] in
             guard let self,
@@ -1274,11 +1332,15 @@ final class TimelineTrackpadUIView: UIView {
             self.lastSingleTapTimestamp = 0
             self.lastSingleTapLocation = .zero
             self.pendingSingleTapWorkItem = nil
-            self.onSingleTap(location)
+            // The candidate must expire on schedule either way, so a much later
+            // tap can never latch 확인. Only the ACTION is withheld while the
+            // post-scrub grace is still running.
+            guard deliversTapAction else { return }
+            self.onSingleTap(location, timing)
         }
         pendingSingleTapWorkItem = workItem
         DispatchQueue.main.asyncAfter(
-            deadline: .now() + Self.doubleTapInterval,
+            deadline: .now() + decisionWindow,
             execute: workItem
         )
     }
@@ -1288,6 +1350,18 @@ final class TimelineTrackpadUIView: UIView {
         pendingSingleTapWorkItem = nil
         lastSingleTapTimestamp = 0
         lastSingleTapLocation = .zero
+    }
+
+    /// A one-finger contact that ended without qualifying as a tap moved the
+    /// 자막 분할 handle (or the precise scrub). The next tap measures its grace
+    /// from here, so an accidental brush cannot discard that adjustment.
+    private func noteHandleScrubEnded(at time: CFTimeInterval) {
+        lastHandleScrubEndedTimestamp = time
+    }
+
+    private func secondsSinceHandleScrubEnded(at time: CFTimeInterval) -> TimeInterval? {
+        guard lastHandleScrubEndedTimestamp > 0 else { return nil }
+        return max(0, time - lastHandleScrubEndedTimestamp)
     }
 
     private func finishCurrentMode() {

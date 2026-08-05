@@ -269,16 +269,41 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
         #expect(withhold.lowerBound < shuttleBegin.lowerBound)
 
         // The gesture-route diagnostic must name the owner a TAP reaches, not
-        // the handle the same dialog gives the drag.
+        // the handle the same dialog gives the drag, and must carry what the
+        // pad measured when it decided that tap.
+        let singleTapRoute = try Self.body(
+            of: "onSingleTap: { _, tapTiming in",
+            in: viewSource,
+            terminator: "\n                    },"
+        )
+        #expect(singleTapRoute.contains("gesture: \"single_tap\""))
+        #expect(singleTapRoute.contains("isOneFingerTap: true"))
+        #expect(singleTapRoute.contains("tapTiming: tapTiming"))
+        #expect(singleTapRoute.contains("onTrackpadSingleTap()"))
+
+        let doubleTapRoute = try Self.body(
+            of: "onDoubleTap: { location, tapTiming in",
+            in: viewSource,
+            terminator: "\n                    },"
+        )
+        #expect(doubleTapRoute.contains("gesture: \"double_tap\""))
+        #expect(doubleTapRoute.contains("isOneFingerTap: true"))
+        #expect(doubleTapRoute.contains("tapTiming: tapTiming"))
+
+        // Owner (build 39, device): the dialog that claims those taps also
+        // decides them against its OWN, wider window. Read from the same gate,
+        // so the dialog closing restores the shipped 0.35 s contract.
         #expect(
-            viewSource.contains(
-                "logTrackpadGestureRoute(gesture: \"single_tap\", isOneFingerTap: true)"
-            )
+            TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: SubtitleSplitTrackpadHandleRoutingPolicy
+                    .routesTapToSplitCancel(isSplitDialogPresented: true)
+            ) == TimelineTrackpadGesturePolicy.presentationTapDecisionInterval
         )
         #expect(
-            viewSource.contains(
-                "logTrackpadGestureRoute(gesture: \"double_tap\", isOneFingerTap: true)"
-            )
+            TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: SubtitleSplitTrackpadHandleRoutingPolicy
+                    .routesTapToSplitCancel(isSplitDialogPresented: false)
+            ) == TimelineTrackpadGesturePolicy.doubleTapInterval
         )
         #expect(
             TouchWidgetTrackpadGestureRoute.resolve(

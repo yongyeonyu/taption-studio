@@ -903,6 +903,33 @@ nonisolated enum TimelinePinchLayerTransformPolicy {
             + (1 - resolvedScale) * (fixedCenterX - resolvedResidentWidth / 2)
     }
 
+    /// Translation component for a content transform already expressed in the
+    /// retained page's OWN local space —
+    /// `screenX(pageLocalX) = contentTranslationX + scaleX * pageLocalX` —
+    /// applied to a view whose layer anchor remains at its default horizontal
+    /// center.
+    ///
+    /// The pinch overload above anchors on the fixed center because a pinch IS
+    /// a zoom about the playhead. `WaveformRetainedPagePlan
+    /// .staleContentTransform` instead already carries the exact canonical
+    /// position of the page's first frame, so its anchor is the page origin and
+    /// only the default center anchor has to be cancelled out. Both overloads
+    /// reduce to the same value at `scaleX == 1`.
+    static func layerTranslationX(
+        contentTranslationX: CGFloat,
+        residentWidth: CGFloat,
+        scaleX: CGFloat
+    ) -> CGFloat {
+        guard contentTranslationX.isFinite else { return contentTranslationX }
+        let resolvedScale = clampedScaleX(scaleX)
+        let resolvedResidentWidth = max(
+            1,
+            residentWidth.isFinite ? residentWidth : 1
+        )
+        return contentTranslationX
+            - (1 - resolvedScale) * resolvedResidentWidth / 2
+    }
+
     static func projectedScreenX(
         baseScreenX: CGFloat,
         viewportWidth: CGFloat,

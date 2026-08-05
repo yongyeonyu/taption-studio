@@ -72,6 +72,109 @@ nonisolated enum SubtitleEditorScrollLeakProbePolicy {
     static func emits(recordedRowCount: Int) -> Bool {
         recordedRowCount < sessionRowCap
     }
+
+    /// The surface that moved the editor, recorded on every probe row.
+    ///
+    /// Owner (build 39, device): the whole V3 fix shipped — published pan owner,
+    /// `isScrollEnabled = false` on every sibling scroll view, two-finger
+    /// ownership, pinned deceleration — and a vertical drag on the video STILL
+    /// scrolled the subtitle editor. `is_user_driven` alone could not say why,
+    /// because it is `true` for three different surfaces at once.
+    ///
+    /// The simulator evidence that closed it
+    /// (`ios/Reports/Automation/UITests/.../VideoDragSubtitleEditorScrollLeak`,
+    /// centre-stage drag at window `(1015, 247.5)`) reads
+    /// `is_scrollbar_dragging: 1, is_tracking: 0, is_dragging: 0`: the editor's
+    /// own custom scrollbar took the video's touch and drove the list with
+    /// `setContentOffset`. That path is not a `UIScrollView` pan and not a
+    /// gesture recognizer, so neither the failure requirement nor the
+    /// suspension could see it. A row must therefore name its writer.
+    enum MovementSource: String, Equatable, Sendable {
+        /// The editor list's own `UIScrollView` pan (or its coast).
+        case userPan = "user_pan"
+        /// The editor's raw-touch scrollbar, which writes `setContentOffset`
+        /// directly and is blocked by nothing the recognizer graph owns.
+        case scrollbarDrag = "scrollbar_drag"
+        /// A center/keep-visible follow command from the panel.
+        case programmaticFollow = "programmatic_follow"
+        /// A follow issued inside the scrub center-handoff window.
+        case scrubTranscript = "scrub_transcript"
+        /// A seed or restatement that carries no new position.
+        case other
+    }
+
+    /// Ordered so the surface that can hide inside another one is named first:
+    /// a scrollbar drag also reports `is_user_driven`, so asking about the pan
+    /// first would file the leak under `user_pan` forever.
+    static func source(
+        isTracking: Bool,
+        isDragging: Bool,
+        isDecelerating: Bool,
+        isScrollbarDragging: Bool,
+        isScrubHandoffWindowOpen: Bool,
+        isSeedDelivery: Bool
+    ) -> MovementSource {
+        if isScrollbarDragging { return .scrollbarDrag }
+        if isTracking || isDragging || isDecelerating { return .userPan }
+        if isSeedDelivery { return .other }
+        return isScrubHandoffWindowOpen ? .scrubTranscript : .programmaticFollow
+    }
+}
+
+/// Which touches the subtitle editor's always-visible scrollbar may take, and
+/// when it may move the list at all.
+///
+/// Owner (build 39, device): "비디오플레이어 위에서 세로로 드래그 하면 자막에디터가
+/// 스크롤되는 문제 여전히 있음". Every earlier fix answered the recognizer
+/// contest between the video-stage pan and the editor's `UIScrollView`. The
+/// surviving path never entered that contest: `ScrollbarTouchView` is a plain
+/// `UIView` that answers raw `touchesBegan/Moved` and writes the list's offset
+/// through the scroll driver, so `require(toFail:)`, `isScrollEnabled = false`
+/// and the published pan owner all pass straight over it.
+///
+/// Its hit test was written as "the trailing `captureWidth` points of my own
+/// bounds" but expressed as `point.x >= bounds.width - captureWidth` with NO
+/// upper bound — an unbounded half-plane. `hitTest` checks a subview's
+/// `point(inside:)`, not its frame, so the whole video stage (which sits to the
+/// right of the editor panel at the same vertical band) resolved to the
+/// scrollbar. Measured on the simulator: touch-down in the middle of the video
+/// jumped the list to offset `3309` and then tracked the finger to `3560`
+/// before the stage pan had even begun.
+nonisolated enum SubtitleEditorScrollbarTouchCapturePolicy {
+    /// Grab band, measured inward from the scrollbar's trailing edge.
+    static let captureWidth: CGFloat = 16
+
+    /// Whether a local point is on the scrollbar's grab band.
+    ///
+    /// `trailingOverhang` keeps the established reach at the panel's outer
+    /// edge — the view is laid out one point inside it — while the band stays
+    /// bounded on both sides, which is the whole fix.
+    static func capturesTouch(
+        atLocalPoint point: CGPoint,
+        bounds: CGRect,
+        captureWidth: CGFloat = captureWidth,
+        trailingOverhang: CGFloat
+    ) -> Bool {
+        guard bounds.width > 0, bounds.height > 0 else { return false }
+        let minimumX = bounds.maxX - max(0, captureWidth)
+        let maximumX = bounds.maxX + max(0, trailingOverhang)
+        return point.x >= minimumX
+            && point.x <= maximumX
+            && point.y >= bounds.minY
+            && point.y <= bounds.maxY
+    }
+
+    /// Whether the scrollbar may move the list right now.
+    ///
+    /// Second line of defence, and the one that makes the owner's rule absolute
+    /// for a surface the suspension cannot reach: while a video-stage pan owns
+    /// the live touch the editor does not scroll AT ALL, including from a
+    /// second finger that lands on the scrollbar mid-pan.
+    static func allowsDrive(hasLiveStagePanOwner: Bool) -> Bool {
+        VideoStagePanScrollSuspensionPolicy.allowsSiblingScroll(
+            hasLiveStagePanOwner: hasLiveStagePanOwner
+        )
+    }
 }
 
 /// Whether a sibling scroll view may move while a video-stage pan owns the live

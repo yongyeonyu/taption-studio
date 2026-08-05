@@ -185,6 +185,14 @@ final class VideoDragSubtitleEditorScrollLeakUITests: XCTestCase {
         /// Rows that moved while a video-stage pan owned the live touch. Any of
         /// these is the leak, stated in one line.
         var duringOwnedVideoPanRows: [[String: Any]] = []
+        /// Rows the editor's raw-touch scrollbar wrote.
+        ///
+        /// Owner (build 39): this is the path the whole V3 fix passed over, and
+        /// the reason this suite went green while the leak was live. A
+        /// scrollbar drag begins BEFORE the stage pan reaches `.began`, so it
+        /// carries `active_video_pan:0` and hid inside `is_user_driven`. A drag
+        /// that begins on the video may not produce a single one of these.
+        var scrollbarDrivenRows: [[String: Any]] = []
         var ownedPanBeginRows: [[String: Any]] = []
     }
 
@@ -207,6 +215,9 @@ final class VideoDragSubtitleEditorScrollLeakUITests: XCTestCase {
                 if object["active_video_pan"] as? Bool == true,
                    object["phase"] as? String != "end" {
                     record.duringOwnedVideoPanRows.append(object)
+                }
+                if object["source"] as? String == "scrollbar_drag" {
+                    record.scrollbarDrivenRows.append(object)
                 }
             }
             if event == "video_surface_drag_ownership",
@@ -256,6 +267,16 @@ final class VideoDragSubtitleEditorScrollLeakUITests: XCTestCase {
                 + "the touch. Leaked rows: "
                 + after.duringOwnedVideoPanRows.suffix(3).map(describe).joined(separator: " | ")
         )
+        // The build-39 survivor: the editor's raw-touch scrollbar took the
+        // video's finger and wrote the offset before the stage pan had even
+        // begun, so `active_video_pan` was still 0 on every leaking row.
+        XCTAssertEqual(
+            after.scrollbarDrivenRows.count,
+            before.scrollbarDrivenRows.count,
+            "\(label): a drag that began on the video drove the subtitle "
+                + "editor's scrollbar. Leaked rows: "
+                + after.scrollbarDrivenRows.suffix(3).map(describe).joined(separator: " | ")
+        )
     }
 
     private func newRowSummary(_ before: ScrollRecord, _ after: ScrollRecord) -> String {
@@ -266,9 +287,9 @@ final class VideoDragSubtitleEditorScrollLeakUITests: XCTestCase {
 
     private func describe(_ row: [String: Any]) -> String {
         let keys = [
-            "phase", "offset_y", "is_user_driven", "active_video_pan",
-            "is_dragging", "is_decelerating", "is_scroll_enabled",
-            "notification_source"
+            "phase", "offset_y", "source", "is_user_driven", "active_video_pan",
+            "is_dragging", "is_decelerating", "is_scrollbar_dragging",
+            "is_scroll_enabled", "notification_source"
         ]
         return keys.compactMap { key in
             row[key].map { "\(key)=\($0)" }

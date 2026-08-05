@@ -73,6 +73,12 @@ struct TrackpadShuttleAndFrameDetentTests {
             TimelineTrackpadGesturePolicy.doubleTapInterval
                 < WidgetRepositionGesturePolicy.activationHoldSeconds
         )
+        // The 자막 분할 presentation waits longer for its 확인 pair, and still
+        // cannot reach the reposition hold.
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecisionInterval
+                < WidgetRepositionGesturePolicy.activationHoldSeconds
+        )
     }
 
     // MARK: - Invariant 3: double-tap Marker & Memo still works
@@ -165,7 +171,9 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(!surface.contains("case longPress"))
         #expect(surface.contains("completesSingleFingerDoubleTapAction("))
         #expect(surface.contains("didDoubleTapShuttleEngage"))
-        #expect(surface.contains("onDoubleTap(actionLocation)"))
+        // The action still fires once, on release, and now publishes what the
+        // second tap measured so the device row can carry the same numbers.
+        #expect(surface.contains("onDoubleTap(actionLocation, actionTiming)"))
 
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
         // Owner (build 36, 슬라이스 모드): the split claim is now expressed by

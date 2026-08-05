@@ -684,6 +684,7 @@ struct VideoStagePanEditorScrollSuppressionTests {
         #expect(source.contains(#""subtitle_editor_scroll_offset_changed""#))
         for field in [
             #""offset_y""#,
+            #""source""#,
             #""is_user_driven""#,
             #""active_video_pan""#,
             #""video_pan_stage_id""#,
@@ -697,8 +698,265 @@ struct VideoStagePanEditorScrollSuppressionTests {
         #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.phase("))
         #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.emits("))
         #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.isUserDriven("))
+        #expect(source.contains("SubtitleEditorScrollLeakProbePolicy.source("))
         // The live pan owner is read on the same turn that moved the pixels.
         #expect(source.contains("VideoStagePanOwnershipState.shared"))
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+}
+
+/// Owner (build 39, device — the V3 fix SHIPPED and the leak SURVIVED):
+/// "비디오 드래그 - 비디오플레이어 위에서 세로로 드래그 하면 자막에디터가 스크롤되는
+/// 문제 여전히 있음".
+///
+/// The surviving path is not a scroll view and not a gesture recognizer, which
+/// is why published pan ownership, `isScrollEnabled = false`, the failure
+/// requirement, two-finger ownership and pinned deceleration all passed over
+/// it: the subtitle editor's always-visible scrollbar is a plain `UIView` that
+/// answers raw touches and writes the list offset through the scroll driver.
+///
+/// Its `point(inside:)` claimed an UNBOUNDED half-plane to the right of its
+/// grab band, and `hitTest` consults `point(inside:)` rather than the subview's
+/// frame, so the entire video stage — which sits to the right of the editor
+/// panel at the same vertical band — resolved to the scrollbar.
+///
+/// Simulator evidence at HEAD (V3 shipped),
+/// `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/
+/// Automation/uitest/VideoDragSubtitleEditorScrollLeak/
+/// 5562E049-D7B6-45E2-8B49-F3B88C4FA778/latest.jsonl`, centre-stage drag at
+/// window `(1015, 247.5)` on a `(689, 64, 652 × 367)` stage:
+///
+/// - `12:12:49.488 video_stage_drag_claimed claimed:true` (the stage owns it)
+/// - `12:12:49.497 subtitle_editor_scroll_offset_changed phase:begin
+///    offset_y:3309 is_scrollbar_dragging:1 is_tracking:0 is_dragging:0`
+/// - `12:12:49.655 video_surface_drag_ownership phase:began
+///    suspended_scroll_view_count:3`
+/// - `12:12:49.757 subtitle_editor_scroll_offset_changed phase:end
+///    offset_y:3560 active_video_pan:1 is_scroll_enabled:0`
+///
+/// The list jumped 251 points while the finger was on the video, and the
+/// suspension that arrived 158 ms later could not undo it.
+@MainActor
+struct SubtitleEditorScrollbarTouchOwnershipTests {
+    /// The scrollbar as laid out by `SubtitleEditorPanelView`.
+    private var scrollbarBounds: CGRect {
+        CGRect(
+            x: 0,
+            y: 0,
+            width: SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth,
+            height: 745
+        )
+    }
+
+    private var trailingOverhang: CGFloat {
+        SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset
+    }
+
+    private func captures(_ point: CGPoint) -> Bool {
+        SubtitleEditorScrollbarTouchCapturePolicy.capturesTouch(
+            atLocalPoint: point,
+            bounds: scrollbarBounds,
+            trailingOverhang: trailingOverhang
+        )
+    }
+
+    // MARK: - The leak, reproduced on the real view
+
+    /// The device/simulator repro, on the shipping `ScrollbarTouchView`: a
+    /// touch far to the right of the scrollbar — i.e. on the video stage — must
+    /// not be inside it. Before the fix this returned `true` for every such
+    /// point, which is how a video drag reached `setContentOffset`.
+    @Test func theRealScrollbarViewRefusesTouchesOnTheVideoStage() {
+        let view = SubtitleEditorScrollbarView.ScrollbarTouchView()
+        view.frame = scrollbarBounds
+
+        // Local x for the measured window point (1015) with the editor panel's
+        // trailing edge near 660: hundreds of points outside a 30pt-wide view.
+        #expect(!view.point(inside: CGPoint(x: 355, y: 183.5), with: nil))
+        #expect(!view.point(inside: CGPoint(x: 60, y: 400), with: nil))
+        // The grab band and the painted thumb keep every point they had.
+        #expect(view.point(inside: CGPoint(x: scrollbarBounds.maxX - 1, y: 400), with: nil))
+        #expect(
+            view.point(
+                inside: CGPoint(
+                    x: scrollbarBounds.maxX
+                        - SubtitleEditorScrollbarTouchCapturePolicy.captureWidth,
+                    y: 400
+                ),
+                with: nil
+            )
+        )
+    }
+
+    @Test func captureBandIsBoundedOnBothSides() {
+        let maxX = scrollbarBounds.maxX
+        let bandStart = maxX - SubtitleEditorScrollbarTouchCapturePolicy.captureWidth
+
+        #expect(captures(CGPoint(x: bandStart, y: 0)))
+        #expect(captures(CGPoint(x: bandStart + 1, y: 372)))
+        #expect(captures(CGPoint(x: maxX, y: 745)))
+        // The established reach at the panel's outer edge is preserved…
+        #expect(captures(CGPoint(x: maxX + trailingOverhang, y: 372)))
+        // …and stops there, instead of running across the whole window.
+        #expect(!captures(CGPoint(x: maxX + trailingOverhang + 0.5, y: 372)))
+        #expect(!captures(CGPoint(x: maxX + 320, y: 372)))
+        #expect(!captures(CGPoint(x: bandStart - 0.5, y: 372)))
+        // The vertical bound is unchanged.
+        #expect(!captures(CGPoint(x: maxX - 1, y: -1)))
+        #expect(!captures(CGPoint(x: maxX - 1, y: 746)))
+        // A view with no size claims nothing.
+        #expect(
+            !SubtitleEditorScrollbarTouchCapturePolicy.capturesTouch(
+                atLocalPoint: .zero,
+                bounds: .zero,
+                trailingOverhang: trailingOverhang
+            )
+        )
+    }
+
+    /// Second line of defence for a surface the scroll-view suspension cannot
+    /// reach: a second finger landing on the scrollbar while the video owns a
+    /// pan must not move the list either.
+    @Test func scrollbarRefusesToDriveWhileAVideoStagePanOwnsTheTouch() {
+        #expect(
+            !SubtitleEditorScrollbarTouchCapturePolicy.allowsDrive(
+                hasLiveStagePanOwner: true
+            )
+        )
+        #expect(
+            SubtitleEditorScrollbarTouchCapturePolicy.allowsDrive(
+                hasLiveStagePanOwner: false
+            )
+        )
+    }
+
+    // MARK: - The row that names the writer
+
+    /// A scrollbar drag also reports `is_user_driven`, so the leak was
+    /// indistinguishable from an ordinary editor drag in the log. It is
+    /// classified first, on purpose.
+    @Test func probeSourceNamesTheScrollbarBeforeTheListPan() {
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: true,
+                isScrubHandoffWindowOpen: false,
+                isSeedDelivery: false
+            ) == .scrollbarDrag
+        )
+        // Even with the list's own flags set, the scrollbar is the writer.
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: true,
+                isDragging: true,
+                isDecelerating: true,
+                isScrollbarDragging: true,
+                isScrubHandoffWindowOpen: false,
+                isSeedDelivery: false
+            ) == .scrollbarDrag
+        )
+    }
+
+    @Test func probeSourceSeparatesEveryOtherWriter() {
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: true,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: false,
+                isScrubHandoffWindowOpen: false,
+                isSeedDelivery: false
+            ) == .userPan
+        )
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: true,
+                isScrollbarDragging: false,
+                isScrubHandoffWindowOpen: true,
+                isSeedDelivery: false
+            ) == .userPan
+        )
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: false,
+                isScrubHandoffWindowOpen: true,
+                isSeedDelivery: false
+            ) == .scrubTranscript
+        )
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: false,
+                isScrubHandoffWindowOpen: false,
+                isSeedDelivery: false
+            ) == .programmaticFollow
+        )
+        // A seed restates a position nothing moved to.
+        #expect(
+            SubtitleEditorScrollLeakProbePolicy.source(
+                isTracking: false,
+                isDragging: false,
+                isDecelerating: false,
+                isScrollbarDragging: false,
+                isScrubHandoffWindowOpen: true,
+                isSeedDelivery: true
+            ) == .other
+        )
+    }
+
+    // MARK: - Implementation contract
+
+    @Test func theScrollbarAnswersBothRulesAtItsOwnCallSites() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/SubtitleEditorViewportAndScrollSupport.swift"
+        )
+
+        // The hit test is the policy, not an open-ended inequality.
+        #expect(
+            source.contains(
+                "SubtitleEditorScrollbarTouchCapturePolicy.capturesTouch("
+            )
+        )
+        #expect(!source.contains("point.x >= bounds.width - touchCaptureWidth"))
+        #expect(
+            source.contains(
+                "trailingOverhang: SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset"
+            )
+        )
+        // Both raw-touch entry points answer the live video-stage pan.
+        #expect(source.contains("guard allowsScrollDrive else { return }"))
+        #expect(
+            source.contains(
+                "SubtitleEditorScrollbarTouchCapturePolicy.allowsDrive("
+            )
+        )
+        #expect(
+            source.contains(
+                "hasLiveStagePanOwner: VideoStagePanOwnershipState.shared.hasLivePanOwner"
+            )
+        )
+        // The closing row keeps the session's writer instead of the empty
+        // post-cancellation state.
+        #expect(source.contains("lastMovementSource = resolvedSource"))
     }
 
     private func sourceText(_ path: String) throws -> String {

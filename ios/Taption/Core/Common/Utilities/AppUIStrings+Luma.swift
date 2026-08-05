@@ -7,14 +7,18 @@ extension AppUIStrings {
     static let lumaProjectUnavailableMessage = "Luma is hidden in the current product surface."
     static let lumaProjectUnsupportedMessage = "Choose a LumaFusion backup file."
     static let lumaProjectInvalidMessage = "That LumaFusion project could not be read."
-    static let lumaProjectNoSubtitleMessage = "Add subtitles before sending to Luma."
-    static let lumaProjectNoVideoMessage = "Load a video before creating a Luma project."
-    static let lumaProjectPhotosUnsupportedMessage = "Luma project export needs a Files video, not a Photos-only video."
-    static let lumaProjectPhotosClipUnsupportedMessage = "A Photos clip on the timeline cannot travel inside a LumaFusion package. Replace it with a Files video and export again."
-    static let lumaProjectSourceUnreadableTemplate = "{file} could not be read. Open the video from Files again, then export."
+    static let lumaProjectNoSubtitleMessage = "LumaFusion export cannot start without subtitles. Add subtitles, then export."
+    static let lumaProjectNoVideoMessage = "LumaFusion export cannot start: no video is loaded. Open a video from Files, then export."
+    // Refusal copy carries an explicit failure marker on purpose:
+    // `BottomMenuStatusPresentation.severity(for:)` classifies the English
+    // source, and only a `.failure` line gets the warning ink and the 16s dwell
+    // a refusal needs.
+    static let lumaProjectPhotosUnsupportedMessage = "LumaFusion export cannot package a Photos-only video. Open the video from Files, then export."
+    static let lumaProjectPhotosClipTemplate = "LumaFusion export cannot package clip {clip}: its video is not a Files video. Replace that clip with a Files video, then export."
+    static let lumaProjectSourceUnreadableTemplate = "{file} can't be read. Open the video from Files again, then export."
     static let lumaProjectMediaTooLargeTemplate = "{file} is larger than 4 GB, which a LumaFusion package cannot store. Split or convert the video, then export."
     static let lumaProjectPackageTooLargeMessage = "This timeline needs more than 4 GB of video, which a LumaFusion package cannot store. Export fewer clips or convert the videos, then export."
-    static let lumaProjectNeedsFreeSpaceTemplate = "The LumaFusion package needs {required} of free space. Only {available} is available. Free up space and try again."
+    static let lumaProjectNeedsFreeSpaceTemplate = "The LumaFusion package cannot be written: it needs {required} of free space and only {available} is free. Free up space, then export."
     static let lumaProjectPackagingProgressTitle = "Building LumaFusion package"
     static let lumaProjectPackagingProgressDetail = "taption is copying the video into the LumaFusion package."
     static let lumaProjectPackagingInProgressMessage = "A LumaFusion package is already being built."
@@ -33,6 +37,10 @@ extension AppUIStrings {
 
     static func lumaProjectFailed(_ reason: String) -> String {
         "Luma project failed: \(reason)"
+    }
+
+    static func lumaProjectPhotosClipUnsupportedMessage(_ clipID: String) -> String {
+        lumaProjectPhotosClipTemplate.replacingOccurrences(of: "{clip}", with: clipID)
     }
 
     static func lumaProjectSourceUnreadableMessage(_ filename: String) -> String {

@@ -801,9 +801,21 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
             fatalError("init(coder:) has not been implemented")
         }
 
+        /// Owner (build 39, device): this is the surviving video-drag leak.
+        ///
+        /// The rule is "the trailing grab band of my own bounds", but it used to
+        /// be written as `point.x >= bounds.width - 16` with no upper bound —
+        /// an unbounded half-plane. `hitTest` asks a subview's `point(inside:)`
+        /// instead of testing its frame, so every touch on the video stage (to
+        /// the right of the editor panel, same vertical band) resolved to this
+        /// view and drove the list through `setContentOffset`, which no part of
+        /// the stage-pan ownership fix can block.
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-            let touchCaptureWidth: CGFloat = 16
-            return point.x >= bounds.width - touchCaptureWidth && point.y >= 0 && point.y <= bounds.height
+            SubtitleEditorScrollbarTouchCapturePolicy.capturesTouch(
+                atLocalPoint: point,
+                bounds: bounds,
+                trailingOverhang: SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset
+            )
         }
 
         override func layoutSubviews() {
@@ -812,12 +824,23 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard allowsScrollDrive else { return }
             scrollDriver?.isScrollbarDragging = true
             beginTrackingTouches(touches)
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             handleTouches(touches)
+        }
+
+        /// While a video-stage pan owns the live touch the subtitle editor does
+        /// not scroll AT ALL. The suspension in `VideoSurfaceDragOwnershipManager`
+        /// can only reach `UIScrollView`s; this surface writes the offset
+        /// directly, so it answers the same published owner itself.
+        private var allowsScrollDrive: Bool {
+            SubtitleEditorScrollbarTouchCapturePolicy.allowsDrive(
+                hasLiveStagePanOwner: VideoStagePanOwnershipState.shared.hasLivePanOwner
+            )
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -873,6 +896,7 @@ struct SubtitleEditorScrollbarView: UIViewRepresentable {
         }
 
         private func handleTouches(_ touches: Set<UITouch>) {
+            guard allowsScrollDrive else { return }
             guard let touch = touches.first else {
                 return
             }
@@ -922,6 +946,9 @@ final class SubtitleEditorScrollDriver {
     /// proven on device while "and the editor stayed still" could not.
     private var lastLeakProbeRowAt: TimeInterval?
     private var leakProbeRowCount = 0
+    /// The writer of the live movement session, carried to its closing row.
+    private var lastMovementSource:
+        SubtitleEditorScrollLeakProbePolicy.MovementSource?
     var onScrollOffsetChangedForScrollbar: ((CGFloat) -> Void)?
     /// Promoted retained scrub transcript mirror (owner 07-29). Fired from the
     /// same KVO turn that moves the shipping list's pixels, so the transcript
@@ -1135,11 +1162,36 @@ final class SubtitleEditorScrollDriver {
         let isDragging = scrollView?.isDragging ?? false
         let isDecelerating = scrollView?.isDecelerating ?? false
         let ownership = VideoStagePanOwnershipState.shared
+        // The leaking path names itself. `is_user_driven` is true for three
+        // different surfaces, and the one that survived every ownership fix —
+        // the raw-touch scrollbar — was hiding inside it.
+        let resolvedSource = SubtitleEditorScrollLeakProbePolicy.source(
+            isTracking: isTracking,
+            isDragging: isDragging,
+            isDecelerating: isDecelerating,
+            isScrollbarDragging: isScrollbarDragging,
+            isScrubHandoffWindowOpen: SubtitleEditorScrollNotificationPhaseProbe
+                .isHandoffAttributionWindowOpen,
+            isSeedDelivery: source != .liveScroll
+        )
+        // The closing row is emitted by the settle timer, after the finger and
+        // its flags are gone — and it is exactly the row that lands inside an
+        // owned video pan. It reports the session's own writer, not the empty
+        // state left behind it.
+        let movementSource: SubtitleEditorScrollLeakProbePolicy.MovementSource
+        if isMoving {
+            movementSource = resolvedSource
+            lastMovementSource = resolvedSource
+        } else {
+            movementSource = lastMovementSource ?? resolvedSource
+            lastMovementSource = nil
+        }
         AutomationLogger.shared.log(
             "subtitle_editor_scroll_offset_changed",
             fields: [
                 "phase": .string(phase.rawValue),
                 "offset_y": .double(Double(offsetY)),
+                "source": .string(movementSource.rawValue),
                 "is_user_driven": .bool(
                     SubtitleEditorScrollLeakProbePolicy.isUserDriven(
                         isTracking: isTracking,

@@ -138,6 +138,7 @@ extension ContentViewModel {
     func requestLumaExport(action: LumaProjectAction) {
         guard featureAccessSnapshot.lumaTools.isVisible else {
             statusMessage = AppUIStrings.lumaProjectUnavailableMessage
+            EditorStatusEventCenter.post(AppUIStrings.lumaProjectUnavailableMessage)
             logAutomation(
                 "luma_export_requested",
                 fields: [
@@ -166,6 +167,7 @@ extension ContentViewModel {
         let exportSubtitles = correctedSubtitlesForCurrentFPS()
         guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             statusMessage = AppUIStrings.lumaProjectNoSubtitleMessage
+            EditorStatusEventCenter.post(AppUIStrings.lumaProjectNoSubtitleMessage)
             logAutomation(
                 "luma_export_requested",
                 fields: [
@@ -641,31 +643,46 @@ extension ContentViewModel {
     }
 
     private func prepareLumaNewProjectExport(subtitles: [SubtitleSegment]) {
+        // Emit the edited spine (cuts/trims); empty timeline = single full clip.
+        let exportClips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
+        // Clip ids + their AS-STORED source URLs, in the same order the spine
+        // uses. These, not the primary selection, decide whether the timeline is
+        // packageable, and they name the offending clip when it is not.
+        let clipSources = lumaExportClipSources
+        let primaryVideoURL = selectedVideoURL
+        let originTrace = LumaProjectExportSourcePolicy.originDiagnostics(
+            clipSources: clipSources,
+            primaryVideoURL: primaryVideoURL
+        )
+
         guard let video = fallbackFinalCutProjectExportVideo else {
             failLumaNewProjectExport(
                 reason: "missing_video",
-                message: AppUIStrings.lumaProjectNoVideoMessage
+                message: AppUIStrings.lumaProjectNoVideoMessage,
+                originTrace: originTrace,
+                clipCount: clipSources.count
             )
             return
         }
 
-        // Emit the edited spine (cuts/trims); empty timeline = single full clip.
-        let exportClips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
-        // Resolve the media the package must embed from the LIVE selection, not
+        // Resolve the media the package must embed from the LIVE timeline, not
         // from the export video's standardized copy: a Files-imported source is
         // readable only through the URL object the app still holds, so a
         // re-derived URL cannot take its security scope.
         let resolution = LumaProjectExportSourcePolicy.resolve(
-            primaryVideoURL: selectedVideoURL ?? video.fileURL,
+            primaryVideoURL: primaryVideoURL ?? video.fileURL,
             photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
-            clipSourceURLs: exportClips.map(\.fileURL),
+            clipSources: clipSources,
             scopeCarryingURLs: lumaExportScopeCarryingURLs
         )
         guard case .sources(let mediaSources) = resolution else {
             guard case .blocked(let block) = resolution else { return }
             failLumaNewProjectExport(
                 reason: lumaExportBlockReason(block),
-                message: lumaExportBlockMessage(block)
+                message: lumaExportBlockMessage(block),
+                originTrace: originTrace,
+                clipCount: clipSources.count,
+                blockedClipID: lumaExportBlockedClipID(block)
             )
             return
         }
@@ -681,7 +698,9 @@ extension ContentViewModel {
             accessedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
             failLumaNewProjectExport(
                 reason: lumaExportPreflightReason(failure),
-                message: lumaExportPreflightMessage(failure)
+                message: lumaExportPreflightMessage(failure),
+                originTrace: originTrace,
+                clipCount: clipSources.count
             )
             return
         }
@@ -730,6 +749,7 @@ extension ContentViewModel {
                             "media_filenames": .string(
                                 mediaSources.map(\.packagedFilename).joined(separator: ",")
                             ),
+                            "clip_origins": .string(originTrace),
                             "export_file_count": .int(preparedPackage.exportURLs.count),
                             "output_filenames": .string(preparedPackage.exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
                         ]
@@ -752,12 +772,18 @@ extension ContentViewModel {
                         )
                         return
                     }
-                    self.statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                    let failureMessage = (error as? LocalizedError)?.errorDescription
+                        ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
+                    self.statusMessage = failureMessage
+                    // Same reason as the validation refusals: a repeat of the
+                    // identical message must still be presented.
+                    EditorStatusEventCenter.post(failureMessage)
                     self.logAutomation(
                         "luma_project_prepared",
                         fields: [
                             "status": .string("error"),
                             "action": .string(LumaProjectAction.newProject.rawValue),
+                            "clip_origins": .string(originTrace),
                             "reason": .string(error.localizedDescription)
                         ]
                     )
@@ -809,16 +835,42 @@ extension ContentViewModel {
         return urls
     }
 
-    private func failLumaNewProjectExport(reason: String, message: String) {
+    /// Primary-storyline clips in spine order, paired with their clip ids. Same
+    /// filter and order as `FinalCutProjectExport.exportClips(from:)`, so entry
+    /// `i` here is the spine's clip `i`.
+    private var lumaExportClipSources: [LumaProjectExportClipSource] {
+        nleTimelineClips
+            .filter { $0.timelineTrackType == FinalCutProjectExport.primaryStorylineTrackType }
+            .sorted { $0.order < $1.order }
+            .map { LumaProjectExportClipSource(clipID: $0.id, sourceURL: $0.sourceURL) }
+    }
+
+    /// Every refusal must reach the owner on EVERY attempt. `statusMessage` is
+    /// compared by value on the status lane, so a repeated identical refusal
+    /// publishes no change and the retry looks like nothing happened; the
+    /// notification lane presents once per post.
+    private func failLumaNewProjectExport(
+        reason: String,
+        message: String,
+        originTrace: String,
+        clipCount: Int,
+        blockedClipID: String? = nil
+    ) {
         statusMessage = message
-        logAutomation(
-            "luma_project_prepared",
-            fields: [
-                "status": .string("validation_failed"),
-                "action": .string(LumaProjectAction.newProject.rawValue),
-                "reason": .string(reason)
-            ]
-        )
+        EditorStatusEventCenter.post(message)
+        var fields: [String: AutomationLogValue] = [
+            "status": .string("validation_failed"),
+            "action": .string(LumaProjectAction.newProject.rawValue),
+            "reason": .string(reason),
+            "clip_count": .int(clipCount),
+            "clip_origins": .string(originTrace),
+            "has_selected_video_url": .bool(selectedVideoURL != nil),
+            "has_photo_library_identifier": .bool(selectedPhotoLibraryVideoIdentifier != nil)
+        ]
+        if let blockedClipID {
+            fields["blocked_clip_id"] = .string(blockedClipID)
+        }
+        logAutomation("luma_project_prepared", fields: fields)
     }
 
     private func lumaExportBlockMessage(_ block: LumaProjectExportSourceBlock) -> String {
@@ -827,8 +879,8 @@ extension ContentViewModel {
             return AppUIStrings.lumaProjectNoVideoMessage
         case .photoLibraryOnly:
             return AppUIStrings.lumaProjectPhotosUnsupportedMessage
-        case .photoLibraryClipInTimeline:
-            return AppUIStrings.lumaProjectPhotosClipUnsupportedMessage
+        case .unpackageableClip(let clipID, _):
+            return AppUIStrings.lumaProjectPhotosClipUnsupportedMessage(clipID)
         }
     }
 
@@ -838,8 +890,17 @@ extension ContentViewModel {
             return "missing_files_video"
         case .photoLibraryOnly:
             return "photos_media_reference"
-        case .photoLibraryClipInTimeline:
-            return "photos_timeline_clip"
+        case .unpackageableClip(_, let origin):
+            return "unpackageable_clip_\(origin.rawValue)"
+        }
+    }
+
+    private func lumaExportBlockedClipID(_ block: LumaProjectExportSourceBlock) -> String? {
+        switch block {
+        case .noVideoLoaded, .photoLibraryOnly:
+            return nil
+        case .unpackageableClip(let clipID, _):
+            return clipID
         }
     }
 

@@ -144,12 +144,20 @@ struct TimelineTrackpadView: View {
                             layout: layout
                         )
                     },
-                    onSingleTap: { _ in
-                        logTrackpadGestureRoute(gesture: "single_tap", isOneFingerTap: true)
+                    onSingleTap: { _, tapTiming in
+                        logTrackpadGestureRoute(
+                            gesture: "single_tap",
+                            isOneFingerTap: true,
+                            tapTiming: tapTiming
+                        )
                         onTrackpadSingleTap()
                     },
-                    onDoubleTap: { location in
-                        logTrackpadGestureRoute(gesture: "double_tap", isOneFingerTap: true)
+                    onDoubleTap: { location, tapTiming in
+                        logTrackpadGestureRoute(
+                            gesture: "double_tap",
+                            isOneFingerTap: true,
+                            tapTiming: tapTiming
+                        )
                         // Owner (screenshot): on Home the double tap opens the
                         // highlighted 최근 프로젝트 row. Everywhere else it keeps
                         // its shipped meaning (Marker & Memo / split confirm).
@@ -439,7 +447,11 @@ struct TimelineTrackpadView: View {
     /// never from an update sample — so a 240 Hz drag still produces exactly one
     /// record, and a report of "터치 위젯이 안 먹음" separates a gesture that never
     /// started from one a popup or the 자막 분할 handle legitimately claimed.
-    private func logTrackpadGestureRoute(gesture: String, isOneFingerTap: Bool = false) {
+    private func logTrackpadGestureRoute(
+        gesture: String,
+        isOneFingerTap: Bool = false,
+        tapTiming: TimelineTrackpadTapTiming? = nil
+    ) {
         // A tap inside 자막 분할 모드 reaches the dialog's 취소/확인, not the handle
         // the same dialog gives the drag. Name that owner instead.
         let claimsSplitTapAction = isOneFingerTap && claimsOneFingerTaps
@@ -469,9 +481,28 @@ struct TimelineTrackpadView: View {
                 "home_recent_list_present": .bool(homeRecentList != nil),
                 "is_playing": .bool(isPlaying),
                 "video_current_frame": .int(videoState.currentFrame),
-                "total_frames": .int(totalFrames)
+                "total_frames": .int(totalFrames),
+                // Owner (build 39): the window a tap was decided against, so the
+                // next device log proves the timing instead of leaving it to be
+                // inferred from row order. `-1` = not observed / not a tap.
+                "interval_ms": .double(
+                    Self.milliseconds(tapTiming?.secondsSincePreviousTap)
+                ),
+                "post_scrub_interval_ms": .double(
+                    Self.milliseconds(tapTiming?.secondsSinceScrubEnded)
+                ),
+                "tap_decision_window_ms": .double(
+                    Self.milliseconds(tapTiming?.decisionWindow)
+                )
             ]
         )
+    }
+
+    /// Milliseconds for a measured interval, or `-1` when the pad never
+    /// observed one. A fabricated `0` would read as "instantaneous".
+    private static func milliseconds(_ seconds: TimeInterval?) -> Double {
+        guard let seconds else { return -1 }
+        return seconds * 1_000
     }
 
     private func logTrackpadSurfaceState(

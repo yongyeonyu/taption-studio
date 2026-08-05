@@ -262,6 +262,7 @@ struct TaptionEngineImportBoundaryTests {
             "public static func canReuseWindow",
             "public static func uncoveredViewportRatio",
             "public static func presentsCurrentGeometry",
+            "public static func staleContentTransform",
             "public static func clampedResidentViewportCount",
             "public static func symmetricTrailingViewportCount"
         ] {
@@ -294,8 +295,15 @@ struct TaptionEngineImportBoundaryTests {
             )
         )
         // The retained content layer must resolve the same page as the pixel
-        // window instead of keeping its own copy of the placement.
+        // window instead of keeping its own copy of the placement, and must
+        // place a page presented under a newer geometry from the same owner
+        // rather than re-deriving a second frame↔X mapping in UIKit.
         #expect(layerAdapter.contains("WaveformRetainedPagePlan.residentWindow"))
+        #expect(
+            layerAdapter.contains(
+                "WaveformRetainedPagePlan.staleContentTransform"
+            )
+        )
         #expect(
             sceneAdapter.contains("WaveformRetainedPagePlan.uncoveredViewportRatio")
         )

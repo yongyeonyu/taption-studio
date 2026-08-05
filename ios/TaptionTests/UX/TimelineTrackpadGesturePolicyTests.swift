@@ -1545,6 +1545,152 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
+    /// Owner (build 39, device): in 자막 분할 모드 a handle drag → release sometimes
+    /// CANCELLED the dialog ("갑자기 잘 됨" when the taps happened to land close
+    /// together). The claiming presentation gets its own, wider tap window; no
+    /// other surface may move.
+    @Test func splitTapWindowIsWiderThanTheShippedOneAndScopedToTheClaimingPresentation() {
+        #expect(TimelineTrackpadGesturePolicy.presentationTapDecisionInterval == 0.60)
+        #expect(
+            TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: true
+            ) == TimelineTrackpadGesturePolicy.presentationTapDecisionInterval
+        )
+        // The global window every other surface reads is untouched: Marker &
+        // Memo, 프레임 이동 and the two-finger timing tap keep 0.35 s.
+        #expect(TimelineTrackpadGesturePolicy.doubleTapInterval == 0.35)
+        #expect(
+            TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: false
+            ) == TimelineTrackpadGesturePolicy.doubleTapInterval
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecisionInterval
+                > TimelineTrackpadGesturePolicy.doubleTapInterval
+        )
+
+        // A double tap the shipped window would have split apart — the device
+        // session's confirms landed 112-130 ms apart, so 450 ms is a human
+        // slow pair, not a decision to discard the work.
+        let slowPairInterval: TimeInterval = 0.45
+        #expect(slowPairInterval > TimelineTrackpadGesturePolicy.doubleTapInterval)
+        #expect(
+            slowPairInterval <= TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: true
+            )
+        )
+        // Beyond the widened window the pair is two separate taps again.
+        #expect(
+            0.61 > TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                presentationClaimsTaps: true
+            )
+        )
+    }
+
+    /// Device evidence (build 39): the cancels came from 740 ms and 1 457 ms
+    /// contacts that happened to end back inside the 6 pt tap radius — a handle
+    /// drag that returned near its start. Real taps in the same session lasted
+    /// 36-81 ms.
+    @Test func aHeldContactInsideTheClaimingPresentationIsAScrubNotATap() {
+        #expect(TimelineTrackpadGesturePolicy.presentationTapMaximumContactDuration == 0.50)
+        for heldDuration in [0.501, 0.740, 1.457, 3.246] {
+            #expect(
+                TimelineTrackpadGesturePolicy.presentationTapDecision(
+                    presentationClaimsTaps: true,
+                    contactDuration: heldDuration,
+                    secondsSinceScrubEnded: nil
+                ) == .notATap
+            )
+        }
+        for tapDuration in [0.0, 0.036, 0.081, 0.5] {
+            #expect(
+                TimelineTrackpadGesturePolicy.presentationTapDecision(
+                    presentationClaimsTaps: true,
+                    contactDuration: tapDuration,
+                    secondsSinceScrubEnded: nil
+                ) == .tapAction
+            )
+        }
+        // No presentation claims the pad's taps -> the shipped answer, whatever
+        // the contact lasted.
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecision(
+                presentationClaimsTaps: false,
+                contactDuration: 1.457,
+                secondsSinceScrubEnded: nil
+            ) == .tapAction
+        )
+    }
+
+    /// Defense for the same report: the device log shows a 3.2 s handle drag,
+    /// then a 59 ms tap 174 ms later, then 취소. A brush that soon after an
+    /// adjustment must not discard it — but it must still be able to complete
+    /// 확인.
+    @Test func aTapLandingRightAfterAHandleScrubKeepsTheAdjustment() {
+        #expect(TimelineTrackpadGesturePolicy.presentationTapPostScrubCancelGrace == 0.75)
+        for graceInterval in [0.0, 0.174, 0.559, 0.75] {
+            #expect(
+                TimelineTrackpadGesturePolicy.presentationTapDecision(
+                    presentationClaimsTaps: true,
+                    contactDuration: 0.059,
+                    secondsSinceScrubEnded: graceInterval
+                ) == .doubleTapCandidateOnly
+            )
+        }
+        // Past the grace a lone tap is a deliberate 취소 again.
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecision(
+                presentationClaimsTaps: true,
+                contactDuration: 0.059,
+                secondsSinceScrubEnded: 0.751
+            ) == .tapAction
+        )
+        // Never scrubbed in this dialog -> nothing to protect.
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecision(
+                presentationClaimsTaps: true,
+                contactDuration: 0.059,
+                secondsSinceScrubEnded: nil
+            ) == .tapAction
+        )
+        // The grace is presentation-scoped like the window.
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecision(
+                presentationClaimsTaps: false,
+                contactDuration: 0.059,
+                secondsSinceScrubEnded: 0.1
+            ) == .tapAction
+        )
+        // A held contact is not rescued by the grace: it is still no tap, so it
+        // arms nothing either.
+        #expect(
+            TimelineTrackpadGesturePolicy.presentationTapDecision(
+                presentationClaimsTaps: true,
+                contactDuration: 1.457,
+                secondsSinceScrubEnded: 0.2
+            ) == .notATap
+        )
+    }
+
+    /// The tap timing the pad publishes is what the device row must carry, and
+    /// an unmeasured interval stays unmeasured instead of becoming a fake 0.
+    @Test func tapTimingCarriesTheMeasuredIntervalsOrNothing() {
+        let measured = TimelineTrackpadTapTiming(
+            secondsSincePreviousTap: 0.13,
+            secondsSinceScrubEnded: 0.174,
+            decisionWindow: TimelineTrackpadGesturePolicy.presentationTapDecisionInterval
+        )
+        #expect(measured.secondsSincePreviousTap == 0.13)
+        #expect(measured.secondsSinceScrubEnded == 0.174)
+        #expect(measured.decisionWindow == 0.60)
+        #expect(TimelineTrackpadTapTiming.notObserved.secondsSincePreviousTap == nil)
+        #expect(TimelineTrackpadTapTiming.notObserved.secondsSinceScrubEnded == nil)
+        #expect(
+            TimelineTrackpadTapTiming.notObserved.decisionWindow
+                == TimelineTrackpadGesturePolicy.doubleTapInterval
+        )
+    }
+
     /// The touch surface must ASK that predicate from the one mode the forced
     /// lock produces, and must keep the two shipped cases measured against the
     /// same radius.
@@ -1574,6 +1720,38 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(!classifier.contains("< 36"))
+
+        // Owner (build 39): the held-contact and post-scrub answers come from
+        // the policy, and the debounce waits the presentation's own window
+        // instead of the global double-tap interval.
+        #expect(classifier.contains("TimelineTrackpadGesturePolicy.presentationTapDecision("))
+        #expect(
+            classifier.contains(
+                "presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced"
+            )
+        )
+        #expect(classifier.contains("guard decision != .notATap else {"))
+        #expect(classifier.contains("noteHandleScrubEnded(at: now)"))
+        #expect(
+            classifier.contains(
+                "TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval("
+            )
+        )
+        #expect(classifier.contains("deadline: .now() + decisionWindow"))
+        #expect(!classifier.contains("deadline: .now() + Self.doubleTapInterval"))
+        // The candidate still expires on schedule — only the ACTION is withheld
+        // — so a much later tap can never latch 확인.
+        try Self.expect(
+            "self.lastSingleTapTimestamp = 0",
+            before: "guard deliversTapAction else { return }",
+            in: classifier
+        )
+        try Self.expect(
+            "guard deliversTapAction else { return }",
+            before: "self.onSingleTap(location, timing)",
+            in: classifier
+        )
+
         // The double tap needs no separate seam: the second touch-DOWN is
         // classified before any mode is begun, so the restored candidate is
         // what lets `handlePossibleDoubleTap` latch 확인 inside the window.
@@ -1584,6 +1762,14 @@ struct TimelineTrackpadGesturePolicyTests {
         )
         #expect(doubleTap.contains("let isDoubleTap = lastSingleTapTimestamp > 0"))
         #expect(doubleTap.contains("cancelPendingSingleTapCandidate()"))
+        // The acceptance test reads the SAME window the candidate was scheduled
+        // with; a narrower literal here would eat the widened 확인.
+        #expect(
+            doubleTap.contains(
+                "TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval("
+            )
+        )
+        #expect(doubleTap.contains("(now - lastSingleTapTimestamp) <= decisionWindow"))
     }
 
     private static func occurrences(of needle: String, in source: String) -> Int {

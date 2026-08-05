@@ -254,4 +254,305 @@ struct WaveformRetainedPagePlanTests {
             )
         )
     }
+
+    // MARK: - Stale-page anchoring
+
+    /// Owner build 39: the page stays visible but is presented at the scale and
+    /// anchor it was rasterized with. Every case below asserts the ONE invariant
+    /// that makes the lane correct — a frame's transformed position equals the
+    /// canonical mapping's position for that same frame.
+    private static let totalFrames = 27_923
+    private static let viewportWidth: CGFloat = 1_366
+
+    private func assertFrameAccurate(
+        pageGeometry: WaveformRetainedPageGeometry,
+        currentGeometry: WaveformRetainedPageGeometry,
+        frames: [Double]
+    ) {
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        for frame in frames {
+            let presented = transform.screenX(
+                forPageLocalX: pageGeometry.pageLocalX(forFrame: frame)
+            )
+            let canonical = currentGeometry.screenX(forFrame: frame)
+            #expect(
+                abs(presented - canonical) <= 0.000_5,
+                """
+                frame \(frame): presented \(presented) != canonical \(canonical)
+                """
+            )
+        }
+    }
+
+    /// The canonical mapping IS `contentWidth * frame / totalFrames`, the same
+    /// expression `TimelineFrameXTransform` evaluates for the ruler and clips.
+    @Test func theGeometryReproducesTheCanonicalFrameMapping() {
+        let geometry = WaveformRetainedPageGeometry(
+            originX: 10_052,
+            contentWidth: 41_988.887783942955,
+            totalFrames: Self.totalFrames,
+            contentOffsetX: -14_150
+        )
+        #expect(
+            geometry.pointsPerFrame
+                == 41_988.887783942955 / CGFloat(Self.totalFrames)
+        )
+        #expect(
+            geometry.contentX(forFrame: 9_000)
+                == geometry.pointsPerFrame * 9_000
+        )
+        #expect(
+            geometry.screenX(forFrame: 9_000)
+                == -14_150 + geometry.pointsPerFrame * 9_000
+        )
+        #expect(
+            geometry.pageLocalX(forFrame: 9_000)
+                == geometry.pointsPerFrame * 9_000 - 10_052
+        )
+    }
+
+    @Test func aPageRasterizedForThePresentedGeometryIsPlacedExactlyAsItShips() {
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 10_052,
+            contentWidth: 41_988.887783942955,
+            totalFrames: Self.totalFrames
+        )
+        let currentGeometry = WaveformRetainedPageGeometry(
+            contentWidth: 41_988.887783942955,
+            totalFrames: Self.totalFrames,
+            contentOffsetX: -14_150
+        )
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        // Bit-for-bit, not merely within a tolerance: this is the shipping
+        // placement `contentOffsetX + residentWindow.originX` at scale 1.
+        #expect(transform.scaleX == 1)
+        #expect(transform.presentsUnscaled)
+        #expect(transform.translationX == CGFloat(-14_150 + 10_052))
+        assertFrameAccurate(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry,
+            frames: [0, 1, 8_431, 13_961.5, 27_923]
+        )
+    }
+
+    @Test func aPageFromBeforeAZoomInIsStretchedOntoTheCanonicalMapping() {
+        // Build-38 device zoom step, run backwards: 138 289.5 -> 289 008.6.
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 42_000,
+            contentWidth: 138_289.5,
+            totalFrames: Self.totalFrames
+        )
+        let currentGeometry = WaveformRetainedPageGeometry(
+            contentWidth: 289_008.6,
+            totalFrames: Self.totalFrames,
+            contentOffsetX: -96_120.25
+        )
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        #expect(transform.scaleX > 1)
+        #expect(
+            abs(transform.scaleX - 289_008.6 / 138_289.5) <= 0.000_000_1
+        )
+        #expect(!transform.presentsUnscaled)
+        assertFrameAccurate(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry,
+            frames: [0, 4_055, 8_431, 13_961, 27_923]
+        )
+    }
+
+    @Test func aPageFromBeforeAZoomOutIsCompressedOntoTheCanonicalMapping() {
+        // The exact device row: 289 008.6 -> 138 289.5.
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 96_120.25,
+            contentWidth: 289_008.6,
+            totalFrames: Self.totalFrames
+        )
+        let currentGeometry = WaveformRetainedPageGeometry(
+            contentWidth: 138_289.5,
+            totalFrames: Self.totalFrames,
+            contentOffsetX: -42_000
+        )
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        #expect(transform.scaleX < 1)
+        #expect(
+            abs(transform.scaleX - 138_289.5 / 289_008.6) <= 0.000_000_1
+        )
+        assertFrameAccurate(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry,
+            frames: [0, 4_055, 8_431, 13_961, 27_923]
+        )
+    }
+
+    /// The drag is what moves `contentOffsetX` while the page is frozen, so the
+    /// anchoring has to hold at every offset the gesture sweeps through — not
+    /// only at the offset the zoom committed on.
+    @Test func panningDuringAStaleZoomKeepsEveryFrameAnchored() {
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 96_120.25,
+            contentWidth: 289_008.6,
+            totalFrames: Self.totalFrames
+        )
+        for zoomedContentWidth in [
+            CGFloat(41_988.887783942955),
+            138_289.5,
+            289_008.6,
+            612_004.75
+        ] {
+            for contentOffsetX in stride(
+                from: CGFloat(0),
+                through: -(zoomedContentWidth - Self.viewportWidth),
+                by: -(zoomedContentWidth - Self.viewportWidth) / 8
+            ) {
+                assertFrameAccurate(
+                    pageGeometry: pageGeometry,
+                    currentGeometry: WaveformRetainedPageGeometry(
+                        contentWidth: zoomedContentWidth,
+                        totalFrames: Self.totalFrames,
+                        contentOffsetX: contentOffsetX
+                    ),
+                    frames: [0, 6_980.75, 13_961.5, 20_942.25, 27_923]
+                )
+            }
+        }
+    }
+
+    /// A page placed at the content head has `originX == 0`, which is the one
+    /// case where a scale-only fix would look correct and still drift as soon as
+    /// the page moves off the head.
+    @Test func aPageAtTheContentHeadIsAnchoredByTheSameRule() {
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 0,
+            contentWidth: 138_289.5,
+            totalFrames: Self.totalFrames
+        )
+        let currentGeometry = WaveformRetainedPageGeometry(
+            contentWidth: 41_988.887783942955,
+            totalFrames: Self.totalFrames,
+            contentOffsetX: -1_024.5
+        )
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        #expect(transform.translationX == CGFloat(-1_024.5))
+        assertFrameAccurate(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry,
+            frames: [0, 2_000, 27_923]
+        )
+    }
+
+    /// The frame extent is the total-time ↔ fps sync's answer. A page built
+    /// before a document/media change carries the old one, and the ratio of the
+    /// two `pointsPerFrame` values — not of the two content widths — is what
+    /// keeps the pixels frame-accurate.
+    @Test func aChangedFrameExtentIsCarriedByPointsPerFrame() {
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 12_000,
+            contentWidth: 138_289.5,
+            totalFrames: 27_923
+        )
+        let currentGeometry = WaveformRetainedPageGeometry(
+            contentWidth: 138_289.5,
+            totalFrames: 41_884,
+            contentOffsetX: -30_000
+        )
+        let transform = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry
+        )
+        #expect(transform.scaleX < 1)
+        assertFrameAccurate(
+            pageGeometry: pageGeometry,
+            currentGeometry: currentGeometry,
+            frames: [0, 9_000, 27_923]
+        )
+    }
+
+    @Test func degenerateGeometryKeepsTheUnscaledShippingPlacement() {
+        let pageGeometry = WaveformRetainedPageGeometry(
+            originX: 10_052,
+            contentWidth: 41_988.9,
+            totalFrames: Self.totalFrames
+        )
+        for degenerate in [
+            WaveformRetainedPageGeometry(
+                contentWidth: 0,
+                totalFrames: Self.totalFrames,
+                contentOffsetX: -14_150
+            ),
+            WaveformRetainedPageGeometry(
+                contentWidth: .nan,
+                totalFrames: Self.totalFrames,
+                contentOffsetX: -14_150
+            ),
+            WaveformRetainedPageGeometry(
+                contentWidth: 41_988.9,
+                totalFrames: 0,
+                contentOffsetX: -14_150
+            )
+        ] {
+            let transform = WaveformRetainedPagePlan.staleContentTransform(
+                pageGeometry: pageGeometry,
+                currentGeometry: degenerate
+            )
+            if degenerate.totalFrames == 0 {
+                // `max(1, totalFrames)` is the canonical clamp, so this one is
+                // a real mapping rather than a degenerate answer.
+                #expect(transform.scaleX > 0)
+                continue
+            }
+            #expect(transform.scaleX == 1)
+            #expect(transform.translationX == CGFloat(-14_150 + 10_052))
+        }
+        // A page that cannot describe its own mapping is still placed exactly
+        // where it is placed today.
+        let unmappablePage = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: WaveformRetainedPageGeometry(
+                originX: 10_052,
+                contentWidth: 0,
+                totalFrames: Self.totalFrames
+            ),
+            currentGeometry: WaveformRetainedPageGeometry(
+                contentWidth: 41_988.9,
+                totalFrames: Self.totalFrames,
+                contentOffsetX: -14_150
+            )
+        )
+        #expect(unmappablePage.scaleX == 1)
+        #expect(unmappablePage.translationX == CGFloat(-14_150 + 10_052))
+        // Non-finite scroll/origin cannot produce a non-finite placement.
+        let nonFinite = WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: WaveformRetainedPageGeometry(
+                originX: .nan,
+                contentWidth: 41_988.9,
+                totalFrames: Self.totalFrames
+            ),
+            currentGeometry: WaveformRetainedPageGeometry(
+                contentWidth: 138_289.5,
+                totalFrames: Self.totalFrames,
+                contentOffsetX: .infinity
+            )
+        )
+        #expect(nonFinite.scaleX.isFinite)
+        #expect(nonFinite.translationX.isFinite)
+        #expect(WaveformRetainedPageContentTransform.identity.presentsUnscaled)
+        #expect(
+            WaveformRetainedPageContentTransform.identity
+                .screenX(forPageLocalX: 512) == 512
+        )
+    }
 }

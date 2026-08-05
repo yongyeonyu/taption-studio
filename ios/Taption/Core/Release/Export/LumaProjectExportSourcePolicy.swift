@@ -20,14 +20,38 @@ nonisolated struct LumaProjectExportMediaSource: Equatable, Sendable {
     }
 }
 
+/// One timeline clip's media reference, carried with its clip id so a refusal
+/// can name the offending clip instead of blaming the whole project.
+nonisolated struct LumaProjectExportClipSource: Equatable, Sendable {
+    let clipID: String
+    let sourceURL: URL?
+
+    nonisolated init(clipID: String, sourceURL: URL?) {
+        self.clipID = clipID
+        self.sourceURL = sourceURL
+    }
+}
+
+/// Where a clip's media comes from, as the export sees it.
+nonisolated enum LumaProjectExportSourceOrigin: String, Equatable, Sendable {
+    /// A real file the package can embed.
+    case file
+    /// A Photos asset (`ph://`): no file to embed.
+    case photoLibrary = "photos"
+    /// No usable reference at all (no clip URL and no file-backed primary).
+    case unresolved
+}
+
 /// Why a Luma package cannot be produced from the current media selection.
 nonisolated enum LumaProjectExportSourceBlock: Equatable, Sendable {
     /// No media is loaded at all.
     case noVideoLoaded
     /// The only source is a Photos asset: it has no file the package can embed.
     case photoLibraryOnly
-    /// A multi-source timeline mixes in a Photos-backed clip.
-    case photoLibraryClipInTimeline
+    /// One timeline clip has no file the package can embed. Named, because a
+    /// multi-clip project is otherwise exportable and the owner needs to know
+    /// which clip to replace.
+    case unpackageableClip(clipID: String, origin: LumaProjectExportSourceOrigin)
 }
 
 nonisolated enum LumaProjectExportSourceResolution: Equatable, Sendable {
@@ -42,12 +66,20 @@ nonisolated enum LumaProjectExportSourcePolicy {
     ///
     /// | selection | result |
     /// |---|---|
-    /// | nothing loaded | `.blocked(.noVideoLoaded)` |
-    /// | Photos-only video | `.blocked(.photoLibraryOnly)` |
+    /// | nothing loaded, no clips | `.blocked(.noVideoLoaded)` |
+    /// | Photos-only video, no clips | `.blocked(.photoLibraryOnly)` |
     /// | Files video, no edit clips | one source (the primary file) |
     /// | Files video, same-source cuts | one source (packaged once) |
     /// | multi-source Files timeline | one source per distinct file |
-    /// | timeline containing a Photos clip | `.blocked(.photoLibraryClipInTimeline)` |
+    /// | Files timeline whose primary selection is Photos-backed | the timeline's own file sources |
+    /// | timeline containing a Photos clip | `.blocked(.unpackageableClip)` naming that clip |
+    ///
+    /// The timeline's own clip references decide first, and the primary
+    /// selection is only a fallback for a clip that carries none. A multi-clip
+    /// project keeps `selectedVideoURL == nil` with a Photos identifier whenever
+    /// the manifest's primary path no longer resolves or any single clip ever
+    /// came from Photos (`projectPhotoLibraryVideoIdentifier`), so judging the
+    /// project by that primary reference alone refused Files-backed timelines.
     ///
     /// `scopeCarryingURLs` are the URL objects the app currently holds (the
     /// selected media URL and the active import scopes). A resolved source
@@ -56,20 +88,10 @@ nonisolated enum LumaProjectExportSourcePolicy {
     nonisolated static func resolve(
         primaryVideoURL: URL?,
         photoLibraryVideoIdentifier: String?,
-        clipSourceURLs: [URL?],
+        clipSources: [LumaProjectExportClipSource],
         scopeCarryingURLs: [URL] = []
     ) -> LumaProjectExportSourceResolution {
-        guard let primaryVideoURL, primaryVideoURL.isFileURL else {
-            return .blocked(
-                photoLibraryVideoIdentifier == nil ? .noVideoLoaded : .photoLibraryOnly
-            )
-        }
-        if clipSourceURLs.contains(where: { url in
-            guard let url else { return false }
-            return !url.isFileURL
-        }) {
-            return .blocked(.photoLibraryClipInTimeline)
-        }
+        let fileBackedPrimaryURL = (primaryVideoURL?.isFileURL == true) ? primaryVideoURL : nil
 
         var sources: [LumaProjectExportMediaSource] = []
         var indexByKey: [String: Int] = [:]
@@ -89,14 +111,71 @@ nonisolated enum LumaProjectExportSourcePolicy {
             )
         }
 
-        if clipSourceURLs.isEmpty {
-            add(primaryVideoURL)
-        } else {
-            for clipSourceURL in clipSourceURLs {
-                add(clipSourceURL ?? primaryVideoURL)
+        guard !clipSources.isEmpty else {
+            guard let fileBackedPrimaryURL else {
+                return .blocked(
+                    photoLibraryVideoIdentifier == nil ? .noVideoLoaded : .photoLibraryOnly
+                )
             }
+            add(fileBackedPrimaryURL)
+            return .sources(sources)
+        }
+
+        for clipSource in clipSources {
+            guard let url = clipSource.sourceURL ?? fileBackedPrimaryURL else {
+                return .blocked(
+                    .unpackageableClip(clipID: clipSource.clipID, origin: .unresolved)
+                )
+            }
+            guard url.isFileURL else {
+                return .blocked(
+                    .unpackageableClip(clipID: clipSource.clipID, origin: origin(of: url))
+                )
+            }
+            add(url)
         }
         return .sources(sources)
+    }
+
+    /// Convenience for callers that only have ordered clip URLs (the exporter's
+    /// own spine input and its tests).
+    nonisolated static func resolve(
+        primaryVideoURL: URL?,
+        photoLibraryVideoIdentifier: String?,
+        clipSourceURLs: [URL?],
+        scopeCarryingURLs: [URL] = []
+    ) -> LumaProjectExportSourceResolution {
+        resolve(
+            primaryVideoURL: primaryVideoURL,
+            photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
+            clipSources: clipSourceURLs.enumerated().map { index, url in
+                LumaProjectExportClipSource(clipID: "clip_\(index)", sourceURL: url)
+            },
+            scopeCarryingURLs: scopeCarryingURLs
+        )
+    }
+
+    nonisolated static func origin(of url: URL?) -> LumaProjectExportSourceOrigin {
+        guard let url else { return .unresolved }
+        if url.isFileURL { return .file }
+        return url.scheme?.lowercased() == "ph" ? .photoLibrary : .unresolved
+    }
+
+    /// Per-clip origin trace for the diagnostics row: `clip_1=file,clip_2=photos`.
+    /// Bounded to the first 12 clips so a long timeline cannot inflate the log.
+    nonisolated static func originDiagnostics(
+        clipSources: [LumaProjectExportClipSource],
+        primaryVideoURL: URL?
+    ) -> String {
+        let fileBackedPrimaryURL = (primaryVideoURL?.isFileURL == true) ? primaryVideoURL : nil
+        guard !clipSources.isEmpty else {
+            return "primary=\(origin(of: primaryVideoURL).rawValue)"
+        }
+        let traced = clipSources.prefix(12).map { clipSource in
+            "\(clipSource.clipID)=\(origin(of: clipSource.sourceURL ?? fileBackedPrimaryURL).rawValue)"
+        }
+        let suffix = clipSources.count > 12 ? ",+\(clipSources.count - 12)" : ""
+        return traced.joined(separator: ",") + suffix
     }
 
     /// Packaged filename a clip must reference. `nil` clip sources fall back to

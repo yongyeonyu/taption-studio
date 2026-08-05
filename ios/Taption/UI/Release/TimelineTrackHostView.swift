@@ -1565,6 +1565,16 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var viewportWidth: CGFloat = 1
     private var residentWindow: TimelineRetainedContentLayerWindow = .unit
     private var appliedContentOffsetX: CGFloat = .nan
+    /// Content width the render clock is publishing offsets for RIGHT NOW.
+    ///
+    /// `contentWidth` above is the width this page was materialized (and
+    /// rasterized) for; the two are the same value on every ordinary frame and
+    /// differ exactly while a committed zoom has not reached this host yet.
+    /// Sampled from the same `TimelineFrameInput` that carries the offset, so
+    /// the pair can never come from two different geometries.
+    private var presentedContentWidth: CGFloat = .nan
+    /// A geometry change with an unchanged offset still has to be re-placed.
+    private var requiresGeometryTransformRefresh = false
     var surfaceRole = ""
     private var timelinePinchBaseContentWidth: CGFloat?
     private var timelinePinchScaleX: CGFloat = 1
@@ -1715,6 +1725,11 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.residentWindow = residentWindow
+        // The hosted root was just rebuilt for this width, so the page is
+        // current by construction and the stale-content transform returns to
+        // identity on the very next placement.
+        presentedContentWidth = contentWidth
+        requiresGeometryTransformRefresh = geometryChanged
         if geometryChanged {
             view.setNeedsLayout()
         }
@@ -1752,6 +1767,11 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         diagnosticAppliedFrame = frameInput.playheadFrame
         diagnosticRequestedOffsetX = frameInput.contentOffsetX
         #endif
+        // IMPORTANT!! Sampled from the SAME `TimelineFrameInput` as the offset
+        // below. The clock derives that offset from this width, so adopting it
+        // here is what lets the page be anchored to the geometry the offset
+        // actually belongs to instead of the one it was rasterized for.
+        adoptPresentedContentWidth(frameInput.contentWidth)
         apply(
             contentOffsetX: frameInput.contentOffsetX,
             route: .liveCALayer
@@ -1821,7 +1841,8 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         guard contentOffsetX.isFinite,
               !appliedContentOffsetX.isFinite
                 || abs(contentOffsetX - appliedContentOffsetX) > 0.000_1
-                || route != transformRoute else {
+                || route != transformRoute
+                || requiresGeometryTransformRefresh else {
             #if DEBUG
             diagnosticUnchangedOffsetSkipCount &+= 1
             #endif
@@ -1844,6 +1865,76 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         applyLayerTranslation(route: route)
     }
 
+    /// Adopts the geometry the render clock is currently publishing offsets
+    /// for. Only a real change arms a re-placement, so an unchanged width costs
+    /// one comparison on the tick path.
+    private func adoptPresentedContentWidth(_ width: CGFloat) {
+        guard width.isFinite, width > 0 else { return }
+        guard !presentedContentWidth.isFinite
+                || abs(presentedContentWidth - width) > 0.000_1 else {
+            return
+        }
+        presentedContentWidth = width
+        requiresGeometryTransformRefresh = true
+    }
+
+    /// Placement of a page that is being presented under a geometry it was NOT
+    /// rasterized for, or `nil` when the shipping placement is already correct.
+    ///
+    /// Owner build 39 ("웨이브폼 - 사라지지는 않으나 웨이브폼의 레졸루션이 달라지고
+    /// 위치가 이동되서 보여지다가 릴리즈하면 원래 위치로 돌아옴"): present-until-
+    /// replaced keeps this page visible through the first drag after a zoom, but
+    /// the page still carried the OUTGOING `pointsPerFrame` and was anchored as
+    /// if the outgoing content width were current, so the lane sat displaced
+    /// beside a ruler and clip strip placed by the canonical mapping.
+    ///
+    /// Two deliberate exclusions, each preserving established behavior:
+    ///
+    /// 1. a page that HIDES instead of scaling during a geometry change
+    ///    (`usesVectorPinchReplacement`: subtitle glyphs, clip filenames,
+    ///    arrows and ✕ controls must stay fixed in screen space) keeps its
+    ///    sibling GPU vector surface as the current-geometry owner;
+    /// 2. anything inside the shared float tolerance, so ordinary frames are
+    ///    byte-identical to the shipping placement.
+    ///
+    /// A pinch is NOT excluded, but it keeps its own fixed-center anchor: the
+    /// coordinator re-centers this page on the shared project frame in the
+    /// page's own geometry and its magnification composes multiplicatively with
+    /// the ratio below, so a gesture that starts on an anchored stale page
+    /// continues from the pixels already on screen instead of snapping.
+    private func staleContentTransform(
+        viewportWidth: CGFloat
+    ) -> WaveformRetainedPageContentTransform? {
+        guard !usesVectorPinchReplacement,
+              presentedContentWidth.isFinite, presentedContentWidth > 0,
+              contentWidth.isFinite, contentWidth > 0,
+              abs(presentedContentWidth - contentWidth)
+                > WaveformRetainedPagePlan.defaultContentWidthMatchTolerance
+        else {
+            return nil
+        }
+        let resolvedTotalFrames = max(1, lastPresentedTotalFrames)
+        return WaveformRetainedPagePlan.staleContentTransform(
+            pageGeometry: WaveformRetainedPageGeometry(
+                originX: residentWindow.originX,
+                contentWidth: contentWidth,
+                totalFrames: resolvedTotalFrames
+            ),
+            currentGeometry: WaveformRetainedPageGeometry(
+                contentWidth: presentedContentWidth,
+                totalFrames: resolvedTotalFrames,
+                // Same visible clamp the shipping placement applies, taken on
+                // the width the offset belongs to.
+                contentOffsetX:
+                    TimelineRetainedContentLayerGeometry.visualOffsetX(
+                        contentOffsetX: appliedContentOffsetX,
+                        contentWidth: presentedContentWidth,
+                        viewportWidth: viewportWidth
+                    )
+            )
+        )
+    }
+
     private func applyLayerTranslation(
         route: TimelineLiveSurfacePresentationPolicy.TransformRoute
     ) {
@@ -1852,30 +1943,54 @@ private final class TimelineRetainedContentHostingController<Content: View>:
               viewportView.bounds.width > 0 else {
             return
         }
+        requiresGeometryTransformRefresh = false
         let resolvedViewportWidth = max(1, viewportView.bounds.width)
+        let residentWidth = max(1, contentController.view.bounds.width)
         let targetX = TimelineRetainedContentLayerGeometry.hostTranslationX(
             contentOffsetX: appliedContentOffsetX,
             contentWidth: contentWidth,
             viewportWidth: resolvedViewportWidth,
             residentWindow: residentWindow
         )
-        let resolvedPinchScaleX =
-            TimelinePinchLayerTransformPolicy.clampedScaleX(timelinePinchScaleX)
+        let staleTransform = staleContentTransform(
+            viewportWidth: resolvedViewportWidth
+        )
+        // Both factors are exactly `1` on an ordinary frame, so this is the
+        // shipping scale bit for bit.
+        let resolvedScaleX = TimelinePinchLayerTransformPolicy.clampedScaleX(
+            timelinePinchScaleX * (staleTransform?.scaleX ?? 1)
+        )
         // 671: the retained page's artwork is baked on the device pixel grid,
         // but THIS translation is what finally puts it on screen. A fractional
         // tx composites the whole baked page at a sub-pixel phase, which is
         // the "겹친 것처럼 뿌옇게" the owner still saw after the content-space
         // alignment landed. Snapped only while the page is displayed 1:1.
-        let transformedTargetX =
-            TimelinePinchLayerTransformPolicy.pixelSnappedTranslationX(
+        let baseLayerTranslationX: CGFloat
+        if let staleTransform, timelinePinchBaseContentWidth == nil {
+            // The package already resolved where this page's first frame lands
+            // under the canonical mapping, so the page origin IS the anchor.
+            baseLayerTranslationX =
+                TimelinePinchLayerTransformPolicy.layerTranslationX(
+                    contentTranslationX: staleTransform.translationX,
+                    residentWidth: residentWidth,
+                    scaleX: resolvedScaleX
+                )
+        } else {
+            // Pinch (and every unstretched frame): the shared center frame is
+            // the anchor, exactly as it ships.
+            baseLayerTranslationX =
                 TimelinePinchLayerTransformPolicy.layerTranslationX(
                     baseTranslationX: targetX,
-                    residentWidth: max(1, contentController.view.bounds.width),
+                    residentWidth: residentWidth,
                     viewportWidth: resolvedViewportWidth,
-                    scaleX: resolvedPinchScaleX
-                ),
+                    scaleX: resolvedScaleX
+                )
+        }
+        let transformedTargetX =
+            TimelinePinchLayerTransformPolicy.pixelSnappedTranslationX(
+                baseLayerTranslationX,
                 contentOriginX: residentWindow.originX,
-                scaleX: resolvedPinchScaleX,
+                scaleX: resolvedScaleX,
                 displayScale: viewportView.window?.screen.scale
                     ?? UIScreen.main.scale
             )
@@ -1886,7 +2001,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             CATransaction.setDisableActions(true)
         }
         let transform = CGAffineTransform(
-            a: resolvedPinchScaleX,
+            a: resolvedScaleX,
             b: 0,
             c: 0,
             d: 1,

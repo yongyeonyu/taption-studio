@@ -43,7 +43,7 @@ enum LumaProjectExportError: LocalizedError, Equatable {
     case noSubtitles
     case noVideo
     case photoLibraryVideoUnsupported
-    case photoLibraryClipUnsupported
+    case photoLibraryClipUnsupported(String)
     case sourceUnreadable(String)
     case mediaTooLarge(String)
     case insufficientFreeSpace(requiredByteCount: Int64, availableByteCount: Int64)
@@ -62,8 +62,8 @@ enum LumaProjectExportError: LocalizedError, Equatable {
             return AppUIStrings.lumaProjectNoVideoMessage
         case .photoLibraryVideoUnsupported:
             return AppUIStrings.lumaProjectPhotosUnsupportedMessage
-        case .photoLibraryClipUnsupported:
-            return AppUIStrings.lumaProjectPhotosClipUnsupportedMessage
+        case .photoLibraryClipUnsupported(let clipID):
+            return AppUIStrings.lumaProjectPhotosClipUnsupportedMessage(clipID)
         case .sourceUnreadable(let filename):
             return AppUIStrings.lumaProjectSourceUnreadableMessage(filename)
         case .mediaTooLarge(let filename):
@@ -336,8 +336,8 @@ enum LumaProjectExport {
         ) {
         case .sources(let sources):
             return sources
-        case .blocked(.photoLibraryClipInTimeline):
-            throw LumaProjectExportError.photoLibraryClipUnsupported
+        case .blocked(.unpackageableClip(let clipID, _)):
+            throw LumaProjectExportError.photoLibraryClipUnsupported(clipID)
         case .blocked(.photoLibraryOnly):
             throw LumaProjectExportError.photoLibraryVideoUnsupported
         case .blocked(.noVideoLoaded):

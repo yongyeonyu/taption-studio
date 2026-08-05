@@ -100,6 +100,40 @@ nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
     case slice
 }
 
+/// What a one-finger lift is worth while a presentation claims the pad's taps
+/// (자막 분할 모드: 한 번 탭 = 취소, 두 번 탭 = 확인).
+nonisolated enum TimelineTrackpadPresentationTapDecision: Equatable, Sendable {
+    /// Held far past a tap: the contact was the handle scrub itself, so it owns
+    /// no tap action and cannot arm one either.
+    case notATap
+    /// A real tap that may still complete 확인, but must not fire 취소 on its
+    /// own — the owner has just finished adjusting the handle.
+    case doubleTapCandidateOnly
+    /// A real tap that fires the shipped single-tap action once the decision
+    /// window closes with no second tap.
+    case tapAction
+}
+
+/// What the pad measured when it decided a one-finger tap. Carried to the
+/// gesture-route diagnostic so a device log can prove the window behavior
+/// instead of leaving it to be inferred from row order.
+nonisolated struct TimelineTrackpadTapTiming: Equatable, Sendable {
+    /// Previous tap's LIFT to this tap's touch-DOWN — exactly the interval the
+    /// double-tap acceptance test compares. `nil` when there was no predecessor.
+    let secondsSincePreviousTap: TimeInterval?
+    /// End of the last non-tap one-finger contact (a handle scrub) to this
+    /// tap's touch-DOWN. `nil` when no scrub preceded it.
+    let secondsSinceScrubEnded: TimeInterval?
+    /// The window this tap was actually measured against.
+    let decisionWindow: TimeInterval
+
+    static let notObserved = TimelineTrackpadTapTiming(
+        secondsSincePreviousTap: nil,
+        secondsSinceScrubEnded: nil,
+        decisionWindow: TimelineTrackpadGesturePolicy.doubleTapInterval
+    )
+}
+
 nonisolated enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.18
     static let singleFingerPanTranslationThreshold: CGFloat = 4.5
@@ -125,6 +159,29 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
     static let doubleTapInterval: TimeInterval = 0.35
     static let doubleTapMaximumDistance: CGFloat = 24
+    /// Tap-decision window for a presentation that claims the pad's one-finger
+    /// taps (자막 분할 모드). Deliberately NOT the global `doubleTapInterval`:
+    /// every other surface — Marker & Memo, 프레임 이동, the two-finger timing
+    /// tap — keeps 0.35 s.
+    ///
+    /// Owner (build 39, device): 자막 분할 모드에서 handle 드래그 → 릴리스 후 팝업이
+    /// 갑자기 취소됨. In that session every cancelled dialog ended
+    /// `precise_scrub … single_tap` and every confirmed one ended
+    /// `double_tap`; the two taps of a working 확인 landed 112-130 ms apart,
+    /// so a pair that misses 0.35 s is an ordinary human double tap, not a
+    /// decision to discard the work. 취소 firing later is harmless; 확인 being
+    /// eaten is not.
+    static let presentationTapDecisionInterval: TimeInterval = 0.60
+    /// Longest contact a presentation-claimed tap may last. The same session's
+    /// cancels came from 740 ms and 1 457 ms contacts that ended within the
+    /// 6 pt tap radius (a handle drag that returned near its start) — those are
+    /// scrubs, not taps. Real taps measured 36-81 ms, so this keeps ~6x margin.
+    static let presentationTapMaximumContactDuration: TimeInterval = 0.50
+    /// A tap landing this soon after a handle scrub ended is treated as the
+    /// tail of that adjustment, so an accidental brush cannot discard it. The
+    /// device evidence shows exactly this shape: a 3.2 s handle drag, then a
+    /// 59 ms tap 174 ms later, then 취소.
+    static let presentationTapPostScrubCancelGrace: TimeInterval = 0.75
     /// Travel a one-finger lift may show and still be a tap. Already the
     /// shipped `.singleFingerPending` radius (36 = 6²); named here so the
     /// forced-mode answer below cannot drift from it.
@@ -153,6 +210,40 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     ) -> Bool {
         guard forcesPlayheadMovementMode, presentationClaimsTaps else { return false }
         return travelDistanceSquared < maximumTravel * maximumTravel
+    }
+
+    /// How long the pad waits before a lone one-finger tap becomes its action.
+    /// The same value bounds the double-tap acceptance test, because the
+    /// candidate the second tap latches expires exactly when this window closes.
+    static func oneFingerTapDecisionInterval(
+        presentationClaimsTaps: Bool,
+        presentationInterval: TimeInterval = Self.presentationTapDecisionInterval,
+        shippedInterval: TimeInterval = Self.doubleTapInterval
+    ) -> TimeInterval {
+        presentationClaimsTaps ? presentationInterval : shippedInterval
+    }
+
+    /// Whether a one-finger lift that already passed the tap radius may fire
+    /// the presentation's single-tap action, only arm its double tap, or is no
+    /// tap at all.
+    ///
+    /// Scoped by `presentationClaimsTaps`: with no presentation claiming the
+    /// pad's taps this is the shipped answer for every caller.
+    static func presentationTapDecision(
+        presentationClaimsTaps: Bool,
+        contactDuration: TimeInterval,
+        secondsSinceScrubEnded: TimeInterval?,
+        maximumContactDuration: TimeInterval = Self.presentationTapMaximumContactDuration,
+        postScrubCancelGrace: TimeInterval = Self.presentationTapPostScrubCancelGrace
+    ) -> TimelineTrackpadPresentationTapDecision {
+        guard presentationClaimsTaps else { return .tapAction }
+        guard contactDuration <= maximumContactDuration else { return .notATap }
+        if let secondsSinceScrubEnded,
+           secondsSinceScrubEnded >= 0,
+           secondsSinceScrubEnded <= postScrubCancelGrace {
+            return .doubleTapCandidateOnly
+        }
+        return .tapAction
     }
 
     /// A simple one-finger double tap opens Marker & Memo on release. A

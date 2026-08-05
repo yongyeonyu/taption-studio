@@ -15,6 +15,94 @@ public struct WaveformRetainedPageWindow: Equatable, Sendable {
     }
 }
 
+/// One timeline geometry in the canonical frame ↔ X mapping.
+///
+/// This is the package-side statement of the app's single mapping authority:
+/// the total-time ↔ fps sync (`FrameClockSync.frameCount(duration:fps:)`)
+/// produces `totalFrames`, and `TimelineFrameXTransform(contentWidth:
+/// totalFrames:)` turns it into `pointsPerFrame = contentWidth / totalFrames`
+/// plus `contentX(forFrame:) = pointsPerFrame * frame`. The ruler, the clip
+/// lanes and the playhead are all placed by exactly that expression, which is
+/// why they stay put while a retained page rasterized for a different
+/// `contentWidth` drifts.
+///
+/// `originX` is the retained page's own origin in ITS content space and is
+/// meaningless for a viewport geometry, so it defaults to `0`.
+public struct WaveformRetainedPageGeometry: Equatable, Sendable {
+    public let originX: CGFloat
+    public let contentWidth: CGFloat
+    public let totalFrames: Int
+    /// Scroll offset of the surface this geometry belongs to:
+    /// `screenX = contentOffsetX + contentX(forFrame:)`.
+    public let contentOffsetX: CGFloat
+
+    public init(
+        originX: CGFloat = 0,
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        contentOffsetX: CGFloat = 0
+    ) {
+        self.originX = originX
+        self.contentWidth = contentWidth
+        self.totalFrames = totalFrames
+        self.contentOffsetX = contentOffsetX
+    }
+
+    /// `TimelineFrameXTransform.pointsPerFrame`.
+    public var pointsPerFrame: CGFloat {
+        guard contentWidth.isFinite, contentWidth > 0 else { return 0 }
+        return contentWidth / CGFloat(max(1, totalFrames))
+    }
+
+    /// `TimelineFrameXTransform.contentX(forFrame:)`, including its clamp to
+    /// the frame extent.
+    public func contentX(forFrame frame: Double) -> CGFloat {
+        guard frame.isFinite else { return 0 }
+        let clampedFrame = min(max(0, frame), Double(max(1, totalFrames)))
+        return pointsPerFrame * CGFloat(clampedFrame)
+    }
+
+    /// Where the canonical mapping puts `frame` on screen right now.
+    public func screenX(forFrame frame: Double) -> CGFloat {
+        contentOffsetX + contentX(forFrame: frame)
+    }
+
+    /// Where `frame` sits inside the retained page's OWN local space, i.e.
+    /// after `TimelineRetainedContentRoot`'s `.offset(x: -originX)`.
+    public func pageLocalX(forFrame frame: Double) -> CGFloat {
+        contentX(forFrame: frame) - originX
+    }
+}
+
+/// How a retained page's already-rasterized pixels must be placed while a newer
+/// geometry is on screen: `screenX(pageLocalX) = translationX + scaleX * x`.
+public struct WaveformRetainedPageContentTransform: Equatable, Sendable {
+    /// `1` and `0` — a page presented at its own geometry with no scroll.
+    public static let identity = WaveformRetainedPageContentTransform(
+        scaleX: 1,
+        translationX: 0
+    )
+
+    public let scaleX: CGFloat
+    public let translationX: CGFloat
+
+    public init(scaleX: CGFloat, translationX: CGFloat) {
+        self.scaleX = scaleX
+        self.translationX = translationX
+    }
+
+    /// True when the page is rasterized for the geometry being presented, so
+    /// the pixels are shown 1:1 and nothing is resampled.
+    public var presentsUnscaled: Bool {
+        scaleX == 1
+    }
+
+    public func screenX(forPageLocalX pageLocalX: CGFloat) -> CGFloat {
+        guard pageLocalX.isFinite else { return translationX }
+        return translationX + scaleX * pageLocalX
+    }
+}
+
 /// The retained waveform/ruler page decision layer.
 ///
 /// Owner item ("웨이브폼 오류가 계속 발생하는데 별도 함수로 빼서 패키지로 묶고
@@ -35,6 +123,8 @@ public struct WaveformRetainedPageWindow: Equatable, Sendable {
 ///    to cover;
 /// 4. `presentsCurrentGeometry` — present-until-replaced: whether a retained
 ///    page may take over from a surface that already has pixels.
+/// 5. `staleContentTransform` — how to PLACE a page that is being presented
+///    under a geometry it was not rasterized for.
 ///
 /// Capacity, direction, the raster ceiling, the settle hold and every renderer
 /// stay with their existing owners; this type consumes their results.
@@ -210,5 +300,80 @@ public enum WaveformRetainedPagePlan {
         guard uncoveredViewportRatio <= 0 else { return false }
         return abs(pageContentWidth - presentedContentWidth)
             <= max(0, contentWidthMatchTolerance)
+    }
+
+    /// Where a retained page's existing pixels belong while a NEWER geometry is
+    /// on screen.
+    ///
+    /// Owner build 39 ("웨이브폼 - 사라지지는 않으나 웨이브폼의 레졸루션이 달라지고
+    /// 위치가 이동되서 보여지다가 릴리즈하면 원래 위치로 돌아옴. 이거 전체 시간을
+    /// fps와 싱크 맞추는 함수가 있는데 그거와 연계해서 전체 싱크가 맞게 해줘"):
+    /// present-until-replaced stopped the vanish, so the page now stays
+    /// visible — but a drag after a zoom presents it at the scale and anchor it
+    /// was rasterized with. Its peaks are drawn at the OUTGOING
+    /// `pointsPerFrame` and its origin is placed as if the outgoing content
+    /// width were still current, so the whole lane sits displaced next to a
+    /// ruler and clip strip that are placed by the canonical mapping, until the
+    /// fresh raster lands on release and it snaps back.
+    ///
+    /// The page is not wrong, only mis-placed: it is a linear function of the
+    /// same frames. Anchoring it to the canonical mapping is therefore exact
+    /// arithmetic, not an approximation —
+    ///
+    /// ```
+    /// scaleX       = currentGeometry.pointsPerFrame / pageGeometry.pointsPerFrame
+    /// translationX = currentGeometry.contentOffsetX + scaleX * pageGeometry.originX
+    /// ```
+    ///
+    /// gives, for EVERY frame the page contains,
+    ///
+    /// ```
+    /// transform.screenX(forPageLocalX: pageGeometry.pageLocalX(forFrame: f))
+    ///     == currentGeometry.screenX(forFrame: f)
+    /// ```
+    ///
+    /// so the retained pixels are frame-accurately stretched or compressed and
+    /// stay aligned with every other lane for the whole gesture. Resampling
+    /// costs sharpness; displacement costs frame truth, and only one of those is
+    /// negotiable.
+    ///
+    /// IDENTITY BY CONSTRUCTION. When the page IS rasterized for the presented
+    /// geometry, `scaleX` is exactly `1` (`x / x`) and `translationX` is exactly
+    /// `contentOffsetX + originX` — the shipping placement, bit for bit. The
+    /// caller therefore never needs to branch on staleness for correctness.
+    ///
+    /// Degenerate geometry answers the same unscaled shipping placement rather
+    /// than `nil`: a page that cannot describe its own mapping must still be
+    /// placed exactly where it is placed today.
+    ///
+    /// Pure arithmetic only. Clamping the scale into the presentable band, the
+    /// layer anchor correction and the decision to present at all stay with
+    /// their existing owners.
+    public static func staleContentTransform(
+        pageGeometry: WaveformRetainedPageGeometry,
+        currentGeometry: WaveformRetainedPageGeometry
+    ) -> WaveformRetainedPageContentTransform {
+        let pageOriginX = pageGeometry.originX.isFinite
+            ? pageGeometry.originX
+            : 0
+        let contentOffsetX = currentGeometry.contentOffsetX.isFinite
+            ? currentGeometry.contentOffsetX
+            : 0
+        let unscaled = WaveformRetainedPageContentTransform(
+            scaleX: 1,
+            translationX: contentOffsetX + pageOriginX
+        )
+        let pagePointsPerFrame = pageGeometry.pointsPerFrame
+        let currentPointsPerFrame = currentGeometry.pointsPerFrame
+        guard pagePointsPerFrame.isFinite, pagePointsPerFrame > 0,
+              currentPointsPerFrame.isFinite, currentPointsPerFrame > 0 else {
+            return unscaled
+        }
+        let scaleX = currentPointsPerFrame / pagePointsPerFrame
+        guard scaleX.isFinite, scaleX > 0 else { return unscaled }
+        return WaveformRetainedPageContentTransform(
+            scaleX: scaleX,
+            translationX: contentOffsetX + scaleX * pageOriginX
+        )
     }
 }

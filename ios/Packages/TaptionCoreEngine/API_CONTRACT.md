@@ -53,13 +53,16 @@ performance improvements do not require a version bump.
 - `WaveformRasterPixelWindow`, `WaveformRasterSafeWindowPolicy`: raster ceiling,
   whole-viewport safe width and the rasterizable sub-window of a resident page.
   Lane-specific window types and the renderers remain in the app.
-- `WaveformRetainedPageWindow`, `WaveformRetainedPagePlan`: the retained
-  timeline page decision layer — capacity band and clamp, symmetric trailing
-  pad, the single resident-page placement shared by the waveform pixel window
-  and the retained content layer, the page reuse gate, the uncovered-viewport
-  ratio and the present-until-replaced rule. Capacity grants, refill direction,
-  the settle hold, the raster ceiling and every renderer remain with their
-  existing owners; this policy consumes their results.
+- `WaveformRetainedPageWindow`, `WaveformRetainedPageGeometry`,
+  `WaveformRetainedPageContentTransform`, `WaveformRetainedPagePlan`: the
+  retained timeline page decision layer — capacity band and clamp, symmetric
+  trailing pad, the single resident-page placement shared by the waveform pixel
+  window and the retained content layer, the page reuse gate, the
+  uncovered-viewport ratio, the present-until-replaced rule and the
+  canonical-mapping transform that anchors a page presented under a newer
+  geometry. Capacity grants, refill direction, the settle hold, the raster
+  ceiling, scale clamping, the layer anchor correction and every renderer remain
+  with their existing owners; this policy consumes their results.
 - `TrackpadFrameDetentMetrics`: fixed points-per-frame interval, detent count,
   haptic tick count and the discrete step/clamp mapping. The runtime A/B flag,
   the haptic engine and the zoom-dependent fallback remain in the app.

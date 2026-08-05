@@ -739,17 +739,13 @@ extension ContentViewModel {
         targetFrame: Int,
         context: SubtitleBoundaryDragContext? = nil
     ) -> Int {
-        // Both arrow behaviours close exactly one silence gap at the neighbouring
-        // real subtitle's boundary: `.singleEdge` stretches to it, and the
-        // neon-yellow `.singleEdgeMove` promotion translates the whole segment to
-        // it "without changing its length". `SubtitleFrameTrackGestureManager`
-        // already resolves that attachment for every behaviour in both its live
-        // preview and its release path, so restricting this model mirror to
-        // `.singleEdge` left a moving release short of the previewed attachment.
-        // `pairedBoundary` and `diamondMove` keep their own neighbour rules.
-        guard behavior == .singleEdge || behavior == .singleEdgeMove else {
-            return targetFrame
-        }
+        // Stretch-only. `.singleEdgeMove` must NOT be pre-snapped here: its
+        // target frame also selects the move's insertion slot, and a frame
+        // pre-snapped onto the neighbour's exact boundary lands inside that
+        // neighbour's band (`rightMoveCoveredRowInsertionIndex`), turning an
+        // intended gap close into a reorder. Moving closes its gap through the
+        // move magnet in `adjustedSubtitleRows` instead.
+        guard behavior == .singleEdge else { return targetFrame }
         return SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
             segmentID: segmentID,
@@ -771,8 +767,19 @@ extension ContentViewModel {
         renumberResult: Bool = true,
         targetFrameIsAlreadySnapped: Bool = false
     ) -> [SubtitleSegment] {
+        // Stretch behaviours arrive already snapped by the gesture owner (plus
+        // `singleGapCloseAdjustedTargetFrame`), so the release must not rescan
+        // every subtitle for the same magnetic candidate. `.singleEdgeMove` has
+        // no such pre-snap — its whole-segment gap close is produced only by the
+        // move magnet inside `SubtitleBoundaryAdjustment.resolvedFrameMove`
+        // (pinned by `endArrowGapClosingAttachesWithinFiveFramesWhenMagnetSnappingIsEnabled`
+        // and `startArrowGapClosingMovesCurrentSegmentWithoutTrimmingPreviousSubtitle`),
+        // so suppressing it on release committed the moved segment short of the
+        // attachment the drag preview had already shown. Keep it for moves only,
+        // and follow the owner's magnet setting so a magnets-off release still
+        // commits exactly the previewed frames.
         let usesBoundaryMoveMagnets = targetFrameIsAlreadySnapped
-            ? false
+            ? (behavior == .singleEdgeMove && editorInterfaceSettings.enableMagnetSnapping)
             : (behavior == .singleEdgeMove
                 ? true
                 : editorInterfaceSettings.enableMagnetSnapping)

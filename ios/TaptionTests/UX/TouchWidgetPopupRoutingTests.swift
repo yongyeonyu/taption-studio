@@ -305,6 +305,14 @@ struct TouchWidgetPopupRoutingTests {
         }
         #expect(view.contains(#""trackpad_gesture_route_resolved""#))
         #expect(view.contains(#""winning_route": .string(route.rawValue)"#))
+        // Owner (build 39): the row carries what the pad measured when it
+        // decided a tap, so the next device log proves the window behavior
+        // instead of leaving it to be inferred from row order. An interval the
+        // pad never observed stays `-1`, never a fabricated 0.
+        #expect(view.contains(#""interval_ms": .double("#))
+        #expect(view.contains(#""post_scrub_interval_ms": .double("#))
+        #expect(view.contains(#""tap_decision_window_ms": .double("#))
+        #expect(view.contains("guard let seconds else { return -1 }"))
         // Update / finish samples must never carry the row.
         for perSampleFunction in [
             "private func updatePan(",
