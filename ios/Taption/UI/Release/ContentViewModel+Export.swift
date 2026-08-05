@@ -471,25 +471,26 @@ extension ContentViewModel {
                         return ""
                     }
                 }()
+                // L-5: the reason was logged for machines only. The user saw
+                // "backup restored" with no idea what went wrong. Interpolate
+                // the short cause, never `localizedDescription`: that is the
+                // full sentence these templates wrap, so it printed the whole
+                // message twice with a doubled period.
+                let statusReason = saveError?.statusReason ?? error.localizedDescription
                 switch recoveryAction {
                 case .reportRestoredBackup:
-                    // L-5: the reason was logged for machines only. The user
-                    // saw "backup restored" with no idea what went wrong.
-                    statusMessage = AppUIStrings.projectSubtitleBackupRestored(
-                        error.localizedDescription
-                    )
+                    statusMessage = AppUIStrings.projectSubtitleBackupRestored(statusReason)
                 case .fallbackToSRTExport:
                     presentSRTExporter(
                         defaultFilename: SRTExport.nextSaveAsFilename(for: trackURL),
                         action: .saveAs
                     )
-                    let failureReason = error.localizedDescription
                     statusMessage = saveError.map {
                         if case .backupFailed = $0 {
-                            return AppUIStrings.projectSubtitleBackupFailed(failureReason)
+                            return AppUIStrings.projectSubtitleBackupFailed(statusReason)
                         }
-                        return AppUIStrings.projectSubtitleSaveFailedExport(failureReason)
-                    } ?? AppUIStrings.projectSubtitleSaveFailedExport(failureReason)
+                        return AppUIStrings.projectSubtitleSaveFailedExport(statusReason)
+                    } ?? AppUIStrings.projectSubtitleSaveFailedExport(statusReason)
                 }
                 logAutomation(
                     "aiss_project_final_srt_save_failed",

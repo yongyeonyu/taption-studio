@@ -18,6 +18,27 @@ enum AISSProjectFinalTrackSaveError: Error, Equatable, LocalizedError {
             return AppUIStrings.projectSubtitleSaveFailedExportMessage
         }
     }
+
+    /// The short cause the `{reason}` status templates interpolate.
+    /// `errorDescription` is a COMPLETE user sentence, so substituting it into
+    /// those templates printed the whole message twice with a doubled period
+    /// ("Project backup failed: Project backup failed. Export the current
+    /// subtitles as a new SRT.. Export the current subtitles as a new SRT.")
+    /// and still never told the owner which track failed. Carry the affected
+    /// filename instead — the fact the templates were added to surface.
+    var statusReason: String {
+        switch self {
+        case .missingEditableFinalTrack:
+            let sentence = errorDescription ?? ""
+            return sentence.hasSuffix(".") ? String(sentence.dropLast()) : sentence
+        case .backupFailed(let trackFilename):
+            return trackFilename
+        case .writeFailedRestored(let trackFilename, _):
+            return trackFilename
+        case .writeFailedAndRestoreFailed(let trackFilename, _):
+            return trackFilename
+        }
+    }
 }
 
 nonisolated enum AISSProjectFinalTrackSaveRecoveryAction: Equatable, Sendable {

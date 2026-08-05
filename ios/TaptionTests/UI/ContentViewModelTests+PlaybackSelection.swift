@@ -290,11 +290,23 @@ extension ContentViewModelTests {
 
         model.setPlaybackActive(true)
         let initialSnapshot = model.playbackTimelineStateForActiveSubtitleSync()
+        let fullRebuildsBeforeCommit = model.timelineCacheFullRebuildTotalCount
 
         model.subtitles = [first, second]
 
         #expect(model.playbackTimelineCacheSnapshot == initialSnapshot)
-        #expect(model.timelineCache == initialSnapshot)
+        // The commit advances the source revision, so a cache that survived it
+        // MUST carry the new fingerprint — the old one would only mean the next
+        // read rebuilds. What the deferral has to prove is that no full
+        // O(document) rebuild ran: `publishCommittedSubtitlePresentation` reads
+        // `timelineDerivedState()` from this same didSet, so a cache left on
+        // the stale revision pays that rebuild while the C129 counters still
+        // report it as deferred.
+        #expect(model.timelineCacheFullRebuildTotalCount == fullRebuildsBeforeCommit)
+        #expect(
+            model.timelineCache?.replacingSignature(initialSnapshot.signature)
+                == initialSnapshot
+        )
         #expect(model.playbackHasDeferredTimelineCacheInvalidation == true)
         #expect(model.playbackDeferredTimelineCacheInvalidationCount == 1)
         #expect(model.playbackHasDeferredPlayheadSnapCandidateRefresh == true)

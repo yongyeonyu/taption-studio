@@ -100,10 +100,12 @@ extension ContentViewModelTests {
 
         #expect(try String(contentsOf: finalURL, encoding: .utf8) == "Original final")
         #expect(model.isSRTExportPresented)
+        // Exact compare, not a prefix: the templated message wraps a {reason},
+        // and feeding it the error's own full sentence printed the whole
+        // message twice with a doubled period. The reason must name the track
+        // that failed.
         #expect(
-            model.statusMessage.hasPrefix(
-                AppUIStrings.projectSubtitleBackupFailed("")
-            ),
+            model.statusMessage == AppUIStrings.projectSubtitleBackupFailed("final.srt"),
             "backup-failure fallback must surface the templated backup message, got \(model.statusMessage)"
         )
         let failureEvent = try #require(

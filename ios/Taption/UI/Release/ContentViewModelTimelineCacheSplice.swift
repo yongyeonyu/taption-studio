@@ -1111,11 +1111,15 @@ extension ContentViewModel {
             )
             return false
         }
-        guard !playbackHasDeferredTimelineCacheInvalidation else {
-            // The cache was not invalidated at all (playback defers it), so no
-            // rebuild is owed to this commit.
-            return false
-        }
+        // The C129 playback deferral owns `playbackTimelineCacheSnapshot`, not
+        // this commit's visible cache. Skipping the splice while it is armed
+        // stopped saving anything once `publishCommittedSubtitlePresentation`
+        // became synchronous: that publish reads `timelineDerivedState()` from
+        // this same `subtitles` didSet, so an unspliced cache fails its
+        // signature check and pays a FULL O(document) rebuild under
+        // `signatureMismatch` — while `c129_deferred_cache_rebuild_count` still
+        // reports the rebuild as avoided. Splice here so the warm cache carries
+        // the new revision; the deferral keeps owning the playback snapshot.
         let after = subtitles
         guard !after.isEmpty else {
             noteTimelineCacheRebuildReason(

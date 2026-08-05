@@ -1794,7 +1794,11 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
-        #expect(model.selectedNLEClipID == "clip_1_second")
+        // Undo restores clip topology, not transport intent: the playhead stays
+        // at 124, and clip chrome follows the playhead, so the restored cut's
+        // RIGHT side owns the selection. Re-selecting `clip_1_second` (90..120)
+        // would hang the trim arrows off a clip the playhead is not inside.
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
         #expect(model.canRedoSubtitleEdit)
         #expect(model.redoSubtitleEdit())
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])

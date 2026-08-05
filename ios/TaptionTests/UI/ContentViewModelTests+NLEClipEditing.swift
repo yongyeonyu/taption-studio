@@ -105,8 +105,11 @@ extension ContentViewModelTests {
                 && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
         })
 
-        model.selectedNLEClipID = "missing_clip"
+        // Stale id AFTER the seek: the stopped-position publish would otherwise
+        // repair the selection to the playhead's clip and resolve the delete as
+        // `selected_clip` instead of the playhead fallback under test.
         model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.selectedNLEClipID = "missing_clip"
         model.closeVideoOrDeleteFocusedNLEClip()
 
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
@@ -145,8 +148,13 @@ extension ContentViewModelTests {
             resolution: CGSize(width: 1280, height: 720)
         )
 
-        model.selectedNLEClipID = "clip_0_first"
+        // Clip chrome follows the playhead on every stopped-position publish,
+        // so the seek must land BEFORE the selection or it would re-point the
+        // selection at the playhead's own clip and erase the divergence this
+        // test exists to cover. The divergent state is what playback produces:
+        // the playhead runs on while the selection stays frozen.
         model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.selectedNLEClipID = "clip_0_first"
         model.closeVideoOrDeleteFocusedNLEClip()
 
         #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second"])
@@ -185,8 +193,11 @@ extension ContentViewModelTests {
             resolution: CGSize(width: 1280, height: 720)
         )
 
-        model.selectedNLEClipID = nil
+        // Clear the selection AFTER the seek: a stopped-position publish syncs
+        // the selection to the playhead's clip, so seeking last would re-select
+        // it and this test would stop covering the unselected fallback.
         model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.selectedNLEClipID = nil
         model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
         model.closeVideoOrDeleteFocusedNLEClip()
 

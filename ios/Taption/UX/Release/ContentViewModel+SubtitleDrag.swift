@@ -739,7 +739,17 @@ extension ContentViewModel {
         targetFrame: Int,
         context: SubtitleBoundaryDragContext? = nil
     ) -> Int {
-        guard behavior == .singleEdge else { return targetFrame }
+        // Both arrow behaviours close exactly one silence gap at the neighbouring
+        // real subtitle's boundary: `.singleEdge` stretches to it, and the
+        // neon-yellow `.singleEdgeMove` promotion translates the whole segment to
+        // it "without changing its length". `SubtitleFrameTrackGestureManager`
+        // already resolves that attachment for every behaviour in both its live
+        // preview and its release path, so restricting this model mirror to
+        // `.singleEdge` left a moving release short of the previewed attachment.
+        // `pairedBoundary` and `diamondMove` keep their own neighbour rules.
+        guard behavior == .singleEdge || behavior == .singleEdgeMove else {
+            return targetFrame
+        }
         return SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
             segmentID: segmentID,

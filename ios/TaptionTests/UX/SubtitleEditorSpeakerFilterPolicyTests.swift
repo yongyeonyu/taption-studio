@@ -83,9 +83,14 @@ struct SubtitleEditorSpeakerFilterPolicyTests {
         let wrongText = segment(index: 13, speaker: "S2", text: "Other phrase")
         let source = [selected, wrongSpeaker, wrongText]
 
+        // Stored slot IDs are zero-based ("00"…"03") while `S1`…`S4` and
+        // `Speaker 1`…`Speaker 4` are the one-based labels for the same slots, so
+        // `"01"` is exactly `S2`. Selecting `S2` is what makes `wrongSpeaker`
+        // (S1 with the matching text) and `wrongText` (S2 with other text) each
+        // fail exactly one half of the composed filter.
         let filtered = SubtitleEditorSpeakerFilterPolicy.filtered(
             subtitles: source,
-            speakerID: "02",
+            speakerID: "01",
             query: "target"
         )
 

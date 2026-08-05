@@ -451,13 +451,18 @@ extension ContentViewModelTests {
 
     @Test func assignNextSpeakerCyclesSpecificLineAndAllowsNone() {
         let model = ContentViewModel(previewMode: false)
+        // "None" is the last stop of the per-line cycle
+        // (nil -> S1 -> ... -> last slot -> nil), so line 1 has to start on the
+        // final slot. A literal "02" here predated S4 and stopped proving the
+        // "allows none" half once the diarization cap went 3 -> 4.
+        let lastSlotID = SpeakerPresentation.directAssignmentSlots.last?.id
         let segment = SubtitleSegment(
             index: 1,
             start: 0,
             end: 1,
             text: "First line\nSecond line",
             speaker: "00",
-            speakerLineAssignments: ["00", "02"]
+            speakerLineAssignments: ["00", lastSlotID]
         )
         model.subtitles = [segment]
 
