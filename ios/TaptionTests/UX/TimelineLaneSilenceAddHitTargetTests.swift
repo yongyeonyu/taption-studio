@@ -61,21 +61,97 @@ struct TimelineLaneSilenceAddHitTargetTests {
         )
     }
 
-    // MARK: - The painting surface answers for the glyph, and only for it
+    // MARK: - The gap answers for itself, and for nothing outside itself
 
-    @Test func OverlayClaimsThePaintedGlyphAndNothingElse() {
+    /// Owner 2026-08-05: a press on the gap's BORDER dragged a neighbour's
+    /// selection/boundary chrome, because the neighbour's 52 pt diamond and
+    /// 72 pt arrow targets overhang the boundary. The gap now owns its whole
+    /// rectangle, which clips those targets at the gap boundary; the
+    /// neighbour's own body keeps them untouched.
+    @Test func GapOwnsItsWholeRectangleAndNothingBeyondIt() {
         let fixture = LaneOverlayFixture()
 
         #expect(fixture.view.hitTest(fixture.glyphCenter, with: nil)
                 === fixture.view)
-        #expect(fixture.view.target(at: fixture.glyphCenter)?.id
+        #expect(fixture.view.addTarget(at: fixture.glyphCenter)?.id
                 == fixture.target.id)
 
-        // The gap's own edges — where the boundary diamonds live — and the
-        // neighbouring subtitle body stay with their existing owners.
-        #expect(fixture.view.hitTest(fixture.gapLeadingEdge, with: nil) == nil)
-        #expect(fixture.view.hitTest(fixture.gapTrailingEdge, with: nil) == nil)
+        // Both borders, and the gap body away from the "+", now belong to the
+        // gap — no neighbour handle can reach across them.
+        #expect(fixture.view.hitTest(fixture.gapLeadingEdge, with: nil)
+                === fixture.view)
+        #expect(fixture.view.hitTest(fixture.gapTrailingEdge, with: nil)
+                === fixture.view)
+        #expect(fixture.view.hitTest(fixture.gapBodyOffGlyph, with: nil)
+                === fixture.view)
+        // ...and only the centred rectangle is the "+".
+        #expect(fixture.view.addTarget(at: fixture.gapLeadingEdge) == nil)
+        #expect(fixture.view.addTarget(at: fixture.gapBodyOffGlyph) == nil)
+
+        // The neighbouring subtitle body keeps its existing owner.
         #expect(fixture.view.hitTest(fixture.neighbourBody, with: nil) == nil)
+        #expect(fixture.view.point(inside: fixture.neighbourBody, with: nil)
+                == false)
+    }
+
+    /// Gap blocks must NOT be draggable/movable: no move preview, no selection
+    /// band following, no chrome ghost. The overlay exposes exactly one
+    /// document action, and pan is the only other thing it can emit.
+    @Test func GapTouchNeverEmitsAnythingButAddOrLanePan() {
+        let fixture = LaneOverlayFixture()
+
+        // Border press, released in place.
+        fixture.view.beginTouch(at: fixture.gapLeadingEdge, timestamp: 0)
+        fixture.view.endTouch(at: fixture.gapLeadingEdge, timestamp: 0.1)
+        // Gap body press, released in place.
+        fixture.view.beginTouch(at: fixture.gapBodyOffGlyph, timestamp: 1)
+        fixture.view.endTouch(at: fixture.gapBodyOffGlyph, timestamp: 1.1)
+
+        #expect(fixture.addedTargets.isEmpty)
+        #expect(fixture.panEvents.isEmpty)
+    }
+
+    /// A border drag is inert for the SEGMENT and a pan for the LANE: the
+    /// owner's complaint was the following border, not lane panning.
+    @Test func BorderDragPansTheLaneAndMovesNoSegment() {
+        let fixture = LaneOverlayFixture()
+        let origin = fixture.gapLeadingEdge
+        let afterSlop = CGPoint(x: origin.x + 90, y: origin.y)
+
+        fixture.view.beginTouch(at: origin, timestamp: 0)
+        fixture.view.moveTouch(to: afterSlop)
+        fixture.view.endTouch(at: afterSlop, timestamp: 0.4)
+
+        #expect(fixture.addedTargets.isEmpty)
+        #expect(fixture.panEvents.first?.phase == .began)
+        #expect(fixture.panEvents.first?.point == origin)
+        #expect(fixture.panEvents.last?.phase == .ended)
+        #expect(fixture.panEvents.filter { $0.phase == .ended }.count == 1)
+    }
+
+    /// Owner 2026-08-05: "long-press on the gap does nothing — keep it inert".
+    /// A hold on the painted "+" is a hold, not a tap.
+    @Test func LongPressOnTheGlyphIsInert() {
+        let fixture = LaneOverlayFixture()
+        let hold = TimelineSilenceAddTouchOverlayView.longPressInertDuration
+
+        fixture.view.beginTouch(at: fixture.glyphCenter, timestamp: 0)
+        fixture.view.endTouch(at: fixture.glyphCenter, timestamp: hold + 0.2)
+
+        #expect(fixture.addedTargets.isEmpty)
+        #expect(fixture.panEvents.isEmpty)
+
+        // The same press, released inside the tap window, still adds.
+        fixture.view.beginTouch(at: fixture.glyphCenter, timestamp: 10)
+        fixture.view.endTouch(at: fixture.glyphCenter, timestamp: 10 + hold / 2)
+        #expect(fixture.addedTargets.count == 1)
+    }
+
+    /// A gap has one single-finger interaction; extra fingers must not open a
+    /// second arbitration on it.
+    @Test func GapOverlayRefusesMultiTouch() {
+        let fixture = LaneOverlayFixture()
+        #expect(fixture.view.isMultipleTouchEnabled == false)
     }
 
     /// Zoom or an interaction lock disables the lane's editing: the overlay
@@ -94,8 +170,8 @@ struct TimelineLaneSilenceAddHitTargetTests {
     @Test func OneTapOnTheGlyphRequestsExactlyOneAdd() {
         let fixture = LaneOverlayFixture()
 
-        fixture.view.beginTouch(at: fixture.glyphCenter)
-        fixture.view.endTouch(at: fixture.glyphCenter)
+        fixture.view.beginTouch(at: fixture.glyphCenter, timestamp: 0)
+        fixture.view.endTouch(at: fixture.glyphCenter, timestamp: 0.08)
 
         #expect(fixture.addedTargets.count == 1)
         #expect(fixture.addedTargets.first?.id == fixture.target.id)
@@ -220,6 +296,10 @@ struct TimelineLaneSilenceAddHitTargetTests {
             )
         )
         #expect(laneSource.contains("let silenceAddTouchTargets:"))
+        // The gap's own rectangle is what clips the neighbours' handle targets
+        // at the border (owner 2026-08-05).
+        #expect(laneSource.contains("gapRect: CGRect("))
+        #expect(laneSource.contains("let laneOverlayOwnedGapIDs:"))
         let mount = try sourceSlice(
             in: laneSource,
             from: "TimelineSilenceAddTouchOverlay(",
@@ -247,6 +327,14 @@ struct TimelineLaneSilenceAddHitTargetTests {
         #expect(hitTest.contains("return self"))
         #expect(overlaySource.contains("silence_add_tap_consumed"))
         #expect(overlaySource.contains("silence_add_tap_missed"))
+        #expect(overlaySource.contains("silence_gap_touch_inert"))
+
+        // One owner per gap: the tile below stands down while the overlay
+        // answers, so a single finger can never drive two owners.
+        let tileSource = try sourceText(
+            "Taption/UI/Release/SegmentTimelineBlockView.swift"
+        )
+        #expect(tileSource.contains("suppressesGapTouchForLaneOverlay"))
     }
 
     /// Attached diamonds travel with the lifted block instead of being
@@ -331,6 +419,12 @@ private final class LaneOverlayFixture {
         target = TimelineSilenceAddTarget(
             id: UUID(),
             index: 7,
+            gapRect: CGRect(
+                x: Self.gapStartX,
+                y: 0,
+                width: Self.gapWidth,
+                height: Self.laneHeight
+            ),
             hitTarget: CGRect(
                 x: Self.gapStartX + Self.gapWidth / 2 - targetWidth / 2,
                 y: 0,
@@ -359,9 +453,14 @@ private final class LaneOverlayFixture {
         CGPoint(x: target.hitTarget.midX, y: target.hitTarget.midY)
     }
 
-    /// Where the leading neighbour's boundary diamond target sits.
+    /// Where the leading neighbour's boundary diamond target used to reach.
     var gapLeadingEdge: CGPoint {
         CGPoint(x: Self.gapStartX + 2, y: Self.laneHeight / 2)
+    }
+
+    /// Inside the gap, clear of the centred "+".
+    var gapBodyOffGlyph: CGPoint {
+        CGPoint(x: Self.gapStartX + 60, y: Self.laneHeight / 2)
     }
 
     var gapTrailingEdge: CGPoint {

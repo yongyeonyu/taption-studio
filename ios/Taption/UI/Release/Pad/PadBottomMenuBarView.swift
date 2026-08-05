@@ -123,20 +123,21 @@ struct PadBottomMenuBarView: View {
 
             let statusLogLayout = BottomMenuStatusPresentation.padFooterLayout
             // The transport's own rect in this band's space. It is the one
-            // control that can reach up into the strip, and only from the
-            // bottom lane, so the strip yields to the measured rect rather than
-            // to a re-derived lane guess.
+            // control that can reach down onto the strip, and only while it is
+            // locked to the keyboard edge, so the strip yields to the measured
+            // rect rather than to a re-derived lane guess.
             let transportRenderedHeight = transportButtonSize * transportScale
             let transportTopY = proxy.size.height / 2
                 + transportOffsetY
                 - transportRenderedHeight / 2
 
             ZStack {
-                // Owner (build 36): the log renders at the touch widget's bottom
-                // edge, not on the menu row it used to share with the bottom
-                // menu labels and every popup rising from this bar. This band's
-                // TOP edge is that boundary, so a negative anchor lands the strip
-                // inside the touch widget above without a second frame source.
+                // Owner (build 36 revision): the log is back inside this band —
+                // horizontally centered, anchored to the band's BOTTOM edge
+                // (가운데 아래). It is the first child of the ZStack, so the menu
+                // labels and the transport always draw over it, and the centered
+                // column it occupies is the bar's own empty gap between the left
+                // and right menu groups.
                 BottomMenuStatusLogView(
                     statusMessage: statusMessage,
                     isPortraitMode: isPortraitMode,
@@ -156,6 +157,7 @@ struct PadBottomMenuBarView: View {
                     ),
                     y: BottomMenuStatusPresentation.touchWidgetStripCenterY(
                         layout: statusLogLayout,
+                        bandHeight: proxy.size.height,
                         transportTopY: transportTopY,
                         transportBottomY: transportTopY + transportRenderedHeight
                     )

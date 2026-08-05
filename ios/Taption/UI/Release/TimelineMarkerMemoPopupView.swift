@@ -41,7 +41,6 @@ struct TimelineMarkerMemoPopupView: View {
                 containerSize: proxy.size,
                 keyboardHeight: keyboardHeight
             )
-            let availableRect = placementPolicy.availableRect
 
             ZStack(alignment: .top) {
                 Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity)
@@ -127,7 +126,11 @@ struct TimelineMarkerMemoPopupView: View {
                             .accessibilityLabel(appUILocalization.text(AppUIStrings.markerMemoTitle))
                             .accessibilityIdentifier("field.timeline_marker.memo")
                     }
-                    .frame(minHeight: 112, maxHeight: 170)
+                    // The memo box is the card's only flexible row, so it is what
+                    // yields height when the keyboard-free rect is short: the
+                    // title, both fields and the action row stay visible above
+                    // the keyboard while the caret keeps a readable box.
+                    .frame(minHeight: 64, maxHeight: 170)
                     .padding(4)
                     .background(palette.subtleControlFill)
                     .clipShape(
@@ -221,11 +224,7 @@ struct TimelineMarkerMemoPopupView: View {
                 .frame(maxWidth: 420)
                 .taptionMainScreenPopupChrome(palette: palette)
                 .padding(.horizontal, 20)
-                .frame(
-                    width: availableRect.width,
-                    height: availableRect.height,
-                    alignment: .center
-                )
+                .taptionMarkerPopupKeyboardPlacement(placementPolicy)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }

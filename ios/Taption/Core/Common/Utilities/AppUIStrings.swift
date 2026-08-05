@@ -200,6 +200,14 @@ enum AppUIStrings {
             ? "Remembered speaker voices could not be deleted."
             : "Remembered speaker voices could not be deleted: \(trimmed)"
     }
+    static let speakerEngineSectionTitle = "Recognition Engine"
+    static let speakerEngineAcousticName = "Built-in Acoustic Clustering"
+    static let speakerEngineFluidAudioName = "Neural Speaker Model"
+    static let speakerEngineUnavailableDetail = "This engine is not available yet. Speaker recognition will use the built-in engine."
+    static let speakerEngineDownloadFailedMessage = "The speaker model could not be downloaded. Check the connection and try again."
+    static let speakerEngineDownloadSpaceMessage = "There is not enough free space to download the speaker model."
+    static let speakerEngineModelVerificationFailedMessage = "The downloaded speaker model failed its integrity check and was removed."
+    static let speakerEngineDownloadCancelledMessage = "The speaker model download was cancelled."
     static let speakerRecognitionStartButtonTitle = "Start Speaker Recognition"
     static let speakerRecognitionAnalyzingTitle = "Recognizing Speakers…"
     static let speakerRecognitionStartedMessage = "Speaker recognition started."
@@ -209,7 +217,18 @@ enum AppUIStrings {
     static func speakerRecognitionCompletedMessage(speakerCount: Int) -> String {
         "Speaker recognition completed: \(speakerCount) speakers. Subtitle timing is unchanged."
     }
-    static let speakerRecognitionIndeterminateMessage = "The voices could not be separated reliably. Existing speaker assignments were not changed."
+    /// Low-confidence outcome. The rows DID get speaker badges, so the sentence
+    /// has to lead with that and then say the recognition was uncertain — the
+    /// owner can retype or clear any badge exactly as before.
+    static func speakerRecognitionProvisionalMessage(speakerCount: Int) -> String {
+        "Speakers assigned with low confidence: \(speakerCount) speakers. Check the speaker badges and correct any that are wrong."
+    }
+    /// Deliberately worded with "couldn't": `BottomMenuPresentation.severity`
+    /// classifies that as a failure line, which doubles its dwell time and
+    /// protects it from eviction. The 2026-08-04 field run ended silently for
+    /// the owner because a routine info line expired during a 28-minute
+    /// analysis.
+    static let speakerRecognitionIndeterminateMessage = "Speaker recognition couldn't separate the voices in this audio. No speaker was assigned and existing speaker assignments were not changed."
     static func speakerRecognitionFailedMessage(_ reason: String) -> String {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty

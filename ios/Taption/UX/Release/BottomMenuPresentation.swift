@@ -198,23 +198,24 @@ nonisolated enum BottomMenuStatusPresentation {
 
     // MARK: - Touch-widget strip placement
 
-    /// Owner (build 36): "화면 하단에 나오는 로그를 터치위젯 하단에 나오게 옮기자.
-    /// 메뉴에 가려서 다 안보이는 경우가 있네."
+    /// Owner (build 36 revision): "하단 로그를 원래 있던 메뉴 부분 가운데 아래로
+    /// 이동."
     ///
-    /// The log used to render at the center of the footer band — the same row as
-    /// the bottom menu labels, and directly under every popup that rises from
-    /// that bar. It now renders in the strip immediately ABOVE the band, which is
-    /// the touch widget's own bottom edge: every editor layout places
-    /// `.bottomMenu` exactly at the touch-widget column's `maxY`
-    /// (`EditorPadLandscapeLayout.specs` and its portrait siblings), so the band's
-    /// top edge *is* that boundary and no second frame has to be plumbed into the
-    /// bar. These values are expressed in the footer band's own coordinate space,
-    /// so the vertical anchor is negative.
+    /// Build 36 had moved the log OUT of the footer band, onto the touch
+    /// widget's bottom edge (a negative anchor). The owner wants it back inside
+    /// the band it originally lived in — horizontally CENTERED and anchored to
+    /// the band's BOTTOM edge (가운데 아래), not on the vertical center row it
+    /// used to share with the menu labels.
+    ///
+    /// Centering is what keeps it off the menu buttons: the bar lays the labels
+    /// out as `leftMenuGroup / Spacer / rightMenuGroup`, so the horizontal
+    /// middle of the band is the one empty column, and the strip is drawn first
+    /// in the bar's `ZStack` so the labels always win the pixels they occupy.
+    /// The values are expressed in the footer band's own coordinate space.
     static let touchWidgetStripBottomGap: CGFloat = 2
     static let touchWidgetStripVerticalPadding: CGFloat = 4
-    /// Leading-aligned, past the trackpad's bottom-leading `?` badge (30pt
-    /// target + 5pt inset). Leading rather than centered so the popups that rise
-    /// from the middle of the bottom bar do not land on top of it.
+    /// Kept as the horizontal breathing room used to derive the strip width from
+    /// the band; the strip itself is centered, not inset from one side.
     static let touchWidgetStripLeadingInset: CGFloat = 40
     static let touchWidgetStripTrailingInset: CGFloat = 40
     static let touchWidgetStripMinimumWidth: CGFloat = 150
@@ -224,24 +225,28 @@ nonisolated enum BottomMenuStatusPresentation {
         layout.stackHeight + touchWidgetStripVerticalPadding
     }
 
-    /// Center Y of the strip, negative by construction so it sits fully above
-    /// the footer band instead of on the menu row.
+    /// Center Y of the strip inside the footer band, anchored to the band's
+    /// bottom edge with `touchWidgetStripBottomGap` of clearance.
     ///
     /// `transportTopY`/`transportBottomY` are the playback transport's edges in
-    /// the same band coordinate space. The transport overhangs this strip only
-    /// while it sits in the BOTTOM lane; in the top lane it is up at the touch
-    /// widget's head and while locked to the keyboard edge it is pushed down, so
-    /// the strip yields exactly when the two rects would actually collide.
+    /// the same band coordinate space. In both resting lanes the transport is
+    /// LIFTED: it overhangs the band's top edge and its lower rim reaches only
+    /// partway down, so the strip keeps its bottom anchor — stepping up for that
+    /// overhang would put the log right back above the band, which is the
+    /// placement the owner rejected. Only the keyboard-edge lane pushes the
+    /// transport DOWN onto the band's bottom edge (the menu row is not rendered
+    /// at all there), leaving the strip nothing to render into; that is the one
+    /// case where it steps above the transport instead.
     static func touchWidgetStripCenterY(
         layout: Layout,
+        bandHeight: CGFloat,
         transportTopY: CGFloat,
         transportBottomY: CGFloat
     ) -> CGFloat {
         let height = touchWidgetStripHeight(layout: layout)
-        let restingCenterY = -(touchWidgetStripBottomGap + height / 2)
-        let restingMinY = restingCenterY - height / 2
+        let restingCenterY = max(0, bandHeight) - touchWidgetStripBottomGap - height / 2
         let restingMaxY = restingCenterY + height / 2
-        guard transportTopY < restingMaxY, transportBottomY > restingMinY else {
+        guard transportBottomY >= restingMaxY, transportTopY < restingMaxY else {
             return restingCenterY
         }
         return transportTopY - touchWidgetStripBottomGap - height / 2
@@ -258,7 +263,7 @@ nonisolated enum BottomMenuStatusPresentation {
     }
 
     static func touchWidgetStripCenterX(bandWidth: CGFloat) -> CGFloat {
-        touchWidgetStripLeadingInset + touchWidgetStripWidth(bandWidth: bandWidth) / 2
+        max(0, bandWidth) / 2
     }
 
     private static let suppressedIdleMessages = [

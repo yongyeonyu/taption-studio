@@ -3005,11 +3005,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                     arrowVisibility: boundaryArrowVisibility
                 )
             }()
-            // Silence "+" targets, in the same content space every block layout
-            // above uses. One per visible gap, centred on the same glyph the gap
-            // tile and the retained vector node already paint, never wider than
-            // the gap. See `TimelineSilenceAddTouchOverlay` for why the lane
-            // needs a target ABOVE the boundary-diamond band.
+            // Silence/gap touch targets, in the same content space every block
+            // layout above uses. One per visible gap: the COMPLETE gap tile,
+            // plus the centred "+" rectangle inside it. See
+            // `TimelineSilenceAddTouchOverlay` for why the lane needs this
+            // ABOVE the boundary-diamond band — the gap's own border region is
+            // otherwise owned by the neighbours' 52 pt diamond and 72 pt arrow
+            // targets, which is both why the "+" was unreachable and why a
+            // press on the border dragged a neighbour's chrome.
             let silenceAddTouchTargets: [TimelineSilenceAddTarget] =
                 visibleBlockLayouts.compactMap { blockLayout in
                     let segment = blockLayout.block.segment
@@ -3026,6 +3029,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                     return TimelineSilenceAddTarget(
                         id: segment.id,
                         index: segment.index,
+                        gapRect: CGRect(
+                            x: blockLayout.startX,
+                            y: 0,
+                            width: blockLayout.width,
+                            height: segmentBlockHeight
+                        ),
                         hitTarget: CGRect(
                             x: centerX - targetWidth / 2,
                             y: 0,
@@ -3034,6 +3043,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     )
                 }
+            // Exactly the gaps whose every touch the lane overlay answers, so
+            // the tile below and the dense hit-test overlay can stand down for
+            // those ids instead of racing the same finger.
+            let laneOverlayOwnsGapTouches = allowsTimelineEditing
+                && subtitleTrackInteractionState.allowsSubtitleTrackGestures
+            let laneOverlayOwnedGapIDs: Set<UUID> = laneOverlayOwnsGapTouches
+                ? Set(silenceAddTouchTargets.map(\.id))
+                : []
             let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
             let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
                 isActive: isC114DensePrimitiveReducerActive,
@@ -3446,6 +3463,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                         usesLiveMovePreview: true,
                         allowsLongPressMerge:
                             allowsSubtitleSegmentMovement && !block.segment.isGap,
+                        // One owner per gap: while the lane overlay answers this
+                        // gap, the tile keeps its pixels and stands down from
+                        // tap/pan/body arbitration entirely.
+                        suppressesGapTouchForLaneOverlay:
+                            laneOverlayOwnedGapIDs.contains(segmentID),
                         onBeginLongPressMerge: {
                             gestureManager.beginSegmentLongPressMerge(
                                 segmentID: segmentID,
@@ -3529,6 +3551,15 @@ struct SubtitleFrameTrackView: View, Equatable {
                         }
                         let blockLayout = c114HitTestOnlyBlockLayouts[index]
                         let isGap = blockLayout.block.segment.isGap
+                        // The lane overlay above is the single owner of an
+                        // answered gap, borders included. Refusing the hit here
+                        // keeps the dense path from re-adding a second gap
+                        // owner underneath it.
+                        guard !laneOverlayOwnedGapIDs.contains(
+                            blockLayout.block.segment.id
+                        ) else {
+                            return nil
+                        }
                         let width = max(1, isGap ? blockLayout.width : blockLayout.visualWidth)
                         let localX = SegmentTimelineDenseHitTestOverlayPolicy.localX(
                             forContentX: contentX,
@@ -4352,18 +4383,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
                 }
-                // Topmost, and the ONLY node above the diamond band: a silence
-                // "+" that both neighbouring 52 pt diamond targets cover is
-                // otherwise unreachable in the lane. It answers exactly the
-                // painted glyph and returns nil everywhere else, so gap-edge
-                // selection, boundary drags and whole moves keep their owners,
-                // and a drag from the glyph still pans this lane.
+                // Topmost, and the ONLY node above the diamond band: the gap
+                // owns every touch inside its own rectangle. That is what makes
+                // the painted "+" reachable (both neighbouring 52 pt diamond
+                // targets used to cover it) AND what stops a press on the gap's
+                // border from grabbing a neighbour's handle and dragging its
+                // chrome. Outside a gap this view answers nothing, so subtitle
+                // bodies and their handles keep their own owners, and a drag
+                // that starts on a gap still pans this lane.
                 if !silenceAddTouchTargets.isEmpty {
                     TimelineSilenceAddTouchOverlay(
                         targets: silenceAddTouchTargets,
-                        isEnabled: allowsTimelineEditing
-                            && subtitleTrackInteractionState
-                                .allowsSubtitleTrackGestures,
+                        isEnabled: laneOverlayOwnsGapTouches,
                         onAdd: { target in
                             guard let segment = visibleBlockLayouts.first(
                                 where: { $0.block.segment.id == target.id }

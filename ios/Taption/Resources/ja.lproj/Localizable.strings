@@ -9,9 +9,9 @@
 "Chapter list copied." = "チャプターリストをコピーしました。";
 "chapterDefaultTitlePrefix" = "チャプター";
 "chapters.default_title_prefix" = "チャプター";
-"chapterListAddAtPlayheadTitle" = "ここにチャプターを追加";
-"chapters.add_at_playhead" = "ここにチャプターを追加";
-"Add chapter here" = "ここにチャプターを追加";
+"chapterListAddAtPlayheadTitle" = "マーカーを追加";
+"chapters.add_at_playhead" = "マーカーを追加";
+"Add marker" = "マーカーを追加";
 "chapterListEmptyMessage" = "まだチャプターがありません。チャプターはタイトル付きのタイムラインマーカーです。下で再生ヘッド位置に追加し、タイムライン上のマーカーをタップして名前を変更してください。";
 "No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "まだチャプターがありません。チャプターはタイトル付きのタイムラインマーカーです。下で再生ヘッド位置に追加し、タイムライン上のマーカーをタップして名前を変更してください。";
 "chapterListTitle" = "チャプターリスト";

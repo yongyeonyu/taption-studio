@@ -385,8 +385,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return speakerS1Prefix
         case 1:
             return speakerS2Prefix
-        default:
+        case 2:
             return speakerS3Prefix
+        default:
+            return speakerS4Prefix
         }
     }
 

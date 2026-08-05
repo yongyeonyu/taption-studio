@@ -10,6 +10,12 @@ struct PlayheadKnobActionPopupView: View {
     let hasMarkerAtPlayhead: Bool
     let movableMarkers: [TimelineMarker]
     let destinationOccupied: Bool
+    /// Owner ("편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘"): this
+    /// popup is the 마커 추가 entry point and used to be centered in the whole
+    /// canvas, so in edit mode the software keyboard covered its lower rows. It
+    /// now shares the editor's measured keyboard height and the same
+    /// keyboard-free placement every other touch-widget popup uses.
+    var keyboardHeight: CGFloat = 0
     let onOpenMarkerMemo: () -> Void
     let onMoveMarker: (TimelineMarker) -> Bool
     let onDismiss: () -> Void
@@ -19,7 +25,13 @@ struct PlayheadKnobActionPopupView: View {
     @State private var showsMoveMarkerList = false
 
     var body: some View {
-        ZStack {
+        GeometryReader { proxy in
+        let placementPolicy = TouchWidgetPopupPlacementPolicy(
+            containerSize: proxy.size,
+            keyboardHeight: keyboardHeight
+        )
+
+        ZStack(alignment: .top) {
             Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
@@ -126,9 +138,12 @@ struct PlayheadKnobActionPopupView: View {
             .frame(maxWidth: showsMoveMarkerList ? 490 : 340)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 20)
+            .taptionMarkerPopupKeyboardPlacement(placementPolicy)
         }
+        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.playhead_knob_action")
+        }
     }
 
     private func actionButton(

@@ -26,6 +26,219 @@ struct SpeakerDiarizationTests {
         #expect(result.score >= OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore)
     }
 
+    // MARK: - Best-effort separation policy (field session ED02E684)
+    //
+    // Device evidence, 2026-08-04, 1,692 s of two similar voices:
+    //   analysis_window_count 3384, speech_window_count 3358
+    //   cluster_score_k2 0.10841027248407406
+    //   cluster_score_k3 0.09348806635317305
+    //   cluster_score_k4 0.09688316671264703
+    //   cluster_score_gate 0.18  -> speaker_diarization_indeterminate
+    // Every k missed the gate, so the run assigned NOTHING. These fixtures pin
+    // the replacement rule: the winning k is applied as provisional labels.
+
+    private static let fieldScoreK2 = 0.10841027248407406
+    private static let fieldScoreK3 = 0.09348806635317305
+    private static let fieldScoreK4 = 0.09688316671264703
+
+    @Test func fieldSessionScoresSelectK2AndBecomeProvisional() {
+        let scoreByCount = [2: Self.fieldScoreK2, 3: Self.fieldScoreK3, 4: Self.fieldScoreK4]
+        let winner = try? #require(scoreByCount.max { $0.value < $1.value })
+        #expect(winner?.key == 2)
+        #expect(winner?.value == Self.fieldScoreK2)
+        #expect(Self.fieldScoreK2 < SpeakerDiarizationSeparationPolicy.confidentClusterScore)
+        #expect(Self.fieldScoreK2 >= SpeakerDiarizationSeparationPolicy.provisionalClusterScoreFloor)
+
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: Self.fieldScoreK2,
+                clusterCount: 2,
+                minorityWindowShare: 0.42
+            ) == .provisional
+        )
+    }
+
+    /// The floor, not the gate, is what rejects garbage now.
+    @Test func scoreBelowTheHardFloorStaysIndeterminate() {
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: 0.029,
+                clusterCount: 2,
+                minorityWindowShare: 0.5
+            ) == .indeterminate
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: 0,
+                clusterCount: 2,
+                minorityWindowShare: 0.5
+            ) == .indeterminate
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: .nan,
+                clusterCount: 2,
+                minorityWindowShare: 0.5
+            ) == .indeterminate
+        )
+    }
+
+    /// One voice plus a handful of outlier windows must not become a second
+    /// speaker just because the score cleared the floor.
+    @Test func degenerateLopsidedSplitStaysIndeterminate() {
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: Self.fieldScoreK2,
+                clusterCount: 2,
+                minorityWindowShare: 0.01
+            ) == .indeterminate
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: Self.fieldScoreK2,
+                clusterCount: 1,
+                minorityWindowShare: 0.5
+            ) == .indeterminate
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: Self.fieldScoreK2,
+                clusterCount: 2,
+                minorityWindowShare: 0
+            ) == .indeterminate
+        )
+    }
+
+    /// The confident band keeps its 2026-07-25 behavior exactly: the new
+    /// balance rule applies only to the provisional band.
+    @Test func confidentBandIsUnchangedByTheProvisionalRules() {
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: SpeakerDiarizationSeparationPolicy.confidentClusterScore,
+                clusterCount: 2,
+                minorityWindowShare: 0.5
+            ) == .confident
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.confidence(
+                clusterScore: 0.42,
+                clusterCount: 3,
+                minorityWindowShare: 0.001
+            ) == .confident
+        )
+        #expect(OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore == 0.18)
+        #expect(SpeakerDiarizationSeparationPolicy.provisionalClusterScoreFloor == 0.03)
+    }
+
+    @Test func minorityWindowShareUsesTheSmallestCluster() {
+        #expect(
+            SpeakerDiarizationSeparationPolicy.minorityWindowShare(
+                labels: [0, 0, 0, 1]
+            ) == 0.25
+        )
+        #expect(
+            SpeakerDiarizationSeparationPolicy.minorityWindowShare(
+                labels: [0, 0, 1, 1, 2, 2, 2, 2]
+            ) == 0.25
+        )
+        // A single cluster has no minority at all.
+        #expect(SpeakerDiarizationSeparationPolicy.minorityWindowShare(labels: [0, 0, 0]) == 0)
+        #expect(SpeakerDiarizationSeparationPolicy.minorityWindowShare(labels: []) == 0)
+    }
+
+    /// A provisional result is committed to the subtitles but never taught to
+    /// 화자학습, and it must report itself as provisional to the UI.
+    @Test func provisionalResultIsAppliedButNotLearned() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Line")
+        let provisional = SpeakerDiarizationAnalysisResult(
+            assignments: [
+                SpeakerDiarizationAssignment(segmentID: segment.id, speakerID: "00")
+            ],
+            speakerCount: 2,
+            clusterScore: Self.fieldScoreK2,
+            analyzedSegmentCount: 1,
+            learnedObservations: [
+                "00": SpeakerVoiceObservation(centroid: [1, 0, 0], windowCount: 40)
+            ],
+            clusterScoreByCount: [2: Self.fieldScoreK2, 3: Self.fieldScoreK3],
+            analyzedWindowCount: 3_384,
+            separationConfidence: .provisional,
+            selectedClusterCount: 2,
+            minorityWindowShare: 0.42
+        )
+
+        #expect(provisional.acceptedSpeakerSeparation)
+        #expect(provisional.isProvisionalSpeakerSeparation)
+        #expect(SpeakerDiarizationResultCommitPolicy.shouldApply(provisional))
+        #expect(!SpeakerDiarizationResultCommitPolicy.shouldPersistLearnedVoices(provisional))
+
+        let confident = SpeakerDiarizationAnalysisResult(
+            assignments: provisional.assignments,
+            speakerCount: 2,
+            clusterScore: 0.31,
+            analyzedSegmentCount: 1,
+            learnedObservations: provisional.learnedObservations,
+            separationConfidence: .confident,
+            selectedClusterCount: 2,
+            minorityWindowShare: 0.42
+        )
+        #expect(!confident.isProvisionalSpeakerSeparation)
+        #expect(SpeakerDiarizationResultCommitPolicy.shouldPersistLearnedVoices(confident))
+
+        let indeterminate = SpeakerDiarizationAnalysisResult(
+            assignments: [],
+            speakerCount: 1,
+            clusterScore: 0.01,
+            analyzedSegmentCount: 1,
+            separationConfidence: .indeterminate
+        )
+        #expect(!indeterminate.acceptedSpeakerSeparation)
+        #expect(!SpeakerDiarizationResultCommitPolicy.shouldApply(indeterminate))
+    }
+
+    /// Both outcomes have to reach the owner. The provisional line names the
+    /// reduced confidence, and the indeterminate line is classified as a
+    /// failure so the status log keeps it twice as long instead of expiring it
+    /// during a 28-minute analysis.
+    @Test func bothOutcomesAreUserVisibleAndDistinct() {
+        let provisional = SpeakerDiarizationOutcomePresentation.statusMessage(
+            for: SpeakerDiarizationAnalysisResult(
+                assignments: [],
+                speakerCount: 2,
+                clusterScore: Self.fieldScoreK2,
+                analyzedSegmentCount: 0,
+                separationConfidence: .provisional,
+                selectedClusterCount: 2,
+                minorityWindowShare: 0.42
+            )
+        )
+        let completed = SpeakerDiarizationOutcomePresentation.statusMessage(
+            for: SpeakerDiarizationAnalysisResult(
+                assignments: [],
+                speakerCount: 2,
+                clusterScore: 0.31,
+                analyzedSegmentCount: 0,
+                separationConfidence: .confident,
+                selectedClusterCount: 2,
+                minorityWindowShare: 0.42
+            )
+        )
+
+        #expect(provisional != completed)
+        #expect(provisional == AppUIStrings.speakerRecognitionProvisionalMessage(speakerCount: 2))
+        #expect(provisional.lowercased().contains("low confidence"))
+        #expect(completed == AppUIStrings.speakerRecognitionCompletedMessage(speakerCount: 2))
+        #expect(BottomMenuStatusPresentation.shouldEnqueue(provisional))
+        #expect(BottomMenuStatusPresentation.shouldEnqueue(
+            AppUIStrings.speakerRecognitionIndeterminateMessage
+        ))
+        #expect(
+            BottomMenuStatusPresentation.severity(
+                for: AppUIStrings.speakerRecognitionIndeterminateMessage
+            ) == .failure
+        )
+    }
+
     @Test func acousticFrameFeatureIsFiniteAndEnergyIndependent() throws {
         let quiet = sineWave(sampleCount: 1_280, amplitude: 2_000, cycles: 20)
         let loud = sineWave(sampleCount: 1_280, amplitude: 12_000, cycles: 20)
@@ -293,8 +506,16 @@ struct SpeakerDiarizationTests {
             subtitles: subtitles
         )
 
+        // Measured 2026-08-05 on this fixture: k3 wins at silhouette 0.4236
+        // (k2 0.3345, k4 0.3998) with minority window share 0.1739 — far ABOVE
+        // the 0.18 confident gate. What keeps one voice at one speaker is not
+        // the score at all: every subtitle's largest accumulated overlap lands
+        // on the same cluster, so `speakerCount` stays 1 and the run is
+        // indeterminate by that rule. Best-effort provisional labelling
+        // therefore cannot over-split this fixture either.
         #expect(result.analyzedSegmentCount == subtitles.count)
         #expect(result.speakerCount == 1)
+        #expect(result.separationConfidence == .indeterminate)
         #expect(!result.acceptedSpeakerSeparation)
         #expect(!SpeakerDiarizationResultCommitPolicy.shouldApply(result))
     }

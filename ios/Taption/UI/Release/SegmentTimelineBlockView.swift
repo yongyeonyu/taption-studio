@@ -70,6 +70,11 @@ struct SegmentTimelineBlockView: View, Equatable {
     let allowsSurfacePan: Bool
     let usesLiveMovePreview: Bool
     let allowsLongPressMerge: Bool
+    /// The lane's `TimelineSilenceAddTouchOverlay` answers every touch inside
+    /// this gap, borders included (owner 2026-08-05). While that is true this
+    /// tile keeps its pixels and stands down from tap/pan/body arbitration, so
+    /// one finger can never drive two owners.
+    let suppressesGapTouchForLaneOverlay: Bool
     let onBeginLongPressMerge: () -> Void
     let onUpdateLongPressMerge: (CGFloat, Int?) -> Int?
     let onFinishLongPressMerge: (CGFloat, Int?) -> Void
@@ -140,6 +145,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         allowsSurfacePan: Bool = false,
         usesLiveMovePreview: Bool = false,
         allowsLongPressMerge: Bool = false,
+        suppressesGapTouchForLaneOverlay: Bool = false,
         onBeginLongPressMerge: @escaping () -> Void = {},
         onUpdateLongPressMerge: @escaping (CGFloat, Int?) -> Int? = { _, _ in nil },
         onFinishLongPressMerge: @escaping (CGFloat, Int?) -> Void = { _, _ in },
@@ -192,6 +198,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.allowsSurfacePan = allowsSurfacePan
         self.usesLiveMovePreview = usesLiveMovePreview
         self.allowsLongPressMerge = allowsLongPressMerge
+        self.suppressesGapTouchForLaneOverlay = suppressesGapTouchForLaneOverlay
         self.onBeginLongPressMerge = onBeginLongPressMerge
         self.onUpdateLongPressMerge = onUpdateLongPressMerge
         self.onFinishLongPressMerge = onFinishLongPressMerge
@@ -240,7 +247,8 @@ struct SegmentTimelineBlockView: View, Equatable {
             lhs.allowsBodyDrag == rhs.allowsBodyDrag &&
             lhs.allowsSurfacePan == rhs.allowsSurfacePan &&
             lhs.usesLiveMovePreview == rhs.usesLiveMovePreview &&
-            lhs.allowsLongPressMerge == rhs.allowsLongPressMerge
+            lhs.allowsLongPressMerge == rhs.allowsLongPressMerge &&
+            lhs.suppressesGapTouchForLaneOverlay == rhs.suppressesGapTouchForLaneOverlay
     }
 
     var body: some View {
@@ -307,14 +315,32 @@ struct SegmentTimelineBlockView: View, Equatable {
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .buttonStyle(.plain)
+                            // This full-tile button adds from ANY gap pixel. It
+                            // is the fallback for the states the lane overlay
+                            // does not answer; while the overlay is answering,
+                            // only the centred "+" may add.
+                            .allowsHitTesting(!suppressesGapTouchForLaneOverlay)
                         }
                     }
                 }
-                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
-                .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
+                // Owner 2026-08-05: a gap has exactly one interaction — a tap
+                // on its "+" — and the lane overlay owns it. Every gesture here
+                // is therefore withheld while that overlay is answering, which
+                // is also what keeps a border press from starting anything.
+                .highPriorityGesture(
+                    segmentSurfacePanGesture,
+                    including: allowsSurfacePan
+                        && !isTextEditing
+                        && !suppressesGapTouchForLaneOverlay ? .all : .none
+                )
+                .simultaneousGesture(
+                    segmentBodyGesture,
+                    including: isTextEditing
+                        || suppressesGapTouchForLaneOverlay ? .none : .all
+                )
                 .simultaneousGesture(
                     segmentLongPressMergeGesture,
-                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing ? .all : .none
+                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing && !suppressesGapTouchForLaneOverlay ? .all : .none
                 )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
@@ -324,7 +350,11 @@ struct SegmentTimelineBlockView: View, Equatable {
                 )
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier(silenceAccessibilityIdentifier)
-                .highPriorityGesture(gapSingleTapGesture, including: isTextEditing ? .none : .all)
+                .highPriorityGesture(
+                    gapSingleTapGesture,
+                    including: isTextEditing
+                        || suppressesGapTouchForLaneOverlay ? .none : .all
+                )
                 .offset(x: bodyMoveVisualOffsetX)
                 .compositingGroup()
             } else {

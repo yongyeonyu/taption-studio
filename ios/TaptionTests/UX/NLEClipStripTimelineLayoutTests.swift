@@ -1273,9 +1273,10 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(ownershipBridgeRange.lowerBound < canvasMenuRange.lowerBound)
         #expect(panelSource.contains("VideoSurfaceDragOwnershipBridge("))
-        #expect(panelSource.contains("isEnabled: isVideoLoaded"))
-        #expect(panelSource.contains("&& !isCanvasControlsPresented"))
-        #expect(panelSource.contains("&& !isCanvasAdjustModeActive"))
+        #expect(panelSource.contains("enablement: VideoSurfaceDragOwnershipPolicy.enablement("))
+        #expect(panelSource.contains("isVideoLoaded: isVideoLoaded"))
+        #expect(panelSource.contains("isCanvasControlsPresented: isCanvasControlsPresented"))
+        #expect(panelSource.contains("isCanvasAdjustModeActive: isCanvasAdjustModeActive"))
         #expect(panelSource.contains("VideoSurfaceDragOwnershipManager.shared.install("))
         #expect(panelSource.contains("recognizer.cancelsTouchesInView ="))
         #expect(panelSource.contains("VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView"))
@@ -1700,15 +1701,26 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let popupSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let markerPopupSource = try sourceText("Taption/UI/Release/TimelineMarkerMemoPopupView.swift")
+        let knobPopupSource = try sourceText("Taption/UI/Release/PlayheadKnobActionPopupView.swift")
 
         #expect(rowSource.contains(".highPriorityGesture("))
         #expect(rowSource.contains("\"timeline_marker_flag_tapped\""))
         #expect(widgetSource.contains("\"timeline_marker_memo_popup_requested\""))
         #expect(popupSource.contains(".id(marker.id)"))
         #expect(popupSource.contains("\"timeline_marker_memo_popup_presented\""))
-        #expect(popupSource.contains("keyboardHeight: layoutKeyboardHeight"))
-        #expect(markerPopupSource.contains("TouchWidgetPopupPlacementPolicy("))
-        #expect(markerPopupSource.contains("height: availableRect.height"))
+        // Owner ("편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘"):
+        // BOTH marker popups — the memo card and the 플레이헤드 동작 card that
+        // opens it — take the editor's measured keyboard height and place
+        // themselves through the one keyboard-free placement owner.
+        #expect(
+            popupSource.components(separatedBy: "keyboardHeight: layoutKeyboardHeight").count - 1
+                >= 2
+        )
+        for source in [markerPopupSource, knobPopupSource] {
+            #expect(source.contains("TouchWidgetPopupPlacementPolicy("))
+            #expect(source.contains("taptionMarkerPopupKeyboardPlacement(placementPolicy)"))
+        }
+        #expect(!markerPopupSource.contains("height: availableRect.height"))
     }
 
     /// Owner (07-29) 1-A re-aimed this contract: software-keyboard editing

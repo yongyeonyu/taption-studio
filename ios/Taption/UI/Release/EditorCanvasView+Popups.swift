@@ -1273,6 +1273,7 @@ extension EditorCanvasView {
                     hasMarkerAtPlayhead: playheadKnobMarkerAtFrame != nil,
                     movableMarkers: playheadKnobMovableMarkers,
                     destinationOccupied: playheadKnobMoveDestinationIsOccupied,
+                    keyboardHeight: layoutKeyboardHeight,
                     onOpenMarkerMemo: editPlayheadKnobMarkerMemo,
                     onMoveMarker: moveMarkerFromPlayheadKnobPopup,
                     onDismiss: { playheadKnobActionFrame = nil }

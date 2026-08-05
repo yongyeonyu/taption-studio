@@ -9,9 +9,9 @@
 "Chapter list copied." = "已复制章节列表。";
 "chapterDefaultTitlePrefix" = "章节";
 "chapters.default_title_prefix" = "章节";
-"chapterListAddAtPlayheadTitle" = "在此添加章节";
-"chapters.add_at_playhead" = "在此添加章节";
-"Add chapter here" = "在此添加章节";
+"chapterListAddAtPlayheadTitle" = "添加标记";
+"chapters.add_at_playhead" = "添加标记";
+"Add marker" = "添加标记";
 "chapterListEmptyMessage" = "还没有章节。章节是带标题的时间线标记。请在下方播放头位置添加一个，然后轻点时间线上的标记进行重命名。";
 "No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "还没有章节。章节是带标题的时间线标记。请在下方播放头位置添加一个，然后轻点时间线上的标记进行重命名。";
 "chapterListTitle" = "章节列表";

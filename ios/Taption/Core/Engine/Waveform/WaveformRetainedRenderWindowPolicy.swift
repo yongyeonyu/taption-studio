@@ -117,6 +117,22 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
     /// 1.5-page pad, leaving a quarter-viewport safety strip.
     nonisolated static let refreshSafetyViewportCount: CGFloat = 0.25
 
+    /// Widest surface, in PIXELS, that Core Animation will still rasterize for
+    /// the one lane on this page it draws itself: the SwiftUI ruler
+    /// (`Canvas` + `drawingGroup`). The waveform and clip lanes are Metal
+    /// scenes that tile internally and are not bound by this.
+    ///
+    /// Owner P0 (build 36, "눈금자가 사라짐"): an oversized raster surface does
+    /// not degrade, it produces NOTHING. Measured on the iPad Pro 13 (M4)
+    /// simulator at `displayScale 2` with `ruler-fix-r2`: a 3 096 pt page
+    /// (6 192 px) still draws every tick and label, while a 4 644 pt page
+    /// (9 288 px) draws an empty strip — the ruler `Canvas` reported the full
+    /// tick/label counts for both. `8 192` is the same ceiling the subtitle
+    /// raster plan (`TimelineSegmentSurfaceRasterPlan.maxRasterWidth`) and
+    /// `TimelineLiveSurfacePresentationPolicy.maximumTextureWidth` already
+    /// name, and it sits inside the measured interval.
+    nonisolated static let maximumRasterPixelWidth: CGFloat = 8_192
+
     /// Slice-0a launch-resolved freeze: consumed in render bodies / scroll
     /// paths, so parsed from the environment exactly once (static let
     /// once-init) instead of per evaluation.
@@ -298,6 +314,96 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         return WaveformRetainedPixelWindow(
             startX: startX,
             width: residentWidth
+        )
+    }
+
+    /// Whether a surface of `width` points can be rasterized at all.
+    ///
+    /// This is what `ui_surface_visibility_check(content_ready:)` was missing:
+    /// a page can hold every tick the policy produced and still present zero
+    /// pixels because the surface itself was never allocated.
+    nonisolated static func isRasterSafe(
+        width: CGFloat,
+        displayScale: CGFloat,
+        maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
+    ) -> Bool {
+        guard width.isFinite, width > 0, displayScale.isFinite else {
+            return false
+        }
+        return width * max(displayScale, 1) <= maximumRasterPixelWidth
+    }
+
+    /// Largest whole number of viewports whose page still rasterizes, in points.
+    ///
+    /// Whole viewports on purpose: the page start is quantized to the same
+    /// viewport grid, which is what keeps a scroll inside one page from
+    /// re-rasterizing the ruler on every tick.
+    nonisolated static func rasterSafeWidth(
+        viewportWidth: CGFloat,
+        displayScale: CGFloat,
+        maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
+    ) -> CGFloat {
+        let safePoints = max(1, maximumRasterPixelWidth / max(displayScale, 1))
+        guard viewportWidth.isFinite, viewportWidth > 0 else { return safePoints }
+        // A page narrower than the visible strip could not cover it, so one
+        // viewport is the floor even where it exceeds the ceiling.
+        let viewportCount = max(1, (safePoints / viewportWidth).rounded(.down))
+        return viewportCount * viewportWidth
+    }
+
+    /// The rasterizable sub-window of a resident page.
+    ///
+    /// Returns the page unchanged whenever it already fits, so every geometry
+    /// at or below the raster ceiling — including the four-viewport baseline on
+    /// a normal-width viewport — is byte-identical to the shipping window.
+    /// Above it, the ruler keeps its own narrower page that is still
+    /// page-aligned, still inside the shared resident page, and still contains
+    /// the whole visible viewport, so no navigation frame can expose an
+    /// unrendered strip.
+    nonisolated static func rasterSafePixelWindow(
+        _ window: WaveformRetainedPixelWindow,
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        displayScale: CGFloat,
+        maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
+    ) -> WaveformRetainedPixelWindow {
+        guard viewportWidth.isFinite, viewportWidth > 0,
+              contentWidth.isFinite, contentWidth > 0,
+              contentOffsetX.isFinite,
+              window.startX.isFinite,
+              window.width.isFinite,
+              window.width > 0 else {
+            return window
+        }
+        let safeWidth = rasterSafeWidth(
+            viewportWidth: viewportWidth,
+            displayScale: displayScale,
+            maximumRasterPixelWidth: maximumRasterPixelWidth
+        )
+        guard window.width > safeWidth else { return window }
+
+        let visibleLeft = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        let visiblePageIndex = (visibleLeft / viewportWidth).rounded(.down)
+        // Center the visible page inside the safe window, on the viewport grid.
+        let leadingPageCount = (
+            ((safeWidth / viewportWidth).rounded(.down) - 1) / 2
+        ).rounded(.down)
+        let rawStartX = (visiblePageIndex - leadingPageCount) * viewportWidth
+        let lowerBound = max(0, window.startX)
+        let upperBound = max(
+            lowerBound,
+            min(
+                window.startX + window.width - safeWidth,
+                contentWidth - safeWidth
+            )
+        )
+        return WaveformRetainedPixelWindow(
+            startX: min(max(rawStartX, lowerBound), upperBound),
+            width: safeWidth
         )
     }
 

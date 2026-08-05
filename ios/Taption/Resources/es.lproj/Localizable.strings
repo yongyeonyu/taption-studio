@@ -9,9 +9,9 @@
 "Chapter list copied." = "Lista de capítulos copiada.";
 "chapterDefaultTitlePrefix" = "Capítulo";
 "chapters.default_title_prefix" = "Capítulo";
-"chapterListAddAtPlayheadTitle" = "Añadir capítulo aquí";
-"chapters.add_at_playhead" = "Añadir capítulo aquí";
-"Add chapter here" = "Añadir capítulo aquí";
+"chapterListAddAtPlayheadTitle" = "Añadir marcador";
+"chapters.add_at_playhead" = "Añadir marcador";
+"Add marker" = "Añadir marcador";
 "chapterListEmptyMessage" = "Aún no hay capítulos. Un capítulo es un marcador de la línea de tiempo con título. Añade uno en el cabezal de reproducción abajo y toca el marcador en la línea de tiempo para cambiarle el nombre.";
 "No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "Aún no hay capítulos. Un capítulo es un marcador de la línea de tiempo con título. Añade uno en el cabezal de reproducción abajo y toca el marcador en la línea de tiempo para cambiarle el nombre.";
 "chapterListTitle" = "Lista de capítulos";

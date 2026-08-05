@@ -147,49 +147,77 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuStatusPresentation.statusLogGroupCenterY(inFooterBandHeight: -5) == 0)
     }
 
-    /// Owner (build 36): the log moved off the menu row onto the touch widget's
-    /// bottom edge. Anchoring it back inside the band (a non-negative maxY)
-    /// puts it under the bottom menu labels and every popup that rises from
-    /// that bar again, which is the reported defect.
-    @Test func statusLogStripSitsAboveTheFooterBandAtTheTouchWidgetBottom() {
+    /// Owner (build 36 revision, "하단 로그를 원래 있던 메뉴 부분 가운데 아래로
+    /// 이동"): the log is back INSIDE the footer band, anchored to the band's
+    /// bottom edge. Build 36's negative anchor (the strip floating above the
+    /// band on the touch widget) is the placement the owner rejected.
+    @Test func statusLogStripSitsAtTheFooterBandBottomEdge() {
         let layout = BottomMenuStatusPresentation.padFooterLayout
         let height = BottomMenuStatusPresentation.touchWidgetStripHeight(layout: layout)
-        // Transport parked far above (top-of-touchpad lane) — no collision.
+        let bandHeight = EditorBottomMenuLayoutMetrics.minimumPadHeight
+        // Bottom lane: the lifted transport overhangs the band's top edge and
+        // its lower rim stops short of the band bottom, so the strip keeps its
+        // anchor instead of jumping back above the band.
         let centerY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
             layout: layout,
-            transportTopY: -320,
-            transportBottomY: -276
+            bandHeight: bandHeight,
+            transportTopY: -20,
+            transportBottomY: 23
         )
         let maxY = centerY + height / 2
         let minY = centerY - height / 2
 
         // The full three-line group still fits inside the strip.
         #expect(height >= layout.stackHeight)
-        // Entirely above the band's top edge, with the boundary line left clear.
-        #expect(maxY == -BottomMenuStatusPresentation.touchWidgetStripBottomGap)
-        #expect(maxY < 0)
+        // Inside the band, sitting on its bottom edge with the device line clear.
+        #expect(maxY == bandHeight - BottomMenuStatusPresentation.touchWidgetStripBottomGap)
+        #expect(maxY <= bandHeight)
+        #expect(minY >= 0)
         #expect(minY < maxY)
+        // Below the menu row's own center anchor — 가운데 아래, not the center row.
+        #expect(
+            centerY
+                > BottomMenuItemPresentation.mainMenuCenterY(forContainerHeight: bandHeight)
+        )
 
-        // Transport pushed DOWN (locked to the keyboard edge): same resting spot.
+        // Top-of-touchpad lane: transport parked far above, same anchor.
         #expect(
             BottomMenuStatusPresentation.touchWidgetStripCenterY(
                 layout: layout,
-                transportTopY: 18,
-                transportBottomY: 57
+                bandHeight: bandHeight,
+                transportTopY: -320,
+                transportBottomY: -276
             ) == centerY
         )
+
+        // Taller bands keep the same bottom anchor rather than re-centering.
+        for taller: CGFloat in [60, 96] {
+            let tallCenterY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
+                layout: layout,
+                bandHeight: taller,
+                transportTopY: -38,
+                transportBottomY: 5
+            )
+            #expect(
+                tallCenterY + height / 2
+                    == taller - BottomMenuStatusPresentation.touchWidgetStripBottomGap
+            )
+        }
     }
 
-    /// Bottom lane: the transport overhangs the band's top edge, so the strip
-    /// steps up above the transport instead of rendering underneath it.
-    @Test func statusLogStripStepsAboveTheBottomLaneTransport() {
+    /// Keyboard-edge lane: the transport is pushed DOWN over the band (and the
+    /// menu row is not rendered at all), so the strip steps up above the
+    /// transport instead of rendering underneath it.
+    @Test func statusLogStripStepsAboveTheKeyboardEdgeTransport() {
         let layout = BottomMenuStatusPresentation.padFooterLayout
         let height = BottomMenuStatusPresentation.touchWidgetStripHeight(layout: layout)
-        let transportTopY: CGFloat = -20
+        let bandHeight = EditorBottomMenuLayoutMetrics.minimumPadHeight
+        let transportTopY: CGFloat = 23
         let centerY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
             layout: layout,
+            bandHeight: bandHeight,
             transportTopY: transportTopY,
-            transportBottomY: 23
+            transportBottomY: 62
         )
 
         #expect(
@@ -199,11 +227,11 @@ struct BottomMenuPresentationTests {
         #expect(centerY + height / 2 < transportTopY)
     }
 
-    /// Leading-aligned so the popups that rise from the middle of the bottom bar
-    /// do not land on it, and past the trackpad's bottom-leading `?` badge
-    /// (30pt target + 5pt inset).
-    @Test func statusLogStripIsLeadingAlignedPastTheTrackpadBadge() {
-        for bandWidth: CGFloat in [1_366, 1_024, 834, 744] {
+    /// Centered horizontally (가운데): the bar lays out `leftMenuGroup / Spacer /
+    /// rightMenuGroup`, so the band's middle column is the empty one and the
+    /// strip lands between the two label groups rather than under them.
+    @Test func statusLogStripIsHorizontallyCenteredInTheBand() {
+        for bandWidth: CGFloat in [1_376, 1_366, 1_024, 834, 744] {
             let width = BottomMenuStatusPresentation.touchWidgetStripWidth(
                 bandWidth: bandWidth
             )
@@ -213,8 +241,8 @@ struct BottomMenuPresentationTests {
             let minX = centerX - width / 2
             let maxX = centerX + width / 2
 
-            #expect(minX == BottomMenuStatusPresentation.touchWidgetStripLeadingInset)
-            #expect(minX >= 35)
+            #expect(centerX == bandWidth / 2)
+            #expect(abs(minX - (bandWidth - maxX)) < 0.001)
             #expect(width >= BottomMenuStatusPresentation.touchWidgetStripMinimumWidth)
             #expect(width <= BottomMenuStatusPresentation.touchWidgetStripMaximumWidth)
             #expect(

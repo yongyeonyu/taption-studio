@@ -1,44 +1,69 @@
 import SwiftUI
 import UIKit
 
-/// One silence "+" target in the timeline segment lane's content space.
+/// One silence/gap block in the timeline segment lane's content space.
 struct TimelineSilenceAddTarget: Equatable {
     let id: UUID
     let index: Int
+    /// The COMPLETE gap tile, borders included. The gap owns every touch
+    /// inside this rectangle, which is what stops a neighbour's boundary
+    /// handle from reaching across the border (see the type doc below).
+    let gapRect: CGRect
     /// Centred on the gap's painted "+", never wider than the gap itself.
     let hitTarget: CGRect
 }
 
-/// Topmost owner of the segment lane's silence "+" touch.
+/// Topmost owner of the segment lane's silence/gap touch.
 ///
 /// Owner 2026-08-04 ("무음 + — 자막에디터 ok, 자막세그먼트에서는 NG"): the lane's add
 /// affordance lived inside the gap tile at body z, while BOTH neighbouring
 /// subtitles mount an invisible 52 pt boundary-diamond target
 /// (`BoundaryHandleInteractionTuning.touchTargetSize`) at handle z directly over
-/// the gap's two edges. Any silence shorter than roughly two of those targets
-/// therefore had no reachable pixel left at all, which is why the identical
-/// document action worked from the subtitle editor and not from the lane.
+/// the gap's two edges, plus a 72 pt arrow target
+/// (`SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth`) that also
+/// overhangs the boundary. Any silence shorter than roughly two of those targets
+/// therefore had no reachable pixel left at all.
 ///
-/// This view applies the same rule the subtitle editor's retained transcript
-/// already follows: the surface that presents the glyph owns the touch, and it
-/// owns NOTHING else. `hitTest` returns `nil` for every point outside a target,
-/// so gap-edge selection, boundary drags, whole-segment moves and surface pan
-/// keep their existing owners and their existing behavior.
+/// Owner 2026-08-05 (device recording `ScreenRecording_08-05-2026 08-08-10_1`):
+/// pressing the GAP'S BORDER and dragging made a selection/boundary chrome
+/// follow the finger. That is the same straddle seen from the other side — the
+/// press lands on the neighbour's diamond/arrow target, which selects that
+/// neighbour and begins its boundary drag on top of the gap. The owner's
+/// contract is that a gap block has exactly ONE interaction: a tap on its "+".
+///
+/// So this view owns the whole gap rectangle and hands back exactly one action:
+///
+/// * tap inside the painted "+"    -> `onAdd` (one placeholder subtitle);
+/// * drag from anywhere in the gap -> forwarded to the lane's existing pan
+///   owner, so scrub/pan of the LANE keeps working from a gap;
+/// * long press, release off the "+", or any other gap touch -> inert.
+///
+/// `hitTest` returns `nil` for every point OUTSIDE a gap, so subtitle bodies,
+/// their boundary handles on their own side of the border, and the surrounding
+/// canvas keep their existing owners and their existing behavior. Clipping the
+/// handle targets at the gap boundary is exactly what the owner asked for.
 final class TimelineSilenceAddTouchOverlayView: UIView {
     static let touchSlop: CGFloat = 10
+    /// One shared definition of "this was a hold, not a tap", so the gap and
+    /// the subtitle blocks agree on when a press stops being a tap.
+    static var longPressInertDuration: TimeInterval {
+        SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
+    }
 
     var targets: [TimelineSilenceAddTarget] = []
     var isEnabled = true
     var onAdd: ((TimelineSilenceAddTarget) -> Void)?
     /// Lane surface pan, forwarded to the SAME owner the gap tile's
-    /// `segmentSurfacePanGesture` uses. Claiming the glyph's touch must not
+    /// `segmentSurfacePanGesture` uses. Claiming the gap's touch must not
     /// remove the pan this strip of the lane already had: past the slop this
-    /// view stops being an add target and becomes the pan's input source.
+    /// view stops arbitrating a tap and becomes the pan's input source.
     var onPanBegan: ((CGPoint) -> Void)?
     var onPanChanged: ((CGPoint) -> Void)?
     var onPanEnded: ((CGPoint) -> Void)?
 
     private var trackedTarget: TimelineSilenceAddTarget?
+    private var trackedBeganOnAddGlyph = false
+    private var trackedBeganAt: TimeInterval = 0
     private var trackedOrigin: CGPoint = .zero
     private var isForwardingPan = false
     private var lastPanPoint: CGPoint = .zero
@@ -49,6 +74,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         isOpaque = false
         clipsToBounds = false
         isAccessibilityElement = false
+        // A gap has one single-finger interaction. Extra fingers on the gap
+        // must never open a second arbitration; two-finger zoom stays with the
+        // canvas recognizer that owns it on every other part of the lane.
+        isMultipleTouchEnabled = false
     }
 
     @available(*, unavailable)
@@ -56,7 +85,13 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         fatalError("init(coder:) is not supported")
     }
 
+    /// The gap that owns this point, borders included.
     func target(at point: CGPoint) -> TimelineSilenceAddTarget? {
+        targets.first { $0.gapRect.contains(point) }
+    }
+
+    /// The gap whose painted "+" is under this point.
+    func addTarget(at point: CGPoint) -> TimelineSilenceAddTarget? {
         targets.first { $0.hitTarget.contains(point) }
     }
 
@@ -74,7 +109,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             super.touchesBegan(touches, with: event)
             return
         }
-        beginTouch(at: touch.location(in: self))
+        beginTouch(at: touch.location(in: self), timestamp: touch.timestamp)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -90,7 +125,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             cancelTouch(at: lastPanPoint)
             return
         }
-        endTouch(at: touch.location(in: self))
+        endTouch(at: touch.location(in: self), timestamp: touch.timestamp)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -99,13 +134,18 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
 
     // MARK: - Point-based touch contract
     //
-    // The four entry points below carry the whole decision, so the tap/pan
-    // arbitration is exercised directly instead of through synthesized
-    // `UITouch` objects.
+    // The four entry points below carry the whole decision, so the
+    // tap/pan/hold arbitration is exercised directly instead of through
+    // synthesized `UITouch` objects.
 
-    func beginTouch(at point: CGPoint) {
+    func beginTouch(
+        at point: CGPoint,
+        timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
         isForwardingPan = false
         trackedTarget = target(at: point)
+        trackedBeganOnAddGlyph = trackedTarget?.hitTarget.contains(point) == true
+        trackedBeganAt = timestamp
         trackedOrigin = point
         lastPanPoint = point
     }
@@ -123,35 +163,41 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         }
         // Same handoff the gap tile's DragGesture(minimumDistance: 10) makes:
         // anchor at touch-down, then follow the live point every input frame.
+        // Nothing about the GAP moves — the viewport does.
         trackedTarget = nil
+        trackedBeganOnAddGlyph = false
         isForwardingPan = true
         lastPanPoint = point
         onPanBegan?(trackedOrigin)
         onPanChanged?(point)
     }
 
-    func endTouch(at point: CGPoint) {
+    func endTouch(
+        at point: CGPoint,
+        timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
         if isForwardingPan {
             isForwardingPan = false
             onPanEnded?(point)
             return
         }
         guard let target = trackedTarget else { return }
+        let beganOnAddGlyph = trackedBeganOnAddGlyph
         trackedTarget = nil
-        guard target.hitTarget.contains(point) else {
-            AutomationLogger.shared.log(
-                "silence_add_tap_missed",
-                fields: [
-                    "surface": .string("timeline_segment_lane"),
-                    "consumed_by": .string("released_outside_target"),
-                    "segment_id": .string(target.id.uuidString),
-                    "index": .int(target.index),
-                    "local_x": .double(Double(point.x)),
-                    "local_y": .double(Double(point.y)),
-                    "target_min_x": .double(Double(target.hitTarget.minX)),
-                    "target_max_x": .double(Double(target.hitTarget.maxX))
-                ]
+        trackedBeganOnAddGlyph = false
+        guard beganOnAddGlyph, target.hitTarget.contains(point) else {
+            logInertTouch(
+                target,
+                at: point,
+                reason: beganOnAddGlyph
+                    ? "released_outside_add_target"
+                    : "outside_add_target"
             )
+            return
+        }
+        guard timestamp - trackedBeganAt < Self.longPressInertDuration else {
+            // Owner 2026-08-05: a long press on the gap does nothing.
+            logInertTouch(target, at: point, reason: "long_press")
             return
         }
         // One tap, one placeholder subtitle, published before this callback
@@ -172,10 +218,38 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
 
     func cancelTouch(at point: CGPoint) {
         trackedTarget = nil
+        trackedBeganOnAddGlyph = false
         guard isForwardingPan else { return }
         // Release the pan anchor exactly once, or the next pan inherits it.
         isForwardingPan = false
         onPanEnded?(point)
+    }
+
+    /// Every gap touch that deliberately does nothing. `silence_add_tap_missed`
+    /// stays the name for a press that began on the "+" and drifted off it, so
+    /// the existing field diagnosis keeps working.
+    private func logInertTouch(
+        _ target: TimelineSilenceAddTarget,
+        at point: CGPoint,
+        reason: String
+    ) {
+        AutomationLogger.shared.log(
+            reason == "released_outside_add_target"
+                ? "silence_add_tap_missed"
+                : "silence_gap_touch_inert",
+            fields: [
+                "surface": .string("timeline_segment_lane"),
+                "consumed_by": .string(reason),
+                "segment_id": .string(target.id.uuidString),
+                "index": .int(target.index),
+                "local_x": .double(Double(point.x)),
+                "local_y": .double(Double(point.y)),
+                "gap_min_x": .double(Double(target.gapRect.minX)),
+                "gap_max_x": .double(Double(target.gapRect.maxX)),
+                "target_min_x": .double(Double(target.hitTarget.minX)),
+                "target_max_x": .double(Double(target.hitTarget.maxX))
+            ]
+        )
     }
 }
 

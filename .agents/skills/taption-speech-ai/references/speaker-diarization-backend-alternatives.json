@@ -1,0 +1,119 @@
+{
+  "schema": "taption.speaker_diarization_backend_alternatives.v1",
+  "description": "License and integration provenance for on-device speaker diarization engines. Taption is a paid, closed-source App Store product: GPL/AGPL/LGPL and research-only or non-commercial model terms are rejected outright. Verified against primary upstream sources on 2026-08-05.",
+  "primary_backend": {
+    "id": "on_device_acoustic_window_cluster_v2",
+    "name": "First-party acoustic window clustering",
+    "status": "active_primary",
+    "code_license": "proprietary_first_party",
+    "model_license": "proprietary_first_party",
+    "third_party_obligations": "none"
+  },
+  "required_adoption_proof_keys": [
+    "owner_license_acceptance",
+    "artifact_sha256_pinned",
+    "artifact_byte_count_pinned",
+    "attribution_notice_shipped",
+    "help_and_app_store_disclosure",
+    "download_lifecycle_free_space_cancel_delete",
+    "offline_and_cancellation_behavior",
+    "peak_rss_thermal_rtf",
+    "connected_device_runtime_execution",
+    "diarization_quality_vs_first_party"
+  ],
+  "selected_candidate": "fluidaudio_pyannote_community_1",
+  "selection_rationale": "Swift-native SPM package with CoreML/ANE execution, permissive Apache-2.0 SDK, and a CC-BY-4.0 CoreML weight mirror that is NOT behind an access click-through. Best quality per integration effort for an iOS-only paid app: no C++ toolchain, no ONNX Runtime vendoring, no model conversion work of our own.",
+  "candidates": [
+    {
+      "id": "fluidaudio_pyannote_community_1",
+      "name": "FluidAudio (CoreML pyannote community-1)",
+      "status": "owner_approved_artifacts_pinned_runtime_not_bound",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "code_license": "Apache-2.0",
+      "code_source_url": "https://github.com/FluidInference/FluidAudio",
+      "model_license": "CC-BY-4.0",
+      "model_source_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml",
+      "model_access_gated": false,
+      "upstream_model_url": "https://huggingface.co/pyannote/speaker-diarization-community-1",
+      "upstream_model_license": "CC-BY-4.0",
+      "upstream_access_gated": true,
+      "upstream_gate_kind": "share_contact_information_click_through",
+      "pipeline": "powerset segmentation + WeSpeaker embeddings + VBx clustering",
+      "reported_quality": "pyannote community-1 DER by dataset: 8.9% REPERE, 11.7% AISHELL-4 (vs 12.2% for legacy 3.1), up to 46.8% Ego4D",
+      "integration": "Swift Package Manager, Swift 6.0+, models auto-download from HuggingFace with an overridable ModelRegistry.baseURL",
+      "attribution_duty": "CC-BY-4.0 requires an in-app credit for the model in the same release that ships it",
+      "release_blocker": "Runtime is NOT linked: the FluidAudio SPM dependency has not been added to ios/Taption.xcodeproj and no call site exists, so SpeakerDiarizationEngineCatalog marks is_runtime_bound = false and the start policy returns unavailable(runtime_not_bound). Remaining: add the package pinned to v0.15.5, implement the offline diarizer binding, ship the CC-BY-4.0 attribution in Help (help-open-source-licenses slide 7 currently states the diarizer links no third-party library and downloads no weights - it must be corrected in the SAME change that links the runtime), and take a connected-device pass.",
+      "owner_license_acceptance": {
+        "decision": "approved",
+        "date": "2026-08-05",
+        "scope": "CC-BY-4.0 attribution duty accepted for the CoreML diarization weights"
+      },
+      "package_pin": {
+        "version": "v0.15.5",
+        "commit": "19600a485baa4998812e4654b70d2bab8f2c9949",
+        "published": "2026-07-07",
+        "swift_tools": "6.0",
+        "platforms": "macOS 14 / iOS 17",
+        "external_dependencies": "none",
+        "notes": "Library target pulls FastClusterWrapper + MachTaskSelfWrapper C/C++ targets, cxxLanguageStandard cxx17."
+      },
+      "artifact_pin": {
+        "repository": "FluidInference/speaker-diarization-coreml",
+        "revision": "1ed7a662fdc7109e36d822db793ee6eebdaf8594",
+        "hf_gated": false,
+        "hf_license": "cc-by-4.0",
+        "model_set": "FluidAudio ModelNames.OfflineDiarizer.requiredModels (VBx offline route)",
+        "file_count": 21,
+        "total_bytes": 21599417,
+        "manifest_algorithm": "sha256-file-manifest-v1",
+        "manifest_digest": "587cc8183ba909f57b2c86f4349ef3f990210c255aa5e6f9ab37ae0eb83362fd",
+        "pinned_in": "ios/Taption/Core/Release/Speech/SpeakerDiarizationEngineArtifactManifest.swift",
+        "digest_provenance": "12 LFS object ids read from the HuggingFace tree API; 9 non-LFS files downloaded and hashed directly on 2026-08-05",
+        "excluded": "The repository also ships plots, .mlpackage sources and the frame-based streaming models (129,243,647 bytes total). Only the offline route's 21 files are pinned or downloaded."
+      }
+    },
+    {
+      "id": "sherpa_onnx_pyannote_segmentation_campplus",
+      "name": "sherpa-onnx (pyannote segmentation-3.0 + 3D-Speaker CAM++)",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "code_license": "Apache-2.0",
+      "code_source_url": "https://github.com/k2-fsa/sherpa-onnx",
+      "model_license": "pyannote/segmentation-3.0 = MIT; 3D-Speaker CAM++ = Apache-2.0",
+      "model_source_url": "https://huggingface.co/pyannote/segmentation-3.0",
+      "model_access_gated": true,
+      "upstream_gate_kind": "share_contact_information_click_through",
+      "segmentation_training_data": "AISHELL, AliMeeting, AMI, AVA-AVD, DIHARD, Ego4D, MSDWild, REPERE, VoxConverse",
+      "release_blocker": "No Swift-native package: needs a vendored C++/ONNX Runtime xcframework plus our own binding, model mirroring and lifecycle. Licenses pass, effort does not."
+    },
+    {
+      "id": "wespeaker_3dspeaker_embeddings_with_local_clustering",
+      "name": "WeSpeaker / 3D-Speaker embeddings + existing Taption clustering",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "code_license": "Apache-2.0",
+      "model_license": "3D-Speaker CAM++ = Apache-2.0; wespeaker-voxceleb-resnet34-LM varies by mirror (pyannote mirror CC-BY-4.0 inherited from the VoxCeleb dataset, hbredin mirror Apache-2.0)",
+      "model_source_url": "https://github.com/modelscope/3D-Speaker",
+      "model_access_gated": false,
+      "note": "Only replaces the feature extractor, which is exactly the layer that failed on two similar voices — the silhouette gate and subtitle assignment would stay ours.",
+      "release_blocker": "We would own the CoreML/ONNX conversion, its numerical validation and its lifecycle. Mirror-specific license must be pinned per artifact because the VoxCeleb-derived mirror and the Apache mirror differ."
+    },
+    {
+      "id": "nvidia_sortformer_via_fluidaudio",
+      "name": "NVIDIA Sortformer (offered inside FluidAudio)",
+      "status": "rejected_pending_separate_license_review",
+      "release_candidate": false,
+      "code_license": "Apache-2.0 (SDK)",
+      "model_license": "NVIDIA Open Model License",
+      "release_blocker": "Model terms are not one of the licenses already cleared for this product and cap out at 4 speakers; needs its own legal review before it can even be a candidate."
+    }
+  ],
+  "rejected_classes": [
+    "Any diarization code or weights under GPL/AGPL — incompatible with a closed-source App Store binary.",
+    "LGPL on iOS — static-relinking risk that requires explicit owner and legal approval.",
+    "Weights whose model card restricts use to research or non-commercial purposes."
+  ]
+}

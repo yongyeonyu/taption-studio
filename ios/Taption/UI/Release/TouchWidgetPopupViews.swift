@@ -68,6 +68,24 @@ struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
     }
 }
 
+extension View {
+    /// Owner ("편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘"): the
+    /// marker popups opened from the ruler and the playhead knob are laid out in
+    /// the SAME keyboard-free rect `TouchWidgetPopupContainer` already uses, so a
+    /// card opened while the edit-mode keyboard is up is clamped to that rect and
+    /// centered in it — its bottom edge clears the keyboard's top edge by
+    /// `keyboardGap` instead of sliding behind it.
+    ///
+    /// `availableRect` is the whole container when no software keyboard is
+    /// measured, so the resting placement is unchanged.
+    func taptionMarkerPopupKeyboardPlacement(
+        _ policy: TouchWidgetPopupPlacementPolicy
+    ) -> some View {
+        frame(maxHeight: policy.contentMaxSize.height)
+            .position(x: policy.availableRect.midX, y: policy.availableRect.midY)
+    }
+}
+
 struct PlayheadSliceActionState: Identifiable, Equatable, Sendable {
     let id: UUID
     let segmentID: UUID

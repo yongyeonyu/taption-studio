@@ -27,6 +27,56 @@ struct PopupViewportPolicyTests {
         )
     }
 
+    /// Owner ("편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘"): the
+    /// marker popups place themselves with `taptionMarkerPopupKeyboardPlacement`,
+    /// i.e. the card is clamped to `contentMaxSize.height` and centered on
+    /// `availableRect`. Whatever the card wants to be, that placement has to
+    /// leave it fully above the keyboard's top edge.
+    @Test func markerPopupPlacementClearsTheEditModeKeyboard() {
+        // iPad Pro 13 landscape with the edit-mode software keyboard up. The
+        // editor canvas ignores the keyboard safe area while a text session is
+        // live, so the popup container is the full canvas height.
+        let policy = TouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 1_376, height: 1_032),
+            keyboardHeight: 385
+        )
+        #expect(policy.isClampedByKeyboard)
+
+        // Memo card, 플레이헤드 동작 card, and a card taller than the free area.
+        for intrinsicCardHeight: CGFloat in [430, 520, 900] {
+            let cardHeight = min(intrinsicCardHeight, policy.contentMaxSize.height)
+            let card = CGRect(
+                x: policy.availableRect.midX - 210,
+                y: policy.availableRect.midY - cardHeight / 2,
+                width: 420,
+                height: cardHeight
+            )
+            #expect(card.minY >= 0)
+            #expect(
+                policy.separatedFromKeyboard(contentFrame: card),
+                "Card of \(intrinsicCardHeight)pt still reaches the keyboard"
+            )
+        }
+    }
+
+    /// With no software keyboard the available rect is the whole container, so
+    /// the resting placement is unchanged.
+    @Test func markerPopupPlacementIsUnchangedWithoutAKeyboard() {
+        let container = CGSize(width: 1_376, height: 1_032)
+        let policy = TouchWidgetPopupPlacementPolicy(
+            containerSize: container,
+            keyboardHeight: 0
+        )
+
+        #expect(!policy.isClampedByKeyboard)
+        #expect(policy.availableRect.width == container.width)
+        #expect(
+            policy.availableRect.height
+                == container.height - TouchWidgetPopupPlacementPolicy.keyboardGap
+        )
+        #expect(policy.contentMaxSize.height > 430)
+    }
+
     @Test func reducesScrollableContentByThePanelHeightDeficit() {
         #expect(
             PopupViewportPolicy.flexibleContentHeight(

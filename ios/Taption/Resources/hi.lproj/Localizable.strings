@@ -9,9 +9,9 @@
 "Chapter list copied." = "अध्याय सूची कॉपी की गई।";
 "chapterDefaultTitlePrefix" = "अध्याय";
 "chapters.default_title_prefix" = "अध्याय";
-"chapterListAddAtPlayheadTitle" = "यहाँ अध्याय जोड़ें";
-"chapters.add_at_playhead" = "यहाँ अध्याय जोड़ें";
-"Add chapter here" = "यहाँ अध्याय जोड़ें";
+"chapterListAddAtPlayheadTitle" = "मार्कर जोड़ें";
+"chapters.add_at_playhead" = "मार्कर जोड़ें";
+"Add marker" = "मार्कर जोड़ें";
 "chapterListEmptyMessage" = "अभी कोई अध्याय नहीं है। अध्याय शीर्षक वाला टाइमलाइन मार्कर होता है। नीचे प्लेहेड पर एक जोड़ें, फिर उसका नाम बदलने के लिए टाइमलाइन में मार्कर पर टैप करें।";
 "No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "अभी कोई अध्याय नहीं है। अध्याय शीर्षक वाला टाइमलाइन मार्कर होता है। नीचे प्लेहेड पर एक जोड़ें, फिर उसका नाम बदलने के लिए टाइमलाइन में मार्कर पर टैप करें।";
 "chapterListTitle" = "अध्याय सूची";

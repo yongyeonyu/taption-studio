@@ -11,6 +11,67 @@ nonisolated struct SpeakerDiarizationAssignment: Equatable, Sendable {
     let speakerID: String
 }
 
+/// How much this run trusts the multi-speaker split it produced.
+///
+/// The old contract was binary — a run either cleared the silhouette gate or
+/// threw its entire clustering away. Field session ED02E684 (2026-08-04, 1,692 s
+/// of two similar voices, 3,384 analysis windows) scored k2 0.1084, k3 0.0935,
+/// k4 0.0969 against a 0.18 gate and therefore assigned nothing at all, which
+/// makes the feature useless on exactly the content it exists for. The middle
+/// band now still labels the subtitles, but says so.
+nonisolated enum SpeakerDiarizationSeparationConfidence: String, Equatable, Sendable {
+    /// Silhouette cleared the original gate. Unchanged behavior.
+    case confident
+    /// Below the gate but above the garbage floor: the best k is applied as a
+    /// starting point the owner can correct, and the UI says the confidence was
+    /// low.
+    case provisional
+    /// Nothing usable. Existing speaker attribution stays untouched.
+    case indeterminate
+}
+
+/// The gate, the floor and the degeneracy rule as one pure, replayable policy.
+///
+/// Kept separate from `OnDeviceSpeakerDiarizer` so a field number can be turned
+/// into a test without decoding audio.
+nonisolated enum SpeakerDiarizationSeparationPolicy {
+    /// Silhouette at or above this is accepted exactly as before.
+    static let confidentClusterScore = 0.18
+    /// Hard floor. Below this the split carries no information worth showing:
+    /// on standardized unit vectors an unstructured blob still returns a small
+    /// positive silhouette, so the floor is what keeps noise from becoming
+    /// speaker badges.
+    static let provisionalClusterScoreFloor = 0.03
+    /// Degeneracy guard for the provisional band only. A "conversation" whose
+    /// second speaker owns a sliver of the analysis windows is one voice with an
+    /// outlier tail, not two people. The confident band is deliberately not
+    /// re-gated by this rule — it keeps its 2026-07-25 behavior.
+    static let minimumProvisionalMinorityWindowShare = 0.12
+
+    static func confidence(
+        clusterScore: Double,
+        clusterCount: Int,
+        minorityWindowShare: Double
+    ) -> SpeakerDiarizationSeparationConfidence {
+        guard clusterCount >= 2, clusterScore.isFinite else { return .indeterminate }
+        guard clusterScore < confidentClusterScore else { return .confident }
+        guard clusterScore >= provisionalClusterScoreFloor,
+              minorityWindowShare >= minimumProvisionalMinorityWindowShare else {
+            return .indeterminate
+        }
+        return .provisional
+    }
+
+    /// Share of the analysis windows owned by the *smallest* cluster.
+    static func minorityWindowShare(labels: [Int]) -> Double {
+        guard !labels.isEmpty else { return 0 }
+        var counts: [Int: Int] = [:]
+        for label in labels { counts[label, default: 0] += 1 }
+        guard counts.count >= 2, let smallest = counts.values.min() else { return 0 }
+        return Double(smallest) / Double(labels.count)
+    }
+}
+
 nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
     let assignments: [SpeakerDiarizationAssignment]
     let speakerCount: Int
@@ -32,9 +93,22 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
     let subtitleWindowCount: Int
     /// Subtitle windows accepted by WebRTC VAD as acoustic speech.
     let speechWindowCount: Int
-    /// False when the multi-speaker gate was not met. Callers must leave
-    /// existing speaker attribution unchanged in that case.
-    let acceptedSpeakerSeparation: Bool
+    /// How far this run's clustering can be trusted.
+    let separationConfidence: SpeakerDiarizationSeparationConfidence
+    /// The k whose silhouette won, whether or not it cleared the gate.
+    let selectedClusterCount: Int
+    /// Share of analysis windows held by the smallest cluster of the winning k.
+    let minorityWindowShare: Double
+    /// False when nothing usable came out. Callers must leave existing speaker
+    /// attribution unchanged in that case. A provisional run is applied.
+    var acceptedSpeakerSeparation: Bool {
+        separationConfidence != .indeterminate
+    }
+    /// True when the labels were applied even though the silhouette stayed under
+    /// the confident gate — the UI has to say so and learning must not persist.
+    var isProvisionalSpeakerSeparation: Bool {
+        separationConfidence == .provisional
+    }
 
     init(
         assignments: [SpeakerDiarizationAssignment],
@@ -47,7 +121,9 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
         analyzedWindowCount: Int = 0,
         subtitleWindowCount: Int = 0,
         speechWindowCount: Int = 0,
-        acceptedSpeakerSeparation: Bool = true
+        separationConfidence: SpeakerDiarizationSeparationConfidence = .confident,
+        selectedClusterCount: Int = 0,
+        minorityWindowShare: Double = 0
     ) {
         self.assignments = assignments
         self.speakerCount = speakerCount
@@ -59,7 +135,9 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
         self.analyzedWindowCount = analyzedWindowCount
         self.subtitleWindowCount = subtitleWindowCount
         self.speechWindowCount = speechWindowCount
-        self.acceptedSpeakerSeparation = acceptedSpeakerSeparation
+        self.separationConfidence = separationConfidence
+        self.selectedClusterCount = selectedClusterCount
+        self.minorityWindowShare = minorityWindowShare
     }
 }
 
@@ -73,11 +151,42 @@ nonisolated struct SpeakerDiarizationSubtitleAssemblyResult: Equatable, Sendable
 }
 
 nonisolated enum SpeakerDiarizationResultCommitPolicy {
-    /// A rejected multi-speaker hypothesis is not evidence for one speaker.
-    /// Applying its fallback all-zero labels would destroy valid manual or
-    /// previously recognized assignments.
+    /// An *indeterminate* multi-speaker hypothesis is not evidence for one
+    /// speaker. Applying its fallback all-zero labels would destroy valid manual
+    /// or previously recognized assignments. A provisional hypothesis is applied
+    /// — it is a labelled starting point the owner can edit, and the caller has
+    /// to report the reduced confidence.
     static func shouldApply(_ result: SpeakerDiarizationAnalysisResult) -> Bool {
         result.acceptedSpeakerSeparation
+    }
+
+    /// A low-confidence split is not durable identity evidence: remembering it
+    /// would let one uncertain run mislabel every later run of the same voice.
+    static func shouldPersistLearnedVoices(_ result: SpeakerDiarizationAnalysisResult) -> Bool {
+        result.separationConfidence == .confident
+    }
+}
+
+/// What the owner is told about a finished run.
+///
+/// One place, deliberately outside `ContentViewModel`, so the three outcomes can
+/// be asserted without a main-actor model: a provisional run must never read as
+/// a normal completion, because the badges it wrote are a starting point rather
+/// than a verdict.
+nonisolated enum SpeakerDiarizationOutcomePresentation {
+    static func statusMessage(for result: SpeakerDiarizationAnalysisResult) -> String {
+        switch result.separationConfidence {
+        case .confident:
+            return AppUIStrings.speakerRecognitionCompletedMessage(
+                speakerCount: result.speakerCount
+            )
+        case .provisional:
+            return AppUIStrings.speakerRecognitionProvisionalMessage(
+                speakerCount: result.speakerCount
+            )
+        case .indeterminate:
+            return AppUIStrings.speakerRecognitionIndeterminateMessage
+        }
     }
 }
 
@@ -180,7 +289,12 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     static let frameHopSeconds: TimeInterval = 0.1
     static let analysisWindowSeconds: TimeInterval = 1.5
     static let analysisWindowHopSeconds: TimeInterval = 0.5
-    static let minimumAcceptedClusterScore = 0.18
+    /// Confident-band gate. Kept as an alias so existing call sites and logs
+    /// keep naming one number; the full three-way rule lives in
+    /// `SpeakerDiarizationSeparationPolicy`.
+    static var minimumAcceptedClusterScore: Double {
+        SpeakerDiarizationSeparationPolicy.confidentClusterScore
+    }
     static let acousticVADFrameMilliseconds = 20
     static let minimumAcousticSpeechFraction = 0.25
     private static let acousticVADLock = NSLock()
@@ -323,7 +437,9 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             analyzedWindowCount: windows.count,
             subtitleWindowCount: subtitleWindows.count,
             speechWindowCount: speechWindows.count,
-            acceptedSpeakerSeparation: cluster.accepted && speakerCount > 1
+            separationConfidence: speakerCount > 1 ? cluster.confidence : .indeterminate,
+            selectedClusterCount: cluster.clusterCount,
+            minorityWindowShare: cluster.minorityWindowShare
         )
     }
 
@@ -396,12 +512,22 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     static func clusterForTesting(
         vectors: [[Double]],
         maximumSpeakers: Int = maximumSpeakerCount
-    ) -> (labels: [Int], score: Double) {
+    ) -> (
+        labels: [Int],
+        score: Double,
+        confidence: SpeakerDiarizationSeparationConfidence,
+        minorityWindowShare: Double
+    ) {
         let cluster = bestCluster(
             vectors: standardizedUnitVectors(vectors),
             maximumSpeakers: maximumSpeakers
         )
-        return (stableFirstAppearanceLabels(smooth(labels: cluster.labels)), cluster.score)
+        return (
+            stableFirstAppearanceLabels(smooth(labels: cluster.labels)),
+            cluster.score,
+            cluster.confidence,
+            cluster.minorityWindowShare
+        )
     }
 
     static func speakerLabelForTesting(
@@ -930,7 +1056,9 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         let labels: [Int]
         let score: Double
         let scoreByCount: [Int: Double]
-        let accepted: Bool
+        let clusterCount: Int
+        let minorityWindowShare: Double
+        let confidence: SpeakerDiarizationSeparationConfidence
     }
 
     private static func bestCluster(
@@ -943,7 +1071,9 @@ nonisolated enum OnDeviceSpeakerDiarizer {
                 labels: Array(repeating: 0, count: vectors.count),
                 score: 0,
                 scoreByCount: [:],
-                accepted: false
+                clusterCount: 0,
+                minorityWindowShare: 0,
+                confidence: .indeterminate
             )
         }
         // The caller's cap is authoritative. A second hardcoded ceiling here
@@ -951,29 +1081,43 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         // more, which made `maximumSpeakerCount` look like a knob it was not.
         let maximum = min(maximumSpeakers, max(1, vectors.count / 2))
         var scoreByCount: [Int: Double] = [:]
-        var best: (labels: [Int], score: Double)?
+        var best: (labels: [Int], score: Double, count: Int)?
         for count in 2...maximum {
             let labels = kMeans(vectors: vectors, clusterCount: count)
             guard Set(labels).count == count else { continue }
             let score = silhouetteScore(vectors: vectors, labels: labels)
             scoreByCount[count] = score
             if best == nil || score > (best?.score ?? -.infinity) {
-                best = (labels, score)
+                best = (labels, score, count)
             }
         }
-        guard let best, best.score >= minimumAcceptedClusterScore else {
+        guard let best else {
             return ClusterResult(
                 labels: Array(repeating: 0, count: vectors.count),
-                score: best?.score ?? 0,
+                score: 0,
                 scoreByCount: scoreByCount,
-                accepted: false
+                clusterCount: 0,
+                minorityWindowShare: 0,
+                confidence: .indeterminate
             )
         }
+        // Best-effort: the winning k is kept unless the policy calls it garbage.
+        let minorityShare = SpeakerDiarizationSeparationPolicy
+            .minorityWindowShare(labels: best.labels)
+        let confidence = SpeakerDiarizationSeparationPolicy.confidence(
+            clusterScore: best.score,
+            clusterCount: best.count,
+            minorityWindowShare: minorityShare
+        )
         return ClusterResult(
-            labels: best.labels,
+            labels: confidence == .indeterminate
+                ? Array(repeating: 0, count: vectors.count)
+                : best.labels,
             score: best.score,
             scoreByCount: scoreByCount,
-            accepted: true
+            clusterCount: best.count,
+            minorityWindowShare: minorityShare,
+            confidence: confidence
         )
     }
 
@@ -1071,7 +1215,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             speakerCount: subtitles.isEmpty ? 0 : 1,
             clusterScore: 0,
             analyzedSegmentCount: subtitles.count,
-            acceptedSpeakerSeparation: false
+            separationConfidence: .indeterminate
         )
     }
 

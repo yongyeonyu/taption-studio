@@ -1014,14 +1014,12 @@ struct EditorWidgetLayoutTests {
         )
     }
 
-    /// Owner (build 36): the status log left the bottom menu row — where the
-    /// menu labels and every popup rising from that bar covered it — for the
-    /// touch widget's bottom edge. The bar anchors the strip with a NEGATIVE Y
-    /// in its own band space, which only lands on the touch widget because every
-    /// editor layout starts `.bottomMenu` exactly at the touch-widget column's
-    /// `maxY`. Re-centering the strip inside the band puts it back under the
-    /// menu row.
-    @Test func statusLogStripLandsOnTheTouchWidgetBottomAboveTheBottomMenu() throws {
+    /// Owner (build 36 revision, "하단 로그를 원래 있던 메뉴 부분 가운데 아래로
+    /// 이동"): the status log is back in the bottom-menu band it originally
+    /// lived in — horizontally centered and sitting on the band's bottom edge.
+    /// Build 36's negative anchor (the strip floating above the band, on the
+    /// touch widget) is the placement this replaces.
+    @Test func statusLogStripLandsCenteredAtTheBottomMenuBandBottom() throws {
         let size = CGSize(width: 1_366, height: 1_024)
         let layout = EditorWidgetLayoutBuilder.makePadLandscapeLayout(
             for: size,
@@ -1032,18 +1030,20 @@ struct EditorWidgetLayoutTests {
         let segments = try #require(specs.first { $0.kind == .subtitleSegments }).frame
         let bottomMenu = try #require(specs.first { $0.kind == .bottomMenu }).frame
 
-        // The anchor the bar relies on: one shared boundary, no gap.
+        // The band the bar measures itself against: one shared boundary, no gap.
         #expect(abs(bottomMenu.minY - segments.maxY) < 0.001)
 
         let statusLayout = BottomMenuStatusPresentation.padFooterLayout
         let stripHeight = BottomMenuStatusPresentation.touchWidgetStripHeight(
             layout: statusLayout
         )
-        // Transport in the top-of-touchpad lane, i.e. not in this strip's way.
+        // Transport in its bottom resting lane, i.e. lifted so its lower rim
+        // stops short of the band's bottom edge.
         let stripCenterY = BottomMenuStatusPresentation.touchWidgetStripCenterY(
             layout: statusLayout,
-            transportTopY: -320,
-            transportBottomY: -276
+            bandHeight: bottomMenu.height,
+            transportTopY: -20,
+            transportBottomY: 23
         )
         let stripWidth = BottomMenuStatusPresentation.touchWidgetStripWidth(
             bandWidth: bottomMenu.width
@@ -1058,14 +1058,16 @@ struct EditorWidgetLayoutTests {
             height: stripHeight
         )
 
-        #expect(strip.maxY <= bottomMenu.minY)
-        #expect(!strip.intersects(bottomMenu))
-        #expect(segments.contains(strip))
-
-        // Inside the touch widget's own trackpad band, never on the subtitle
-        // rows or the global canvas above it.
-        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: segments.height)
-        #expect(strip.minY >= segments.maxY - metrics.trackpadHeight)
+        // Fully inside the footer band, never back up on the touch widget.
+        #expect(bottomMenu.contains(strip))
+        #expect(!strip.intersects(segments))
+        #expect(
+            strip.maxY
+                == bottomMenu.maxY - BottomMenuStatusPresentation.touchWidgetStripBottomGap
+        )
+        // Centered in the band, and below the menu row's own center anchor.
+        #expect(abs(strip.midX - bottomMenu.midX) < 0.001)
+        #expect(strip.midY > bottomMenu.midY)
     }
 
 }

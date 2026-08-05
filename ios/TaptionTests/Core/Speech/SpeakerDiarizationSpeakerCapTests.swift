@@ -139,6 +139,11 @@ struct SpeakerDiarizationSpeakerCapTests {
             subtitles: subtitles
         )
 
+        // Measured 2026-08-05: k3 wins at silhouette 0.4993 (k2 0.4323,
+        // k4 0.4500), minority window share 0.3143 — well above the confident
+        // gate. One voice stays one speaker because every subtitle's largest
+        // accumulated window overlap resolves to the same cluster, not because
+        // the silhouette failed.
         #expect(result.speakerCount == 1)
         #expect(!result.acceptedSpeakerSeparation)
         #expect(!SpeakerDiarizationResultCommitPolicy.shouldApply(result))

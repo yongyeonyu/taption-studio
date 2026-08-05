@@ -380,4 +380,134 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
         XCTAssertEqual(timeWindow.timeRange.upperBound, 60, accuracy: 0.000_001)
         XCTAssertEqual(frameWindow.frameRange, 600...1_800)
     }
+
+    // MARK: - Raster-safe ruler window (owner P0, build 36)
+
+    /// A page at or below the raster ceiling is handed back untouched, so every
+    /// shipping geometry keeps the exact window it has today.
+    func testRasterSafeWindowLeavesAFittingPageUnchanged() {
+        let window = WaveformRetainedPixelWindow(startX: 2_000, width: 4_000)
+        XCTAssertEqual(
+            WaveformRetainedRenderWindowPolicy.rasterSafePixelWindow(
+                window,
+                contentOffsetX: -2_500,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                displayScale: 2
+            ),
+            window
+        )
+    }
+
+    /// The build-36 geometry: a nine-viewport adaptive page at `displayScale 2`
+    /// is 24 768 px wide, so the ruler takes a bounded page instead — and that
+    /// page still contains the whole visible viewport.
+    func testRasterSafeWindowBoundsAnOversizedPageAndStillCoversTheViewport() {
+        let viewportWidth: CGFloat = 1_376
+        let page = WaveformRetainedPixelWindow(startX: 0, width: 12_384)
+        let safe = WaveformRetainedRenderWindowPolicy.rasterSafePixelWindow(
+            page,
+            contentOffsetX: -4_128,
+            viewportWidth: viewportWidth,
+            contentWidth: 15_673.5,
+            displayScale: 2
+        )
+
+        XCTAssertLessThanOrEqual(
+            safe.width * 2,
+            WaveformRetainedRenderWindowPolicy.maximumRasterPixelWidth
+        )
+        XCTAssertGreaterThanOrEqual(safe.startX, page.startX)
+        XCTAssertLessThanOrEqual(
+            safe.startX + safe.width,
+            page.startX + page.width
+        )
+        XCTAssertLessThanOrEqual(safe.startX, 4_128)
+        XCTAssertGreaterThanOrEqual(
+            safe.startX + safe.width,
+            4_128 + viewportWidth
+        )
+    }
+
+    /// Every visible offset must stay inside the bounded page, at both content
+    /// edges, and the page may only move on a viewport boundary — otherwise the
+    /// ruler would re-rasterize on every scroll tick.
+    func testRasterSafeWindowContainsTheViewportAtEveryOffsetAndMovesByPages() {
+        let viewportWidth: CGFloat = 1_376
+        let contentWidth: CGFloat = 15_673.5
+        var distinctStarts = Set<CGFloat>()
+        var previous: WaveformRetainedPixelWindow?
+        var moves = 0
+        for step in stride(from: 0.0, through: Double(contentWidth), by: 64) {
+            let contentOffsetX = -CGFloat(step)
+            guard let page = WaveformRetainedRenderWindowPolicy
+                .centeredResidentPixelWindow(
+                    contentOffsetX: contentOffsetX,
+                    viewportWidth: viewportWidth,
+                    contentWidth: contentWidth,
+                    residentViewportCount: 9
+                ) else {
+                return XCTFail("no resident page at offset \(contentOffsetX)")
+            }
+            let safe = WaveformRetainedRenderWindowPolicy.rasterSafePixelWindow(
+                page,
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                displayScale: 2
+            )
+            let visibleLeft = min(
+                max(0, -contentOffsetX),
+                max(0, contentWidth - viewportWidth)
+            )
+            XCTAssertLessThanOrEqual(
+                safe.startX,
+                visibleLeft,
+                "offset \(contentOffsetX) exposed a leading strip"
+            )
+            XCTAssertGreaterThanOrEqual(
+                safe.startX + safe.width,
+                visibleLeft + viewportWidth,
+                "offset \(contentOffsetX) exposed a trailing strip"
+            )
+            XCTAssertLessThanOrEqual(
+                safe.width * 2,
+                WaveformRetainedRenderWindowPolicy.maximumRasterPixelWidth
+            )
+            distinctStarts.insert(safe.startX)
+            if let previous, previous != safe { moves += 1 }
+            previous = safe
+        }
+        // One full content sweep is ~11 viewports; a per-tick rebuild would be
+        // hundreds of moves.
+        XCTAssertLessThanOrEqual(moves, 16)
+        XCTAssertGreaterThanOrEqual(distinctStarts.count, 2)
+    }
+
+    /// The ceiling is a pixel budget, so a 3x screen gets a narrower page in
+    /// points for the same rasterizable surface.
+    func testRasterSafeWidthHonoursTheDisplayScale() {
+        let twoX = WaveformRetainedRenderWindowPolicy.rasterSafeWidth(
+            viewportWidth: 1_000,
+            displayScale: 2
+        )
+        let threeX = WaveformRetainedRenderWindowPolicy.rasterSafeWidth(
+            viewportWidth: 1_000,
+            displayScale: 3
+        )
+        XCTAssertEqual(twoX, 4_000)
+        XCTAssertEqual(threeX, 2_000)
+        XCTAssertTrue(
+            WaveformRetainedRenderWindowPolicy.isRasterSafe(
+                width: threeX,
+                displayScale: 3
+            )
+        )
+        XCTAssertFalse(
+            WaveformRetainedRenderWindowPolicy.isRasterSafe(
+                width: 12_384,
+                displayScale: 2
+            )
+        )
+    }
 }

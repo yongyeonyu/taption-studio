@@ -671,12 +671,20 @@ struct WaveformPanelView: View {
                 width: window.width
             ).count
         } ?? 0
+        // Owner P0 blind spot (build 36): tick COUNT alone reported
+        // `content_ready=true` for a page whose raster surface Core Animation
+        // never allocated, i.e. for a strip that presented zero pixels. Content
+        // is only ready when a surface that wide can actually be drawn.
+        let rulerIsRasterizable = WaveformRetainedRenderWindowPolicy.isRasterSafe(
+            width: rulerPageWidth,
+            displayScale: displayScale
+        )
         ledger.record(
             surface: UISurfaceVisibilityCheckSurface.timelineRuler,
             mounted: true,
             frameWidth: rulerPageWidth,
             frameHeight: rulerHeight,
-            contentReady: rulerSecondMarkCount > 0
+            contentReady: rulerSecondMarkCount > 0 && rulerIsRasterizable
         )
         // Waveform: an owner is presenting pixels (renderer != none) AND the
         // retained page covers the visible viewport.
@@ -849,8 +857,16 @@ struct WaveformPanelView: View {
         }
     }
 
-    /// The ruler's retained page in the frame domain — the SAME page the
-    /// waveform uses, so both lanes swap atomically.
+    /// The ruler's retained page in the frame domain, derived from the SAME
+    /// resident page the waveform uses so both lanes swap together.
+    ///
+    /// The ruler is the one lane on that page Core Animation rasterizes itself
+    /// (`Canvas` + `drawingGroup`); the waveform and clip lanes are Metal
+    /// scenes. Once `AdaptiveRetainedPageCapacityPolicy` grants enough
+    /// viewports for the page to pass the raster ceiling, that surface is not
+    /// allocated at all and the ruler draws NOTHING — owner P0, build 36. So
+    /// the ruler takes the rasterizable sub-window of the shared page: same
+    /// content-space geometry, same frame→x transform, just bounded.
     private func rulerRetainedFrameWindow(
         layout: TimelineViewportLayout,
         totalFrames: Int,
@@ -858,7 +874,13 @@ struct WaveformPanelView: View {
     ) -> (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)? {
         guard let retainedPixelWindow else { return nil }
         return WaveformRetainedRenderWindowPolicy.frameWindow(
-            pixelWindow: retainedPixelWindow,
+            pixelWindow: WaveformRetainedRenderWindowPolicy.rasterSafePixelWindow(
+                retainedPixelWindow,
+                contentOffsetX: layout.contentOffsetX,
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                displayScale: displayScale
+            ),
             contentWidth: layout.contentWidth,
             totalFrames: totalFrames
         )

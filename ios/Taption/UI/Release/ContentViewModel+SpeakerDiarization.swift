@@ -16,6 +16,70 @@ extension ContentViewModel {
         editorInterfaceSettings.resolvedSpeakerLearningEnabled
     }
 
+    /// The engine the owner picked in the 화자 인식 tab. Persisted, but never
+    /// authoritative on its own — see `effectiveSpeakerDiarizationEngine`.
+    var selectedSpeakerDiarizationEngine: SpeakerDiarizationEngineID {
+        SpeakerDiarizationEngineSelectionStore.loadSelectedEngine()
+    }
+
+    /// Install state read from disk every time: a model the user removed via
+    /// Settings › iPhone Storage must read as missing, not as a stale flag.
+    func speakerDiarizationEngineInstallState(
+        for engine: SpeakerDiarizationEngineID
+    ) -> WhisperRecognitionModelInstallState {
+        SpeakerDiarizationEngineModelInstaller.installState(for: engine)
+    }
+
+    func speakerDiarizationEngineReadiness(
+        for engine: SpeakerDiarizationEngineID
+    ) -> SpeakerDiarizationEngineReadiness {
+        SpeakerDiarizationEngineStartPolicy.readiness(
+            for: engine,
+            installState: speakerDiarizationEngineInstallState(for: engine)
+        )
+    }
+
+    /// The engine a run actually executes on. A picked-but-unusable engine falls
+    /// back to the bundled clusterer instead of failing the run, and both values
+    /// are logged so a diagnosis never has to guess which one ran.
+    var effectiveSpeakerDiarizationEngine: SpeakerDiarizationEngineID {
+        let requested = selectedSpeakerDiarizationEngine
+        return SpeakerDiarizationEngineStartPolicy.effectiveEngine(
+            requested: requested,
+            installState: speakerDiarizationEngineInstallState(for: requested)
+        )
+    }
+
+    @discardableResult
+    func setSelectedSpeakerDiarizationEngine(_ engine: SpeakerDiarizationEngineID) -> Bool {
+        SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(engine)
+        let readiness = speakerDiarizationEngineReadiness(for: engine)
+        if case let .unavailable(reason) = readiness {
+            statusMessage = AppUIStrings.speakerEngineUnavailableDetail
+            logAutomation(
+                "speaker_diarization_engine_selected",
+                fields: [
+                    "requested_engine": .string(engine.rawValue),
+                    "effective_engine": .string(effectiveSpeakerDiarizationEngine.rawValue),
+                    "readiness": .string("unavailable"),
+                    "reason": .string(reason),
+                    "status": .string("fallback")
+                ]
+            )
+            return false
+        }
+        logAutomation(
+            "speaker_diarization_engine_selected",
+            fields: [
+                "requested_engine": .string(engine.rawValue),
+                "effective_engine": .string(effectiveSpeakerDiarizationEngine.rawValue),
+                "readiness": .string(readiness == .ready ? "ready" : "needs_download"),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     /// Owner instruction (2026-07-25): remembered voices live inside the
     /// project bundle. A loaded project resolves to
     /// `<project>.assets/Speakers/voice-profiles.json`; the app-global library
@@ -121,6 +185,8 @@ extension ContentViewModel {
         let learnedProfiles = learningEnabled
             ? resolvedSpeakerVoiceProfileStore().loadLibrary()
             : .empty
+        let requestedEngine = selectedSpeakerDiarizationEngine
+        let effectiveEngine = effectiveSpeakerDiarizationEngine
         speakerDiarizationRequestID = requestID
         speakerDiarizationProgress = 0
         statusMessage = AppUIStrings.speakerRecognitionStartedMessage
@@ -132,7 +198,9 @@ extension ContentViewModel {
                 "source_name": .string(sourceName),
                 "subtitle_count": .int(sourceSubtitles.count),
                 "duration_sec": .double(duration),
-                "engine": .string("on_device_acoustic_window_cluster_v2"),
+                "engine": .string(effectiveEngine.rawValue),
+                "requested_engine": .string(requestedEngine.rawValue),
+                "engine_fallback_applied": .bool(requestedEngine != effectiveEngine),
                 "analysis_window_sec": .double(OnDeviceSpeakerDiarizer.analysisWindowSeconds),
                 "analysis_hop_sec": .double(OnDeviceSpeakerDiarizer.analysisWindowHopSeconds),
                 "assignment": .string("maximum_accumulated_overlap"),
@@ -304,6 +372,7 @@ extension ContentViewModel {
         from result: SpeakerDiarizationAnalysisResult
     ) {
         guard isSpeakerLearningEnabled,
+              SpeakerDiarizationResultCommitPolicy.shouldPersistLearnedVoices(result),
               !result.learnedObservations.isEmpty else { return }
         let store = resolvedSpeakerVoiceProfileStore()
         let merged = store.loadLibrary().merging(result.learnedObservations)
@@ -349,6 +418,16 @@ extension ContentViewModel {
                 "source_name": .string(sourceName),
                 "cluster_score": .double(result.clusterScore),
                 "cluster_score_gate": .double(OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore),
+                "cluster_score_floor": .double(
+                    SpeakerDiarizationSeparationPolicy.provisionalClusterScoreFloor
+                ),
+                "minority_window_share": .double(result.minorityWindowShare),
+                "minority_window_share_floor": .double(
+                    SpeakerDiarizationSeparationPolicy.minimumProvisionalMinorityWindowShare
+                ),
+                "selected_cluster_count": .int(result.selectedClusterCount),
+                "separation_confidence": .string(result.separationConfidence.rawValue),
+                "provisional": .bool(false),
                 "analysis_window_count": .int(result.analyzedWindowCount),
                 "subtitle_window_count": .int(result.subtitleWindowCount),
                 "speech_window_count": .int(result.speechWindowCount),
@@ -375,9 +454,7 @@ extension ContentViewModel {
             speakerDiarizationTask = nil
             speakerDiarizationRequestID = nil
             speakerDiarizationProgress = nil
-            statusMessage = AppUIStrings.speakerRecognitionCompletedMessage(
-                speakerCount: result.speakerCount
-            )
+            statusMessage = SpeakerDiarizationOutcomePresentation.statusMessage(for: result)
             persistSpeakerRecognitionSidecar(result: result)
             ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
             return
@@ -394,9 +471,7 @@ extension ContentViewModel {
         speakerDiarizationTask = nil
         speakerDiarizationRequestID = nil
         speakerDiarizationProgress = nil
-        statusMessage = AppUIStrings.speakerRecognitionCompletedMessage(
-            speakerCount: result.speakerCount
-        )
+        statusMessage = SpeakerDiarizationOutcomePresentation.statusMessage(for: result)
         // Honest accounting (2026-07-25, session 91076A14, "179 → 174"): the
         // totals may legitimately differ because `registerSubtitleEdit`'s
         // source-structure write-back re-derives the displayed array from
@@ -424,6 +499,19 @@ extension ContentViewModel {
             "speaker_count": .int(result.speakerCount),
             "cluster_score": .double(result.clusterScore),
             "cluster_score_gate": .double(OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore),
+            "cluster_score_floor": .double(
+                SpeakerDiarizationSeparationPolicy.provisionalClusterScoreFloor
+            ),
+            "minority_window_share": .double(result.minorityWindowShare),
+            "selected_cluster_count": .int(result.selectedClusterCount),
+            "separation_confidence": .string(result.separationConfidence.rawValue),
+            "provisional": .bool(result.isProvisionalSpeakerSeparation),
+            "learned_profiles_written": .bool(
+                isSpeakerLearningEnabled
+                    && SpeakerDiarizationResultCommitPolicy
+                        .shouldPersistLearnedVoices(result)
+                    && !result.learnedObservations.isEmpty
+            ),
             "analyzed_subtitle_count": .int(result.analyzedSegmentCount),
             "analysis_window_count": .int(result.analyzedWindowCount),
             "subtitle_window_count": .int(result.subtitleWindowCount),
@@ -469,7 +557,7 @@ extension ContentViewModel {
             saveGeneration: SpeakerDiarizationProjectAssetStore.nextSaveGeneration(
                 projectURL: projectURL
             ),
-            engine: "on_device_acoustic_window_cluster_v2",
+            engine: effectiveSpeakerDiarizationEngine.rawValue,
             featureLayoutVersion: SpeakerVoiceProfileLibrary.currentFeatureLayoutVersion,
             fpsNumerator: Int(rate.numerator),
             fpsDenominator: Int(rate.denominator),
