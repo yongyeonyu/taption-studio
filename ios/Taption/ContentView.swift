@@ -401,6 +401,24 @@ struct ContentView: View {
         )
     }
 
+    private var unsupportedMediaFormatPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { model.unsupportedMediaFormatPrompt != nil },
+            set: { isPresented in
+                if !isPresented {
+                    model.unsupportedMediaFormatPrompt = nil
+                }
+            }
+        )
+    }
+
+    private var localizedUnsupportedMediaFormatMessage: String {
+        guard let prompt = model.unsupportedMediaFormatPrompt else {
+            return appUILocalization.text(AppUIStrings.unsupportedMediaFormatTemplate)
+        }
+        return appUILocalization.text(prompt.template, replacements: prompt.replacements)
+    }
+
     private func handleOnAppear() {
         model.onAppear()
         model.runSubtitleLearningDeviceProbeIfRequested()
@@ -515,6 +533,19 @@ struct ContentView: View {
                     }
                 } message: {
                     Text(localizedProjectImportErrorMessage)
+                }
+                // A refused source must say so on BOTH idioms. The phone Home
+                // screen has no status footer, so a silent return would read as
+                // "the app ignored my file".
+                .alert(
+                    appUILocalization.text(AppUIStrings.unsupportedMediaFormatTitle),
+                    isPresented: unsupportedMediaFormatPresentedBinding
+                ) {
+                    Button(appUILocalization.text(AppUIStrings.projectCardRenameConfirmTitle)) {
+                        model.unsupportedMediaFormatPrompt = nil
+                    }
+                } message: {
+                    Text(localizedUnsupportedMediaFormatMessage)
                 }
                 .chapterNavigationListPresentation(
                     isPresented: $model.isChapterNavigationListPresented,

@@ -112,6 +112,32 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
         TaptionCoreEngine.VideoSurfaceDragOwnershipGeometry.ClaimPointSource
     typealias Enablement = TaptionCoreEngine.VideoSurfaceDragOwnershipGeometry.Enablement
 
+    /// Both window recognizers cancel the touches they RECEIVE — pan and tap
+    /// alike, from this one constant.
+    ///
+    /// Why it is true: the recognizers live on the window, so every other
+    /// surface observes the same physical finger. `false` let a stage drag keep
+    /// flowing into whatever was underneath — the same leak
+    /// `VolumeSliderTrackUIView` documents, where a volume drag also scrubbed
+    /// the timeline and center-followed the subtitle editor. Owning the touch
+    /// without cancelling it is not exclusivity.
+    ///
+    /// The tradeoff, and the reason this constant is not free: a touch this
+    /// recognizer received reaches its own view as
+    /// `touchesBegan -> touchesCancelled` and never `touchesEnded`, so any view
+    /// that completes an action from raw touch phases is silenced by it.
+    ///
+    /// What bounds that reach — and the reason the answer is NOT to flip this to
+    /// `false` — is the delegate: `shouldReceive(touch:)` refuses every touch
+    /// that no live ENABLED stage claims, so cancellation can never leave the
+    /// video stage rect minus its trailing volume column and bottom corner
+    /// handles. Measured (`gap-probe-plus.jsonl`, stage `(689,64,652×367)`): the
+    /// timeline lane's silence "+" at window `(1142,595)` was refused at
+    /// `should_receive_touch` with `reason:outside_stage`, so these recognizers
+    /// were not what cancelled it; the lane's own tap recognizer is the fix that
+    /// survives whichever ancestor recognizer did. Widening `shouldReceive` to
+    /// accept an unclaimed touch re-opens window-wide cancellation, which is why
+    /// the two rules are pinned together in `VideoSurfaceDragOwnershipPolicyTests`.
     static let cancelsTouchesInView = true
     static let minimumDirectionalComponent: CGFloat =
         TaptionCoreEngine.VideoSurfaceDragOwnershipGeometry.minimumDirectionalComponent
@@ -430,7 +456,11 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         )
         tapRecognizer.numberOfTouchesRequired = 1
         tapRecognizer.numberOfTapsRequired = 1
-        tapRecognizer.cancelsTouchesInView = true
+        // One rule for both window recognizers: cancellation is paired with the
+        // delegate's stage claim, so it can only ever reach a touch that landed
+        // on a live enabled stage.
+        tapRecognizer.cancelsTouchesInView =
+            VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView
         tapRecognizer.delaysTouchesBegan = false
         tapRecognizer.delaysTouchesEnded = false
         tapRecognizer.delegate = self

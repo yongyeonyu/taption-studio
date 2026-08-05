@@ -31,10 +31,10 @@ nonisolated enum MediaCodecVideoCodec: String, Equatable, Sendable {
         if lowered.contains("av1") || lowered.contains("av01") {
             return .av1
         }
-        if lowered.contains("vp8") || lowered.contains("vp80") {
+        if lowered.contains("vp8") || lowered.contains("vp80") || lowered.contains("vp08") {
             return .vp8
         }
-        if lowered.contains("vp9") || lowered.contains("vp90") {
+        if lowered.contains("vp9") || lowered.contains("vp90") || lowered.contains("vp09") {
             return .vp9
         }
         if lowered.contains("hevc") || lowered.contains("h.265") || lowered.contains("h265")

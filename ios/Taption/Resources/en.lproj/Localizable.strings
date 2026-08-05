@@ -2296,6 +2296,10 @@
 "Video" = "Video";
 "transcodeRequiredTemplate" = "{codec} video detected. Transcode required before editing.";
 "{codec} video detected. Transcode required before editing." = "{codec} video detected. Transcode required before editing.";
+"unsupportedMediaFormatTitle" = "Unsupported Video Format";
+"Unsupported Video Format" = "Unsupported Video Format";
+"unsupportedMediaFormatTemplate" = "This video format ({codec} in {container}) cannot be played on this device.";
+"This video format ({codec} in {container}) cannot be played on this device." = "This video format ({codec} in {container}) cannot be played on this device.";
 "videoAnalysisCutTabTitle" = "Cut Analysis";
 "Cut Analysis" = "Cut Analysis";
 "videoAnalysisMenuTitle" = "Video Analysis";

@@ -596,6 +596,133 @@ struct VideoSurfaceDragOwnershipPolicyTests {
         )
     }
 
+    // MARK: - Receive/cancel contract (backlog #43, owner 2026-08-05)
+
+    /// Measured stage geometry, `gap-probe-plus.jsonl` (iPad, landscape normal,
+    /// window 1376×1032): `video_surface_drag_ownership_geometry_updated`
+    /// reported `(689,64,652×367)`, `enablement:enabled`, `live_stage_count:1`.
+    private static let measuredStageFrame =
+        CGRect(x: 689, y: 64, width: 652, height: 367)
+
+    /// Backlog #43: both window recognizers run with
+    /// `cancelsTouchesInView = true`, so a touch they RECEIVE reaches its own
+    /// view as `touchesBegan -> touchesCancelled` and can never complete a raw
+    /// touch action. "Which touches do they receive" is therefore the exact
+    /// blast radius of that cancellation, and the delegate's stage claim — not
+    /// the touch type, and not the recognizer's own state — is what bounds it.
+    ///
+    /// Every raw-touch surface in the app sits outside the claimed stage area.
+    /// The first point is the measurement that once blamed these recognizers for
+    /// the dead silence "+": in the same session `should_receive_touch` answered
+    /// `claimed:false reason:outside_stage` for window `(1142,595)`.
+    @Test func windowCancellationCannotReachARawTouchSurfaceOutsideTheStage() {
+        let frame = Self.measuredStageFrame
+        let rawTouchSurfacePoints: [CGPoint] = [
+            CGPoint(x: 1_142, y: 595),  // TimelineSilenceAddTouchOverlayView "+"
+            CGPoint(x: 688, y: 900),    // TimelineTrackpadTouchSurface widget
+            CGPoint(x: 400, y: 520),    // TimelineViewportCanvas.TouchView
+            CGPoint(x: 300, y: 300)     // SubtitleEditorScrubTranscriptHostView
+        ]
+
+        for point in rawTouchSurfacePoints {
+            let probes = [stage(touchAt: point, frame: frame)]
+            #expect(VideoSurfaceDragOwnershipPolicy.claimIndex(among: probes) == nil)
+            #expect(
+                VideoSurfaceDragOwnershipPolicy.refusal(among: probes)
+                    == .outsideStage
+            )
+        }
+
+        // The touch TYPE never saves them: the playback tap accepts every
+        // finger, so the claim is the only gate keeping it off these surfaces.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+                .direct, isTapCandidate: true
+            )
+        )
+
+        // Positive control: the stage itself is still owned, or the drag
+        // ownership this cancellation exists for would be gone.
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.claimIndex(
+                among: [
+                    stage(
+                        touchAt: CGPoint(x: frame.midX, y: frame.midY),
+                        frame: frame
+                    )
+                ]
+            ) == 0
+        )
+    }
+
+    /// The two raw-touch surfaces that DO overlap the stage rectangle keep their
+    /// own input through the claim exclusions, not through luck: the volume
+    /// track's window gestures own the trailing column, and the landscape
+    /// editing "ㄴ" resize hit view owns the bottom corners.
+    @Test func inStageRawTouchSurfacesAreRefusedByTheClaimExclusions() {
+        let frame = Self.measuredStageFrame
+        let volumeColumn = CGPoint(x: frame.maxX - 12, y: frame.midY)
+        let bottomLeftResizeCorner = CGPoint(x: frame.minX + 10, y: frame.maxY - 10)
+        let bottomRightResizeCorner = CGPoint(x: frame.maxX - 10, y: frame.maxY - 10)
+
+        for point in [volumeColumn, bottomLeftResizeCorner, bottomRightResizeCorner] {
+            let probes = [stage(touchAt: point, frame: frame)]
+            #expect(VideoSurfaceDragOwnershipPolicy.claimIndex(among: probes) == nil)
+            #expect(
+                VideoSurfaceDragOwnershipPolicy.refusal(among: probes)
+                    == .excludedControl
+            )
+        }
+
+        // Home (no project open) is the third bound: the touch widget drives the
+        // 최근 프로젝트 list there, and an unloaded video disarms every claim.
+        let homeProbes = [
+            stage(
+                touchAt: CGPoint(x: frame.midX, y: frame.midY),
+                frame: frame,
+                isEnabled: VideoSurfaceDragOwnershipPolicy.enablement(
+                    isVideoLoaded: false,
+                    isCanvasControlsPresented: false,
+                    isCanvasAdjustModeActive: false
+                ).isEnabled
+            )
+        ]
+        #expect(VideoSurfaceDragOwnershipPolicy.claimIndex(among: homeProbes) == nil)
+    }
+
+    /// The contract is only load-bearing if both recognizers read the same
+    /// cancellation rule AND the delegate still refuses an unclaimed touch.
+    /// Widening either half re-opens window-wide touch cancellation.
+    @Test func bothWindowRecognizersPairCancellationWithTheStageClaim() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/VideoPlayerPanelView.swift"
+                ),
+            encoding: .utf8
+        )
+
+        // One rule, both recognizers: the pan install, the tap install and the
+        // policy declaration.
+        let ruleReferences = source.components(
+            separatedBy: "VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView"
+        ).count - 1
+        #expect(ruleReferences >= 2)
+        #expect(!source.contains("tapRecognizer.cancelsTouchesInView = true"))
+        #expect(VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView)
+
+        // The bounding half: no touch is received without a live enabled stage
+        // claiming its window point.
+        #expect(source.contains("shouldReceive touch: UITouch"))
+        #expect(
+            source.contains("let stage = claimingStage(forWindowPoint: windowPoint)")
+        )
+        #expect(source.contains("guard let stage else { return false }"))
+    }
+
     /// A disabled stage (canvas controls / adjust mode own the surface) must
     /// not shadow a live sibling stage that does own the touch.
     @Test func disabledStageDoesNotShadowTheLiveOne() {

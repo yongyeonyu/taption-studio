@@ -2073,6 +2073,10 @@
 "Video" = "앨범";
 "transcodeRequiredTemplate" = "{codec} 영상입니다. 편집하려면 먼저 변환해야 합니다.";
 "{codec} video detected. Transcode required before editing." = "{codec} 영상입니다. 편집하려면 먼저 변환해야 합니다.";
+"unsupportedMediaFormatTitle" = "지원하지 않는 영상 형식";
+"Unsupported Video Format" = "지원하지 않는 영상 형식";
+"unsupportedMediaFormatTemplate" = "이 영상 형식({codec} / {container})은 이 기기에서 재생할 수 없습니다.";
+"This video format ({codec} in {container}) cannot be played on this device." = "이 영상 형식({codec} / {container})은 이 기기에서 재생할 수 없습니다.";
 "videoAnalysisCutTabTitle" = "컷 분석";
 "Cut Analysis" = "컷 분석";
 "videoAnalysisMenuTitle" = "영상 분석";

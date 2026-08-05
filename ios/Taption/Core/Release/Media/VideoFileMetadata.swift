@@ -235,13 +235,36 @@ nonisolated struct VideoFileMetadata: Equatable {
             )
         }
 
-        let trackLoaded = try? await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        // `.formatDescriptions` rides along in the track load the core stage
+        // already performs (no extra AVFoundation round trip). Owner (build 37,
+        // iPhone): 영상 정보 could open before the deferred supplement landed and
+        // the Video Codec row then read "Information unknown". Container and
+        // codec are cheap and identity-stable, so they publish with stage 1 and
+        // the supplement below re-applies the identical values.
+        let trackLoaded = try? await track.load(
+            .naturalSize,
+            .preferredTransform,
+            .nominalFrameRate,
+            .formatDescriptions
+        )
         appendStageTiming("core_video_track_properties", since: &stageStartedAt, into: &timings)
         let naturalSize = trackLoaded?.0 ?? .zero
         let preferredTransform = trackLoaded?.1 ?? .identity
         let nominalFrameRate = trackLoaded?.2 ?? 30
         let fps = max(Double(nominalFrameRate), 1)
         let transformedSize = naturalSize.applying(preferredTransform)
+        var coreDetails = VideoFileExtendedMetadata.empty
+        coreDetails.container = containerLabel(for: (asset as? AVURLAsset)?.url)
+        if let formatDescription = trackLoaded?.3.first {
+            let extensions = CMFormatDescriptionGetExtensions(formatDescription) as NSDictionary?
+            coreDetails.codec = codecLabel(
+                codecType: CMFormatDescriptionGetMediaSubType(formatDescription),
+                formatName: stringValue(
+                    forExtensionKey: kCMFormatDescriptionExtension_FormatName,
+                    in: extensions
+                )
+            )
+        }
         return VideoFileCoreMetadataLoadResult(
             metadata: VideoFileMetadata(
                 duration: duration,
@@ -250,7 +273,7 @@ nonisolated struct VideoFileMetadata: Equatable {
                     width: abs(transformedSize.width),
                     height: abs(transformedSize.height)
                 ),
-                details: .empty,
+                details: coreDetails,
                 sourceTimecode: nil
             ),
             hasVideoTrack: true,
@@ -694,40 +717,14 @@ nonisolated struct VideoFileMetadata: Equatable {
         return extensions[key] ?? extensions[key as String]
     }
 
+    /// Single shared naming table (`MediaVideoCodecNaming`) so the 영상 정보 popup
+    /// and the ingest codec probe can never disagree, and so an unmapped code
+    /// still renders its four-character code instead of an empty row.
     private static func codecLabel(codecType: FourCharCode, formatName: String?) -> String {
-        let fourCC = fourCharacterCode(codecType)
-        let base: String
-        switch fourCC {
-        case "avc1", "avc3":
-            base = "H.264 / AVC"
-        case "hvc1", "hev1":
-            base = "HEVC / H.265"
-        case "dvh1", "dvhe":
-            base = "Dolby Vision"
-        case "av01":
-            base = "AV1"
-        case "vp09":
-            base = "VP9"
-        case "mp4v":
-            base = "MPEG-4 Visual"
-        case "aac ":
-            base = "AAC"
-        case "ac-3":
-            base = "AC-3"
-        case "ec-3":
-            base = "E-AC-3"
-        case "lpcm":
-            base = "Linear PCM"
-        default:
-            base = formatName?.isEmpty == false ? formatName! : fourCC.uppercased()
-        }
-
-        guard let formatName,
-              !formatName.isEmpty,
-              formatName.caseInsensitiveCompare(base) != .orderedSame else {
-            return base
-        }
-        return "\(base) | \(formatName)"
+        MediaVideoCodecNaming.displayName(
+            fourCC: fourCharacterCode(codecType),
+            formatName: formatName
+        )
     }
 
     private static func mappedColorPrimaries(_ rawValue: String?) -> String? {

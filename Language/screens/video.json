@@ -787,6 +787,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "unsupportedMediaFormatTitle",
+      "source": "Unsupported Video Format",
+      "eng": "Unsupported Video Format",
+      "kor": "지원하지 않는 영상 형식",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "unsupportedMediaFormatTemplate",
+      "source": "This video format ({codec} in {container}) cannot be played on this device.",
+      "eng": "This video format ({codec} in {container}) cannot be played on this device.",
+      "kor": "이 영상 형식({codec} / {container})은 이 기기에서 재생할 수 없습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "videoAnalysisCutTabTitle",
       "source": "Cut Analysis",
       "eng": "Cut Analysis",

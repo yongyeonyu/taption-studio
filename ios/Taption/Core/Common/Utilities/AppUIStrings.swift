@@ -1002,6 +1002,14 @@ enum AppUIStrings {
     static func transcodeRequired(codec: String) -> String {
         transcodeRequiredTemplate.replacingOccurrences(of: "{codec}", with: codec)
     }
+    static let unsupportedMediaFormatTitle = "Unsupported Video Format"
+    static let unsupportedMediaFormatTemplate =
+        "This video format ({codec} in {container}) cannot be played on this device."
+    static func unsupportedMediaFormat(codec: String, container: String) -> String {
+        unsupportedMediaFormatTemplate
+            .replacingOccurrences(of: "{codec}", with: codec)
+            .replacingOccurrences(of: "{container}", with: container)
+    }
 
     static let localProjectSavingMessage = "Saving project..."
 

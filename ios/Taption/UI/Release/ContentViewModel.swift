@@ -480,6 +480,12 @@ final class ContentViewModel: ObservableObject {
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
     @Published var projectImportErrorMessage: String?
+    /// Set when the ingest probe refuses a source no decoder on this device can
+    /// present (WebM/Matroska, or a track AVFoundation cannot open). Without it
+    /// the refusal is invisible: the phone Home screen has no status footer, so
+    /// the owner would only see "nothing happened". Carries the catalog template
+    /// plus its replacements, so the alert localizes like every other UI string.
+    @Published var unsupportedMediaFormatPrompt: UnsupportedMediaFormatPrompt?
     @Published var photoLibraryAccessDeniedPromptContext: String?
     @Published var statusMessage: String
     @Published var isPlaying = false

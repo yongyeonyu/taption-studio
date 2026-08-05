@@ -4,6 +4,36 @@ import Foundation
 import QuartzCore
 import TaptionCoreEngine
 
+/// Height budget for the 영상 정보 card's scrolling detail list.
+///
+/// Owner (build 37, iPhone): the popup "does not show the codec". It does own a
+/// Video Codec row — it was simply unreachable. The list is laid out two cells
+/// per line, so on a compact phone column nearly every value wraps to two lines
+/// and the 영상 파일 + 재생 시간 sections alone fill a fixed 280pt viewport; the
+/// 영상 트랙 section holding 비디오 코덱 sat below the fold with no affordance
+/// saying more existed. The pad's wide columns keep those same rows single-line,
+/// which is why the identical card read correctly there.
+nonisolated enum VideoInfoDetailPopupLayoutPolicy {
+    /// Unchanged iPad/regular-width budget.
+    static let regularMaximumScrollHeight: CGFloat = 280
+    static let compactMaximumScrollHeight: CGFloat = 560
+    static let compactAvailableHeightFraction: CGFloat = 0.62
+
+    static func scrollMaximumHeight(
+        availableHeight: CGFloat,
+        isCompactWidth: Bool
+    ) -> CGFloat {
+        guard isCompactWidth else { return regularMaximumScrollHeight }
+        guard availableHeight.isFinite, availableHeight > 0 else {
+            return regularMaximumScrollHeight
+        }
+        return max(
+            regularMaximumScrollHeight,
+            min(availableHeight * compactAvailableHeightFraction, compactMaximumScrollHeight)
+        )
+    }
+}
+
 struct VideoInfoDetailPopupView: View {
     /// Stable `ui_popup_lifecycle` name of the 영상 정보 card.
     static let popupKind = "video_info"
@@ -15,6 +45,7 @@ struct VideoInfoDetailPopupView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var cardFrame: CGRect = .zero
     /// Identity of THIS presentation. The card owns its own structural branch in
@@ -24,7 +55,11 @@ struct VideoInfoDetailPopupView: View {
     @State private var presentationToken = UUID().uuidString
 
     var body: some View {
-        GeometryReader { _ in
+        GeometryReader { proxy in
+            let detailScrollMaximumHeight = VideoInfoDetailPopupLayoutPolicy.scrollMaximumHeight(
+                availableHeight: proxy.size.height,
+                isCompactWidth: horizontalSizeClass == .compact
+            )
             ZStack {
                 editorInterfaceSettings.palette.overlayScrim
                     .ignoresSafeArea()
@@ -73,7 +108,7 @@ struct VideoInfoDetailPopupView: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 280)
+                    .frame(maxHeight: detailScrollMaximumHeight)
                     .background(
                         editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
                     )

@@ -219,12 +219,19 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
 
     /// Owner 2026-08-05, measured (`silence-inert-rS4`): `hitTest` claimed
     /// every press inside the painted gap (`claimed=true`, targets exactly on
-    /// the painted rect) and yet no touch phase ever reached the add path. Raw
-    /// `touchesBegan/Ended` on a view are cancellable by ANY recognizer above
-    /// it — the app installs window-level pan/tap recognizers for video-stage
-    /// drag ownership with `cancelsTouchesInView = true` — so the tap has to be
-    /// owned by a recognizer on THIS view, which touch cancellation cannot
-    /// silence. Pan keeps using the raw phases, which cancellation may end.
+    /// the painted rect) and yet no touch phase ever reached the add path — the
+    /// press arrived as `began -> cancelled`, never `ended`.
+    ///
+    /// Raw `touchesBegan/Ended` on a view are cancellable by ANY recognizer that
+    /// receives the same touch, and this lane cannot enumerate them. Backlog #43
+    /// re-checked the obvious suspect and cleared it: `gap-probe-plus.jsonl`
+    /// from the same session shows the window-level video-stage recognizers
+    /// REFUSING this exact touch at `should_receive_touch`
+    /// (`claimed:false reason:outside_stage`), so the canceller is another
+    /// recognizer above this view. That is precisely why the add is owned by a
+    /// recognizer on THIS view, which touch cancellation cannot silence,
+    /// instead of by a negotiation with one named recognizer. Pan keeps using
+    /// the raw phases, which cancellation may end.
     @objc private func handleTapRecognizer(_ recognizer: UITapGestureRecognizer) {
         let point = recognizer.location(in: self)
         logTouchPhase("tap_recognizer", at: point)

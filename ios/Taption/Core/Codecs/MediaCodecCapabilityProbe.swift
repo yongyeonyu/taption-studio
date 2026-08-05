@@ -23,6 +23,29 @@ nonisolated enum MediaCodecCapabilityProbe {
         )
     }
 
+    /// Whether VideoToolbox can decode `codec` on THIS device right now.
+    ///
+    /// AV1 is hardware-only on Apple platforms (no VideoToolbox software AV1
+    /// decoder), so this single answer decides whether an `av01` source can be
+    /// edited directly or has to take the dav1d compatibility route. VP8/VP9
+    /// stay `false`: their only in-app route is the libvpx software decoder,
+    /// and AVFoundation cannot demux their usual WebM container regardless.
+    static func supportsHardwareDecode(
+        for codec: MediaCodecVideoCodec,
+        probe: @Sendable (CMVideoCodecType) -> Bool = { VTIsHardwareDecodeSupported($0) }
+    ) -> Bool {
+        switch codec {
+        case .av1:
+            return probe(kCMVideoCodecType_AV1)
+        case .hevc:
+            return probe(kCMVideoCodecType_HEVC)
+        case .h264:
+            return probe(kCMVideoCodecType_H264)
+        case .vp8, .vp9, .unknown:
+            return false
+        }
+    }
+
     static func supportsHardwareHEVCEncode() -> Bool {
         guard #available(iOS 17.4, *) else {
             return false

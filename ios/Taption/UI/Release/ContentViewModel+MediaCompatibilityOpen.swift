@@ -57,17 +57,64 @@ extension ContentViewModel {
                 async let metadataLoad = VideoFileMetadata.load(from: sourceAsset)
                 async let av1Detection = self.detectAV1Codec(in: sourceAsset)
                 async let compatibilityInspection: MediaCompatibilityInspection? = try? await MediaCompatibilityInspector.inspect(url: url)
-                let (sourceMetadata, isAV1, inspection) = await (
+                async let playabilityProbe = MediaIngestAssetProbe.load(from: sourceAsset)
+                let (sourceMetadata, isAV1, inspection, playability) = await (
                     metadataLoad,
                     av1Detection,
-                    compatibilityInspection
+                    compatibilityInspection,
+                    playabilityProbe
                 )
                 guard !Task.isCancelled else { return }
-                let compatibilityCodec = inspection?.codec ?? .unknown
-                let requiresCompatibilityTranscode = isAV1
-                    || compatibilityCodec == .vp8
-                    || compatibilityCodec == .vp9
-                if requiresCompatibilityTranscode {
+                let inspectedCodec = inspection?.codec ?? .unknown
+                // The libwebm bridge only names VP8/VP9, so an AV1 WebM would
+                // reach the refusal message as "Unknown". Sniff the Matroska
+                // CodecID (bounded prefix read, off the main actor) only when
+                // nothing better is already known.
+                let matroskaCodec = inspectedCodec == .unknown
+                    && MediaIngestCodecPolicy.isUnsupportedContainer(url.pathExtension)
+                    ? await Task.detached(priority: .userInitiated) {
+                        MatroskaCodecIDSniffer.codec(at: url)
+                    }.value
+                    : nil
+                guard !Task.isCancelled else { return }
+                let compatibilityCodec = inspectedCodec == .unknown
+                    ? (matroskaCodec?.codec ?? .unknown)
+                    : inspectedCodec
+                let probe = MediaIngestCodecProbe(
+                    container: url.pathExtension,
+                    videoCodec: isAV1 ? .av1 : compatibilityCodec,
+                    codecFourCC: nonEmptyFourCC(
+                        playability.codecFourCC,
+                        fallback: inspection?.codecFourCC
+                            ?? matroskaCodec?.fourCC
+                            ?? (isAV1 ? "av01" : "")
+                    ),
+                    isPlayable: playability.isPlayable,
+                    hasVideoTrack: playability.hasVideoTrack,
+                    hardwareDecodeSupported: MediaCodecCapabilityProbe.supportsHardwareDecode(
+                        for: isAV1 ? .av1 : compatibilityCodec
+                    )
+                )
+                let ingestPath = MediaIngestCodecPolicy.path(for: probe)
+                self.logAutomation(
+                    "media_ingest_codec_probe",
+                    fields: MediaIngestCodecPolicy.automationFields(
+                        for: probe,
+                        path: ingestPath,
+                        source: "file_direct",
+                        filename: displayName
+                    )
+                )
+                if ingestPath == .rejected {
+                    // Never leave a silent black preview behind: AVFoundation
+                    // cannot demux this container/codec pair at all.
+                    self.presentUnsupportedMediaFormat(
+                        codec: MediaVideoCodecNaming.canonicalName(fourCC: probe.codecFourCC),
+                        container: probe.container.uppercased()
+                    )
+                    return
+                }
+                if ingestPath == .conversionPrompt {
                     let sourceCodec: MediaCodecVideoCodec = isAV1 ? .av1 : compatibilityCodec
                     let sourceDuration = inspection?.durationSeconds ?? sourceMetadata.duration
                     switch AV1EncodedMediaCache.lookup(
@@ -200,9 +247,45 @@ extension ContentViewModel {
 
             let detectionTask = Task { [weak self] in
                 guard let self else { return }
-                let isAV1 = await self.detectAV1Codec(in: video.asset)
+                async let av1Detection = self.detectAV1Codec(in: video.asset)
+                async let playabilityProbe = MediaIngestAssetProbe.load(from: video.asset)
+                let (isAV1, playability) = await (av1Detection, playabilityProbe)
                 guard !Task.isCancelled else { return }
-                if isAV1 {
+                let sourceCodec: MediaCodecVideoCodec = isAV1
+                    ? .av1
+                    : MediaCodecVideoCodec.from(label: playability.codecFourCC)
+                let probe = MediaIngestCodecProbe(
+                    container: (video.asset as? AVURLAsset)?.url.pathExtension ?? "",
+                    videoCodec: sourceCodec,
+                    codecFourCC: nonEmptyFourCC(
+                        playability.codecFourCC,
+                        fallback: isAV1 ? "av01" : ""
+                    ),
+                    isPlayable: playability.isPlayable,
+                    hasVideoTrack: playability.hasVideoTrack,
+                    hardwareDecodeSupported: MediaCodecCapabilityProbe.supportsHardwareDecode(
+                        for: sourceCodec
+                    )
+                )
+                let ingestPath = MediaIngestCodecPolicy.path(for: probe)
+                self.logAutomation(
+                    "media_ingest_codec_probe",
+                    fields: MediaIngestCodecPolicy.automationFields(
+                        for: probe,
+                        path: ingestPath,
+                        source: "photo_library",
+                        filename: video.displayName
+                    )
+                )
+                switch ingestPath {
+                case .rejected:
+                    self.presentUnsupportedMediaFormat(
+                        codec: MediaVideoCodecNaming.canonicalName(fourCC: probe.codecFourCC),
+                        container: probe.container.isEmpty
+                            ? "PHOTOS"
+                            : probe.container.uppercased()
+                    )
+                case .conversionPrompt:
                     let sourceDuration = (try? await video.asset.load(.duration))
                         .map { FrameTimeQuantizer.seconds(from: $0) }
                         ?? 0
@@ -212,13 +295,29 @@ extension ContentViewModel {
                         displayName: video.displayName,
                         sourceDuration: sourceDuration,
                         source: "photo_library",
-                        sourceCodec: .av1
+                        sourceCodec: sourceCodec == .unknown ? .av1 : sourceCodec
                     )
-                } else {
+                case .directEdit:
                     openDirectVideo()
                 }
             }
             self.mediaOpenPreparationTask = detectionTask
+        }
+
+        /// Publishes the refusal to both the status log (iPad footer) and the
+        /// modal alert (visible on Home and on the phone, which has no footer).
+        private func presentUnsupportedMediaFormat(codec: String, container: String) {
+            let prompt = UnsupportedMediaFormatPrompt(codec: codec, container: container)
+            statusMessage = prompt.resolvedSourceText
+            unsupportedMediaFormatPrompt = prompt
+        }
+
+        /// The measured four-character code wins; the container inspector (and
+        /// finally the AV1 detector) only fill in when the platform could not
+        /// read a format description at all.
+        private nonisolated func nonEmptyFourCC(_ value: String, fallback: String) -> String {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? fallback : trimmed
         }
 
         private func presentAV1TranscodingPrompt(

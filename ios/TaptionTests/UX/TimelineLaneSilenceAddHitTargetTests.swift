@@ -149,11 +149,15 @@ struct TimelineLaneSilenceAddHitTargetTests {
 
     /// Owner 2026-08-05, measured (`silence-inert-rP2`): the lane's "+" tap
     /// reached `hitTest` and was CLAIMED, then arrived as
-    /// `began -> cancelled` — never `ended` — because the app installs
-    /// window-level video-stage drag recognizers with
-    /// `cancelsTouchesInView = true`. Raw touch phases alone can therefore
-    /// never complete a tap on this view, so the add is also owned by a
-    /// recognizer ON this view, which touch cancellation cannot silence.
+    /// `began -> cancelled` — never `ended`.
+    ///
+    /// Backlog #43 corrected the cause: `gap-probe-plus.jsonl` from the same
+    /// session shows the window-level video-stage recognizers REFUSING this
+    /// touch at `should_receive_touch` (`claimed:false reason:outside_stage`),
+    /// so they are not the canceller — some other recognizer above this view
+    /// is. Raw touch phases alone therefore cannot be relied on to complete a
+    /// tap here, and the add is also owned by a recognizer ON this view, which
+    /// touch cancellation cannot silence.
     @Test func OverlayOwnsACancellationProofTapRecognizer() {
         let fixture = LaneOverlayFixture()
         let taps = (fixture.view.gestureRecognizers ?? [])
