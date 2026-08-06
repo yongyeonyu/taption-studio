@@ -1029,6 +1029,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let plannedWindowCount: Int
     let effectiveWindowDuration: TimeInterval
     let resolvedLocaleIdentifier: String
+    /// Captured at recognition start so a settings change while a long job is
+    /// running cannot change which learned timing values finalize its output.
+    let dlTimingProfile: SubtitleDLTimingProfile?
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
     let runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?
 
@@ -1045,6 +1048,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         plannedWindowCount: Int = 0,
         effectiveWindowDuration: TimeInterval = 0,
         resolvedLocaleIdentifier: String = "ko-KR",
+        dlTimingProfile: SubtitleDLTimingProfile? = nil,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
     ) {
@@ -1060,6 +1064,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.plannedWindowCount = plannedWindowCount
         self.effectiveWindowDuration = effectiveWindowDuration
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
+        self.dlTimingProfile = dlTimingProfile
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.runtimeMetrics = runtimeMetrics
     }
@@ -2319,6 +2324,69 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
         usesLoRA: Bool
     ) -> WhisperSubtitlePackagingProfile {
         usesLoRA ? forLanguageTag(languageTag) : .genericInitial
+    }
+}
+
+/// Runtime-ready view of the language DL artifact's `timing` payload. The
+/// profile is carried with progressive snapshots so these learned values can be
+/// applied again at the final editor-publication boundary, after aggregation
+/// and exact-cut snapping have finished.
+nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
+    let profileID: String
+    let policyVersion: String
+    let sourceSHA256: String
+    let hardMaxDurationMinSec: TimeInterval
+    let hardMaxDurationSec: TimeInterval
+    let minDurationSec: TimeInterval
+    let maxCPS: Double
+    let wordGapBreakSec: TimeInterval
+    let allowsSubtitleStartAdjustment: Bool
+    let allowsSubtitleEndAdjustment: Bool
+    let allowsSubtitleSpacingAdjustment: Bool
+    let immutableCutAlignedEdges: Bool
+
+    var isStructurallyValid: Bool {
+        !profileID.isEmpty
+            && !policyVersion.isEmpty
+            && sourceSHA256.count == 64
+            && sourceSHA256.allSatisfy(\.isHexDigit)
+            && hardMaxDurationMinSec.isFinite
+            && hardMaxDurationMinSec > 0
+            && hardMaxDurationSec.isFinite
+            && hardMaxDurationSec >= hardMaxDurationMinSec
+            && minDurationSec.isFinite
+            && minDurationSec > 0
+            && minDurationSec <= hardMaxDurationSec
+            && maxCPS.isFinite
+            && maxCPS > 0
+            && wordGapBreakSec.isFinite
+            && wordGapBreakSec >= 0
+            && (allowsSubtitleStartAdjustment || allowsSubtitleEndAdjustment)
+    }
+
+    static func forLanguageTag(_ languageTag: String?) -> SubtitleDLTimingProfile? {
+        guard let resolved = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag),
+              resolved.languageSpecificDLEnabled,
+              let profileID = resolved.dlPolicyID,
+              let timing = resolved.dlTiming else {
+            return nil
+        }
+        let adjustments = Set(resolved.dlAllowedAdjustments)
+        let profile = SubtitleDLTimingProfile(
+            profileID: profileID,
+            policyVersion: LanguageSubtitlePolicyLibrary.policyVersion,
+            sourceSHA256: LanguageSubtitlePolicyLibrary.bundleSHA256,
+            hardMaxDurationMinSec: timing.hardMaxDurationMinSec,
+            hardMaxDurationSec: timing.hardMaxDurationSec,
+            minDurationSec: timing.minDurationSec,
+            maxCPS: timing.maxCPS,
+            wordGapBreakSec: timing.wordGapBreakSec,
+            allowsSubtitleStartAdjustment: adjustments.contains("subtitle_start"),
+            allowsSubtitleEndAdjustment: adjustments.contains("subtitle_end"),
+            allowsSubtitleSpacingAdjustment: adjustments.contains("subtitle_spacing"),
+            immutableCutAlignedEdges: resolved.timingPriority.immutableCutAlignedEdges
+        )
+        return profile.isStructurallyValid ? profile : nil
     }
 }
 

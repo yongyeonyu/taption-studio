@@ -421,6 +421,9 @@ enum SpeechAutoCaptionSegmentMapper {
         let timing = SubtitleTimingRefinementContext(
             policy: timingPolicy,
             languageTag: languageTag,
+            dlTimingProfile: usesTimingRefinement
+                ? SubtitleDLTimingProfile.forLanguageTag(languageTag)
+                : nil,
             speechEdges: SubtitleSpeechEdgeTable(speechRanges: speechRanges),
             framesPerSecond: framesPerSecond,
             jobID: jobID,

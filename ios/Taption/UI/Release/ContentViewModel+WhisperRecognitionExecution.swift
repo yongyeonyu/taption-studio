@@ -1168,6 +1168,7 @@ extension ContentViewModel {
             plannedWindowCount: packet.plannedWindowCount,
             effectiveWindowDuration: packet.effectiveWindowDuration,
             resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
+            dlTimingProfile: packet.dlTimingProfile,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
         )
@@ -1495,6 +1496,11 @@ extension ContentViewModel {
                     plannedWindowCount: stt1FinalPacket.plannedWindowCount,
                     effectiveWindowDuration: stt1FinalPacket.effectiveWindowDuration,
                     resolvedLocaleIdentifier: stt1FinalPacket.resolvedLocaleIdentifier,
+                    dlTimingProfile: usesDL
+                        ? SubtitleDLTimingProfile.forLanguageTag(
+                            stt1FinalPacket.resolvedLocaleIdentifier
+                        )
+                        : nil,
                     audioPreprocessingMetrics: stt1FinalPacket.audioPreprocessingMetrics,
                     runtimeMetrics: stt1FinalPacket.runtimeMetrics
                 )

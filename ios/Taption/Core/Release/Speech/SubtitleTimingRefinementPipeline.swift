@@ -138,6 +138,7 @@ nonisolated enum SubtitleTimingSnapSearch {
 nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
     let policy: SubtitleTimingPolicy
     let languageTag: String?
+    let dlTimingProfile: SubtitleDLTimingProfile?
     let wordBoundaries: SubtitleWordBoundaryTable
     let speechEdges: SubtitleSpeechEdgeTable
     /// Timeline FPS. `nil` disables frame quantization instead of assuming a
@@ -156,6 +157,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
     static let inactive = SubtitleTimingRefinementContext(
         policy: .disabled,
         languageTag: nil,
+        dlTimingProfile: nil,
         wordBoundaries: .empty,
         speechEdges: .empty,
         framesPerSecond: nil,
@@ -170,6 +172,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
     init(
         policy: SubtitleTimingPolicy,
         languageTag: String?,
+        dlTimingProfile: SubtitleDLTimingProfile? = nil,
         wordBoundaries: SubtitleWordBoundaryTable = .empty,
         speechEdges: SubtitleSpeechEdgeTable = .empty,
         framesPerSecond: Double? = nil,
@@ -182,6 +185,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
     ) {
         self.policy = policy
         self.languageTag = languageTag
+        self.dlTimingProfile = dlTimingProfile
         self.wordBoundaries = wordBoundaries
         self.speechEdges = speechEdges
         self.framesPerSecond = framesPerSecond.flatMap {
@@ -204,6 +208,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         SubtitleTimingRefinementContext(
             policy: policy,
             languageTag: languageTag,
+            dlTimingProfile: dlTimingProfile,
             wordBoundaries: wordBoundaries,
             speechEdges: speechEdges,
             framesPerSecond: framesPerSecond,
@@ -226,6 +231,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         SubtitleTimingRefinementContext(
             policy: policy,
             languageTag: languageTag,
+            dlTimingProfile: dlTimingProfile,
             wordBoundaries: SubtitleWordBoundaryTable(wordTimings: timings, policy: policy),
             speechEdges: speechEdges,
             framesPerSecond: framesPerSecond,
@@ -270,6 +276,9 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
     var wordTimestampElapsed: TimeInterval?
     var wordTimestampAlignmentRuns: Int?
     var wordTimestampsSupported: Bool?
+    var dlTimingProfileID: String?
+    var dlTimingPolicyVersion: String?
+    var dlTimingSourceSHA256: String?
 
     var meanMovedEdgeShiftSeconds: TimeInterval {
         movedEdgeCount > 0 ? totalEdgeShiftSeconds / Double(movedEdgeCount) : 0
@@ -317,6 +326,16 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
         }
         if let wordTimestampsSupported {
             fields["word_timestamps_supported"] = .bool(wordTimestampsSupported)
+        }
+        fields["dl_timing_profile_applied"] = .bool(dlTimingProfileID != nil)
+        if let dlTimingProfileID {
+            fields["dl_timing_profile_id"] = .string(dlTimingProfileID)
+        }
+        if let dlTimingPolicyVersion {
+            fields["dl_timing_policy_version"] = .string(dlTimingPolicyVersion)
+        }
+        if let dlTimingSourceSHA256 {
+            fields["dl_timing_source_sha256"] = .string(dlTimingSourceSHA256)
         }
         if let jobID {
             fields["job_id"] = .string(jobID.uuidString)
@@ -374,12 +393,19 @@ nonisolated enum SubtitleTimingRefinementPipeline {
         metrics.wordTimestampElapsed = context.wordTimestampElapsed
         metrics.wordTimestampAlignmentRuns = context.wordTimestampAlignmentRuns
         metrics.wordTimestampsSupported = context.wordTimestampsSupported
+        metrics.dlTimingProfileID = context.dlTimingProfile?.profileID
+        metrics.dlTimingPolicyVersion = context.dlTimingProfile?.policyVersion
+        metrics.dlTimingSourceSHA256 = context.dlTimingProfile?.sourceSHA256
 
         guard context.isActive, !packets.isEmpty else {
             return SubtitleTimingRefinementResult(packets: packets, metrics: metrics)
         }
 
         let policy = context.policy
+        let minimumDuration = context.dlTimingProfile?.minDurationSec ?? profile.minDurationSec
+        let hardMaximumDuration = context.dlTimingProfile?.hardMaxDurationSec
+            ?? profile.hardMaxDurationSec
+        let maximumCharactersPerSecond = context.dlTimingProfile?.maxCPS ?? profile.maxCPS
         let ordered = packets.sorted { lhs, rhs in
             if lhs.start == rhs.start { return lhs.sequence < rhs.sequence }
             return lhs.start < rhs.start
@@ -459,25 +485,25 @@ nonisolated enum SubtitleTimingRefinementPipeline {
             let ceiling = index + 1 < edges.count ? edges[index + 1].start : TimeInterval.greatestFiniteMagnitude
 
             if policy.restoresMinimumDurationAfterSnap,
-               end - start < profile.minDurationSec - 1e-9 {
-                let target = min(start + profile.minDurationSec, max(start, ceiling))
+               end - start < minimumDuration - 1e-9 {
+                let target = min(start + minimumDuration, max(start, ceiling))
                 if target > end {
                     end = target
                     metrics.minimumDurationRepairCount += 1
                 }
             }
             if policy.capsMaximumDurationAfterSnap,
-               end - start > profile.hardMaxDurationSec + 1e-9,
-               originalDuration <= profile.hardMaxDurationSec + 1e-9 {
-                end = start + profile.hardMaxDurationSec
+               end - start > hardMaximumDuration + 1e-9,
+               originalDuration <= hardMaximumDuration + 1e-9 {
+                end = start + hardMaximumDuration
                 metrics.maximumDurationClampCount += 1
             }
             if policy.repairsCPSAfterSnap {
                 let characters = ordered[index].text.filter { !$0.isWhitespace }.count
-                let requiredDuration = Double(characters) / max(0.1, profile.maxCPS)
+                let requiredDuration = Double(characters) / max(0.1, maximumCharactersPerSecond)
                 if end - start < requiredDuration - 1e-9 {
                     let allowed = min(
-                        start + min(requiredDuration, profile.hardMaxDurationSec),
+                        start + min(requiredDuration, hardMaximumDuration),
                         max(start, ceiling)
                     )
                     if allowed > end {
@@ -494,7 +520,7 @@ nonisolated enum SubtitleTimingRefinementPipeline {
             let normalizedFPS = FrameClockSync.normalizeFPS(fps)
             let minimumDurationFrames = max(
                 1,
-                FrameClockSync.frame(for: profile.minDurationSec, fps: normalizedFPS, mode: .ceil)
+                FrameClockSync.frame(for: minimumDuration, fps: normalizedFPS, mode: .ceil)
             )
             let separationFrames = FrameClockSync.frame(
                 for: policy.minimumCueSeparationSeconds,
@@ -682,6 +708,224 @@ nonisolated enum SubtitleTimingRefinementPipeline {
             .joined(separator: " ")
         guard policy.identicalTextMergeFoldsCase else { return collapsed }
         return collapsed.folding(options: [.caseInsensitive], locale: locale)
+    }
+}
+
+/// Accounting for the last Timing (DL) pass at the editor publication seam.
+/// This is separate from the per-window timing probe because progressive
+/// aggregation and exact-cut snapping happen after those window probes.
+nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
+    var profileApplied = false
+    var profileID: String?
+    var policyVersion: String?
+    var sourceSHA256: String?
+    var inputCueCount = 0
+    var outputCueCount = 0
+    var startAdjustmentCount = 0
+    var endAdjustmentCount = 0
+    var minimumDurationRepairCount = 0
+    var maximumDurationClampCount = 0
+    var cpsRepairCount = 0
+    var exactCutProtectedStartCount = 0
+    var exactCutProtectedEndCount = 0
+    var blockedAdjustmentCount = 0
+    var totalEdgeShiftFrames = 0
+    var maximumEdgeShiftFrames = 0
+    var framesPerSecond: Double?
+
+    var automationFields: [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "dl_final_timing_applied": .bool(profileApplied),
+            "dl_final_input_cue_count": .int(inputCueCount),
+            "dl_final_output_cue_count": .int(outputCueCount),
+            "dl_final_start_adjustment_count": .int(startAdjustmentCount),
+            "dl_final_end_adjustment_count": .int(endAdjustmentCount),
+            "dl_final_min_duration_repair_count": .int(minimumDurationRepairCount),
+            "dl_final_max_duration_clamp_count": .int(maximumDurationClampCount),
+            "dl_final_cps_repair_count": .int(cpsRepairCount),
+            "dl_final_exact_cut_protected_start_count": .int(exactCutProtectedStartCount),
+            "dl_final_exact_cut_protected_end_count": .int(exactCutProtectedEndCount),
+            "dl_final_blocked_adjustment_count": .int(blockedAdjustmentCount),
+            "dl_final_total_edge_shift_frames": .int(totalEdgeShiftFrames),
+            "dl_final_max_edge_shift_frames": .int(maximumEdgeShiftFrames)
+        ]
+        if let profileID {
+            fields["dl_final_profile_id"] = .string(profileID)
+        }
+        if let policyVersion {
+            fields["dl_final_policy_version"] = .string(policyVersion)
+        }
+        if let sourceSHA256 {
+            fields["dl_final_source_sha256"] = .string(sourceSHA256)
+        }
+        if let framesPerSecond {
+            fields["dl_final_frame_rate"] = .double(framesPerSecond)
+        }
+        return fields
+    }
+}
+
+nonisolated struct SubtitleDLFinalTimingResult: Equatable, Sendable {
+    let segments: [SubtitleSegment]
+    let metrics: SubtitleDLFinalTimingMetrics
+}
+
+/// Applies the learned DL timing payload after the final progressive snapshot
+/// has been assembled and snapped to exact cut frames. All arithmetic is frame
+/// native, exact-cut edges are immutable, and text/speaker/identity are never
+/// changed.
+nonisolated enum SubtitleDLFinalTimingPipeline {
+    private struct Edge {
+        var start: Int
+        var end: Int
+        let originalStart: Int
+        let originalEnd: Int
+        let startIsExactCut: Bool
+        let endIsExactCut: Bool
+    }
+
+    static func finalized(
+        _ segments: [SubtitleSegment],
+        profile: SubtitleDLTimingProfile?,
+        framesPerSecond: Double,
+        exactCutFrames: Set<Int> = [],
+        totalFrames: Int = 0
+    ) -> SubtitleDLFinalTimingResult {
+        var metrics = SubtitleDLFinalTimingMetrics()
+        metrics.inputCueCount = segments.count
+        metrics.outputCueCount = segments.count
+        guard let profile, profile.isStructurallyValid, !segments.isEmpty,
+              framesPerSecond.isFinite, framesPerSecond > 0 else {
+            return SubtitleDLFinalTimingResult(segments: segments, metrics: metrics)
+        }
+
+        let fps = FrameClockSync.normalizeFPS(framesPerSecond)
+        metrics.profileApplied = true
+        metrics.profileID = profile.profileID
+        metrics.policyVersion = profile.policyVersion
+        metrics.sourceSHA256 = profile.sourceSHA256
+        metrics.framesPerSecond = fps
+
+        let validCuts = Set(exactCutFrames.filter { frame in
+            frame >= 0 && (totalFrames <= 0 || frame <= totalFrames)
+        })
+        let sortedCuts = validCuts.sorted()
+        let minimumDurationFrames = max(
+            1,
+            FrameClockSync.frame(for: profile.minDurationSec, fps: fps, mode: .ceil)
+        )
+        let hardMaximumDurationFrames = max(
+            minimumDurationFrames,
+            FrameClockSync.frame(for: profile.hardMaxDurationSec, fps: fps, mode: .floor)
+        )
+        let timelineCeiling = totalFrames > 0 ? totalFrames : Int.max
+
+        var edges = segments.map { segment in
+            let start = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            let end = max(
+                start + 1,
+                FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest)
+            )
+            let startIsExactCut = profile.immutableCutAlignedEdges && validCuts.contains(start)
+            let endIsExactCut = profile.immutableCutAlignedEdges && validCuts.contains(end)
+            if startIsExactCut { metrics.exactCutProtectedStartCount += 1 }
+            if endIsExactCut { metrics.exactCutProtectedEndCount += 1 }
+            return Edge(
+                start: start,
+                end: end,
+                originalStart: start,
+                originalEnd: end,
+                startIsExactCut: startIsExactCut,
+                endIsExactCut: endIsExactCut
+            )
+        }
+
+        for index in edges.indices where !segments[index].isGap {
+            let previousEnd = index > 0 ? edges[index - 1].end : 0
+            let nextStart = index + 1 < edges.count ? edges[index + 1].start : timelineCeiling
+            let previousCut = sortedCuts.last(where: { $0 <= edges[index].originalStart }) ?? 0
+            let nextCut = sortedCuts.first(where: { $0 >= edges[index].originalEnd })
+                ?? timelineCeiling
+            let startFloor = max(0, max(previousEnd, previousCut))
+            let endCeiling = min(timelineCeiling, min(nextStart, nextCut))
+
+            let durationBeforeMaximumClamp = edges[index].end - edges[index].start
+            if durationBeforeMaximumClamp > hardMaximumDurationFrames {
+                if profile.allowsSubtitleEndAdjustment, !edges[index].endIsExactCut {
+                    edges[index].end = edges[index].start + hardMaximumDurationFrames
+                    metrics.maximumDurationClampCount += 1
+                } else if profile.allowsSubtitleStartAdjustment, !edges[index].startIsExactCut {
+                    let targetStart = max(startFloor, edges[index].end - hardMaximumDurationFrames)
+                    if targetStart > edges[index].start {
+                        edges[index].start = targetStart
+                        metrics.maximumDurationClampCount += 1
+                    } else {
+                        metrics.blockedAdjustmentCount += 1
+                    }
+                } else {
+                    metrics.blockedAdjustmentCount += 1
+                }
+            }
+
+            let compactCharacterCount = segments[index].text.filter { !$0.isWhitespace }.count
+            let cpsDurationFrames = max(
+                1,
+                Int(ceil(Double(compactCharacterCount) / profile.maxCPS * fps))
+            )
+            let targetDurationFrames = min(
+                hardMaximumDurationFrames,
+                max(minimumDurationFrames, cpsDurationFrames)
+            )
+            let durationBeforeRepair = edges[index].end - edges[index].start
+            let needsMinimumRepair = durationBeforeRepair < minimumDurationFrames
+            let needsCPSRepair = durationBeforeRepair < cpsDurationFrames
+            if durationBeforeRepair < targetDurationFrames {
+                var missingFrames = targetDurationFrames - durationBeforeRepair
+                if profile.allowsSubtitleEndAdjustment, !edges[index].endIsExactCut {
+                    let available = max(0, endCeiling - edges[index].end)
+                    let applied = min(missingFrames, available)
+                    edges[index].end += applied
+                    missingFrames -= applied
+                }
+                if missingFrames > 0,
+                   profile.allowsSubtitleStartAdjustment,
+                   !edges[index].startIsExactCut {
+                    let available = max(0, edges[index].start - startFloor)
+                    let applied = min(missingFrames, available)
+                    edges[index].start -= applied
+                    missingFrames -= applied
+                }
+                if missingFrames > 0 {
+                    metrics.blockedAdjustmentCount += 1
+                }
+                if edges[index].end - edges[index].start > durationBeforeRepair {
+                    if needsMinimumRepair { metrics.minimumDurationRepairCount += 1 }
+                    if needsCPSRepair { metrics.cpsRepairCount += 1 }
+                }
+            }
+        }
+
+        var finalized = segments
+        for index in finalized.indices {
+            let startShift = abs(edges[index].start - edges[index].originalStart)
+            let endShift = abs(edges[index].end - edges[index].originalEnd)
+            if startShift > 0 {
+                metrics.startAdjustmentCount += 1
+                metrics.totalEdgeShiftFrames += startShift
+                metrics.maximumEdgeShiftFrames = max(metrics.maximumEdgeShiftFrames, startShift)
+            }
+            if endShift > 0 {
+                metrics.endAdjustmentCount += 1
+                metrics.totalEdgeShiftFrames += endShift
+                metrics.maximumEdgeShiftFrames = max(metrics.maximumEdgeShiftFrames, endShift)
+            }
+            finalized[index] = finalized[index].updatingTiming(
+                startFrame: edges[index].start,
+                endFrame: edges[index].end,
+                fps: fps
+            )
+        }
+        return SubtitleDLFinalTimingResult(segments: finalized, metrics: metrics)
     }
 }
 

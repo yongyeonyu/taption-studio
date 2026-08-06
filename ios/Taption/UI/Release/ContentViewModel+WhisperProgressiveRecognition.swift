@@ -27,6 +27,7 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let shortDurationRowCount: Int
     let longDurationRowCount: Int
     let cutBoundarySnappedEdgeCount: Int
+    let dlFinalTimingMetrics: SubtitleDLFinalTimingMetrics
 }
 
 nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats: Sendable {
@@ -707,6 +708,10 @@ extension ContentViewModel {
             )
             fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
         }
+        fields.merge(
+            plan.dlFinalTimingMetrics.automationFields,
+            uniquingKeysWith: { _, new in new }
+        )
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
         recordWhisperWindowAccuracyProbe(packet: packet, merged: plan.merged)
         refreshPlaybackProjectionAfterWhisperProgressivePublishIfNeeded(
@@ -1380,7 +1385,14 @@ extension ContentViewModel {
             totalFrames: totalFrames,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
-        let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments
+        let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized(
+            cutBoundaryAlignedGeneratedSegments.segments,
+            profile: packet.dlTimingProfile,
+            framesPerSecond: fps,
+            exactCutFrames: Set(cutCandidates.exactFrames),
+            totalFrames: totalFrames
+        )
+        let visibleGeneratedSegments = dlFinalTiming.segments
             .filter { segment in
                 guard protectedRangesByID[segment.id] == nil else { return false }
                 return !protectedRangesOverlap(segment, protectedRanges)
@@ -1441,7 +1453,8 @@ extension ContentViewModel {
             oneLineViolationCount: diagnosticStats.oneLineViolationCount,
             shortDurationRowCount: diagnosticStats.shortDurationRowCount,
             longDurationRowCount: diagnosticStats.longDurationRowCount,
-            cutBoundarySnappedEdgeCount: cutBoundarySnappedEdgeCount
+            cutBoundarySnappedEdgeCount: cutBoundarySnappedEdgeCount,
+            dlFinalTimingMetrics: dlFinalTiming.metrics
         )
     }
 

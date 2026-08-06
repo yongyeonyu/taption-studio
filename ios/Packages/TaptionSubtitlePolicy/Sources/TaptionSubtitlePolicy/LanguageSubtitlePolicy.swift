@@ -80,6 +80,40 @@ public struct LanguageSelectionPolicy: Decodable, Equatable, Sendable {
     }
 }
 
+/// Learned timing limits emitted by the DL policy fitter. These values are
+/// intentionally separate from the LoRA packaging profile: LoRA decides how
+/// text is split, while this payload is the final authority for subtitle edge
+/// repair when Timing (DL) is enabled.
+public struct LanguageDLTimingPolicy: Decodable, Equatable, Sendable {
+    public let hardMaxDurationMinSec: TimeInterval
+    public let hardMaxDurationSec: TimeInterval
+    public let minDurationSec: TimeInterval
+    public let maxCPS: Double
+    public let wordGapBreakSec: TimeInterval
+
+    enum CodingKeys: String, CodingKey {
+        case hardMaxDurationMinSec = "hard_max_duration_min_sec"
+        case hardMaxDurationSec = "hard_max_duration_sec"
+        case minDurationSec = "min_duration_sec"
+        case maxCPS = "max_cps"
+        case wordGapBreakSec = "word_gap_break_sec"
+    }
+
+    public var isStructurallyValid: Bool {
+        hardMaxDurationMinSec.isFinite
+            && hardMaxDurationMinSec > 0
+            && hardMaxDurationSec.isFinite
+            && hardMaxDurationSec >= hardMaxDurationMinSec
+            && minDurationSec.isFinite
+            && minDurationSec > 0
+            && minDurationSec <= hardMaxDurationSec
+            && maxCPS.isFinite
+            && maxCPS > 0
+            && wordGapBreakSec.isFinite
+            && wordGapBreakSec >= 0
+    }
+}
+
 public struct LanguageLineBreakPolicy: Decodable, Equatable, Sendable {
     public let naturalBreakMinCompactChars: Int
     public let preferredSuffixes: [String]
@@ -229,10 +263,11 @@ public struct LanguageDLPolicy: Decodable, Equatable, Sendable {
     public let allowedAdjustments: [String]
     public let timingPriority: LanguageTimingPriorityPolicy
     public let selection: LanguageSelectionPolicy
+    public let timing: LanguageDLTimingPolicy
     public let gapBridge: LanguageGapBridgePolicy
 
     enum CodingKeys: String, CodingKey {
-        case schema, language, selection
+        case schema, language, selection, timing
         case policyVersion = "policy_version"
         case profileID = "profile_id"
         case learningBatchReady = "learning_batch_ready"
@@ -319,6 +354,11 @@ public struct ResolvedLanguageSubtitlePolicy: Equatable, Sendable {
     public let learningBatchReady: Bool
     public let releaseEligible: Bool
     public let packaging: LanguagePackagingPolicy
+    /// Present only when the resolved language has a shipped DL timing
+    /// payload. Generic fallback remains explicit instead of masquerading as
+    /// learned timing.
+    public let dlTiming: LanguageDLTimingPolicy?
+    public let dlAllowedAdjustments: [String]
     public let selection: LanguageSelectionPolicy
     public let lineBreak: LanguageLineBreakPolicy
     public let split: LanguageSplitPolicy
@@ -483,6 +523,8 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
                 learningBatchReady: lora.learningBatchReady && dl.learningBatchReady,
                 releaseEligible: lora.releaseEligible && dl.releaseEligible,
                 packaging: lora.packaging,
+                dlTiming: dl.timing,
+                dlAllowedAdjustments: dl.allowedAdjustments,
                 selection: dl.selection,
                 lineBreak: lora.lineBreak,
                 split: lora.split,
@@ -504,6 +546,8 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
             learningBatchReady: true,
             releaseEligible: true,
             packaging: generic.packaging,
+            dlTiming: nil,
+            dlAllowedAdjustments: [],
             selection: generic.selection,
             lineBreak: generic.lineBreak,
             split: generic.split,
@@ -543,6 +587,10 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
         for dl in dlProfiles.values {
             guard dl.schema == "aiss_taption.language_dl_policy.v1",
                   dl.textMutationAllowed == false,
+                  dl.timing.isStructurallyValid,
+                  Set(dl.allowedAdjustments) == Set([
+                    "subtitle_start", "subtitle_end", "subtitle_spacing"
+                  ]),
                   dl.timingPriority.order == exactOrder,
                   dl.timingPriority.immutableCutAlignedEdges,
                   dl.timingPriority.gapBridgeMustNotCrossCut else {

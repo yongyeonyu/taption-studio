@@ -1582,6 +1582,49 @@ extension ContentViewModelTests {
         #expect(reviewFields.last?["cut_boundary_snapped_edge_count"] == .int(2))
     }
 
+    @Test func whisperProgressiveAppliesDLPayloadAfterExactCutSnap() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        model.timelineCutBoundaryCandidates = .exact(frames: [90], totalFrames: 300)
+        let learned = try #require(SubtitleDLTimingProfile.forLanguageTag("ko-KR"))
+        let generatedID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(
+            rows: [
+                WhisperRecognitionDraftRow(
+                    id: generatedID,
+                    start: 2.6,
+                    end: 3.0,
+                    text: "1234567890",
+                    state: .stableDraft,
+                    sourceWindowID: UUID()
+                )
+            ],
+            dlTimingProfile: learned
+        ))
+
+        let generated = try #require(model.subtitles.first { $0.id == generatedID })
+        #expect(generated.start == 2.0)
+        #expect(generated.end == 3.0)
+        #expect(reviewFields.last?["dl_final_timing_applied"] == .bool(true))
+        #expect(reviewFields.last?["dl_final_profile_id"] == .string("kor_dl"))
+        #expect(reviewFields.last?["dl_final_start_adjustment_count"] == .int(1))
+        #expect(reviewFields.last?["dl_final_exact_cut_protected_end_count"] == .int(1))
+    }
+
     @Test func whisperProgressiveSplitProtectsDerivedRows() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
@@ -1641,7 +1684,8 @@ extension ContentViewModelTests {
         #expect(source.contains("nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats"))
         #expect(planSource.contains("let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)"))
         #expect(planSource.contains("let cutBoundaryAlignedGeneratedSegments = snapWhisperGeneratedSubtitleEdgesToCutBoundaries("))
-        #expect(planSource.contains("let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments"))
+        #expect(planSource.contains("let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized("))
+        #expect(planSource.contains("let visibleGeneratedSegments = dlFinalTiming.segments"))
         #expect(planSource.contains("let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce"))
         #expect(planSource.contains("snappedEdgeCountsByID[segment.id]"))
         #expect(planSource.contains("let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)"))

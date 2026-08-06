@@ -25,6 +25,18 @@ public enum SubtitleLearningPolicyLibrary: Sendable {
         }
     }()
 
+    private static let activeKoreanDL: LanguageDLPolicy = {
+        do {
+            let bundle = try LanguageSubtitlePolicyLibrary.bundledResult.get()
+            guard let profile = bundle.dlProfiles["kor_dl"] else {
+                preconditionFailure("Missing bundled kor_dl profile")
+            }
+            return profile
+        } catch {
+            preconditionFailure("Invalid bundled kor_dl policy: \(error)")
+        }
+    }()
+
     public static let libraryVersion = LanguageSubtitlePolicyLibrary.policyVersion
     public static let expectedSchema = "aiss_taption.language_policy_manifest.v1"
     public static let expectedProfileID = "kor_lora+kor_dl"
@@ -48,6 +60,14 @@ public enum SubtitleLearningPolicyLibrary: Sendable {
     public static let maxDisplayLines = activeKoreanPolicy.packaging.maxDisplayLines
     public static let orphanLineMaxChars = activeKoreanPolicy.packaging.orphanLineMaxChars
     public static let wordGapBreakSec = activeKoreanPolicy.packaging.wordGapBreakSec
+
+    /// Timing (DL) values stay independent from the LoRA packaging values even
+    /// when the current checkpoint happens to contain equal numbers.
+    public static let dlHardMaxDurationMinSec = activeKoreanDL.timing.hardMaxDurationMinSec
+    public static let dlHardMaxDurationSec = activeKoreanDL.timing.hardMaxDurationSec
+    public static let dlMinDurationSec = activeKoreanDL.timing.minDurationSec
+    public static let dlMaxCPS = activeKoreanDL.timing.maxCPS
+    public static let dlWordGapBreakSec = activeKoreanDL.timing.wordGapBreakSec
 
     public static let minimumCoverageRatio = activeKoreanPolicy.selection.minimumCoverageRatio
     public static let maximumGapP95Sec = activeKoreanPolicy.selection.maximumGapP95Sec
@@ -97,6 +117,11 @@ public enum SubtitleLearningPolicyLibrary: Sendable {
             && hardMaxDurationMinSec <= hardMaxDurationSec
             && minDurationSec > 0
             && maxCPS > 0
+            && activeKoreanDL.timing.isStructurallyValid
+            && dlHardMaxDurationMinSec <= dlHardMaxDurationSec
+            && dlMinDurationSec > 0
+            && dlMaxCPS > 0
+            && dlWordGapBreakSec >= 0
             && maxDisplayLines > 0
             && minimumCoverageRatio > 0
             && minimumCoverageRatio <= 1

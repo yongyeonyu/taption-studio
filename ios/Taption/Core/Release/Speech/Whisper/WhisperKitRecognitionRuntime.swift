@@ -404,6 +404,9 @@ actor WhisperKitRecognitionRuntime {
                     let timingPolicy = usesTimingRefinement
                         ? SubtitleTimingPolicyGate.production
                         : .disabled
+                    let dlTimingProfile = usesTimingRefinement
+                        ? SubtitleDLTimingProfile.forLanguageTag(localeIdentifier)
+                        : nil
                     let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
                     let usesWordTimestamps = Self.wordTimestampsEnabled(
                         policy: timingPolicy,
@@ -412,6 +415,7 @@ actor WhisperKitRecognitionRuntime {
                     let baseTimingContext = SubtitleTimingRefinementContext(
                         policy: timingPolicy,
                         languageTag: localeIdentifier,
+                        dlTimingProfile: dlTimingProfile,
                         speechEdges: SubtitleSpeechEdgeTable(speechRanges: vadSpeechRanges),
                         framesPerSecond: timelineFramesPerSecond,
                         jobID: jobID,
@@ -611,6 +615,7 @@ actor WhisperKitRecognitionRuntime {
                                     plannedWindowCount: plan.windows.count,
                                     effectiveWindowDuration: plan.effectiveWindowDuration,
                                     resolvedLocaleIdentifier: localeIdentifier,
+                                    dlTimingProfile: dlTimingProfile,
                                     audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                         audioExtractionElapsed: item.extractionElapsed,
@@ -758,6 +763,7 @@ actor WhisperKitRecognitionRuntime {
                             plannedWindowCount: plan.windows.count,
                             effectiveWindowDuration: plan.effectiveWindowDuration,
                             resolvedLocaleIdentifier: localeIdentifier,
+                            dlTimingProfile: dlTimingProfile,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                 audioExtractionElapsed: extractionElapsed,
@@ -1093,6 +1099,9 @@ actor WhisperKitRecognitionRuntime {
         let timingPolicy = usesTimingRefinement
             ? SubtitleTimingPolicyGate.production
             : .disabled
+        let dlTimingProfile = usesTimingRefinement
+            ? SubtitleDLTimingProfile.forLanguageTag(localeIdentifier)
+            : nil
         let packagingProfile = WhisperSubtitlePackagingProfile.autoCaptionProfile(
             forLanguageTag: localeIdentifier,
             usesLoRA: usesLanguagePackagingPolicy
@@ -1126,6 +1135,7 @@ actor WhisperKitRecognitionRuntime {
             let rangeTiming = SubtitleTimingRefinementContext(
                 policy: timingPolicy,
                 languageTag: localeIdentifier,
+                dlTimingProfile: dlTimingProfile,
                 jobID: jobID,
                 windowID: preparedRange.windowID,
                 windowRange: RecognitionTimeRange(
@@ -2011,6 +2021,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
                     plannedWindowCount: plan.windows.count,
                     effectiveWindowDuration: plan.effectiveWindowDuration,
                     resolvedLocaleIdentifier: localeIdentifier,
+                    dlTimingProfile: baseTimingContext.dlTimingProfile,
                     audioPreprocessingMetrics: audioPreprocessingMetrics,
                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                         audioExtractionElapsed: context.extractionElapsed,
@@ -2066,7 +2077,8 @@ nonisolated struct WhisperRecognitionTranscriptionOutput: Equatable, Sendable {
         var controller = WhisperRecognitionDraftTimelineController()
         let resolvedTiming = timing ?? SubtitleTimingRefinementContext(
             policy: SubtitleTimingPolicyGate.production,
-            languageTag: resolvedLocaleIdentifier
+            languageTag: resolvedLocaleIdentifier,
+            dlTimingProfile: SubtitleDLTimingProfile.forLanguageTag(resolvedLocaleIdentifier)
         )
         for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(
             from: draftPackets,

@@ -36,6 +36,7 @@ struct SubtitleTimingPolicyTests {
     private func context(
         policy: SubtitleTimingPolicy = .shippingDefault,
         languageTag: String? = "en-US",
+        dlProfile: SubtitleDLTimingProfile? = nil,
         words: [SubtitleWordTiming] = [],
         speechRanges: [RecognitionTimeRange] = [],
         fps: Double? = nil
@@ -43,12 +44,34 @@ struct SubtitleTimingPolicyTests {
         SubtitleTimingRefinementContext(
             policy: policy,
             languageTag: languageTag,
+            dlTimingProfile: dlProfile,
             wordBoundaries: SubtitleWordBoundaryTable(wordTimings: words, policy: policy),
             speechEdges: SubtitleSpeechEdgeTable(speechRanges: speechRanges),
             framesPerSecond: fps,
             jobID: jobID,
             windowID: windowID,
             windowRange: RecognitionTimeRange(start: 0, end: 60)
+        )
+    }
+
+    private func dlProfile(
+        minDuration: TimeInterval = 0.3,
+        hardMaximumDuration: TimeInterval = 3.2,
+        maxCPS: Double = 10
+    ) -> SubtitleDLTimingProfile {
+        SubtitleDLTimingProfile(
+            profileID: "kor_dl",
+            policyVersion: "test",
+            sourceSHA256: String(repeating: "a", count: 64),
+            hardMaxDurationMinSec: min(2.8, hardMaximumDuration),
+            hardMaxDurationSec: hardMaximumDuration,
+            minDurationSec: minDuration,
+            maxCPS: maxCPS,
+            wordGapBreakSec: 0.65,
+            allowsSubtitleStartAdjustment: true,
+            allowsSubtitleEndAdjustment: true,
+            allowsSubtitleSpacingAdjustment: true,
+            immutableCutAlignedEdges: true
         )
     }
 
@@ -114,6 +137,91 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.policyEnabled == false)
         #expect(result.metrics.movedEdgeCount == 0)
         #expect(result.metrics.frameQuantizedEdgeCount == 0)
+    }
+
+    @Test func activeTimingStageUsesTheDLPayloadInsteadOfTheLoRAPackagingLimit() {
+        let learned = dlProfile(minDuration: 0.8, hardMaximumDuration: 3.2, maxCPS: 20)
+        let result = SubtitleTimingRefinementPipeline.refined(
+            [packet(1.0, 1.1, "네")],
+            profile: .genericInitial,
+            context: context(languageTag: "ko-KR", dlProfile: learned)
+        )
+
+        #expect(abs((result.packets[0].end - result.packets[0].start) - 0.8) < 1e-9)
+        #expect(result.metrics.minimumDurationRepairCount == 1)
+        #expect(result.metrics.dlTimingProfileID == "kor_dl")
+        #expect(result.metrics.dlTimingPolicyVersion == "test")
+    }
+
+    @Test func bundledKoreanDLPayloadResolvesFromThePinnedArtifact() throws {
+        let learned = try #require(SubtitleDLTimingProfile.forLanguageTag("ko-KR"))
+        #expect(learned.profileID == "kor_dl")
+        #expect(learned.policyVersion == "01.02.00")
+        #expect(learned.hardMaxDurationMinSec == 2.8)
+        #expect(learned.hardMaxDurationSec == 3.2)
+        #expect(learned.minDurationSec == 0.3)
+        #expect(learned.maxCPS == 10)
+        #expect(learned.wordGapBreakSec == 0.65)
+        #expect(learned.allowsSubtitleStartAdjustment)
+        #expect(learned.allowsSubtitleEndAdjustment)
+        #expect(learned.allowsSubtitleSpacingAdjustment)
+        #expect(learned.immutableCutAlignedEdges)
+        #expect(SubtitleDLTimingProfile.forLanguageTag("en-US") == nil)
+    }
+
+    @Test func finalDLPayloadAdjustsStartTimeWhileKeepingExactCutEdgesImmutable() {
+        let learned = dlProfile()
+        let result = SubtitleDLFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 2.9, end: 3.0, text: "1234567890"),
+                SubtitleSegment(index: 2, start: 3.0, end: 3.1, text: "12345")
+            ],
+            profile: learned,
+            framesPerSecond: 30,
+            exactCutFrames: [90],
+            totalFrames: 300
+        )
+
+        #expect(result.segments[0].start == 2.0)
+        #expect(result.segments[0].end == 3.0)
+        #expect(result.segments[1].start == 3.0)
+        #expect(result.segments[1].end == 3.5)
+        #expect(result.metrics.profileApplied)
+        #expect(result.metrics.profileID == "kor_dl")
+        #expect(result.metrics.startAdjustmentCount == 1)
+        #expect(result.metrics.endAdjustmentCount == 1)
+        #expect(result.metrics.exactCutProtectedStartCount == 1)
+        #expect(result.metrics.exactCutProtectedEndCount == 1)
+    }
+
+    @Test func finalDLPayloadNeverCrossesAnExactCutWhenReadabilityNeedsMoreTime() {
+        let result = SubtitleDLFinalTimingPipeline.finalized(
+            [SubtitleSegment(index: 1, start: 1.0, end: 1.1, text: "12345678901234567890")],
+            profile: dlProfile(),
+            framesPerSecond: 30,
+            exactCutFrames: [30, 45],
+            totalFrames: 300
+        )
+
+        #expect(result.segments[0].start == 1.0)
+        #expect(result.segments[0].end == 1.5)
+        #expect(result.metrics.blockedAdjustmentCount == 1)
+    }
+
+    @Test func finalDLPayloadOffLeavesPublishedTimingUnchanged() {
+        let input = [SubtitleSegment(index: 1, start: 1.017, end: 1.113, text: "unchanged")]
+        let result = SubtitleDLFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            totalFrames: 300
+        )
+
+        #expect(result.segments == input)
+        #expect(!result.metrics.profileApplied)
+        #expect(result.metrics.startAdjustmentCount == 0)
+        #expect(result.metrics.endAdjustmentCount == 0)
     }
 
     // MARK: S2 ① word-boundary snapping

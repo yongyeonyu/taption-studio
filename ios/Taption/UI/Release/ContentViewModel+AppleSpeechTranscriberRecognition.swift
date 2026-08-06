@@ -251,7 +251,8 @@ extension ContentViewModel {
                 segments: segments,
                 duration: duration,
                 resolvedLocaleIdentifier: output.resolvedLocaleIdentifier,
-                audioPreprocessingMetrics: extractionResult.preprocessingMetrics
+                audioPreprocessingMetrics: extractionResult.preprocessingMetrics,
+                usesDL: usesDL
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
@@ -398,7 +399,8 @@ extension ContentViewModel {
         segments: [SubtitleSegment],
         duration: TimeInterval,
         resolvedLocaleIdentifier: String,
-        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
+        usesDL: Bool = true
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let jobID = UUID()
         let windowID = UUID()
@@ -451,6 +453,9 @@ extension ContentViewModel {
             plannedWindowCount: 1,
             effectiveWindowDuration: clampedDuration,
             resolvedLocaleIdentifier: resolvedLocaleIdentifier,
+            dlTimingProfile: usesDL
+                ? SubtitleDLTimingProfile.forLanguageTag(resolvedLocaleIdentifier)
+                : nil,
             audioPreprocessingMetrics: audioPreprocessingMetrics
         )
     }
