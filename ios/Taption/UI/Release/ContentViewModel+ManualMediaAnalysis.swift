@@ -266,8 +266,8 @@ extension ContentViewModel {
                         )
                         return
                     }
-                    let refinedFrames = result.frames
-                    let verifiedCandidates = refinedFrames.map {
+                    let confirmedFrames = result.frames
+                    let verifiedCandidates = confirmedFrames.map {
                         TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
                     }
                     self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
@@ -279,14 +279,14 @@ extension ContentViewModel {
                     // this final pass only reconciles a callback skipped by
                     // cancellation/stale-state timing and is duplicate-safe.
                     _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
-                        refinedFrames,
+                        confirmedFrames,
                         defersExpensiveMediaRefresh: true
                     )
                     self.completeProgressiveClipAnalysisEditBatch(
-                        focusFrame: refinedFrames.last
+                        focusFrame: confirmedFrames.last
                     )
                     let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
-                    for (index, frame) in refinedFrames.enumerated() {
+                    for (index, frame) in confirmedFrames.enumerated() {
                         self.logAutomation(
                             "clip_analysis_boundary_detected",
                             fields: [
@@ -303,7 +303,7 @@ extension ContentViewModel {
                             ]
                         )
                     }
-                    let status = refinedFrames.isEmpty ? "empty_no_cuts" : "ok"
+                    let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
                     self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
                     self.cutBoundaryDetectionLastSampleCount = result.sampleCount
                     self.logAutomation(
@@ -311,7 +311,11 @@ extension ContentViewModel {
                         fields: [
                             "source": .string(detectionSource),
                             "source_name": .string(sourceName),
-                            "refined_frame_count": .int(refinedFrames.count),
+                            "candidate_frame_count": .int(result.verificationResults.count),
+                            "confirmed_frame_count": .int(confirmedFrames.count),
+                            "rejected_frame_count": .int(result.rejectedResults.count),
+                            "refine_pending_frame_count": .int(result.refinePendingFrames.count),
+                            "refined_frame_count": .int(confirmedFrames.count),
                             "applied_split_count": .int(splitCount),
                             "coarse_sample_count": .int(result.sampleCount),
                             "fine_sample_count": .int(result.verificationSampleCount),

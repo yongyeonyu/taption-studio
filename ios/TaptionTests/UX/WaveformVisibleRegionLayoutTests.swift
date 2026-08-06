@@ -47,6 +47,21 @@ struct WaveformVisibleRegionLayoutTests {
         #expect(bounds.midY - column.minY == column.maxY - bounds.midY)
     }
 
+    @Test func retainedDragWaveformSamplesAtDevicePixelResolution() {
+        #expect(
+            DetailedWaveformLayout.highResolutionColumnCount(
+                width: 320,
+                displayScale: 2
+            ) == 640
+        )
+        #expect(
+            DetailedWaveformLayout.highResolutionColumnCount(
+                width: 320.25,
+                displayScale: 2
+            ) == 641
+        )
+    }
+
     @Test func clipSegmentFillUsesTheCompleteWaveformLaneHeight() {
         let rect = NLEClipSegmentBoxesLayout.fullHeightRect(
             startX: 12,

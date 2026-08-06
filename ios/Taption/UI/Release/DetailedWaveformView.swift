@@ -4,6 +4,18 @@ import os
 nonisolated enum DetailedWaveformLayout {
     static let verticalInsetRatio: CGFloat = 0.05
 
+    /// The retained Canvas is the synchronous drag surface. Resolve its samples
+    /// on the device-pixel grid, matching the Metal scene used when the gesture
+    /// is idle, so switching owners never changes apparent resolution.
+    static func highResolutionColumnCount(
+        width: CGFloat,
+        displayScale: CGFloat
+    ) -> Int {
+        guard width.isFinite, width > 0 else { return 0 }
+        let scale = displayScale.isFinite ? max(1, displayScale) : 1
+        return max(1, Int((width * scale).rounded(.up)))
+    }
+
     static func drawingRect(in bounds: CGRect) -> CGRect {
         let inset = max(0, bounds.height) * verticalInsetRatio
         return CGRect(
@@ -77,7 +89,10 @@ struct DetailedWaveformView: View {
             }
             let columnRenderMaxHeight = 14
             let waveformColumnWidth = waveformRect.map {
-                max(1, Int(($0.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up)))
+                DetailedWaveformLayout.highResolutionColumnCount(
+                    width: $0.width,
+                    displayScale: displayScale
+                )
             }
             let renderSignature = layout.flatMap { layout -> WaveformColumnRenderSignature? in
                 guard let waveformColumnWidth else { return nil }
@@ -198,7 +213,13 @@ struct DetailedWaveformView: View {
             return
         }
 
-        let columnWidth = max(1, rect.width / CGFloat(max(1, columns.count)))
+        let columnCellWidth = rect.width / CGFloat(max(1, columns.count))
+        let physicalPixel = 1 / max(displayScale, 1)
+        let columnWidth = max(
+            physicalPixel,
+            columnCellWidth
+                * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)
+        )
         let visibleDuration = max(0.001, visibleEnd - visibleStart)
 
         for (index, column) in columns.enumerated() {
@@ -210,7 +231,8 @@ struct DetailedWaveformView: View {
             // Silent columns remain one physical pixel high through the final
             // frame.
             let symmetricColumnRect = DetailedWaveformLayout.symmetricColumnRect(
-                x: rect.minX + CGFloat(index) * columnWidth,
+                x: rect.minX + (CGFloat(index) + 0.5) * columnCellWidth
+                    - columnWidth * 0.5,
                 width: columnWidth,
                 amplitude: amplitude,
                 in: rect,

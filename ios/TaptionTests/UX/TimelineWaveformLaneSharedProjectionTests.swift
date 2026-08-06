@@ -414,10 +414,8 @@ struct TimelineWaveformLaneSharedProjectionTests {
     /// single 546-generation drag, and each denial is one input frame on which
     /// the waveform did not move while every CA lane did.
     ///
-    /// Flipping the default is not the fix: transaction mode already failed its
-    /// physical-device budget. Immediate mode remains the only shipping pixel
-    /// owner; paused non-pinch interaction compensates its measured display
-    /// generation without changing rasterizers.
+    /// Transaction-mode Metal already failed its physical-device budget, so the
+    /// synchronous paused-drag owner is the retained high-resolution Canvas.
     @Test func waveformPixelPresentationIsNotCarriedByTheCATransaction() {
         #expect(
             TimelineWaveformGPUScenePresentMode.transaction
@@ -440,7 +438,7 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
     }
 
-    @Test func diagnosticCanvasFallbackRunsOnlyWhenExplicitlyEnabled() {
+    @Test func exactCanvasFallbackIsTheDefaultForPausedDrag() {
         #expect(
             TimelineWaveformInteractionFallbackPolicy
                 .presentsRetainedCanvas(
@@ -495,10 +493,10 @@ struct TimelineWaveformLaneSharedProjectionTests {
                     cacheIsEmpty: false,
                     allowsRendererChange: false
                 ),
-            "shipping keeps the same Metal column renderer for drag and release"
+            "the explicit metal A/B arm must still disable the synchronous hand-off"
         )
         #expect(
-            !TimelineWaveformInteractionFallbackPolicy
+            TimelineWaveformInteractionFallbackPolicy
                 .defaultAllowsRendererChange
         )
         #expect(
@@ -506,8 +504,12 @@ struct TimelineWaveformLaneSharedProjectionTests {
                 .allowsRendererChange(forRawValue: "canvas")
         )
         #expect(
-            !TimelineWaveformInteractionFallbackPolicy
+            TimelineWaveformInteractionFallbackPolicy
                 .allowsRendererChange(forRawValue: nil)
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .allowsRendererChange(forRawValue: "metal")
         )
     }
 

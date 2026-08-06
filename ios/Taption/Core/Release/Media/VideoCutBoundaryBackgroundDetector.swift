@@ -475,7 +475,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// a window around each provisional cut to snap it to the exact 1-frame boundary
     /// (owner V1: "1프레임 오차마저도 정밀하게 컷의 경계를 찾아서 분리").
     /// `precisionStep` is the owner's −10…+10 slider (0 = tuned default): higher
-    /// catches more/subtler cuts and samples finer, lower is stricter and coarser.
+    /// samples finer, while lower is faster and coarser. Precision must never
+    /// weaken the visual acceptance threshold; doing so turns ordinary camera
+    /// motion into cuts exactly when the user asks for the most accurate result.
     /// `onProgress` reports 0…1 completion for the analysis progress bar.
     /// `onResolvedBoundary` fires as soon as one boundary's precision window is
     /// resolved, allowing the editor to display completed clip splits without
@@ -504,11 +506,10 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         }
 
         let step = Double(max(-10, min(10, precisionStep)))
-        // +10 is the recall/ground-truth lane: the previous 0.6 floor only kept
-        // the four strongest transitions in the fixed real-video fixture. The
-        // 0.2 floor admits its weaker hard/jump cuts, while the independent
-        // component gate still rejects camera-motion transitions with a similar
-        // aggregate score.
+        // Precision controls temporal sampling, not visual truth. The previous
+        // +10 path multiplied every threshold by 0.2 and reduced NMS to 0.1 s;
+        // the owner device run consequently promoted 726 boundaries from a
+        // 326.6 s clip. Keep the tuned acceptance floor at high precision.
         let sensitivityScale = detectionSensitivityScale(precisionStep: precisionStep)
         // Speed contract (owner): -10 must be the FASTEST mode. Negative steps
         // widen the coarse interval steeply (at -10 ≈ 4.5x → ~1.6s spacing on the
@@ -551,12 +552,17 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                     speechRanges: speechRanges
                 )
             }
-            for (index, frame) in frames.enumerated() {
+            let confirmedFrames = verificationResults.compactMap { result in
+                (result.status == .confirmed || result.status == .audioConfirmed)
+                    ? result.frame
+                    : nil
+            }
+            for (index, frame) in confirmedFrames.enumerated() {
                 await onResolvedBoundary?(frame, index)
             }
             onProgress?(1)
             return VideoCutBoundaryDetectionResult(
-                frames: frames,
+                frames: confirmedFrames,
                 sampleCount: sequentialSamples.count,
                 verificationSampleCount: sequentialSamples.count,
                 verificationResults: verificationResults,
@@ -625,7 +631,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         // were collected before any split could be applied, so the timeline
         // stayed as one clip until analysis reached 100%. A completed window now
         // emits immediately while later windows continue decoding.
-        var refinedFrames: [Int] = []
+        var confirmedFrames: [Int] = []
+        var verificationResults: [VideoCutBoundaryVerificationResult] = []
         var fineSamplesByFrame: [Int: VideoCutBoundaryDetectionSample] = [:]
         let candidateCount = max(1, provisionalFrames.count)
         for (candidateIndex, provisional) in provisionalFrames.enumerated() {
@@ -656,26 +663,29 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             }
             let refined = VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window) ?? provisional
             let clamped = min(max(1, refined), clampedMaxFrame)
-            if !refinedFrames.contains(where: { abs($0 - clamped) < minimumDistance }) {
-                refinedFrames.append(clamped)
-                await onResolvedBoundary?(clamped, refinedFrames.count - 1)
-            }
-        }
-        refinedFrames.sort()
-        let fineSamples = fineSamplesByFrame.values.sorted { $0.frame < $1.frame }
-        onProgress?(1)
-
-        let verificationResults = refinedFrames.map { frame in
-            VideoCutBoundaryVerificationPolicy.verify(
-                provisionalFrame: frame,
-                samples: fineSamples.filter { abs($0.frame - frame) <= 2 },
+            let verification = VideoCutBoundaryVerificationPolicy.verify(
+                provisionalFrame: clamped,
+                samples: window.filter { abs($0.frame - clamped) <= 2 },
                 sourceFPS: normalizedFPS,
                 totalFrames: totalFrames,
                 speechRanges: speechRanges
             )
+            verificationResults.append(verification)
+            guard verification.status == .confirmed
+                    || verification.status == .audioConfirmed else {
+                continue
+            }
+            let confirmed = verification.frame
+            if !confirmedFrames.contains(where: { abs($0 - confirmed) < minimumDistance }) {
+                confirmedFrames.append(confirmed)
+                await onResolvedBoundary?(confirmed, confirmedFrames.count - 1)
+            }
         }
+        confirmedFrames.sort()
+        let fineSamples = fineSamplesByFrame.values.sorted { $0.frame < $1.frame }
+        onProgress?(1)
         return VideoCutBoundaryDetectionResult(
-            frames: refinedFrames,
+            frames: confirmedFrames,
             sampleCount: coarseSamples.count,
             verificationSampleCount: fineSamples.count,
             verificationResults: verificationResults,
@@ -690,17 +700,18 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
 
     static func detectionSensitivityScale(precisionStep: Int) -> Double {
         let step = Double(max(-10, min(10, precisionStep)))
-        return max(0.2, 1.0 - step * 0.08)
+        return 1.0 + max(0, -step) * 0.04
     }
 
     /// Non-maximum-suppression distance (in frames) for cut detection, scaled by the
-    /// precision slider: at +10 (fast-cut mode) cuts as close as ~0.1s survive so
-    /// rapid consecutive cuts are not merged; at the default it keeps the
-    /// conservative ~0.45s spacing (owner gap #4). Pure/testable.
+    /// precision slider: +10 may retain deliberate fast cuts down to 0.25 s,
+    /// while the default keeps the conservative ~0.45 s spacing. The previous
+    /// 0.1 s floor admitted one candidate per coarse sample in ordinary motion.
+    /// Pure/testable.
     static func nonMaximumSuppressionFrames(fps: Double, precisionStep: Int) -> Int {
         let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
         let step = Double(max(-10, min(10, precisionStep)))
-        let nmsSeconds = max(0.1, 0.45 - max(0, step) * 0.035)
+        let nmsSeconds = max(0.25, 0.45 - max(0, step) * 0.02)
         return max(
             3,
             FrameTimeQuantizer.frame(

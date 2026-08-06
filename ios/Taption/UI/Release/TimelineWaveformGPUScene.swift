@@ -939,17 +939,16 @@ nonisolated enum TimelineWaveformGPUScenePlan {
 }
 
 nonisolated enum TimelineWaveformInteractionFallbackPolicy {
-    /// Shipping keeps the vector Metal pixels visible for pinch, pan, scrub and
-    /// trim. The retained Canvas uses a different column rasterizer, so exposing
-    /// it during a drag changes the apparent resolution even when both surfaces
-    /// have identical frame geometry. The old hand-off remains available only
-    /// as an explicit diagnostic A/B override.
+    /// Paused non-pinch interaction uses the retained high-resolution Canvas.
+    /// It shares the exact Core Animation translation used by clip and subtitle
+    /// lanes, while immediate Metal can become visible one or more generations
+    /// later. Pinch remains on the vector Metal path.
     ///
     /// `retainedPagePresentsCurrentGeometry` is the present-until-replaced
     /// gate: the hand-off hides a surface that HAS pixels, so it may only
     /// happen toward a page that has them too. It defaults to `true` for
     /// diagnostic callers that cannot observe the retained page; the separate
-    /// renderer-change gate remains disabled in shipping builds.
+    /// renderer-change gate remains launch-overridable for device A/B evidence.
     static func presentsRetainedCanvas(
         isInteractionActive: Bool,
         isPinchActive: Bool,
@@ -966,20 +965,21 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
             && retainedPagePresentsCurrentGeometry
     }
 
-    /// The user-visible default is one renderer for the complete gesture.
-    /// `AISS_WAVEFORM_INTERACTION_RENDERER=canvas` exists only so a device run
-    /// can reproduce and compare the retired hand-off without another build.
-    static let defaultAllowsRendererChange = false
+    /// Exact subtitle/waveform motion is the shipping default. `metal` remains
+    /// available only as a device A/B arm without another build.
+    static let defaultAllowsRendererChange = true
 
     static func allowsRendererChange(forRawValue rawValue: String?) -> Bool {
         guard let rawValue else { return defaultAllowsRendererChange }
         switch rawValue
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased() {
-        case "1", "canvas", "retained_canvas", "fallback":
+        case "0", "metal", "immediate", "off", "false", "no":
+            return false
+        case "1", "canvas", "retained_canvas", "fallback", "on", "true", "yes":
             return true
         default:
-            return false
+            return defaultAllowsRendererChange
         }
     }
 
@@ -3313,7 +3313,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     ) {
         let interactionActive = BackgroundAnalysisInteractionGate.shared
             .isInteractionActive
-        guard interactionActive, !isPinchActive, !packet.isPlaying else {
+        guard !TimelineWaveformInteractionFallbackPolicy
+                .resolvedAllowsRendererChange,
+              interactionActive, !isPinchActive, !packet.isPlaying else {
             clearInteractionOffsetPrediction(cancelExitTask: true)
             return
         }
