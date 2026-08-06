@@ -87,6 +87,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case showsTimeFrameWidget
         case timeFrameWidgetLocation
         case showsSubtitlePreviewWidget
+        case autoCaptionEnabled
         case waveformVADEnabled
         case waveformVADNoiseSuppressionEnabled
         case waveformVADPresetLevel
@@ -98,6 +99,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case subtitleTimeDisplayFormat
         case specialButtonPlacements
         case specialButtonKeyBindings
+        case clipAnalysisEnabled
         case speakerRecognitionEnabled
         case speakerLearningEnabled
     }
@@ -137,15 +139,17 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     nonisolated static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
     nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
+    static let defaultAutoCaptionEnabled = true
     static let defaultWaveformVADEnabled = true
+    static let defaultClipAnalysisEnabled = true
     static let defaultWaveformVADNoiseSuppressionEnabled = false
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
     static let defaultSpecialButtonPlacements: [SpecialButtonCatalog] = SpecialButtonCatalog.defaultPlacements
     static let defaultSpecialButtonKeyBindings: [SpecialButtonKeyBinding] = []
-    /// Owner gate for `영상 분석` speaker recognition. Off is the zero-cost
-    /// state: the diarization engine is never started, no analysis audio is
-    /// decoded and no subtitle carries a generated speaker attribute.
-    static let defaultSpeakerRecognitionEnabled = false
+    /// All four merged Auto Caption functions default on for both new projects
+    /// and projects saved before the gates existed. Each project persists its
+    /// own choice after the first change.
+    static let defaultSpeakerRecognitionEnabled = true
     /// Owner gate for 화자학습. Off means speaker recognition still works but
     /// remembers nothing: no voice profile is read, written or matched, so the
     /// engine keeps its per-video-only behaviour.
@@ -172,6 +176,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var showsTimeFrameWidget = true
     var timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead
     var showsSubtitlePreviewWidget = true
+    var autoCaptionEnabled = defaultAutoCaptionEnabled
     var waveformVADEnabled = defaultWaveformVADEnabled
     var waveformVADNoiseSuppressionEnabled = defaultWaveformVADNoiseSuppressionEnabled
     var waveformVADPresetLevel = defaultWaveformVADPresetLevel
@@ -183,6 +188,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
     var specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings
+    var clipAnalysisEnabled = defaultClipAnalysisEnabled
     var speakerRecognitionEnabled = defaultSpeakerRecognitionEnabled
     var speakerLearningEnabled = defaultSpeakerLearningEnabled
 
@@ -371,9 +377,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawSpecialButtonKeyBindings: specialButtonKeyBindings,
             rawAccentTheme: accentTheme
         )
-        // Speaker recognition is a plain on/off gate with nothing to clamp, so
-        // it rides alongside the positional normalizer instead of widening that
+        // Feature gates are plain on/off values with nothing to clamp, so they
+        // ride alongside the positional normalizer instead of widening that
         // initializer's signature for every existing call site.
+        normalized.autoCaptionEnabled = autoCaptionEnabled
+        normalized.clipAnalysisEnabled = clipAnalysisEnabled
         normalized.speakerRecognitionEnabled = speakerRecognitionEnabled
         normalized.speakerLearningEnabled = speakerLearningEnabled
         return normalized
@@ -608,6 +616,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingAutoCaptionEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.autoCaptionEnabled = enabled
+        return copy.normalized
+    }
+
+    func updatingClipAnalysisEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.clipAnalysisEnabled = enabled
+        return copy.normalized
+    }
+
     func updatingSpeakerLearningEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.speakerLearningEnabled = enabled
@@ -618,6 +638,23 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var copy = self
         copy.waveformVADEnabled = enabled
         return copy.normalized
+    }
+
+    /// The merged Auto Caption feature gates are document-owned even though
+    /// the surrounding interface settings remain application/session-owned.
+    func applyingAutoCaptionFeatureGates(
+        from projectSettings: EditorInterfaceSettings
+    ) -> EditorInterfaceSettings {
+        var copy = self
+        copy.autoCaptionEnabled = projectSettings.autoCaptionEnabled
+        copy.waveformVADEnabled = projectSettings.waveformVADEnabled
+        copy.clipAnalysisEnabled = projectSettings.clipAnalysisEnabled
+        copy.speakerRecognitionEnabled = projectSettings.speakerRecognitionEnabled
+        return copy.normalized
+    }
+
+    func resettingAutoCaptionFeatureGatesToDefaults() -> EditorInterfaceSettings {
+        applyingAutoCaptionFeatureGates(from: EditorInterfaceSettings())
     }
 
     func updatingWaveformVADNoiseSuppressionEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
@@ -696,7 +733,22 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             forKey: .timeFrameWidgetLocation
         ) ?? .playhead
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
-        let waveformVADEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADEnabled) ?? Self.defaultWaveformVADEnabled
+        // The two new keys are the migration marker for the merged four-gate
+        // menu. Projects saved before this build get the owner-selected all-ON
+        // baseline once; after the next save, explicit OFF choices persist.
+        let hasMergedAutoCaptionFeatureGates = container.contains(.autoCaptionEnabled)
+            && container.contains(.clipAnalysisEnabled)
+        let autoCaptionEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .autoCaptionEnabled
+        ) ?? Self.defaultAutoCaptionEnabled
+        let decodedWaveformVADEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .waveformVADEnabled
+        ) ?? Self.defaultWaveformVADEnabled
+        let waveformVADEnabled = hasMergedAutoCaptionFeatureGates
+            ? decodedWaveformVADEnabled
+            : Self.defaultWaveformVADEnabled
         let waveformVADNoiseSuppressionEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADNoiseSuppressionEnabled) ?? Self.defaultWaveformVADNoiseSuppressionEnabled
         // Settings written by shipped builds carry `waveformVADSelectionMode` (whose
         // "custom" case no longer exists) and `waveformVADCustomSettings`. Neither is
@@ -721,13 +773,17 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // the payload by falling back only this field to the stable blue theme.
         let rawAccentTheme = try container.decodeIfPresent(String.self, forKey: .accentTheme)
         let accentTheme = rawAccentTheme.flatMap(EditorAccentTheme.init(rawValue:)) ?? .blue
-        // Settings written before the speaker-recognition gate shipped have no
-        // key here; they decode to the off default, so an upgrade never starts
-        // diarization behind the owner's back.
-        let speakerRecognitionEnabled = try container.decodeIfPresent(
+        let clipAnalysisEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .clipAnalysisEnabled
+        ) ?? Self.defaultClipAnalysisEnabled
+        let decodedSpeakerRecognitionEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .speakerRecognitionEnabled
         ) ?? Self.defaultSpeakerRecognitionEnabled
+        let speakerRecognitionEnabled = hasMergedAutoCaptionFeatureGates
+            ? decodedSpeakerRecognitionEnabled
+            : Self.defaultSpeakerRecognitionEnabled
         let speakerLearningEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .speakerLearningEnabled
@@ -766,6 +822,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawSpecialButtonKeyBindings: specialButtonKeyBindings,
             rawAccentTheme: accentTheme
         )
+        decoded.autoCaptionEnabled = autoCaptionEnabled
+        decoded.clipAnalysisEnabled = clipAnalysisEnabled
         decoded.speakerRecognitionEnabled = speakerRecognitionEnabled
         decoded.speakerLearningEnabled = speakerLearningEnabled
         self = decoded
@@ -795,6 +853,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.timeFrameWidgetLocation, forKey: .timeFrameWidgetLocation)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
+        try container.encode(normalized.autoCaptionEnabled, forKey: .autoCaptionEnabled)
         try container.encode(normalized.waveformVADEnabled, forKey: .waveformVADEnabled)
         try container.encode(normalized.waveformVADNoiseSuppressionEnabled, forKey: .waveformVADNoiseSuppressionEnabled)
         try container.encode(normalized.waveformVADPresetLevel, forKey: .waveformVADPresetLevel)
@@ -805,6 +864,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.subtitleTimeDisplayFormat, forKey: .subtitleTimeDisplayFormat)
         try container.encode(normalized.specialButtonPlacements, forKey: .specialButtonPlacements)
         try container.encode(normalized.specialButtonKeyBindings, forKey: .specialButtonKeyBindings)
+        try container.encode(normalized.clipAnalysisEnabled, forKey: .clipAnalysisEnabled)
         try container.encode(normalized.speakerRecognitionEnabled, forKey: .speakerRecognitionEnabled)
         try container.encode(normalized.speakerLearningEnabled, forKey: .speakerLearningEnabled)
     }

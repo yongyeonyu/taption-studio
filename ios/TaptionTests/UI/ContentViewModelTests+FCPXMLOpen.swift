@@ -61,7 +61,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.text == "hi")
     }
 
-    @Test func projectOpenPreservesEveryActiveHomeEditorInterfaceSetting() async throws {
+    @Test func projectOpenPreservesLiveSettingsAndRestoresProjectFeatureGates() async throws {
         let fileManager = FileManager.default
         let directory = fileManager.temporaryDirectory
             .appendingPathComponent(
@@ -197,7 +197,11 @@ extension ContentViewModelTests {
 
         #expect(model.loadFCPXMLProject(from: projectURL))
 
-        #expect(model.editorInterfaceSettings == activeHomeSettings)
+        let expectedSettings = activeHomeSettings.applyingAutoCaptionFeatureGates(
+            from: persistedProjectSettings
+        )
+        #expect(model.editorInterfaceSettings == expectedSettings)
+        #expect(model.editorInterfaceSettings.waveformVADEnabled)
         #expect(model.editorInterfaceSettings.accentTheme == .amberShieldLight)
         #expect(model.editorInterfaceSettings.whiteModeEnabled)
         #expect(

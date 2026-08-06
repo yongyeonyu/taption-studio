@@ -172,7 +172,13 @@ struct ChapterMenuDiscoverabilityTests {
             from: "AppUIStrings.chapterExportCopyTitle",
             to: "AppUIStrings.chapterExportCloseTitle"
         )
-        #expect(footer.contains(".disabled(entries.isEmpty)"))
+        #expect(footer.contains("isEnabled: !entries.isEmpty"))
+        let helper = try sourceSlice(
+            in: panel,
+            from: "private func chapterFooterButton(",
+            to: "@ViewBuilder"
+        )
+        #expect(helper.contains(".disabled(!isEnabled)"))
         #expect(footer.contains("editorInterfaceSettings.palette"))
         #expect(!footer.contains("Color(red:"))
         #expect(!footer.contains("#colorLiteral"))

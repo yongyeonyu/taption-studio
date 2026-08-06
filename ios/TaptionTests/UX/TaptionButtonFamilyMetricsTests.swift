@@ -163,6 +163,25 @@ struct TaptionButtonFamilyMetricsTests {
                 ]
             ),
             (
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift",
+                [
+                    "TaptionButtonFamily.listRowAction.metrics.font()",
+                    "TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight",
+                    "TaptionButtonFamily.listRowAction.metrics.horizontalPadding",
+                    ".taptionButtonFamilyHitTarget(.touchWidgetAction)"
+                ]
+            ),
+            (
+                "Taption/UI/Release/ChapterNavigationListPanelView.swift",
+                [
+                    "chapterFooterButton(",
+                    "TaptionButtonFamily.listRowAction.metrics.font()",
+                    "TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight",
+                    "TaptionButtonFamily.listRowAction.metrics.horizontalPadding",
+                    ".taptionButtonFamilyHitTarget(.touchWidgetAction)"
+                ]
+            ),
+            (
                 "Taption/UI/Release/PlayheadKnobActionPopupView.swift",
                 ["TaptionButtonFamily.listRowAction.metrics"]
             ),

@@ -159,7 +159,9 @@ struct SpeakerEmojiAndLearningTests {
         #expect(!EditorInterfaceSettings.defaultSpeakerLearningEnabled)
 
         // Learning on with recognition off is inert, not half-on.
-        let learningOnly = EditorInterfaceSettings().updatingSpeakerLearningEnabled(true)
+        let learningOnly = EditorInterfaceSettings()
+            .updatingSpeakerRecognitionEnabled(false)
+            .updatingSpeakerLearningEnabled(true)
         #expect(learningOnly.speakerLearningEnabled)
         #expect(!learningOnly.resolvedSpeakerLearningEnabled)
 
@@ -185,6 +187,7 @@ struct SpeakerEmojiAndLearningTests {
         let learningOnly = ContentViewModel(
             previewMode: false,
             editorInterfaceSettings: EditorInterfaceSettings()
+                .updatingSpeakerRecognitionEnabled(false)
                 .updatingSpeakerLearningEnabled(true)
         )
         #expect(!learningOnly.isSpeakerLearningEnabled)

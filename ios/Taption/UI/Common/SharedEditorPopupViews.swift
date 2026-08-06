@@ -9,6 +9,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     let title: (Item) -> String
     let showsPremiumBadge: (Item) -> Bool
     let accessibilityIdentifier: (Item) -> String
+    var progress: (Item) -> Double? = { _ in nil }
     let onSelect: (Item) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -54,6 +55,29 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         PremiumCrownBadgeView(compact: true)
                             .offset(x: 4, y: 4)
                             .allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if let fraction = progress(item) {
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(editorInterfaceSettings.palette.chromeInk(0.16))
+                                Capsule()
+                                    .fill(editorInterfaceSettings.palette.accentPrimary)
+                                    .frame(
+                                        width: geometry.size.width
+                                            * CGFloat(min(1, max(0, fraction)))
+                                    )
+                            }
+                        }
+                        .frame(height: 3)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 2)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier(
+                            "progress.\(accessibilityIdentifier(item))"
+                        )
                     }
                 }
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])

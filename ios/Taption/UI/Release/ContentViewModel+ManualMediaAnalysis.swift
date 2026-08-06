@@ -3,6 +3,7 @@ import AVFoundation
 
 extension ContentViewModel {
         func handleContinuedAnalysisExpiration() {
+            clearCombinedAutoCaptionMenuRunSummary(reason: "continued_processing_expired")
             if whisperUserRecognitionTask != nil {
                 stopWhisperRecognition()
             }
@@ -39,7 +40,7 @@ extension ContentViewModel {
             }
 
             ContinuedAnalysisTaskCoordinator.shared.begin(
-                components: [.vad, .videoCutAnalysis]
+                components: [.vad]
             )
 
             if let runtimeOverrides = loadedMediaRuntimeOverrides,
@@ -48,12 +49,6 @@ extension ContentViewModel {
                let sourceID = runtimeOverrides.waveformSourceID {
                 let requestID = waveformSpeechRegionSession.beginRequest()
                 waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
-                startManualVADCutBoundaryDetectionIfPossible(
-                    asset: asset,
-                    sourceName: sourceID,
-                    requestID: requestID,
-                    reason: reason
-                )
                 scheduleWaveformSpeechRegionLoad(
                     from: asset,
                     sourceID: sourceID,
@@ -67,12 +62,6 @@ extension ContentViewModel {
             if let selectedVideoURL {
                 let requestID = waveformSpeechRegionSession.beginRequest()
                 waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
-                startManualVADCutBoundaryDetectionIfPossible(
-                    asset: AVURLAsset(url: selectedVideoURL),
-                    sourceName: AutomationLogger.pathTail(selectedVideoURL),
-                    requestID: requestID,
-                    reason: reason
-                )
                 scheduleWaveformSpeechRegionLoad(
                     from: selectedVideoURL,
                     requestID: requestID,
@@ -84,19 +73,12 @@ extension ContentViewModel {
             guard let asset = player?.currentItem?.asset else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
                 ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
-                ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
                 return
             }
 
             let requestID = waveformSpeechRegionSession.beginRequest()
             waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
             let sourceID = selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName
-            startManualVADCutBoundaryDetectionIfPossible(
-                asset: asset,
-                sourceName: sourceID,
-                requestID: requestID,
-                reason: reason
-            )
             scheduleWaveformSpeechRegionLoad(
                 from: asset,
                 sourceID: sourceID,
@@ -104,196 +86,6 @@ extension ContentViewModel {
                 requestID: requestID,
                 reason: reason
             )
-        }
-
-        func startManualVADCutBoundaryDetectionIfPossible(
-            asset: AVAsset?,
-            sourceName: String,
-            requestID: UUID,
-            reason: WaveformSpeechRegionReloadReason
-        ) {
-            cancelBackgroundCutBoundaryDetection(reason: "manual_vad_scan_started")
-            let detectionSource = "manual_vad_provisional_detection"
-            let totalFrames = max(0, videoState.totalFrames)
-            let duration = videoState.durationFrameTime
-            guard let asset, totalFrames > 1, duration > 0 else {
-                cutBoundaryDetectionLastStatus = "manual_vad_skipped"
-                cutBoundaryDetectionLastSampleCount = 0
-                logAutomation(
-                    "cut_boundary_manual_vad_scan_skipped",
-                    fields: [
-                        "source": .string(detectionSource),
-                        "source_name": .string(sourceName),
-                        "reason": .string("\(reason)"),
-                        "total_frames": .int(totalFrames),
-                        "status": .string("missing_asset_or_empty_timeline")
-                    ]
-                )
-                ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
-                return
-            }
-
-            cutBoundaryDetectionLastStatus = "manual_vad_started"
-            cutBoundaryDetectionLastSampleCount = 0
-            let fps = videoState.normalizedFPS
-            // Manual-VAD ran, so the speech regions are available: pass them so a
-            // real cut on a pause survives the visual same-scene veto.
-            let speechRanges = waveformSpeechRanges
-            cutBoundaryDetectionTask = Task(
-                priority: AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
-            ) { [weak self] in
-                await MainActor.run { [weak self] in
-                    guard let self,
-                          self.waveformSpeechRegionSession.matches(requestID)
-                    else { return }
-                    self.logAutomation(
-                        "cut_boundary_manual_vad_scan_started",
-                        fields: [
-                            "source": .string(detectionSource),
-                            "source_name": .string(sourceName),
-                            "reason": .string("\(reason)"),
-                            "total_frames": .int(totalFrames),
-                            "fps": .double(fps),
-                            "duration_sec": .double(duration)
-                        ]
-                    )
-                }
-                guard !Task.isCancelled else { return }
-                let result = await VideoCutBoundaryBackgroundDetector.detect(
-                    in: asset,
-                    fps: fps,
-                    totalFrames: totalFrames,
-                    duration: duration,
-                    speechRanges: speechRanges
-                )
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    guard self.waveformSpeechRegionSession.matches(requestID),
-                          self.videoState.totalFrames == totalFrames
-                    else {
-                        self.cutBoundaryDetectionLastStatus = "manual_vad_stale"
-                        self.cutBoundaryDetectionLastSampleCount = result.sampleCount
-                        self.cutBoundaryDetectionTask = nil
-                        self.logAutomation(
-                            "cut_boundary_manual_vad_scan_stale",
-                            fields: [
-                                "source": .string(detectionSource),
-                                "source_name": .string(sourceName),
-                                "detected_frame_count": .int(result.frames.count),
-                                "sample_count": .int(result.sampleCount),
-                                "status": .string("stale_result_ignored")
-                            ]
-                        )
-                        ContinuedAnalysisTaskCoordinator.shared.finish(
-                            .videoCutAnalysis,
-                            success: false
-                        )
-                        return
-                    }
-
-                    let previousExactCount = self.timelineCutBoundaryCandidates.exactCount
-                    let previousExactFrames = self.timelineCutBoundaryCandidates.exactFrames
-                    let confirmedFrames = result.confirmedFrames
-                    let refinePendingFrames = result.refinePendingFrames
-                    let rejectedResults = result.rejectedResults
-                    for verification in result.verificationResults {
-                        var fields: [String: AutomationLogValue] = [
-                            "source": .string("manual_vad_precise_detection"),
-                            "detector_stage": .string("follower"),
-                            "source_name": .string(sourceName),
-                            "status": .string(verification.status.rawValue),
-                            "timeline_frame": .int(verification.frame),
-                            "provisional_frame": .int(verification.provisionalFrame),
-                            "timeline_sec": .double(verification.timelineSeconds),
-                            "source_fps": .double(fps),
-                            "total_frames": .int(totalFrames)
-                        ]
-                        if let rejectionReason = verification.rejectionReason {
-                            fields["rejection_reason"] = .string(rejectionReason.rawValue)
-                        }
-                        self.logAutomation("cut_boundary_manual_vad_candidate_verified", fields: fields)
-                    }
-                    let verifiedCandidates = confirmedFrames.map {
-                        TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
-                    } + refinePendingFrames.map {
-                        TimelineCutBoundaryCandidate(frame: $0, kind: .detected)
-                    }
-                    let store = self.timelineCutBoundaryCandidates.merging(
-                        verifiedCandidates,
-                        totalFrames: totalFrames
-                    )
-                    let preservedExistingExactFrames = previousExactFrames.isSubset(of: store.exactFrames)
-                    self.timelineCutBoundaryCandidates = store
-                    self.refreshCutBoundaryUnsavedChanges()
-                    // vad-auto-split-clips (owner "vad 진행시 클립 컷 경계 자동 생성"):
-                    // split at every DETECTED cut boundary, not only the audio-
-                    // confirmed ones. On same-scene / talking-head footage the visual
-                    // same-scene veto rejects every detected cut (confirmed=0), so
-                    // gating on confirmedFrames produced no splits at all. The owner
-                    // wants the detected cuts as clip boundaries and can merge any
-                    // unwanted one with clip-join. Frames already on a boundary are
-                    // skipped, so a re-scan does not duplicate splits.
-                    // auto-cut toggle (VAD 하단 "자동 컷 경계"): only split clips at
-                    // detected cuts during a VAD run when the owner has opted in;
-                    // otherwise VAD only produces speech regions.
-                    let autoSplitFrames = result.frames.isEmpty ? confirmedFrames : result.frames
-                    if self.autoCutBoundaryDuringVADEnabled, !autoSplitFrames.isEmpty {
-                        self.autoSplitNLETimelineAtConfirmedCutBoundaries(autoSplitFrames)
-                    }
-                    let detectedFramesWereFound = !result.frames.isEmpty
-                    let verifiedFramesWereMerged = !verifiedCandidates.isEmpty
-                    let completionStatus: String
-                    if !detectedFramesWereFound {
-                        completionStatus = "empty_no_detected_cuts"
-                    } else if verifiedFramesWereMerged {
-                        completionStatus = "ok"
-                    } else {
-                        completionStatus = "rejected_no_confirmed_cuts"
-                    }
-                    self.cutBoundaryDetectionLastStatus = "manual_vad_\(completionStatus)"
-                    self.cutBoundaryDetectionLastSampleCount = result.sampleCount
-                    self.logAutomation(
-                        "cut_boundary_manual_vad_scan_completed",
-                        fields: [
-                            "source": .string(detectionSource),
-                            "source_name": .string(sourceName),
-                            "reason": .string("\(reason)"),
-                            "detected_frame_count": .int(result.frames.count),
-                            "confirmed_frame_count": .int(confirmedFrames.count),
-                            "refine_pending_frame_count": .int(refinePendingFrames.count),
-                            "rejected_frame_count": .int(rejectedResults.count),
-                            "sample_count": .int(result.sampleCount),
-                            "verification_sample_count": .int(result.verificationSampleCount),
-                            "elapsed_sec": .double(result.durationSeconds),
-                            "status": .string(completionStatus)
-                        ]
-                    )
-                    self.logAutomation(
-                        "cut_boundary_candidate_store_updated",
-                        fields: [
-                            "source": .string(detectionSource),
-                            "status": .string(completionStatus),
-                            "total_frames": .int(totalFrames),
-                            "candidate_count": .int(store.count),
-                            "cut_exact_candidate_count": .int(store.exactCount),
-                            "cut_detected_candidate_count": .int(store.detectedCount),
-                            "confirmed_frame_count": .int(confirmedFrames.count),
-                            "refine_pending_frame_count": .int(refinePendingFrames.count),
-                            "rejected_frame_count": .int(rejectedResults.count),
-                            "sample_count": .int(result.sampleCount),
-                            "verification_sample_count": .int(result.verificationSampleCount),
-                            "preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount),
-                            "preserved_existing_exact_candidate_frames": .bool(preservedExistingExactFrames),
-                            "immutable_candidate_array": .bool(true)
-                        ]
-                    )
-                    self.cutBoundaryDetectionTask = nil
-                    ContinuedAnalysisTaskCoordinator.shared.finish(
-                        .videoCutAnalysis,
-                        success: true
-                    )
-                }
-            }
         }
 
         /// Resolves the primary source asset for analysis the same way manual VAD

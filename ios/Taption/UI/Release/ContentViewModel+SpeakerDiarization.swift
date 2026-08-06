@@ -145,6 +145,8 @@ extension ContentViewModel {
     @discardableResult
     func startSpeakerDiarization() -> Bool {
         guard speakerDiarizationTask == nil else { return true }
+        speakerDiarizationLastRunSucceeded = nil
+        speakerDiarizationLastRunFailureDetail = nil
         guard isSpeakerRecognitionEnabled else {
             statusMessage = AppUIStrings.speakerRecognitionDisabledMessage
             logAutomation(
@@ -312,8 +314,10 @@ extension ContentViewModel {
                     model.speakerDiarizationTask = nil
                     model.speakerDiarizationRequestID = nil
                     model.speakerDiarizationProgress = nil
+                    model.speakerDiarizationLastRunSucceeded = false
                     if Task.isCancelled || error as? SpeakerDiarizationError == .cancelled {
                         model.statusMessage = AppUIStrings.speakerRecognitionCancelledMessage
+                        model.speakerDiarizationLastRunFailureDetail = model.statusMessage
                         model.logAutomation(
                             "speaker_diarization_cancelled",
                             fields: [
@@ -325,6 +329,7 @@ extension ContentViewModel {
                         model.statusMessage = AppUIStrings.speakerRecognitionFailedMessage(
                             error.localizedDescription
                         )
+                        model.speakerDiarizationLastRunFailureDetail = model.statusMessage
                         model.logAutomation(
                             "speaker_diarization_failed",
                             fields: [
@@ -352,6 +357,8 @@ extension ContentViewModel {
         speakerDiarizationRequestID = nil
         speakerDiarizationProgress = nil
         statusMessage = AppUIStrings.speakerRecognitionCancelledMessage
+        speakerDiarizationLastRunSucceeded = false
+        speakerDiarizationLastRunFailureDetail = statusMessage
         logAutomation(
             "speaker_diarization_cancelled",
             fields: [
@@ -441,6 +448,8 @@ extension ContentViewModel {
             speakerDiarizationRequestID = nil
             speakerDiarizationProgress = nil
             statusMessage = AppUIStrings.speakerRecognitionIndeterminateMessage
+            speakerDiarizationLastRunSucceeded = true
+            speakerDiarizationLastRunFailureDetail = nil
             var fields: [String: AutomationLogValue] = [
                 "request_id": .string(requestID.uuidString),
                 "source_name": .string(sourceName),
@@ -483,6 +492,8 @@ extension ContentViewModel {
             speakerDiarizationRequestID = nil
             speakerDiarizationProgress = nil
             statusMessage = SpeakerDiarizationOutcomePresentation.statusMessage(for: result)
+            speakerDiarizationLastRunSucceeded = true
+            speakerDiarizationLastRunFailureDetail = nil
             persistSpeakerRecognitionSidecar(result: result)
             ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
             return
@@ -500,6 +511,8 @@ extension ContentViewModel {
         speakerDiarizationRequestID = nil
         speakerDiarizationProgress = nil
         statusMessage = SpeakerDiarizationOutcomePresentation.statusMessage(for: result)
+        speakerDiarizationLastRunSucceeded = true
+        speakerDiarizationLastRunFailureDetail = nil
         // Honest accounting (2026-07-25, session 91076A14, "179 → 174"): the
         // totals may legitimately differ because `registerSubtitleEdit`'s
         // source-structure write-back re-derives the displayed array from
@@ -724,6 +737,8 @@ extension ContentViewModel {
         speakerDiarizationTask = nil
         speakerDiarizationRequestID = nil
         speakerDiarizationProgress = nil
+        speakerDiarizationLastRunSucceeded = false
+        speakerDiarizationLastRunFailureDetail = nil
         logAutomation(
             "speaker_diarization_stale",
             fields: [

@@ -41,14 +41,19 @@ extension ContentViewModel {
 
         sourceSubtitleRecognitionTask?.cancel()
         sourceSubtitleRecognitionTask = nil
+        let shouldRunConcurrentCutAnalysis = editorInterfaceSettings.clipAnalysisEnabled
+            && !combinedAutoCaptionMenuOwnsAutoCaptionStage
         ContinuedAnalysisTaskCoordinator.shared.begin(
-            components: [.autoCaption, .videoCutAnalysis]
+            components: shouldRunConcurrentCutAnalysis
+                ? [.autoCaption, .videoCutAnalysis]
+                : [.autoCaption]
         )
-        let concurrentCutAnalysisActive = startVideoClipAnalysisDetection(
-            prefersMaximumPerformance: true,
-            resetsExistingSplits: false
-        )
-        if !concurrentCutAnalysisActive {
+        let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
+            && startVideoClipAnalysisDetection(
+                prefersMaximumPerformance: true,
+                resetsExistingSplits: false
+            )
+        if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(
                 .videoCutAnalysis,
                 success: false

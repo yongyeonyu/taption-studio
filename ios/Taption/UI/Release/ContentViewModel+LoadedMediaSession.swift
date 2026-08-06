@@ -68,6 +68,12 @@ extension ContentViewModel {
         }
 
         func openLoadedMedia(using context: LoadedMediaOpenContext) {
+            // A direct media attach starts a new unsaved project. Its four
+            // merged Auto Caption gates therefore start from the owner-selected
+            // all-ON defaults instead of inheriting the previous project.
+            editorInterfaceSettings = editorInterfaceSettings
+                .resettingAutoCaptionFeatureGatesToDefaults()
+            clearCombinedAutoCaptionMenuRunSummary(reason: "media_open")
             playbackController.clear()
             player = nil
             context.replaceSelection()

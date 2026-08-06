@@ -94,6 +94,7 @@ struct EditorCanvasView: View {
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     let voiceScriptState: VoiceScriptAuthoringState
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    let autoCaptionMenuRunState: AutoCaptionMenuRunState
     let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperRecognitionModel: () -> Void
     let onUpdateWhisperRecognitionModel: () -> Void

@@ -318,6 +318,7 @@ extension ContentViewModel {
         projectBrowserPrefetchModifiedAt = nil
         projectBrowserPrefetchedResult = nil
         projectOpenTimingTrace = nil
+        clearCombinedAutoCaptionMenuRunSummary(reason: "exit_editor_session")
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
@@ -428,6 +429,7 @@ extension ContentViewModel {
         // is bypassed when a snapshot exists.
         let restorePoint = captureSubtitleCloseRestorePoint()
 
+        clearCombinedAutoCaptionMenuRunSummary(reason: source)
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
@@ -498,6 +500,7 @@ extension ContentViewModel {
         // turn the restore into a partial restore).
         let restorePoint = captureVideoCloseRestorePoint()
 
+        clearCombinedAutoCaptionMenuRunSummary(reason: source)
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }

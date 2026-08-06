@@ -1010,6 +1010,14 @@ enum AppUIStrings {
     // MARK: - L-9: status text that used to be hardcoded English
 
     static let autoCaptionStartingMessage = "Auto Caption starting"
+    static let autoCaptionStartAllButtonTitle = "Start All"
+    static let autoCaptionRunPlanTemplate = "Will run: {value1}"
+    static let autoCaptionRunFailuresTemplate = "Failed: {value1}"
+    static let autoCaptionNoFunctionsSelectedTitle = "No functions selected"
+    static let autoCaptionOverallProgressTitle = "Overall progress"
+    static let autoCaptionRunUnavailableReason = "Unavailable"
+    static let autoCaptionRunFailedReason = "Failed"
+    static let autoCaptionRunCancelledReason = "Cancelled"
     /// Owner 2026-07-30: deselecting every recognition model is allowed, so the
     /// panel says so instead of naming a model that is no longer picked.
     static let autoCaptionNoModelSelectedStatus =

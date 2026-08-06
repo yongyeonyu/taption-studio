@@ -244,18 +244,14 @@ struct MediaAttachAutoAnalysisTests {
         #expect(!body.contains("startBackgroundCutBoundaryDetectionIfPossible"))
     }
 
-    @Test func explicitVADRunStillHonorsAutoCutBoundaryToggle() throws {
+    @Test func explicitVADRunNoLongerDuplicatesCutAnalysis() throws {
         let source = try Self.sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
-        let body = try Self.sourceSlice(
-            in: source,
-            from: "func startManualVADCutBoundaryDetectionIfPossible(",
-            to: "cut_boundary_manual_vad_scan_completed"
-        )
-        // The VAD-with-auto-cut behaviour (owner "자동 컷 경계" toggle) is unchanged.
-        #expect(body.contains("if self.autoCutBoundaryDuringVADEnabled"))
-        #expect(body.contains("self.autoSplitNLETimelineAtConfirmedCutBoundaries(autoSplitFrames)"))
+        #expect(source.contains("func startManualWaveformSpeechRegionDetection("))
+        #expect(!source.contains("func startManualVADCutBoundaryDetectionIfPossible("))
+        #expect(!source.contains("if self.autoCutBoundaryDuringVADEnabled"))
+        #expect(!source.contains("autoSplitNLETimelineAtConfirmedCutBoundaries(autoSplitFrames)"))
     }
 
     // MARK: - Helpers

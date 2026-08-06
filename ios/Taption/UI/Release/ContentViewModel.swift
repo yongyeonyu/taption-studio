@@ -836,6 +836,9 @@ final class ContentViewModel: ObservableObject {
     /// like the other menu preferences; a run reads it once when it starts.
     @Published var autoCaptionAlignsCutsAndGapsOnStart: Bool =
         AutoCaptionSettingsStore.loadCutGapAlignmentEnabled()
+    /// Project-scoped merged-menu execution summary. The popup can close and
+    /// reopen without losing which enabled stage failed or completed.
+    @Published var autoCaptionMenuRunState: AutoCaptionMenuRunState = .idle
     /// The value the currently running pass started with. Flipping the switch
     /// mid-pass must not change what that pass does.
     var autoCaptionRunAlignsCutsAndGaps = false
@@ -843,6 +846,9 @@ final class ContentViewModel: ObservableObject {
     /// needs finished captions, so the run consumes this flag once, after the
     /// recognition pass completes.
     var autoCaptionRunStartsSpeakerRecognition = false
+    var combinedAutoCaptionMenuRunTask: Task<Void, Never>? = nil
+    var speakerDiarizationLastRunSucceeded: Bool?
+    var speakerDiarizationLastRunFailureDetail: String?
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var subtitleLintRefreshTask: Task<Void, Never>? = nil
     var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil

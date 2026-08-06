@@ -1,36 +1,57 @@
 import Foundation
 
-/// The merged 자동 자막 menu's combined run (owner menu merge).
-///
-/// The menu's bottom 시작 applies the configured settings of all four functions
-/// and runs them as ONE pass. No analysis code is introduced here: the run is
-/// assembled entirely from the existing per-function execution entry points, in
-/// the dependency order the current pipelines already imply.
-///
-/// 1. `startWhisperRecognition()` (or its Apple Speech twin, chosen by the
-///    selected STT1 model) is the head of the run. It already:
-///    - starts precise cut analysis concurrently
-///      (`startVideoClipAnalysisDetection(prefersMaximumPerformance:)`), so cut
-///      boundaries land while recognition decodes, and
-///    - runs the VAD preflight
-///      (`startWhisperRecognitionWaveformVADPreflightIfNeeded`) so speech
-///      regions exist before windows are planned.
-/// 2. The finished pass applies the cut-gap alignment switch it started with
-///    (`applyAutoCaptionCutGapAlignmentIfArmedAtStart`), which consumes the VAD
-///    and cut results.
-/// 3. Speaker recognition runs LAST, because `startSpeakerDiarization()` refuses
-///    to run without subtitles — the captions the same run just produced.
+nonisolated enum AutoCaptionMenuRunStage: String, CaseIterable, Codable, Hashable, Sendable {
+    case vad
+    case autoCaption = "auto_caption"
+    case cutAnalysis = "cut_analysis"
+    case speakerRecognition = "speaker_recognition"
+
+    static func plan(for settings: EditorInterfaceSettings) -> [Self] {
+        var stages: [Self] = []
+        if settings.waveformVADEnabled { stages.append(.vad) }
+        if settings.autoCaptionEnabled { stages.append(.autoCaption) }
+        if settings.clipAnalysisEnabled { stages.append(.cutAnalysis) }
+        if settings.speakerRecognitionEnabled { stages.append(.speakerRecognition) }
+        return stages
+    }
+}
+
+nonisolated enum AutoCaptionMenuRunFailureReason: String, Codable, Sendable {
+    case unavailable
+    case failed
+    case cancelled
+}
+
+nonisolated struct AutoCaptionMenuRunFailure: Equatable, Codable, Sendable {
+    let stage: AutoCaptionMenuRunStage
+    let reason: AutoCaptionMenuRunFailureReason
+    let detail: String?
+}
+
+nonisolated struct AutoCaptionMenuRunState: Equatable, Sendable {
+    var plannedStages: [AutoCaptionMenuRunStage] = []
+    var completedStages: [AutoCaptionMenuRunStage] = []
+    var failures: [AutoCaptionMenuRunFailure] = []
+    var activeStage: AutoCaptionMenuRunStage?
+
+    static let idle = AutoCaptionMenuRunState()
+
+    var isRunning: Bool { activeStage != nil }
+
+    var hasResults: Bool {
+        !completedStages.isEmpty || !failures.isEmpty
+    }
+
+    func overallProgress(activeStageProgress: Double?) -> Double {
+        guard !plannedStages.isEmpty else { return 0 }
+        let settled = completedStages.count + failures.count
+        let active = activeStage == nil ? 0 : min(1, max(0, activeStageProgress ?? 0))
+        return min(1, (Double(settled) + active) / Double(plannedStages.count))
+    }
+}
+
 extension ContentViewModel {
-    /// 적용: commit the whole menu's configuration in one action (owner
-    /// 2026-08-05 "적용 버튼을 … 누르면 모든 자동자막 설정이 적용되게").
-    ///
-    /// The caller has already handed the VAD tab's drafted settings to
-    /// `applyEditorInterfaceSettings`, which is the only PENDING state the menu
-    /// holds — the 자동 자막, 컷 분석 and 화자 인식 controls write their own
-    /// stores as they are touched. So this closes the action rather than
-    /// duplicating it: the STT lanes are re-resolved against the models that
-    /// are actually installed, and one bounded row records the configuration
-    /// the whole menu now carries, live-applied settings included.
+    /// Applies the menu-wide draft without starting an analysis pass.
     func applyAutoCaptionMenuSettings(resetTimelineForFreshVAD: Bool) {
         resolveWhisperRecognitionSelectionForInstalledModels(reason: "settings_applied")
         let menuState = whisperRecognitionMenuState
@@ -38,6 +59,7 @@ extension ContentViewModel {
         logAutomation(
             "auto_caption_settings_applied",
             fields: [
+                "auto_caption_enabled": .bool(settings.autoCaptionEnabled),
                 "stt1_model_id": .string(menuState.stt1ModelID?.rawValue ?? ""),
                 "stt2_model_id": .string(menuState.stt2ModelID?.rawValue ?? ""),
                 "stt2_cross_validation": .bool(menuState.usesFullSTT2Comparison),
@@ -45,10 +67,10 @@ extension ContentViewModel {
                 "vad_enabled": .bool(settings.waveformVADEnabled),
                 "vad_preset_level": .int(settings.waveformVADPresetLevel),
                 "vad_noise_suppression": .bool(settings.waveformVADNoiseSuppressionEnabled),
-                "auto_cut_during_vad": .bool(autoCutBoundaryDuringVADEnabled),
+                "cut_analysis_enabled": .bool(settings.clipAnalysisEnabled),
                 "cut_precision_step": .int(clipAnalysisPrecisionStep),
                 "subtitle_auto_snap": .bool(subtitleAutoSnapToCutEnabled),
-                "speaker_recognition": .bool(isSpeakerRecognitionEnabled),
+                "speaker_recognition": .bool(settings.speakerRecognitionEnabled),
                 "speaker_learning": .bool(isSpeakerLearningEnabled),
                 "speaker_engine": .string(selectedSpeakerDiarizationEngine.rawValue),
                 "timeline_reset_for_fresh_vad": .bool(resetTimelineForFreshVAD),
@@ -57,81 +79,237 @@ extension ContentViewModel {
         )
     }
 
-    /// 시작: one run across 자동 자막 + VAD + 컷 분석 + 화자 인식.
-    ///
-    /// The caller applies the menu's drafted settings first (the VAD tab's
-    /// preset/noise-suppression/fresh-reset choices); the cut, speaker and Auto
-    /// Caption settings are already persisted by their own controls, and each
-    /// function reads them at its own start exactly as before.
+    /// Runs enabled functions in the owner-defined order. A failed stage is
+    /// recorded and the next enabled stage still starts.
     func startCombinedAutoCaptionMenuRun() {
-        let recognitionTaskBeforeStart = whisperUserRecognitionTask
-        // Speaker recognition is armed, not started: its own gate still decides
-        // whether it may run when the captions exist.
-        autoCaptionRunStartsSpeakerRecognition = isSpeakerRecognitionEnabled
+        guard combinedAutoCaptionMenuRunTask == nil,
+              !autoCaptionMenuRunState.isRunning else { return }
+        let stages = AutoCaptionMenuRunStage.plan(for: editorInterfaceSettings)
+        guard !stages.isEmpty else {
+            autoCaptionMenuRunState = .idle
+            return
+        }
+
+        autoCaptionMenuRunState = AutoCaptionMenuRunState(
+            plannedStages: stages,
+            activeStage: stages.first
+        )
         logAutomation(
             "auto_caption_menu_combined_run_started",
             fields: [
-                "auto_caption": .bool(true),
-                "vad": .bool(editorInterfaceSettings.waveformVADEnabled),
-                "cut_analysis": .bool(true),
-                "speaker_recognition": .bool(autoCaptionRunStartsSpeakerRecognition),
+                "stage_order": .string(stages.map(\.rawValue).joined(separator: ",")),
+                "stage_count": .int(stages.count),
                 "status": .string("started")
             ]
         )
-        startWhisperRecognition()
-        // Fail-closed arm: only a head pass that THIS call started may carry the
-        // flag. Every refusal returns without publishing a new recognition task
-        // — a busy menu, no selected STT1, a model gate, missing media, an
-        // undecodable source — and each refusal is silent about the arm. The
-        // check is one place instead of one per guard, so a guard added later
-        // cannot leak either.
-        if whisperUserRecognitionTask == nil
-            || whisperUserRecognitionTask == recognitionTaskBeforeStart {
-            disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
-                reason: "head_pass_not_started"
+
+        combinedAutoCaptionMenuRunTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for stage in stages {
+                guard !Task.isCancelled else { break }
+                self.autoCaptionMenuRunState.activeStage = stage
+                let outcome = await self.runCombinedAutoCaptionMenuStage(stage)
+                guard !Task.isCancelled else { break }
+                switch outcome {
+                case .completed:
+                    self.autoCaptionMenuRunState.completedStages.append(stage)
+                    self.logAutomation(
+                        "auto_caption_menu_stage_completed",
+                        fields: [
+                            "stage": .string(stage.rawValue),
+                            "status": .string("ok")
+                        ]
+                    )
+                case .failed(let reason, let detail):
+                    self.autoCaptionMenuRunState.failures.append(
+                        AutoCaptionMenuRunFailure(
+                            stage: stage,
+                            reason: reason,
+                            detail: detail
+                        )
+                    )
+                    self.logAutomation(
+                        "auto_caption_menu_stage_failed",
+                        fields: [
+                            "stage": .string(stage.rawValue),
+                            "reason": .string(reason.rawValue),
+                            "detail": .string(detail ?? ""),
+                            "remaining_stages_continue": .bool(true),
+                            "status": .string("failed")
+                        ]
+                    )
+                }
+            }
+            // `stopCombinedAutoCaptionMenuRun` publishes the terminal state
+            // synchronously. A cancelled coordinator must not wake later and
+            // overwrite a freshly started run or log a false completion.
+            guard !Task.isCancelled else { return }
+            self.autoCaptionMenuRunState.activeStage = nil
+            self.combinedAutoCaptionMenuRunTask = nil
+            self.logAutomation(
+                "auto_caption_menu_combined_run_completed",
+                fields: [
+                    "completed_stage_count": .int(self.autoCaptionMenuRunState.completedStages.count),
+                    "failed_stage_count": .int(self.autoCaptionMenuRunState.failures.count),
+                    "status": .string(self.autoCaptionMenuRunState.failures.isEmpty ? "ok" : "completed_with_failures")
+                ]
             )
         }
     }
 
-    /// 정지: stops whatever the menu started, from any tab, and leaves every
-    /// surface it touched settled for the project that stays open.
-    func stopCombinedAutoCaptionMenuRun() {
-        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "menu_stop")
-        if whisperUserRecognitionTask != nil {
+    /// Stops the active stage and prevents cancellation callbacks from advancing
+    /// the sequence. Stages already completed remain visible in the summary.
+    func stopCombinedAutoCaptionMenuRun(reason: String = "menu_stop") {
+        let activeStage = autoCaptionMenuRunState.activeStage
+        let hadRun = combinedAutoCaptionMenuRunTask != nil || activeStage != nil
+        combinedAutoCaptionMenuRunTask?.cancel()
+        combinedAutoCaptionMenuRunTask = nil
+        autoCaptionMenuRunState.activeStage = nil
+
+        switch activeStage {
+        case .vad:
+            _ = stopCombinedAutoCaptionMenuRunSpeechRegionWork()
+        case .autoCaption:
             stopWhisperRecognition()
+        case .cutAnalysis:
+            cancelBackgroundCutBoundaryDetection(reason: "auto_caption_menu_stop")
+        case .speakerRecognition:
+            cancelSpeakerDiarization(reason: "auto_caption_menu_stop")
+        case nil:
+            break
         }
-        cancelBackgroundCutBoundaryDetection(reason: "auto_caption_menu_stop")
-        cancelSpeakerDiarization(reason: "auto_caption_menu_stop")
-        let cancelledSpeechRegionWork = stopCombinedAutoCaptionMenuRunSpeechRegionWork()
+        guard hadRun else { return }
         logAutomation(
             "auto_caption_menu_combined_run_stopped",
             fields: [
-                "speech_region_work_cancelled": .bool(cancelledSpeechRegionWork),
-                "speech_region_state": .string(
-                    waveformSpeechRegionLoadState.accessibilityValue
-                ),
-                "waveform_peaks_load_preserved": .bool(waveformLoadTask != nil),
+                "active_stage": .string(activeStage?.rawValue ?? ""),
+                "reason": .string(reason),
                 "status": .string("stopped")
             ]
         )
     }
 
-    /// Stops the VAD lane the run owns and publishes its terminal state before
-    /// returning. Reports whether speech-region work was actually cancelled.
-    ///
-    /// `cancelWaveformLoad(resetState: false)` cannot do this job for a user
-    /// 정지, which is why it is not used here:
-    ///
-    /// - it also cancels the open project's waveform PEAKS load, which this run
-    ///   never started, blanking the waveform of a project the user keeps
-    ///   editing; and
-    /// - it publishes no terminal speech-region state. Only a delivered load
-    ///   result turns the lane into `.cancelled`, so a stop that lands while the
-    ///   start is still deferred leaves `.loading` on screen with nothing left
-    ///   to finish it.
-    ///
-    /// Retiring the request ID is what makes the state final: a late result from
-    /// the cancelled loader no longer matches, so it cannot reopen the lane.
+    var combinedAutoCaptionMenuOwnsAutoCaptionStage: Bool {
+        autoCaptionMenuRunState.activeStage == .autoCaption
+    }
+
+    private enum CombinedStageOutcome {
+        case completed
+        case failed(AutoCaptionMenuRunFailureReason, String?)
+    }
+
+    private func runCombinedAutoCaptionMenuStage(
+        _ stage: AutoCaptionMenuRunStage
+    ) async -> CombinedStageOutcome {
+        switch stage {
+        case .vad:
+            startManualWaveformSpeechRegionDetection(reason: .settingsChange)
+            guard case .loading = waveformSpeechRegionLoadState else {
+                return .failed(.unavailable, statusMessage)
+            }
+            while case .loading = waveformSpeechRegionLoadState {
+                guard await waitForCombinedAutoCaptionMenuStageTick() else {
+                    return .failed(.cancelled, nil)
+                }
+            }
+            switch waveformSpeechRegionLoadState {
+            case .loaded, .empty:
+                return .completed
+            case .cancelled:
+                return .failed(.cancelled, nil)
+            case .idle, .loading:
+                return .failed(.failed, nil)
+            }
+
+        case .autoCaption:
+            guard STTRecognitionPopupInteractionPolicy.startTap(
+                state: whisperRecognitionMenuState
+            ) == .startRecognition else {
+                return .failed(.unavailable, whisperRecognitionMenuState.detailText)
+            }
+            startWhisperRecognition()
+            guard whisperRecognitionMenuState.isRecognitionRunning
+                    || whisperUserRecognitionTask != nil else {
+                return .failed(.unavailable, whisperRecognitionMenuState.detailText)
+            }
+            while whisperRecognitionMenuState.isRecognitionRunning
+                    || whisperUserRecognitionTask != nil {
+                guard await waitForCombinedAutoCaptionMenuStageTick() else {
+                    return .failed(.cancelled, nil)
+                }
+            }
+            switch whisperRecognitionMenuState.phase {
+            case .installed:
+                return .completed
+            case .cancelled:
+                return .failed(.cancelled, whisperRecognitionMenuState.detailText)
+            case .failed:
+                return .failed(.failed, whisperRecognitionMenuState.detailText)
+            case .idle, .downloading, .recognizing, .deleting:
+                return .failed(.failed, whisperRecognitionMenuState.detailText)
+            }
+
+        case .cutAnalysis:
+            guard startVideoClipAnalysisDetection(
+                prefersMaximumPerformance: false,
+                resetsExistingSplits: true
+            ) else {
+                return .failed(.unavailable, statusMessage)
+            }
+            while clipAnalysisProgress != nil || cutBoundaryDetectionTask != nil {
+                guard await waitForCombinedAutoCaptionMenuStageTick() else {
+                    return .failed(.cancelled, nil)
+                }
+            }
+            if cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_ok")
+                || cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_empty") {
+                return .completed
+            }
+            return .failed(
+                .failed,
+                statusMessage.isEmpty ? cutBoundaryDetectionLastStatus : statusMessage
+            )
+
+        case .speakerRecognition:
+            speakerDiarizationLastRunSucceeded = nil
+            speakerDiarizationLastRunFailureDetail = nil
+            guard startSpeakerDiarization() else {
+                return .failed(.unavailable, statusMessage)
+            }
+            while speakerDiarizationProgress != nil || speakerDiarizationTask != nil {
+                guard await waitForCombinedAutoCaptionMenuStageTick() else {
+                    return .failed(.cancelled, nil)
+                }
+            }
+            if speakerDiarizationLastRunSucceeded == true {
+                return .completed
+            }
+            return .failed(
+                speakerDiarizationLastRunFailureDetail == AppUIStrings.speakerRecognitionCancelledMessage
+                    ? .cancelled
+                    : .failed,
+                speakerDiarizationLastRunFailureDetail
+            )
+        }
+    }
+
+    private func waitForCombinedAutoCaptionMenuStageTick() async -> Bool {
+        do {
+            try await Task<Never, Never>.sleep(nanoseconds: 80_000_000)
+            return !Task.isCancelled
+        } catch {
+            return false
+        }
+    }
+
+    /// A completed summary belongs to the feature-gate plan that produced it.
+    /// Clear it as soon as that plan changes so a new project's or a new run's
+    /// enabled functions never inherit stale progress or failure text.
+    func clearCombinedAutoCaptionMenuRunSummary(reason: String = "summary_cleared") {
+        stopCombinedAutoCaptionMenuRun(reason: reason)
+        autoCaptionMenuRunState = .idle
+    }
+
     @discardableResult
     private func stopCombinedAutoCaptionMenuRunSpeechRegionWork() -> Bool {
         let hadSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
@@ -148,37 +326,21 @@ extension ContentViewModel {
         return hadSpeechRegionWork
     }
 
-    /// Clears the combined run's speaker arm on a terminal path.
-    ///
-    /// `ContentViewModel` is the app-root `@StateObject`, so an arm left behind
-    /// outlives the project that set it: a later plain Auto Caption run would
-    /// consume it and silently start speaker recognition nobody asked for.
+    // Kept for old recognition teardown paths. The sequential coordinator no
+    // longer arms speaker recognition inside Auto Caption.
     func disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: String) {
         guard autoCaptionRunStartsSpeakerRecognition else { return }
         autoCaptionRunStartsSpeakerRecognition = false
         logAutomation(
             "auto_caption_menu_combined_run_speaker_disarmed",
-            fields: [
-                "reason": .string(reason),
-                "status": .string("disarmed")
-            ]
+            fields: ["reason": .string(reason), "status": .string("disarmed")]
         )
     }
 
-    /// Consumed once by a completed recognition pass. Returns whether the
-    /// speaker engine actually started.
     @discardableResult
     func startSpeakerRecognitionIfArmedByCombinedRun() -> Bool {
         guard autoCaptionRunStartsSpeakerRecognition else { return false }
         autoCaptionRunStartsSpeakerRecognition = false
-        let started = startSpeakerDiarization()
-        logAutomation(
-            "auto_caption_menu_combined_run_speaker_stage",
-            fields: [
-                "engine_started": .bool(started),
-                "status": .string(started ? "started" : "skipped")
-            ]
-        )
-        return started
+        return startSpeakerDiarization()
     }
 }

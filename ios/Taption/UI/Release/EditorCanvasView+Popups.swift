@@ -1474,7 +1474,6 @@ extension EditorCanvasView {
                         $0.kind == .video || $0.timelineTrackType == "video"
                     }.count > 1,
                     precisionStep: clipAnalysisPrecisionStep,
-                    autoCutEnabled: autoCutBoundaryDuringVADEnabled,
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
                     clipAnalysisProgress: clipAnalysisProgress,
                     canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
@@ -1484,9 +1483,18 @@ extension EditorCanvasView {
                     isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
                     isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
                     speakerDiarizationProgress: speakerDiarizationProgress,
+                    autoCaptionMenuRunState: autoCaptionMenuRunState,
                     autoCaptionTab: STTRecognitionPopupView(
                         state: whisperRecognitionMenuState,
                         showsSTT2CandidateControls: showsSTT2CandidateControls,
+                        isFeatureEnabled: editorInterfaceSettings.autoCaptionEnabled,
+                        isFeatureToggleEnabled: !whisperRecognitionMenuState.isRecognitionRunning
+                            && !autoCaptionMenuRunState.isRunning,
+                        onSetFeatureEnabled: { enabled in
+                            onApplyEditorInterfaceSettings(
+                                editorInterfaceSettings.updatingAutoCaptionEnabled(enabled)
+                            )
+                        },
                         onSelectModel: onSelectWhisperRecognitionModel,
                         onDownloadModel: onDownloadWhisperRecognitionModel,
                         onUpdateModel: onUpdateWhisperRecognitionModel,
@@ -1536,11 +1544,9 @@ extension EditorCanvasView {
                             onResetNLETimelineForFreshVAD()
                         }
                         onStartCombinedAutoCaptionRun()
-                        dismissAutoCaptionMenu()
                     },
                     onStopRun: onStopCombinedAutoCaptionRun,
                     onChangePrecision: onChangeClipAnalysisPrecision,
-                    onChangeAutoCut: onChangeAutoCutBoundaryDuringVAD,
                     onChangeSubtitleAutoSnap: onChangeSubtitleAutoSnapToCut,
                     onStartClipAnalysis: {
                         // Background run (owner): start analysis, close the popup so
@@ -1552,6 +1558,16 @@ extension EditorCanvasView {
                     onStartSpeakerRecognition: {
                         onStartSpeakerDiarization()
                         dismissAutoCaptionMenu()
+                    },
+                    onSetVADEnabled: { enabled in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingWaveformVADEnabled(enabled)
+                        )
+                    },
+                    onSetCutAnalysisEnabled: { enabled in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingClipAnalysisEnabled(enabled)
+                        )
                     },
                     onSetSpeakerRecognitionEnabled: { enabled in
                         onApplyEditorInterfaceSettings(

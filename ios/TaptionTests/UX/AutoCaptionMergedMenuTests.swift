@@ -61,7 +61,7 @@ struct AutoCaptionMergedMenuTests {
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
-            to: "private var activeRunSummary"
+            to: "private var configuredRunStages"
         )
         #expect(runBar.contains("button.auto_caption_menu.start"))
         #expect(runBar.contains("button.auto_caption_menu.stop"))
@@ -73,17 +73,29 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("progress.auto_caption_menu.run"))
     }
 
-    @Test func combinedRunReusesTheExistingEntryPointsInDependencyOrder() throws {
+    @Test func combinedRunUsesTheOwnerOrderAndContinuesAfterAStageFailure() throws {
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
-
-        // Head of the run: Auto Caption, which already drives VAD preflight and
-        // concurrent cut analysis.
         #expect(run.contains("func startCombinedAutoCaptionMenuRun()"))
+        #expect(
+            AutoCaptionMenuRunStage.plan(for: EditorInterfaceSettings())
+                == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
+        )
+
+        var selected = EditorInterfaceSettings()
+        selected.autoCaptionEnabled = false
+        selected.clipAnalysisEnabled = false
+        #expect(AutoCaptionMenuRunStage.plan(for: selected) == [.vad, .speakerRecognition])
+
+        // Every stage delegates to the existing engine entry point. The loop
+        // records a failure instead of returning, so later enabled stages run.
+        #expect(run.contains("for stage in stages"))
+        #expect(run.contains("startManualWaveformSpeechRegionDetection("))
         #expect(run.contains("startWhisperRecognition()"))
-        #expect(run.contains("autoCaptionRunStartsSpeakerRecognition = isSpeakerRecognitionEnabled"))
-        // Tail of the run: speaker recognition, after captions exist.
-        #expect(run.contains("func startSpeakerRecognitionIfArmedByCombinedRun()"))
+        #expect(run.contains("startVideoClipAnalysisDetection("))
         #expect(run.contains("startSpeakerDiarization()"))
+        #expect(run.contains("autoCaptionMenuRunState.failures.append("))
+        #expect(run.contains("\"remaining_stages_continue\": .bool(true)"))
+
         // 정지 cancels every lane the run can start.
         #expect(run.contains("stopWhisperRecognition()"))
         #expect(run.contains("cancelBackgroundCutBoundaryDetection(reason: \"auto_caption_menu_stop\")"))
@@ -97,66 +109,13 @@ struct AutoCaptionMergedMenuTests {
         #expect(!Self.strippingComments(run).contains("cancelWaveformLoad("))
         #expect(run.contains("waveformSpeechRegionSession.cancel(resetRequestID: true)"))
         #expect(run.contains("waveformSpeechRegionLoadState = .cancelled(requestID: requestID)"))
-        // No new analysis engine is introduced by the merge.
-        #expect(!run.contains("Task {"))
+        // The coordinator owns sequencing only; no new detector was introduced.
         #expect(!run.contains("Detector"))
-
-        // The existing recognition pipelines are what consume the armed flag,
-        // right after the unchanged cut-gap alignment pass.
-        for path in [
-            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift",
-            "Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift"
-        ] {
-            let execution = try sourceFile(path)
-            #expect(execution.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
-            #expect(execution.contains("startSpeakerRecognitionIfArmedByCombinedRun()"))
-            // Review fix: consume-or-clear. Only a COMPLETED pass consumes the
-            // arm; every other exit of the recognition body — cancellation,
-            // failure, a refused permission, abandonment — clears it at
-            // teardown. A unit test cannot unwind a live recognition task, so
-            // the `defer` placement is pinned here: it must sit in the teardown
-            // region beside the task-clearing defer, not inside a success
-            // branch that a failed run never reaches.
-            let teardown = try sourceSlice(
-                execution,
-                from: "defer { whisperUserRecognitionTask = nil }",
-                to: "do {"
-            )
-            #expect(teardown.contains("disarmCombinedAutoCaptionMenuRunSpeakerRecognition("))
-            #expect(teardown.contains("reason: \"recognition_teardown\""))
-        }
-
-        // A stop is synchronous while task cancellation is not, so the stop
-        // disarms directly instead of waiting for the teardown defer.
-        let whisperStop = try sourceSlice(
-            try sourceFile("Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"),
-            from: "func stopWhisperRecognition() {",
-            to: "sourceSubtitleRecognitionTask?.cancel()"
-        )
-        #expect(whisperStop.contains("disarmCombinedAutoCaptionMenuRunSpeakerRecognition("))
-
-        // Closing the project or leaving the editor is terminal for the arm too.
-        let playback = try sourceFile("Taption/UI/Release/ContentViewModel+Playback.swift")
-        #expect(playback.contains(
-            "disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: \"exit_editor_session\")"
-        ))
-        #expect(playback.contains(
-            "disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: \"close_current_video\")"
-        ))
-
-        // Auto Caption already owned the VAD + cut lanes; the merge did not
-        // re-implement them.
-        let whisper = try sourceFile(
-            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
-        )
-        #expect(whisper.contains("components: [.autoCaption, .vad, .videoCutAnalysis]"))
-        #expect(whisper.contains("startVideoClipAnalysisDetection("))
-        #expect(whisper.contains("startWhisperRecognitionWaveformVADPreflightIfNeeded("))
     }
 
-    /// The combined 시작 inherits Auto Caption's unchanged start guard: an
-    /// unselected or undownloaded STT1 cannot start a run.
-    @Test func combinedStartKeepsTheUndownloadedModelGuard() {
+    /// An unavailable Auto Caption stage is reported by the coordinator; it
+    /// does not suppress VAD, Cut Analysis or Speaker Recognition.
+    @Test func individualAutoCaptionStartKeepsItsModelGuard() {
         let undownloaded = WhisperRecognitionMenuState(selectedModelID: .smallMultilingual)
         #expect(
             STTRecognitionPopupInteractionPolicy.startTap(state: undownloaded)
@@ -174,6 +133,124 @@ struct AutoCaptionMergedMenuTests {
         #expect(
             STTRecognitionPopupInteractionPolicy.startTap(state: ready) == .startRecognition
         )
+        #expect(
+            AutoCaptionMenuRunStage.plan(for: EditorInterfaceSettings())
+                == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
+        )
+    }
+
+    @Test func overallProgressCountsFailuresAsSettledStages() {
+        let state = AutoCaptionMenuRunState(
+            plannedStages: [.vad, .autoCaption, .cutAnalysis, .speakerRecognition],
+            completedStages: [.vad],
+            failures: [
+                AutoCaptionMenuRunFailure(
+                    stage: .autoCaption,
+                    reason: .unavailable,
+                    detail: "Model unavailable"
+                )
+            ],
+            activeStage: .cutAnalysis
+        )
+
+        #expect(state.isRunning)
+        #expect(state.hasResults)
+        #expect(abs(state.overallProgress(activeStageProgress: 0.5) - 0.625) < 0.0001)
+    }
+
+    @Test func eachFeatureHasAHeaderGateAndEachTabHasItsOwnProgressBar() throws {
+        let menu = try sourceFile(Self.menuPath)
+        let panel = try sourceFile(Self.panelPath)
+        let segmented = try sourceFile("Taption/UI/Common/SharedEditorPopupViews.swift")
+
+        #expect(panel.contains("toggle.auto_caption_menu.auto_caption"))
+        #expect(menu.contains("toggle.auto_caption_menu.vad"))
+        #expect(menu.contains("toggle.auto_caption_menu.cut_analysis"))
+        #expect(menu.contains("toggle.auto_caption_menu.speaker_recognition"))
+        #expect(countOccurrences(of: ".disabled(!", in: menu) >= 3)
+        #expect(panel.contains(".disabled(!isFeatureEnabled)"))
+        #expect(menu.contains("progress: { tabProgress(for: $0) }"))
+        #expect(segmented.contains("if let fraction = progress(item)"))
+        #expect(segmented.contains(".frame(height: 3)"))
+    }
+
+    @Test func vadNoLongerOwnsAutomaticCutBoundarySettingsOrRuntime() throws {
+        let menu = Self.strippingComments(try sourceFile(Self.menuPath))
+        let runtime = Self.strippingComments(
+            try sourceFile("Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift")
+        )
+
+        #expect(!menu.contains("autoCutBoundary"))
+        #expect(!menu.contains("Auto Cut Boundary"))
+        #expect(!runtime.contains("startManualVADCutBoundaryDetectionIfPossible"))
+        #expect(!runtime.contains("manual_vad_provisional_detection"))
+    }
+
+    @Test func autoCaptionRemovesAvailableModelTextAndSpeakerUsesTheSameModelRows() throws {
+        let panel = try sourceFile(Self.panelPath)
+        let menu = try sourceFile(Self.menuPath)
+
+        #expect(panel.contains("descriptor.id == .appleSpeechTranscriber"))
+        #expect(panel.contains("currentStatus == .available"))
+        #expect(panel.contains("return nil"))
+        #expect(!panel.contains("statusPanel"))
+        #expect(menu.contains("STTManagedModelRow("))
+    }
+
+    @Test func projectOpenRestoresOnlyTheFourFeatureGates() throws {
+        let projectApply = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift"
+        )
+        let mediaOpen = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift"
+        )
+
+        #expect(projectApply.contains("applyingAutoCaptionFeatureGates("))
+        #expect(projectApply.contains("projectUserSettings?.editorInterfaceSettings"))
+        #expect(mediaOpen.contains("resettingAutoCaptionFeatureGatesToDefaults()"))
+    }
+
+    @Test func combinedRunCannotCrossAProjectOrEditorSessionBoundary() throws {
+        let run = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift"
+        )
+        #expect(run.contains("stopCombinedAutoCaptionMenuRun(reason: reason)"))
+        #expect(run.contains("guard !Task.isCancelled else { return }"))
+
+        let projectOpen = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift"
+        )
+        let applyStart = try sourceSlice(
+            projectOpen,
+            from: "func applyOpenedFCPXMLProject(",
+            to: "let applyStartedUptime"
+        )
+        #expect(applyStart.contains(
+            "clearCombinedAutoCaptionMenuRunSummary(reason: \"project_open\")"
+        ))
+
+        let mediaOpen = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift"
+        )
+        #expect(mediaOpen.contains(
+            "clearCombinedAutoCaptionMenuRunSummary(reason: \"media_open\")"
+        ))
+
+        let playback = try sourceFile("Taption/UI/Release/ContentViewModel+Playback.swift")
+        #expect(playback.contains(
+            "clearCombinedAutoCaptionMenuRunSummary(reason: \"exit_editor_session\")"
+        ))
+        #expect(countOccurrences(
+            of: "clearCombinedAutoCaptionMenuRunSummary(reason: source)",
+            in: playback
+        ) == 2)
+
+        let analysis = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
+        #expect(analysis.contains(
+            "clearCombinedAutoCaptionMenuRunSummary(reason: \"continued_processing_expired\")"
+        ))
     }
 
     // MARK: - 4. Individual per-tab starts
@@ -219,13 +296,13 @@ struct AutoCaptionMergedMenuTests {
         #expect(!speakerSettings.contains("var speakerRecognitionToggle"))
         #expect(!speakerSettings.contains("var speakerLearningToggle"))
 
-        // The controls themselves moved verbatim, identifiers included, so a
-        // persisted value keeps the same meaning and automation still finds it.
+        // The controls moved with their identifiers intact, so a persisted
+        // value keeps the same meaning and automation still finds it.
         let menu = try sourceFile(Self.menuPath)
-        #expect(menu.contains("toggle.settings.speaker_recognition_enabled"))
+        #expect(menu.contains("toggle.auto_caption_menu.speaker_recognition"))
         #expect(menu.contains("toggle.settings.speaker_learning_enabled"))
         #expect(menu.contains("button.settings.speaker_learning.reset"))
-        #expect(menu.contains("AppUIStrings.settingsSpeakerRecognitionTitle"))
+        #expect(menu.contains("AppUIStrings.speakerRecognitionSectionTitle"))
         #expect(menu.contains("AppUIStrings.settingsSpeakerLearningTitle"))
         // VAD sensitivity/noise controls already lived in the VAD tab.
         #expect(menu.contains("button.waveform_vad_run.preset.increase"))
@@ -267,7 +344,8 @@ struct AutoCaptionMergedMenuTests {
         #expect(!panel.contains("Subtitle Timing"))
         // The switch it used to head is still there, unchanged.
         #expect(panel.contains("toggle.stt_popup.align_cuts_and_gaps"))
-        // The row directly follows the STT2 controls, so no gap is left behind.
+        // The row directly follows the STT2 controls, and the removed model
+        // heading/status window leave no empty container behind.
         let content = try sourceSlice(
             panel,
             from: "private var popupContent: some View {",
@@ -275,10 +353,10 @@ struct AutoCaptionMergedMenuTests {
         )
         let stt2Index = try #require(content.range(of: "stt2Controls")?.lowerBound)
         let timingIndex = try #require(content.range(of: "subtitleTimingControls")?.lowerBound)
-        let statusIndex = try #require(content.range(of: "statusPanel")?.lowerBound)
         #expect(stt2Index < timingIndex)
-        #expect(timingIndex < statusIndex)
-        #expect(countOccurrences(of: "sectionTitle(", in: content) == 1)
+        #expect(!content.contains("statusPanel"))
+        #expect(!content.contains("Recognition Model"))
+        #expect(!content.contains("sectionTitle("))
     }
 
     // MARK: - Helpers

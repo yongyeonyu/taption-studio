@@ -496,6 +496,64 @@ struct EditorInterfaceSettingsTests {
         #expect(noiseSuppressionEnabled.waveformVADNoiseSuppressionEnabled == true)
     }
 
+    @Test func mergedAutoCaptionFeatureGatesDefaultOnAndPersistPerProject() throws {
+        let defaults = EditorInterfaceSettings()
+        #expect(defaults.autoCaptionEnabled)
+        #expect(defaults.waveformVADEnabled)
+        #expect(defaults.clipAnalysisEnabled)
+        #expect(defaults.speakerRecognitionEnabled)
+
+        let disabled = defaults
+            .updatingAutoCaptionEnabled(false)
+            .updatingWaveformVADEnabled(false)
+            .updatingClipAnalysisEnabled(false)
+            .updatingSpeakerRecognitionEnabled(false)
+        let decoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: JSONEncoder().encode(disabled)
+        )
+
+        #expect(!decoded.autoCaptionEnabled)
+        #expect(!decoded.waveformVADEnabled)
+        #expect(!decoded.clipAnalysisEnabled)
+        #expect(!decoded.speakerRecognitionEnabled)
+    }
+
+    @Test func legacyProjectsMigrateAllFourFeatureGatesToOn() throws {
+        let legacyData = try #require(
+            #"{"waveformVADEnabled":false,"speakerRecognitionEnabled":false}"#
+                .data(using: .utf8)
+        )
+        let migrated = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: legacyData
+        )
+
+        #expect(migrated.autoCaptionEnabled)
+        #expect(migrated.waveformVADEnabled)
+        #expect(migrated.clipAnalysisEnabled)
+        #expect(migrated.speakerRecognitionEnabled)
+    }
+
+    @Test func projectFeatureGateRestorePreservesEveryOtherLiveSetting() {
+        let live = EditorInterfaceSettings(textSizeStep: 1)
+            .updatingAccentTheme(.green)
+        let project = EditorInterfaceSettings()
+            .updatingAutoCaptionEnabled(false)
+            .updatingWaveformVADEnabled(false)
+            .updatingClipAnalysisEnabled(false)
+            .updatingSpeakerRecognitionEnabled(false)
+
+        let resolved = live.applyingAutoCaptionFeatureGates(from: project)
+
+        #expect(resolved.textSizeStep == live.textSizeStep)
+        #expect(resolved.accentTheme == .green)
+        #expect(!resolved.autoCaptionEnabled)
+        #expect(!resolved.waveformVADEnabled)
+        #expect(!resolved.clipAnalysisEnabled)
+        #expect(!resolved.speakerRecognitionEnabled)
+    }
+
     @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {
         let settings = EditorInterfaceSettings()
 

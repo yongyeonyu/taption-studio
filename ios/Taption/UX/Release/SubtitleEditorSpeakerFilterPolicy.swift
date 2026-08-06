@@ -55,6 +55,16 @@ nonisolated enum SubtitleEditorSpeakerFilterPolicy {
         return subtitles.filter { includes($0, speakerID: speakerID) }
     }
 
+    /// Whole-project count for the filter menu. Text search never changes these
+    /// totals, and a multi-speaker row contributes to every matching speaker.
+    static func count(
+        subtitles: [SubtitleSegment],
+        speakerID: String?
+    ) -> Int {
+        guard speakerID != nil else { return subtitles.count }
+        return subtitles.lazy.filter { includes($0, speakerID: speakerID) }.count
+    }
+
     /// The editor's speaker and text filters are a single, presentation-only
     /// projection. Keeping the composition here prevents the visible list,
     /// the menu count, and search results from disagreeing while preserving

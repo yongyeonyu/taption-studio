@@ -57,7 +57,7 @@ struct SubtitleStylePopupViewTests {
         )
         #expect(!popup.contains("isSpeakerLearningEnabled"))
         #expect(!speaker.contains("speakerVoiceLearningSection"))
-        #expect(autoCaption.contains("toggle.settings.speaker_recognition_enabled"))
+        #expect(autoCaption.contains("toggle.auto_caption_menu.speaker_recognition"))
         #expect(autoCaption.contains("toggle.settings.speaker_learning_enabled"))
         #expect(autoCaption.contains("button.settings.speaker_learning.reset"))
     }

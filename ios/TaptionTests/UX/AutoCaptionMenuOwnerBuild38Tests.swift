@@ -252,7 +252,7 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
-            to: "private var activeRunSummary"
+            to: "private var configuredRunStages"
         )
         // Bottom-left: 적용 is the first control of the pinned row and the
         // spacer that pushes 시작/정지 right comes AFTER it.
@@ -301,13 +301,14 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         ))
         // The bounded summary names every tab, so no tab can silently drop out.
         for field in [
+            "auto_caption_enabled",
             "stt1_model_id",
             "stt2_model_id",
             "stt2_cross_validation",
             "aligns_cuts_and_gaps",
             "vad_preset_level",
             "vad_noise_suppression",
-            "auto_cut_during_vad",
+            "cut_analysis_enabled",
             "cut_precision_step",
             "subtitle_auto_snap",
             "speaker_recognition",
@@ -327,7 +328,7 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
-            to: "private var activeRunSummary"
+            to: "private var configuredRunStages"
         )
         let applyAction = try sourceSlice(
             runBar,
@@ -410,15 +411,16 @@ struct AutoCaptionMenuOwnerBuild38Tests {
                 of: "uiText(AppUIStrings.speakerRecognitionPrivacyDetail)"
             )?.lowerBound
         )
-        let progressIndex = try #require(
-            speakerTab.range(of: "if let progress = speakerDiarizationProgress")?.lowerBound
+        let footerIndex = try #require(
+            speakerTab.range(of: "button.video_analysis.speaker_recognition")?.lowerBound
         )
-        let closingDescription = String(speakerTab[privacyIndex..<progressIndex])
+        let closingDescription = String(speakerTab[privacyIndex..<footerIndex])
         #expect(!closingDescription.contains(".stroke("))
         #expect(!closingDescription.contains("panelBackgroundAlt"))
         #expect(!closingDescription.contains("RoundedRectangle("))
-        // The interactive rows of the same tab keep their card chrome.
-        #expect(speakerTab.contains("speakerRecognitionSettingRow"))
+        // The engine list reuses the exact Auto Caption model-row UI.
+        #expect(speakerTab.contains("speakerEngineSection"))
+        #expect(menu.contains("STTManagedModelRow("))
     }
 
     /// Every description string ships through the localization catalog.

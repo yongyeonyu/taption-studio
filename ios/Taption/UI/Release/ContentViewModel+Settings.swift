@@ -198,10 +198,19 @@ extension ContentViewModel {
             let normalized = settings.normalized
             guard editorInterfaceSettings != normalized else { return }
             let settingsSurface = isHomeScreen ? "home" : "editor"
+            let autoCaptionFeatureGatesChanged =
+                editorInterfaceSettings.autoCaptionEnabled != normalized.autoCaptionEnabled
+                || editorInterfaceSettings.waveformVADEnabled != normalized.waveformVADEnabled
+                || editorInterfaceSettings.clipAnalysisEnabled != normalized.clipAnalysisEnabled
+                || editorInterfaceSettings.speakerRecognitionEnabled
+                    != normalized.speakerRecognitionEnabled
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
             editorInterfaceSettings = normalized
+            if autoCaptionFeatureGatesChanged {
+                clearCombinedAutoCaptionMenuRunSummary(reason: "feature_gates_changed")
+            }
             if loadedAISSProjectURL == nil && !isVideoLoaded {
                 editorInterfaceSettingsStore.save(normalized)
             }
@@ -276,10 +285,9 @@ extension ContentViewModel {
             subtitleStyleSettings = subtitleStyleUserSettingsStore
                 .load(defaultSettings: .desktopDefault)
                 .normalized
-            // Editor-interface settings are application/session state. The
-            // Home screen and the normal editor are two surfaces over the same
-            // model, so opening a project must not replace the live Home
-            // settings with an older saved default or project snapshot.
+            // Editor-interface settings are application/session state except
+            // for the four project-owned Auto Caption feature gates restored
+            // by `applyOpenedFCPXMLProject` after these defaults are installed.
             videoCanvasDisplaySettings = .default
             clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep()
             autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
@@ -372,6 +380,7 @@ extension ContentViewModel {
                 "shows_subtitle_preview_widget": .bool(
                     normalized.showsSubtitlePreviewWidget
                 ),
+                "auto_caption_enabled": .bool(normalized.autoCaptionEnabled),
                 "waveform_floor_percent": .int(normalized.waveformFloorPercent),
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
@@ -413,6 +422,7 @@ extension ContentViewModel {
                         }
                         .joined(separator: ",")
                 ),
+                "clip_analysis_enabled": .bool(normalized.clipAnalysisEnabled),
                 "speaker_recognition_enabled": .bool(
                     normalized.speakerRecognitionEnabled
                 ),

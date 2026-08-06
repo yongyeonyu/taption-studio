@@ -794,11 +794,14 @@ struct STTRecognitionMenuButton: View {
 /// the popup sizing and the pinned 시작/정지 bar to `WaveformVADRunPopupView`,
 /// which now hosts this view as its FIRST tab. The Auto Caption settings
 /// themselves are unchanged: one unified model list with download gating, the
-/// STT2 cross-validation switch, the cut-gap alignment switch and the live
-/// status window, plus this tab's own "start only Auto Caption" command.
+/// STT2 cross-validation switch, the cut-gap alignment switch and this tab's
+/// own "start only Auto Caption" command.
 struct STTRecognitionPopupView: View {
     let state: WhisperRecognitionMenuState
     var showsSTT2CandidateControls = false
+    var isFeatureEnabled = EditorInterfaceSettings.defaultAutoCaptionEnabled
+    var isFeatureToggleEnabled = true
+    var onSetFeatureEnabled: (Bool) -> Void = { _ in }
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
     let onUpdateModel: () -> Void
@@ -862,22 +865,18 @@ struct STTRecognitionPopupView: View {
     private var popupContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            // Owner 2026-07-29: ONE model list. The tap order assigns the
-            // lanes (first pick = STT1, second pick = STT2), so the separate
-            // "STT2 Turbo Whisper Model" group and the duplicated Auto
-            // Caption section title are gone.
-            sectionTitle("Recognition Model")
-            modelRows
-            if showsSTT2CandidateControls {
-                stt2Controls
+            Group {
+                // Owner 2026-07-29: ONE model list. The tap order assigns the
+                // lanes (first pick = STT1, second pick = STT2).
+                modelRows
+                if showsSTT2CandidateControls {
+                    stt2Controls
+                }
+                subtitleTimingControls
+                recognitionControls
             }
-            // Owner (build 36): the "Subtitle Timing" section label is deleted.
-            // The switch below is self-describing, so the row now follows the
-            // STT2 controls directly with the same 12pt stack spacing — no
-            // placeholder and no leftover gap.
-            subtitleTimingControls
-            statusPanel
-            recognitionControls
+            .disabled(!isFeatureEnabled)
+            .opacity(isFeatureEnabled ? 1 : 0.4)
         }
     }
 
@@ -888,29 +887,36 @@ struct STTRecognitionPopupView: View {
     /// Owner 2026-08-05 ("각 탭별로 설명을 추가"): the description line uses the
     /// same plain title + detail the 컷 분석 tab established — no card, no
     /// border — so every tab of the merged menu introduces itself the same way.
-    /// The live model status stays underneath it, because it is a condition
-    /// rather than a description.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text(appUILocalization.text(AppUIStrings.autoCaptionSectionDetail))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("text.auto_caption_menu.description.auto_caption")
-            Text(appUILocalization.text(selectedModelStatusText))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(appUILocalization.text(AppUIStrings.autoCaptionSectionDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("text.auto_caption_menu.description.auto_caption")
+            }
+            Spacer(minLength: 8)
+            AutoCaptionFeatureToggle(
+                title: appUILocalization.text(
+                    key: "menu.stt",
+                    source: AppUIStrings.sttMenuTitle
+                ),
+                isOn: isFeatureEnabled,
+                isEnabled: isFeatureToggleEnabled,
+                accessibilityID: "toggle.auto_caption_menu.auto_caption"
+            ) {
+                onSetFeatureEnabled(!isFeatureEnabled)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1076,116 +1082,22 @@ struct STTRecognitionPopupView: View {
         }
     }
 
-    private var statusPanel: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(appUILocalization.text(state.detailText))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .lineLimit(2)
-                .minimumScaleFactor(0.82)
-            // Owner 2026-07-30: the STT2 slot accepts every model, so when the
-            // chosen pair cannot actually drive the refinement pass the panel
-            // says so up front instead of silently doing nothing at run time.
-            if let stt2LaneNoticeText = WhisperRecognitionMenuPresentation
-                .stt2LaneNoticeText(state: state) {
-                Text(appUILocalization.text(stt2LaneNoticeText))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-                    .accessibilityIdentifier("text.stt_popup.stt2_lane_notice")
-            }
-            if showsSTT2CandidateControls {
-                // Owner 2026-08-04 item 5: this line mirrors the live lane
-                // configuration. `compactEnsembleStatusText` re-derives STT1/STT2
-                // from the current selection, so a selected model can no longer
-                // read `off` here.
-                Text(
-                    appUILocalization.text(
-                        state.compactEnsembleStatusText
-                    )
-                )
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .accessibilityIdentifier("text.stt_popup.ensemble_status")
-            }
-            // The cut-gap switch is configuration too, so the same window
-            // reports its live value instead of leaving it invisible until the
-            // next run.
-            Text(cutGapAlignmentStatusText)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .accessibilityIdentifier("text.stt_popup.cut_gap_alignment_status")
-            if let modelVersionStatusText {
-                Text(appUILocalization.text(modelVersionStatusText))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            if state.isRecognitionRunning {
-                ProgressView(value: min(max(state.progressFraction, 0.02), 1))
-                    .progressViewStyle(.linear)
-                    .tint(editorInterfaceSettings.palette.accentPrimary)
-                    .accessibilityIdentifier("progress.stt_popup_recognition")
-                Text("\(Int((state.progressFraction * 100).rounded()))%")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
-    }
-
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.system(
-                size: TaptionTypographyMetrics.metadataFontSize,
-                weight: .semibold
-            ))
-            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            .textCase(.uppercase)
-    }
-
-    /// Both halves are localized separately: the label owns its catalog entry
-    /// and the state word reuses the shared On/Off pair.
-    private var cutGapAlignmentStatusText: String {
-        let label = appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle)
-        let value = appUILocalization.text(alignsCutsAndGapsOnStart ? "On" : "Off")
-        return "\(label) · \(value)"
-    }
-
-    private var selectedModelStatusText: String {
-        WhisperRecognitionMenuPresentation.selectedModelStatusText(
-            state: state,
-            descriptor: selectedDescriptor
-        )
-    }
-
-    private var modelVersionStatusText: String? {
-        guard let info = state.selectedModelInstallInfo else { return nil }
-        let sizeSuffix = info.installedSizeText.map { " · \($0)" } ?? ""
-        if info.isUpdateAvailable {
-            return "Version \(info.installedVersion) · update \(info.availableVersion)\(sizeSuffix)"
-        }
-        return "Version \(info.installedVersion)\(sizeSuffix)"
-    }
-
     private func modelRowTrailingText(for descriptor: WhisperRecognitionModelDescriptor) -> String? {
-        WhisperRecognitionMenuPresentation.rowTrailingText(for: descriptor, state: state)
+        Self.modelRowTrailingText(for: descriptor, state: state)
+    }
+
+    static func modelRowTrailingText(
+        for descriptor: WhisperRecognitionModelDescriptor,
+        state: WhisperRecognitionMenuState
+    ) -> String? {
+        if descriptor.id == .appleSpeechTranscriber,
+           AppleSpeechTranscriberModelAvailability.currentStatus == .available {
+            return nil
+        }
+        return WhisperRecognitionMenuPresentation.rowTrailingText(
+            for: descriptor,
+            state: state
+        )
     }
 
     private func modelRowSubtitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
@@ -1245,16 +1157,6 @@ struct STTRecognitionPopupView: View {
     ) -> [String] {
         [
             localization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle),
-            localization.text(
-                WhisperRecognitionMenuPresentation.selectedModelStatusText(
-                    state: state,
-                    descriptor: WhisperRecognitionModelCatalog.descriptor(
-                        for: state.selectedModelID
-                    )
-                )
-            ),
-            localization.text("Recognition Model"),
-            localization.text(state.detailText),
             localization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
             localization.text(AppUIStrings.sttSTT2CrossValidationTitle),
             localization.text(AppUIStrings.autoCaptionStartButtonTitle)
@@ -1263,7 +1165,7 @@ struct STTRecognitionPopupView: View {
                 [
                     descriptor.displayName,
                     modelRowSubtitle(for: descriptor),
-                    WhisperRecognitionMenuPresentation.rowTrailingText(
+                    modelRowTrailingText(
                         for: descriptor,
                         state: state
                     ) ?? ""
@@ -1406,7 +1308,52 @@ private struct STTPopupGuidance: Identifiable {
     }
 }
 
-private struct STTManagedModelRow: View {
+/// Shared On/Off control for the four merged Auto Caption feature headers.
+/// The switch remains interactive while the lower settings are dimmed.
+struct AutoCaptionFeatureToggle: View {
+    let title: String
+    let isOn: Bool
+    var isEnabled = true
+    let accessibilityID: String
+    let action: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        Button(action: action) {
+            Text(appUILocalization.text(isOn ? "On" : "Off"))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(
+                    isOn
+                        ? editorInterfaceSettings.palette.accentOnPrimary
+                        : editorInterfaceSettings.palette.primaryText
+                )
+                .frame(width: 58, height: 30)
+                .background(
+                    isOn
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                        : editorInterfaceSettings.palette.subtleControlFill
+                )
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.compactStep)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.55)
+        .accessibilityLabel(title)
+        .accessibilityValue(appUILocalization.text(isOn ? "On" : "Off"))
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+struct STTManagedModelRow: View {
     let title: String
     let subtitle: String
     let isSelected: Bool

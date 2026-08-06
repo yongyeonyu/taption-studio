@@ -37,7 +37,6 @@ struct WaveformVADRunPopupView: View {
     let loadState: WaveformSpeechRegionLoadState
     let hasExistingClipSplits: Bool
     let precisionStep: Int
-    let autoCutEnabled: Bool
     let subtitleAutoSnapEnabled: Bool
     let clipAnalysisProgress: Double?
     let canStartSpeakerRecognition: Bool
@@ -46,6 +45,7 @@ struct WaveformVADRunPopupView: View {
     let isSpeakerRecognitionEnabled: Bool
     let isSpeakerLearningEnabled: Bool
     let speakerDiarizationProgress: Double?
+    let autoCaptionMenuRunState: AutoCaptionMenuRunState
     /// The 자동 자막 tab's content, built by the canvas so this menu does not
     /// re-thread the whole recognition surface through its own parameter list.
     let autoCaptionTab: STTRecognitionPopupView
@@ -60,10 +60,11 @@ struct WaveformVADRunPopupView: View {
     /// Stops whatever is running, from any tab.
     let onStopRun: () -> Void
     let onChangePrecision: (Int) -> Void
-    let onChangeAutoCut: (Bool) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
+    let onSetVADEnabled: (Bool) -> Void
+    let onSetCutAnalysisEnabled: (Bool) -> Void
     let onSetSpeakerRecognitionEnabled: (Bool) -> Void
     let onSetSpeakerLearningEnabled: (Bool) -> Void
     let onForgetLearnedSpeakerVoices: () -> Void
@@ -83,6 +84,8 @@ struct WaveformVADRunPopupView: View {
         SpeakerDiarizationEngineSelectionStore.loadSelectedEngine()
     @State private var speakerEngineInstallStates:
         [SpeakerDiarizationEngineID: WhisperRecognitionModelInstallState] = [:]
+    @State private var downloadingSpeakerEngineID: SpeakerDiarizationEngineID?
+    @State private var speakerEngineDownloadTask: Task<Void, Never>?
     @State private var speakerEngineDownloadProgress: Double?
     @State private var speakerEngineErrorText: String?
 
@@ -92,13 +95,13 @@ struct WaveformVADRunPopupView: View {
         initialTab: Tab = .autoCaption,
         hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
-        autoCutEnabled: Bool = false,
         subtitleAutoSnapEnabled: Bool = true,
         clipAnalysisProgress: Double? = nil,
         canStartSpeakerRecognition: Bool = false,
         isSpeakerRecognitionEnabled: Bool = EditorInterfaceSettings.defaultSpeakerRecognitionEnabled,
         isSpeakerLearningEnabled: Bool = EditorInterfaceSettings.defaultSpeakerLearningEnabled,
         speakerDiarizationProgress: Double? = nil,
+        autoCaptionMenuRunState: AutoCaptionMenuRunState = .idle,
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
@@ -106,10 +109,11 @@ struct WaveformVADRunPopupView: View {
         onStartCombinedRun: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
-        onChangeAutoCut: @escaping (Bool) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
+        onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
+        onSetCutAnalysisEnabled: @escaping (Bool) -> Void = { _ in },
         onSetSpeakerRecognitionEnabled: @escaping (Bool) -> Void = { _ in },
         onSetSpeakerLearningEnabled: @escaping (Bool) -> Void = { _ in },
         onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
@@ -120,13 +124,13 @@ struct WaveformVADRunPopupView: View {
         self.loadState = loadState
         self.hasExistingClipSplits = hasExistingClipSplits
         self.precisionStep = precisionStep
-        self.autoCutEnabled = autoCutEnabled
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.clipAnalysisProgress = clipAnalysisProgress
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
         self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
         self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
         self.speakerDiarizationProgress = speakerDiarizationProgress
+        self.autoCaptionMenuRunState = autoCaptionMenuRunState
         self.autoCaptionTab = autoCaptionTab
         self.whisperRecognitionMenuState = whisperRecognitionMenuState
         self.onApply = onApply
@@ -134,10 +138,11 @@ struct WaveformVADRunPopupView: View {
         self.onStartCombinedRun = onStartCombinedRun
         self.onStopRun = onStopRun
         self.onChangePrecision = onChangePrecision
-        self.onChangeAutoCut = onChangeAutoCut
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
+        self.onSetVADEnabled = onSetVADEnabled
+        self.onSetCutAnalysisEnabled = onSetCutAnalysisEnabled
         self.onSetSpeakerRecognitionEnabled = onSetSpeakerRecognitionEnabled
         self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
         self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
@@ -155,26 +160,21 @@ struct WaveformVADRunPopupView: View {
 
     private var isAnalyzing: Bool { clipAnalysisProgress != nil }
 
-    private var canStartVAD: Bool { !isLoading }
+    private var canStartVAD: Bool { settings.waveformVADEnabled && !isLoading }
 
     /// Anything the merged menu can start is currently running, so 정지 is live
     /// on every tab.
     private var isAnyRunActive: Bool {
-        isLoading
+        autoCaptionMenuRunState.isRunning
+            || isLoading
             || isAnalyzing
             || speakerDiarizationProgress != nil
             || whisperRecognitionMenuState.isRecognitionRunning
     }
 
-    /// The combined run leads with Auto Caption, so it inherits Auto Caption's
-    /// unchanged start guard: an unselected or undownloaded STT1 cannot start a
-    /// pass. The guidance for that case stays on the 자동 자막 tab's own start,
-    /// next to the model rows that resolve it.
     private var canStartCombinedRun: Bool {
         !isAnyRunActive
-            && STTRecognitionPopupInteractionPolicy.startTap(
-                state: whisperRecognitionMenuState
-            ) == .startRecognition
+            && !AutoCaptionMenuRunStage.plan(for: appliedSettings).isEmpty
     }
 
     /// Single source of truth for the speaker run button so the enabled state
@@ -208,9 +208,6 @@ struct WaveformVADRunPopupView: View {
 
     private var appliedSettings: EditorInterfaceSettings {
         var copy = settings
-        // The On/Off toggle was removed (owner): pressing "VAD 시작" IS the intent,
-        // so starting always enables detection.
-        copy.waveformVADEnabled = true
         copy.waveformVADNoiseSuppressionEnabled = draftNoiseSuppressionEnabled
         copy.waveformVADPresetLevel = draftPresetLevel
         return copy.normalized
@@ -315,8 +312,41 @@ struct WaveformVADRunPopupView: View {
             accessibilityIdentifier: {
                 "button.video_analysis.tab.\($0.rawValue)"
             },
+            progress: { tabProgress(for: $0) },
             onSelect: { selectedTab = $0 }
         )
+    }
+
+    private func tabProgress(for tab: Tab) -> Double? {
+        let stage: AutoCaptionMenuRunStage
+        let liveProgress: Double?
+        switch tab {
+        case .autoCaption:
+            stage = .autoCaption
+            liveProgress = whisperRecognitionMenuState.isRecognitionRunning
+                ? whisperRecognitionMenuState.progressFraction
+                : nil
+        case .vad:
+            stage = .vad
+            if case .loading(_, let progress) = loadState {
+                liveProgress = progress
+            } else {
+                liveProgress = nil
+            }
+        case .cut:
+            stage = .cutAnalysis
+            liveProgress = clipAnalysisProgress
+        case .speaker:
+            stage = .speakerRecognition
+            liveProgress = speakerDiarizationProgress
+        }
+        if let liveProgress { return liveProgress }
+        guard autoCaptionMenuRunState.plannedStages.contains(stage) else { return nil }
+        if autoCaptionMenuRunState.completedStages.contains(stage)
+            || autoCaptionMenuRunState.failures.contains(where: { $0.stage == stage }) {
+            return 1
+        }
+        return autoCaptionMenuRunState.isRunning ? 0 : nil
     }
 
     // MARK: - Combined run bar
@@ -331,8 +361,29 @@ struct WaveformVADRunPopupView: View {
     /// bar that already owns every tab, opposite the run controls it is not.
     private var runControlBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let activeRun = activeRunSummary {
-                combinedRunProgressRow(title: activeRun.title, progress: activeRun.progress)
+            Text(runPlanStatusText)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .lineLimit(2)
+                .accessibilityIdentifier("text.auto_caption_menu.run_plan")
+            if !autoCaptionMenuRunState.failures.isEmpty {
+                Text(runFailureStatusText)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    .lineLimit(3)
+                    .accessibilityIdentifier("text.auto_caption_menu.run_failures")
+            }
+            if shouldShowOverallProgress {
+                combinedRunProgressRow(
+                    title: uiText(AppUIStrings.autoCaptionOverallProgressTitle),
+                    progress: overallRunProgress
+                )
             }
             HStack(spacing: 8) {
                 footerButton(
@@ -346,7 +397,7 @@ struct WaveformVADRunPopupView: View {
                 }
                 Spacer(minLength: 0)
                 footerButton(
-                    title: uiText("Start"),
+                    title: uiText(AppUIStrings.autoCaptionStartAllButtonTitle),
                     accessibilityID: "button.auto_caption_menu.start",
                     isProminent: true,
                     isEnabled: canStartCombinedRun
@@ -367,31 +418,86 @@ struct WaveformVADRunPopupView: View {
         }
     }
 
-    /// One progress surface for the combined run: the lane that is actually
-    /// executing right now, in the dependency order the run uses.
-    private var activeRunSummary: (title: String, progress: Double?)? {
-        if whisperRecognitionMenuState.isRecognitionRunning {
-            return (
-                uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle),
-                whisperRecognitionMenuState.progressFraction
-            )
-        }
-        if let clipAnalysisProgress {
-            return (uiText(AppUIStrings.cutAnalysisAnalyzingTitle), clipAnalysisProgress)
-        }
-        if let speakerDiarizationProgress {
-            return (
-                uiText(AppUIStrings.speakerRecognitionAnalyzingTitle),
-                speakerDiarizationProgress
-            )
-        }
-        if isLoading {
-            return ("VAD", nil)
-        }
-        return nil
+    private var configuredRunStages: [AutoCaptionMenuRunStage] {
+        AutoCaptionMenuRunStage.plan(for: appliedSettings)
     }
 
-    private func combinedRunProgressRow(title: String, progress: Double?) -> some View {
+    private var runPlanStatusText: String {
+        let stages = autoCaptionMenuRunState.isRunning || autoCaptionMenuRunState.hasResults
+            ? autoCaptionMenuRunState.plannedStages
+            : configuredRunStages
+        let value = stages.isEmpty
+            ? uiText(AppUIStrings.autoCaptionNoFunctionsSelectedTitle)
+            : stages.map(stageTitle).joined(separator: " + ")
+        return appUILocalization.text(
+            AppUIStrings.autoCaptionRunPlanTemplate,
+            replacements: ["{value1}": value]
+        )
+    }
+
+    private var runFailureStatusText: String {
+        let value = autoCaptionMenuRunState.failures.map { failure in
+            let reason = failure.detail.map(uiText) ?? failureReasonTitle(failure.reason)
+            return "\(stageTitle(failure.stage)): \(reason)"
+        }.joined(separator: " · ")
+        return appUILocalization.text(
+            AppUIStrings.autoCaptionRunFailuresTemplate,
+            replacements: ["{value1}": value]
+        )
+    }
+
+    private var shouldShowOverallProgress: Bool {
+        autoCaptionMenuRunState.isRunning
+            || !autoCaptionMenuRunState.completedStages.isEmpty
+            || !autoCaptionMenuRunState.failures.isEmpty
+    }
+
+    private var activeStageProgress: Double? {
+        guard let activeStage = autoCaptionMenuRunState.activeStage else { return nil }
+        switch activeStage {
+        case .vad:
+            if case .loading(_, let progress) = loadState { return progress }
+            return 0
+        case .autoCaption:
+            return whisperRecognitionMenuState.progressFraction
+        case .cutAnalysis:
+            return clipAnalysisProgress ?? 0
+        case .speakerRecognition:
+            return speakerDiarizationProgress ?? 0
+        }
+    }
+
+    private var overallRunProgress: Double {
+        autoCaptionMenuRunState.overallProgress(
+            activeStageProgress: activeStageProgress
+        )
+    }
+
+    private func stageTitle(_ stage: AutoCaptionMenuRunStage) -> String {
+        switch stage {
+        case .vad:
+            return "VAD"
+        case .autoCaption:
+            return uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
+        case .cutAnalysis:
+            return uiText(AppUIStrings.videoAnalysisCutTabTitle)
+        case .speakerRecognition:
+            return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
+        }
+    }
+
+    private func failureReasonTitle(_ reason: AutoCaptionMenuRunFailureReason) -> String {
+        switch reason {
+        case .unavailable:
+            return uiText(AppUIStrings.autoCaptionRunUnavailableReason)
+        case .failed:
+            return uiText(AppUIStrings.autoCaptionRunFailedReason)
+        case .cancelled:
+            return uiText(AppUIStrings.autoCaptionRunCancelledReason)
+        }
+    }
+
+    private func combinedRunProgressRow(title: String, progress: Double) -> some View {
         HStack(spacing: 8) {
             Text(title)
                 .font(.system(
@@ -406,7 +512,7 @@ struct WaveformVADRunPopupView: View {
                     Rectangle()
                         .fill(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                         .frame(
-                            width: max(0, min(1, progress ?? 1)) * geometry.size.width
+                            width: max(0, min(1, progress)) * geometry.size.width
                         )
                 }
             }
@@ -417,15 +523,13 @@ struct WaveformVADRunPopupView: View {
                     style: .continuous
                 )
             )
-            if let progress {
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            }
+            Text("\(Int((progress * 100).rounded()))%")
+                .font(.system(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
         }
         .accessibilityIdentifier("progress.auto_caption_menu.run")
     }
@@ -437,15 +541,22 @@ struct WaveformVADRunPopupView: View {
             tabDescription(
                 title: uiText(AppUIStrings.vadSectionTitle),
                 detail: uiText(AppUIStrings.vadSectionDetail),
-                accessibilityID: "text.auto_caption_menu.description.vad"
-            )
-            if hasExistingClipSplits {
-                freshRow
+                isOn: settings.waveformVADEnabled,
+                accessibilityID: "text.auto_caption_menu.description.vad",
+                toggleAccessibilityID: "toggle.auto_caption_menu.vad"
+            ) {
+                onSetVADEnabled(!settings.waveformVADEnabled)
             }
-            presetRow
-            noiseSuppressionRow
-            autoCutRow
-            vadFooter
+            Group {
+                if hasExistingClipSplits {
+                    freshRow
+                }
+                presetRow
+                noiseSuppressionRow
+                vadFooter
+            }
+            .disabled(!settings.waveformVADEnabled)
+            .opacity(settings.waveformVADEnabled ? 1 : 0.4)
         }
     }
 
@@ -459,19 +570,6 @@ struct WaveformVADRunPopupView: View {
             accessibilityID: "toggle.waveform_vad_run.start_fresh"
         ) {
             draftStartFresh.toggle()
-        }
-    }
-
-    private var autoCutRow: some View {
-        settingToggleRow(
-            title: uiText(AppUIStrings.vadAutoCutTitle),
-            detail: autoCutEnabled
-                ? uiText(AppUIStrings.vadAutoCutOnDetail)
-                : uiText(AppUIStrings.vadAutoCutOffDetail),
-            isOn: autoCutEnabled,
-            accessibilityID: "toggle.waveform_vad_run.auto_cut"
-        ) {
-            onChangeAutoCut(!autoCutEnabled)
         }
     }
 
@@ -583,14 +681,19 @@ struct WaveformVADRunPopupView: View {
             tabDescription(
                 title: uiText(AppUIStrings.cutAnalysisSectionTitle),
                 detail: uiText(AppUIStrings.cutAnalysisSectionDetail),
-                accessibilityID: "text.auto_caption_menu.description.cut"
-            )
-            precisionRow
-            subtitleAutoSnapRow
-            if let progress = clipAnalysisProgress {
-                progressRow(progress: progress)
+                isOn: settings.clipAnalysisEnabled,
+                accessibilityID: "text.auto_caption_menu.description.cut",
+                toggleAccessibilityID: "toggle.auto_caption_menu.cut_analysis"
+            ) {
+                onSetCutAnalysisEnabled(!settings.clipAnalysisEnabled)
             }
-            cutFooter
+            Group {
+                precisionRow
+                subtitleAutoSnapRow
+                cutFooter
+            }
+            .disabled(!settings.clipAnalysisEnabled)
+            .opacity(settings.clipAnalysisEnabled ? 1 : 0.4)
         }
     }
 
@@ -679,59 +782,6 @@ struct WaveformVADRunPopupView: View {
         }
     }
 
-    private func progressRow(progress: Double) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(uiText(AppUIStrings.cutAnalysisAnalyzingTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Spacer()
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Rectangle()
-                        .fill(editorInterfaceSettings.palette.subtleControlFill)
-                    Rectangle()
-                        .fill(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                        .frame(width: max(0, min(1, progress)) * geometry.size.width)
-                }
-            }
-            .frame(height: 8)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                    style: .continuous
-                )
-            )
-        }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
-        .accessibilityIdentifier("progress.clip_analysis")
-    }
-
     private var cutFooter: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
@@ -739,7 +789,7 @@ struct WaveformVADRunPopupView: View {
                 title: isAnalyzing ? uiText(AppUIStrings.cutAnalysisAnalyzingTitle) : uiText(AppUIStrings.cutAnalysisStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.clip_analysis",
                 isProminent: true,
-                isEnabled: !isLoading && !isAnalyzing
+                isEnabled: settings.clipAnalysisEnabled && !isLoading && !isAnalyzing
             ) {
                 guard !isLoading, !isAnalyzing else { return }
                 onStartClipAnalysis()
@@ -754,61 +804,53 @@ struct WaveformVADRunPopupView: View {
             tabDescription(
                 title: uiText(AppUIStrings.speakerRecognitionSectionTitle),
                 detail: uiText(AppUIStrings.speakerRecognitionSectionDetail),
-                accessibilityID: "text.auto_caption_menu.description.speaker"
-            )
+                isOn: isSpeakerRecognitionEnabled,
+                accessibilityID: "text.auto_caption_menu.description.speaker",
+                toggleAccessibilityID: "toggle.auto_caption_menu.speaker_recognition"
+            ) {
+                onSetSpeakerRecognitionEnabled(!isSpeakerRecognitionEnabled)
+            }
 
-            // Relocated from 설정 › 음성 (owner): the 화자 인식 and 화자 학습
-            // settings now live only here, next to the run they gate. The
-            // stores and persisted keys behind them are unchanged.
-            speakerRecognitionSettingRow
-            speakerLearningSettingRow
-            speakerEngineSection
+            Group {
+                speakerLearningSettingRow
+                speakerEngineSection
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(uiText(AppUIStrings.speakerRecognitionPrivacyDetail))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !isSpeakerRecognitionEnabled {
-                    Text(uiText(AppUIStrings.speakerRecognitionDisabledDetail))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(uiText(AppUIStrings.speakerRecognitionPrivacyDetail))
                         .font(.system(
                             size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .semibold
+                            weight: .regular
                         ))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("text.video_analysis.speaker_recognition.disabled")
-                } else if !canStartSpeakerRecognition {
-                    Text(uiText(AppUIStrings.speakerRecognitionNeedsSubtitlesDetail))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    if !canStartSpeakerRecognition {
+                        Text(uiText(AppUIStrings.speakerRecognitionNeedsSubtitlesDetail))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let progress = speakerDiarizationProgress {
-                speakerProgressRow(progress: progress)
-            }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                footerButton(
-                    title: speakerDiarizationProgress == nil
-                        ? uiText(AppUIStrings.speakerRecognitionStartButtonTitle)
-                        : uiText(AppUIStrings.speakerRecognitionAnalyzingTitle),
-                    accessibilityID: "button.video_analysis.speaker_recognition",
-                    isProminent: true,
-                    isEnabled: canRunSpeakerRecognition
-                ) {
-                    guard canRunSpeakerRecognition else { return }
-                    onStartSpeakerRecognition()
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    footerButton(
+                        title: speakerDiarizationProgress == nil
+                            ? uiText(AppUIStrings.speakerRecognitionStartButtonTitle)
+                            : uiText(AppUIStrings.speakerRecognitionAnalyzingTitle),
+                        accessibilityID: "button.video_analysis.speaker_recognition",
+                        isProminent: true,
+                        isEnabled: canRunSpeakerRecognition
+                    ) {
+                        guard canRunSpeakerRecognition else { return }
+                        onStartSpeakerRecognition()
+                    }
                 }
             }
+            .disabled(!isSpeakerRecognitionEnabled)
+            .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
         }
     }
 
@@ -816,15 +858,41 @@ struct WaveformVADRunPopupView: View {
     /// `SpeakerDiarizationEngineCatalog.selectableDescriptors`, so an engine
     /// whose artifacts are not digest-pinned can never appear here at all.
     private var speakerEngineSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(uiText(AppUIStrings.speakerEngineSectionTitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        VStack(spacing: 6) {
             ForEach(SpeakerDiarizationEngineCatalog.selectableDescriptors, id: \.id) { descriptor in
-                speakerEngineRow(descriptor)
+                let state = speakerEngineInstallStates[descriptor.id] ?? .missing
+                let isDownloading = downloadingSpeakerEngineID == descriptor.id
+                let isInstalled = !descriptor.requiresModelDownload || state == .installed
+                STTManagedModelRow(
+                    title: descriptor.displayName,
+                    subtitle: speakerEngineDetailText(descriptor, state: state),
+                    isSelected: selectedSpeakerEngine == descriptor.id,
+                    trailingText: isInstalled
+                        ? AppUIStrings.speakerEngineReadyDetail
+                        : nil,
+                    isInstalled: isInstalled,
+                    isDownloading: isDownloading,
+                    canDownload: descriptor.requiresModelDownload,
+                    canDelete: descriptor.requiresModelDownload,
+                    isSelectionEnabled: true,
+                    accessibilityID: "row.video_analysis.speaker_engine.\(descriptor.id.rawValue)",
+                    isBusy: speakerDiarizationProgress != nil
+                        || speakerEngineDownloadTask != nil,
+                    hasUpdate: false,
+                    onSelect: {
+                        selectedSpeakerEngine = descriptor.id
+                        SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(descriptor.id)
+                        refreshSpeakerEngineInstallStates()
+                    },
+                    onDownload: { startSpeakerEngineDownload(descriptor.id) },
+                    onUpdate: { startSpeakerEngineDownload(descriptor.id) },
+                    onCancel: cancelSpeakerEngineDownload,
+                    onDelete: {
+                        SpeakerDiarizationEngineModelInstaller.delete(descriptor.id)
+                        refreshSpeakerEngineInstallStates()
+                    },
+                    downloadProgress: isDownloading ? speakerEngineDownloadProgress : nil
+                )
             }
             if let speakerEngineErrorText {
                 Text(speakerEngineErrorText)
@@ -836,90 +904,7 @@ struct WaveformVADRunPopupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
         .onAppear { refreshSpeakerEngineInstallStates() }
-    }
-
-    private func speakerEngineRow(
-        _ descriptor: SpeakerDiarizationEngineDescriptor
-    ) -> some View {
-        let isSelected = selectedSpeakerEngine == descriptor.id
-        let state = speakerEngineInstallStates[descriptor.id] ?? .missing
-        let isDownloading = speakerEngineDownloadProgress != nil && isSelected
-        return HStack(spacing: 10) {
-            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                .foregroundStyle(
-                    isSelected
-                        ? editorInterfaceSettings.palette.accentPrimary
-                        : editorInterfaceSettings.palette.secondaryText
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                Text(uiText(descriptor.displayName))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: isSelected ? .semibold : .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(speakerEngineDetailText(descriptor, state: state))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            if descriptor.requiresModelDownload {
-                if isDownloading {
-                    Text("\(Int((speakerEngineDownloadProgress ?? 0) * 100))%")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                } else if state == .installed {
-                    footerButton(
-                        title: uiText(AppUIStrings.speakerEngineDeleteTitle),
-                        accessibilityID: "button.video_analysis.speaker_engine.delete",
-                        isProminent: false,
-                        isEnabled: speakerDiarizationProgress == nil
-                    ) {
-                        SpeakerDiarizationEngineModelInstaller.delete(descriptor.id)
-                        refreshSpeakerEngineInstallStates()
-                    }
-                } else {
-                    footerButton(
-                        title: uiText(AppUIStrings.speakerEngineDownloadTitle),
-                        accessibilityID: "button.video_analysis.speaker_engine.download",
-                        isProminent: false,
-                        isEnabled: speakerEngineDownloadProgress == nil
-                    ) {
-                        startSpeakerEngineDownload(descriptor.id)
-                    }
-                }
-            }
-        }
-        .contentShape(Rectangle())
-        .accessibilityIdentifier("row.video_analysis.speaker_engine.\(descriptor.id.rawValue)")
-        .onTapGesture {
-            selectedSpeakerEngine = descriptor.id
-            SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(descriptor.id)
-            refreshSpeakerEngineInstallStates()
-        }
     }
 
     private func speakerEngineDetailText(
@@ -940,36 +925,41 @@ struct WaveformVADRunPopupView: View {
     }
 
     private func startSpeakerEngineDownload(_ id: SpeakerDiarizationEngineID) {
+        guard speakerEngineDownloadTask == nil else { return }
         speakerEngineErrorText = nil
+        downloadingSpeakerEngineID = id
         speakerEngineDownloadProgress = 0
-        Task { @MainActor in
+        speakerEngineDownloadTask = Task { @MainActor in
             do {
                 _ = try await SpeakerDiarizationEngineModelInstaller.download(id) { fraction in
                     Task { @MainActor in
+                        guard downloadingSpeakerEngineID == id else { return }
                         speakerEngineDownloadProgress = fraction
                     }
                 }
+                guard !Task.isCancelled else { return }
                 speakerEngineDownloadProgress = nil
+                downloadingSpeakerEngineID = nil
+                speakerEngineDownloadTask = nil
                 refreshSpeakerEngineInstallStates()
             } catch {
                 speakerEngineDownloadProgress = nil
-                speakerEngineErrorText = error.localizedDescription
+                downloadingSpeakerEngineID = nil
+                speakerEngineDownloadTask = nil
+                if !Task.isCancelled {
+                    speakerEngineErrorText = error.localizedDescription
+                }
                 refreshSpeakerEngineInstallStates()
             }
         }
     }
 
-    /// 화자 인식 on/off — the same persisted `speakerRecognitionEnabled` flag the
-    /// Settings row wrote, presented in the tab that owns the feature.
-    private var speakerRecognitionSettingRow: some View {
-        settingToggleRow(
-            title: uiText(AppUIStrings.settingsSpeakerRecognitionTitle),
-            detail: uiText(AppUIStrings.settingsSpeakerRecognitionDetail),
-            isOn: isSpeakerRecognitionEnabled,
-            accessibilityID: "toggle.settings.speaker_recognition_enabled"
-        ) {
-            onSetSpeakerRecognitionEnabled(!isSpeakerRecognitionEnabled)
-        }
+    private func cancelSpeakerEngineDownload() {
+        speakerEngineDownloadTask?.cancel()
+        speakerEngineDownloadTask = nil
+        downloadingSpeakerEngineID = nil
+        speakerEngineDownloadProgress = nil
+        refreshSpeakerEngineInstallStates()
     }
 
     /// 화자 학습, with its forget button. A remembered voice is only ever
@@ -1043,58 +1033,6 @@ struct WaveformVADRunPopupView: View {
         )
     }
 
-    private func speakerProgressRow(progress: Double) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(uiText(AppUIStrings.speakerRecognitionAnalyzingTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Spacer()
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(editorInterfaceSettings.palette.subtleControlFill)
-                    Rectangle()
-                        .fill(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                        .frame(width: max(0, min(1, progress)) * geometry.size.width)
-                }
-            }
-            .frame(height: 8)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                    style: .continuous
-                )
-            )
-        }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
-        .accessibilityIdentifier("progress.speaker_recognition")
-    }
-
     // MARK: - Shared controls
 
     /// Owner 2026-08-05 ("각 탭별로 설명을 추가 … 컷분석 스타일에 설명으로
@@ -1104,26 +1042,39 @@ struct WaveformVADRunPopupView: View {
     private func tabDescription(
         title: String,
         detail: String,
-        accessibilityID: String
+        isOn: Bool,
+        accessibilityID: String,
+        toggleAccessibilityID: String,
+        onToggle: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text(detail)
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(detail)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(accessibilityID)
+            Spacer(minLength: 8)
+            AutoCaptionFeatureToggle(
+                title: title,
+                isOn: isOn,
+                isEnabled: !isAnyRunActive,
+                accessibilityID: toggleAccessibilityID,
+                action: onToggle
+            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(accessibilityID)
     }
 
     private func settingToggleRow(

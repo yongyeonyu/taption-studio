@@ -111,4 +111,30 @@ struct SubtitleEditorSpeakerFilterPolicyTests {
         #expect(first == second)
         #expect(first != .all)
     }
+
+    @Test func filterMenuCountsTheWholeProjectAndEveryMultiSpeakerAssignment() {
+        let s1 = segment(index: 1, speaker: "S1", text: "needle")
+        let shared = segment(
+            index: 2,
+            speaker: "S1",
+            assignments: ["S1", "S2"],
+            text: "other"
+        )
+        let s2 = segment(index: 3, speaker: "S2", text: "other")
+        let source = [s1, shared, s2]
+
+        #expect(SubtitleEditorSpeakerFilterPolicy.count(subtitles: source, speakerID: nil) == 3)
+        #expect(SubtitleEditorSpeakerFilterPolicy.count(subtitles: source, speakerID: "S1") == 2)
+        #expect(SubtitleEditorSpeakerFilterPolicy.count(subtitles: source, speakerID: "S2") == 2)
+        #expect(SubtitleEditorSpeakerFilterPolicy.count(subtitles: source, speakerID: "S3") == 0)
+        // Search narrows the visible projection but never the menu totals.
+        #expect(
+            SubtitleEditorSpeakerFilterPolicy.filtered(
+                subtitles: source,
+                speakerID: nil,
+                query: "needle"
+            ).count == 1
+        )
+        #expect(SubtitleEditorSpeakerFilterPolicy.count(subtitles: source, speakerID: nil) == 3)
+    }
 }

@@ -9,6 +9,7 @@ extension ContentViewModel {
     /// that the fast path skips import normalization + overlap repair because the
     /// sidecar already stores the final, clean, stable-id arrays.
     func applyOpenedFCPXMLProject(_ plan: FCPXMLProjectOpenPlan) {
+        clearCombinedAutoCaptionMenuRunSummary(reason: "project_open")
         let applyStartedUptime = ProcessInfo.processInfo.systemUptime
         let projectOpenTraceContext = currentProjectOpenTraceContext()
         var phaseStartedUptime = applyStartedUptime
@@ -24,6 +25,8 @@ extension ContentViewModel {
         let assetState = plan.assetState
         let projectUserSettings = plan.projectUserSettings
         let activeEditorInterfaceSettings = editorInterfaceSettings.normalized
+        let projectAutoCaptionFeatureSettings =
+            projectUserSettings?.editorInterfaceSettings ?? EditorInterfaceSettings()
         let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
@@ -102,12 +105,13 @@ extension ContentViewModel {
                 videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
             }
         }
-        // Home and normal mode share one active interface-settings owner.
-        // Project assets still restore document-owned subtitle/canvas/analysis
-        // values above, but an older project must never overwrite the live
-        // theme, controls, speech preferences or any other Home setting.
-        if editorInterfaceSettings != activeEditorInterfaceSettings {
-            editorInterfaceSettings = activeEditorInterfaceSettings
+        // Home and normal mode share one active interface-settings owner. Only
+        // the four merged Auto Caption feature gates are project-owned; every
+        // other theme, control and speech preference keeps the live Home value.
+        let resolvedEditorInterfaceSettings = activeEditorInterfaceSettings
+            .applyingAutoCaptionFeatureGates(from: projectAutoCaptionFeatureSettings)
+        if editorInterfaceSettings != resolvedEditorInterfaceSettings {
+            editorInterfaceSettings = resolvedEditorInterfaceSettings
         }
         var settingsResolutionFields = editorInterfaceSettingsAutomationFields(
             for: editorInterfaceSettings,
@@ -116,7 +120,7 @@ extension ContentViewModel {
         settingsResolutionFields["source"] =
             .string("active_application_settings")
         settingsResolutionFields["settings_preserved"] =
-            .bool(editorInterfaceSettings == activeEditorInterfaceSettings)
+            .bool(editorInterfaceSettings == resolvedEditorInterfaceSettings)
         settingsResolutionFields["project_settings_present"] =
             .bool(projectUserSettings != nil)
         settingsResolutionFields["project_accent_theme"] = .string(

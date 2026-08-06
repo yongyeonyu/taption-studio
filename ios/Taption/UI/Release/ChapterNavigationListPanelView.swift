@@ -109,68 +109,40 @@ struct ChapterNavigationListPanelView: View {
                     // footer's bottom-left for the non-empty list too, so a
                     // marker can be dropped without emptying the list first.
                     if !entries.isEmpty {
-                        Button(
-                            appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
+                        chapterFooterButton(
+                            title: appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
+                            accessibilityID: "button.chapters.add_at_playhead",
+                            foreground: editorInterfaceSettings.palette.chromeInk(1),
+                            background: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24),
+                            border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
                             action: onAddChapterAtPlayhead
                         )
-                            .buttonStyle(.plain)
-                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                            .frame(
-                                minWidth: 82,
-                                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
-                            )
-                            .background(editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24))
-                            .taptionSoftControlChrome(
-                                border: editorInterfaceSettings.palette
-                                    .clipEmphasisAccent.opacity(0.72)
-                            )
-                            .accessibilityIdentifier("button.chapters.add_at_playhead")
                     }
                     Spacer(minLength: 0)
                     // Disabled rather than hidden while empty: the reader can
                     // see that copying is what this panel is for, and the
                     // "add chapter here" action sits directly above it.
-                    Button(appUILocalization.text(AppUIStrings.chapterExportCopyTitle), action: onCopyChapters)
-                        .buttonStyle(.plain)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(
-                            entries.isEmpty
-                                ? editorInterfaceSettings.palette.chromeInk(0.38)
-                                : editorInterfaceSettings.palette.accentOnPrimary
-                        )
-                        .frame(
-                            minWidth: 82,
-                            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
-                        )
-                        .background(
-                            editorInterfaceSettings.palette.clipEmphasisAccent
-                                .opacity(entries.isEmpty ? 0.22 : 1)
-                        )
-                        .clipShape(
-                            RoundedRectangle(
-                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                                style: .continuous
-                            )
-                        )
-                        .disabled(entries.isEmpty)
-                        .accessibilityIdentifier("button.chapters.copy")
+                    chapterFooterButton(
+                        title: appUILocalization.text(AppUIStrings.chapterExportCopyTitle),
+                        accessibilityID: "button.chapters.copy",
+                        isEnabled: !entries.isEmpty,
+                        foreground: entries.isEmpty
+                            ? editorInterfaceSettings.palette.chromeInk(0.38)
+                            : editorInterfaceSettings.palette.accentOnPrimary,
+                        background: editorInterfaceSettings.palette.clipEmphasisAccent
+                            .opacity(entries.isEmpty ? 0.22 : 1),
+                        border: editorInterfaceSettings.palette.border,
+                        action: onCopyChapters
+                    )
 
-                    Button(appUILocalization.text(AppUIStrings.chapterExportCloseTitle), action: onClose)
-                        .buttonStyle(.plain)
-                        .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-                        .frame(
-                            minWidth: 82,
-                            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
-                        )
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.chromeOutline(0.20)
-                        )
-                        .accessibilityIdentifier("button.chapters.list_close")
+                    chapterFooterButton(
+                        title: appUILocalization.text(AppUIStrings.chapterExportCloseTitle),
+                        accessibilityID: "button.chapters.list_close",
+                        foreground: editorInterfaceSettings.palette.chromeInk(0.86),
+                        background: editorInterfaceSettings.palette.subtleControlFill,
+                        border: editorInterfaceSettings.palette.chromeOutline(0.20),
+                        action: onClose
+                    )
                 }
             }
             .padding(16)
@@ -203,6 +175,46 @@ struct ChapterNavigationListPanelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.chapters")
+    }
+
+    private func chapterFooterButton(
+        title: String,
+        accessibilityID: String,
+        isEnabled: Bool = true,
+        foreground: Color,
+        background: Color,
+        border: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
+                .foregroundStyle(foreground)
+                .frame(minWidth: 82)
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                .padding(
+                    .horizontal,
+                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                )
+                .background(background)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(border, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.touchWidgetAction)
+        .disabled(!isEnabled)
+        .accessibilityIdentifier(accessibilityID)
     }
 
     @ViewBuilder

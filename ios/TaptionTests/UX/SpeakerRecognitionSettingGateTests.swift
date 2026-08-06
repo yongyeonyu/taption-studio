@@ -7,16 +7,16 @@ import Testing
 /// turning it on must reach the real on-device engine.
 ///
 /// A build cannot prove either half, so these pin the three facts that matter:
-/// the persisted gate defaults to off, the off branch starts no engine work at
+/// the persisted gate defaults to on, the off branch starts no engine work at
 /// all, and the on branch produces speaker attributes without moving canonical
 /// subtitle timing.
 @MainActor
 struct SpeakerRecognitionSettingGateTests {
     // MARK: - Persisted gate
 
-    @Test func speakerRecognitionDefaultsOffAndRoundTripsThroughNormalizeAndCodable() throws {
-        #expect(!EditorInterfaceSettings().speakerRecognitionEnabled)
-        #expect(!EditorInterfaceSettings.defaultSpeakerRecognitionEnabled)
+    @Test func speakerRecognitionDefaultsOnAndExplicitOffRoundTrips() throws {
+        #expect(EditorInterfaceSettings().speakerRecognitionEnabled)
+        #expect(EditorInterfaceSettings.defaultSpeakerRecognitionEnabled)
 
         let enabled = EditorInterfaceSettings().updatingSpeakerRecognitionEnabled(true)
         #expect(enabled.speakerRecognitionEnabled)
@@ -35,12 +35,12 @@ struct SpeakerRecognitionSettingGateTests {
         #expect(!turnedBackOff.normalized.speakerRecognitionEnabled)
     }
 
-    @Test func settingsWrittenBeforeTheGateShippedDecodeToOff() throws {
+    @Test func settingsWrittenBeforeTheMergedGatesDecodeToOn() throws {
         let legacy = try JSONDecoder().decode(
             EditorInterfaceSettings.self,
             from: Data(#"{"waveformVADEnabled":true}"#.utf8)
         )
-        #expect(!legacy.speakerRecognitionEnabled)
+        #expect(legacy.speakerRecognitionEnabled)
         #expect(legacy.waveformVADEnabled)
     }
 

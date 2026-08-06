@@ -208,7 +208,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(correction.contains("return alignCurrentSubtitlesToCutsAndGaps()"))
     }
 
-    // MARK: - 5. Status window mirroring
+    // MARK: - 5. Retired status window
 
     /// Root cause: the window printed the stored `ensembleIndicators` verbatim,
     /// and no write path moved STT1 off its launch `off` outside a running pass.
@@ -241,12 +241,13 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(running.compactEnsembleStatusText == "STT1 running · STT2 queued · VAD running")
     }
 
-    @Test func statusWindowAlsoReportsTheCutGapSwitch() throws {
+    @Test func autoCaptionTabNoLongerRendersTheStatusWindow() throws {
         let popup = try popupBody()
-        #expect(popup.contains("text.stt_popup.cut_gap_alignment_status"))
-        #expect(popup.contains("Text(cutGapAlignmentStatusText)"))
-        #expect(popup.contains("appUILocalization.text(alignsCutsAndGapsOnStart ? \"On\" : \"Off\")"))
-        #expect(popup.contains("state.compactEnsembleStatusText"))
+        #expect(!popup.contains("text.stt_popup.cut_gap_alignment_status"))
+        #expect(!popup.contains("cutGapAlignmentStatusText"))
+        #expect(!popup.contains("statusPanel"))
+        #expect(!popup.contains("state.compactEnsembleStatusText"))
+        #expect(popup.contains("toggle.stt_popup.align_cuts_and_gaps"))
     }
 
     // MARK: - Helpers
@@ -262,7 +263,7 @@ struct AutoCaptionMenuOwnerBatchTests {
     private func managedModelRowBody() throws -> String {
         try sourceSlice(
             sourceFile(Self.panelPath),
-            from: "private struct STTManagedModelRow: View {",
+            from: "struct STTManagedModelRow: View {",
             to: "private struct STTPopupCommandButton"
         )
     }

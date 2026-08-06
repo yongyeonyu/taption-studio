@@ -8876,7 +8876,6 @@ final class TaptionUITests: XCTestCase {
 
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         let noiseSuppressionToggle = app.descendants(matching: .any)["toggle.waveform_vad_run.noise_suppression"].firstMatch
-        let autoCutToggle = app.descendants(matching: .any)["toggle.waveform_vad_run.auto_cut"].firstMatch
         let startButton = app.descendants(matching: .any)["button.waveform_vad_run.start"].firstMatch
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing VAD popup")
         XCTAssertTrue(noiseSuppressionToggle.waitForExistence(timeout: 5), "Missing WebRTC APM toggle")
@@ -8884,9 +8883,6 @@ final class TaptionUITests: XCTestCase {
 
         noiseSuppressionToggle.tap()
         XCTAssertEqual(noiseSuppressionToggle.value as? String, "on", "WebRTC APM toggle did not turn on")
-        if autoCutToggle.value as? String != "off" {
-            autoCutToggle.tap()
-        }
         attachDeviceScreenshot(name: "webrtc-apm-vad-toggle-on")
 
         startButton.tap()
@@ -8911,7 +8907,7 @@ final class TaptionUITests: XCTestCase {
                 "app_version=01.01.87",
                 "app_build=219",
                 "noise_suppression_toggle=on",
-                "auto_cut=off",
+                "cut_analysis=separate_tab",
                 "vad_completed=true",
                 "load_state=\(loadStateValue)"
             ].joined(separator: "\n")
@@ -8947,7 +8943,6 @@ final class TaptionUITests: XCTestCase {
         let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
         let applyButton = app.buttons["button.waveform_vad_run.apply"].firstMatch
         let startButton = app.buttons["button.waveform_vad_run.start"].firstMatch
-        let autoCutToggle = app.buttons["toggle.waveform_vad_run.auto_cut"].firstMatch
 
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing merged Auto Caption menu")
         XCTAssertTrue(
@@ -8955,9 +8950,20 @@ final class TaptionUITests: XCTestCase {
             "Missing merged Auto Caption tab"
         )
         XCTAssertTrue(vadTab.exists && cutTab.exists, "Missing VAD/Cut Analysis tabs")
+        XCTAssertTrue(
+            app.buttons["toggle.auto_caption_menu.auto_caption"].exists,
+            "Missing Auto Caption feature gate"
+        )
         vadTab.tap()
         XCTAssertTrue(applyButton.exists && startButton.exists, "Apply and Start must be separate controls")
-        XCTAssertTrue(autoCutToggle.exists, "Missing automatic cut-boundary toggle")
+        XCTAssertTrue(
+            app.buttons["toggle.auto_caption_menu.vad"].exists,
+            "Missing VAD feature gate"
+        )
+        XCTAssertFalse(
+            app.buttons["toggle.waveform_vad_run.auto_cut"].exists,
+            "VAD must not duplicate the Cut Analysis control"
+        )
         attachDeviceScreenshot(name: "kpd069-a1-a2-vad-tab")
 
         applyButton.tap()
@@ -8968,10 +8974,7 @@ final class TaptionUITests: XCTestCase {
 
         videoAnalysisButton.tap()
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup")
-        if autoCutToggle.value as? String != "off" {
-            autoCutToggle.tap()
-        }
-        XCTAssertEqual(autoCutToggle.value as? String, "off", "Automatic cut boundary should be off for the VAD-only run")
+        vadTab.tap()
         let vadOnlyClipCountBefore = visibleNLEClipCount(app)
         startButton.tap()
         XCTAssertFalse(popup.waitForExistence(timeout: 2), "Start should dismiss the popup and run VAD")
@@ -8981,24 +8984,12 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(vadOnlyClipCountAfter, vadOnlyClipCountBefore, "VAD-only mode unexpectedly split clips")
 
         videoAnalysisButton.tap()
-        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for auto-cut run")
-        if autoCutToggle.value as? String != "on" {
-            autoCutToggle.tap()
-        }
-        XCTAssertEqual(autoCutToggle.value as? String, "on", "Automatic cut boundary should be on")
-        startButton.tap()
-        waitForWaveformVADToFinish(app)
-        let autoCutDeadline = Date().addingTimeInterval(120)
-        while Date() < autoCutDeadline, visibleNLEClipCount(app) <= vadOnlyClipCountAfter {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        }
-        let vadAutoCutClipCount = visibleNLEClipCount(app)
-        XCTAssertGreaterThan(vadAutoCutClipCount, vadOnlyClipCountAfter, "VAD auto-cut did not add clip boundaries")
-        attachDeviceScreenshot(name: "kpd069-a3-vad-auto-cut-result")
-
-        videoAnalysisButton.tap()
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for cut analysis")
         cutTab.tap()
+        XCTAssertTrue(
+            app.buttons["toggle.auto_caption_menu.cut_analysis"].exists,
+            "Missing Cut Analysis feature gate"
+        )
         XCTAssertTrue(app.buttons["button.waveform_vad_run.clip_analysis"].waitForExistence(timeout: 5), "Cut-analysis tab did not activate")
         setClipAnalysisPrecision(app, target: 10)
         attachDeviceScreenshot(name: "kpd069-a4-cut-precision-plus10")
@@ -9059,7 +9050,6 @@ final class TaptionUITests: XCTestCase {
             string: [
                 "vad_only_clip_count_before=\(vadOnlyClipCountBefore)",
                 "vad_only_clip_count_after=\(vadOnlyClipCountAfter)",
-                "vad_auto_cut_clip_count=\(vadAutoCutClipCount)",
                 "high_precision_clip_count=\(highPrecisionClipCount)",
                 "low_precision_clip_count=\(lowPrecisionClipCount)",
                 "rerun_clip_count=\(rerunClipCount)"

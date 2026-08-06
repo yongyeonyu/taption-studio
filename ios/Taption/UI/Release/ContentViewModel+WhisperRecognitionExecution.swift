@@ -55,18 +55,26 @@ extension ContentViewModel {
         sourceSubtitleRecognitionTask?.cancel()
         sourceSubtitleRecognitionTask = nil
 
+        let combinedMenuOwnsSequence = combinedAutoCaptionMenuOwnsAutoCaptionStage
+        let shouldRunConcurrentCutAnalysis = editorInterfaceSettings.clipAnalysisEnabled
+            && !combinedMenuOwnsSequence
         ContinuedAnalysisTaskCoordinator.shared.begin(
-            components: [.autoCaption, .vad, .videoCutAnalysis]
+            components: combinedMenuOwnsSequence
+                ? [.autoCaption]
+                : (shouldRunConcurrentCutAnalysis
+                    ? [.autoCaption, .vad, .videoCutAnalysis]
+                    : [.autoCaption, .vad])
         )
         // Owner contract: Auto Caption and precise video-cut analysis share one
         // foreground user action and run concurrently. Preserve existing clip
         // edits; the cut lane adds newly confirmed boundaries and gives them
         // priority in both current and future subtitle snapshot alignment.
-        let concurrentCutAnalysisActive = startVideoClipAnalysisDetection(
-            prefersMaximumPerformance: true,
-            resetsExistingSplits: false
-        )
-        if !concurrentCutAnalysisActive {
+        let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
+            && startVideoClipAnalysisDetection(
+                prefersMaximumPerformance: true,
+                resetsExistingSplits: false
+            )
+        if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
         }
 
@@ -219,6 +227,16 @@ extension ContentViewModel {
         recognitionSource: WhisperMenuRecognitionMediaSource,
         duration: TimeInterval
     ) -> String {
+        guard !combinedAutoCaptionMenuOwnsAutoCaptionStage else {
+            logAutomation(
+                "whisper_menu_vad_preflight_skipped",
+                fields: [
+                    "vad_preflight_status": .string("combined_menu_sequence"),
+                    "status": .string("skipped")
+                ]
+            )
+            return "combined_menu_sequence"
+        }
         let cachedRanges = Self.whisperRecognitionVADSpeechRanges(
             from: waveformSpeechRanges,
             duration: duration

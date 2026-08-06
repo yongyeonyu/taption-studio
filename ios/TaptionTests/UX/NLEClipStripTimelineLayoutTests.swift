@@ -1160,28 +1160,20 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!body.contains("TimelineCutBoundaryCandidateStore.detected("))
     }
 
-    @Test func manualVADCutBoundaryScanVerifiesCandidatesBeforeMerge() throws {
+    @Test func manualVADDoesNotDuplicateTheStandaloneCutAnalysisStage() throws {
         let source = try sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
         let body = try sourceSlice(
             in: source,
-            from: "let previousExactCount = self.timelineCutBoundaryCandidates.exactCount",
-            to: #""immutable_candidate_array": .bool(true)"#
+            from: "func startManualWaveformSpeechRegionDetection(",
+            to: "private func resolvedPrimaryAnalysisAsset()"
         )
 
-        #expect(body.contains("let confirmedFrames = result.confirmedFrames"))
-        #expect(body.contains("let refinePendingFrames = result.refinePendingFrames"))
-        #expect(body.contains("let rejectedResults = result.rejectedResults"))
-        #expect(body.contains("let previousExactFrames = self.timelineCutBoundaryCandidates.exactFrames"))
-        #expect(body.contains(#""source": .string("manual_vad_precise_detection")"#))
-        #expect(body.contains(#""detector_stage": .string("follower")"#))
-        #expect(body.contains("TimelineCutBoundaryCandidate(frame: $0, kind: .exact)"))
-        #expect(body.contains("TimelineCutBoundaryCandidate(frame: $0, kind: .detected)"))
-        #expect(body.contains("self.timelineCutBoundaryCandidates.merging("))
-        #expect(body.contains(#""preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount)"#))
-        #expect(body.contains(#""preserved_existing_exact_candidate_frames": .bool(preservedExistingExactFrames)"#))
-        #expect(!body.contains("self.timelineCutBoundaryCandidates.mergingDetected("))
+        #expect(body.contains("scheduleWaveformSpeechRegionLoad("))
+        #expect(!body.contains("VideoCutBoundaryBackgroundDetector"))
+        #expect(!body.contains("timelineCutBoundaryCandidates"))
+        #expect(!body.contains("autoSplitNLETimelineAtConfirmedCutBoundaries"))
     }
 
     @Test func clipAnalysisDisplaysEachResolvedCutBeforeFinalReconciliation() throws {

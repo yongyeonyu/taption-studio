@@ -1793,6 +1793,10 @@ struct SubtitleEditorPanelView: View {
         VStack(spacing: 0) {
             speakerFilterOptionButton(
                 title: appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle),
+                count: SubtitleEditorSpeakerFilterPolicy.count(
+                    subtitles: subtitles,
+                    speakerID: nil
+                ),
                 isSelected: selectedSpeakerFilterID == nil
             ) {
                 selectedSpeakerFilterID = nil
@@ -1801,6 +1805,10 @@ struct SubtitleEditorPanelView: View {
             ForEach(SpeakerPresentation.slots) { slot in
                 speakerFilterOptionButton(
                     title: slot.shortLabel,
+                    count: SubtitleEditorSpeakerFilterPolicy.count(
+                        subtitles: subtitles,
+                        speakerID: slot.id
+                    ),
                     isSelected: selectedSpeakerFilterID == slot.id
                 ) {
                     selectedSpeakerFilterID = slot.id
@@ -1808,7 +1816,7 @@ struct SubtitleEditorPanelView: View {
                 }
             }
         }
-        .frame(width: 132)
+        .frame(width: 156)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .background {
             speakerFilterPopoverFrameReporter
@@ -1820,6 +1828,7 @@ struct SubtitleEditorPanelView: View {
 
     private func speakerFilterOptionButton(
         title: String,
+        count: Int,
         isSelected: Bool,
         action: @escaping () -> Void
     ) -> some View {
@@ -1830,6 +1839,10 @@ struct SubtitleEditorPanelView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .minimumScaleFactor(0.85)
+                    .lineLimit(1)
+                Text(count.formatted())
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
                 if isSelected {
                     Image(systemName: "checkmark")
@@ -1843,6 +1856,7 @@ struct SubtitleEditorPanelView: View {
             .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(count.formatted())
         .accessibilityIdentifier(
             isSelected
                 ? "button.subtitle_editor.speaker_filter.current"

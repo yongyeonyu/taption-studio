@@ -282,13 +282,13 @@ extension EditorSettingsPopupView {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .frame(height: Metrics.footerButtonHeight)
-                .padding(.horizontal, 10)
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                .padding(
+                    .horizontal,
+                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                )
                 .background(
                     isProminent
                         ? editorInterfaceSettings.palette.badgeBackground
@@ -309,6 +309,7 @@ extension EditorSettingsPopupView {
                 )
         }
         .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.touchWidgetAction)
         .accessibilityIdentifier(accessibilityID)
     }
 

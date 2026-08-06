@@ -867,6 +867,7 @@ struct ContentView: View {
             voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
             voiceScriptState: model.voiceScriptState,
             whisperRecognitionMenuState: model.whisperRecognitionMenuState,
+            autoCaptionMenuRunState: model.autoCaptionMenuRunState,
             onSelectWhisperRecognitionModel: { modelID in
                 model.selectWhisperRecognitionModel(modelID)
             },
