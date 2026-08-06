@@ -421,9 +421,9 @@ enum SpeechAutoCaptionSegmentMapper {
         let timing = SubtitleTimingRefinementContext(
             policy: timingPolicy,
             languageTag: languageTag,
-            dlTimingProfile: usesTimingRefinement
-                ? SubtitleDLTimingProfile.forLanguageTag(languageTag)
-                : nil,
+            // The shared final publish pipeline applies the learned DL payload
+            // once, after this single language-packaging pass.
+            dlTimingProfile: nil,
             speechEdges: SubtitleSpeechEdgeTable(speechRanges: speechRanges),
             framesPerSecond: framesPerSecond,
             jobID: jobID,

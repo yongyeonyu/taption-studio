@@ -770,10 +770,10 @@ nonisolated struct SubtitleDLFinalTimingResult: Equatable, Sendable {
     let metrics: SubtitleDLFinalTimingMetrics
 }
 
-/// Applies the learned DL timing payload after the final progressive snapshot
-/// has been assembled and snapped to exact cut frames. All arithmetic is frame
-/// native, exact-cut edges are immutable, and text/speaker/identity are never
-/// changed.
+/// Applies the learned DL timing payload once after the final progressive
+/// snapshot has been assembled and immediately before the one cut-magnet pass.
+/// All arithmetic is frame native, existing exact-cut edges are immutable, and
+/// text/speaker/identity are never changed.
 nonisolated enum SubtitleDLFinalTimingPipeline {
     private struct Edge {
         var start: Int

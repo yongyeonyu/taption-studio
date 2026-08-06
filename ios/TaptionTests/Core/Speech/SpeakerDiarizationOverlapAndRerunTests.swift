@@ -55,9 +55,9 @@ struct SpeakerDiarizationOverlapAndRerunTests {
     /// Slot ordering is first appearance: the first recognized speaker is slot 1.
     @Test func firstRecognizedSpeakerTakesSlotOne() {
         let subtitles = [
-            SubtitleSegment(index: 1, start: 0, end: 4, text: "a"),
-            SubtitleSegment(index: 2, start: 10, end: 14, text: "b"),
-            SubtitleSegment(index: 3, start: 20, end: 24, text: "c")
+            SubtitleSegment(index: 1, start: 0, end: 4, text: "a", speaker: "03"),
+            SubtitleSegment(index: 2, start: 10, end: 14, text: "b", speaker: "02"),
+            SubtitleSegment(index: 3, start: 20, end: 24, text: "c", speaker: "03")
         ]
         // The engine's own ids are deliberately out of order: S9 speaks first.
         let result = FluidAudioSpeakerDiarizer.assemble(
@@ -70,6 +70,41 @@ struct SpeakerDiarizationOverlapAndRerunTests {
         )
 
         #expect(result.assignments.map(\.speakerID) == ["00", "01", "00"])
+    }
+
+    @Test func selectedSpeakerLimitCapsNeuralAssignmentsFromOneThroughFour() {
+        let subtitles = (0..<4).map {
+            SubtitleSegment(index: $0 + 1, start: Double($0 * 10), end: Double($0 * 10 + 4), text: "line")
+        }
+        let spans = [
+            Self.span("A", 0, 9),
+            Self.span("B", 10, 19),
+            Self.span("C", 20, 29),
+            Self.span("D", 30, 39)
+        ]
+
+        let one = FluidAudioSpeakerDiarizer.assemble(
+            spans: spans,
+            candidates: subtitles,
+            maximumSpeakers: 1
+        )
+        #expect(one.assignments.map(\.speakerID) == ["00", "00", "00", "00"])
+        #expect(one.separationConfidence == .confident)
+
+        let two = FluidAudioSpeakerDiarizer.assemble(
+            spans: spans,
+            candidates: subtitles,
+            maximumSpeakers: 2
+        )
+        #expect(Set(two.assignments.map(\.speakerID)) == ["00", "01"])
+        #expect(two.assignments.map(\.speakerID) == ["00", "01", "00", "00"])
+
+        let four = FluidAudioSpeakerDiarizer.assemble(
+            spans: spans,
+            candidates: subtitles,
+            maximumSpeakers: 4
+        )
+        #expect(four.assignments.map(\.speakerID) == ["00", "01", "02", "03"])
     }
 
     /// A real two-speaker split must not be graded on a constant. The old code

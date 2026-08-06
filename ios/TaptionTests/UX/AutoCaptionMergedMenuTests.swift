@@ -307,6 +307,9 @@ struct AutoCaptionMergedMenuTests {
         // value keeps the same meaning and automation still finds it.
         let menu = try sourceFile(Self.menuPath)
         #expect(menu.contains("toggle.auto_caption_menu.speaker_recognition"))
+        #expect(menu.contains("speakerLimitSettingRow"))
+        #expect(menu.contains("value.speaker_recognition.limit"))
+        #expect(menu.contains("onSetSpeakerRecognitionMaximumSpeakerCount"))
         #expect(menu.contains("toggle.settings.speaker_learning_enabled"))
         #expect(menu.contains("button.settings.speaker_learning.reset"))
         #expect(menu.contains("AppUIStrings.speakerRecognitionSectionTitle"))

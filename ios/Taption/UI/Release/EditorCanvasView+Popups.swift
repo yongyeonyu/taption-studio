@@ -1588,6 +1588,12 @@ extension EditorCanvasView {
                             editorInterfaceSettings.updatingSpeakerRecognitionEnabled(enabled)
                         )
                     },
+                    onSetSpeakerRecognitionMaximumSpeakerCount: { count in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings
+                                .updatingSpeakerRecognitionMaximumSpeakerCount(count)
+                        )
+                    },
                     onSetSpeakerLearningEnabled: { enabled in
                         onApplyEditorInterfaceSettings(
                             editorInterfaceSettings.updatingSpeakerLearningEnabled(enabled)

@@ -26,6 +26,7 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let oneLineViolationCount: Int
     let shortDurationRowCount: Int
     let longDurationRowCount: Int
+    let cutBoundaryMagnetEnabled: Bool
     let cutBoundarySnappedEdgeCount: Int
     let dlFinalTimingMetrics: SubtitleDLFinalTimingMetrics
 }
@@ -415,6 +416,7 @@ extension ContentViewModel {
             totalFrames: videoState.totalFrames,
             cutCandidates: timelineCutBoundaryCandidates,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+            appliesCutBoundaryMagnet: autoCaptionRunAlignsCutsAndGaps,
             publishesRecognizingRows: shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         )
         applyWhisperProgressiveSnapshotPlan(
@@ -497,6 +499,7 @@ extension ContentViewModel {
         let totalFrames = videoState.totalFrames
         let cutCandidates = timelineCutBoundaryCandidates
         let magnetSnappingStrengthStep = editorInterfaceSettings.magnetSnappingStrengthStep
+        let appliesCutBoundaryMagnet = autoCaptionRunAlignsCutsAndGaps
         let publishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         let preparationStarted = ProcessInfo.processInfo.systemUptime
         let plan = await Task.detached(priority: .utility) {
@@ -512,6 +515,7 @@ extension ContentViewModel {
                 totalFrames: totalFrames,
                 cutCandidates: cutCandidates,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                appliesCutBoundaryMagnet: appliesCutBoundaryMagnet,
                 publishesRecognizingRows: publishesRecognizingRows
             )
         }.value
@@ -580,6 +584,7 @@ extension ContentViewModel {
                     totalFrames: totalFrames,
                     cutCandidates: cutCandidates,
                     magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                    appliesCutBoundaryMagnet: appliesCutBoundaryMagnet,
                     publishesRecognizingRows: finalPublishesRecognizingRows
                 )
             }.value
@@ -668,6 +673,8 @@ extension ContentViewModel {
             "one_line_violation_count": .int(plan.oneLineViolationCount),
             "short_duration_row_count": .int(plan.shortDurationRowCount),
             "long_duration_row_count": .int(plan.longDurationRowCount),
+            "auto_caption_timing_pipeline": .string("vad>whisper_vad>lora>dl_final>cut_magnet>publish"),
+            "cut_boundary_magnet_enabled": .bool(plan.cutBoundaryMagnetEnabled),
             "cut_boundary_snapped_edge_count": .int(plan.cutBoundarySnappedEdgeCount),
             "cut_boundary_edge_alignment_policy": .string("generated_rows_exact_cut_only"),
             "protected_row_count": .int(plan.protectedSegmentCount),
@@ -1359,6 +1366,7 @@ extension ContentViewModel {
         totalFrames: Int,
         cutCandidates: TimelineCutBoundaryCandidateStore,
         magnetSnappingStrengthStep: Int,
+        appliesCutBoundaryMagnet: Bool,
         publishesRecognizingRows: Bool
     ) -> WhisperProgressiveSnapshotApplyPlan {
         let protectedSegments = currentSubtitles.filter { segment in
@@ -1373,26 +1381,25 @@ extension ContentViewModel {
             from: packet.snapshot,
             sourceLabel: sourceLabel,
             includesRecognizingRows: publishesRecognizingRows,
-            resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
-            exactCutTimes: cutCandidates.exactFrames.map { frame in
-                FrameClockSync.time(for: frame, fps: fps)
-            }
-        )
-        let cutBoundaryAlignedGeneratedSegments = snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
-            generatedSegments,
-            cutCandidates: cutCandidates,
-            fps: fps,
-            totalFrames: totalFrames,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            fps: fps
         )
         let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized(
-            cutBoundaryAlignedGeneratedSegments.segments,
+            generatedSegments,
             profile: packet.dlTimingProfile,
             framesPerSecond: fps,
             exactCutFrames: Set(cutCandidates.exactFrames),
             totalFrames: totalFrames
         )
-        let visibleGeneratedSegments = dlFinalTiming.segments
+        let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet
+            ? snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
+                dlFinalTiming.segments,
+                cutCandidates: cutCandidates,
+                fps: fps,
+                totalFrames: totalFrames,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+            : (segments: dlFinalTiming.segments, snappedEdgeCountsByID: [:])
+        let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments
             .filter { segment in
                 guard protectedRangesByID[segment.id] == nil else { return false }
                 return !protectedRangesOverlap(segment, protectedRanges)
@@ -1453,6 +1460,7 @@ extension ContentViewModel {
             oneLineViolationCount: diagnosticStats.oneLineViolationCount,
             shortDurationRowCount: diagnosticStats.shortDurationRowCount,
             longDurationRowCount: diagnosticStats.longDurationRowCount,
+            cutBoundaryMagnetEnabled: appliesCutBoundaryMagnet,
             cutBoundarySnappedEdgeCount: cutBoundarySnappedEdgeCount,
             dlFinalTimingMetrics: dlFinalTiming.metrics
         )
@@ -1545,11 +1553,10 @@ extension ContentViewModel {
         from snapshot: WhisperRecognitionDraftTimelineSnapshot,
         sourceLabel: String,
         includesRecognizingRows: Bool,
-        resolvedLocaleIdentifier: String,
-        exactCutTimes: [TimeInterval]
+        fps: Double
     ) -> [SubtitleSegment] {
-        let jobID = UUID()
-        let visiblePackets = snapshot.rows
+        let minimumStructuralDuration = 1 / FrameClockSync.normalizeFPS(fps)
+        return snapshot.rows
             .filter { row in
                 switch row.state {
                 case .stableDraft, .userEdited, .finalized:
@@ -1563,35 +1570,17 @@ extension ContentViewModel {
             }
             .enumerated()
             .map { offset, row in
-                RecognitionDraftSubtitlePacket(
-                    id: row.id,
-                    jobID: jobID,
-                    windowID: row.sourceWindowID,
-                    start: row.start,
-                    end: row.end,
-                    text: row.text,
-                    speakerID: row.speakerID,
-                    confidence: row.confidence,
-                    isStable: true,
-                    sequence: offset + 1
-                )
-            }
-
-        return WhisperSubtitlePackagingPolicy.sanitizedDrafts(
-            from: visiblePackets,
-            profile: .forLanguageTag(resolvedLocaleIdentifier),
-            extendsForReadability: false,
-            exactCutTimes: exactCutTimes
-        )
-            .enumerated()
-            .map { offset, row in
-                let start = max(0, row.start)
+                let normalizedText = row.text
+                    .split(whereSeparator: { $0.isWhitespace })
+                    .joined(separator: " ")
+                let start = row.start.isFinite ? max(0, row.start) : 0
+                let rawEnd = row.end.isFinite ? row.end : start
                 return SubtitleSegment(
                     id: row.id,
                     index: offset + 1,
                     start: start,
-                    end: max(start + WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec, row.end),
-                    text: row.text,
+                    end: max(start + minimumStructuralDuration, rawEnd),
+                    text: normalizedText,
                     speaker: row.speakerID,
                     source: sourceLabel
                 )

@@ -131,9 +131,20 @@ nonisolated enum FluidAudioSpeakerDiarizer {
         guard !audio.samples.isEmpty, audio.sampleRate > 0 else {
             throw SpeakerDiarizationError.noAudioTrack
         }
+        let resolvedMaximumSpeakerCount = min(
+            OnDeviceSpeakerDiarizer.maximumSpeakerCount,
+            max(1, maximumSpeakers)
+        )
+        if resolvedMaximumSpeakerCount == 1 {
+            onProgress?(1)
+            return OnDeviceSpeakerDiarizer.singleSpeakerResult(
+                for: candidates,
+                separationConfidence: .confident
+            )
+        }
 
         let manager = OfflineDiarizerManager(
-            config: configuration(maximumSpeakers: maximumSpeakers)
+            config: configuration(maximumSpeakers: resolvedMaximumSpeakerCount)
         )
         // Load ONLY from the verified directory. No `prepareModels()`, so no
         // unpinned download can happen behind the owner's back.
@@ -167,7 +178,7 @@ nonisolated enum FluidAudioSpeakerDiarizer {
                 SpeakerWindow(engineSpeakerID: $0.speakerId, embedding: $0.embedding256)
             },
             candidates: candidates,
-            maximumSpeakers: maximumSpeakers,
+            maximumSpeakers: resolvedMaximumSpeakerCount,
             previousRunSubtitleIDs: previousRunSubtitleIDs,
             onProgress: onProgress
         )
@@ -189,6 +200,20 @@ nonisolated enum FluidAudioSpeakerDiarizer {
         // reconstructed speaker *spans*. The engine's real analysis windows are
         // its per-window speaker embeddings.
         let analyzedWindowCount = windows.isEmpty ? spans.count : windows.count
+        let resolvedMaximumSpeakerCount = min(
+            OnDeviceSpeakerDiarizer.maximumSpeakerCount,
+            max(1, maximumSpeakers)
+        )
+        if resolvedMaximumSpeakerCount == 1 {
+            onProgress?(1)
+            return OnDeviceSpeakerDiarizer.singleSpeakerResult(
+                for: candidates,
+                separationConfidence: .confident,
+                analyzedWindowCount: analyzedWindowCount,
+                subtitleWindowCount: candidates.count,
+                speechWindowCount: spans.count
+            )
+        }
         let ordered = spans
             .filter { $0.end > $0.start }
             .sorted { $0.start < $1.start }
@@ -216,7 +241,7 @@ nonisolated enum FluidAudioSpeakerDiarizer {
             let label: Int
             if let existing = labelByFluidID[span.engineSpeakerID] {
                 label = existing
-            } else if nextLabel < max(1, min(maximumSpeakers, OnDeviceSpeakerDiarizer.maximumSpeakerCount)) {
+            } else if nextLabel < resolvedMaximumSpeakerCount {
                 label = nextLabel
                 labelByFluidID[span.engineSpeakerID] = nextLabel
                 nextLabel += 1
@@ -230,10 +255,12 @@ nonisolated enum FluidAudioSpeakerDiarizer {
             labeledWindows.append((span.start, span.end, label))
         }
 
+        // Keep the symmetric parameter for rerun provenance, but automatic
+        // visible numbering no longer accepts prior subtitle anchors.
+        _ = previousRunSubtitleIDs
         let speakerIDByLabel = OnDeviceSpeakerDiarizer.anchoredSpeakerIDMapping(
             labeledWindows: labeledWindows,
-            subtitles: candidates,
-            ignoringSubtitleIDs: previousRunSubtitleIDs
+            subtitles: []
         )
         let speakerID: (Int) -> String = { label in
             String(format: "%02d", speakerIDByLabel[label] ?? label)

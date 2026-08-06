@@ -206,6 +206,8 @@ extension ContentViewModel {
                 || editorInterfaceSettings.clipAnalysisEnabled != normalized.clipAnalysisEnabled
                 || editorInterfaceSettings.speakerRecognitionEnabled
                     != normalized.speakerRecognitionEnabled
+                || editorInterfaceSettings.speakerRecognitionMaximumSpeakerCount
+                    != normalized.speakerRecognitionMaximumSpeakerCount
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
@@ -429,6 +431,9 @@ extension ContentViewModel {
                 "clip_analysis_enabled": .bool(normalized.clipAnalysisEnabled),
                 "speaker_recognition_enabled": .bool(
                     normalized.speakerRecognitionEnabled
+                ),
+                "speaker_recognition_maximum_speaker_count": .int(
+                    normalized.speakerRecognitionMaximumSpeakerCount
                 ),
                 "speaker_learning_enabled": .bool(
                     normalized.speakerLearningEnabled

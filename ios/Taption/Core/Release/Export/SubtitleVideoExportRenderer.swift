@@ -1718,7 +1718,6 @@ enum SubtitleVideoExportRenderer {
         case .circle:
             context.addEllipse(in: rect)
             context.clip()
-            context.draw(image, in: aspectFillRect(for: image, in: rect))
         case .original:
             let path = CGPath(
                 roundedRect: rect,
@@ -1728,7 +1727,28 @@ enum SubtitleVideoExportRenderer {
             )
             context.addPath(path)
             context.clip()
-            context.draw(image, in: aspectFitRect(for: image, in: rect))
+        }
+        // `makeFrameImage` establishes top-left layout coordinates for the
+        // whole subtitle raster. Core Graphics image pixels otherwise inherit
+        // that vertical reflection even though CoreText is corrected locally,
+        // which made only the speaker avatar appear upside down in the player
+        // preview and export. Reflect inside the resolved avatar rect so its
+        // position and clipping stay unchanged while its pixels are upright.
+        switch cropMode {
+        case .circle:
+            drawUprightAvatarPixels(
+                image,
+                in: aspectFillRect(for: image, in: rect),
+                reflectedWithin: rect,
+                context: context
+            )
+        case .original:
+            drawUprightAvatarPixels(
+                image,
+                in: aspectFitRect(for: image, in: rect),
+                reflectedWithin: rect,
+                context: context
+            )
         }
         context.restoreGState()
 
@@ -1749,6 +1769,22 @@ enum SubtitleVideoExportRenderer {
             context.addPath(borderPath)
             context.strokePath()
         }
+        context.restoreGState()
+    }
+
+    /// Reflects the top-left overlay context only inside the avatar rect. Kept
+    /// as a narrow test seam so an asymmetric raster can prove that
+    /// preview/export no longer turns the avatar upside down.
+    static func drawUprightAvatarPixels(
+        _ image: CGImage,
+        in rect: CGRect,
+        reflectedWithin avatarRect: CGRect,
+        context: CGContext
+    ) {
+        context.saveGState()
+        context.translateBy(x: 0, y: avatarRect.minY + avatarRect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: rect)
         context.restoreGState()
     }
 

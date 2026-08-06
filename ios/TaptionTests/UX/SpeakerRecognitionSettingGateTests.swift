@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -17,6 +18,10 @@ struct SpeakerRecognitionSettingGateTests {
     @Test func speakerRecognitionDefaultsOnAndExplicitOffRoundTrips() throws {
         #expect(EditorInterfaceSettings().speakerRecognitionEnabled)
         #expect(EditorInterfaceSettings.defaultSpeakerRecognitionEnabled)
+        #expect(
+            EditorInterfaceSettings().speakerRecognitionMaximumSpeakerCount
+                == EditorInterfaceSettings.defaultSpeakerRecognitionMaximumSpeakerCount
+        )
 
         let enabled = EditorInterfaceSettings().updatingSpeakerRecognitionEnabled(true)
         #expect(enabled.speakerRecognitionEnabled)
@@ -33,6 +38,22 @@ struct SpeakerRecognitionSettingGateTests {
         let turnedBackOff = decoded.updatingSpeakerRecognitionEnabled(false)
         #expect(!turnedBackOff.speakerRecognitionEnabled)
         #expect(!turnedBackOff.normalized.speakerRecognitionEnabled)
+
+        let twoSpeakers = decoded.updatingSpeakerRecognitionMaximumSpeakerCount(2)
+        #expect(twoSpeakers.speakerRecognitionMaximumSpeakerCount == 2)
+        let countRoundTrip = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try JSONEncoder().encode(twoSpeakers)
+        )
+        #expect(countRoundTrip.speakerRecognitionMaximumSpeakerCount == 2)
+        #expect(
+            decoded.updatingSpeakerRecognitionMaximumSpeakerCount(0)
+                .speakerRecognitionMaximumSpeakerCount == 1
+        )
+        #expect(
+            decoded.updatingSpeakerRecognitionMaximumSpeakerCount(9)
+                .speakerRecognitionMaximumSpeakerCount == 4
+        )
     }
 
     @Test func settingsWrittenBeforeTheMergedGatesDecodeToOn() throws {
@@ -42,6 +63,10 @@ struct SpeakerRecognitionSettingGateTests {
         )
         #expect(legacy.speakerRecognitionEnabled)
         #expect(legacy.waveformVADEnabled)
+        #expect(
+            legacy.speakerRecognitionMaximumSpeakerCount
+                == EditorInterfaceSettings.defaultSpeakerRecognitionMaximumSpeakerCount
+        )
     }
 
     // MARK: - Pipeline branch
@@ -157,6 +182,24 @@ struct SpeakerRecognitionSettingGateTests {
         #expect(assembled.subtitles.allSatisfy { $0.speaker != nil })
         #expect(assembled.subtitles.map { $0.updatingSpeaker(nil) }
             == subtitles.map { $0.updatingSpeaker(nil) })
+    }
+
+    @Test func oneSpeakerLimitPublishesSpeakerOneWithoutModelClustering() async throws {
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "One voice")
+        let result = try await OnDeviceSpeakerDiarizer.analyze(
+            audio: SpeakerDiarizationAudio(
+                samples: [1],
+                sampleRate: 16_000,
+                duration: 1
+            ),
+            subtitles: [subtitle],
+            maximumSpeakers: 1
+        )
+
+        #expect(result.speakerCount == 1)
+        #expect(result.assignments.map(\.speakerID) == ["00"])
+        #expect(result.separationConfidence == .confident)
+        #expect(SpeakerDiarizationResultCommitPolicy.shouldApply(result))
     }
 
     /// Replaces the retired merge-window boundary test. The owner's contract has

@@ -1,6 +1,6 @@
 {
   "schema": "taption.speaker_diarization_backend_alternatives.v1",
-  "description": "License and integration provenance for on-device speaker diarization engines. Taption is a paid, closed-source App Store product: GPL/AGPL/LGPL and research-only or non-commercial model terms are rejected outright. Verified against primary upstream sources on 2026-08-05.",
+  "description": "License and integration provenance for on-device speaker diarization engines. Taption is a paid, closed-source App Store product: GPL/AGPL/LGPL and research-only or non-commercial model terms are rejected outright. Verified against primary upstream sources on 2026-08-06.",
   "primary_backend": {
     "id": "on_device_acoustic_window_cluster_v2",
     "name": "First-party acoustic window clustering",
@@ -27,8 +27,8 @@
     {
       "id": "fluidaudio_pyannote_community_1",
       "name": "FluidAudio (CoreML pyannote community-1)",
-      "status": "owner_approved_artifacts_pinned_runtime_not_bound",
-      "release_candidate": false,
+      "status": "integrated_pending_connected_device_quality_proof",
+      "release_candidate": true,
       "sends_source_media_by_default": false,
       "code_license": "Apache-2.0",
       "code_source_url": "https://github.com/FluidInference/FluidAudio",
@@ -43,7 +43,7 @@
       "reported_quality": "pyannote community-1 DER by dataset: 8.9% REPERE, 11.7% AISHELL-4 (vs 12.2% for legacy 3.1), up to 46.8% Ego4D",
       "integration": "Swift Package Manager, Swift 6.0+, models auto-download from HuggingFace with an overridable ModelRegistry.baseURL",
       "attribution_duty": "CC-BY-4.0 requires an in-app credit for the model in the same release that ships it",
-      "release_blocker": "Runtime is NOT linked: the FluidAudio SPM dependency has not been added to ios/Taption.xcodeproj and no call site exists, so SpeakerDiarizationEngineCatalog marks is_runtime_bound = false and the start policy returns unavailable(runtime_not_bound). Remaining: add the package pinned to v0.15.5, implement the offline diarizer binding, ship the CC-BY-4.0 attribution in Help (help-open-source-licenses slide 7 currently states the diarizer links no third-party library and downloads no weights - it must be corrected in the SAME change that links the runtime), and take a connected-device pass.",
+      "release_blocker": "The v0.15.5 SPM runtime is linked and called through FluidAudioSpeakerDiarizer, pinned CoreML artifacts are verified before loading, and Help plus bundled notices carry the Apache-2.0 and CC-BY-4.0 attributions. The opt-in simulator lifecycle proof passed on 2026-08-06: download, per-file digest verification, CoreML inference, corruption rejection, and deletion. Remaining release evidence: execute the neural route on a connected supported iPad with representative multi-speaker media, then record accuracy, latency, peak RSS, thermal state, cancellation, offline behavior, and comparison with the first-party engine.",
       "owner_license_acceptance": {
         "decision": "approved",
         "date": "2026-08-05",

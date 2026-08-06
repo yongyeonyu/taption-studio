@@ -378,8 +378,8 @@
 "While recognition runs, the menu button turns blue and shows progress. When it finishes, polish the sentences and save." = "인식이 진행되는 동안 메뉴 버튼이 파란색으로 바뀌고 진행률이 표시됩니다. 완료 후 문장을 다듬어 저장합니다.";
 "help-speech-analysis-slide-3.description" = "설정 › 시스템의 음성 인식 모델 저장 공간에서 내려받은 모델이 쓰는 용량을 확인하고, 쓰지 않는 모델을 삭제해 공간을 확보할 수 있습니다.";
 "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space." = "설정 › 시스템의 음성 인식 모델 저장 공간에서 내려받은 모델이 쓰는 용량을 확인하고, 쓰지 않는 모델을 삭제해 공간을 확보할 수 있습니다.";
-"help-speech-analysis-slide-4.description" = "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막의 목소리를 최대 4명까지 화자로 묶습니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.";
-"Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line." = "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막의 목소리를 최대 4명까지 화자로 묶습니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.";
+"help-speech-analysis-slide-4.description" = "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 선택한 1~4명 인원까지 자막의 목소리를 화자로 묶습니다. 가장 먼저 인식된 목소리가 화자 1이 되고 이후 목소리는 최초 등장 순서를 따릅니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.";
+"Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices up to the selected 1–4 speaker limit. The first detected voice is Speaker 1 and later voices follow first-appearance order. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line." = "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 선택한 1~4명 인원까지 자막의 목소리를 화자로 묶습니다. 가장 먼저 인식된 목소리가 화자 1이 되고 이후 목소리는 최초 등장 순서를 따릅니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.";
 "help-speech-analysis-slide-5.description" = "컷 분석 정밀도(−10~+10)는 낮을수록 굵직한 컷만 빠르게 찾고, 높을수록 더 많은 컷을 찾습니다. 컷 분석과 자동 자막은 GPU 권한이 필요 없는 백그라운드 호환 처리를 사용하며, 앱을 강제 종료하면 중단됩니다.";
 "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them." = "컷 분석 정밀도(−10~+10)는 낮을수록 굵직한 컷만 빠르게 찾고, 높을수록 더 많은 컷을 찾습니다. 컷 분석과 자동 자막은 GPU 권한이 필요 없는 백그라운드 호환 처리를 사용하며, 앱을 강제 종료하면 중단됩니다.";
 "help-speech-analysis-slide-6.description" = "자동 컷 경계를 켜면 컷 감지가 VAD를 따라가고, 자막 자동 스냅을 켜면 가까운 자막이 그 경계에 정렬됩니다. 컷·공백 정렬은 자동 자막 메뉴의 스위치입니다. 켜 두면 인식이 끝난 뒤 정확한 컷마다 가장 가까운 자막 경계 하나만 옮깁니다. 컷이 없으면 3초 이하의 공백을 VAD 경계나 50:50 중간 지점에서 메웁니다. 겹친 자막도 바로잡고, 침범된 무음 행은 잘라 내거나 삭제합니다. 자막 분할(LoRA)과 타이밍(DL)은 자동 자막 실행마다 언어별 자막 분할과 시작 시각 보정을 각각 켜거나 끕니다.";
@@ -1219,8 +1219,8 @@
 "Auto-trim only silence gaps longer than this threshold." = "이 기준보다 긴 무음 구간만 자동으로 잘라냅니다.";
 "settingsSilenceRemovalThresholdTitle" = "무음 제거";
 "Silence Removal" = "무음 제거";
-"settingsSpeakerLearningDetail" = "화자별 목소리를 이 기기에 기억해, 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 외부로 업로드하지 않습니다.";
-"Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded." = "화자별 목소리를 이 기기에 기억해, 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 외부로 업로드하지 않습니다.";
+"settingsSpeakerLearningDetail" = "목소리 특성을 이 기기에 기억해 이후 분석의 매칭을 개선합니다. 화면의 화자 번호는 계속 최초 등장 순서를 따르며 외부로 업로드하지 않습니다.";
+"Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded." = "목소리 특성을 이 기기에 기억해 이후 분석의 매칭을 개선합니다. 화면의 화자 번호는 계속 최초 등장 순서를 따르며 외부로 업로드하지 않습니다.";
 "settingsSpeakerLearningResetTitle" = "초기화";
 "Forget" = "초기화";
 "settingsSpeakerLearningTitle" = "화자 학습";
@@ -1520,6 +1520,7 @@
 "subtitleStyleSpeakerCustomizationTitle" = "프리미엄 화자 설정";
 "Premium Speaker Customization" = "프리미엄 화자 설정";
 "subtitleStyleSpeakerLearningDetail" = "각 화자의 목소리를 이 기기에 기억해 두어, 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 외부로 전송되는 데이터는 없습니다.";
+"Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded." = "각 화자의 목소리를 이 기기에 기억해 두어, 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 외부로 전송되는 데이터는 없습니다.";
 "subtitleStyleSpeakerLearningForgetTitle" = "목소리 지우기";
 "Forget Voices" = "목소리 지우기";
 "subtitleStyleSpeakerLearningOffTitle" = "끄기";
@@ -2406,8 +2407,12 @@
 "Speaker recognition couldn't separate the voices in this audio. No speaker was assigned and existing speaker assignments were not changed." = "이 오디오에서는 목소리를 구분하지 못했습니다. 화자를 지정하지 않았고 기존 화자 지정도 변경하지 않았습니다.";
 "speakerRecognitionNeedsSubtitlesDetail" = "먼저 자막을 만들거나 불러오세요.";
 "Create or load subtitles first." = "먼저 자막을 만들거나 불러오세요.";
-"speakerRecognitionPrivacyDetail" = "화자 모델 다운로드나 클라우드 업로드 없이 기기에서 실행됩니다. 목소리를 구분하지만 실제 인물을 식별하지는 않습니다.";
-"Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people." = "화자 모델 다운로드나 클라우드 업로드 없이 기기에서 실행됩니다. 목소리를 구분하지만 실제 인물을 식별하지는 않습니다.";
+"speakerRecognitionLimitDetail" = "선택한 인원까지 화자를 인식합니다. 가장 먼저 인식된 목소리가 화자 1이 되고, 이후 처음 등장한 순서대로 번호를 지정합니다.";
+"Recognizes up to the selected number of speakers. The first detected voice is Speaker 1, followed in first-appearance order." = "선택한 인원까지 화자를 인식합니다. 가장 먼저 인식된 목소리가 화자 1이 되고, 이후 처음 등장한 순서대로 번호를 지정합니다.";
+"speakerRecognitionLimitTitle" = "화자 인원";
+"Speaker Limit" = "화자 인원";
+"speakerRecognitionPrivacyDetail" = "클라우드 업로드 없이 기기에서 실행됩니다. 선택형 신경망 화자 모델은 해당 모델을 선택했을 때만 다운로드합니다.";
+"Runs locally without cloud upload. The optional Neural Speaker Model downloads only when selected." = "클라우드 업로드 없이 기기에서 실행됩니다. 선택형 신경망 화자 모델은 해당 모델을 선택했을 때만 다운로드합니다.";
 "speakerRecognitionProgressTemplate" = "화자 인식 중... {percent}%";
 "Speaker recognition... {percent}%" = "화자 인식 중... {percent}%";
 "speakerRecognitionProvisionalMessage" = "낮은 신뢰도로 화자를 지정했습니다: 화자 {value1}명. 화자 배지를 확인하고 잘못된 항목은 직접 고쳐 주세요.";

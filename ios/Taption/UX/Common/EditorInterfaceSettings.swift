@@ -103,6 +103,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case specialButtonKeyBindings
         case clipAnalysisEnabled
         case speakerRecognitionEnabled
+        case speakerRecognitionMaximumSpeakerCount
         case speakerLearningEnabled
     }
 
@@ -154,6 +155,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     /// and projects saved before the gates existed. Each project persists its
     /// own choice after the first change.
     static let defaultSpeakerRecognitionEnabled = true
+    static let minimumSpeakerRecognitionMaximumSpeakerCount = 1
+    static let maximumSpeakerRecognitionMaximumSpeakerCount = 4
+    static let defaultSpeakerRecognitionMaximumSpeakerCount = 4
     /// Owner gate for 화자학습. Off means speaker recognition still works but
     /// remembers nothing: no voice profile is read, written or matched, so the
     /// engine keeps its per-video-only behaviour.
@@ -196,6 +200,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings
     var clipAnalysisEnabled = defaultClipAnalysisEnabled
     var speakerRecognitionEnabled = defaultSpeakerRecognitionEnabled
+    var speakerRecognitionMaximumSpeakerCount = defaultSpeakerRecognitionMaximumSpeakerCount
     var speakerLearningEnabled = defaultSpeakerLearningEnabled
 
     /// 화자학습 only means anything while recognition itself can run, so callers
@@ -391,6 +396,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         normalized.autoCaptionUsesDL = autoCaptionUsesDL
         normalized.clipAnalysisEnabled = clipAnalysisEnabled
         normalized.speakerRecognitionEnabled = speakerRecognitionEnabled
+        normalized.speakerRecognitionMaximumSpeakerCount = min(
+            Self.maximumSpeakerRecognitionMaximumSpeakerCount,
+            max(Self.minimumSpeakerRecognitionMaximumSpeakerCount, speakerRecognitionMaximumSpeakerCount)
+        )
         normalized.speakerLearningEnabled = speakerLearningEnabled
         return normalized
     }
@@ -624,6 +633,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingSpeakerRecognitionMaximumSpeakerCount(
+        _ count: Int
+    ) -> EditorInterfaceSettings {
+        var copy = self
+        copy.speakerRecognitionMaximumSpeakerCount = count
+        return copy.normalized
+    }
+
     func updatingAutoCaptionEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.autoCaptionEnabled = enabled
@@ -672,6 +689,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         copy.waveformVADEnabled = projectSettings.waveformVADEnabled
         copy.clipAnalysisEnabled = projectSettings.clipAnalysisEnabled
         copy.speakerRecognitionEnabled = projectSettings.speakerRecognitionEnabled
+        copy.speakerRecognitionMaximumSpeakerCount =
+            projectSettings.speakerRecognitionMaximumSpeakerCount
         return copy.normalized
     }
 
@@ -814,6 +833,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let speakerRecognitionEnabled = hasMergedAutoCaptionFeatureGates
             ? decodedSpeakerRecognitionEnabled
             : Self.defaultSpeakerRecognitionEnabled
+        let speakerRecognitionMaximumSpeakerCount = try container.decodeIfPresent(
+            Int.self,
+            forKey: .speakerRecognitionMaximumSpeakerCount
+        ) ?? Self.defaultSpeakerRecognitionMaximumSpeakerCount
         let speakerLearningEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .speakerLearningEnabled
@@ -857,8 +880,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         decoded.autoCaptionUsesDL = autoCaptionUsesDL
         decoded.clipAnalysisEnabled = clipAnalysisEnabled
         decoded.speakerRecognitionEnabled = speakerRecognitionEnabled
+        decoded.speakerRecognitionMaximumSpeakerCount = speakerRecognitionMaximumSpeakerCount
         decoded.speakerLearningEnabled = speakerLearningEnabled
-        self = decoded
+        self = decoded.normalized
     }
 
     func encode(to encoder: Encoder) throws {
@@ -900,6 +924,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.specialButtonKeyBindings, forKey: .specialButtonKeyBindings)
         try container.encode(normalized.clipAnalysisEnabled, forKey: .clipAnalysisEnabled)
         try container.encode(normalized.speakerRecognitionEnabled, forKey: .speakerRecognitionEnabled)
+        try container.encode(
+            normalized.speakerRecognitionMaximumSpeakerCount,
+            forKey: .speakerRecognitionMaximumSpeakerCount
+        )
         try container.encode(normalized.speakerLearningEnabled, forKey: .speakerLearningEnabled)
     }
 

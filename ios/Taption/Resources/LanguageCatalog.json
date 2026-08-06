@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "3a0a0824f4d907c10d913f9c",
+  "signature": "85f6e38d422b9e34f8d1f339",
   "languageFields": [
     "eng",
     "kor",
@@ -3196,9 +3196,9 @@
     },
     {
       "variable": "help-speech-analysis-slide-4.description",
-      "source": "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
-      "eng": "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to four speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
-      "kor": "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막의 목소리를 최대 4명까지 화자로 묶습니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.",
+      "source": "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices up to the selected 1–4 speaker limit. The first detected voice is Speaker 1 and later voices follow first-appearance order. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
+      "eng": "Auto Caption has Auto Caption, VAD, Cut Analysis, and Speaker Recognition tabs. Its bottom Start runs all four at once, and each tab starts only its own function. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices up to the selected 1–4 speaker limit. The first detected voice is Speaker 1 and later voices follow first-appearance order. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
+      "kor": "자동 자막 메뉴에는 자동 자막, VAD, 컷 분석, 화자 인식 탭이 있습니다. 아래쪽 시작은 네 기능을 한 번에 실행하고, 각 탭의 시작은 그 기능만 실행합니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷 분석은 장면 전환 경계를 찾습니다. 화자 인식은 선택한 1~4명 인원까지 자막의 목소리를 화자로 묶습니다. 가장 먼저 인식된 목소리가 화자 1이 되고 이후 목소리는 최초 등장 순서를 따릅니다. 누가 말하는지만 표시할 뿐 자막의 타이밍·텍스트·줄 수는 바뀌지 않으며, 이미 두 줄 대사로 쓰인 자막에는 줄마다 화자를 배정합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -10268,9 +10268,9 @@
     },
     {
       "variable": "settingsSpeakerLearningDetail",
-      "source": "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded.",
-      "eng": "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded.",
-      "kor": "화자별 목소리를 이 기기에 기억해, 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 외부로 업로드하지 않습니다.",
+      "source": "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded.",
+      "eng": "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded.",
+      "kor": "목소리 특성을 이 기기에 기억해 이후 분석의 매칭을 개선합니다. 화면의 화자 번호는 계속 최초 등장 순서를 따르며 외부로 업로드하지 않습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -20005,6 +20005,34 @@
       "screen": "video_analysis"
     },
     {
+      "variable": "speakerRecognitionLimitDetail",
+      "source": "Recognizes up to the selected number of speakers. The first detected voice is Speaker 1, followed in first-appearance order.",
+      "eng": "Recognizes up to the selected number of speakers. The first detected voice is Speaker 1, followed in first-appearance order.",
+      "kor": "선택한 인원까지 화자를 인식합니다. 가장 먼저 인식된 목소리가 화자 1이 되고, 이후 처음 등장한 순서대로 번호를 지정합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "speakerRecognitionLimitTitle",
+      "source": "Speaker Limit",
+      "eng": "Speaker Limit",
+      "kor": "화자 인원",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
       "variable": "speakerRecognitionNeedsSubtitlesMessage",
       "source": "Create or load subtitles before starting speaker recognition.",
       "eng": "Create or load subtitles before starting speaker recognition.",
@@ -20020,9 +20048,9 @@
     },
     {
       "variable": "speakerRecognitionPrivacyDetail",
-      "source": "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people.",
-      "eng": "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people.",
-      "kor": "화자 모델 다운로드나 클라우드 업로드 없이 기기에서 실행됩니다. 목소리를 구분하지만 실제 인물을 식별하지는 않습니다.",
+      "source": "Runs locally without cloud upload. The optional Neural Speaker Model downloads only when selected.",
+      "eng": "Runs locally without cloud upload. The optional Neural Speaker Model downloads only when selected.",
+      "kor": "클라우드 업로드 없이 기기에서 실행됩니다. 선택형 신경망 화자 모델은 해당 모델을 선택했을 때만 다운로드합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

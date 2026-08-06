@@ -1371,9 +1371,9 @@
     },
     {
       "variable": "settingsSpeakerLearningDetail",
-      "source": "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded.",
-      "eng": "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded.",
-      "kor": "화자별 목소리를 이 기기에 기억해, 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 외부로 업로드하지 않습니다.",
+      "source": "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded.",
+      "eng": "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded.",
+      "kor": "목소리 특성을 이 기기에 기억해 이후 분석의 매칭을 개선합니다. 화면의 화자 번호는 계속 최초 등장 순서를 따르며 외부로 업로드하지 않습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

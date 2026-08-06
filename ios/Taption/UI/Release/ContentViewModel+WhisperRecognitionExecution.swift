@@ -736,10 +736,9 @@ extension ContentViewModel {
                 )
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
             }
-            // Owner 2026-08-04 item 4: the run consumes the cut-gap switch it
-            // started with, on the finished document, through the same
-            // alignment pass the old one-shot menu button ran.
-            let cutGapAlignmentApplied = applyAutoCaptionCutGapAlignmentIfArmedAtStart()
+            // The final progressive packet already ran DL -> cut magnet ->
+            // publish. Consume the run-scoped arm without mutating timing again.
+            let cutBoundaryMagnetWasArmed = consumeAutoCaptionCutBoundaryMagnetArm()
             // Menu merge: a combined 시작 finishes with speaker recognition,
             // which needs the captions this pass just produced.
             let combinedRunSpeakerStarted = startSpeakerRecognitionIfArmedByCombinedRun()
@@ -778,7 +777,8 @@ extension ContentViewModel {
                 "model_prepare_includes_whisperkit_load": .bool(true),
                 "checksum": .string(finalInstallChecksum),
                 "model_install_checksum_source": .string(checksumRefresh.source),
-                "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
+                "cut_boundary_magnet_armed": .bool(cutBoundaryMagnetWasArmed),
+                "cut_gap_alignment_applied_after_publish": .bool(false),
                 "auto_caption_uses_lora": .bool(usesLoRA),
                 "auto_caption_uses_dl": .bool(usesDL),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),

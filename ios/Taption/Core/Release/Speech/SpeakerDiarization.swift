@@ -311,6 +311,20 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         guard !audio.samples.isEmpty, audio.sampleRate > 0 else {
             throw SpeakerDiarizationError.noAudioTrack
         }
+        let resolvedMaximumSpeakerCount = min(
+            maximumSpeakerCount,
+            max(1, maximumSpeakers)
+        )
+        // A one-speaker limit is an explicit owner instruction, not an
+        // uncertain clustering fallback. It needs no model work: every valid
+        // subtitle is Speaker 1 and the result is safe to publish.
+        if resolvedMaximumSpeakerCount == 1 {
+            onProgress?(1)
+            return singleSpeakerResult(
+                for: candidates,
+                separationConfidence: .confident
+            )
+        }
 
         let frameFeatures = try await timelineFrameFeatures(
             samples: audio.samples,
@@ -359,7 +373,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         let normalized = standardizedUnitVectors(rawVectors)
         let cluster = bestCluster(
             vectors: normalized,
-            maximumSpeakers: min(maximumSpeakerCount, max(1, maximumSpeakers))
+            maximumSpeakers: resolvedMaximumSpeakerCount
         )
         var labels = smooth(labels: cluster.labels)
         labels = stableFirstAppearanceLabels(labels)
@@ -379,7 +393,10 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         let speakerIDByLabel = anchoredSpeakerIDMapping(
             windows: analysisWindows,
             labels: labels,
-            subtitles: candidates.filter { !previousRunSubtitleIDs.contains($0.id) },
+            // Automatic presentation numbering is always chronological. A
+            // manual/imported S3 on an old row must not make the first voice of
+            // this run start at S3.
+            subtitles: [],
             learnedSpeakerIDByLabel: [:]
         )
         let assignmentLabels = candidates.map { segment in
@@ -1256,8 +1273,12 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         }
     }
 
-    private static func singleSpeakerResult(
-        for subtitles: [SubtitleSegment]
+    static func singleSpeakerResult(
+        for subtitles: [SubtitleSegment],
+        separationConfidence: SpeakerDiarizationSeparationConfidence = .indeterminate,
+        analyzedWindowCount: Int = 0,
+        subtitleWindowCount: Int = 0,
+        speechWindowCount: Int = 0
     ) -> SpeakerDiarizationAnalysisResult {
         SpeakerDiarizationAnalysisResult(
             assignments: subtitles.map {
@@ -1266,7 +1287,12 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             speakerCount: subtitles.isEmpty ? 0 : 1,
             clusterScore: 0,
             analyzedSegmentCount: subtitles.count,
-            separationConfidence: .indeterminate
+            analyzedWindowCount: analyzedWindowCount,
+            subtitleWindowCount: subtitleWindowCount,
+            speechWindowCount: speechWindowCount,
+            separationConfidence: separationConfidence,
+            selectedClusterCount: subtitles.isEmpty ? 0 : 1,
+            minorityWindowShare: 0
         )
     }
 

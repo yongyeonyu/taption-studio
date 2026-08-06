@@ -68,6 +68,7 @@ struct WaveformVADRunPopupView: View {
     let onSetVADEnabled: (Bool) -> Void
     let onSetCutAnalysisEnabled: (Bool) -> Void
     let onSetSpeakerRecognitionEnabled: (Bool) -> Void
+    let onSetSpeakerRecognitionMaximumSpeakerCount: (Int) -> Void
     let onSetSpeakerLearningEnabled: (Bool) -> Void
     let onForgetLearnedSpeakerVoices: () -> Void
     let onDismiss: () -> Void
@@ -119,6 +120,7 @@ struct WaveformVADRunPopupView: View {
         onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
         onSetCutAnalysisEnabled: @escaping (Bool) -> Void = { _ in },
         onSetSpeakerRecognitionEnabled: @escaping (Bool) -> Void = { _ in },
+        onSetSpeakerRecognitionMaximumSpeakerCount: @escaping (Int) -> Void = { _ in },
         onSetSpeakerLearningEnabled: @escaping (Bool) -> Void = { _ in },
         onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
@@ -150,6 +152,8 @@ struct WaveformVADRunPopupView: View {
         self.onSetVADEnabled = onSetVADEnabled
         self.onSetCutAnalysisEnabled = onSetCutAnalysisEnabled
         self.onSetSpeakerRecognitionEnabled = onSetSpeakerRecognitionEnabled
+        self.onSetSpeakerRecognitionMaximumSpeakerCount =
+            onSetSpeakerRecognitionMaximumSpeakerCount
         self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
         self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         self.onDismiss = onDismiss
@@ -833,6 +837,7 @@ struct WaveformVADRunPopupView: View {
             }
 
             Group {
+                speakerLimitSettingRow
                 speakerLearningSettingRow
                 speakerEngineSection
 
@@ -873,6 +878,89 @@ struct WaveformVADRunPopupView: View {
             .disabled(!isSpeakerRecognitionEnabled)
             .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
         }
+    }
+
+    private var speakerLimitSettingRow: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(uiText(AppUIStrings.speakerRecognitionLimitTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(uiText(AppUIStrings.speakerRecognitionLimitDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            stepButton(
+                title: "-",
+                accessibilityID: "button.speaker_recognition.limit.decrease",
+                isEnabled: settings.speakerRecognitionMaximumSpeakerCount
+                    > EditorInterfaceSettings.minimumSpeakerRecognitionMaximumSpeakerCount
+                    && speakerDiarizationProgress == nil
+            ) {
+                onSetSpeakerRecognitionMaximumSpeakerCount(
+                    settings.speakerRecognitionMaximumSpeakerCount - 1
+                )
+            }
+            Text("\(settings.speakerRecognitionMaximumSpeakerCount)")
+                .font(.system(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .frame(minWidth: 44, minHeight: 30)
+                .background(editorInterfaceSettings.palette.badgeBackground)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
+                .accessibilityLabel(uiText(AppUIStrings.speakerRecognitionLimitTitle))
+                .accessibilityValue("\(settings.speakerRecognitionMaximumSpeakerCount)")
+                .accessibilityIdentifier("value.speaker_recognition.limit")
+            stepButton(
+                title: "+",
+                accessibilityID: "button.speaker_recognition.limit.increase",
+                isEnabled: settings.speakerRecognitionMaximumSpeakerCount
+                    < EditorInterfaceSettings.maximumSpeakerRecognitionMaximumSpeakerCount
+                    && speakerDiarizationProgress == nil
+            ) {
+                onSetSpeakerRecognitionMaximumSpeakerCount(
+                    settings.speakerRecognitionMaximumSpeakerCount + 1
+                )
+            }
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
     }
 
     /// STT-style engine picker. Rows come from

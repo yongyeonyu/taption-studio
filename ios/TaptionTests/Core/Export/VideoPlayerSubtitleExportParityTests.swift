@@ -6,6 +6,67 @@ import Testing
 @testable import Taption
 
 struct VideoPlayerSubtitleExportParityTests {
+    @Test func asymmetricAvatarPixelsStayUprightInTopLeftOverlayContext() throws {
+        let width = 2
+        let height = 2
+        let bytesPerRow = width * 4
+        // Visual top: red, green. Visual bottom: blue, yellow. A vertical
+        // reflection swaps those rows and makes the failure unambiguous.
+        let sourceBytes: [UInt8] = [
+            255, 0, 0, 255, 0, 255, 0, 255,
+            0, 0, 255, 255, 255, 255, 0, 255
+        ]
+        let provider = try #require(
+            CGDataProvider(data: Data(sourceBytes) as CFData)
+        )
+        let source = try #require(
+            CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.union(
+                    CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+                ),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: false,
+                intent: .defaultIntent
+            )
+        )
+        var outputBytes = [UInt8](repeating: 0, count: sourceBytes.count)
+        let drew = outputBytes.withUnsafeMutableBytes { rawBuffer -> Bool in
+            guard let context = CGContext(
+                data: rawBuffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
+                    | CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return false
+            }
+            // The same top-left coordinate system used by makeFrameImage.
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.scaleBy(x: 1, y: -1)
+            let rect = CGRect(x: 0, y: 0, width: width, height: height)
+            SubtitleVideoExportRenderer.drawUprightAvatarPixels(
+                source,
+                in: rect,
+                reflectedWithin: rect,
+                context: context
+            )
+            return true
+        }
+
+        #expect(drew)
+        #expect(outputBytes == sourceBytes)
+    }
+
     @MainActor
     @Test func configuredPlayerViewIsNeverBlankWhileRasterLoads() throws {
         let contentRect = CGRect(x: 0, y: 0, width: 640, height: 360)

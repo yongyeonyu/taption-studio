@@ -872,6 +872,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "speakerRecognitionLimitDetail",
+      "source": "Recognizes up to the selected number of speakers. The first detected voice is Speaker 1, followed in first-appearance order.",
+      "eng": "Recognizes up to the selected number of speakers. The first detected voice is Speaker 1, followed in first-appearance order.",
+      "kor": "선택한 인원까지 화자를 인식합니다. 가장 먼저 인식된 목소리가 화자 1이 되고, 이후 처음 등장한 순서대로 번호를 지정합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speakerRecognitionLimitTitle",
+      "source": "Speaker Limit",
+      "eng": "Speaker Limit",
+      "kor": "화자 인원",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "speakerRecognitionNeedsSubtitlesMessage",
       "source": "Create or load subtitles before starting speaker recognition.",
       "eng": "Create or load subtitles before starting speaker recognition.",
@@ -886,9 +912,9 @@
     },
     {
       "variable": "speakerRecognitionPrivacyDetail",
-      "source": "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people.",
-      "eng": "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people.",
-      "kor": "화자 모델 다운로드나 클라우드 업로드 없이 기기에서 실행됩니다. 목소리를 구분하지만 실제 인물을 식별하지는 않습니다.",
+      "source": "Runs locally without cloud upload. The optional Neural Speaker Model downloads only when selected.",
+      "eng": "Runs locally without cloud upload. The optional Neural Speaker Model downloads only when selected.",
+      "kor": "클라우드 업로드 없이 기기에서 실행됩니다. 선택형 신경망 화자 모델은 해당 모델을 선택했을 때만 다운로드합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -266,7 +266,9 @@ extension ContentViewModel {
                 )
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
             }
-            let cutGapAlignmentApplied = applyAutoCaptionCutGapAlignmentIfArmedAtStart()
+            // The common final packet path already ran DL -> cut magnet ->
+            // publish. Consume the arm without a second timing mutation.
+            let cutBoundaryMagnetWasArmed = consumeAutoCaptionCutBoundaryMagnetArm()
             // Menu merge: a combined 시작 finishes with speaker recognition,
             // which needs the captions this pass just produced.
             let combinedRunSpeakerStarted = startSpeakerRecognitionIfArmedByCombinedRun()
@@ -316,7 +318,8 @@ extension ContentViewModel {
                 "stt2_lane_unavailable_reason": .string(
                     whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
                 ),
-                "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
+                "cut_boundary_magnet_armed": .bool(cutBoundaryMagnetWasArmed),
+                "cut_gap_alignment_applied_after_publish": .bool(false),
                 "auto_caption_uses_lora": .bool(usesLoRA),
                 "auto_caption_uses_dl": .bool(usesDL),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),

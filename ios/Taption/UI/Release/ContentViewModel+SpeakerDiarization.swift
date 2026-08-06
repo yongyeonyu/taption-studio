@@ -190,6 +190,11 @@ extension ContentViewModel {
             : .empty
         let requestedEngine = selectedSpeakerDiarizationEngine
         let effectiveEngine = effectiveSpeakerDiarizationEngine
+        let effectiveEngineDescriptor = SpeakerDiarizationEngineCatalog.descriptor(
+            for: effectiveEngine
+        )
+        let maximumSpeakerCount = editorInterfaceSettings
+            .speakerRecognitionMaximumSpeakerCount
         speakerDiarizationRequestID = requestID
         speakerDiarizationProgress = 0
         statusMessage = AppUIStrings.speakerRecognitionStartedMessage
@@ -212,9 +217,21 @@ extension ContentViewModel {
                         SpeakerPresentation.normalizedID($0.speaker) != nil
                     }
                 ),
-                "external_model": .bool(false),
+                "external_model": .bool(
+                    effectiveEngineDescriptor?.requiresModelDownload ?? false
+                ),
+                "engine_package_version": .string(
+                    effectiveEngineDescriptor?.packageVersion ?? ""
+                ),
+                "engine_model_license": .string(
+                    effectiveEngineDescriptor?.modelLicense ?? ""
+                ),
+                "engine_artifact_source": .string(
+                    effectiveEngineDescriptor?.artifactSourceURL ?? ""
+                ),
                 "cloud_upload": .bool(false),
                 "maximum_speakers": .int(OnDeviceSpeakerDiarizer.maximumSpeakerCount),
+                "requested_maximum_speakers": .int(maximumSpeakerCount),
                 "speaker_learning_enabled": .bool(learningEnabled),
                 "learned_profile_count": .int(learnedProfiles.profiles.count),
                 "status": .string("running")
@@ -226,6 +243,7 @@ extension ContentViewModel {
             duration: duration,
             subtitles: sourceSubtitles,
             learnedProfiles: learnedProfiles,
+            maximumSpeakerCount: maximumSpeakerCount,
             engine: effectiveEngine,
             engineModelDirectory: SpeakerDiarizationEngineModelInstaller.installDirectoryURL(
                 for: effectiveEngine
@@ -279,6 +297,7 @@ extension ContentViewModel {
                     result = try await FluidAudioSpeakerDiarizer.analyze(
                         audio: audio,
                         subtitles: request.subtitles,
+                        maximumSpeakers: request.maximumSpeakerCount,
                         modelDirectory: request.engineModelDirectory,
                         previousRunSubtitleIDs: previousRunSubtitleIDs,
                         onProgress: reportProgress
@@ -287,6 +306,7 @@ extension ContentViewModel {
                     result = try await OnDeviceSpeakerDiarizer.analyze(
                         audio: audio,
                         subtitles: request.subtitles,
+                        maximumSpeakers: request.maximumSpeakerCount,
                         learnedProfiles: request.learnedProfiles,
                         previousRunSubtitleIDs: previousRunSubtitleIDs,
                         onProgress: reportProgress
@@ -755,6 +775,7 @@ private nonisolated struct SpeakerDiarizationAssetRequest: @unchecked Sendable {
     let duration: TimeInterval
     let subtitles: [SubtitleSegment]
     let learnedProfiles: SpeakerVoiceProfileLibrary
+    let maximumSpeakerCount: Int
     /// Resolved on the main actor before the task starts, so the detached run
     /// cannot observe a selection the owner changed mid-analysis.
     let engine: SpeakerDiarizationEngineID

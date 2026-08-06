@@ -190,7 +190,8 @@ struct AutoCaptionMenuOwnerBatchTests {
                 "autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart"
             )
         )
-        #expect(execution.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
+        #expect(execution.contains("consumeAutoCaptionCutBoundaryMagnetArm()"))
+        #expect(!execution.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
 
         let appleSpeech = try sourceFile(
             "Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift"
@@ -200,12 +201,14 @@ struct AutoCaptionMenuOwnerBatchTests {
                 "autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart"
             )
         )
-        #expect(appleSpeech.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
+        #expect(appleSpeech.contains("consumeAutoCaptionCutBoundaryMagnetArm()"))
+        #expect(!appleSpeech.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
 
-        // The alignment behavior itself is untouched: the armed run calls the
-        // same document pass the old button called.
+        // Final snapshot publication owns the one cut-magnet pass. Completion
+        // only consumes the captured switch and cannot mutate timing again.
         let correction = try sourceFile("Taption/UI/Release/ContentViewModel+ImportCorrection.swift")
-        #expect(correction.contains("return alignCurrentSubtitlesToCutsAndGaps()"))
+        #expect(correction.contains("func consumeAutoCaptionCutBoundaryMagnetArm() -> Bool"))
+        #expect(correction.contains("return wasArmed"))
     }
 
     /// A later Cut Analysis run must not require rerunning recognition. When

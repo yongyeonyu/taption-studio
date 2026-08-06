@@ -839,8 +839,9 @@ final class ContentViewModel: ObservableObject {
     /// Project-scoped merged-menu execution summary. The popup can close and
     /// reopen without losing which enabled stage failed or completed.
     @Published var autoCaptionMenuRunState: AutoCaptionMenuRunState = .idle
-    /// The value the currently running pass started with. Flipping the switch
-    /// mid-pass must not change what that pass does.
+    /// The cut-magnet value the currently running pass started with. Progressive
+    /// finalization reads this stable value before its single publish pass;
+    /// flipping the persisted switch mid-pass must not change the active run.
     var autoCaptionRunAlignsCutsAndGaps = false
     /// Armed by the merged 자동 자막 menu's combined 시작. Speaker recognition
     /// needs finished captions, so the run consumes this flag once, after the
