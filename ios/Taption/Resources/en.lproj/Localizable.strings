@@ -1577,6 +1577,11 @@
 "Off" = "Off";
 "subtitleStyleIconAlignmentTitle" = "Icon Alignment";
 "Icon Alignment" = "Icon Alignment";
+"subtitleStyleSRTColorTagsTitle" = "SRT Color Tags";
+"SRT Color Tags" = "SRT Color Tags";
+"subtitleStyleSRTColorTagsOffTitle" = "Off";
+"subtitleStyleSRTColorTagsOnTitle" = "On";
+"On" = "On";
 "subtitleStyleLineSpacingTitle" = "Line Spacing";
 "Line Spacing" = "Line Spacing";
 "subtitleStyleLoadUserDefaultTitle" = "Load Saved Default";
@@ -1610,7 +1615,6 @@
 "subtitleStyleSpeakerAvatarBorderOffTitle" = "No Background";
 "No Background" = "No Background";
 "subtitleStyleSpeakerAvatarBorderOnTitle" = "On";
-"On" = "On";
 "subtitleStyleSpeakerAvatarBorderTitle" = "Background";
 "subtitleStyleSpeakerAvatarBuiltInTitle" = "Built-in";
 "Built-in" = "Built-in";

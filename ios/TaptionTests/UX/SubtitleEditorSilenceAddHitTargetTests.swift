@@ -447,6 +447,7 @@ private final class GapHostFixture {
             SubtitleEditorScrubTranscriptPromotionState(
                 isPromoted: isPromoted,
                 usesEditModeRowPresentation: editMode,
+                isPlaybackFollowActive: false,
                 mirroredActiveSubtitleID: segments.first?.id,
                 exposedRowID: exposedRowID,
                 exposedRowExtensionHeight: 0

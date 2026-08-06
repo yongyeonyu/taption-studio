@@ -90,6 +90,127 @@ struct SubtitleEditorScrubSurfacePromotionTests {
                 usesEditModeRowPresentation: true
             )
         )
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy
+                .consumesPlaybackTransactions(
+                    isPromoted: true,
+                    usesEditModeRowPresentation: false
+                )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy
+                .consumesPlaybackTransactions(
+                    isPromoted: true,
+                    usesEditModeRowPresentation: true
+                )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy
+                .consumesPlaybackTransactions(
+                    isPromoted: false,
+                    usesEditModeRowPresentation: false
+                )
+        )
+    }
+
+    /// Regression (2026-08-06 iCloud device log): each playback boundary was
+    /// followed by a shipping-list `programmatic_follow` movement session.
+    /// Normal mode now centers the already-retained transcript directly, so a
+    /// boundary changes the lightweight collection offset without moving the
+    /// SwiftUI list beneath it.
+    @MainActor
+    @Test func NormalPlaybackBoundaryUsesTheRetainedTranscript() async {
+        let sourceName = "fixture-playback-retained-follow"
+        let fixture = HostFixture(subtitleCount: 12)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1, sourceName: sourceName)
+        fixture.configurePromotion(
+            editMode: false,
+            isPlaybackFollowActive: true
+        )
+        fixture.host.layoutIfNeeded()
+
+        let target = fixture.segments[8]
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            PlaybackActiveSubtitleVisualTransaction(
+                currentFrame: 480,
+                sourceName: sourceName,
+                presentationSource: .playback,
+                isFinal: false,
+                previousSubtitleID: fixture.segments[7].id,
+                activeSubtitleID: target.id,
+                activeSubtitleText: target.text,
+                activeSubtitleSegment: target
+            )
+        )
+        for _ in 0..<100
+        where !fixture.host.isPlaybackDriveActiveForTesting {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        let expectedOffset =
+            SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+                rowCenterY: CGFloat(8 * 44 + 22),
+                contentHeight: CGFloat(12 * 44),
+                viewportHeight: 176,
+                displayScale: fixture.host.traitCollection.displayScale
+            )
+        #expect(fixture.host.isPlaybackDriveActiveForTesting)
+        #expect(
+            abs(fixture.host.contentOffsetYForTesting - expectedOffset) < 0.51
+        )
+    }
+
+    /// Pause/stop hands the final center to the shipping list once, then the
+    /// retained surface resumes ordinary KVO mirroring at the exact same
+    /// offset. This pins both halves of the no-boundary-scroll contract.
+    @MainActor
+    @Test func PlaybackStopResumesShippingListMirroringAfterOneHandoff() async {
+        let sourceName = "fixture-playback-final-handoff"
+        let fixture = HostFixture(subtitleCount: 12)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1, sourceName: sourceName)
+
+        let shippingList = UIScrollView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 176)
+        )
+        shippingList.contentSize = CGSize(width: 320, height: 12 * 44)
+        let driver = SubtitleEditorScrollDriver()
+        driver.attach(scrollView: shippingList)
+        fixture.configurePromotion(
+            editMode: false,
+            isPlaybackFollowActive: true,
+            scrollDriver: driver
+        )
+        fixture.host.layoutIfNeeded()
+
+        let target = fixture.segments[9]
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            PlaybackActiveSubtitleVisualTransaction(
+                currentFrame: 540,
+                sourceName: sourceName,
+                presentationSource: .playback,
+                isFinal: false,
+                previousSubtitleID: fixture.segments[8].id,
+                activeSubtitleID: target.id,
+                activeSubtitleText: target.text,
+                activeSubtitleSegment: target
+            )
+        )
+        for _ in 0..<100
+        where !fixture.host.isPlaybackDriveActiveForTesting {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(fixture.host.isPlaybackDriveActiveForTesting)
+
+        _ = driver.scrollTo(y: 88, animated: false)
+        fixture.configurePromotion(
+            editMode: false,
+            isPlaybackFollowActive: false,
+            scrollDriver: driver
+        )
+        #expect(!fixture.host.isPlaybackDriveActiveForTesting)
+        #expect(abs(fixture.host.contentOffsetYForTesting - 88) < 0.51)
     }
 
     /// Edit-mode contracts (caret, 1-B in-place overlay, keyboard editing) all
@@ -501,18 +622,21 @@ private final class HostFixture {
     func configurePromotion(
         editMode: Bool,
         isPromoted: Bool = true,
+        isPlaybackFollowActive: Bool = false,
         exposedRowID: UUID? = nil,
-        exposedRowExtensionHeight: CGFloat = 0
+        exposedRowExtensionHeight: CGFloat = 0,
+        scrollDriver: SubtitleEditorScrollDriver? = nil
     ) {
         host.configurePromotion(
             SubtitleEditorScrubTranscriptPromotionState(
                 isPromoted: isPromoted,
                 usesEditModeRowPresentation: editMode,
+                isPlaybackFollowActive: isPlaybackFollowActive,
                 mirroredActiveSubtitleID: segments.first?.id,
                 exposedRowID: exposedRowID,
                 exposedRowExtensionHeight: exposedRowExtensionHeight
             ),
-            scrollDriver: nil
+            scrollDriver: scrollDriver
         )
     }
 

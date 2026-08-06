@@ -33,6 +33,31 @@ struct AutomationLoggerTests {
         #expect((records[0]["timestamp"] as? String)?.isEmpty == false)
     }
 
+    @Test func nonFiniteDoubleCannotBlockLaterDiagnosticRecords() throws {
+        let url = temporaryLogURL()
+        let logger = AutomationLogger(outputURL: url)
+
+        try logger.reset()
+        logger.log(
+            "non_finite_geometry",
+            fields: [
+                "nan": .double(.nan),
+                "positive_infinity": .double(.infinity),
+                "negative_infinity": .double(-.infinity)
+            ]
+        )
+        logger.log("following_valid_record", fields: ["value": .double(2.5)])
+        logger.flush()
+
+        let records = try readRecords(from: url)
+        #expect(records.count == 2)
+        #expect(records[0]["nan"] as? Double == -1)
+        #expect(records[0]["positive_infinity"] as? Double == -1)
+        #expect(records[0]["negative_infinity"] as? Double == -1)
+        #expect(records[1]["event"] as? String == "following_valid_record")
+        #expect(records[1]["value"] as? Double == 2.5)
+    }
+
     @Test func automationAndInteractionLogsShareSessionID() throws {
         let automationURL = temporaryLogURL()
         let interactionURL = temporaryLogURL(filename: "input.jsonl")

@@ -9,7 +9,11 @@ struct SpeakerAvatarBadgeView: View {
     var showsBorder: Bool = true
 
     var body: some View {
-        if let resolvedImage = SpeakerAvatarCatalog.resolvedImage(for: token) {
+        if let resolvedImage = (
+            cropMode == .circle
+                ? SpeakerAvatarCatalog.resolvedCircleImage(for: token)
+                : SpeakerAvatarCatalog.resolvedImage(for: token)
+        ) {
             imageAvatarView(resolvedImage)
         } else {
             legacyBuiltInAvatarView
@@ -28,7 +32,8 @@ struct SpeakerAvatarBadgeView: View {
         case .circle:
             imageView
                 .scaledToFill()
-                .frame(width: size, height: size)
+                .frame(width: size, height: size, alignment: .center)
+                .contentShape(Circle())
                 .clipShape(Circle())
                 .overlay {
                     if showsBorder {

@@ -1243,6 +1243,12 @@ struct TimelineContentTranslationView<Content: View>: View {
 /// A bounded waveform subtree hosted in one UIKit view whose CALayer transform
 /// is driven directly by `TimelineRenderClock`. Unlike an ObservableObject
 /// offset, this does not publish into SwiftUI on each touch/display tick.
+private struct TimelineRetainedContentLayerResolution {
+    let window: TimelineRetainedContentLayerWindow
+    let refillDirection: SubtitleSegmentMaterializationDirection
+    let refillTrackerOwnerID: String
+}
+
 private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewControllerRepresentable {
     let renderClock: TimelineRenderClock
     let restingContentOffsetX: CGFloat
@@ -1271,9 +1277,9 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeUIViewController(context: Context) -> TimelineRetainedContentHostingController<Content> {
-        let residentWindow = resolvedRetainedLayerWindow()
+        let resolution = resolvedRetainedLayerWindow()
         let controller = TimelineRetainedContentHostingController(
-            rootView: hostedRoot(residentWindow: residentWindow)
+            rootView: hostedRoot(residentWindow: resolution.window)
         )
         controller.renderClock = renderClock
         controller.surfaceRole = surfaceRole
@@ -1294,7 +1300,9 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            residentWindow: residentWindow
+            residentWindow: resolution.window,
+            refillDirection: resolution.refillDirection,
+            refillTrackerOwnerID: resolution.refillTrackerOwnerID
         )
         controller.settle(contentOffsetX: restingContentOffsetX)
         controller.didMaterialize(identity: materializationIdentity)
@@ -1346,7 +1354,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
                 || requiresPinchCommitMaterialization else {
             return
         }
-        let residentWindow = resolvedRetainedLayerWindow()
+        let resolution = resolvedRetainedLayerWindow()
         // IMPORTANT!! Re-materialization replaces the hosted root view and can
         // change the drawn primitive set: `allowsTimelineEditing` is a ZOOM
         // THRESHOLD (`totalDuration / detailWindowDuration`, 211.577 in the
@@ -1361,12 +1369,14 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         controller.updateRootView(
-            hostedRoot(residentWindow: residentWindow)
+            hostedRoot(residentWindow: resolution.window)
         )
         let zoomGeometryChanged = controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            residentWindow: residentWindow
+            residentWindow: resolution.window,
+            refillDirection: resolution.refillDirection,
+            refillTrackerOwnerID: resolution.refillTrackerOwnerID
         )
         controller.didMaterialize(identity: materializationIdentity)
         if requiresPinchCommitMaterialization {
@@ -1481,16 +1491,21 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     /// advances the tracker's step function — it must run exactly once per
     /// materialization, which is also the only moment the window is re-placed.
     private func resolvedRetainedLayerWindow()
-        -> TimelineRetainedContentLayerWindow {
-        TimelineRetainedContentLayerGeometry.residentWindow(
+        -> TimelineRetainedContentLayerResolution {
+        let direction = refillDirectionTracker.direction(
             contentOffsetX: restingContentOffsetX,
-            contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            direction: refillDirectionTracker.direction(
+            contentWidth: contentWidth
+        )
+        return TimelineRetainedContentLayerResolution(
+            window: TimelineRetainedContentLayerGeometry.residentWindow(
                 contentOffsetX: restingContentOffsetX,
+                contentWidth: contentWidth,
                 viewportWidth: viewportWidth,
-                contentWidth: contentWidth
-            )
+                direction: direction
+            ),
+            refillDirection: direction,
+            refillTrackerOwnerID: refillDirectionTracker.settleHoldOwnerKey
         )
     }
 
@@ -1575,6 +1590,11 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var presentedContentWidth: CGFloat = .nan
     /// A geometry change with an unchanged offset still has to be re-placed.
     private var requiresGeometryTransformRefresh = false
+    private let presentationOwnerID = UUID().uuidString
+    private var pageRasterGeneration: UInt64 = 1
+    private var liveGeometryGeneration: UInt64 = 0
+    private var refillDirection = "unknown"
+    private var refillTrackerOwnerID = "unknown"
     var surfaceRole = ""
     private var timelinePinchBaseContentWidth: CGFloat?
     private var timelinePinchScaleX: CGFloat = 1
@@ -1696,6 +1716,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
 
     func updateRootView(_ rootView: TimelineRetainedContentRoot<Content>) {
         contentController.rootView = rootView
+        pageRasterGeneration &+= 1
     }
 
     /// Returns whether the ZOOM geometry (content or viewport width) changed,
@@ -1706,7 +1727,9 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     func configure(
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
-        residentWindow: TimelineRetainedContentLayerWindow
+        residentWindow: TimelineRetainedContentLayerWindow,
+        refillDirection: SubtitleSegmentMaterializationDirection,
+        refillTrackerOwnerID: String
     ) -> Bool {
         guard contentWidth.isFinite,
               viewportWidth.isFinite,
@@ -1725,12 +1748,19 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.residentWindow = residentWindow
+        self.refillDirection = WaveformSurfaceStatePolicy.directionName(
+            refillDirection
+        )
+        self.refillTrackerOwnerID = refillTrackerOwnerID
         // The hosted root was just rebuilt for this width, so the page is
         // current by construction and the stale-content transform returns to
         // identity on the very next placement.
         presentedContentWidth = contentWidth
         requiresGeometryTransformRefresh =
             requiresGeometryTransformRefresh || geometryChanged
+        if zoomGeometryChanged {
+            liveGeometryGeneration &+= 1
+        }
         if geometryChanged {
             view.setNeedsLayout()
         }
@@ -1876,6 +1906,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             return
         }
         presentedContentWidth = width
+        liveGeometryGeneration &+= 1
         requiresGeometryTransformRefresh = true
     }
 
@@ -2022,6 +2053,69 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         }
         if ownsTransaction {
             CATransaction.commit()
+        }
+        if surfaceRole == "waveform_panel" {
+            let presentedLayer = contentController.view.layer
+            let anchorLocalX = presentedLayer.bounds.origin.x
+                + presentedLayer.anchorPoint.x * presentedLayer.bounds.width
+            let effectiveContentTranslationX = presentedLayer.position.x
+                + transformedTargetX
+                - resolvedScaleX * anchorLocalX
+            let routeName: String
+            switch route {
+            case .settledUIView:
+                routeName = "settled_uiview"
+            case .liveCALayer:
+                routeName = "live_calayer"
+            }
+            let pinchActive = TimelinePinchSurfaceCoordinator.shared
+                .isPinchPresentationActive
+            WaveformPresentedFrameTelemetryLedger.shared
+                .recordRetainedHostPresentation(
+                    WaveformRetainedHostPresentationTrace(
+                        ownerRole: surfaceRole,
+                        ownerID: presentationOwnerID,
+                        trackerOwnerRole:
+                            "timeline_retained_content_host",
+                        trackerOwnerID: refillTrackerOwnerID,
+                        refillDirection: refillDirection,
+                        projectFrame: lastPresentedProjectFrame,
+                        presentationGeneration:
+                            renderClock?.presentationGeneration ?? 0,
+                        totalFrames: max(1, lastPresentedTotalFrames),
+                        viewportWidth: resolvedViewportWidth,
+                        pageContentWidth: contentWidth,
+                        pageOriginX: residentWindow.originX,
+                        pageWidth: residentWindow.width,
+                        pageRasterGeneration: pageRasterGeneration,
+                        liveContentWidth: presentedContentWidth.isFinite
+                            ? presentedContentWidth
+                            : contentWidth,
+                        liveContentOffsetX: appliedContentOffsetX,
+                        liveGeometryGeneration: liveGeometryGeneration,
+                        resolvedScaleX: resolvedScaleX,
+                        resolvedTranslationX: transformedTargetX,
+                        effectiveContentTranslationX:
+                            effectiveContentTranslationX,
+                        anchorPointX: presentedLayer.anchorPoint.x,
+                        anchorPointY: presentedLayer.anchorPoint.y,
+                        layerPositionX: presentedLayer.position.x,
+                        layerBoundsOriginX: presentedLayer.bounds.origin.x,
+                        layerBoundsWidth: presentedLayer.bounds.width,
+                        route: routeName,
+                        pinchScaleX: timelinePinchScaleX,
+                        staleTransformScaleX:
+                            staleTransform?.scaleX ?? 1,
+                        staleTransformTranslationX:
+                            staleTransform?.translationX ?? 0,
+                        usesStaleTransform: staleTransform != nil
+                    ),
+                    presentationHeld:
+                        WaveformRetainedPageSettleHold
+                            .isRetainedPageHoldActive()
+                            || pinchActive,
+                    pinchActive: pinchActive
+                )
         }
         #if DEBUG
         diagnosticSampleCount &+= 1

@@ -22,7 +22,11 @@ extension AutomationLogValue: Encodable {
         case .int(let value):
             try container.encode(value)
         case .double(let value):
-            try container.encode(value)
+            // JSON has no NaN or infinity representation. One unavailable
+            // diagnostic value must not poison the writer's pending batch and
+            // block every later record in the session, so keep the established
+            // numeric schema and encode the shared unavailable sentinel.
+            try container.encode(value.isFinite ? value : -1)
         case .bool(let value):
             try container.encode(value)
         }

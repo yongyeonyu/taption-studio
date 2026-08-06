@@ -810,8 +810,8 @@ struct EditorCanvasView: View {
                 from: widgetSpecs,
                 topReservedHeight: topReservedHeight
             )
-            let padLandscapeLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(
-                for: proxy.size,
+            let padLandscapeLayout = timelineInteraction.prepareNormalFrameLayout(
+                containerSize: proxy.size,
                 topReservedHeight: topReservedHeight,
                 layoutPreference: effectiveEditorLayoutPreference,
                 sourceAspectRatio: videoSourceAspectRatio
@@ -820,35 +820,40 @@ struct EditorCanvasView: View {
             // segment / global-canvas heights are resolved from the SAME normal
             // mode layout this canvas already built, so they are provably the
             // same values rather than a separate percentage that drifted.
-            let landscapeEditingTimelineStackHeights = editorUIMode == .landscapeEditing
-                ? padLandscapeLayout.map { normalLayout in
-                    LandscapeEditingTimelineStackHeightPolicy.heights(
-                        normalModeWaveformHeight: normalLayout.waveformHeight,
-                        normalModeSegmentsPanelHeight: normalLayout.segmentsHeight,
-                        segmentBlockHeight: EditorTextScaleMetrics.timelineSegmentBlockHeight(
-                            for: editorInterfaceSettings
-                        ),
-                        availableFrameHeight: max(
-                            1,
-                            proxy.size.height
-                                - topReservedHeight
-                                - EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
-                                    from: layoutKeyboardHeight
-                                )
-                                - EditorFrameLayout.landscapeEditingKeyboardSafetyInset
+            let preparedLandscapeEditingKeyboardHeight = timelineInteraction
+                .landscapeEditingKeyboardHeightForPreparation(
+                    containerSize: proxy.size,
+                    topReservedHeight: topReservedHeight,
+                    liveKeyboardHeight: EditorFrameLayout
+                        .landscapeEditingVisibleKeyboardHeight(
+                            from: layoutKeyboardHeight
                         )
+                )
+            let landscapeEditingTimelineStackHeights = padLandscapeLayout.map { normalLayout in
+                LandscapeEditingTimelineStackHeightPolicy.heights(
+                    normalModeWaveformHeight: normalLayout.waveformHeight,
+                    normalModeSegmentsPanelHeight: normalLayout.segmentsHeight,
+                    segmentBlockHeight: EditorTextScaleMetrics.timelineSegmentBlockHeight(
+                        for: editorInterfaceSettings
+                    ),
+                    availableFrameHeight: max(
+                        1,
+                        proxy.size.height
+                            - topReservedHeight
+                            - preparedLandscapeEditingKeyboardHeight
+                            - EditorFrameLayout.landscapeEditingKeyboardSafetyInset
                     )
-                }
-                : nil
+                )
+            }
             let landscapeEditingControlColumnOnLeading = TimelineTrackpadControlColumnPolicy
                 .showsControlColumnOnLeft(
                     toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
                 )
-            let landscapeEditingFrameLayout = editorUIMode == .landscapeEditing
-                ? EditorFrameLayout.landscapeEditing(
+            let preparedLandscapeEditingFrameLayout = timelineInteraction
+                .prepareLandscapeEditingFrameLayout(
                     containerSize: proxy.size,
                     topReservedHeight: topReservedHeight,
-                    keyboardHeight: EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
+                    liveKeyboardHeight: EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
                         from: layoutKeyboardHeight
                     ),
                     videoStartX: activeLandscapeEditingVideoStartX,
@@ -857,6 +862,8 @@ struct EditorCanvasView: View {
                     timelineStackHeights: landscapeEditingTimelineStackHeights,
                     controlColumnOnLeading: landscapeEditingControlColumnOnLeading
                 )
+            let landscapeEditingFrameLayout = editorUIMode == .landscapeEditing
+                ? preparedLandscapeEditingFrameLayout
                 : nil
             let activeSubtitleSegmentsWidgetFrame = landscapeEditingFrameLayout?
                 .slot(for: .timelineStack)?

@@ -24,13 +24,34 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
     let category: SpeakerAvatarCategory
     let aspectRatio: CGFloat
     let renderStyle: SpeakerAvatarRenderStyle
+    /// New detailed pixel avatars share one bounded sprite sheet. Existing
+    /// assets keep one PNG per token, so no migrated project token changes.
+    let spriteSheetIndex: Int?
+
+    init(
+        id: String,
+        displayName: String,
+        category: SpeakerAvatarCategory,
+        aspectRatio: CGFloat,
+        renderStyle: SpeakerAvatarRenderStyle,
+        spriteSheetIndex: Int? = nil
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.category = category
+        self.aspectRatio = aspectRatio
+        self.renderStyle = renderStyle
+        self.spriteSheetIndex = spriteSheetIndex
+    }
 
     nonisolated var token: String {
         SpeakerAvatarCatalog.builtInToken(for: id)
     }
 
     nonisolated var resourceName: String {
-        "speaker_avatar_\(id)"
+        spriteSheetIndex == nil
+            ? "speaker_avatar_\(id)"
+            : "speaker_avatar_pixel_detail_sheet"
     }
 }
 
@@ -320,7 +341,23 @@ enum SpeakerAvatarCatalog {
         SpeakerBuiltInAvatar(id: "animal_07_wide", displayName: "Animal 07", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
         SpeakerBuiltInAvatar(id: "animal_08_wide", displayName: "Animal 08", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
         SpeakerBuiltInAvatar(id: "animal_09_wide", displayName: "Animal 09", category: .animal, aspectRatio: 2.0, renderStyle: .flat),
-        SpeakerBuiltInAvatar(id: "animal_10_wide", displayName: "Animal 10", category: .animal, aspectRatio: 2.0, renderStyle: .pixel)
+        SpeakerBuiltInAvatar(id: "animal_10_wide", displayName: "Animal 10", category: .animal, aspectRatio: 2.0, renderStyle: .pixel),
+        SpeakerBuiltInAvatar(id: "pixel_detail_01", displayName: "Pixel Speaker 01", category: .female, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 0),
+        SpeakerBuiltInAvatar(id: "pixel_detail_02", displayName: "Pixel Speaker 02", category: .male, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 1),
+        SpeakerBuiltInAvatar(id: "pixel_detail_03", displayName: "Pixel Speaker 03", category: .male, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 2),
+        SpeakerBuiltInAvatar(id: "pixel_detail_04", displayName: "Pixel Speaker 04", category: .female, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 3),
+        SpeakerBuiltInAvatar(id: "pixel_detail_05", displayName: "Pixel Speaker 05", category: .female, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 4),
+        SpeakerBuiltInAvatar(id: "pixel_detail_06", displayName: "Pixel Speaker 06", category: .male, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 5),
+        SpeakerBuiltInAvatar(id: "pixel_detail_07", displayName: "Pixel Speaker 07", category: .female, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 6),
+        SpeakerBuiltInAvatar(id: "pixel_detail_08", displayName: "Pixel Speaker 08", category: .male, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 7),
+        SpeakerBuiltInAvatar(id: "pixel_detail_09", displayName: "Pixel Robot", category: .character, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 8),
+        SpeakerBuiltInAvatar(id: "pixel_detail_10", displayName: "Pixel Astronaut", category: .character, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 9),
+        SpeakerBuiltInAvatar(id: "pixel_detail_11", displayName: "Pixel Radio Host", category: .character, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 10),
+        SpeakerBuiltInAvatar(id: "pixel_detail_12", displayName: "Pixel Mage", category: .character, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 11),
+        SpeakerBuiltInAvatar(id: "pixel_detail_13", displayName: "Pixel Fox", category: .animal, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 12),
+        SpeakerBuiltInAvatar(id: "pixel_detail_14", displayName: "Pixel Cat", category: .animal, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 13),
+        SpeakerBuiltInAvatar(id: "pixel_detail_15", displayName: "Pixel Panda", category: .animal, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 14),
+        SpeakerBuiltInAvatar(id: "pixel_detail_16", displayName: "Pixel Owl", category: .animal, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 15)
     ]
 
     nonisolated static let defaultFavoriteTokens: [String] = [
@@ -426,10 +463,31 @@ enum SpeakerAvatarCatalog {
             if let cachedImage = imageCache.object(forKey: cacheKey) {
                 return cachedImage
             }
-            guard let imageURL = imageURL(for: token),
-                  let image = UIImage(contentsOfFile: imageURL.path) else {
+            guard let avatar = builtInAvatar(for: token),
+                  let imageURL = imageURL(for: token) else {
                 return nil
             }
+            let sourceImage: UIImage
+            if avatar.spriteSheetIndex != nil {
+                let sheetCacheKey = NSString(
+                    string: "sprite-sheet:\(avatar.resourceName)"
+                )
+                if let cachedSheet = imageCache.object(forKey: sheetCacheKey) {
+                    sourceImage = cachedSheet
+                } else if let loadedSheet = UIImage(contentsOfFile: imageURL.path) {
+                    imageCache.setObject(loadedSheet, forKey: sheetCacheKey)
+                    sourceImage = loadedSheet
+                } else {
+                    return nil
+                }
+            } else if let loadedImage = UIImage(contentsOfFile: imageURL.path) {
+                sourceImage = loadedImage
+            } else {
+                return nil
+            }
+            let image = avatar.spriteSheetIndex.flatMap {
+                spriteImage(sourceImage, index: $0)
+            } ?? sourceImage
             imageCache.setObject(image, forKey: cacheKey)
             return image
         }
@@ -446,5 +504,124 @@ enum SpeakerAvatarCatalog {
         }
         imageCache.setObject(image, forKey: cacheKey)
         return image
+    }
+
+    /// Circle badges center the artwork's visible pixels, not the PNG canvas.
+    /// Several legacy assets have asymmetric transparent padding, which made a
+    /// correctly centered SwiftUI image still look pinned to the upper-left.
+    @MainActor static func resolvedCircleImage(for token: String) -> UIImage? {
+        ensureImageCacheSheddingRegistration()
+        let cacheKey = NSString(string: "circle-centered:\(token)")
+        if let cachedImage = imageCache.object(forKey: cacheKey) {
+            return cachedImage
+        }
+        guard let image = resolvedImage(for: token) else { return nil }
+        let centered = centeredVisibleContentImage(
+            image,
+            interpolationQuality: renderStyle(for: token) == .pixel
+                ? .none
+                : .high
+        ) ?? image
+        imageCache.setObject(centered, forKey: cacheKey)
+        return centered
+    }
+
+    private static func spriteImage(_ image: UIImage, index: Int) -> UIImage? {
+        guard (0..<16).contains(index), let source = image.cgImage else {
+            return nil
+        }
+        let column = index % 4
+        let row = index / 4
+        let x0 = Int((Double(column) * Double(source.width) / 4).rounded())
+        let x1 = Int((Double(column + 1) * Double(source.width) / 4).rounded())
+        let y0 = Int((Double(row) * Double(source.height) / 4).rounded())
+        let y1 = Int((Double(row + 1) * Double(source.height) / 4).rounded())
+        guard let cropped = source.cropping(to: CGRect(
+            x: x0,
+            y: y0,
+            width: max(1, x1 - x0),
+            height: max(1, y1 - y0)
+        )) else { return nil }
+        return UIImage(cgImage: cropped, scale: image.scale, orientation: .up)
+    }
+
+    private static func centeredVisibleContentImage(
+        _ image: UIImage,
+        interpolationQuality: CGInterpolationQuality
+    ) -> UIImage? {
+        guard let source = image.cgImage else { return nil }
+        let width = source.width
+        let height = source.height
+        guard width > 0, height > 0 else { return nil }
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let scanned = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let baseAddress = buffer.baseAddress,
+                  let scanContext = CGContext(
+                      data: baseAddress,
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                          | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else { return false }
+            scanContext.draw(
+                source,
+                in: CGRect(x: 0, y: 0, width: width, height: height)
+            )
+            return true
+        }
+        guard scanned else { return nil }
+
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for y in 0..<height {
+            for x in 0..<width where pixels[(y * bytesPerRow) + (x * 4) + 3] > 8 {
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x)
+                maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return image }
+        let visibleRect = CGRect(
+            x: minX,
+            y: minY,
+            width: maxX - minX + 1,
+            height: maxY - minY + 1
+        )
+        // Opaque square sprite cells already have a full-canvas background.
+        // Returning the source avoids a pointless redraw and keeps its exact
+        // hard pixel grid.
+        if visibleRect.width >= CGFloat(width) - 1,
+           visibleRect.height >= CGFloat(height) - 1 {
+            return image
+        }
+        guard let visible = source.cropping(to: visibleRect) else { return image }
+        let side = max(1, Int(ceil(max(visibleRect.width, visibleRect.height) * 1.08)))
+        let targetRect = CGRect(
+            x: (CGFloat(side) - visibleRect.width) / 2,
+            y: (CGFloat(side) - visibleRect.height) / 2,
+            width: visibleRect.width,
+            height: visibleRect.height
+        )
+        guard let drawContext = CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return image }
+        drawContext.interpolationQuality = interpolationQuality
+        drawContext.draw(visible, in: targetRect)
+        guard let centered = drawContext.makeImage() else { return image }
+        return UIImage(cgImage: centered, scale: image.scale, orientation: .up)
     }
 }

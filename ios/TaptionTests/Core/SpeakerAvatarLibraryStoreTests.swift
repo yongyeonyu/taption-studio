@@ -12,20 +12,44 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(snapshot.normalized.favoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
         #expect(SpeakerAvatarCatalog.defaultFavoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
         #expect(snapshot.normalized.favoriteTokens.allSatisfy { SpeakerAvatarCatalog.isBuiltInToken($0) })
-        #expect(SpeakerAvatarCatalog.builtInAvatars.count == 40)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .male).count == 10)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 10)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .character).count == 10)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 10)
+        #expect(SpeakerAvatarCatalog.builtInAvatars.count == 56)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .male).count == 14)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 14)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .character).count == 14)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 14)
         #expect(avatarsByCategory.values.allSatisfy { avatars in
-            avatars.filter { $0.renderStyle == .pixel }.count == 2
+            avatars.filter { $0.renderStyle == .pixel }.count == 6
         })
         #expect(avatarsByCategory.values.allSatisfy { avatars in
-            avatars.filter { $0.aspectRatio == 1.0 }.count == 5
+            avatars.filter { $0.aspectRatio == 1.0 }.count == 9
         })
         #expect(avatarsByCategory.values.allSatisfy { avatars in
             avatars.filter { $0.aspectRatio == 2.0 }.count == 5
         })
+    }
+
+    @Test func detailedPixelAvatarsResolveFromOneBoundedSpriteSheet() {
+        let detailed = SpeakerAvatarCatalog.builtInAvatars.filter {
+            $0.spriteSheetIndex != nil
+        }
+        #expect(detailed.count == 16)
+        #expect(Set(detailed.compactMap(\.spriteSheetIndex)) == Set(0..<16))
+        #expect(detailed.allSatisfy { $0.resourceName == "speaker_avatar_pixel_detail_sheet" })
+        #expect(detailed.allSatisfy { $0.renderStyle == .pixel })
+    }
+
+    @Test func detailedPixelSpriteCellsResolveAsDistinctImages() throws {
+        let firstToken = SpeakerAvatarCatalog.builtInToken(for: "pixel_detail_01")
+        let lastToken = SpeakerAvatarCatalog.builtInToken(for: "pixel_detail_16")
+        let first = try #require(SpeakerAvatarCatalog.resolvedImage(for: firstToken))
+        let last = try #require(SpeakerAvatarCatalog.resolvedImage(for: lastToken))
+        let firstCG = try #require(first.cgImage)
+        let lastCG = try #require(last.cgImage)
+
+        #expect(abs(firstCG.width - firstCG.height) <= 1)
+        #expect(abs(lastCG.width - lastCG.height) <= 1)
+        #expect(first.pngData() != last.pngData())
+        #expect(SpeakerAvatarCatalog.resolvedCircleImage(for: firstToken) != nil)
     }
 
     @Test func builtInAvatarTokenResolvesToBundledResourceName() throws {

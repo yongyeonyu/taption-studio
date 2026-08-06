@@ -43,6 +43,37 @@ final class TimelineInteractionStateStore: ObservableObject {
     private var lastPreparedLayoutMode: TimelinePresentationLayoutMode?
     private var lastNormalViewportWidth: CGFloat?
     private var lastLandscapeEditingViewportWidth: CGFloat?
+    private struct NormalFrameLayoutCacheKey: Equatable {
+        let containerSize: CGSize
+        let topReservedHeight: CGFloat
+        let layoutPreference: EditorWidgetLayoutPreference?
+        let sourceAspectRatio: CGFloat?
+    }
+    private var cachedNormalFrameLayoutKey: NormalFrameLayoutCacheKey?
+    private var cachedNormalFrameLayout: EditorPadLandscapeLayout?
+    private struct LandscapeEditingFrameLayoutCacheKey: Equatable {
+        let containerSize: CGSize
+        let topReservedHeight: CGFloat
+        let keyboardHeight: CGFloat
+        let videoStartX: CGFloat?
+        let timelineStackBottomY: CGFloat?
+        let sourceAspectRatio: CGFloat?
+        let timelineStackHeights:
+            LandscapeEditingTimelineStackHeightPolicy.Heights?
+        let controlColumnOnLeading: Bool
+    }
+    private var cachedLandscapeEditingFrameLayoutKey:
+        LandscapeEditingFrameLayoutCacheKey?
+    #if DEBUG
+    private var normalFrameLayoutBuildCount = 0
+    private var landscapeEditingFrameLayoutBuildCount = 0
+    #endif
+    /// Both mode geometries stay in memory while the opposite branch is on
+    /// screen. Normal width is cached above; this is the complete absolute edit
+    /// frame set. Pencil entry consumes it only after UIKit reports a keyboard,
+    /// then refreshes it with that exact measured height.
+    private var cachedLandscapeEditingFrameLayout: EditorFrameLayout?
+    private var cachedLandscapeEditingKeyboardHeight: CGFloat?
 
     var zoomState: TimelineZoomState {
         get { preparedModeTransitionPacket?.zoomState ?? committedZoomState }
@@ -81,6 +112,137 @@ final class TimelineInteractionStateStore: ObservableObject {
             set: { self.viewportState = $0 }
         )
     }
+
+    /// Keeps the normal-mode absolute frame plan resident while edit mode is
+    /// visible. Returning from edit mode therefore reuses the same immutable
+    /// layout value instead of rebuilding it during the keyboard-dismiss turn.
+    func prepareNormalFrameLayout(
+        containerSize: CGSize,
+        topReservedHeight: CGFloat,
+        layoutPreference: EditorWidgetLayoutPreference?,
+        sourceAspectRatio: CGFloat?
+    ) -> EditorPadLandscapeLayout? {
+        let key = NormalFrameLayoutCacheKey(
+            containerSize: containerSize,
+            topReservedHeight: topReservedHeight,
+            layoutPreference: layoutPreference,
+            sourceAspectRatio: sourceAspectRatio
+        )
+        if key == cachedNormalFrameLayoutKey {
+            return cachedNormalFrameLayout
+        }
+        let prepared = EditorWidgetLayoutBuilder.padLandscapeLayout(
+            for: containerSize,
+            topReservedHeight: topReservedHeight,
+            layoutPreference: layoutPreference,
+            sourceAspectRatio: sourceAspectRatio
+        )
+        cachedNormalFrameLayoutKey = key
+        cachedNormalFrameLayout = prepared
+        #if DEBUG
+        normalFrameLayoutBuildCount += 1
+        #endif
+        return prepared
+    }
+
+    func landscapeEditingKeyboardHeightForPreparation(
+        containerSize: CGSize,
+        topReservedHeight: CGFloat,
+        liveKeyboardHeight: CGFloat
+    ) -> CGFloat {
+        let minimum = EditorKeyboardLayoutPolicy
+            .presentedSoftwareKeyboardMinimumHeight
+        if liveKeyboardHeight > minimum {
+            return liveKeyboardHeight
+        }
+        if let cachedLandscapeEditingKeyboardHeight {
+            return cachedLandscapeEditingKeyboardHeight
+        }
+        let maximumEstimatedHeight = max(
+            minimum + 1,
+            containerSize.height - topReservedHeight - 180
+        )
+        return min(
+            maximumEstimatedHeight,
+            max(minimum + 1, containerSize.height * 0.44)
+        )
+    }
+
+    /// Prepares the edit-mode UI frame on every settled root layout, including
+    /// normal mode. With no live keyboard yet, reuse the last measured height or
+    /// a bounded iPad/iPhone estimate; once UIKit measures the keyboard, replace
+    /// the cache synchronously with exact geometry.
+    func prepareLandscapeEditingFrameLayout(
+        containerSize: CGSize,
+        topReservedHeight: CGFloat,
+        liveKeyboardHeight: CGFloat,
+        videoStartX: CGFloat?,
+        timelineStackBottomY: CGFloat?,
+        sourceAspectRatio: CGFloat?,
+        timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights?,
+        controlColumnOnLeading: Bool
+    ) -> EditorFrameLayout? {
+        guard containerSize.width > 1,
+              containerSize.height > topReservedHeight + 1 else {
+            return cachedLandscapeEditingFrameLayout
+        }
+        let minimum = EditorKeyboardLayoutPolicy.presentedSoftwareKeyboardMinimumHeight
+        let hasLiveKeyboard = liveKeyboardHeight > minimum
+        let resolvedKeyboardHeight = landscapeEditingKeyboardHeightForPreparation(
+            containerSize: containerSize,
+            topReservedHeight: topReservedHeight,
+            liveKeyboardHeight: liveKeyboardHeight
+        )
+        let key = LandscapeEditingFrameLayoutCacheKey(
+            containerSize: containerSize,
+            topReservedHeight: topReservedHeight,
+            keyboardHeight: resolvedKeyboardHeight,
+            videoStartX: videoStartX,
+            timelineStackBottomY: timelineStackBottomY,
+            sourceAspectRatio: sourceAspectRatio,
+            timelineStackHeights: timelineStackHeights,
+            controlColumnOnLeading: controlColumnOnLeading
+        )
+        if key == cachedLandscapeEditingFrameLayoutKey,
+           let cachedLandscapeEditingFrameLayout {
+            return cachedLandscapeEditingFrameLayout
+        }
+        guard let prepared = EditorFrameLayout.landscapeEditing(
+            containerSize: containerSize,
+            topReservedHeight: topReservedHeight,
+            keyboardHeight: resolvedKeyboardHeight,
+            videoStartX: videoStartX,
+            timelineStackBottomY: timelineStackBottomY,
+            sourceAspectRatio: sourceAspectRatio,
+            timelineStackHeights: timelineStackHeights,
+            controlColumnOnLeading: controlColumnOnLeading
+        ) else {
+            return cachedLandscapeEditingFrameLayout
+        }
+        cachedLandscapeEditingFrameLayoutKey = key
+        cachedLandscapeEditingFrameLayout = prepared
+        #if DEBUG
+        landscapeEditingFrameLayoutBuildCount += 1
+        #endif
+        if hasLiveKeyboard {
+            cachedLandscapeEditingKeyboardHeight = liveKeyboardHeight
+        }
+        return prepared
+    }
+
+    #if DEBUG
+    var normalFrameLayoutBuildCountForTesting: Int {
+        normalFrameLayoutBuildCount
+    }
+
+    var cachedLandscapeEditingFrameLayoutForTesting: EditorFrameLayout? {
+        cachedLandscapeEditingFrameLayout
+    }
+
+    var landscapeEditingFrameLayoutBuildCountForTesting: Int {
+        landscapeEditingFrameLayoutBuildCount
+    }
+    #endif
 
     /// Resolves the first incoming host's logical width and centered offset
     /// before that host is built. Waiting for SwiftUI's `onChange` effect made

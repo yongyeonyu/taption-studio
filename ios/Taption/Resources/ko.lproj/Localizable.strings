@@ -1434,6 +1434,11 @@
 "Off" = "끄기";
 "subtitleStyleIconAlignmentTitle" = "아이콘 정렬";
 "Icon Alignment" = "아이콘 정렬";
+"subtitleStyleSRTColorTagsTitle" = "SRT 색상 태그";
+"SRT Color Tags" = "SRT 색상 태그";
+"subtitleStyleSRTColorTagsOffTitle" = "끄기";
+"subtitleStyleSRTColorTagsOnTitle" = "켜기";
+"On" = "켜기";
 "subtitleStyleLineSpacingTitle" = "줄 간격";
 "Line Spacing" = "줄 간격";
 "subtitleStyleLoadUserDefaultTitle" = "저장된 기본값 불러오기";
@@ -1461,7 +1466,6 @@
 "subtitleStyleSpeakerAvatarBorderOffTitle" = "배경 없음";
 "No Background" = "배경 없음";
 "subtitleStyleSpeakerAvatarBorderOnTitle" = "켜기";
-"On" = "켜기";
 "subtitleStyleSpeakerAvatarBorderTitle" = "배경";
 "subtitleStyleSpeakerAvatarBuiltInTitle" = "기본 제공";
 "Built-in" = "기본 제공";

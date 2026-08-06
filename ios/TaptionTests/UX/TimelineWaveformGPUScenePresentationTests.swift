@@ -1517,6 +1517,310 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    // MARK: - waveform_presented_frame reconstructible telemetry
+
+    func testPresentedFrameSpansReconstructTheCanonicalAndPlacedGeometry() {
+        let visible = WaveformPresentedFrameTelemetryPolicy.visibleFrameSpan(
+            contentOffsetX: -9_000,
+            contentWidth: 20_000,
+            viewportWidth: 1_000,
+            totalFrames: 1_000
+        )
+        let presented = WaveformPresentedFrameTelemetryPolicy
+            .presentedFrameSpan(
+                pageContentWidth: 10_000,
+                pageOriginX: 4_000,
+                pageWidth: 2_000,
+                totalFrames: 1_000,
+                viewportWidth: 1_000,
+                resolvedScaleX: 2,
+                effectiveContentTranslationX: -1_000
+            )
+
+        XCTAssertEqual(visible, WaveformPresentedFrameSpan(start: 450, end: 500))
+        XCTAssertEqual(presented, visible)
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.pointsPerFrame(
+                contentWidth: 10_000,
+                totalFrames: 1_000
+            ),
+            10,
+            accuracy: 0.000_1
+        )
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy
+                .pageViewportCoverageRatio(
+                    pageWidth: 2_000,
+                    viewportWidth: 1_000,
+                    resolvedScaleX: 2,
+                    effectiveContentTranslationX: -1_000
+                ),
+            1,
+            accuracy: 0.000_1
+        )
+    }
+
+    func testPresentedFrameTelemetryEmitsOnStateChangeAndAtFiveHertz() {
+        var gesture = WaveformPresentedFrameSnapshot()
+        gesture.pixelSurface = .metalScene
+        gesture.surfaceReason = "pinch"
+        gesture.isGestureActive = true
+        gesture.isPinchActive = true
+        gesture.metalDrawPlanLevelIndex = 2
+        gesture.metalDrawPlanDecimation = 8
+        let identity = WaveformPresentedFrameTelemetryPolicy
+            .stateIdentity(gesture)
+
+        XCTAssertFalse(
+            WaveformPresentedFrameTelemetryPolicy.shouldEmit(
+                previousIdentity: identity,
+                candidate: gesture,
+                now: 10.199,
+                lastEmittedAt: 10
+            )
+        )
+        XCTAssertTrue(
+            WaveformPresentedFrameTelemetryPolicy.shouldEmit(
+                previousIdentity: identity,
+                candidate: gesture,
+                now: 10.201,
+                lastEmittedAt: 10
+            )
+        )
+        XCTAssertFalse(
+            WaveformPresentedFrameTelemetryPolicy.shouldEmit(
+                previousIdentity: identity,
+                candidate: gesture,
+                now: 10.201,
+                lastEmittedAt: 10,
+                allowsCadence: false
+            ),
+            "only the surface that actually owns the pixels drives cadence"
+        )
+        var changedLOD = gesture
+        changedLOD.metalDrawPlanLevelIndex = 3
+        XCTAssertTrue(
+            WaveformPresentedFrameTelemetryPolicy.shouldEmit(
+                previousIdentity: identity,
+                candidate: changedLOD,
+                now: 10.001,
+                lastEmittedAt: 10
+            ),
+            "a discrete surface/geometry state change must not wait for cadence"
+        )
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.interactionSampleInterval,
+            0.2
+        )
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.sessionRecordCap,
+            480
+        )
+    }
+
+    func testPresentedFrameTelemetryStopsComposingAfterSessionCap() {
+        let ledger = WaveformPresentedFrameTelemetryLedger()
+        ledger.recordPixelSurface(.metalScene, reason: "gpu_scene_ready", now: 0)
+        ledger.recordGestureState(active: true, pinchActive: false, now: 0)
+        for index in 0..<WaveformPresentedFrameTelemetryPolicy.sessionRecordCap {
+            ledger.recordMetalPresented(
+                WaveformMetalPresentationTrace(
+                    projectFrame: index,
+                    presentationGeneration: UInt64(index + 1),
+                    totalFrames: 1_000,
+                    contentOffsetX: 0,
+                    contentWidth: 1_000,
+                    viewportWidth: 100
+                ),
+                presentationPhase: "test",
+                visibleAtSubmission: true,
+                now: Double(index + 1)
+            )
+        }
+        ledger.recordMetalPresented(
+            WaveformMetalPresentationTrace(
+                projectFrame: 999,
+                presentationGeneration: 999,
+                totalFrames: 1_000,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 100
+            ),
+            presentationPhase: "after_cap",
+            visibleAtSubmission: true,
+            now: 2_000
+        )
+
+        XCTAssertEqual(
+            ledger.loggedRecordCount,
+            WaveformPresentedFrameTelemetryPolicy.sessionRecordCap
+        )
+        XCTAssertEqual(
+            ledger.snapshot?.projectFrame,
+            WaveformPresentedFrameTelemetryPolicy.sessionRecordCap - 1
+        )
+    }
+
+    func testPresentedFrameTelemetryCarriesBothIndependentRefillTrackers() {
+        let ledger = WaveformPresentedFrameTelemetryLedger()
+        ledger.recordContentPage(
+            WaveformContentPagePresentationTrace(
+                ownerRole: "waveform_panel_content",
+                ownerID: "content-tracker",
+                refillDirection: "earlier",
+                contentWidth: 10_000,
+                originX: 4_000,
+                width: 2_000,
+                rasterGeneration: 7,
+                totalFrames: 1_000
+            ),
+            presentationHeld: false,
+            pinchActive: false,
+            now: 1
+        )
+        ledger.recordRetainedHostPresentation(
+            WaveformRetainedHostPresentationTrace(
+                ownerRole: "waveform_panel",
+                ownerID: "retained-host",
+                trackerOwnerRole: "timeline_retained_content_host",
+                trackerOwnerID: "host-tracker",
+                refillDirection: "later",
+                projectFrame: 450,
+                presentationGeneration: 9,
+                totalFrames: 1_000,
+                viewportWidth: 1_000,
+                pageContentWidth: 10_000,
+                pageOriginX: 4_200,
+                pageWidth: 1_800,
+                pageRasterGeneration: 8,
+                liveContentWidth: 20_000,
+                liveContentOffsetX: -9_000,
+                liveGeometryGeneration: 3,
+                resolvedScaleX: 2,
+                resolvedTranslationX: 0,
+                effectiveContentTranslationX: -1_000,
+                route: "live_calayer",
+                usesStaleTransform: true
+            ),
+            presentationHeld: true,
+            pinchActive: true,
+            now: 2
+        )
+
+        let snapshot = try? XCTUnwrap(ledger.snapshot)
+        XCTAssertEqual(snapshot?.contentTrackerOwnerID, "content-tracker")
+        XCTAssertEqual(snapshot?.hostTrackerOwnerID, "host-tracker")
+        XCTAssertEqual(snapshot?.contentRefillDirection, "earlier")
+        XCTAssertEqual(snapshot?.hostRefillDirection, "later")
+        XCTAssertEqual(snapshot?.trackerComparisonAvailable, true)
+        XCTAssertEqual(snapshot?.trackerDirectionMatches, false)
+        XCTAssertEqual(snapshot?.trackerOriginDeltaX, -200)
+        XCTAssertEqual(snapshot?.trackerWidthDeltaX, 200)
+        XCTAssertEqual(snapshot?.liveGeometryGeneration, 3)
+    }
+
+    func testPresentedFrameFieldsContainEveryReconstructionInput() {
+        var snapshot = WaveformPresentedFrameSnapshot()
+        snapshot.pixelSurface = .retainedSwiftUIPage
+        snapshot.ownerRole = "waveform_panel"
+        snapshot.ownerID = "retained-host"
+        snapshot.trackerOwnerRole = "timeline_retained_content_host"
+        snapshot.trackerOwnerID = "host-tracker"
+        snapshot.pageContentWidth = 10_000
+        snapshot.pagePointsPerFrame = 10
+        snapshot.pageOriginX = 4_000
+        snapshot.pageWidth = 2_000
+        snapshot.pageRasterGeneration = 7
+        snapshot.liveContentWidth = 20_000
+        snapshot.livePointsPerFrame = 20
+        snapshot.liveOriginX = 9_000
+        snapshot.liveContentOffsetX = -9_000
+        snapshot.liveGeometryGeneration = 3
+        snapshot.resolvedScaleX = 2
+        snapshot.resolvedTranslationX = 0
+        snapshot.effectiveContentTranslationX = -1_000
+        snapshot.visibleFrameSpan = .init(start: 450, end: 500)
+        snapshot.presentedFrameSpan = .init(start: 450, end: 500)
+        snapshot.rasterFrameSpan = .init(start: 400, end: 600)
+        snapshot.contentTrackerOwnerID = "content-tracker"
+        snapshot.hostTrackerOwnerID = "host-tracker"
+        snapshot.metalDrawPlanLevelIndex = 2
+        snapshot.metalDrawPlanDecimation = 8
+
+        let fields = WaveformPresentedFrameTelemetryPolicy.fields(snapshot)
+        for key in [
+            "pixel_surface",
+            "page_content_width",
+            "page_points_per_frame",
+            "page_origin_x",
+            "page_width",
+            "page_raster_generation",
+            "live_content_width",
+            "live_points_per_frame",
+            "live_origin_x",
+            "live_content_offset_x",
+            "live_geometry_generation",
+            "resolved_scale_x",
+            "resolved_translation_x",
+            "effective_content_translation_x",
+            "anchor_point",
+            "visible_frame_start",
+            "visible_frame_end",
+            "presented_frame_start",
+            "presented_frame_end",
+            "raster_frame_start",
+            "raster_frame_end",
+            "content_tracker_owner_id",
+            "host_tracker_owner_id",
+            "tracker_origin_delta_x",
+            "metal_draw_plan_level_index",
+            "metal_draw_plan_decimation"
+        ] {
+            XCTAssertNotNil(fields[key], "missing reconstruction field: \(key)")
+        }
+        XCTAssertEqual(fields["pixel_surface"], .string("retained_swiftui_page"))
+        XCTAssertEqual(fields["page_content_width"], .double(10_000))
+        XCTAssertEqual(fields["live_content_width"], .double(20_000))
+        XCTAssertEqual(fields["visible_frame_start"], .int(450))
+        XCTAssertEqual(fields["presented_frame_end"], .int(500))
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.eventName,
+            "waveform_presented_frame"
+        )
+
+        let unavailable = WaveformPresentedFrameTelemetryPolicy.fields(
+            WaveformPresentedFrameSnapshot()
+        )
+        XCTAssertEqual(unavailable["page_content_width"], .double(-1))
+    }
+
+    func testPresentedFrameTelemetryIsFedAtEveryActualPixelOwner() throws {
+        let panelSource = try sourceText(
+            "Taption/UI/Release/WaveformPanelView.swift"
+        )
+        XCTAssertTrue(
+            panelSource.contains(
+                "WaveformPresentedFrameTelemetryLedger.shared.recordContentPage("
+            )
+        )
+        XCTAssertTrue(panelSource.contains("refillDirectionTracker.settleHoldOwnerKey"))
+
+        let hostSource = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        XCTAssertTrue(hostSource.contains(".recordRetainedHostPresentation("))
+        XCTAssertTrue(hostSource.contains(#""timeline_retained_content_host""#))
+        XCTAssertTrue(hostSource.contains("effectiveContentTranslationX"))
+
+        let sceneSource = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        XCTAssertTrue(sceneSource.contains("drawable.addPresentedHandler"))
+        XCTAssertTrue(sceneSource.contains(#"presentationPhase: "drawable_presented_ack""#))
+        XCTAssertTrue(sceneSource.contains(#"presentationPhase: "simulator_command_completed""#))
+        XCTAssertTrue(sceneSource.contains("WaveformPresentedPixelSurface.resolve("))
+    }
+
     // MARK: - Build-36: hand-off must not read as a blank
 
     /// Build-36 evidence (session `A028F4BB-…`): every one of the 23

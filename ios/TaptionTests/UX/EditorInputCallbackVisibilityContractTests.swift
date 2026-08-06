@@ -210,6 +210,12 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(targetEntry.contains("publishedSession?.surface == entrySurface"))
         #expect(!targetEntry.contains("EditModeTextEditingSurfaceRoutePolicy"))
         #expect(targetEntry.contains("clearBoundEditingTarget("))
+        try expect(
+            "let logicalSessionPublished = targetMatches && surfaceMatches",
+            before: "prewarmSoftwareKeyboardForEditingEntry(to: segmentID)",
+            in: targetEntry
+        )
+        #expect(targetEntry.contains("if logicalSessionPublished {"))
 
         for path in [
             "Taption/UI/Release/SubtitleEditorRowComponents.swift",

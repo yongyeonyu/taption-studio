@@ -3,6 +3,73 @@ import Testing
 @testable import Taption
 
 struct EditorModeTests {
+    @MainActor
+    @Test func editFrameIsPrewarmedInNormalModeAndRefinedByLiveKeyboard() throws {
+        let store = TimelineInteractionStateStore()
+        let normal = try #require(
+            store.prepareNormalFrameLayout(
+                containerSize: CGSize(width: 1_194, height: 834),
+                topReservedHeight: 0,
+                layoutPreference: nil,
+                sourceAspectRatio: 16.0 / 9.0
+            )
+        )
+        let retainedNormal = try #require(
+            store.prepareNormalFrameLayout(
+                containerSize: CGSize(width: 1_194, height: 834),
+                topReservedHeight: 0,
+                layoutPreference: nil,
+                sourceAspectRatio: 16.0 / 9.0
+            )
+        )
+        #expect(retainedNormal == normal)
+        #expect(store.normalFrameLayoutBuildCountForTesting == 1)
+
+        let prewarmed = try #require(
+            store.prepareLandscapeEditingFrameLayout(
+                containerSize: CGSize(width: 1_194, height: 834),
+                topReservedHeight: 0,
+                liveKeyboardHeight: 0,
+                videoStartX: nil,
+                timelineStackBottomY: nil,
+                sourceAspectRatio: 16.0 / 9.0,
+                timelineStackHeights: nil,
+                controlColumnOnLeading: false
+            )
+        )
+        #expect(store.cachedLandscapeEditingFrameLayoutForTesting == prewarmed)
+        let retainedPrewarm = try #require(
+            store.prepareLandscapeEditingFrameLayout(
+                containerSize: CGSize(width: 1_194, height: 834),
+                topReservedHeight: 0,
+                liveKeyboardHeight: 0,
+                videoStartX: nil,
+                timelineStackBottomY: nil,
+                sourceAspectRatio: 16.0 / 9.0,
+                timelineStackHeights: nil,
+                controlColumnOnLeading: false
+            )
+        )
+        #expect(retainedPrewarm == prewarmed)
+        #expect(store.landscapeEditingFrameLayoutBuildCountForTesting == 1)
+
+        let measured = try #require(
+            store.prepareLandscapeEditingFrameLayout(
+                containerSize: CGSize(width: 1_194, height: 834),
+                topReservedHeight: 0,
+                liveKeyboardHeight: 350,
+                videoStartX: nil,
+                timelineStackBottomY: nil,
+                sourceAspectRatio: 16.0 / 9.0,
+                timelineStackHeights: nil,
+                controlColumnOnLeading: false
+            )
+        )
+        #expect(measured.keyboardTopY == 484)
+        #expect(store.cachedLandscapeEditingFrameLayoutForTesting == measured)
+        #expect(store.landscapeEditingFrameLayoutBuildCountForTesting == 2)
+    }
+
     @Test func editingTimelineTracksTargetSelectionAndFocusState() {
         let segmentID = UUID()
         let selectedID = UUID()

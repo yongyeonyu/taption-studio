@@ -371,19 +371,27 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             statistics: statistics,
             profiles: learnedProfiles
         )
+        // Presentation slots are chronological for every automatic pass: the
+        // first new voice is S1, the next is S2, regardless of a clusterer's
+        // internal label or a remembered voice's slot in another video.
+        // Learned identity is still resolved below for profile maintenance and
+        // diagnostics, but it must not reorder the visible S1…S4 labels.
         let speakerIDByLabel = anchoredSpeakerIDMapping(
             windows: analysisWindows,
             labels: labels,
             subtitles: candidates.filter { !previousRunSubtitleIDs.contains($0.id) },
-            learnedSpeakerIDByLabel: learnedIDByLabel
+            learnedSpeakerIDByLabel: [:]
         )
-        let assignments = candidates.map { segment in
-            let label = speakerLabel(
+        let assignmentLabels = candidates.map { segment in
+            speakerLabel(
                 start: segment.start,
                 end: segment.end,
                 windows: analysisWindows,
                 labels: labels
             )
+        }
+        let assignments = zip(candidates, assignmentLabels).map { pair in
+            let (segment, label) = pair
             let speakerID = speakerIDByLabel[label] ?? label
             return SpeakerDiarizationAssignment(
                 segmentID: segment.id,
@@ -391,15 +399,27 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             )
         }
         let speakerCount = max(1, Set(assignments.map(\.speakerID)).count)
-        let assignedSpeakerIDs = Set(assignments.map(\.speakerID))
+        // Voice-learning storage keeps its identity mapping separate from the
+        // chronological presentation mapping. This preserves useful cross-run
+        // matching without changing which encountered voice is shown as S1.
+        let profileSpeakerIDByLabel = anchoredSpeakerIDMapping(
+            windows: analysisWindows,
+            labels: labels,
+            subtitles: candidates.filter { !previousRunSubtitleIDs.contains($0.id) },
+            learnedSpeakerIDByLabel: learnedIDByLabel
+        )
+        let assignedProfileSpeakerIDs = Set(assignmentLabels.map { label in
+            String(format: "%02d", profileSpeakerIDByLabel[label] ?? label)
+        })
         let observations = learnedObservations(
             clusterCentroids: clusterCentroids,
-            speakerIDByLabel: speakerIDByLabel,
-            assignedSpeakerIDs: assignedSpeakerIDs
+            speakerIDByLabel: profileSpeakerIDByLabel,
+            assignedSpeakerIDs: assignedProfileSpeakerIDs
         )
-        let reidentifiedCount = learnedIDByLabel
-            .filter { speakerIDByLabel[$0.key] == $0.value }
-            .count
+        let assignedLabelSet = Set(assignmentLabels)
+        let reidentifiedCount = learnedIDByLabel.keys.filter {
+            assignedLabelSet.contains($0)
+        }.count
         onProgress?(1)
         return SpeakerDiarizationAnalysisResult(
             assignments: assignments,

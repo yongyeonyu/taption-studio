@@ -15,6 +15,9 @@ import CoreGraphics
 ///   can never present different scroll positions.
 /// * Normal mode keeps today's scrub flow: bus transactions translate the
 ///   retained transcript while the shipping list stays frozen (leaf-only).
+///   Playback uses the same retained path at subtitle boundaries; the shipping
+///   list receives one final centered handoff when playback stops instead of a
+///   virtualized-list scroll at every boundary.
 /// * Edit mode is mirror-driven end to end: the shipping list already
 ///   center-follows every boundary (contract 16) and owns the live caret /
 ///   1-B in-place overlay / keyboard editing row, so the transcript follows
@@ -67,6 +70,17 @@ nonisolated enum SubtitleEditorScrubSurfacePromotionPolicy {
         usesEditModeRowPresentation: Bool
     ) -> Bool {
         !usesEditModeRowPresentation
+    }
+
+    /// Playback-boundary ownership follows the same split as timeline scrub,
+    /// but requires the promoted surface because the legacy surface is hidden
+    /// at rest. Edit mode remains shipping-list driven so its exposed live row
+    /// (caret / text input / full-text overlay) cannot tear away from the mask.
+    static func consumesPlaybackTransactions(
+        isPromoted: Bool,
+        usesEditModeRowPresentation: Bool
+    ) -> Bool {
+        isPromoted && !usesEditModeRowPresentation
     }
 
     /// At-rest offset mirroring (manual scroll, selection follow, playback

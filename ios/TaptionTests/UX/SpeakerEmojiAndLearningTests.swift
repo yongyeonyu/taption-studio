@@ -200,10 +200,9 @@ struct SpeakerEmojiAndLearningTests {
 
     // MARK: - Re-identification accuracy
 
-    /// The load-bearing proof. Two synthetic voices are analysed twice with the
-    /// speaking order reversed. Without a memory the diarizer numbers speakers by
-    /// first appearance, so the reversed run must flip them; with the remembered
-    /// profiles the numbers have to follow the voice instead of the order.
+    /// Learned identity remains measurable when the speaking order reverses,
+    /// while presentation slots always follow first appearance. The first voice
+    /// in every automatic run is S1 even when that voice was S2 elsewhere.
     @Test func rememberedVoicesSurviveAReversedSpeakingOrderInASecondVideo() async throws {
         let firstVideo = try await Self.analyze(pitchOrder: [.low, .high, .low, .high])
         #expect(firstVideo.result.speakerCount == 2)
@@ -225,16 +224,17 @@ struct SpeakerEmojiAndLearningTests {
         #expect(unlearned.speakerID(atTurn: 0) == lowSpeakerID)
         #expect(unlearned.speakerID(atTurn: 1) == highSpeakerID)
 
-        // With the memory the ids track the voice, not the running order.
+        // With memory the engine still recognizes both voices, but visible slot
+        // numbering remains chronological by owner contract.
         let reidentified = try await Self.analyze(
             pitchOrder: [.high, .low, .high, .low],
             learnedProfiles: learned
         )
         #expect(reidentified.result.reidentifiedSpeakerCount == 2)
-        #expect(reidentified.speakerID(atTurn: 0) == highSpeakerID)
-        #expect(reidentified.speakerID(atTurn: 1) == lowSpeakerID)
-        #expect(reidentified.speakerID(atTurn: 2) == highSpeakerID)
-        #expect(reidentified.speakerID(atTurn: 3) == lowSpeakerID)
+        #expect(reidentified.speakerID(atTurn: 0) == lowSpeakerID)
+        #expect(reidentified.speakerID(atTurn: 1) == highSpeakerID)
+        #expect(reidentified.speakerID(atTurn: 2) == lowSpeakerID)
+        #expect(reidentified.speakerID(atTurn: 3) == highSpeakerID)
     }
 
     @Test func anEmptyOrIncompatibleMemoryLeavesAssignmentsExactlyAsBefore() async throws {

@@ -396,8 +396,7 @@ struct SubtitlePrefixStyleTests {
                 panel.width < preferred.width || panel.height < preferred.height
             let reserved = SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: isViewportConstrained,
-                isCompact: testCase.isCompact,
-                showsIconAlignmentRow: true
+                isCompact: testCase.isCompact
             )
             let scroll = PopupViewportPolicy.scrollViewportHeight(
                 panelHeight: panel.height,
@@ -420,63 +419,44 @@ struct SubtitlePrefixStyleTests {
         }
     }
 
-    /// The speaker tab is the only tab that inserts the icon-alignment row, so
-    /// its scroll region has to be exactly one row plus one gap shorter. A budget
-    /// that ignores the row is the defect the owner kept seeing.
-    @Test func speakerTabScrollBudgetPaysForTheIconAlignmentRow() {
-        for isCompact in [true, false] {
-            for isViewportConstrained in [true, false] {
-                let withRow = SubtitleStylePopupView.tabContentReservedHeight(
-                    isViewportConstrained: isViewportConstrained,
-                    isCompact: isCompact,
-                    showsIconAlignmentRow: true
-                )
-                let withoutRow = SubtitleStylePopupView.tabContentReservedHeight(
-                    isViewportConstrained: isViewportConstrained,
-                    isCompact: isCompact,
-                    showsIconAlignmentRow: false
-                )
-                #expect(
-                    withRow - withoutRow
-                        == TaptionControlMetrics.minimumTouchTargetHeight
-                        + SubtitleStylePopupView.stackSpacing(
-                            isViewportConstrained: isViewportConstrained
-                        )
-                )
-            }
-        }
+    /// Speaker output options scroll with the speaker card, so they consume no
+    /// fixed-height panel furniture and cannot shrink the reachable viewport.
+    @Test func speakerOutputOptionsDoNotConsumeFixedPanelHeight() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView.swift")
+        let budget = try #require(source.range(of: "static func tabContentReservedHeight("))
+        let container = try #require(source.range(of: "func tabContentContainer(", range: budget.upperBound..<source.endIndex))
+        let budgetBody = source[budget.lowerBound..<container.lowerBound]
+        #expect(!budgetBody.contains("showsIconAlignmentRow"))
+        #expect(source[container.lowerBound...].contains("speakerOutputOptionsMenu"))
     }
 
     /// Exact budgets, so a silent change to the header, tab bar, preview or
     /// footer metrics has to be re-measured here instead of shipping as a clip.
     @Test func expandedSpeakerTabReservesTheMeasuredPanelFurniture() {
         // Regular width, inline footer: 36 padding + 22 header + 50 tabs
-        // + 126 preview + 44 icon row + 44 footer + 6 gaps of 12.
+        // + 126 preview + 44 footer + 5 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
-                isCompact: false,
-                showsIconAlignmentRow: true
-            ) == 394
+                isCompact: false
+            ) == 338
         )
         // Compact width, inline footer: 28 padding + 22 + 50 + 92 preview
-        // + 44 + 44 + 6 gaps of 12.
+        // + 44 footer + 5 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
-                isCompact: true,
-                showsIconAlignmentRow: true
-            ) == 352
+                isCompact: true
+            ) == 296
         )
         // Viewport-constrained: the footer is an overlay, so it is reserved by
         // the content inset instead and must not be counted twice here.
-        // 16 padding + 22 + 50 + 52 preview + 44 + 5 gaps of 6.
+        // 16 padding + 22 + 50 + 52 preview + 4 gaps of 6.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: true,
-                isCompact: true,
-                showsIconAlignmentRow: true
-            ) == 214
+                isCompact: true
+            ) == 164
         )
     }
 

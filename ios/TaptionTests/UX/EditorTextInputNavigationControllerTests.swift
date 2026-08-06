@@ -561,6 +561,28 @@ struct EditorTextInputNavigationControllerTests {
         #expect(retentionField.isFirstResponder)
     }
 
+    @MainActor
+    @Test func pencilEntryPrewarmsKeyboardOnStableRetentionResponder() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let retentionField = KeyboardRetentionUITextField(
+            frame: CGRect(x: 0, y: 100, width: 20, height: 20)
+        )
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+
+        #expect(controller.prewarmSoftwareKeyboardForEditingEntry(to: targetID))
+        #expect(controller.subtitleTextInputFocusTargetID == targetID)
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(retentionField.isFirstResponder)
+    }
+
     /// An arm whose release never arrives (a throttled boundary jump, an aborted
     /// deferred focus) must stop holding the keyboard on its own. `maximumAge: 0`
     /// proves expiry deterministically instead of sleeping, the way

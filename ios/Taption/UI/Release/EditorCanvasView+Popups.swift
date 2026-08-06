@@ -1452,14 +1452,13 @@ extension EditorCanvasView {
                     onSaveUserDefault: { settings in
                         onSaveSubtitleStyleUserSettings(settings)
                     },
-                    isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
-                    isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
-                    onSetSpeakerLearningEnabled: { enabled in
+                    subtitleSaveFormat: editorInterfaceSettings.subtitleSaveFormat,
+                    onSetSubtitleSaveFormat: { format in
                         onApplyEditorInterfaceSettings(
-                            editorInterfaceSettings.updatingSpeakerLearningEnabled(enabled)
+                            editorInterfaceSettings.updatingSubtitleSaveFormat(format)
                         )
                     },
-                    onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles
+                    keyboardHeight: layoutKeyboardHeight
                 )
             }
             // ONE merged 자동 자막 menu (owner): the standalone Auto Caption

@@ -30,6 +30,10 @@ struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
 struct SubtitleEditorScrubTranscriptPromotionState {
     let isPromoted: Bool
     let usesEditModeRowPresentation: Bool
+    /// True while normal-mode playback lets this retained surface own the
+    /// boundary-to-boundary center offset. Falling false ends that drive and
+    /// mirrors the shipping list's one final handoff offset.
+    let isPlaybackFollowActive: Bool
     /// The row whose selection chrome the surface paints while no scrub drive
     /// is live (at rest the shipping list owns selection truth).
     let mirroredActiveSubtitleID: UUID?
@@ -100,10 +104,11 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     var gapActionDisabledColor: UIColor = .gray
 }
 
-/// Normal-mode timeline navigation uses a retained UIKit transcript instead of
-/// swapping one synthetic row over a frozen list. UICollectionView keeps only
-/// the surrounding rows resident, reuses/prefetches cells, and moves the whole
-/// transcript to the next centered row. Its lightweight cells consume
+/// Normal-mode timeline navigation and playback follow use a retained UIKit
+/// transcript instead of moving the virtualized SwiftUI list on every input
+/// frame or subtitle boundary. UICollectionView keeps only the surrounding
+/// rows resident, reuses/prefetches cells, and moves the whole transcript to
+/// the next centered row. Its lightweight cells consume
 /// precomputed text/time/speaker presentations and the shipping row metrics;
 /// no SwiftUI host is created or diffed on a boundary frame.
 struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
@@ -917,8 +922,10 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var exposedRowExtensionHeight: CGFloat = 0
     private weak var mirrorScrollDriver: SubtitleEditorScrollDriver?
     /// True between the first intermediate scrub transaction and the release
-    /// frame: the bus owns the offset and at-rest mirroring stands aside.
+    /// frame, or throughout normal-mode playback: the bus owns the offset and
+    /// at-rest mirroring stands aside.
     private var isScrubDriveActive = false
+    private var isPlaybackDriveActive = false
     private let exposureMaskLayer = CAShapeLayer()
     /// 240Hz budget proof (promotion tests): counts full row-packet rebuilds.
     /// A resting reconfigure with an unchanged layout key must not move it.
@@ -963,6 +970,14 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     var renderedSubtitleIDsForTesting: [UUID] {
         presentations.map(\.id)
+    }
+
+    var isPlaybackDriveActiveForTesting: Bool {
+        isPlaybackDriveActive
+    }
+
+    var contentOffsetYForTesting: CGFloat {
+        collectionView.contentOffset.y
     }
 
     override init(frame: CGRect) {
@@ -1066,6 +1081,10 @@ final class SubtitleEditorScrubTranscriptHostView:
                 }
             )
             activeSubtitleID = nil
+            if sourceChanged {
+                isScrubDriveActive = false
+                isPlaybackDriveActive = false
+            }
             // Promotion: the surface rests visible — a layout rebuild must not
             // flash it out. Legacy keeps the transient alpha lifecycle.
             alpha = SubtitleEditorScrubSurfacePromotionPolicy
@@ -1081,9 +1100,18 @@ final class SubtitleEditorScrubTranscriptHostView:
         _ state: SubtitleEditorScrubTranscriptPromotionState,
         scrollDriver: SubtitleEditorScrollDriver?
     ) {
+        let didEndPlaybackDrive = isPlaybackDriveActive
+            && !state.isPlaybackFollowActive
+        if didEndPlaybackDrive {
+            isPlaybackDriveActive = false
+            isScrubDriveActive = false
+            collectionView.layer.removeAllAnimations()
+        }
         isPromoted = state.isPromoted
         usesEditModeRowPresentation = state.usesEditModeRowPresentation
         guard isPromoted else {
+            isPlaybackDriveActive = false
+            isScrubDriveActive = false
             if layer.mask != nil { layer.mask = nil }
             return
         }
@@ -1100,6 +1128,10 @@ final class SubtitleEditorScrubTranscriptHostView:
             if let offsetY = scrollDriver?.currentContentOffsetY {
                 applyMirroredContentOffset(offsetY)
             }
+        }
+        if didEndPlaybackDrive,
+           let offsetY = scrollDriver?.currentContentOffsetY {
+            applyMirroredContentOffset(offsetY)
         }
         if !isScrubDriveActive, activeSubtitleID != state.mirroredActiveSubtitleID {
             applyMirroredSelection(state.mirroredActiveSubtitleID)
@@ -1527,10 +1559,42 @@ final class SubtitleEditorScrubTranscriptHostView:
     }
 
     private func consume(_ transaction: PlaybackActiveSubtitleVisualTransaction) {
-        guard transaction.sourceName == sourceName,
-              transaction.presentationSource.isTimelineScrub else {
+        guard transaction.sourceName == sourceName else {
             return
         }
+        if transaction.presentationSource == .playback {
+            guard SubtitleEditorScrubSurfacePromotionPolicy
+                .consumesPlaybackTransactions(
+                    isPromoted: isPromoted,
+                    usesEditModeRowPresentation: usesEditModeRowPresentation
+                ) else {
+                return
+            }
+            isPlaybackDriveActive = true
+            isScrubDriveActive = true
+            pendingHandoffHide?.cancel()
+            pendingHandoffHide = nil
+            // SwiftUI may publish the mirrored selection before this queued
+            // main-thread sink runs. Force the retained offset even when that
+            // earlier comparison already installed the same row id.
+            applyFocusedRow(from: transaction, forceCenter: true)
+            AutomationLogger.shared.log(
+                "subtitle_editor_playback_retained_follow_applied",
+                fields: [
+                    "project_frame": .int(transaction.currentFrame),
+                    "active_subtitle_id": .string(
+                        transaction.activeSubtitleID?.uuidString ?? ""
+                    ),
+                    "retained_offset_y": .double(
+                        Double(collectionView.contentOffset.y)
+                    ),
+                    "shipping_list_frozen": .bool(true),
+                    "surface": .string("retained_transcript")
+                ]
+            )
+            return
+        }
+        guard transaction.presentationSource.isTimelineScrub else { return }
         // Promotion: the edit-mode transcript is mirror-driven — the shipping
         // list center-follows every boundary and its scroll KVO moves this
         // surface in the same turn. Consuming the bus here too would race it.
@@ -1547,6 +1611,7 @@ final class SubtitleEditorScrubTranscriptHostView:
         #endif
         if transaction.isFinal {
             isScrubDriveActive = false
+            isPlaybackDriveActive = false
             collectionView.layer.removeAllAnimations()
             applyFocusedRow(from: transaction)
             if SubtitleEditorScrubSurfacePromotionPolicy.hidesAfterFinalScrubHandoff(
@@ -1561,6 +1626,7 @@ final class SubtitleEditorScrubTranscriptHostView:
             }
             return
         }
+        isPlaybackDriveActive = false
         isScrubDriveActive = true
         pendingHandoffHide?.cancel()
         pendingHandoffHide = nil
@@ -1572,7 +1638,8 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// skipping the final transaction leaves the old row centered until the
     /// retained transcript disappears.
     private func applyFocusedRow(
-        from transaction: PlaybackActiveSubtitleVisualTransaction
+        from transaction: PlaybackActiveSubtitleVisualTransaction,
+        forceCenter: Bool = false
     ) {
         guard let nextID = transaction.activeSubtitleID
                 ?? transaction.activeSubtitleSegment?.id else {
@@ -1595,6 +1662,9 @@ final class SubtitleEditorScrubTranscriptHostView:
         }
 
         if activeSubtitleID == nextID {
+            if forceCenter {
+                centerRow(at: nextIndex)
+            }
             let wasVisible = alpha > 0
             if !wasVisible {
                 centerRow(at: nextIndex)

@@ -890,6 +890,17 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusOwnerID: UUID? = nil
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        // Boundary drags hand first-responder ownership to the retention
+        // field. Retire the completed-drag shields before that responder's
+        // handoff gate runs; otherwise the real keyboard Hide press is rejected
+        // as if the drag were still transferring focus. For visible text views,
+        // keep the delayed-remount rejection first so a stale outgoing resign
+        // can never be promoted to a user action.
+        if source == "keyboard_retention_text_field" {
+            retireCompletedBoundaryDragPreservationForKeyboardHideIfNeeded(
+                source: source
+            )
+        }
         // A delayed resign from the outgoing UIKit view can arrive after the
         // incoming view has become authoritative.  Consume that exact owner
         // before the stale-owner gate; the incoming owner's real Hide must
@@ -899,6 +910,17 @@ final class EditorTextInputNavigationController: ObservableObject {
             focusOwnerID: focusOwnerID
         ) {
             return false
+        }
+        // A finished boundary drag deliberately keeps retention alive for a
+        // short focus-settle window. If the user presses Hide inside that
+        // window, those now-obsolete shields used to reject the intent and the
+        // retention responder immediately raised the keyboard again. The
+        // pending release task proves the finger is already up; retire only
+        // that completed-drag state before classifying the authoritative Hide.
+        if source != "keyboard_retention_text_field" {
+            retireCompletedBoundaryDragPreservationForKeyboardHideIfNeeded(
+                source: source
+            )
         }
         if let focusOwnerID,
            !isAuthoritativeSubtitleTextInputFocusOwner(id: focusOwnerID) {
@@ -959,6 +981,31 @@ final class EditorTextInputNavigationController: ObservableObject {
             flush: true
         )
         return true
+    }
+
+    private func retireCompletedBoundaryDragPreservationForKeyboardHideIfNeeded(
+        source: String
+    ) {
+        guard boundaryDragKeyboardPreservationSegmentID != nil,
+              pendingBoundaryDragKeyboardPreservationReleaseTask != nil else {
+            return
+        }
+        let segmentID = boundaryDragKeyboardPreservationSegmentID
+        clearBoundaryDragKeyboardPreservation()
+        pendingSubtitleEditorTransferTargetID = nil
+        keyboardRetentionInputSegmentID = nil
+        armKeyboardNavigationInteractionSource(nil)
+        keyboardNavigationResignShieldSegmentID = nil
+        clearFocusAcquisitionShield()
+        clearResponderReplacementHideShield()
+        logLifecycle(
+            phase: "completed_boundary_drag_retired_for_keyboard_hide",
+            fields: [
+                "source": .string(source),
+                "segment_id": .string(segmentID?.uuidString ?? "")
+            ],
+            flush: true
+        )
     }
 
     @discardableResult
@@ -1525,6 +1572,31 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         logLifecycle(phase: "keyboard_retention_kept_active")
+    }
+
+    /// After pencil entry publishes its logical edit session, it asks the
+    /// stable hidden responder to raise the software keyboard before SwiftUI
+    /// can reconcile the editing branch. The visible text view then takes over
+    /// the same responder session after its cached frame is mounted, avoiding a
+    /// blank/edit-layout-first transition without leaking focus from a rejected
+    /// entry.
+    @discardableResult
+    func prewarmSoftwareKeyboardForEditingEntry(to segmentID: UUID) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
+        guard !suppressesUnsolicitedSoftwareKeyboardRaise else { return false }
+        subtitleTextInputFocusTargetID = segmentID
+        keyboardRetentionInputSegmentID = nil
+        activateKeyboardRetention()
+        let claimed = keyboardRetentionTextField?.isFirstResponder == true
+        logLifecycle(
+            phase: "editing_entry_keyboard_prewarmed",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "first_responder_claimed": .bool(claimed)
+            ],
+            flush: true
+        )
+        return claimed
     }
 
     func handleKeyboardRetentionTextInput(_ text: String) {

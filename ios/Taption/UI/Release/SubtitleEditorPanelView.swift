@@ -190,6 +190,12 @@ struct SubtitleEditorPanelView: View {
     /// root re-evaluation refreshes it (pause, stop, selection, edit, media
     /// swap), the bus value is cleared and the parameter wins again.
     @State private var playbackBusOverride: SubtitleEditorPlaybackBusOverride?
+    /// Last non-gap row centered by the retained playback transcript. It also
+    /// keeps that surface in bus-drive mode through the pause reconciliation;
+    /// the following `onChange` writes the shipping list's final center first,
+    /// then clears this handoff token so mirroring can resume without a frame at
+    /// the old offset.
+    @State private var retainedPlaybackHandoffTargetID: UUID?
     /// Owner (07-29) 1: the subtitle the 1-E marker preview was pinned to when
     /// a timeline drag scrubbed the playhead out of it.
     ///
@@ -464,6 +470,17 @@ struct SubtitleEditorPanelView: View {
                                             scrollToVisibleTarget(animated: false)
                                         }
                                         .onChange(of: effectiveActiveSubtitleID) { previousValue, newValue in
+                                            // Normal-mode playback is drawn by
+                                            // the retained transcript above
+                                            // this list. Keep the virtualized
+                                            // SwiftUI list frozen at each
+                                            // boundary; pause/stop performs one
+                                            // explicit centered handoff below.
+                                            guard !usesRetainedPlaybackFollow
+                                                    || playbackBusOverride?.followSource
+                                                        != .playback else {
+                                                return
+                                            }
                                             guard !blocksActiveAutoScroll else {
                                                 return
                                             }
@@ -839,17 +856,27 @@ struct SubtitleEditorPanelView: View {
             case .globalCanvas:
                 .globalCanvas
             }
+            if transaction.presentationSource == .playback,
+               supportsRetainedPlaybackFollow,
+               let activeSubtitleID = transaction.activeSubtitleID {
+                retainedPlaybackHandoffTargetID = activeSubtitleID
+            }
             playbackBusOverride = SubtitleEditorPlaybackBusOverride(
                 activeSubtitleID: transaction.activeSubtitleID,
                 followSource: followSource
             )
         }
-        .onChange(of: activeSubtitleID) { _, _ in
+        .onChange(of: activeSubtitleID) { _, newValue in
             // A root re-evaluation refreshed the parameter (pause/stop/selection/
             // edit/media swap): re-anchor on it. Mid-playback the parameter only
             // ever changes to the same value the bus already delivered, so this
             // never fights a live transaction.
-            playbackBusOverride = nil
+            if isPlaying
+                || !settleRetainedPlaybackFollowIfNeeded(
+                    fallbackID: newValue
+                ) {
+                playbackBusOverride = nil
+            }
             // The anchor moved, so a stale scrub dismissal cannot apply to it.
             if markerPreviewScrubDismissedAnchorID != nil {
                 markerPreviewScrubDismissedAnchorID = nil
@@ -857,11 +884,18 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: sourceName) { _, _ in
             playbackBusOverride = nil
+            retainedPlaybackHandoffTargetID = nil
             markerPreviewScrubDismissedAnchorID = nil
         }
         .onChange(of: isPlaying) { _, isPlaying in
-            if !isPlaying, playbackBusOverride?.followSource == .playback {
-                playbackBusOverride = nil
+            if !isPlaying,
+               playbackBusOverride?.followSource == .playback
+                    || retainedPlaybackHandoffTargetID != nil {
+                if !settleRetainedPlaybackFollowIfNeeded(
+                    fallbackID: activeSubtitleID
+                ) {
+                    playbackBusOverride = nil
+                }
             }
         }
         .onChange(of: hidesTopActions) { _, hidesActions in
@@ -1545,6 +1579,19 @@ struct SubtitleEditorPanelView: View {
     static let usesPromotedScrubSurface =
         SubtitleEditorScrubSurfacePromotionPolicy.isPromotedInProcess
 
+    private var supportsRetainedPlaybackFollow: Bool {
+        SubtitleEditorScrubSurfacePromotionPolicy
+            .consumesPlaybackTransactions(
+                isPromoted: Self.usesPromotedScrubSurface,
+                usesEditModeRowPresentation: usesEditModeRowPresentation
+            )
+    }
+
+    private var usesRetainedPlaybackFollow: Bool {
+        supportsRetainedPlaybackFollow
+            && (isPlaying || retainedPlaybackHandoffTargetID != nil)
+    }
+
     /// Edit mode exposes the live shipping row through the promoted surface:
     /// the caret, the 1-B in-place overlay and keyboard text editing all
     /// render there. The editing row wins over the playhead highlight.
@@ -1562,6 +1609,7 @@ struct SubtitleEditorPanelView: View {
         return SubtitleEditorScrubTranscriptPromotionState(
             isPromoted: Self.usesPromotedScrubSurface,
             usesEditModeRowPresentation: usesEditModeRowPresentation,
+            isPlaybackFollowActive: usesRetainedPlaybackFollow,
             mirroredActiveSubtitleID: renderedActiveSubtitleID
                 ?? renderedSelectedSubtitleID,
             exposedRowID: exposedRowID,
@@ -1569,6 +1617,34 @@ struct SubtitleEditorPanelView: View {
                 scrubSurfaceExposedRowExtensionHeight(for:)
             ) ?? 0
         )
+    }
+
+    /// Normal playback keeps the shipping SwiftUI list inert at every subtitle
+    /// boundary. When playback ends, commit exactly one center position before
+    /// clearing the bus override; the retained host then mirrors this offset
+    /// and returns scroll authority without a visible anchor change.
+    @discardableResult
+    private func settleRetainedPlaybackFollowIfNeeded(
+        fallbackID: UUID?
+    ) -> Bool {
+        guard supportsRetainedPlaybackFollow,
+              retainedPlaybackHandoffTargetID != nil
+                || playbackBusOverride?.followSource == .playback else {
+            return false
+        }
+        if let targetID = retainedPlaybackHandoffTargetID
+            ?? playbackBusOverride?.activeSubtitleID
+            ?? fallbackID {
+            scrollTo(
+                id: targetID,
+                animated: false,
+                source: .playback,
+                behaviorOverride: .center
+            )
+        }
+        retainedPlaybackHandoffTargetID = nil
+        self.playbackBusOverride = nil
+        return true
     }
 
     /// 1-B: the exposed window must include the in-place overlay's downward

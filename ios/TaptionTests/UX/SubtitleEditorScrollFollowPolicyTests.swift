@@ -263,7 +263,8 @@ struct SubtitleEditorScrollFollowPolicyTests {
     @Test func retainedScrubTranscriptFreezesShippingListDuringNavigation() {
         for source in [
             SubtitleEditorScrollFollowSource.globalCanvas,
-            .timelineTrackpad
+            .timelineTrackpad,
+            .playback
         ] {
             #expect(
                 !SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(

@@ -136,11 +136,12 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
             return false
         }
         if usesRetainedScrubTranscript,
-           source == .globalCanvas || source == .timelineTrackpad {
-            // The normal-mode scrub surface is a retained transcript. Moving
-            // the virtualized UIScrollView on every navigation frame would
-            // both let the highlight escape the viewport between boundaries
-            // and reintroduce the measured subtitle-editor hitch.
+           source == .globalCanvas || source == .timelineTrackpad
+               || source == .playback {
+            // The normal-mode navigation surface is a retained transcript.
+            // Moving the virtualized UIScrollView on every scrub frame or
+            // playback boundary would both let the highlight escape the
+            // viewport and reintroduce the measured subtitle-editor hitch.
             return false
         }
         if source == .globalCanvas {

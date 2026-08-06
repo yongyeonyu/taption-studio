@@ -89,7 +89,9 @@ struct EditorKeyboardExitContractSourceTests {
         )
         #expect(classifierBody.contains("isAuthoritativeSubtitleTextInputFocusOwner"))
         #expect(classifierBody.contains("software_keyboard_dismiss_classification_rejected_stale_focus_owner"))
-        #expect(classifierBody.contains("guard shouldClassifyBlockedResignAsUserKeyboardDismiss else"))
+        #expect(classifierBody.contains("guard shouldClassifyBlockedResignAsUserKeyboardDismiss"))
+        #expect(classifierBody.contains("|| isSettledIncomingReplacementOwner else"))
+        #expect(classifierBody.contains("retireCompletedBoundaryDragPreservationForKeyboardHideIfNeeded"))
         #expect(classifierBody.contains("software_keyboard_dismiss_intent_classified"))
 
         let deliveryBody = try sourceSlice(
@@ -334,7 +336,7 @@ struct EditorKeyboardExitContractSourceTests {
         where sourceURL.pathExtension == "swift" {
             let source = try String(contentsOf: sourceURL, encoding: .utf8)
             #expect(
-                !source.contains("editorMode ="),
+                !source.contains("editorMode = ."),
                 "Direct editorMode writer remains in \(sourceURL.lastPathComponent)"
             )
         }

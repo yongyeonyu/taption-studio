@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import QuartzCore
 import UIKit
 import os
 
@@ -640,6 +641,7 @@ struct WaveformPanelView: View {
         residentViewportCount: CGFloat
     ) {
         guard let window else { return }
+        let now = CACurrentMediaTime()
         WaveformSurfaceStateLedger.shared.recordRetainedPage(
             originX: window.startX,
             width: window.width,
@@ -649,7 +651,31 @@ struct WaveformPanelView: View {
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,
             isInteractionActive: BackgroundAnalysisInteractionGate.shared
-                .isInteractionActive
+                .isInteractionActive,
+            now: now
+        )
+        let pinchActive = TimelinePinchSurfaceCoordinator.shared
+            .isPinchPresentationActive
+        WaveformPresentedFrameTelemetryLedger.shared.recordContentPage(
+            WaveformContentPagePresentationTrace(
+                ownerRole: "waveform_panel_content",
+                ownerID: refillDirectionTracker.settleHoldOwnerKey,
+                refillDirection: WaveformSurfaceStatePolicy.directionName(
+                    refillDirectionTracker.currentDirection
+                ),
+                contentWidth: layout.contentWidth,
+                originX: window.startX,
+                width: window.width,
+                rasterGeneration: WaveformSurfaceStateLedger.shared
+                    .snapshot.rasterGeneration,
+                totalFrames: max(1, timelineTotalFrames)
+            ),
+            presentationHeld:
+                WaveformRetainedPageSettleHold.isRetainedPageHoldActive(
+                    now: now
+                ) || pinchActive,
+            pinchActive: pinchActive,
+            now: now
         )
     }
 

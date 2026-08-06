@@ -639,6 +639,22 @@ extension EditorCanvasView {
         let targetMatches = publishedSession?.targetSegmentID == segmentID
         let surfaceMatches = publishedSession?.surface == entrySurface
         let logicalSessionPublished = targetMatches && surfaceMatches
+        // SwiftUI cannot reconcile the newly published edit scene until this
+        // input callback returns. Claim the stable responder after publication
+        // but before that return: the keyboard still appears ahead of the
+        // cached edit frame, while a rejected/stale entry can no longer leave a
+        // hidden normal-mode responder holding first-responder state.
+        let keyboardPrewarmed: Bool
+        if logicalSessionPublished {
+            textInputNavigationController.noteUserRequestedTextEditingEntry(
+                source: "\(source)_keyboard_prewarm"
+            )
+            keyboardPrewarmed = !isHardwareKeyboardActiveForInputRouting
+                && textInputNavigationController
+                    .prewarmSoftwareKeyboardForEditingEntry(to: segmentID)
+        } else {
+            keyboardPrewarmed = false
+        }
         let result: String
         if logicalSessionPublished {
             result = "entered_focus_pending"
@@ -659,6 +675,7 @@ extension EditorCanvasView {
                 "logical_session_published": .bool(logicalSessionPublished),
                 "responder_focus_initial_delay_ms": .int(0),
                 "responder_focus_deferred": .bool(true),
+                "software_keyboard_prewarmed": .bool(keyboardPrewarmed),
                 "published_focus_state": .string(
                     publishedSession.map { "\($0.focusState)" } ?? ""
                 )

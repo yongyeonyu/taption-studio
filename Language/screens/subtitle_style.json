@@ -525,6 +525,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleStyleSRTColorTagsTitle",
+      "source": "SRT Color Tags",
+      "eng": "SRT Color Tags",
+      "kor": "SRT 색상 태그",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleStyleSRTColorTagsOffTitle",
+      "source": "Off",
+      "eng": "Off",
+      "kor": "끄기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleStyleSRTColorTagsOnTitle",
+      "source": "On",
+      "eng": "On",
+      "kor": "켜기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleStyleLineSpacingTitle",
       "source": "Line Spacing",
       "eng": "Line Spacing",

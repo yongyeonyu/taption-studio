@@ -25,6 +25,26 @@ import Testing
 /// request that the flag does not gate.
 struct EditorExplicitKeyboardHideStickinessTests {
 
+    @MainActor
+    @Test func hideImmediatelyAfterBoundaryDragRetiresTheSettlePreservation() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: "end",
+            behavior: "trim"
+        )
+        controller.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
+
+        #expect(controller.isBoundaryDragKeyboardPreservationActive)
+        #expect(
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "keyboard_retention_text_field"
+            )
+        )
+        #expect(!controller.isBoundaryDragKeyboardPreservationActive)
+    }
+
     // MARK: - The hide sticks
 
     @MainActor

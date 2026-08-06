@@ -73,7 +73,6 @@ extension SubtitleStylePopupView {
                     speakerSlotSelector
                     speakerSlotCard(for: selectedSpeakerIndex)
                     speakerColorMappingNote
-                    speakerVoiceLearningSection
                 }
             }
         }
@@ -379,104 +378,6 @@ extension SubtitleStylePopupView {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// 화자 목소리 학습, mirrored into 자막 > 화자 on owner request (2026-07-29).
-    ///
-    /// This is the existing on-device remembered-voice feature
-    /// (`SpeakerVoiceProfileLibrary` written by a `영상 분석` speaker pass and
-    /// stored in the project bundle), not a new model and not voice cloning. The
-    /// section only reads and writes the gate that already governs it, so turning
-    /// it off here is the same off as in 설정 > 음성. Forget stays next to the
-    /// switch because a feature that stores voice data needs a visible delete.
-    var speakerVoiceLearningSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningTitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.panelTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-
-            Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningDetail))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !isSpeakerRecognitionEnabled {
-                Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningRequiresRecognitionDetail))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("text.subtitle_style.speaker_learning.requires_recognition")
-            }
-
-            HStack(spacing: 6) {
-                speakerLearningModeButton(
-                    title: uiText(AppUIStrings.subtitleStyleSpeakerLearningOnTitle),
-                    enabled: true
-                )
-                speakerLearningModeButton(
-                    title: uiText(AppUIStrings.subtitleStyleSpeakerLearningOffTitle),
-                    enabled: false
-                )
-
-                Spacer(minLength: 8)
-
-                Button(uiText(AppUIStrings.subtitleStyleSpeakerLearningForgetTitle)) {
-                    onForgetLearnedSpeakerVoices()
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 10)
-                .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                )
-                .accessibilityIdentifier("button.subtitle_style.speaker_learning.forget")
-            }
-        }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.chromeWash(0.02))
-        .taptionSoftCardChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.08)
-        )
-        .accessibilityIdentifier("section.subtitle_style.speaker_learning")
-    }
-
-    func speakerLearningModeButton(title: String, enabled: Bool) -> some View {
-        let isSelected = isSpeakerLearningEnabled == enabled
-        return Button(title) {
-            onSetSpeakerLearningEnabled(enabled)
-        }
-        .buttonStyle(.plain)
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .semibold
-        ))
-        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-        .frame(
-            width: 72,
-            height: TaptionControlMetrics.minimumTouchTargetHeight
-        )
-        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-        .taptionSoftControlChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.14)
-        )
-        .disabled(!isSpeakerRecognitionEnabled)
-        .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
-        .accessibilityIdentifier("button.subtitle_style.speaker_learning.\(enabled ? "on" : "off")")
     }
 
     /// Owner request (이름·이모지 기억): the card header shows the name the
