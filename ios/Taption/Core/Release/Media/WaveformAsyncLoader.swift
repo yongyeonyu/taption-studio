@@ -642,6 +642,35 @@ enum WaveformAsyncLoader {
         }
     }
 
+    /// Reads only the already-built waveform cache for a Photos-library asset.
+    ///
+    /// Project open deliberately delays extraction until the player has shown
+    /// its first frame. That delay must not also delay a disk/memory cache hit:
+    /// the cached pixels are cheap to restore and keep the waveform visible if
+    /// the user starts dragging while the background refresh is still gated.
+    nonisolated static func cachedPreview(
+        request: WaveformAsyncAssetLoadRequest
+    ) -> Task<WaveformAsyncLoadResult?, Never> {
+        Task(priority: .utility) {
+            let start = DiagnosticsClock.now()
+            guard !Task.isCancelled,
+                  let cached = await cachedWaveform(for: request),
+                  !Task.isCancelled else {
+                return nil
+            }
+            return makeResult(
+                requestID: request.requestID,
+                sourceID: request.sourceID,
+                durationHint: request.durationHint,
+                fps: request.fps,
+                waveform: cached.waveform,
+                elapsedMilliseconds: elapsedMilliseconds(since: start),
+                cacheHit: true,
+                cacheSource: cached.source
+            )
+        }
+    }
+
     nonisolated static func load(
         request: WaveformAsyncLoadRequest,
         extractor: @escaping @Sendable (URL) async -> WaveformPeakResult

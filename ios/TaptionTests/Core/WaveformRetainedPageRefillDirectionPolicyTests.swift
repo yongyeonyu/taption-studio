@@ -647,17 +647,12 @@ struct WaveformRetainedPageRefillDirectionPolicyTests {
             "Taption/UI/Release/TimelineTrackHostView.swift"
         )
 
-        #expect(
-            source.contains(
-                """
-                direction: refillDirectionTracker.direction(
-                                contentOffsetX: restingContentOffsetX,
-                                viewportWidth: viewportWidth,
-                                contentWidth: contentWidth
-                            )
-                """
-            )
-        )
+        #expect(source.contains("let direction = refillDirectionTracker.direction("))
+        #expect(source.contains("contentOffsetX: restingContentOffsetX"))
+        #expect(source.contains("viewportWidth: viewportWidth"))
+        #expect(source.contains("contentWidth: contentWidth"))
+        #expect(source.contains("direction: direction"))
+        #expect(source.contains("refillDirection: direction"))
         // Survives reformatting: the lane may spell the gate out, but it may
         // never opt out of the hold.
         #expect(!source.contains("isInteractionActive: false"))

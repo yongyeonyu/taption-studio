@@ -9,7 +9,8 @@ extension ContentViewModel {
         requestID: UUID,
         waveform: WaveformPeakResult,
         cache: WaveformLowResolutionCache,
-        elapsedMilliseconds: Int
+        elapsedMilliseconds: Int,
+        cacheSource: String = "loader_notification"
     ) {
         guard waveformRequestID == requestID,
               waveformLoadState.isLoading,
@@ -40,6 +41,7 @@ extension ContentViewModel {
                 "peak_count": .int(waveform.waveform.count),
                 "cache_level_count": .int(resolvedCache.levels.count),
                 "elapsed_ms": .int(max(0, elapsedMilliseconds)),
+                "cache_source": .string(cacheSource),
                 "background_refresh_active": .bool(true),
                 "status": .string("cache_presented")
             ]

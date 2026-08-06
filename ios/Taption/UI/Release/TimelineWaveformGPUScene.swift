@@ -939,30 +939,56 @@ nonisolated enum TimelineWaveformGPUScenePlan {
 }
 
 nonisolated enum TimelineWaveformInteractionFallbackPolicy {
-    /// Pinch keeps the vector Metal path. Scaling the retained Canvas would
-    /// stretch its rasterized waveform and violate the fixed-screen geometry
-    /// contract. Paused pan/scrub/trim instead uses the already-resident Canvas
-    /// because its CALayer translation lands in the same transaction as every
-    /// other retained lane.
+    /// Shipping keeps the vector Metal pixels visible for pinch, pan, scrub and
+    /// trim. The retained Canvas uses a different column rasterizer, so exposing
+    /// it during a drag changes the apparent resolution even when both surfaces
+    /// have identical frame geometry. The old hand-off remains available only
+    /// as an explicit diagnostic A/B override.
     ///
     /// `retainedPagePresentsCurrentGeometry` is the present-until-replaced
     /// gate: the hand-off hides a surface that HAS pixels, so it may only
-    /// happen toward a page that has them too. It defaults to `true`, which is
-    /// the exact shipping decision for every caller that cannot observe the
-    /// retained page.
+    /// happen toward a page that has them too. It defaults to `true` for
+    /// diagnostic callers that cannot observe the retained page; the separate
+    /// renderer-change gate remains disabled in shipping builds.
     static func presentsRetainedCanvas(
         isInteractionActive: Bool,
         isPinchActive: Bool,
         isGPUSceneReady: Bool,
         cacheIsEmpty: Bool,
-        retainedPagePresentsCurrentGeometry: Bool = true
+        retainedPagePresentsCurrentGeometry: Bool = true,
+        allowsRendererChange: Bool = true
     ) -> Bool {
-        isInteractionActive
+        allowsRendererChange
+            && isInteractionActive
             && !isPinchActive
             && isGPUSceneReady
             && !cacheIsEmpty
             && retainedPagePresentsCurrentGeometry
     }
+
+    /// The user-visible default is one renderer for the complete gesture.
+    /// `AISS_WAVEFORM_INTERACTION_RENDERER=canvas` exists only so a device run
+    /// can reproduce and compare the retired hand-off without another build.
+    static let defaultAllowsRendererChange = false
+
+    static func allowsRendererChange(forRawValue rawValue: String?) -> Bool {
+        guard let rawValue else { return defaultAllowsRendererChange }
+        switch rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+        case "1", "canvas", "retained_canvas", "fallback":
+            return true
+        default:
+            return false
+        }
+    }
+
+    static let resolvedAllowsRendererChange: Bool = {
+        guard let rawValue = getenv("AISS_WAVEFORM_INTERACTION_RENDERER") else {
+            return defaultAllowsRendererChange
+        }
+        return allowsRendererChange(forRawValue: String(cString: rawValue))
+    }()
 
     /// Float noise only. Both owners derive the content width from the same
     /// zoom state, so a real zoom step is orders of magnitude larger than this.
@@ -3124,7 +3150,10 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                         TimelineWaveformInteractionFallbackPolicy
                             .keepsProvenSurfaceUntilReplaced
                             ? retainedPageIsCurrent
-                            : true
+                            : true,
+                    allowsRendererChange:
+                        TimelineWaveformInteractionFallbackPolicy
+                            .resolvedAllowsRendererChange
                 )
         if presentsRetainedCanvas {
             beginInteractionFallback(

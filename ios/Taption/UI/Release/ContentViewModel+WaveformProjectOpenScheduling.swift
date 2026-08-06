@@ -14,6 +14,12 @@ extension ContentViewModel {
                 source: "project_player_ready_waveform_gate",
                 requestID: metadataRequestID
             )
+            startProjectOpenCachedWaveformPreview(
+                from: asset,
+                sourceID: sourceID,
+                cacheKey: cacheKey,
+                requestID: requestID
+            )
             deferredWaveformStartTask?.cancel()
             markProjectOpenWaveformDeferredStartedIfNeeded(
                 requestID: requestID,
@@ -91,6 +97,54 @@ extension ContentViewModel {
                     cacheKey: cacheKey,
                     requestID: requestID
                 )
+            }
+        }
+
+        /// Restores a valid disk/memory waveform before the player-ready gate
+        /// releases the heavier extraction refresh. This task never decodes
+        /// media, so it cannot compete with the player's first frame.
+        func startProjectOpenCachedWaveformPreview(
+            from asset: AVAsset,
+            sourceID: String,
+            cacheKey: String?,
+            requestID: UUID
+        ) {
+            waveformCachedPreviewTask?.cancel()
+            let request = WaveformAsyncAssetLoadRequest(
+                requestID: requestID,
+                asset: asset,
+                sourceID: sourceID,
+                cacheKey: cacheKey,
+                durationHint: videoState.duration > 0 ? videoState.duration : nil,
+                fps: videoState.fps,
+                priorityFrameWindow: nil,
+                publishesProgress: false,
+                refreshesCachedResult: false
+            )
+            let task = waveformAssetCachedPreviewLoader(request)
+            waveformCachedPreviewTask = task
+            Task { [weak self] in
+                let result = await task.value
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.waveformRequestID == requestID else {
+                        return
+                    }
+                    self.waveformCachedPreviewTask = nil
+                    guard let result,
+                          result.cacheHit,
+                          !result.waveform.waveform.isEmpty,
+                          !result.cache.isEmpty else {
+                        return
+                    }
+                    self.applyCachedWaveformPreview(
+                        requestID: requestID,
+                        waveform: result.waveform,
+                        cache: result.cache,
+                        elapsedMilliseconds: result.elapsedMilliseconds,
+                        cacheSource: "project_open_eager_\(result.cacheSource)"
+                    )
+                }
             }
         }
 }

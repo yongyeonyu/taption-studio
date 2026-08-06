@@ -11,6 +11,8 @@ extension ContentViewModel {
                 || waveformSpeechRegionCombinedLoadTask != nil
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
+            waveformCachedPreviewTask?.cancel()
+            waveformCachedPreviewTask = nil
             waveformLoadTask?.cancel()
             waveformLoadTask = nil
             waveformSpeechRegionCombinedLoadTask?.cancel()

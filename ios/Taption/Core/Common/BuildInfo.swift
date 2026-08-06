@@ -1,18 +1,31 @@
 import Foundation
 
 /// Build provenance surfaced in the diagnostics log header so a captured log can
-/// be tied to the exact source it was built from. `commitSHA` / `buildTag` are
-/// updated on every substantive push (the branch has no build-phase git script),
-/// so if a log shows an old tag the device is running a stale build.
+/// be tied to the exact source it was built from. The app target generates the
+/// resource from Git on every build; these values are never hand-maintained.
 enum BuildInfo {
-    /// Short git SHA of the branch tip this source was last synced to. Updated on
-    /// each substantive push.
-    static let commitSHA = "c2e75c1"
+    private static let provenance: [String: String] = {
+        guard let url = Bundle.main.url(
+            forResource: "TaptionBuildProvenance",
+            withExtension: "plist"
+        ),
+        let data = try? Data(contentsOf: url),
+        let value = try? PropertyListSerialization.propertyList(
+            from: data,
+            options: [],
+            format: nil
+        ) as? [String: String] else {
+            return [:]
+        }
+        return value
+    }()
 
-    /// Human-readable build generation tag (bumped every substantive push). Lets
-    /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "managed cache cleanup and caption progress proof"
+    /// Full Git SHA, with `-dirty` only for a build made from tracked edits.
+    static let commitSHA = provenance["commit_sha"] ?? "unavailable"
 
-    /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
-    static let sourceDate = "2026-07-12"
+    /// Branch plus short SHA for quick visual identification in a device log.
+    static let buildTag = provenance["build_tag"] ?? "unavailable"
+
+    /// Commit date (yyyy-MM-dd).
+    static let sourceDate = provenance["source_date"] ?? "unavailable"
 }

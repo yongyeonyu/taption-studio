@@ -6,6 +6,8 @@ extension ContentViewModel {
 
         func startWaveformLoad(from url: URL, requestID: UUID) {
             deferredWaveformStartTask?.cancel()
+            waveformCachedPreviewTask?.cancel()
+            waveformCachedPreviewTask = nil
             // rev430 atomic D: restore the project-bundled canonical waveform
             // directly BEFORE scheduling any extraction. A valid bundle presents
             // the peaks with zero extractor invocations; a missing/stale/corrupt
@@ -47,6 +49,8 @@ extension ContentViewModel {
             requestID: UUID
         ) {
             deferredWaveformStartTask?.cancel()
+            waveformCachedPreviewTask?.cancel()
+            waveformCachedPreviewTask = nil
             let resourceBudget = AdaptiveResourceGovernor.shared.currentBudget
             let request = WaveformAsyncAssetLoadRequest(
                 requestID: requestID,

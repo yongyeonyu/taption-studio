@@ -193,6 +193,21 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
         )
     }
 
+    func testShippingRendererPolicyKeepsMetalVisibleForTheWholeDrag() {
+        XCTAssertFalse(
+            TimelineWaveformInteractionFallbackPolicy.presentsRetainedCanvas(
+                isInteractionActive: true,
+                isPinchActive: false,
+                isGPUSceneReady: true,
+                cacheIsEmpty: false,
+                retainedPagePresentsCurrentGeometry: true,
+                allowsRendererChange:
+                    TimelineWaveformInteractionFallbackPolicy
+                        .defaultAllowsRendererChange
+            )
+        )
+    }
+
     func testTheRetainedCanvasStaysResidentRegardlessOfTheHandOffGate() {
         // The gate decides WHO presents, never whether the Canvas exists. A
         // hand-off refusal that also unmounted the page would replace one blank

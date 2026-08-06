@@ -1127,6 +1127,7 @@ final class ContentViewModel: ObservableObject {
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
     let waveformAssetLoader: @MainActor @Sendable (WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
+    let waveformAssetCachedPreviewLoader: @MainActor @Sendable (WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult?, Never>
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let speechRegionAssetLoader: @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
@@ -1149,6 +1150,7 @@ final class ContentViewModel: ObservableObject {
     let appEnvironment: AppEnvironment
     let productManager: ProductManager
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
+    var waveformCachedPreviewTask: Task<WaveformAsyncLoadResult?, Never>?
     var waveformSpeechRegionCombinedLoadTask: Task<WaveformSpeechRegionCombinedLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformProgressApplicationState = WaveformProgressApplicationState()
@@ -1340,6 +1342,7 @@ final class ContentViewModel: ObservableObject {
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
         waveformAssetLoader: @escaping @MainActor @Sendable (WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
+        waveformAssetCachedPreviewLoader: @escaping @MainActor @Sendable (WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult?, Never> = WaveformAsyncLoader.cachedPreview,
         speechRegionLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         speechRegionAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         waveformSpeechRegionCombinedAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never> = WaveformSpeechRegionCombinedAsyncLoader.load,
@@ -1471,6 +1474,7 @@ final class ContentViewModel: ObservableObject {
             : forcedRecentProjects
         self.waveformLoader = waveformLoader
         self.waveformAssetLoader = waveformAssetLoader
+        self.waveformAssetCachedPreviewLoader = waveformAssetCachedPreviewLoader
         self.speechRegionLoader = speechRegionLoader
         self.speechRegionAssetLoader = speechRegionAssetLoader
         self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader
@@ -1576,6 +1580,7 @@ final class ContentViewModel: ObservableObject {
     deinit {
         mediaOpenPreparationTask?.cancel()
         waveformLoadTask?.cancel()
+        waveformCachedPreviewTask?.cancel()
         waveformSpeechRegionCombinedLoadTask?.cancel()
         deferredWaveformStartTask?.cancel()
         metadataLoadTask?.cancel()

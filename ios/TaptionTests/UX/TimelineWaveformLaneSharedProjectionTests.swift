@@ -301,7 +301,7 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
     }
 
-    @Test func nonPinchInteractionUsesTheResidentCanvasOnlyWhenItCan() {
+    @Test func diagnosticCanvasFallbackRunsOnlyWhenExplicitlyEnabled() {
         #expect(
             TimelineWaveformInteractionFallbackPolicy
                 .presentsRetainedCanvas(
@@ -347,6 +347,29 @@ struct TimelineWaveformLaneSharedProjectionTests {
                     cacheIsEmpty: true
                 )
         )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive: true,
+                    isPinchActive: false,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: false,
+                    allowsRendererChange: false
+                ),
+            "shipping keeps the same Metal column renderer for drag and release"
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .defaultAllowsRendererChange
+        )
+        #expect(
+            TimelineWaveformInteractionFallbackPolicy
+                .allowsRendererChange(forRawValue: "canvas")
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .allowsRendererChange(forRawValue: nil)
+        )
     }
 
     @Test func interactionFallbackKeepsCanvasWarmAndWaitsForPresentation()
@@ -363,12 +386,10 @@ struct TimelineWaveformLaneSharedProjectionTests {
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"
         )
         #expect(source.contains("beginInteractionFallback("))
+        #expect(source.contains("resolvedAllowsRendererChange"))
         #expect(source.contains("retainedPageIsCurrent: retainedPageIsCurrent"))
-        #expect(
-            source.contains(
-                "drawable.addPresentedHandler { [telemetry, weak self] presented in"
-            )
-        )
+        #expect(source.contains("drawable.addPresentedHandler"))
+        #expect(source.contains("weak self"))
         #expect(
             source.contains(
                 "self.finishInteractionFallbackIfPossible("
