@@ -134,6 +134,53 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(FileManager.default.fileExists(atPath: store.fileURL(forAssetID: asset.id).path))
     }
 
+    @Test func importedAndLegacyAvatarImagesStayInsideDecodeBudget() throws {
+        let tempDirectoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
+        let store = SpeakerAvatarLibraryStore(baseDirectoryURL: tempDirectoryURL)
+        let sourceImageURL = tempDirectoryURL.appendingPathComponent("large-source.png")
+        try FileManager.default.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
+        let largePNGData = try samplePNGData(
+            color: .systemIndigo,
+            size: CGSize(width: 1_600, height: 800)
+        )
+        try largePNGData.write(to: sourceImageURL)
+
+        let imported = try store.importImage(from: sourceImageURL)
+        #expect(imported.pixelWidth == SpeakerAvatarImagePolicy.maximumPixelDimension)
+        #expect(imported.pixelHeight == SpeakerAvatarImagePolicy.maximumPixelDimension / 2)
+
+        let legacyAssetID = "legacy-high-resolution"
+        try largePNGData.write(to: store.fileURL(forAssetID: legacyAssetID))
+        let legacyImage = try #require(store.loadImage(forAssetID: legacyAssetID))
+        let legacyCGImage = try #require(legacyImage.cgImage)
+        #expect(max(legacyCGImage.width, legacyCGImage.height) == SpeakerAvatarImagePolicy.maximumPixelDimension)
+
+        // Exercise the exact catalog + circle-centering route used when the
+        // subtitle style preview restores an avatar saved by an older build.
+        let catalogAssetID = "test-\(UUID().uuidString.lowercased())"
+        let catalogURL = SpeakerAvatarCatalog.sharedStore.fileURL(forAssetID: catalogAssetID)
+        try FileManager.default.createDirectory(
+            at: catalogURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try largePNGData.write(to: catalogURL)
+        defer { try? FileManager.default.removeItem(at: catalogURL) }
+        let centered = try #require(
+            SpeakerAvatarCatalog.resolvedCircleImage(
+                for: SpeakerAvatarCatalog.assetToken(for: catalogAssetID)
+            )
+        )
+        let centeredCGImage = try #require(centered.cgImage)
+        #expect(max(centeredCGImage.width, centeredCGImage.height) <= SpeakerAvatarImagePolicy.maximumPixelDimension)
+    }
+
+    @Test func avatarAlphaScanRejectsUnboundedOrOverflowingBuffers() {
+        #expect(SpeakerAvatarImagePolicy.scanBufferByteCount(width: 1_024, height: 1_024) == 4_194_304)
+        #expect(SpeakerAvatarImagePolicy.scanBufferByteCount(width: 1_025, height: 1) == nil)
+        #expect(SpeakerAvatarImagePolicy.scanBufferByteCount(width: Int.max, height: Int.max) == nil)
+    }
+
     @Test func importImageRejectsUnsupportedFileData() throws {
         let tempDirectoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
@@ -154,11 +201,16 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(rejectedInvalidImage)
     }
 
-    private func samplePNGData(color: UIColor) throws -> Data {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
+    private func samplePNGData(
+        color: UIColor,
+        size: CGSize = CGSize(width: 24, height: 24)
+    ) throws -> Data {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { context in
             color.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+            context.fill(CGRect(origin: .zero, size: size))
         }
         guard let data = image.pngData() else {
             throw SpeakerAvatarLibraryStoreError.failedToEncodePNG

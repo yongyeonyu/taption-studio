@@ -1,5 +1,51 @@
 import Foundation
+import ImageIO
 import UIKit
+
+nonisolated enum SpeakerAvatarImagePolicy {
+    /// Speaker artwork is presented as a small badge, including in UHD export.
+    /// Keeping one 1024px edge retains ample output detail while bounding both
+    /// decode memory and the alpha scan used to center visible artwork.
+    static let maximumPixelDimension = 1_024
+
+    static func scanBufferByteCount(width: Int, height: Int) -> Int? {
+        guard width > 0,
+              height > 0,
+              width <= maximumPixelDimension,
+              height <= maximumPixelDimension else {
+            return nil
+        }
+        let (bytesPerRow, rowOverflow) = width.multipliedReportingOverflow(by: 4)
+        guard !rowOverflow else { return nil }
+        let (byteCount, countOverflow) = bytesPerRow.multipliedReportingOverflow(by: height)
+        return countOverflow ? nil : byteCount
+    }
+}
+
+private nonisolated enum SpeakerAvatarImageDecoder {
+    static func boundedImage(at url: URL) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(
+            url as CFURL,
+            [kCGImageSourceShouldCache: false] as CFDictionary
+        ) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: SpeakerAvatarImagePolicy.maximumPixelDimension,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            options as CFDictionary
+        ) else {
+            return nil
+        }
+        return UIImage(cgImage: thumbnail, scale: 1, orientation: .up)
+    }
+}
 
 enum SpeakerAvatarCropMode: String, CaseIterable, Codable, Sendable {
     case circle
@@ -211,8 +257,7 @@ struct SpeakerAvatarLibraryStore: Sendable {
             }
         }
 
-        let imageData = try Data(contentsOf: sourceURL)
-        guard let image = UIImage(data: imageData) else {
+        guard let image = SpeakerAvatarImageDecoder.boundedImage(at: sourceURL) else {
             throw SpeakerAvatarLibraryStoreError.invalidImageData
         }
         guard let pngData = image.pngData() else {
@@ -227,16 +272,25 @@ struct SpeakerAvatarLibraryStore: Sendable {
         let destinationURL = baseDirectoryURL.appendingPathComponent(filename)
         try pngData.write(to: destinationURL, options: .atomic)
 
-        let pixelSize = image.size
+        let pixelWidth = image.cgImage?.width ?? max(1, Int(image.size.width.rounded()))
+        let pixelHeight = image.cgImage?.height ?? max(1, Int(image.size.height.rounded()))
         let displayName = sourceURL.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         return SpeakerAvatarAsset(
             id: assetID,
             filename: filename,
             displayName: displayName.isEmpty ? "Imported Avatar" : displayName,
-            pixelWidth: max(1, Int(pixelSize.width.rounded())),
-            pixelHeight: max(1, Int(pixelSize.height.rounded())),
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
             createdAt: Date()
         )
+    }
+
+    /// Existing libraries may contain photos imported before avatar dimensions
+    /// were bounded. Decode those through the same thumbnail path as new files
+    /// so merely opening the subtitle-style panel cannot materialize the full
+    /// camera image and feed it to the alpha-centering scan.
+    func loadImage(forAssetID assetID: String) -> UIImage? {
+        SpeakerAvatarImageDecoder.boundedImage(at: fileURL(forAssetID: assetID))
     }
 
     nonisolated func fileURL(forAssetID assetID: String) -> URL {
@@ -442,18 +496,35 @@ enum SpeakerAvatarCatalog {
         guard !hasRegisteredImageCacheShedding else { return }
         hasRegisteredImageCacheShedding = true
         imageCache.countLimit = 256
+        imageCache.totalCostLimit = 96 * 1_024 * 1_024
         AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "speaker_avatar_images") { level in
             Task { @MainActor in
                 switch level {
                 case .none:
                     imageCache.countLimit = 256
+                    imageCache.totalCostLimit = 96 * 1_024 * 1_024
                 case .trimHalf:
                     imageCache.countLimit = 64
+                    imageCache.totalCostLimit = 48 * 1_024 * 1_024
                 case .purgeAll:
                     imageCache.removeAllObjects()
                 }
             }
         }
+    }
+
+    @MainActor private static func cacheImage(_ image: UIImage, forKey key: NSString) {
+        let pixelCost: Int
+        if let cgImage = image.cgImage {
+            let (pixelCount, pixelOverflow) = cgImage.width.multipliedReportingOverflow(
+                by: cgImage.height
+            )
+            let (byteCount, byteOverflow) = pixelCount.multipliedReportingOverflow(by: 4)
+            pixelCost = pixelOverflow || byteOverflow ? 0 : byteCount
+        } else {
+            pixelCost = 0
+        }
+        imageCache.setObject(image, forKey: key, cost: pixelCost)
     }
 
     @MainActor static func resolvedImage(for token: String) -> UIImage? {
@@ -475,7 +546,7 @@ enum SpeakerAvatarCatalog {
                 if let cachedSheet = imageCache.object(forKey: sheetCacheKey) {
                     sourceImage = cachedSheet
                 } else if let loadedSheet = UIImage(contentsOfFile: imageURL.path) {
-                    imageCache.setObject(loadedSheet, forKey: sheetCacheKey)
+                    cacheImage(loadedSheet, forKey: sheetCacheKey)
                     sourceImage = loadedSheet
                 } else {
                     return nil
@@ -488,7 +559,7 @@ enum SpeakerAvatarCatalog {
             let image = avatar.spriteSheetIndex.flatMap {
                 spriteImage(sourceImage, index: $0)
             } ?? sourceImage
-            imageCache.setObject(image, forKey: cacheKey)
+            cacheImage(image, forKey: cacheKey)
             return image
         }
         guard let assetID = assetID(for: token) else {
@@ -498,11 +569,10 @@ enum SpeakerAvatarCatalog {
         if let cachedImage = imageCache.object(forKey: cacheKey) {
             return cachedImage
         }
-        let fileURL = sharedStore.fileURL(forAssetID: assetID)
-        guard let image = UIImage(contentsOfFile: fileURL.path) else {
+        guard let image = sharedStore.loadImage(forAssetID: assetID) else {
             return nil
         }
-        imageCache.setObject(image, forKey: cacheKey)
+        cacheImage(image, forKey: cacheKey)
         return image
     }
 
@@ -522,7 +592,7 @@ enum SpeakerAvatarCatalog {
                 ? .none
                 : .high
         ) ?? image
-        imageCache.setObject(centered, forKey: cacheKey)
+        cacheImage(centered, forKey: cacheKey)
         return centered
     }
 
@@ -552,9 +622,14 @@ enum SpeakerAvatarCatalog {
         guard let source = image.cgImage else { return nil }
         let width = source.width
         let height = source.height
-        guard width > 0, height > 0 else { return nil }
+        guard let byteCount = SpeakerAvatarImagePolicy.scanBufferByteCount(
+            width: width,
+            height: height
+        ) else {
+            return image
+        }
         let bytesPerRow = width * 4
-        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        var pixels = [UInt8](repeating: 0, count: byteCount)
         let scanned = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let baseAddress = buffer.baseAddress,
                   let scanContext = CGContext(
@@ -602,12 +677,21 @@ enum SpeakerAvatarCatalog {
             return image
         }
         guard let visible = source.cropping(to: visibleRect) else { return image }
-        let side = max(1, Int(ceil(max(visibleRect.width, visibleRect.height) * 1.08)))
+        let desiredSide = max(1, Int(ceil(max(visibleRect.width, visibleRect.height) * 1.08)))
+        let side = min(SpeakerAvatarImagePolicy.maximumPixelDimension, desiredSide)
+        let visibleScale = min(
+            1,
+            CGFloat(side) / max(1, max(visibleRect.width, visibleRect.height) * 1.08)
+        )
+        let targetSize = CGSize(
+            width: visibleRect.width * visibleScale,
+            height: visibleRect.height * visibleScale
+        )
         let targetRect = CGRect(
-            x: (CGFloat(side) - visibleRect.width) / 2,
-            y: (CGFloat(side) - visibleRect.height) / 2,
-            width: visibleRect.width,
-            height: visibleRect.height
+            x: (CGFloat(side) - targetSize.width) / 2,
+            y: (CGFloat(side) - targetSize.height) / 2,
+            width: targetSize.width,
+            height: targetSize.height
         )
         guard let drawContext = CGContext(
             data: nil,

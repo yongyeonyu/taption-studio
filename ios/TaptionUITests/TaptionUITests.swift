@@ -4509,9 +4509,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(styleButton.waitForExistence(timeout: 8), "Missing caption button")
         styleButton.tap()
 
-        let applyButton = app.buttons["button.subtitle_style.apply"]
+        let stylePanel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
+        let saveButton = app.buttons["button.subtitle_style.save_user_default"]
         let resetButton = app.buttons["button.subtitle_style.reset"]
-        XCTAssertTrue(applyButton.waitForExistence(timeout: 8), "Missing subtitle style Apply button")
+        XCTAssertTrue(stylePanel.waitForExistence(timeout: 8), "Subtitle style panel did not open")
+        XCTAssertTrue(saveButton.exists, "Missing subtitle style Save button")
         XCTAssertTrue(resetButton.exists, "Missing subtitle style Reset button")
         XCTAssertFalse(app.buttons["button.subtitle_style.cancel"].exists, "Subtitle style popup should not show a visible Cancel button")
 
@@ -4522,27 +4524,27 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(effectTab.exists, "Missing Effect tab")
         XCTAssertTrue(backgroundTab.exists, "Missing Background tab")
 
-        let applyFrame = applyButton.frame
+        let saveFrame = saveButton.frame
         let resetFrame = resetButton.frame
 
         effectTab.tap()
-        let effectApplyFrame = applyButton.frame
+        let effectSaveFrame = saveButton.frame
         let effectResetFrame = resetButton.frame
-        XCTAssertEqual(effectApplyFrame.minY, applyFrame.minY, accuracy: 0.5, "Effect tab should keep the popup footer height stable")
-        XCTAssertEqual(effectApplyFrame.width, applyFrame.width, accuracy: 0.5, "Effect tab should keep the Apply button width stable")
+        XCTAssertEqual(effectSaveFrame.minY, saveFrame.minY, accuracy: 0.5, "Effect tab should keep the popup footer height stable")
+        XCTAssertEqual(effectSaveFrame.width, saveFrame.width, accuracy: 0.5, "Effect tab should keep the Save button width stable")
         XCTAssertEqual(effectResetFrame.minY, resetFrame.minY, accuracy: 0.5, "Effect tab should keep the Reset button height stable")
 
         backgroundTab.tap()
-        let backgroundApplyFrame = applyButton.frame
+        let backgroundSaveFrame = saveButton.frame
         let backgroundResetFrame = resetButton.frame
-        XCTAssertEqual(backgroundApplyFrame.minY, applyFrame.minY, accuracy: 0.5, "Background tab should keep the popup footer height stable")
-        XCTAssertEqual(backgroundApplyFrame.width, applyFrame.width, accuracy: 0.5, "Background tab should keep the Apply button width stable")
+        XCTAssertEqual(backgroundSaveFrame.minY, saveFrame.minY, accuracy: 0.5, "Background tab should keep the popup footer height stable")
+        XCTAssertEqual(backgroundSaveFrame.width, saveFrame.width, accuracy: 0.5, "Background tab should keep the Save button width stable")
         XCTAssertEqual(backgroundResetFrame.minY, resetFrame.minY, accuracy: 0.5, "Background tab should keep the Reset button height stable")
 
         let outsideCoordinate = app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.10))
         outsideCoordinate.tap()
 
-        XCTAssertFalse(applyButton.waitForExistence(timeout: 2), "Subtitle style popup should dismiss when tapping outside")
+        XCTAssertFalse(stylePanel.waitForExistence(timeout: 2), "Subtitle style popup should dismiss when tapping outside")
     }
 
     @MainActor
@@ -4553,16 +4555,16 @@ final class TaptionUITests: XCTestCase {
             ? launchAppWithStagedTrackpadFixture(extraEnvironment: styleEnvironment)
             : launchAppWithLocalFixture(extraEnvironment: styleEnvironment)
         let stylePanel = styleApp.descendants(matching: .any)["panel.subtitle_style"].firstMatch
-        let applyButton = styleApp.buttons["button.subtitle_style.apply"].firstMatch
+        let saveButton = styleApp.buttons["button.subtitle_style.save_user_default"].firstMatch
         XCTAssertTrue(stylePanel.waitForExistence(timeout: 8), "Missing forced landscape style panel")
-        XCTAssertTrue(applyButton.waitForExistence(timeout: 3), "Missing landscape style Apply button")
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Missing landscape style Save button")
         XCTAssertTrue(
             styleApp.frame.insetBy(dx: -1, dy: -1).contains(stylePanel.frame),
             "Landscape style panel escaped the phone viewport: panel=\(stylePanel.frame) viewport=\(styleApp.frame)"
         )
         XCTAssertTrue(
-            styleApp.frame.insetBy(dx: -1, dy: -1).contains(applyButton.frame),
-            "Style footer escaped the phone viewport: button=\(applyButton.frame) viewport=\(styleApp.frame)"
+            styleApp.frame.insetBy(dx: -1, dy: -1).contains(saveButton.frame),
+            "Style footer escaped the phone viewport: button=\(saveButton.frame) viewport=\(styleApp.frame)"
         )
         let styleScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         styleScreenshot.name = "phone-landscape-style-popup-budget"
