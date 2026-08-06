@@ -1616,6 +1616,10 @@
 "No Background" = "No Background";
 "subtitleStyleSpeakerAvatarBorderOnTitle" = "On";
 "subtitleStyleSpeakerAvatarBorderTitle" = "Background";
+"subtitleStyleSpeakerAvatarBackgroundColorTitle" = "Avatar Background Color";
+"Avatar Background Color" = "Avatar Background Color";
+"subtitleStyleSpeakerAvatarBackgroundTransparentTitle" = "Transparent";
+"Transparent" = "Transparent";
 "subtitleStyleSpeakerAvatarBuiltInTitle" = "Built-in";
 "Built-in" = "Built-in";
 "subtitleStyleSpeakerAvatarCharactersTitle" = "Characters";

@@ -377,7 +377,8 @@ struct StyledSubtitleTextView: View {
                     accentColor: speakerColor(for: line.speakerID),
                     size: avatarSize(for: settings),
                     cropMode: line.avatarCropMode ?? .circle,
-                    showsBorder: line.avatarShowsBorder ?? true
+                    showsBorder: line.avatarShowsBorder ?? true,
+                    backgroundColor: line.avatarBackgroundColorHex.map { SpeakerPalette.color(hex: $0) }
                 )
             }
 

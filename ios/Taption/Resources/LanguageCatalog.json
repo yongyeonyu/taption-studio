@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "85f6e38d422b9e34f8d1f339",
+  "signature": "ff61ceb6f28110128f93cbdf",
   "languageFields": [
     "eng",
     "kor",
@@ -12054,6 +12054,34 @@
       "source": "Background",
       "eng": "Background",
       "kor": "배경",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitle_style"
+    },
+    {
+      "variable": "subtitleStyleSpeakerAvatarBackgroundColorTitle",
+      "source": "Avatar Background Color",
+      "eng": "Avatar Background Color",
+      "kor": "아바타 배경색",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitle_style"
+    },
+    {
+      "variable": "subtitleStyleSpeakerAvatarBackgroundTransparentTitle",
+      "source": "Transparent",
+      "eng": "Transparent",
+      "kor": "투명",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

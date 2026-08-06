@@ -1467,6 +1467,10 @@
 "No Background" = "배경 없음";
 "subtitleStyleSpeakerAvatarBorderOnTitle" = "켜기";
 "subtitleStyleSpeakerAvatarBorderTitle" = "배경";
+"subtitleStyleSpeakerAvatarBackgroundColorTitle" = "아바타 배경색";
+"Avatar Background Color" = "아바타 배경색";
+"subtitleStyleSpeakerAvatarBackgroundTransparentTitle" = "투명";
+"Transparent" = "투명";
 "subtitleStyleSpeakerAvatarBuiltInTitle" = "기본 제공";
 "Built-in" = "기본 제공";
 "subtitleStyleSpeakerAvatarCharactersTitle" = "캐릭터";

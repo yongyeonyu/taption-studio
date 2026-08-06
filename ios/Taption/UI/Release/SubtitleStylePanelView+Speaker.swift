@@ -233,6 +233,12 @@ extension SubtitleStylePopupView {
                     speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
                     speakerAvatarBorderRow(for: index)
                 }
+                colorSelector(
+                    title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle),
+                    selection: speakerAvatarBackgroundColorBinding(for: index),
+                    recommendations: Self.avatarBackgroundColorRecommendations,
+                    includeTransparent: true
+                )
             } else {
                 HStack(spacing: 8) {
                     speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
@@ -241,6 +247,12 @@ extension SubtitleStylePopupView {
                     speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
                     speakerAvatarBorderRow(for: index)
                 }
+                colorSelector(
+                    title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle),
+                    selection: speakerAvatarBackgroundColorBinding(for: index),
+                    recommendations: Self.avatarBackgroundColorRecommendations,
+                    includeTransparent: true
+                )
             }
 
             colorSelector(
@@ -419,6 +431,18 @@ extension SubtitleStylePopupView {
         draft.setSpeakerAvatarShowsBorder(showsBorder, for: index)
     }
 
+    func speakerAvatarBackgroundColorBinding(for index: Int) -> Binding<String> {
+        Binding<String>(
+            get: { draft.speakerAvatarBackgroundColorHex(for: index) },
+            set: { draft.setSpeakerAvatarBackgroundColorHex($0, for: index) }
+        )
+    }
+
+    func speakerAvatarBackgroundColor(for index: Int) -> Color? {
+        let hex = draft.speakerAvatarBackgroundColorHex(for: index)
+        return hex.isEmpty ? nil : SpeakerPalette.color(hex: hex)
+    }
+
     func speakerAvatarMainPickerButton(
         token: String?,
         speakerIndex: Int
@@ -436,7 +460,8 @@ extension SubtitleStylePopupView {
                         accentColor: isSelected ? editorInterfaceSettings.palette.accentOnPrimary : accentColor,
                         size: 26,
                         cropMode: speakerAvatarCropMode(for: speakerIndex),
-                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex)
+                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex),
+                        backgroundColor: speakerAvatarBackgroundColor(for: speakerIndex)
                     )
                 } else {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle))
@@ -733,7 +758,8 @@ extension SubtitleStylePopupView {
                         accentColor: isSelected ? editorInterfaceSettings.palette.accentOnPrimary : accentColor,
                         size: 34,
                         cropMode: speakerAvatarCropMode(for: speakerIndex),
-                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex)
+                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex),
+                        backgroundColor: speakerAvatarBackgroundColor(for: speakerIndex)
                     )
                     Text(label)
                         .font(.system(

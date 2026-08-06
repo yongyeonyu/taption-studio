@@ -598,6 +598,8 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarBorderTitle = "Background"
     static let subtitleStyleSpeakerAvatarBorderOnTitle = "On"
     static let subtitleStyleSpeakerAvatarBorderOffTitle = "No Background"
+    static let subtitleStyleSpeakerAvatarBackgroundColorTitle = "Avatar Background Color"
+    static let subtitleStyleSpeakerAvatarBackgroundTransparentTitle = "Transparent"
     static let subtitleStyleSpeakerAvatarCircleTitle = "Circle"
     static let subtitleStyleSpeakerAvatarOriginalTitle = "Original"
     static let subtitleStyleSpeakerAvatarLibraryTitle = "More Avatars"

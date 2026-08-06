@@ -12,15 +12,20 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(snapshot.normalized.favoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
         #expect(SpeakerAvatarCatalog.defaultFavoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
         #expect(snapshot.normalized.favoriteTokens.allSatisfy { SpeakerAvatarCatalog.isBuiltInToken($0) })
-        #expect(SpeakerAvatarCatalog.builtInAvatars.count == 56)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .male).count == 14)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 14)
+        #expect(SpeakerAvatarCatalog.builtInAvatars.count == 120)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .male).count == 46)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 30)
         #expect(SpeakerAvatarCatalog.builtInAvatars(in: .character).count == 14)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 14)
-        #expect(SpeakerAvatarCatalog.pickerBuiltInAvatars.count == 16)
+        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 30)
+        #expect(SpeakerAvatarCatalog.pickerBuiltInAvatars.count == 80)
         #expect(
             SpeakerAvatarCategory.allCases.allSatisfy {
-                SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 4
+                switch $0 {
+                case .male: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 36
+                case .female: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 20
+                case .character: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 4
+                case .animal: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 20
+                }
             }
         )
         #expect(
@@ -29,11 +34,12 @@ struct SpeakerAvatarLibraryStoreTests {
             }
         )
         #expect(avatarsByCategory.values.allSatisfy { avatars in
-            avatars.filter { $0.renderStyle == .pixel }.count == 6
+            avatars.filter { $0.renderStyle == .pixel }.count >= 6
         })
-        #expect(avatarsByCategory.values.allSatisfy { avatars in
-            avatars.filter { $0.aspectRatio == 1.0 }.count == 9
-        })
+        #expect(avatarsByCategory[.male]?.filter { $0.aspectRatio == 1.0 }.count == 41)
+        #expect(avatarsByCategory[.female]?.filter { $0.aspectRatio == 1.0 }.count == 25)
+        #expect(avatarsByCategory[.character]?.filter { $0.aspectRatio == 1.0 }.count == 9)
+        #expect(avatarsByCategory[.animal]?.filter { $0.aspectRatio == 1.0 }.count == 25)
         #expect(avatarsByCategory.values.allSatisfy { avatars in
             avatars.filter { $0.aspectRatio == 2.0 }.count == 5
         })
@@ -41,12 +47,40 @@ struct SpeakerAvatarLibraryStoreTests {
 
     @Test func detailedPixelAvatarsResolveFromOneBoundedSpriteSheet() {
         let detailed = SpeakerAvatarCatalog.builtInAvatars.filter {
-            $0.spriteSheetIndex != nil
+            $0.resourceName == "speaker_avatar_pixel_detail_sheet"
         }
         #expect(detailed.count == 16)
         #expect(Set(detailed.compactMap(\.spriteSheetIndex)) == Set(0..<16))
         #expect(detailed.allSatisfy { $0.resourceName == "speaker_avatar_pixel_detail_sheet" })
         #expect(detailed.allSatisfy { $0.renderStyle == .pixel })
+    }
+
+    @Test func suppliedAndGeneratedAvatarSheetsCoverEveryPickerCategory() throws {
+        let expectedSheets = [
+            "speaker_avatar_pixel_line_people_01_sheet",
+            "speaker_avatar_pixel_line_people_02_sheet",
+            "speaker_avatar_pixel_line_women_sheet",
+            "speaker_avatar_pixel_line_animals_sheet"
+        ]
+        for resourceName in expectedSheets {
+            let avatars = SpeakerAvatarCatalog.pickerBuiltInAvatars.filter {
+                $0.resourceName == resourceName
+            }
+            #expect(avatars.count == 16)
+            #expect(Set(avatars.compactMap(\.spriteSheetIndex)) == Set(0..<16))
+            let firstToken = try #require(avatars.first?.token)
+            #expect(SpeakerAvatarCatalog.resolvedImage(for: firstToken) != nil)
+            #expect(SpeakerAvatarCatalog.resolvedRasterCGImage(for: firstToken) != nil)
+        }
+    }
+
+    @Test func builtInAvatarResourcesRetainTransparentAlphaChannel() throws {
+        for avatar in SpeakerAvatarCatalog.builtInAvatars {
+            let image = try #require(
+                SpeakerAvatarCatalog.resolvedRasterCGImage(for: avatar.token)
+            )
+            #expect(image.alphaInfo != .none)
+        }
     }
 
     @Test func detailedPixelSpriteCellsResolveAsDistinctImages() throws {
@@ -87,7 +121,7 @@ struct SpeakerAvatarLibraryStoreTests {
     @Test func pickerListsOnlyDetailedPixelsButLegacyTokensStillRender()
         throws {
         let picker = SpeakerAvatarCatalog.pickerBuiltInAvatars
-        #expect(picker.count == 16)
+        #expect(picker.count == 80)
         #expect(picker.allSatisfy { $0.spriteSheetIndex != nil })
         #expect(picker.allSatisfy { $0.renderStyle == .pixel })
         #expect(

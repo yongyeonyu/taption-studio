@@ -551,7 +551,8 @@ struct SubtitleStylePopupView: View {
     func colorSelector(
         title: String,
         selection: Binding<String>,
-        recommendations: [String]
+        recommendations: [String],
+        includeTransparent: Bool = false
     ) -> some View {
         controlRow(title: title) {
             HStack(spacing: 7) {
@@ -574,6 +575,35 @@ struct SubtitleStylePopupView: View {
                     .frame(width: 70, alignment: .leading)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+
+                if includeTransparent {
+                    Button {
+                        selection.wrappedValue = ""
+                    } label: {
+                        Image(systemName: "circle.slash")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(
+                                selection.wrappedValue.isEmpty
+                                    ? editorInterfaceSettings.palette.accentOnPrimary
+                                    : editorInterfaceSettings.palette.chromeInk(0.78)
+                            )
+                            .frame(width: 28, height: 28)
+                            .background(
+                                selection.wrappedValue.isEmpty
+                                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                    : editorInterfaceSettings.palette.chromeWash(0.045)
+                            )
+                            .clipShape(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                    style: .continuous
+                                )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundTransparentTitle))
+                    .accessibilityIdentifier("button.subtitle_style.avatar_background.transparent")
+                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
@@ -747,6 +777,18 @@ struct SubtitleStylePopupView: View {
         "#BFE3EC",
         "#D8C4F2",
         "#C9D6FF"
+    ]
+
+    nonisolated static let avatarBackgroundColorRecommendations = [
+        "#FFFFFF",
+        "#000000",
+        "#579DFF",
+        "#75C76B",
+        "#FF9F2F",
+        "#D682FF",
+        "#FF5C8A",
+        "#FFD166",
+        "#2EC4B6"
     ]
 
     static let srtColorRecommendations = [

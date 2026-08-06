@@ -60,7 +60,26 @@ struct SubtitleEditorScrubTranscriptSpeakerBadge {
     let isAssigned: Bool
     let avatarImage: UIImage?
     let avatarCropMode: SpeakerAvatarCropMode
+    let avatarBackgroundColor: UIColor?
     let avatarUsesTemplateTint: Bool
+
+    init(
+        label: String,
+        color: UIColor,
+        isAssigned: Bool,
+        avatarImage: UIImage?,
+        avatarCropMode: SpeakerAvatarCropMode,
+        avatarBackgroundColor: UIColor? = nil,
+        avatarUsesTemplateTint: Bool
+    ) {
+        self.label = label
+        self.color = color
+        self.isAssigned = isAssigned
+        self.avatarImage = avatarImage
+        self.avatarCropMode = avatarCropMode
+        self.avatarBackgroundColor = avatarBackgroundColor
+        self.avatarUsesTemplateTint = avatarUsesTemplateTint
+    }
 }
 
 struct SubtitleEditorScrubTranscriptRowPresentation {
@@ -542,6 +561,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 drawSpeakerAvatar(
                     avatarImage,
                     cropMode: badge.avatarCropMode,
+                    backgroundColor: badge.avatarBackgroundColor,
                     usesTemplateTint: badge.avatarUsesTemplateTint,
                     tintColor: badge.color,
                     in: badgeFrame.insetBy(dx: 1, dy: 1)
@@ -565,6 +585,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     private func drawSpeakerAvatar(
         _ sourceImage: UIImage,
         cropMode: SpeakerAvatarCropMode,
+        backgroundColor: UIColor?,
         usesTemplateTint: Bool,
         tintColor: UIColor,
         in frame: CGRect
@@ -621,6 +642,10 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 width: scaledSize.width,
                 height: scaledSize.height
             )
+        }
+        if let backgroundColor {
+            backgroundColor.setFill()
+            context.fill(frame)
         }
         context.interpolationQuality = usesTemplateTint ? .high : .medium
         image.draw(in: targetFrame)

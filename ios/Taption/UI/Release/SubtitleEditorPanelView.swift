@@ -1092,6 +1092,10 @@ struct SubtitleEditorPanelView: View {
                     avatarCropMode: slotIndex.map {
                         subtitleStyleSettings.speakerAvatarCropMode(for: $0)
                     } ?? .circle,
+                    avatarBackgroundColor: slotIndex.flatMap {
+                        let hex = subtitleStyleSettings.speakerAvatarBackgroundColorHex(for: $0)
+                        return hex.isEmpty ? nil : UIColor(SpeakerPalette.color(hex: hex))
+                    },
                     avatarUsesTemplateTint: symbolImage != nil
                 )
             }

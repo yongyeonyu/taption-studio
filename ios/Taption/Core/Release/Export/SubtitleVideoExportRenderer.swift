@@ -4,12 +4,14 @@ import CoreText
 import Foundation
 import ImageIO
 import OSLog
+import UIKit
 
 struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let text: String
     let avatarToken: String?
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool
+    let avatarBackgroundColorHex: String?
     let speakerColorHex: String?
     /// Leading speaker prefix inside `text`, and the span style it carries.
     ///
@@ -25,6 +27,7 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         avatarToken: String?,
         avatarCropMode: SpeakerAvatarCropMode?,
         avatarShowsBorder: Bool,
+        avatarBackgroundColorHex: String? = nil,
         speakerColorHex: String?,
         prefixText: String? = nil,
         prefixStyle: ResolvedSubtitlePrefixStyle? = nil
@@ -33,6 +36,7 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         self.avatarToken = avatarToken
         self.avatarCropMode = avatarCropMode
         self.avatarShowsBorder = avatarShowsBorder
+        self.avatarBackgroundColorHex = avatarBackgroundColorHex
         self.speakerColorHex = speakerColorHex
         self.prefixText = prefixText
         self.prefixStyle = prefixStyle
@@ -44,6 +48,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
     let avatarToken: String?
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool
+    let avatarBackgroundColorHex: String?
     let speakerColorHex: String?
     let lines: [SubtitleVideoExportRenderedLine]
 
@@ -52,6 +57,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
         avatarToken: String?,
         avatarCropMode: SpeakerAvatarCropMode?,
         avatarShowsBorder: Bool,
+        avatarBackgroundColorHex: String? = nil,
         speakerColorHex: String?,
         lines: [SubtitleVideoExportRenderedLine] = []
     ) {
@@ -59,6 +65,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
         self.avatarToken = avatarToken
         self.avatarCropMode = avatarCropMode
         self.avatarShowsBorder = avatarShowsBorder
+        self.avatarBackgroundColorHex = avatarBackgroundColorHex
         self.speakerColorHex = speakerColorHex
         self.lines = lines
     }
@@ -69,6 +76,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
             avatarToken ?? "",
             avatarCropMode?.rawValue ?? "",
             avatarShowsBorder ? "border" : "no-border",
+            avatarBackgroundColorHex ?? "",
             speakerColorHex ?? "",
             lines.map {
                 [
@@ -76,6 +84,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
                     $0.avatarToken ?? "",
                     $0.avatarCropMode?.rawValue ?? "",
                     $0.avatarShowsBorder ? "border" : "no-border",
+                    $0.avatarBackgroundColorHex ?? "",
                     $0.speakerColorHex ?? "",
                     $0.prefixText ?? "",
                     $0.prefixStyle.map { String(reflecting: $0) } ?? ""
@@ -816,6 +825,7 @@ enum SubtitleVideoExportRenderer {
                 avatarToken: trimmedAvatarToken.isEmpty ? nil : trimmedAvatarToken,
                 avatarCropMode: trimmedAvatarToken.isEmpty ? nil : line.avatarCropMode,
                 avatarShowsBorder: line.avatarShowsBorder ?? false,
+                avatarBackgroundColorHex: trimmedAvatarToken.isEmpty ? nil : line.avatarBackgroundColorHex,
                 speakerColorHex: line.speakerID.flatMap { normalized.speakerColorHex(forSpeakerID: $0) },
                 prefixText: trimmedPrefix.isEmpty ? nil : trimmedPrefix,
                 prefixStyle: trimmedPrefix.isEmpty
@@ -833,6 +843,7 @@ enum SubtitleVideoExportRenderer {
             avatarToken: firstDecoratedLine?.avatarToken,
             avatarCropMode: firstDecoratedLine?.avatarCropMode,
             avatarShowsBorder: firstDecoratedLine?.avatarShowsBorder ?? false,
+            avatarBackgroundColorHex: firstDecoratedLine?.avatarBackgroundColorHex,
             speakerColorHex: firstDecoratedLine?.speakerColorHex,
             lines: renderedLines
         )
@@ -1469,6 +1480,7 @@ enum SubtitleVideoExportRenderer {
                 in: avatarRect,
                 cropMode: cue.avatarCropMode ?? .circle,
                 showsBorder: cue.avatarShowsBorder,
+                backgroundColor: avatarBackgroundColor(cue.avatarBackgroundColorHex),
                 borderColor: color(from: cue.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
                 context: context
             )
@@ -1638,6 +1650,7 @@ enum SubtitleVideoExportRenderer {
                     in: avatarRect,
                     cropMode: layout.line.avatarCropMode ?? .circle,
                     showsBorder: layout.line.avatarShowsBorder,
+                    backgroundColor: avatarBackgroundColor(layout.line.avatarBackgroundColorHex),
                     borderColor: color(from: layout.line.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
                     context: context
                 )
@@ -1708,6 +1721,7 @@ enum SubtitleVideoExportRenderer {
         in rect: CGRect,
         cropMode: SpeakerAvatarCropMode,
         showsBorder: Bool,
+        backgroundColor: CGColor?,
         borderColor: CGColor,
         context: CGContext
     ) {
@@ -1727,6 +1741,10 @@ enum SubtitleVideoExportRenderer {
             )
             context.addPath(path)
             context.clip()
+        }
+        if let backgroundColor {
+            context.setFillColor(backgroundColor)
+            context.fill(rect)
         }
         // `makeFrameImage` establishes top-left layout coordinates for the
         // whole subtitle raster. Core Graphics image pixels otherwise inherit
@@ -1770,6 +1788,18 @@ enum SubtitleVideoExportRenderer {
             context.strokePath()
         }
         context.restoreGState()
+    }
+
+    private nonisolated static func avatarBackgroundColor(_ hex: String?) -> CGColor? {
+        guard var raw = hex?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        if raw.hasPrefix("#") { raw.removeFirst() }
+        guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
+        return UIColor(
+            red: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        ).cgColor
     }
 
     /// Reflects the top-left overlay context only inside the avatar rect. Kept

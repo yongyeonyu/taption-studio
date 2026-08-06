@@ -1499,6 +1499,9 @@ struct SubtitleRowSpeakerBadgeButton: View {
         let avatarToken = isPremiumActive
             ? subtitleStyleSettings?.speakerAvatarToken(forSpeakerID: speaker)
             : nil
+        let avatarBackgroundColor = isPremiumActive
+            ? subtitleStyleSettings?.speakerAvatarBackgroundColorHex(forSpeakerID: speaker).map { SpeakerPalette.color(hex: $0) }
+            : nil
         let displayName = isPremiumActive
             ? subtitleStyleSettings?.speakerDisplayName(forSpeakerID: speaker)
             : nil
@@ -1513,7 +1516,8 @@ struct SubtitleRowSpeakerBadgeButton: View {
                         cropMode: subtitleStyleSettings?.speakerAvatarCropMode(
                             for: SubtitleStyleSettings.slotIndex(forSpeakerID: speaker) ?? 0
                         ) ?? .circle,
-                        showsBorder: false
+                        showsBorder: false,
+                        backgroundColor: avatarBackgroundColor
                     )
                 } else {
                     Text(iconLabel)
@@ -1649,6 +1653,9 @@ struct SubtitleRowSpeakerPickerView: View {
                     label: displayName ?? appUILocalization.text(slot.name),
                     shortLabel: slot.shortLabel,
                     avatarToken: avatarToken,
+                    avatarBackgroundColor: isPremiumActive
+                        ? subtitleStyleSettings?.speakerAvatarBackgroundColorHex(forSpeakerID: slot.id).map { SpeakerPalette.color(hex: $0) }
+                        : nil,
                     accentColor: SpeakerPalette.color(
                         hex: editorInterfaceSettings.palette.speakerSlotChromeHex(for: slot.colorHex)
                     ),
@@ -1685,6 +1692,7 @@ struct SubtitleRowSpeakerPickerView: View {
         label: String,
         shortLabel: String,
         avatarToken: String?,
+        avatarBackgroundColor: Color? = nil,
         accentColor: Color,
         isCurrent: Bool,
         accessibilitySuffix: String,
@@ -1698,7 +1706,8 @@ struct SubtitleRowSpeakerPickerView: View {
                         accentColor: accentColor,
                         size: 20,
                         cropMode: .circle,
-                        showsBorder: true
+                        showsBorder: true,
+                        backgroundColor: avatarBackgroundColor
                     )
                     .frame(width: 26, height: 20)
                 } else {

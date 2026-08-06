@@ -167,6 +167,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case speakerS2AvatarCropMode
         case speakerS3AvatarCropMode
         case speakerS4AvatarCropMode
+        case speakerS1AvatarBackgroundColorHex
+        case speakerS2AvatarBackgroundColorHex
+        case speakerS3AvatarBackgroundColorHex
+        case speakerS4AvatarBackgroundColorHex
         case speakerS1PrefixStyle
         case speakerS2PrefixStyle
         case speakerS3PrefixStyle
@@ -215,6 +219,12 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var speakerS2AvatarCropMode: SpeakerAvatarCropMode
     var speakerS3AvatarCropMode: SpeakerAvatarCropMode
     var speakerS4AvatarCropMode: SpeakerAvatarCropMode
+    /// Optional fill behind transparent avatar artwork. Empty means fully
+    /// transparent, which is the default for every built-in avatar.
+    var speakerS1AvatarBackgroundColorHex: String
+    var speakerS2AvatarBackgroundColorHex: String
+    var speakerS3AvatarBackgroundColorHex: String
+    var speakerS4AvatarBackgroundColorHex: String
     /// Owner (build 38): the 접두어 span carries its own font/color/background.
     /// One value per presentation slot, defaulting to `.inherited` so an
     /// untouched speaker keeps drawing its prefix exactly as before.
@@ -266,6 +276,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         speakerS2AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS3AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS4AvatarCropMode: SpeakerAvatarCropMode = .circle,
+        speakerS1AvatarBackgroundColorHex: String = "",
+        speakerS2AvatarBackgroundColorHex: String = "",
+        speakerS3AvatarBackgroundColorHex: String = "",
+        speakerS4AvatarBackgroundColorHex: String = "",
         speakerS1PrefixStyle: SubtitlePrefixStyle = .inherited,
         speakerS2PrefixStyle: SubtitlePrefixStyle = .inherited,
         speakerS3PrefixStyle: SubtitlePrefixStyle = .inherited,
@@ -313,6 +327,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.speakerS2AvatarCropMode = speakerS2AvatarCropMode
         self.speakerS3AvatarCropMode = speakerS3AvatarCropMode
         self.speakerS4AvatarCropMode = speakerS4AvatarCropMode
+        self.speakerS1AvatarBackgroundColorHex = speakerS1AvatarBackgroundColorHex
+        self.speakerS2AvatarBackgroundColorHex = speakerS2AvatarBackgroundColorHex
+        self.speakerS3AvatarBackgroundColorHex = speakerS3AvatarBackgroundColorHex
+        self.speakerS4AvatarBackgroundColorHex = speakerS4AvatarBackgroundColorHex
         self.speakerS1PrefixStyle = speakerS1PrefixStyle
         self.speakerS2PrefixStyle = speakerS2PrefixStyle
         self.speakerS3PrefixStyle = speakerS3PrefixStyle
@@ -358,6 +376,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.speakerS2Image = speakerS2Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS3Image = speakerS3Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS4Image = speakerS4Image.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS1AvatarBackgroundColorHex = Self.normalizedOptionalHex(speakerS1AvatarBackgroundColorHex)
+        copy.speakerS2AvatarBackgroundColorHex = Self.normalizedOptionalHex(speakerS2AvatarBackgroundColorHex)
+        copy.speakerS3AvatarBackgroundColorHex = Self.normalizedOptionalHex(speakerS3AvatarBackgroundColorHex)
+        copy.speakerS4AvatarBackgroundColorHex = Self.normalizedOptionalHex(speakerS4AvatarBackgroundColorHex)
         copy.speakerS1PrefixStyle = speakerS1PrefixStyle.normalized
         copy.speakerS2PrefixStyle = speakerS2PrefixStyle.normalized
         copy.speakerS3PrefixStyle = speakerS3PrefixStyle.normalized
@@ -389,6 +411,12 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return fallback
         }
         return "#\(raw)"
+    }
+
+    nonisolated static func normalizedOptionalHex(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return normalizedHex(trimmed, fallback: "")
     }
 
     /// Slot index of a stored speaker id, or `nil` for an unmapped/imported one.
@@ -595,6 +623,25 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         }
     }
 
+    nonisolated func speakerAvatarBackgroundColorHex(for index: Int) -> String {
+        switch index {
+        case 0:
+            return speakerS1AvatarBackgroundColorHex
+        case 1:
+            return speakerS2AvatarBackgroundColorHex
+        case 2:
+            return speakerS3AvatarBackgroundColorHex
+        default:
+            return speakerS4AvatarBackgroundColorHex
+        }
+    }
+
+    nonisolated func speakerAvatarBackgroundColorHex(forSpeakerID rawSpeaker: String?) -> String? {
+        guard let index = Self.slotIndex(forSpeakerID: rawSpeaker) else { return nil }
+        let value = speakerAvatarBackgroundColorHex(for: index)
+        return value.isEmpty ? nil : value
+    }
+
     mutating func setSpeakerAvatarShowsBorder(_ value: Bool, for index: Int) {
         switch index {
         case 0:
@@ -605,6 +652,20 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS3AvatarShowsBorder = value
         default:
             speakerS4AvatarShowsBorder = value
+        }
+    }
+
+    mutating func setSpeakerAvatarBackgroundColorHex(_ value: String, for index: Int) {
+        let normalized = Self.normalizedOptionalHex(value)
+        switch index {
+        case 0:
+            speakerS1AvatarBackgroundColorHex = normalized
+        case 1:
+            speakerS2AvatarBackgroundColorHex = normalized
+        case 2:
+            speakerS3AvatarBackgroundColorHex = normalized
+        default:
+            speakerS4AvatarBackgroundColorHex = normalized
         }
     }
 
@@ -623,7 +684,9 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     /// True when any presentation slot carries a user-set prefix or avatar.
     nonisolated var hasSpeakerAppearanceCustomization: Bool {
         SpeakerPresentation.slots.indices.contains { index in
-            !speakerPrefix(for: index).isEmpty || !speakerImage(for: index).isEmpty
+            !speakerPrefix(for: index).isEmpty
+                || !speakerImage(for: index).isEmpty
+                || !speakerAvatarBackgroundColorHex(for: index).isEmpty
         }
     }
 
@@ -672,6 +735,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS2AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS2AvatarCropMode) ?? .circle,
             speakerS3AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS3AvatarCropMode) ?? .circle,
             speakerS4AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS4AvatarCropMode) ?? .circle,
+            speakerS1AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS1AvatarBackgroundColorHex) ?? "",
+            speakerS2AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS2AvatarBackgroundColorHex) ?? "",
+            speakerS3AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS3AvatarBackgroundColorHex) ?? "",
+            speakerS4AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS4AvatarBackgroundColorHex) ?? "",
             speakerS1PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS1PrefixStyle) ?? .inherited,
             speakerS2PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS2PrefixStyle) ?? .inherited,
             speakerS3PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS3PrefixStyle) ?? .inherited,
@@ -723,6 +790,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(speakerS2AvatarCropMode, forKey: .speakerS2AvatarCropMode)
         try container.encode(speakerS3AvatarCropMode, forKey: .speakerS3AvatarCropMode)
         try container.encode(speakerS4AvatarCropMode, forKey: .speakerS4AvatarCropMode)
+        try container.encode(speakerS1AvatarBackgroundColorHex, forKey: .speakerS1AvatarBackgroundColorHex)
+        try container.encode(speakerS2AvatarBackgroundColorHex, forKey: .speakerS2AvatarBackgroundColorHex)
+        try container.encode(speakerS3AvatarBackgroundColorHex, forKey: .speakerS3AvatarBackgroundColorHex)
+        try container.encode(speakerS4AvatarBackgroundColorHex, forKey: .speakerS4AvatarBackgroundColorHex)
         try container.encode(speakerS1PrefixStyle, forKey: .speakerS1PrefixStyle)
         try container.encode(speakerS2PrefixStyle, forKey: .speakerS2PrefixStyle)
         try container.encode(speakerS3PrefixStyle, forKey: .speakerS3PrefixStyle)

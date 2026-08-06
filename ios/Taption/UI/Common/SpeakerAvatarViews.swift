@@ -7,6 +7,9 @@ struct SpeakerAvatarBadgeView: View {
     let size: CGFloat
     let cropMode: SpeakerAvatarCropMode
     var showsBorder: Bool = true
+    /// Fill behind transparent avatar artwork. `nil` is intentionally
+    /// transparent so built-in avatars do not acquire an implicit tile color.
+    var backgroundColor: Color? = nil
 
     var body: some View {
         if let resolvedImage = (
@@ -30,27 +33,30 @@ struct SpeakerAvatarBadgeView: View {
 
         switch cropMode {
         case .circle:
-            imageView
-                .scaledToFill()
-                .frame(width: size, height: size, alignment: .center)
-                .contentShape(Circle())
-                .clipShape(Circle())
+            ZStack {
+                Circle().fill(backgroundColor ?? .clear)
+                imageView
+                    .scaledToFill()
+                    .frame(width: size, height: size, alignment: .center)
+                    .contentShape(Circle())
+                    .clipShape(Circle())
+            }
+                .frame(width: size, height: size)
                 .overlay {
                     if showsBorder {
                         Circle().stroke(accentColor.opacity(0.82), lineWidth: 1)
                     }
                 }
-                .background {
-                    if showsBorder {
-                        Circle()
-                            .fill(accentColor.opacity(0.12))
-                    }
-                }
         case .original:
-            imageView
-                .scaledToFit()
+            ZStack {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(backgroundColor ?? .clear)
+                imageView
+                    .scaledToFit()
+                    .frame(height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
                 .frame(height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .overlay {
                     if showsBorder {
                         RoundedRectangle(cornerRadius: 4, style: .continuous)

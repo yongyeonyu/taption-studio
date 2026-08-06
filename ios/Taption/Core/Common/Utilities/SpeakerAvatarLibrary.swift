@@ -70,9 +70,10 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
     let category: SpeakerAvatarCategory
     let aspectRatio: CGFloat
     let renderStyle: SpeakerAvatarRenderStyle
-    /// New detailed pixel avatars share one bounded sprite sheet. Existing
-    /// assets keep one PNG per token, so no migrated project token changes.
+    /// Detailed pixel avatars share bounded 4x4 sprite sheets. Existing assets
+    /// keep one PNG per token, so no migrated project token changes.
     let spriteSheetIndex: Int?
+    let spriteSheetName: String?
 
     init(
         id: String,
@@ -80,7 +81,8 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
         category: SpeakerAvatarCategory,
         aspectRatio: CGFloat,
         renderStyle: SpeakerAvatarRenderStyle,
-        spriteSheetIndex: Int? = nil
+        spriteSheetIndex: Int? = nil,
+        spriteSheetName: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -88,6 +90,7 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
         self.aspectRatio = aspectRatio
         self.renderStyle = renderStyle
         self.spriteSheetIndex = spriteSheetIndex
+        self.spriteSheetName = spriteSheetName
     }
 
     nonisolated var token: String {
@@ -97,7 +100,7 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
     nonisolated var resourceName: String {
         spriteSheetIndex == nil
             ? "speaker_avatar_\(id)"
-            : "speaker_avatar_pixel_detail_sheet"
+            : (spriteSheetName ?? "speaker_avatar_pixel_detail_sheet")
     }
 }
 
@@ -365,7 +368,7 @@ enum SpeakerAvatarCatalog {
     nonisolated private static let legacyBuiltInTokens: [String] =
         emojiTokens + legacySymbolTokens
 
-    nonisolated static let builtInAvatars: [SpeakerBuiltInAvatar] = [
+    nonisolated private static let legacyBuiltInAvatars: [SpeakerBuiltInAvatar] = [
         SpeakerBuiltInAvatar(id: "male_01_square", displayName: "Male 01", category: .male, aspectRatio: 1.0, renderStyle: .flat),
         SpeakerBuiltInAvatar(id: "male_02_square", displayName: "Male 02", category: .male, aspectRatio: 1.0, renderStyle: .flat),
         SpeakerBuiltInAvatar(id: "male_03_square", displayName: "Male 03", category: .male, aspectRatio: 1.0, renderStyle: .flat),
@@ -424,9 +427,67 @@ enum SpeakerAvatarCatalog {
         SpeakerBuiltInAvatar(id: "pixel_detail_16", displayName: "Pixel Owl", category: .animal, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 15)
     ]
 
-    /// The picker exposes only the detailed pixel set added for the current
-    /// avatar design. The complete catalog remains below for decoding and
-    /// rendering existing projects that already reference a legacy token.
+    /// The supplied reference sheets are represented by two additional
+    /// people sheets, followed by a matching women sheet and an animal sheet.
+    /// Keeping each 4x4 sheet under its own resource name prevents a selected
+    /// tile from ever resolving to the whole atlas in the video preview.
+    nonisolated private static func spriteSheetAvatars(
+        idPrefix: String,
+        displayPrefix: String,
+        category: SpeakerAvatarCategory,
+        resourceName: String
+    ) -> [SpeakerBuiltInAvatar] {
+        (0..<16).map { index in
+            let number = String(format: "%02d", index + 1)
+            return SpeakerBuiltInAvatar(
+                id: "\(idPrefix)_\(number)",
+                displayName: "\(displayPrefix) \(number)",
+                category: category,
+                aspectRatio: 1.0,
+                renderStyle: .pixel,
+                spriteSheetIndex: index,
+                spriteSheetName: resourceName
+            )
+        }
+    }
+
+    nonisolated private static let suppliedPeopleAvatars =
+        spriteSheetAvatars(
+            idPrefix: "pixel_line_people_01",
+            displayPrefix: "Reference Face",
+            category: .male,
+            resourceName: "speaker_avatar_pixel_line_people_01_sheet"
+        ) + spriteSheetAvatars(
+            idPrefix: "pixel_line_people_02",
+            displayPrefix: "Reference Face",
+            category: .male,
+            resourceName: "speaker_avatar_pixel_line_people_02_sheet"
+        )
+
+    nonisolated private static let generatedWomenAvatars =
+        spriteSheetAvatars(
+            idPrefix: "pixel_line_woman",
+            displayPrefix: "Pixel Woman",
+            category: .female,
+            resourceName: "speaker_avatar_pixel_line_women_sheet"
+        )
+
+    nonisolated private static let generatedAnimalAvatars =
+        spriteSheetAvatars(
+            idPrefix: "pixel_line_animal",
+            displayPrefix: "Pixel Animal",
+            category: .animal,
+            resourceName: "speaker_avatar_pixel_line_animals_sheet"
+        )
+
+    nonisolated static let builtInAvatars: [SpeakerBuiltInAvatar] =
+        legacyBuiltInAvatars
+        + suppliedPeopleAvatars
+        + generatedWomenAvatars
+        + generatedAnimalAvatars
+
+    /// The picker exposes all detailed pixel sets. The complete catalog also
+    /// retains the legacy flat assets for decoding existing project tokens.
     nonisolated static let pickerBuiltInAvatars: [SpeakerBuiltInAvatar] =
         builtInAvatars.filter { $0.spriteSheetIndex != nil }
 
