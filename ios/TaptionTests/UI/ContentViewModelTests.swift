@@ -238,12 +238,16 @@ struct ContentViewModelTests {
 
         #expect(model.subtitles.isEmpty)
         #expect(model.selectedSrtURL == nil)
-        #expect(model.loadedAISSProjectURL == nil)
-        #expect(model.projectEditableFinalTrackURL == nil)
+        #expect(model.loadedAISSProjectURL == URL(fileURLWithPath: "/tmp/paired-video.aissproj"))
+        #expect(model.projectEditableFinalTrackURL == URL(fileURLWithPath: "/tmp/final.srt"))
         #expect(model.selectedSubtitleID == nil)
         #expect(model.selectedVideoURL == videoURL)
         #expect(model.isVideoLoaded == true)
         #expect(model.videoState.sourceName == "paired-video.mp4")
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: model.isVideoLoaded,
+            hasSavedProject: model.loadedAISSProjectURL != nil
+        ) == .saveExistingProject)
         // A restorable close now says so; the plain message is the no-snapshot case.
         #expect(model.statusMessage == AppUIStrings.subtitlesClosedUndoHintMessage)
         #expect(recorder.events.contains { event, fields in

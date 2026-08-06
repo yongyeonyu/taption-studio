@@ -116,6 +116,8 @@ extension ContentViewModel {
         // Owner 2026-08-04 item 4: the persisted cut-gap switch is read exactly
         // here, once, so the pass carries the value the user started it with.
         autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
+        let usesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
+        let usesDL = editorInterfaceSettings.autoCaptionUsesDL
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         updateWhisperRecognitionMenuState(
@@ -173,6 +175,8 @@ extension ContentViewModel {
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "progress_visible": .bool(true),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
+            "auto_caption_uses_lora": .bool(usesLoRA),
+            "auto_caption_uses_dl": .bool(usesDL),
             "status": .string("started")
         ]
         let vadPreflightStatus = startWhisperRecognitionWaveformVADPreflightIfNeeded(
@@ -217,6 +221,8 @@ extension ContentViewModel {
                 modelID: modelID,
                 duration: duration,
                 performanceProfile: performanceProfile,
+                usesLoRA: usesLoRA,
+                usesDL: usesDL,
                 fallbackDepth: 0
             )
         }
@@ -384,7 +390,7 @@ extension ContentViewModel {
     }
 
     func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
-        if nleTimelineClips.count > 1,
+        if !nleTimelineClips.isEmpty,
            let runtimeOverrides = loadedMediaRuntimeOverrides,
            runtimeOverrides.prefersPlayerAssetWaveformReload,
            runtimeOverrides.waveformSourceID == "nle_multisource_composition",
@@ -491,6 +497,8 @@ extension ContentViewModel {
         modelID: WhisperRecognitionModelID,
         duration: TimeInterval,
         performanceProfile: WhisperRecognitionPerformanceProfile,
+        usesLoRA: Bool,
+        usesDL: Bool,
         fallbackDepth: Int
     ) async {
         let mediaURL = recognitionSource.mediaURL
@@ -703,7 +711,9 @@ extension ContentViewModel {
                 performanceProfile: performanceProfile,
                 modelID: modelID,
                 sharedClipAudioCache: sharedClipAudioCache,
-                vadPlan: vadPlan
+                vadPlan: vadPlan,
+                usesLoRA: usesLoRA,
+                usesDL: usesDL
             )
             let snapshotCount = stt1Result.snapshotCount
             let lastAudioPreprocessingMetrics = stt1Result.lastAudioPreprocessingMetrics
@@ -716,7 +726,9 @@ extension ContentViewModel {
                 scratchDirectory: scratchURL,
                 sharedClipAudioCache: sharedClipAudioCache,
                 vadPlan: vadPlan,
-                stt1FinalPacket: lastPacket
+                stt1FinalPacket: lastPacket,
+                usesLoRA: usesLoRA,
+                usesDL: usesDL
             )
             if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition {
                 let correctionLanguage = SubtitleLearningRuntime.languageKey(
@@ -767,6 +779,8 @@ extension ContentViewModel {
                 "checksum": .string(finalInstallChecksum),
                 "model_install_checksum_source": .string(checksumRefresh.source),
                 "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
+                "auto_caption_uses_lora": .bool(usesLoRA),
+                "auto_caption_uses_dl": .bool(usesDL),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]
@@ -956,6 +970,8 @@ extension ContentViewModel {
                     modelID: fallbackModelID,
                     duration: duration,
                     performanceProfile: fallbackProfile,
+                    usesLoRA: usesLoRA,
+                    usesDL: usesDL,
                     fallbackDepth: fallbackDepth + 1
                 )
                 return
@@ -1023,7 +1039,9 @@ extension ContentViewModel {
         performanceProfile: WhisperRecognitionPerformanceProfile,
         modelID: WhisperRecognitionModelID,
         sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache,
-        vadPlan: WhisperRecognitionVADWindowPlan
+        vadPlan: WhisperRecognitionVADWindowPlan,
+        usesLoRA: Bool,
+        usesDL: Bool
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
         let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
             mediaURL: mediaURL,
@@ -1047,6 +1065,8 @@ extension ContentViewModel {
             vadElapsed: vadPlan.elapsed,
             cachedClipAudioResult: sharedClipAudioCache.audioResult,
             cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+            usesLanguagePackagingPolicy: usesLoRA,
+            usesTimingRefinement: usesDL,
             // A-1: no 30fps substitution — an unknown rate skips quantization.
             timelineFramesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
             resourceGovernorStateProvider: { [weak self] in
@@ -1161,7 +1181,9 @@ extension ContentViewModel {
         scratchDirectory: URL,
         sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache,
         vadPlan: WhisperRecognitionVADWindowPlan,
-        stt1FinalPacket: WhisperRecognitionProgressiveSnapshotPacket?
+        stt1FinalPacket: WhisperRecognitionProgressiveSnapshotPacket?,
+        usesLoRA: Bool,
+        usesDL: Bool
     ) async throws -> WhisperMenuSTT2PostpassResult {
         let profile = DeviceResourceManager.currentProfile()
         let battery = Self.whisperMenuBatterySnapshot()
@@ -1228,6 +1250,8 @@ extension ContentViewModel {
                     : "user_selection_order"
             ),
             "stt2_full_comparison_requested": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
+            "auto_caption_uses_lora": .bool(usesLoRA),
+            "auto_caption_uses_dl": .bool(usesDL),
             "stt2_mobile_track_presentation": .string("final_assembled_only"),
             "stt2_stt1_visible_before_postpass": .bool(true),
             "stt2_stt1_runtime_cache_released_before_gate": .bool(
@@ -1342,7 +1366,9 @@ extension ContentViewModel {
                     scratchDirectory: scratchDirectory,
                     duration: duration,
                     recheckPlan: recheckPlan,
-                    mode: decision.mode
+                    mode: decision.mode,
+                    usesLoRA: usesLoRA,
+                    usesDL: usesDL
                 )
                 stt2Rows = output.rows
                 elapsed = output.elapsed
@@ -1391,6 +1417,8 @@ extension ContentViewModel {
                     vadElapsed: vadPlan.elapsed,
                     cachedClipAudioResult: sharedClipAudioCache.audioResult,
                     cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+                    usesLanguagePackagingPolicy: usesLoRA,
+                    usesTimingRefinement: usesDL,
                     resourceGovernorStateProvider: { [weak self] in
                         self?.whisperRecognitionResourceGovernorState() ?? .idle
                     }
@@ -1430,7 +1458,9 @@ extension ContentViewModel {
                     scratchDirectory: scratchDirectory,
                     ranges: recheckPlan.ranges,
                     localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
-                    performanceProfile: performanceProfile
+                    performanceProfile: performanceProfile,
+                    usesLanguagePackagingPolicy: usesLoRA,
+                    usesTimingRefinement: usesDL
                 )
                 stt2Rows = output.rows
                 elapsed = output.elapsed
@@ -1512,7 +1542,9 @@ extension ContentViewModel {
         scratchDirectory: URL,
         duration: TimeInterval,
         recheckPlan: WhisperRecognitionSTT2RecheckPlan,
-        mode: WhisperRecognitionSTT2ExecutionMode
+        mode: WhisperRecognitionSTT2ExecutionMode,
+        usesLoRA: Bool,
+        usesDL: Bool
     ) async throws -> AppleSpeechTranscriberSTT2PostpassOutput {
         guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
             throw AppleSpeechTranscriberRecognitionError.permissionDenied
@@ -1607,7 +1639,9 @@ extension ContentViewModel {
                 RecognitionTimeRange(start: $0.start, end: $0.end)
             },
             framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
-            jobID: probeJobID
+            jobID: probeJobID,
+            usesLanguagePackagingPolicy: usesLoRA,
+            usesTimingRefinement: usesDL
         )
         return AppleSpeechTranscriberSTT2PostpassOutput(
             rows: rows,

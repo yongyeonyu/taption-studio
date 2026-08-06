@@ -200,6 +200,8 @@ extension ContentViewModel {
             let settingsSurface = isHomeScreen ? "home" : "editor"
             let autoCaptionFeatureGatesChanged =
                 editorInterfaceSettings.autoCaptionEnabled != normalized.autoCaptionEnabled
+                || editorInterfaceSettings.autoCaptionUsesLoRA != normalized.autoCaptionUsesLoRA
+                || editorInterfaceSettings.autoCaptionUsesDL != normalized.autoCaptionUsesDL
                 || editorInterfaceSettings.waveformVADEnabled != normalized.waveformVADEnabled
                 || editorInterfaceSettings.clipAnalysisEnabled != normalized.clipAnalysisEnabled
                 || editorInterfaceSettings.speakerRecognitionEnabled
@@ -381,6 +383,8 @@ extension ContentViewModel {
                     normalized.showsSubtitlePreviewWidget
                 ),
                 "auto_caption_enabled": .bool(normalized.autoCaptionEnabled),
+                "auto_caption_uses_lora": .bool(normalized.autoCaptionUsesLoRA),
+                "auto_caption_uses_dl": .bool(normalized.autoCaptionUsesDL),
                 "waveform_floor_percent": .int(normalized.waveformFloorPercent),
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),

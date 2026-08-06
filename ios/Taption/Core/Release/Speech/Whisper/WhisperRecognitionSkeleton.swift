@@ -2313,6 +2313,13 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
             boundaryLexicon: policy.boundaryLexicon
         )
     }
+
+    static func autoCaptionProfile(
+        forLanguageTag languageTag: String?,
+        usesLoRA: Bool
+    ) -> WhisperSubtitlePackagingProfile {
+        usesLoRA ? forLanguageTag(languageTag) : .genericInitial
+    }
 }
 
 nonisolated enum WhisperSubtitleGapBridgePolicy {

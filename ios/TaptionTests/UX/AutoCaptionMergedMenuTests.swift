@@ -164,6 +164,8 @@ struct AutoCaptionMergedMenuTests {
         let segmented = try sourceFile("Taption/UI/Common/SharedEditorPopupViews.swift")
 
         #expect(panel.contains("toggle.auto_caption_menu.auto_caption"))
+        #expect(panel.contains("toggle.stt_popup.use_lora"))
+        #expect(panel.contains("toggle.stt_popup.use_dl"))
         #expect(menu.contains("toggle.auto_caption_menu.vad"))
         #expect(menu.contains("toggle.auto_caption_menu.cut_analysis"))
         #expect(menu.contains("toggle.auto_caption_menu.speaker_recognition"))
@@ -197,7 +199,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("STTManagedModelRow("))
     }
 
-    @Test func projectOpenRestoresOnlyTheFourFeatureGates() throws {
+    @Test func projectOpenRestoresAutoCaptionProjectSettings() throws {
         let projectApply = try sourceFile(
             "Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift"
         )
@@ -208,6 +210,11 @@ struct AutoCaptionMergedMenuTests {
         #expect(projectApply.contains("applyingAutoCaptionFeatureGates("))
         #expect(projectApply.contains("projectUserSettings?.editorInterfaceSettings"))
         #expect(mediaOpen.contains("resettingAutoCaptionFeatureGatesToDefaults()"))
+        let canvas = try sourceFile(Self.canvasPopupsPath)
+        #expect(canvas.contains("editorInterfaceSettings.autoCaptionUsesLoRA"))
+        #expect(canvas.contains("updatingAutoCaptionUsesLoRA(enabled)"))
+        #expect(canvas.contains("editorInterfaceSettings.autoCaptionUsesDL"))
+        #expect(canvas.contains("updatingAutoCaptionUsesDL(enabled)"))
     }
 
     @Test func combinedRunCannotCrossAProjectOrEditorSessionBoundary() throws {

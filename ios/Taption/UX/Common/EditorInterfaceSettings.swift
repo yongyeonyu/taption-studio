@@ -88,6 +88,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case timeFrameWidgetLocation
         case showsSubtitlePreviewWidget
         case autoCaptionEnabled
+        case autoCaptionUsesLoRA
+        case autoCaptionUsesDL
         case waveformVADEnabled
         case waveformVADNoiseSuppressionEnabled
         case waveformVADPresetLevel
@@ -140,6 +142,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
     nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
     static let defaultAutoCaptionEnabled = true
+    static let defaultAutoCaptionUsesLoRA = true
+    static let defaultAutoCaptionUsesDL = true
     static let defaultWaveformVADEnabled = true
     static let defaultClipAnalysisEnabled = true
     static let defaultWaveformVADNoiseSuppressionEnabled = false
@@ -177,6 +181,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead
     var showsSubtitlePreviewWidget = true
     var autoCaptionEnabled = defaultAutoCaptionEnabled
+    var autoCaptionUsesLoRA = defaultAutoCaptionUsesLoRA
+    var autoCaptionUsesDL = defaultAutoCaptionUsesDL
     var waveformVADEnabled = defaultWaveformVADEnabled
     var waveformVADNoiseSuppressionEnabled = defaultWaveformVADNoiseSuppressionEnabled
     var waveformVADPresetLevel = defaultWaveformVADPresetLevel
@@ -381,6 +387,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // ride alongside the positional normalizer instead of widening that
         // initializer's signature for every existing call site.
         normalized.autoCaptionEnabled = autoCaptionEnabled
+        normalized.autoCaptionUsesLoRA = autoCaptionUsesLoRA
+        normalized.autoCaptionUsesDL = autoCaptionUsesDL
         normalized.clipAnalysisEnabled = clipAnalysisEnabled
         normalized.speakerRecognitionEnabled = speakerRecognitionEnabled
         normalized.speakerLearningEnabled = speakerLearningEnabled
@@ -622,6 +630,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingAutoCaptionUsesLoRA(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.autoCaptionUsesLoRA = enabled
+        return copy.normalized
+    }
+
+    func updatingAutoCaptionUsesDL(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.autoCaptionUsesDL = enabled
+        return copy.normalized
+    }
+
     func updatingClipAnalysisEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.clipAnalysisEnabled = enabled
@@ -647,6 +667,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     ) -> EditorInterfaceSettings {
         var copy = self
         copy.autoCaptionEnabled = projectSettings.autoCaptionEnabled
+        copy.autoCaptionUsesLoRA = projectSettings.autoCaptionUsesLoRA
+        copy.autoCaptionUsesDL = projectSettings.autoCaptionUsesDL
         copy.waveformVADEnabled = projectSettings.waveformVADEnabled
         copy.clipAnalysisEnabled = projectSettings.clipAnalysisEnabled
         copy.speakerRecognitionEnabled = projectSettings.speakerRecognitionEnabled
@@ -742,6 +764,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             Bool.self,
             forKey: .autoCaptionEnabled
         ) ?? Self.defaultAutoCaptionEnabled
+        let autoCaptionUsesLoRA = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .autoCaptionUsesLoRA
+        ) ?? Self.defaultAutoCaptionUsesLoRA
+        let autoCaptionUsesDL = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .autoCaptionUsesDL
+        ) ?? Self.defaultAutoCaptionUsesDL
         let decodedWaveformVADEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .waveformVADEnabled
@@ -823,6 +853,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawAccentTheme: accentTheme
         )
         decoded.autoCaptionEnabled = autoCaptionEnabled
+        decoded.autoCaptionUsesLoRA = autoCaptionUsesLoRA
+        decoded.autoCaptionUsesDL = autoCaptionUsesDL
         decoded.clipAnalysisEnabled = clipAnalysisEnabled
         decoded.speakerRecognitionEnabled = speakerRecognitionEnabled
         decoded.speakerLearningEnabled = speakerLearningEnabled
@@ -854,6 +886,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.timeFrameWidgetLocation, forKey: .timeFrameWidgetLocation)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
         try container.encode(normalized.autoCaptionEnabled, forKey: .autoCaptionEnabled)
+        try container.encode(normalized.autoCaptionUsesLoRA, forKey: .autoCaptionUsesLoRA)
+        try container.encode(normalized.autoCaptionUsesDL, forKey: .autoCaptionUsesDL)
         try container.encode(normalized.waveformVADEnabled, forKey: .waveformVADEnabled)
         try container.encode(normalized.waveformVADNoiseSuppressionEnabled, forKey: .waveformVADNoiseSuppressionEnabled)
         try container.encode(normalized.waveformVADPresetLevel, forKey: .waveformVADPresetLevel)

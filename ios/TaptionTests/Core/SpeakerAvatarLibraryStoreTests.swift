@@ -45,9 +45,19 @@ struct SpeakerAvatarLibraryStoreTests {
         let last = try #require(SpeakerAvatarCatalog.resolvedImage(for: lastToken))
         let firstCG = try #require(first.cgImage)
         let lastCG = try #require(last.cgImage)
+        let firstPreviewCG = try #require(
+            SpeakerAvatarCatalog.resolvedRasterCGImage(for: firstToken)
+        )
+        let lastPreviewCG = try #require(
+            SpeakerAvatarCatalog.resolvedRasterCGImage(for: lastToken)
+        )
 
         #expect(abs(firstCG.width - firstCG.height) <= 1)
         #expect(abs(lastCG.width - lastCG.height) <= 1)
+        #expect(firstPreviewCG.width == firstCG.width)
+        #expect(firstPreviewCG.height == firstCG.height)
+        #expect(lastPreviewCG.width == lastCG.width)
+        #expect(lastPreviewCG.height == lastCG.height)
         #expect(first.pngData() != last.pngData())
         #expect(SpeakerAvatarCatalog.resolvedCircleImage(for: firstToken) != nil)
     }

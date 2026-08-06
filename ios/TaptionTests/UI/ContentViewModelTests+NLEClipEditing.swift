@@ -2156,7 +2156,7 @@ extension ContentViewModelTests {
         #expect(model.fallbackFinalCutProjectExportVideo != nil)
     }
 
-    @Test func cutSnapMergesShortCaptionsBeforeTheirIndependentEdgesCanOverlap() throws {
+    @Test func cutSnapPreservesShortCaptionsAndRevertsOnlyTheConflictingEdge() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -2177,16 +2177,19 @@ extension ContentViewModelTests {
         #expect(model.splitNLEClip(clipID, atFrame: 30))
 
         let realSubtitles = model.subtitles.filter { !$0.isGap }
-        #expect(realSubtitles.count == 1)
+        #expect(realSubtitles.count == 2)
         #expect(realSubtitles[0].id == first.id)
-        #expect(realSubtitles[0].text == "수 있습니다. 이 콧구멍")
-        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[0], fps: 30) == 30...54)
+        #expect(realSubtitles[0].text == first.text)
+        #expect(realSubtitles[1].id == second.id)
+        #expect(realSubtitles[1].text == second.text)
+        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[0], fps: 30) == 30...40)
+        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[1], fps: 30) == 40...54)
         #expect(model.subtitleSourceRevision > revisionBefore)
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: 30).isEmpty)
         #expect(recorder.events.contains { event, fields in
             event == "subtitle_cut_boundary_alignment_completed"
                 && fields["boundary_frame"] == .int(30)
-                && fields["merged_subtitle_count"] == .int(1)
+                && fields["merged_subtitle_count"] == .int(0)
         })
     }
 

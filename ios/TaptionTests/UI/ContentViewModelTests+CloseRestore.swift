@@ -169,11 +169,17 @@ struct ContentViewModelCloseRestoreTests {
         let srtURL = model.selectedSrtURL
         let projectURL = model.loadedAISSProjectURL
         let finalTrackURL = model.projectEditableFinalTrackURL
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/close-restore-source.mov")
 
         model.closeCurrentSubtitlesForRegeneration()
         #expect(model.subtitles.isEmpty)
         #expect(model.selectedSrtURL == nil)
-        #expect(model.loadedAISSProjectURL == nil)
+        #expect(model.loadedAISSProjectURL == projectURL)
+        #expect(model.projectEditableFinalTrackURL == finalTrackURL)
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: model.isVideoLoaded,
+            hasSavedProject: model.loadedAISSProjectURL != nil
+        ) == .saveExistingProject)
         #expect(model.canUndoSubtitleEdit == true)
 
         let restored = model.undoSubtitleEdit()

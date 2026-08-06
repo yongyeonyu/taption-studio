@@ -936,6 +936,57 @@ struct SubtitleTimingPolicyTests {
         }
     }
 
+    @Test func autoCaptionLoRAAndDLPoliciesCanBeDisabledIndependently() throws {
+        #expect(
+            WhisperSubtitlePackagingProfile.autoCaptionProfile(
+                forLanguageTag: "ko-KR",
+                usesLoRA: false
+            ) == .genericInitial
+        )
+        #expect(
+            WhisperSubtitlePackagingProfile.autoCaptionProfile(
+                forLanguageTag: "ko-KR",
+                usesLoRA: true
+            ) == .forLanguageTag("ko-KR")
+        )
+
+        let sourceStart = 1.017
+        let chunks = [
+            AppleSpeechTranscriptionChunk(
+                startTime: sourceStart,
+                endTime: 3.243,
+                text: "안녕하세요 여러분 오늘은 자막 시작 시간 보정을 확인합니다",
+                backend: .speechTranscriber,
+                localeIdentifier: "ko-KR"
+            )
+        ]
+        let withoutDL = SpeechAutoCaptionSegmentMapper.refinedSubtitleSegments(
+            from: chunks,
+            framesPerSecond: 30,
+            usesLanguagePackagingPolicy: true,
+            usesTimingRefinement: false,
+            packagesWhenTimingPolicyDisabled: true,
+            recordsProbe: false
+        )
+        let withDL = SpeechAutoCaptionSegmentMapper.refinedSubtitleSegments(
+            from: chunks,
+            framesPerSecond: 30,
+            usesLanguagePackagingPolicy: true,
+            usesTimingRefinement: true,
+            packagesWhenTimingPolicyDisabled: true,
+            recordsProbe: false
+        )
+
+        let firstWithoutDL = try #require(withoutDL.first)
+        #expect(firstWithoutDL.start == sourceStart)
+        #expect(withDL.allSatisfy { row in
+            let startFrame = FrameClockSync.frame(for: row.start, fps: 30, mode: .nearest)
+            let endFrame = FrameClockSync.frame(for: row.end, fps: 30, mode: .nearest)
+            return FrameClockSync.time(for: startFrame, fps: 30) == row.start
+                && FrameClockSync.time(for: endFrame, fps: 30) == row.end
+        })
+    }
+
     @Test func appleDominantLocaleIsDeterministicUnderTies() {
         let chunks = [
             AppleSpeechTranscriptionChunk(

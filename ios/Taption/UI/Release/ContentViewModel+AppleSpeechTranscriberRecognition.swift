@@ -70,6 +70,8 @@ extension ContentViewModel {
         // Owner 2026-08-04 item 4: same single read of the persisted cut-gap
         // switch as the Whisper lane, so both engines start with one contract.
         autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
+        let usesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
+        let usesDL = editorInterfaceSettings.autoCaptionUsesDL
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -111,6 +113,8 @@ extension ContentViewModel {
             "concurrent_cut_analysis_active": .bool(concurrentCutAnalysisActive),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
+            "auto_caption_uses_lora": .bool(usesLoRA),
+            "auto_caption_uses_dl": .bool(usesDL),
             "status": .string("started")
         ]
         fields.merge(
@@ -124,14 +128,18 @@ extension ContentViewModel {
         ) { @MainActor [weak self] in
             await self?.performAppleSpeechTranscriberRecognition(
                 recognitionSource: recognitionSource,
-                duration: duration
+                duration: duration,
+                usesLoRA: usesLoRA,
+                usesDL: usesDL
             )
         }
     }
 
     private func performAppleSpeechTranscriberRecognition(
         recognitionSource: WhisperMenuRecognitionMediaSource,
-        duration: TimeInterval
+        duration: TimeInterval,
+        usesLoRA: Bool,
+        usesDL: Bool
     ) async {
         defer { whisperUserRecognitionTask = nil }
         // Consume-or-clear, same contract as the WhisperKit lane: a completed
@@ -234,7 +242,10 @@ extension ContentViewModel {
                 ),
                 // A-1: no 30fps substitution — an unknown rate skips quantization.
                 framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
-                jobID: probeJobID
+                jobID: probeJobID,
+                usesLanguagePackagingPolicy: usesLoRA,
+                usesTimingRefinement: usesDL,
+                packagesWhenTimingPolicyDisabled: true
             )
             let packet = Self.appleSpeechTranscriberFinalPacket(
                 segments: segments,
@@ -305,6 +316,8 @@ extension ContentViewModel {
                     whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
                 ),
                 "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
+                "auto_caption_uses_lora": .bool(usesLoRA),
+                "auto_caption_uses_dl": .bool(usesDL),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]

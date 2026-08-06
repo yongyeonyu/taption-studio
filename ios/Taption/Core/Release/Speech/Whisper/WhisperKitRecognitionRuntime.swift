@@ -366,6 +366,8 @@ actor WhisperKitRecognitionRuntime {
         vadElapsed: TimeInterval = 0,
         cachedClipAudioResult: WhisperRecognitionAudioExtractionResult? = nil,
         cachedClipAudioElapsed: TimeInterval = 0,
+        usesLanguagePackagingPolicy: Bool = true,
+        usesTimingRefinement: Bool = true,
         // S2 ③ — the timeline frame rate the produced cue edges must land on.
         // `nil` disables frame quantization outright instead of substituting a
         // default rate (A-1: "기본값 30fps 대체 금지"). Everything else in the
@@ -395,8 +397,13 @@ actor WhisperKitRecognitionRuntime {
                     var progressController = WhisperRecognitionProgressController()
                     let extractor = WhisperRecognitionMediaAudioExtractor()
                     let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
-                    let packagingProfile = WhisperSubtitlePackagingProfile.forLanguageTag(localeIdentifier)
-                    let timingPolicy = SubtitleTimingPolicyGate.production
+                    let packagingProfile = WhisperSubtitlePackagingProfile.autoCaptionProfile(
+                        forLanguageTag: localeIdentifier,
+                        usesLoRA: usesLanguagePackagingPolicy
+                    )
+                    let timingPolicy = usesTimingRefinement
+                        ? SubtitleTimingPolicyGate.production
+                        : .disabled
                     let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
                     let usesWordTimestamps = Self.wordTimestampsEnabled(
                         policy: timingPolicy,
@@ -1034,7 +1041,9 @@ actor WhisperKitRecognitionRuntime {
         scratchDirectory: URL,
         ranges: [WhisperRecognitionSTT2RecheckRange],
         localeIdentifier: String,
-        performanceProfile: WhisperRecognitionPerformanceProfile
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        usesLanguagePackagingPolicy: Bool = true,
+        usesTimingRefinement: Bool = true
     ) async throws -> WhisperRecognitionSTT2TranscriptionOutput {
         guard !ranges.isEmpty else {
             return WhisperRecognitionSTT2TranscriptionOutput(
@@ -1081,7 +1090,13 @@ actor WhisperKitRecognitionRuntime {
         }
 
         let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
-        let timingPolicy = SubtitleTimingPolicyGate.production
+        let timingPolicy = usesTimingRefinement
+            ? SubtitleTimingPolicyGate.production
+            : .disabled
+        let packagingProfile = WhisperSubtitlePackagingProfile.autoCaptionProfile(
+            forLanguageTag: localeIdentifier,
+            usesLoRA: usesLanguagePackagingPolicy
+        )
         let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
         let options = Self.progressiveDecodingOptions(
             languageCode: languageCode,
@@ -1132,7 +1147,7 @@ actor WhisperKitRecognitionRuntime {
             )
             let packagedRange = WhisperSubtitlePackagingPolicy.packagedDrafts(
                 from: rawPackets,
-                profile: .forLanguageTag(localeIdentifier),
+                profile: packagingProfile,
                 extendsForReadability: false,
                 timing: rangeTiming
             )

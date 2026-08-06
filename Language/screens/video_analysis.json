@@ -964,6 +964,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "sttUsesDLTitle",
+      "source": "Timing (DL)",
+      "eng": "Timing (DL)",
+      "kor": "타이밍 (DL)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "sttUsesLoRATitle",
+      "source": "Segmentation (LoRA)",
+      "eng": "Segmentation (LoRA)",
+      "kor": "자막 분할 (LoRA)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "vadAutoCutOffDetail",
       "source": "VAD detects speech regions only.",
       "eng": "VAD detects speech regions only.",

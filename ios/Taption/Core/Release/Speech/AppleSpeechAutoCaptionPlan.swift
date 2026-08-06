@@ -373,6 +373,9 @@ enum SpeechAutoCaptionSegmentMapper {
         speechRanges: [RecognitionTimeRange] = [],
         framesPerSecond: Double? = nil,
         jobID: UUID = UUID(),
+        usesLanguagePackagingPolicy: Bool = true,
+        usesTimingRefinement: Bool = true,
+        packagesWhenTimingPolicyDisabled: Bool = false,
         recordsProbe: Bool = true
     ) -> [SubtitleSegment] {
         let mapped = subtitleSegments(
@@ -380,7 +383,11 @@ enum SpeechAutoCaptionSegmentMapper {
             minimumDuration: minimumDuration,
             finalResultsOnly: finalResultsOnly
         )
-        guard policy.isActive, !mapped.isEmpty else { return mapped }
+        guard !mapped.isEmpty else { return mapped }
+        let timingPolicy = usesTimingRefinement ? policy : .disabled
+        guard timingPolicy.isActive || packagesWhenTimingPolicyDisabled else {
+            return mapped
+        }
 
         var windowIDsBySource: [String: UUID] = [:]
         var sourcesByWindowID: [UUID: String] = [:]
@@ -412,7 +419,7 @@ enum SpeechAutoCaptionSegmentMapper {
 
         let languageTag = dominantLocaleIdentifier(in: chunks)
         let timing = SubtitleTimingRefinementContext(
-            policy: policy,
+            policy: timingPolicy,
             languageTag: languageTag,
             speechEdges: SubtitleSpeechEdgeTable(speechRanges: speechRanges),
             framesPerSecond: framesPerSecond,
@@ -425,7 +432,10 @@ enum SpeechAutoCaptionSegmentMapper {
         )
         let packaged = WhisperSubtitlePackagingPolicy.packagedDrafts(
             from: packets,
-            profile: .forLanguageTag(languageTag),
+            profile: WhisperSubtitlePackagingProfile.autoCaptionProfile(
+                forLanguageTag: languageTag,
+                usesLoRA: usesLanguagePackagingPolicy
+            ),
             extendsForReadability: false,
             timing: timing
         )
@@ -456,7 +466,9 @@ enum SpeechAutoCaptionSegmentMapper {
         minimumDuration: TimeInterval = 0.1,
         speechRanges: [RecognitionTimeRange] = [],
         framesPerSecond: Double? = nil,
-        jobID: UUID = UUID()
+        jobID: UUID = UUID(),
+        usesLanguagePackagingPolicy: Bool = true,
+        usesTimingRefinement: Bool = true
     ) -> [WhisperRecognitionDraftRow] {
         let segments = refinedSubtitleSegments(
             from: chunks,
@@ -464,6 +476,9 @@ enum SpeechAutoCaptionSegmentMapper {
             speechRanges: speechRanges,
             framesPerSecond: framesPerSecond,
             jobID: jobID,
+            usesLanguagePackagingPolicy: usesLanguagePackagingPolicy,
+            usesTimingRefinement: usesTimingRefinement,
+            packagesWhenTimingPolicyDisabled: true,
             recordsProbe: false
         )
         return segments.map { segment in

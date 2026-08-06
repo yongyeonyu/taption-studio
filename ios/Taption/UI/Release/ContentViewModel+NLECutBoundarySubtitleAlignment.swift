@@ -150,8 +150,10 @@ extension ContentViewModel {
         }
         var reconciled: [SubtitleSegment] = []
         reconciled.reserveCapacity(orderedReal.count)
-        var removedIDs: Set<UUID> = []
-        var mergedSubtitleCount = 0
+        // A cut snap must never delete a subtitle boundary. If two nearby
+        // captions independently snap onto the same cut, keep both rows and
+        // revert only the edge that introduced the overlap below.
+        let mergedSubtitleCount = 0
 
         for candidate in orderedReal {
             guard let previous = reconciled.last else {
@@ -167,32 +169,8 @@ extension ContentViewModel {
                 continue
             }
 
-            if shouldMergeCutSnappedSubtitles(previous, candidate, fps: fps) {
-                reconciled.removeLast()
-                reconciled.append(
-                    SubtitleSegment(
-                        id: previous.id,
-                        index: previous.index,
-                        start: min(previous.start, candidate.start),
-                        end: max(previous.end, candidate.end),
-                        text: [previous.text, candidate.text]
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                            .joined(separator: " "),
-                        speaker: previous.speaker ?? candidate.speaker,
-                        speakerLineAssignments: previous.speakerLineAssignments
-                            ?? candidate.speakerLineAssignments,
-                        isGap: false,
-                        source: previous.source ?? candidate.source
-                    )
-                )
-                removedIDs.insert(candidate.id)
-                mergedSubtitleCount += 1
-                continue
-            }
-
-            // A long pair should not be merged into an unreadable caption. Revert
-            // only the edge that introduced the overlap and preserve both rows.
+            // Revert only the edge that introduced the overlap and preserve
+            // both rows, their text, identities, and speaker assignments.
             var resolvedCandidate = candidate
             if changedSegmentIDs.contains(candidate.id),
                let original = originalRangesByID[candidate.id],
@@ -216,9 +194,8 @@ extension ContentViewModel {
 
         let replacementByID = Dictionary(uniqueKeysWithValues: reconciled.map { ($0.id, $0) })
         var result: [SubtitleSegment] = []
-        result.reserveCapacity(max(0, subtitles.count - removedIDs.count))
+        result.reserveCapacity(subtitles.count)
         for segment in subtitles {
-            if removedIDs.contains(segment.id) { continue }
             if let replacement = replacementByID[segment.id] {
                 result.append(replacement)
             } else {
@@ -226,27 +203,5 @@ extension ContentViewModel {
             }
         }
         return (result, mergedSubtitleCount)
-    }
-
-    private func shouldMergeCutSnappedSubtitles(
-        _ lhs: SubtitleSegment,
-        _ rhs: SubtitleSegment,
-        fps: Double
-    ) -> Bool {
-        if let leftSpeaker = lhs.speaker,
-           let rightSpeaker = rhs.speaker,
-           leftSpeaker != rightSpeaker {
-            return false
-        }
-        let leftCharacters = lhs.text.filter { !$0.isWhitespace }.count
-        let rightCharacters = rhs.text.filter { !$0.isWhitespace }.count
-        let leftFrames = FrameClockSync.segmentFrameRange(for: lhs, fps: fps).count
-        let rightFrames = FrameClockSync.segmentFrameRange(for: rhs, fps: fps).count
-        let microDurationFrames = max(1, FrameClockSync.frame(for: 0.3, fps: fps, mode: .ceil))
-        return leftCharacters <= 4
-            || rightCharacters <= 4
-            || leftFrames <= microDurationFrames
-            || rightFrames <= microDurationFrames
-            || leftCharacters + rightCharacters <= 24
     }
 }

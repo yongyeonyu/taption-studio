@@ -363,6 +363,8 @@ enum AppUIStrings {
     // Owner (build 36): the Auto Caption menu's "Subtitle Timing" section label
     // is deleted. The catalog entry `sttSubtitleTimingSectionTitle` is retired
     // with it — nothing renders that heading any more.
+    static let sttUsesLoRATitle = "Segmentation (LoRA)"
+    static let sttUsesDLTitle = "Timing (DL)"
     static let sttAlignCutsAndGapsTitle = "Align Cuts & Gaps"
     /// Owner 2026-08-04 item 3: the second-model comparison switch is named for
     /// what it does — it cross-validates STT1 against STT2 ("STT2 교차 검증").

@@ -499,12 +499,16 @@ struct EditorInterfaceSettingsTests {
     @Test func mergedAutoCaptionFeatureGatesDefaultOnAndPersistPerProject() throws {
         let defaults = EditorInterfaceSettings()
         #expect(defaults.autoCaptionEnabled)
+        #expect(defaults.autoCaptionUsesLoRA)
+        #expect(defaults.autoCaptionUsesDL)
         #expect(defaults.waveformVADEnabled)
         #expect(defaults.clipAnalysisEnabled)
         #expect(defaults.speakerRecognitionEnabled)
 
         let disabled = defaults
             .updatingAutoCaptionEnabled(false)
+            .updatingAutoCaptionUsesLoRA(false)
+            .updatingAutoCaptionUsesDL(false)
             .updatingWaveformVADEnabled(false)
             .updatingClipAnalysisEnabled(false)
             .updatingSpeakerRecognitionEnabled(false)
@@ -514,6 +518,8 @@ struct EditorInterfaceSettingsTests {
         )
 
         #expect(!decoded.autoCaptionEnabled)
+        #expect(!decoded.autoCaptionUsesLoRA)
+        #expect(!decoded.autoCaptionUsesDL)
         #expect(!decoded.waveformVADEnabled)
         #expect(!decoded.clipAnalysisEnabled)
         #expect(!decoded.speakerRecognitionEnabled)
@@ -530,6 +536,8 @@ struct EditorInterfaceSettingsTests {
         )
 
         #expect(migrated.autoCaptionEnabled)
+        #expect(migrated.autoCaptionUsesLoRA)
+        #expect(migrated.autoCaptionUsesDL)
         #expect(migrated.waveformVADEnabled)
         #expect(migrated.clipAnalysisEnabled)
         #expect(migrated.speakerRecognitionEnabled)
@@ -540,6 +548,8 @@ struct EditorInterfaceSettingsTests {
             .updatingAccentTheme(.green)
         let project = EditorInterfaceSettings()
             .updatingAutoCaptionEnabled(false)
+            .updatingAutoCaptionUsesLoRA(false)
+            .updatingAutoCaptionUsesDL(false)
             .updatingWaveformVADEnabled(false)
             .updatingClipAnalysisEnabled(false)
             .updatingSpeakerRecognitionEnabled(false)
@@ -549,6 +559,8 @@ struct EditorInterfaceSettingsTests {
         #expect(resolved.textSizeStep == live.textSizeStep)
         #expect(resolved.accentTheme == .green)
         #expect(!resolved.autoCaptionEnabled)
+        #expect(!resolved.autoCaptionUsesLoRA)
+        #expect(!resolved.autoCaptionUsesDL)
         #expect(!resolved.waveformVADEnabled)
         #expect(!resolved.clipAnalysisEnabled)
         #expect(!resolved.speakerRecognitionEnabled)

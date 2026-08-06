@@ -441,15 +441,15 @@ extension ContentViewModel {
             selectedSrtURL = nil
         }
         // Source-subtitle structure: closing the subtitles closes their raw
-        // source layer too (the imported file is gone), and detaching from the
-        // project below makes this a NEW project session, so the structure
-        // gate re-opens for whatever is authored next.
+        // source layer too (the imported file is gone), and the structure gate
+        // re-opens for whatever is authored next in this same project.
         resetSourceSubtitleDomainSession(reason: source)
         markSourceSubtitleStructureForNewProjectSession(reason: source)
         subtitles = []
         projectReferenceTracks = []
-        loadedAISSProjectURL = nil
-        projectEditableFinalTrackURL = nil
+        // Closing only the subtitle layer must not detach the open editor from
+        // its project. Save and Home both use these URLs to update the existing
+        // project after the blank/regenerated subtitle state is published.
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
         pendingPlaybackSelectionOverride = nil

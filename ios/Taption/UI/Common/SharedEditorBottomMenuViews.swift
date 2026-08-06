@@ -814,6 +814,10 @@ struct STTRecognitionPopupView: View {
     var onUpdateModelID: ((WhisperRecognitionModelID) -> Void)?
     var onDeleteModelID: ((WhisperRecognitionModelID) -> Void)?
     var onToggleSTT2FullComparison: (Bool) -> Void = { _ in }
+    var usesLoRA = EditorInterfaceSettings.defaultAutoCaptionUsesLoRA
+    var onSetUsesLoRA: (Bool) -> Void = { _ in }
+    var usesDL = EditorInterfaceSettings.defaultAutoCaptionUsesDL
+    var onSetUsesDL: (Bool) -> Void = { _ in }
     /// Owner 2026-08-04 item 4: cut-gap alignment is a persisted switch that
     /// Auto Caption reads when it starts, not a one-shot command button.
     var alignsCutsAndGapsOnStart = false
@@ -990,13 +994,32 @@ struct STTRecognitionPopupView: View {
     /// persisted switch. The alignment itself is unchanged — Auto Caption reads
     /// this value when it starts and applies the same pass to the run's result.
     private var subtitleTimingControls: some View {
-        Toggle(
-            appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
-            isOn: Binding(
-                get: { alignsCutsAndGapsOnStart },
-                set: { onSetAlignCutsAndGapsOnStart($0) }
+        VStack(alignment: .leading, spacing: 7) {
+            Toggle(
+                appUILocalization.text(AppUIStrings.sttUsesLoRATitle),
+                isOn: Binding(
+                    get: { usesLoRA },
+                    set: { onSetUsesLoRA($0) }
+                )
             )
-        )
+            .accessibilityIdentifier("toggle.stt_popup.use_lora")
+            Toggle(
+                appUILocalization.text(AppUIStrings.sttUsesDLTitle),
+                isOn: Binding(
+                    get: { usesDL },
+                    set: { onSetUsesDL($0) }
+                )
+            )
+            .accessibilityIdentifier("toggle.stt_popup.use_dl")
+            Toggle(
+                appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
+                isOn: Binding(
+                    get: { alignsCutsAndGapsOnStart },
+                    set: { onSetAlignCutsAndGapsOnStart($0) }
+                )
+            )
+            .accessibilityIdentifier("toggle.stt_popup.align_cuts_and_gaps")
+        }
         .toggleStyle(.switch)
         .font(.system(
             size: TaptionTypographyMetrics.bodyFontSize,
@@ -1004,7 +1027,6 @@ struct STTRecognitionPopupView: View {
         ))
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
         .disabled(state.phase.isBusy)
-        .accessibilityIdentifier("toggle.stt_popup.align_cuts_and_gaps")
     }
 
     // Owner 2026-07-29: the "Use STT2" switch is gone — picking a second model

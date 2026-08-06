@@ -487,6 +487,21 @@ enum SpeakerAvatarCatalog {
         return sharedStore.fileURL(forAssetID: assetID)
     }
 
+    /// Raster path shared by video preview and burned export. Detailed pixel
+    /// avatars live in one 4x4 sheet, so returning the decoded resource itself
+    /// would put the whole tile atlas on screen instead of the selected avatar.
+    nonisolated static func resolvedRasterCGImage(for token: String) -> CGImage? {
+        guard let imageURL = imageURL(for: token),
+              let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
+              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return nil
+        }
+        guard let spriteSheetIndex = builtInAvatar(for: token)?.spriteSheetIndex else {
+            return decoded
+        }
+        return spriteCGImage(decoded, index: spriteSheetIndex)
+    }
+
     @MainActor private static var hasRegisteredImageCacheShedding = false
 
     /// One-time hookup of the avatar image cache to the adaptive resource
@@ -597,22 +612,27 @@ enum SpeakerAvatarCatalog {
     }
 
     private static func spriteImage(_ image: UIImage, index: Int) -> UIImage? {
-        guard (0..<16).contains(index), let source = image.cgImage else {
+        guard let source = image.cgImage,
+              let cropped = spriteCGImage(source, index: index) else {
             return nil
         }
+        return UIImage(cgImage: cropped, scale: image.scale, orientation: .up)
+    }
+
+    private nonisolated static func spriteCGImage(_ source: CGImage, index: Int) -> CGImage? {
+        guard (0..<16).contains(index) else { return nil }
         let column = index % 4
         let row = index / 4
         let x0 = Int((Double(column) * Double(source.width) / 4).rounded())
         let x1 = Int((Double(column + 1) * Double(source.width) / 4).rounded())
         let y0 = Int((Double(row) * Double(source.height) / 4).rounded())
         let y1 = Int((Double(row + 1) * Double(source.height) / 4).rounded())
-        guard let cropped = source.cropping(to: CGRect(
+        return source.cropping(to: CGRect(
             x: x0,
             y: y0,
             width: max(1, x1 - x0),
             height: max(1, y1 - y0)
-        )) else { return nil }
-        return UIImage(cgImage: cropped, scale: image.scale, orientation: .up)
+        ))
     }
 
     private static func centeredVisibleContentImage(

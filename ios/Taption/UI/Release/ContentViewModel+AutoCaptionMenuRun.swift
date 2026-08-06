@@ -60,6 +60,8 @@ extension ContentViewModel {
             "auto_caption_settings_applied",
             fields: [
                 "auto_caption_enabled": .bool(settings.autoCaptionEnabled),
+                "auto_caption_uses_lora": .bool(settings.autoCaptionUsesLoRA),
+                "auto_caption_uses_dl": .bool(settings.autoCaptionUsesDL),
                 "stt1_model_id": .string(menuState.stt1ModelID?.rawValue ?? ""),
                 "stt2_model_id": .string(menuState.stt2ModelID?.rawValue ?? ""),
                 "stt2_cross_validation": .bool(menuState.usesFullSTT2Comparison),

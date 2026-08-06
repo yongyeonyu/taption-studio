@@ -1700,13 +1700,7 @@ enum SubtitleVideoExportRenderer {
     }
 
     private nonisolated static func decodeAvatarImage(for token: String) -> CGImage? {
-        guard
-            let imageURL = SpeakerAvatarCatalog.imageURL(for: token),
-            let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil)
-        else {
-            return nil
-        }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        SpeakerAvatarCatalog.resolvedRasterCGImage(for: token)
     }
 
     private nonisolated static func drawAvatarImage(

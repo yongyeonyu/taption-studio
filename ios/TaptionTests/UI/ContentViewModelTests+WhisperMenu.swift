@@ -1093,6 +1093,66 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func nleFreshResetAutoCaptionStartKeepsSingleClipPlayerComposition() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        let composition = AVMutableComposition()
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLERecognitionClip(
+                id: "clip_0_reset",
+                order: 0,
+                sourcePath: "/tmp/Reset.mov",
+                startFrame: 0,
+                endFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 150,
+                sourceMediaFrameCount: 150
+            )
+        ]
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: ContentViewModel.nleMultisourceWaveformCacheKey(
+                clips: model.nleTimelineClips,
+                timelineFPS: model.nleTimelinePrimaryFPS
+            )
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Reset.mov"
+        )
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(model.whisperRecognitionMenuState.phase == .recognizing)
+        #expect(startedFields.last?["recognition_media_source"] == .string("nle_player_asset"))
+        #expect(!rejectedFields.contains { fields in
+            fields["reason"] == .string("missing_video")
+        })
+    }
+
     @Test func nleMultisourceAutoCaptionStartPrefersPlayerCompositionOverSelectedVideoURL() {
         var startedFields: [[String: AutomationLogValue]] = []
         var rejectedFields: [[String: AutomationLogValue]] = []

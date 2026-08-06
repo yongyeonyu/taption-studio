@@ -1504,6 +1504,18 @@ extension EditorCanvasView {
                         onUpdateModelID: onUpdateWhisperRecognitionModelID,
                         onDeleteModelID: onDeleteWhisperRecognitionModelID,
                         onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
+                        usesLoRA: editorInterfaceSettings.autoCaptionUsesLoRA,
+                        onSetUsesLoRA: { enabled in
+                            onApplyEditorInterfaceSettings(
+                                editorInterfaceSettings.updatingAutoCaptionUsesLoRA(enabled)
+                            )
+                        },
+                        usesDL: editorInterfaceSettings.autoCaptionUsesDL,
+                        onSetUsesDL: { enabled in
+                            onApplyEditorInterfaceSettings(
+                                editorInterfaceSettings.updatingAutoCaptionUsesDL(enabled)
+                            )
+                        },
                         alignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
                         onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
                         onStartRecognition: {
