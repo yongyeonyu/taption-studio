@@ -318,7 +318,8 @@ extension ContentViewModel {
     /// on both sides.
     func applySourceSubtitleWriteBackIfNeeded(
         before: [SubtitleSegment],
-        after explicitAfter: [SubtitleSegment]? = nil
+        after explicitAfter: [SubtitleSegment]? = nil,
+        reprojectsAfterWriteBack: Bool = true
     ) -> SourceSubtitleWriteBackResult? {
         guard usesSourceSubtitleStructure else { return nil }
         guard let projection = latestSourceSubtitleProjection else {
@@ -505,9 +506,9 @@ extension ContentViewModel {
             }
         }
 
-        let projectionApplied = reprojectSourceSubtitles(
-            reason: "subtitle_edit_write_back"
-        )
+        let projectionApplied = reprojectsAfterWriteBack
+            ? reprojectSourceSubtitles(reason: "subtitle_edit_write_back")
+            : false
         let afterOverlays = normalizedSourceSubtitleOverlays
         if unanchoredSegmentCount > 0 {
             logAutomation(
@@ -528,6 +529,36 @@ extension ContentViewModel {
             overlayCommit: overlayCommit,
             projectionApplied: projectionApplied
         )
+    }
+
+    /// Clip Analysis changes clip topology and subtitle timing in one undoable
+    /// batch. Record the timing intent into source overlays before the normal
+    /// clip-edit commit reprojects captions; otherwise that reprojection restores
+    /// the pre-snap source frames and silently erases the visible auto snap.
+    @discardableResult
+    func recordSourceSubtitleClipAnalysisAutoSnap(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment]
+    ) -> Bool {
+        guard usesSourceSubtitleStructure, before != after else { return false }
+        guard let writeBack = applySourceSubtitleWriteBackIfNeeded(
+            before: before,
+            after: after,
+            reprojectsAfterWriteBack: false
+        ), let overlayCommit = writeBack.overlayCommit else {
+            return false
+        }
+        if pendingSourceSubtitleOverlaysBeforeClipEdit == nil {
+            pendingSourceSubtitleOverlaysBeforeClipEdit = overlayCommit.beforeOverlays
+        }
+        logAutomation(
+            "clip_analysis_source_subtitle_auto_snap_recorded",
+            fields: [
+                "changed_overlay_count": .int(overlayCommit.afterOverlays.count),
+                "status": .string("recorded_before_clip_commit")
+            ]
+        )
+        return true
     }
 
     // MARK: - Intentional clip-edit caption deformation (트림 화살표 스냅)

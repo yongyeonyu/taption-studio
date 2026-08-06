@@ -717,6 +717,77 @@ struct ContentViewModelSourceSubtitleStructureTests {
         )
     }
 
+    /// Device session 3B64162C-... proved the progressive callback published
+    /// snapped rows, then `nle_clip_edit_commit` projected the unchanged source
+    /// entries and silently restored their old frames. The completed Cut
+    /// Analysis batch must first record that timing intent in the source
+    /// overlay, so projection, undo and redo all agree.
+    @Test
+    func clipAnalysisAutoSnapSurvivesFinalSourceProjectionAndUndo() throws {
+        let left = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 58,
+            text: "왼쪽",
+            origin: .importedFile
+        )
+        let right = NLESourceSubtitleEntry(
+            startFrame: 62,
+            endFrame: 120,
+            text: "오른쪽",
+            origin: .importedFile
+        )
+        let initialClip = Self.clip(
+            id: "clip_a",
+            timeline: 0..<120,
+            source: 0..<120
+        )
+        let model = try Self.makeModel(
+            clips: [initialClip],
+            entries: [left, right]
+        )
+        model.subtitleAutoSnapToCutEnabled = true
+        let originalSubtitles = model.subtitles
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        let splitClips = [
+            Self.clip(
+                id: "clip_a",
+                timeline: 0..<60,
+                source: 0..<60
+            ),
+            Self.clip(
+                id: "clip_b",
+                order: 1,
+                timeline: 60..<120,
+                source: 60..<120
+            )
+        ]
+        model.nleTimelineClips = splitClips
+        model.sourceSubtitleKeyByClipIDOverride = Dictionary(
+            uniqueKeysWithValues: splitClips.map { ($0.id, Self.sourceKey) }
+        )
+
+        let progressive = model.applyProgressiveClipAnalysisBoundary(60)
+        #expect(progressive.reconciledExistingClipBoundary)
+        #expect(progressive.didPublishSubtitleAlignment)
+        #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 60)
+
+        #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+        #expect(!model.normalizedSourceSubtitleOverlays.isEmpty)
+        #expect(model.pendingSourceSubtitleOverlaysBeforeClipEdit == nil)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips == [initialClip])
+        #expect(model.subtitles == originalSubtitles)
+        #expect(model.normalizedSourceSubtitleOverlays.isEmpty)
+
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips == splitClips)
+        #expect(model.subtitles.map(Self.frameRange) == [0..<60, 60..<120])
+    }
+
     // MARK: - 트림 화살표 스냅 = 의도적 변형만 오버레이 기록
 
     @Test

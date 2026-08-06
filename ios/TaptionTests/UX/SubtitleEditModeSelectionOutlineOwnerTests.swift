@@ -286,6 +286,33 @@ struct SubtitleEditModeSelectionOutlineOwnerTests {
         #expect(Self.strokeAlpha(style.stroke) > 0)
     }
 
+    /// The policy alone is insufficient: the opaque editing tile is above the
+    /// retained/localized layers. It must invoke the same outline chrome from
+    /// inside the tile, where the SwiftUI diamonds are then mounted above it.
+    @Test func opaqueEditingTileDrawsItsOwnedOutlineAboveRetainedPixels()
+        throws {
+        let blockSource = try sourceText(
+            "Taption/UI/Release/SegmentTimelineBlockView.swift"
+        )
+        #expect(
+            blockSource.contains(
+                "if drawsCanvasChrome || coversRetainedTextForEditingSession"
+            )
+        )
+
+        let trackSource = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        #expect(trackSource.contains("let ownsInlineEditingOverlay ="))
+        #expect(
+            trackSource.contains(
+                "swiftUIPageDrawsSegmentOutline:\n"
+                    + "                                SubtitleLaneBasePresentationOwnerPolicy"
+            )
+        )
+        #expect(trackSource.contains("showsVisual: swiftUIPageOwnsDiamondPixels"))
+    }
+
     /// The border must also survive the state the owner's v31 fix covered: a
     /// carried-over selection on the FIRST edit-mode frame, with the playhead
     /// outside the selected range. The retained node is the owner here (that
@@ -522,6 +549,17 @@ struct SubtitleEditModeSelectionOutlineOwnerTests {
             arrowInset: 6,
             displayScale: 3,
             selectedSegmentID: selectedSegmentID
+        )
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
         )
     }
 }

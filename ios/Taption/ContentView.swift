@@ -927,6 +927,10 @@ struct ContentView: View {
             clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
+            canRunSubtitleAutoSnap: model.subtitles.contains { !$0.isGap }
+                && model.nleTimelineClips.filter {
+                    $0.kind == .video || $0.timelineTrackType == "video"
+                }.count > 1,
             clipAnalysisProgress: model.clipAnalysisProgress,
             speakerDiarizationProgress: model.speakerDiarizationProgress,
             onChangeClipAnalysisPrecision: { step in
@@ -937,6 +941,9 @@ struct ContentView: View {
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
                 model.updateSubtitleAutoSnapToCutEnabled(enabled)
+            },
+            onRunSubtitleAutoSnap: {
+                _ = model.alignCurrentSubtitlesToCutsAndGaps()
             },
             onResetNLETimelineForFreshVAD: {
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()

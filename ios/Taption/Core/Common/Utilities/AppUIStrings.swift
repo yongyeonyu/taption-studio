@@ -288,6 +288,7 @@ enum AppUIStrings {
     static let cutAnalysisSubtitleAutoSnapTitle = "Subtitle Auto Snap"
     static let cutAnalysisSubtitleAutoSnapOnDetail = "Subtitles near a cut boundary align onto it automatically."
     static let cutAnalysisSubtitleAutoSnapOffDetail = "Subtitle timing is left untouched at cut boundaries."
+    static let cutAnalysisSubtitleAutoSnapRunTitle = "Run Subtitle Auto Snap"
     static let settingsModelStorageTitle = "Recognition Model Storage"
     static let settingsModelStorageDetail = "Space used by installed recognition models. Delete all but the selected model to free space."
     static let settingsModelStorageInstalledTemplate = "{count} models installed"

@@ -2603,6 +2603,8 @@
 "Subtitle timing is left untouched at cut boundaries." = "Subtitle timing is left untouched at cut boundaries.";
 "cutAnalysisSubtitleAutoSnapOnDetail" = "Subtitles near a cut boundary align onto it automatically.";
 "Subtitles near a cut boundary align onto it automatically." = "Subtitles near a cut boundary align onto it automatically.";
+"cutAnalysisSubtitleAutoSnapRunTitle" = "Run Subtitle Auto Snap";
+"Run Subtitle Auto Snap" = "Run Subtitle Auto Snap";
 "cutAnalysisSubtitleAutoSnapTitle" = "Subtitle Auto Snap";
 "Subtitle Auto Snap" = "Subtitle Auto Snap";
 "derived_whisperrecognitionmodelcatalogstore_844_404fd16c" = "%02x";

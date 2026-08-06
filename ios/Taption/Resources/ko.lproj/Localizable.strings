@@ -2363,6 +2363,8 @@
 "Subtitle timing is left untouched at cut boundaries." = "컷 경계에서 자막 타이밍을 변경하지 않습니다.";
 "cutAnalysisSubtitleAutoSnapOnDetail" = "컷 경계 근처의 자막이 자동으로 경계에 맞춰 정렬됩니다.";
 "Subtitles near a cut boundary align onto it automatically." = "컷 경계 근처의 자막이 자동으로 경계에 맞춰 정렬됩니다.";
+"cutAnalysisSubtitleAutoSnapRunTitle" = "자막 자동 스냅 실행";
+"Run Subtitle Auto Snap" = "자막 자동 스냅 실행";
 "cutAnalysisSubtitleAutoSnapTitle" = "자막 자동 스냅";
 "Subtitle Auto Snap" = "자막 자동 스냅";
 "playheadKnobReRecognizeVADTitle" = "여기부터 VAD 재인식";

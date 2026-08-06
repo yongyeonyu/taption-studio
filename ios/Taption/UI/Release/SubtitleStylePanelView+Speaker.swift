@@ -589,36 +589,27 @@ extension SubtitleStylePopupView {
                         speakerIndex: speakerIndex
                     )
 
-                    // Owner instruction 6: emoji badges were renderable and
-                    // storable all along but had no selection path. They lead the
-                    // library because they need no import and no crop choice.
-                    avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarEmojiTitle),
-                        tokens: SpeakerAvatarCatalog.emojiTokens,
-                        speakerIndex: speakerIndex
-                    )
-
                     avatarLibrarySection(
                         title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarMenTitle),
-                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .male).map(\.token),
+                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .male).map(\.token),
                         speakerIndex: speakerIndex
                     )
 
                     avatarLibrarySection(
                         title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarWomenTitle),
-                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .female).map(\.token),
+                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .female).map(\.token),
                         speakerIndex: speakerIndex
                     )
 
                     avatarLibrarySection(
                         title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCharactersTitle),
-                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .character).map(\.token),
+                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .character).map(\.token),
                         speakerIndex: speakerIndex
                     )
 
                     avatarLibrarySection(
                         title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarAnimalsTitle),
-                        tokens: SpeakerAvatarCatalog.builtInAvatars(in: .animal).map(\.token),
+                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .animal).map(\.token),
                         speakerIndex: speakerIndex
                     )
 

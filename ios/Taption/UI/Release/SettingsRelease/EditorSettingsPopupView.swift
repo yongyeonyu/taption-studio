@@ -162,6 +162,8 @@ struct EditorSettingsPopupView: View {
                     minimum: 64
                 ) - (isViewportConstrained ? 32 : 0)
             )
+            let panelInset: CGFloat = isViewportConstrained ? 4 : 5
+            let footerSupplementalInset = max(0, 14 - panelInset)
             ZStack {
             chromeStyle.overlayScrim
                 .ignoresSafeArea()
@@ -208,7 +210,10 @@ struct EditorSettingsPopupView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .top)
-                    .frame(height: resolvedTabContentHeight, alignment: .top)
+                    // This is a maximum, not a hard height. A hard 420 pt body
+                    // compressed the pinned footer against the popup's lower
+                    // edge on iPad, shrinking its visible button chrome.
+                    .frame(maxHeight: resolvedTabContentHeight, alignment: .top)
                     .background(chromeStyle.scrollSurface(replacingDark: Color.clear))
                     .clipped()
 
@@ -219,8 +224,15 @@ struct EditorSettingsPopupView: View {
                      */
                     Spacer(minLength: 0)
                     footer
+                        // Auto Caption uses 14 pt popup padding. Settings keeps
+                        // its denser 5 pt content inset, so add the difference
+                        // only around the footer instead of moving every row.
+                        .padding(.horizontal, footerSupplementalInset)
+                        .padding(.bottom, footerSupplementalInset)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
                 }
-                .padding(isViewportConstrained ? 4 : 5)
+                .padding(panelInset)
             }
             .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: chromeStyle)

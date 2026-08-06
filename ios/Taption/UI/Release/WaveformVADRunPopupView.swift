@@ -38,6 +38,7 @@ struct WaveformVADRunPopupView: View {
     let hasExistingClipSplits: Bool
     let precisionStep: Int
     let subtitleAutoSnapEnabled: Bool
+    let canRunSubtitleAutoSnap: Bool
     let clipAnalysisProgress: Double?
     let canStartSpeakerRecognition: Bool
     /// Owner gate, relocated from 설정 › 음성 into the 화자 인식 tab. When off the
@@ -61,6 +62,7 @@ struct WaveformVADRunPopupView: View {
     let onStopRun: () -> Void
     let onChangePrecision: (Int) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
+    let onRunSubtitleAutoSnap: () -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
     let onSetVADEnabled: (Bool) -> Void
@@ -96,6 +98,7 @@ struct WaveformVADRunPopupView: View {
         hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
         subtitleAutoSnapEnabled: Bool = true,
+        canRunSubtitleAutoSnap: Bool = false,
         clipAnalysisProgress: Double? = nil,
         canStartSpeakerRecognition: Bool = false,
         isSpeakerRecognitionEnabled: Bool = EditorInterfaceSettings.defaultSpeakerRecognitionEnabled,
@@ -110,6 +113,7 @@ struct WaveformVADRunPopupView: View {
         onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
+        onRunSubtitleAutoSnap: @escaping () -> Void = {},
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
         onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
@@ -125,6 +129,7 @@ struct WaveformVADRunPopupView: View {
         self.hasExistingClipSplits = hasExistingClipSplits
         self.precisionStep = precisionStep
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
+        self.canRunSubtitleAutoSnap = canRunSubtitleAutoSnap
         self.clipAnalysisProgress = clipAnalysisProgress
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
         self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
@@ -139,6 +144,7 @@ struct WaveformVADRunPopupView: View {
         self.onStopRun = onStopRun
         self.onChangePrecision = onChangePrecision
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
+        self.onRunSubtitleAutoSnap = onRunSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
         self.onSetVADEnabled = onSetVADEnabled
@@ -785,6 +791,21 @@ struct WaveformVADRunPopupView: View {
     private var cutFooter: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
+            footerButton(
+                title: uiText(AppUIStrings.cutAnalysisSubtitleAutoSnapRunTitle),
+                accessibilityID: "button.clip_analysis.subtitle_auto_snap_now",
+                isProminent: false,
+                isEnabled: settings.clipAnalysisEnabled
+                    && canRunSubtitleAutoSnap
+                    && !isLoading
+                    && !isAnalyzing
+            ) {
+                guard settings.clipAnalysisEnabled,
+                      canRunSubtitleAutoSnap,
+                      !isLoading,
+                      !isAnalyzing else { return }
+                onRunSubtitleAutoSnap()
+            }
             footerButton(
                 title: isAnalyzing ? uiText(AppUIStrings.cutAnalysisAnalyzingTitle) : uiText(AppUIStrings.cutAnalysisStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.clip_analysis",

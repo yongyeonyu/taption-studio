@@ -220,6 +220,24 @@ struct TaptionButtonFamilyMetricsTests {
         #expect(!pad.contains("compactMenuFontSize: 16,"))
     }
 
+    @Test func settingsFooterKeepsAutoCaptionSizeAndBottomInset() throws {
+        let common = try source(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+        )
+        let settings = try source(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        )
+        #expect(
+            common.contains(
+                "TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight"
+            )
+        )
+        #expect(settings.contains(".frame(maxHeight: resolvedTabContentHeight"))
+        #expect(settings.contains("let footerSupplementalInset = max(0, 14 - panelInset)"))
+        #expect(settings.contains(".padding(.bottom, footerSupplementalInset)"))
+        #expect(settings.contains(".layoutPriority(1)"))
+    }
+
     /// The modal card popups were ALREADY the dominant metric, so they were not
     /// rewritten — they are pinned instead, and the family table is defined to
     /// equal what they already draw. This is what makes "unified" true rather

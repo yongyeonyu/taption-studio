@@ -50,7 +50,7 @@ struct SpeakerEmojiAndLearningTests {
         #expect(reopened.speakerImage(for: 2) == "🤖")
     }
 
-    @Test func emojiTokenCanBeFavoritedAndPersistsThroughTheLibraryStore() throws {
+    @Test func legacyEmojiTokenStaysRenderableButIsNotAddedToPixelOnlyFavorites() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("speaker-emoji-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -59,11 +59,11 @@ struct SpeakerEmojiAndLearningTests {
         var snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: [])
         snapshot.toggleFavorite(token: "🎧")
         #expect(snapshot.containsToken("🎧"))
-        #expect(snapshot.normalized.favoriteTokens.contains("🎧"))
+        #expect(!snapshot.normalized.favoriteTokens.contains("🎧"))
 
         try store.saveSnapshot(snapshot)
         let reloaded = try store.loadSnapshot()
-        #expect(reloaded.favoriteTokens.contains("🎧"))
+        #expect(!reloaded.favoriteTokens.contains("🎧"))
     }
 
     // MARK: - Remembered-voice persistence schema

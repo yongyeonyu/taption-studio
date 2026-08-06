@@ -208,6 +208,31 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(correction.contains("return alignCurrentSubtitlesToCutsAndGaps()"))
     }
 
+    /// A later Cut Analysis run must not require rerunning recognition. When
+    /// clips and captions already exist, the Cut tab owns a separate command
+    /// that invokes the same canonical alignment transaction.
+    @Test func cutTabExposesASeparatePostAnalysisSubtitleSnapCommand() throws {
+        let cutPopup = try sourceFile(
+            "Taption/UI/Release/WaveformVADRunPopupView.swift"
+        )
+        #expect(
+            cutPopup.contains(
+                "button.clip_analysis.subtitle_auto_snap_now"
+            )
+        )
+        #expect(cutPopup.contains("onRunSubtitleAutoSnap()"))
+        #expect(cutPopup.contains("settings.clipAnalysisEnabled"))
+        #expect(cutPopup.contains("canRunSubtitleAutoSnap"))
+
+        let content = try sourceFile("Taption/ContentView.swift")
+        #expect(content.contains("model.alignCurrentSubtitlesToCutsAndGaps()"))
+        #expect(
+            AppUILocalization(language: .korean).text(
+                AppUIStrings.cutAnalysisSubtitleAutoSnapRunTitle
+            ) == "자막 자동 스냅 실행"
+        )
+    }
+
     // MARK: - 5. Retired status window
 
     /// Root cause: the window printed the stored `ensembleIndicators` verbatim,

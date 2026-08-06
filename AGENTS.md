@@ -35,6 +35,23 @@
 - Current code and current-session evidence outrank prose and remembered
   history.
 
+## Change-scope firewall
+
+- Treat the approved request or batch as a closed change set. Do not alter UI,
+  behavior, data, or test expectations outside it, including seemingly helpful
+  fixes.
+- Before the first edit, derive a change allowlist from the closest `CODEMAP`
+  owner and edit only those paths and symbols. If a complete fix requires
+  another owner or file, stop before editing it and report the exact reason and
+  paths for owner approval.
+- Without an explicit request, do not refactor, rename, reformat, deduplicate,
+  modernize, move files, create folders or packages, or update unrelated failing
+  tests. A folder or package boundary is architecture, not permission to widen
+  scope.
+- Before handoff, compare `git diff --name-only` with the allowlist and report
+  every changed path against a requested item. Never stage or commit an
+  unexpected path.
+
 ## Repository skills
 
 Codex discovers task workflows under `.agents/skills/`. Use every matching

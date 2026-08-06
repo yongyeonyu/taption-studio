@@ -678,6 +678,27 @@ its lexical boundary.
   first-release IAP and Data Not Collected. Rerun the submission packet with
   `--require-ready` only after the account-side probe matches 686.
 
+## P2 — product ideas, not scheduled
+
+### Pexels stock-video search and clip import — IDEA
+
+- Add an optional Pexels video search/import surface to the existing
+  single-video-track editor. Support manual queries and caption-derived keyword
+  suggestions, orientation/size/duration filters, preview candidates, explicit
+  user selection, download progress/cancel, and import of the selected asset as
+  an ordinary local clip. Do not add automatic background insertion,
+  picture-in-picture, or multi-track behavior under this item.
+- Keep the network service separate from editor and project truth. Do not ship a
+  shared Pexels credential inside the app; use an owner-approved credential or
+  proxy design. Persist the Pexels video ID, source and creator URLs, creator
+  name, selected file variant, and source/license metadata with imported media;
+  show the required Pexels link and credit, and recheck current API terms and
+  rate limits before implementation.
+- Pexels search/import must not depend on Claude or another generative service.
+  Optional AI query generation or candidate ranking is a later independent
+  scope requiring explicit owner approval, privacy/cost review, and user
+  confirmation.
+
 ## Owner batch 2026-08-04 — EXECUTING (owner said `실행`)
 
 Progress (uncommitted, this shift): items 1, 4, 5, 6 SOURCE COMPLETE and item

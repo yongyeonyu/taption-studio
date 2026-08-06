@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "265d778b9bf6482beb768b8c",
+  "signature": "3a0a0824f4d907c10d913f9c",
   "languageFields": [
     "eng",
     "kor",
@@ -19611,6 +19611,20 @@
       "source": "Subtitles near a cut boundary align onto it automatically.",
       "eng": "Subtitles near a cut boundary align onto it automatically.",
       "kor": "컷 경계 근처의 자막이 자동으로 경계에 맞춰 정렬됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "cutAnalysisSubtitleAutoSnapRunTitle",
+      "source": "Run Subtitle Auto Snap",
+      "eng": "Run Subtitle Auto Snap",
+      "kor": "자막 자동 스냅 실행",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

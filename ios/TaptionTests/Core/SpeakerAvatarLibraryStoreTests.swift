@@ -5,7 +5,7 @@ import UIKit
 
 @MainActor
 struct SpeakerAvatarLibraryStoreTests {
-    @Test func snapshotDefaultsSeedFavoriteBuiltIns() {
+    @Test func snapshotDefaultsSeedFavoriteDetailedPixelAvatars() {
         let snapshot = SpeakerAvatarLibrarySnapshot()
         let avatarsByCategory = Dictionary(grouping: SpeakerAvatarCatalog.builtInAvatars, by: \.category)
 
@@ -17,6 +17,17 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 14)
         #expect(SpeakerAvatarCatalog.builtInAvatars(in: .character).count == 14)
         #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 14)
+        #expect(SpeakerAvatarCatalog.pickerBuiltInAvatars.count == 16)
+        #expect(
+            SpeakerAvatarCategory.allCases.allSatisfy {
+                SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 4
+            }
+        )
+        #expect(
+            snapshot.normalized.favoriteTokens.allSatisfy {
+                SpeakerAvatarCatalog.isPickerSelectableBuiltInToken($0)
+            }
+        )
         #expect(avatarsByCategory.values.allSatisfy { avatars in
             avatars.filter { $0.renderStyle == .pixel }.count == 6
         })
@@ -70,6 +81,34 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(avatar.resourceName == "speaker_avatar_male_01_square")
         #expect(SpeakerAvatarCatalog.displayName(for: token) == "Male 01")
         #expect(SpeakerAvatarCatalog.renderStyle(for: token) == .flat)
+        #expect(!SpeakerAvatarCatalog.isPickerSelectableBuiltInToken(token))
+    }
+
+    @Test func pickerListsOnlyDetailedPixelsButLegacyTokensStillRender()
+        throws {
+        let picker = SpeakerAvatarCatalog.pickerBuiltInAvatars
+        #expect(picker.count == 16)
+        #expect(picker.allSatisfy { $0.spriteSheetIndex != nil })
+        #expect(picker.allSatisfy { $0.renderStyle == .pixel })
+        #expect(
+            SpeakerAvatarCatalog.emojiTokens.allSatisfy {
+                !SpeakerAvatarCatalog.isPickerSelectableBuiltInToken($0)
+            }
+        )
+
+        let legacy = SpeakerAvatarCatalog.builtInToken(
+            for: "female_01_square"
+        )
+        #expect(SpeakerAvatarCatalog.isBuiltInToken(legacy))
+        #expect(SpeakerAvatarCatalog.resolvedImage(for: legacy) != nil)
+        #expect(!SpeakerAvatarCatalog.isPickerSelectableBuiltInToken(legacy))
+
+        let pickerSource = try productSource(
+            "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"
+        )
+        #expect(pickerSource.contains("SpeakerAvatarCatalog.pickerBuiltInAvatars"))
+        #expect(!pickerSource.contains("tokens: SpeakerAvatarCatalog.emojiTokens"))
+        #expect(!pickerSource.contains("tokens: SpeakerAvatarCatalog.builtInAvatars("))
     }
 
     @Test func customAvatarTokensDoNotCollideWithBuiltIns() {
@@ -85,7 +124,7 @@ struct SpeakerAvatarLibraryStoreTests {
     }
 
     @Test func normalizedFavoritesAreCappedAtFive() {
-        let overflowTokens = SpeakerAvatarCatalog.builtInAvatars.prefix(7).map(\.token)
+        let overflowTokens = SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(7).map(\.token)
         let snapshot = SpeakerAvatarLibrarySnapshot(
             importedAssets: [],
             favoriteTokens: overflowTokens + ["missing-token"]
@@ -95,8 +134,8 @@ struct SpeakerAvatarLibraryStoreTests {
     }
 
     @Test func toggleFavoriteDoesNotAddBeyondFive() {
-        let fiveTokens = Array(SpeakerAvatarCatalog.builtInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
-        let extraToken = SpeakerAvatarCatalog.builtInAvatars[SpeakerAvatarLibrarySnapshot.maximumFavoriteCount + 1].token
+        let fiveTokens = Array(SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
+        let extraToken = SpeakerAvatarCatalog.pickerBuiltInAvatars[SpeakerAvatarLibrarySnapshot.maximumFavoriteCount + 1].token
         var snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: fiveTokens)
 
         snapshot.toggleFavorite(token: extraToken)
@@ -105,8 +144,8 @@ struct SpeakerAvatarLibraryStoreTests {
     }
 
     @Test func favoritePickerIncludesSelectedTokenWithoutExceedingCap() {
-        let fiveTokens = Array(SpeakerAvatarCatalog.builtInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
-        let selectedToken = SpeakerAvatarCatalog.builtInAvatars[SpeakerAvatarLibrarySnapshot.maximumFavoriteCount + 1].token
+        let fiveTokens = Array(SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
+        let selectedToken = SpeakerAvatarCatalog.pickerBuiltInAvatars[SpeakerAvatarLibrarySnapshot.maximumFavoriteCount + 1].token
         let snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: fiveTokens)
         let pickerTokens = snapshot.favoriteTokensForPicker(including: selectedToken)
 
@@ -115,13 +154,24 @@ struct SpeakerAvatarLibraryStoreTests {
     }
 
     @Test func toggleFavoriteStillRemovesExistingAtCap() {
-        let fiveTokens = Array(SpeakerAvatarCatalog.builtInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
+        let fiveTokens = Array(SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
         var snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: fiveTokens)
 
         snapshot.toggleFavorite(token: fiveTokens[1])
 
         #expect(snapshot.normalized.favoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount - 1)
         #expect(!snapshot.normalized.favoriteTokens.contains(fiveTokens[1]))
+    }
+
+    private func productSource(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
     }
 
     @Test func importAndPersistSnapshotRoundTripsImportedAsset() throws {

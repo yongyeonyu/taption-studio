@@ -515,6 +515,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "cutAnalysisSubtitleAutoSnapRunTitle",
+      "source": "Run Subtitle Auto Snap",
+      "eng": "Run Subtitle Auto Snap",
+      "kor": "자막 자동 스냅 실행",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "cutAnalysisSubtitleAutoSnapTitle",
       "source": "Subtitle Auto Snap",
       "eng": "Subtitle Auto Snap",

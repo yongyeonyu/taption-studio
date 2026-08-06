@@ -557,7 +557,12 @@ struct SegmentTimelineBlockView: View, Equatable {
 
     @ViewBuilder
     private var segmentChromeOverlay: some View {
-        if drawsCanvasChrome {
+        // The retained vector node normally owns this outline. During an
+        // editing session, however, this tile deliberately paints an opaque
+        // cover over that node so stale text cannot show through. The cover
+        // must therefore own the matching outline as well; its SwiftUI
+        // diamonds are mounted above this tile and stay in front during drag.
+        if drawsCanvasChrome || coversRetainedTextForEditingSession {
             if isSliceDeleteActive {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(

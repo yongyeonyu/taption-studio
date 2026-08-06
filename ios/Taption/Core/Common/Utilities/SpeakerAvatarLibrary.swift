@@ -150,7 +150,7 @@ struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
                 return lhs.createdAt < rhs.createdAt
             }
         let filteredFavorites = favoriteTokens.filter { token in
-            if SpeakerAvatarCatalog.isBuiltInToken(token) {
+            if SpeakerAvatarCatalog.isPickerSelectableBuiltInToken(token) {
                 return true
             }
             guard let assetID = SpeakerAvatarCatalog.assetID(for: token) else {
@@ -179,7 +179,7 @@ struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
         var tokens = normalized.favoriteTokens
         if let selectedToken,
            !selectedToken.isEmpty,
-           containsToken(selectedToken),
+           containsPickerSelectableToken(selectedToken),
            !tokens.contains(selectedToken) {
             tokens.insert(selectedToken, at: 0)
         }
@@ -187,7 +187,7 @@ struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
     }
 
     mutating func toggleFavorite(token: String) {
-        guard containsToken(token) else { return }
+        guard containsPickerSelectableToken(token) else { return }
         var normalizedFavorites = normalized.favoriteTokens
         if let index = normalizedFavorites.firstIndex(of: token) {
             normalizedFavorites.remove(at: index)
@@ -204,6 +204,16 @@ struct SpeakerAvatarLibrarySnapshot: Codable, Equatable, Sendable {
         importedAssets.removeAll { $0.id == asset.id }
         importedAssets.append(asset)
         self = normalized
+    }
+
+    private func containsPickerSelectableToken(_ token: String) -> Bool {
+        if SpeakerAvatarCatalog.isPickerSelectableBuiltInToken(token) {
+            return true
+        }
+        guard let assetID = SpeakerAvatarCatalog.assetID(for: token) else {
+            return false
+        }
+        return importedAssets.contains(where: { $0.id == assetID })
     }
 
     private static func uniqueStableTokens(_ values: [String]) -> [String] {
@@ -414,13 +424,16 @@ enum SpeakerAvatarCatalog {
         SpeakerBuiltInAvatar(id: "pixel_detail_16", displayName: "Pixel Owl", category: .animal, aspectRatio: 1.0, renderStyle: .pixel, spriteSheetIndex: 15)
     ]
 
-    nonisolated static let defaultFavoriteTokens: [String] = [
-        builtInToken(for: "male_01_square"),
-        builtInToken(for: "female_01_square"),
-        builtInToken(for: "character_01_square"),
-        builtInToken(for: "animal_01_square"),
-        builtInToken(for: "male_06_wide")
-    ]
+    /// The picker exposes only the detailed pixel set added for the current
+    /// avatar design. The complete catalog remains below for decoding and
+    /// rendering existing projects that already reference a legacy token.
+    nonisolated static let pickerBuiltInAvatars: [SpeakerBuiltInAvatar] =
+        builtInAvatars.filter { $0.spriteSheetIndex != nil }
+
+    nonisolated static let defaultFavoriteTokens: [String] =
+        Array(pickerBuiltInAvatars.prefix(
+            SpeakerAvatarLibrarySnapshot.maximumFavoriteCount
+        ).map(\.token))
 
     nonisolated static let sharedStore = SpeakerAvatarLibraryStore()
     @MainActor private static let imageCache = NSCache<NSString, UIImage>()
@@ -435,6 +448,12 @@ enum SpeakerAvatarCatalog {
 
     nonisolated static func isBuiltInToken(_ token: String) -> Bool {
         builtInAvatar(for: token) != nil || legacyBuiltInTokens.contains(token)
+    }
+
+    nonisolated static func isPickerSelectableBuiltInToken(
+        _ token: String
+    ) -> Bool {
+        pickerBuiltInAvatars.contains(where: { $0.token == token })
     }
 
     nonisolated static func assetID(for token: String) -> String? {
@@ -457,6 +476,12 @@ enum SpeakerAvatarCatalog {
 
     nonisolated static func builtInAvatars(in category: SpeakerAvatarCategory) -> [SpeakerBuiltInAvatar] {
         builtInAvatars.filter { $0.category == category }
+    }
+
+    nonisolated static func pickerBuiltInAvatars(
+        in category: SpeakerAvatarCategory
+    ) -> [SpeakerBuiltInAvatar] {
+        pickerBuiltInAvatars.filter { $0.category == category }
     }
 
     nonisolated static func renderStyle(for token: String) -> SpeakerAvatarRenderStyle? {

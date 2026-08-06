@@ -1048,6 +1048,99 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
     }()
 }
 
+/// One canonical input sample used to compensate only the measured display
+/// latency of the immediate-present Metal surface. The model/ruler/clip/
+/// subtitle lanes continue to consume the unmodified presentation packet.
+nonisolated struct TimelineWaveformInteractionMotionSample: Equatable, Sendable {
+    let generation: UInt64
+    let hostTime: TimeInterval
+    let contentOffsetX: CGFloat
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+}
+
+nonisolated struct TimelineWaveformInteractionOffsetPrediction: Equatable,
+    Sendable {
+    let contentOffsetX: CGFloat
+    let correctionX: CGFloat
+}
+
+/// The physical iPad log shows immediate Metal consistently reaching the
+/// display one generation after the Core Animation lanes. During a paused,
+/// non-pinch drag, project the shader window one display interval along the
+/// measured input velocity. When that drawable becomes visible it meets the
+/// synchronous segment lanes instead of showing their previous position.
+///
+/// The correction is bounded by both recent motion and viewport size, and is
+/// removed on the exact interaction-end edge. Playback, pinch, idle, geometry
+/// changes and discontinuous samples always use the canonical packet unchanged.
+nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
+    static let minimumSampleInterval: TimeInterval = 0.001
+    static let maximumSampleInterval: TimeInterval = 1.0 / 15.0
+    static let minimumRefreshRate: CGFloat = 30
+    static let maximumRefreshRate: CGFloat = 240
+    static let maximumInputDeltaMultiple: CGFloat = 2.5
+    static let maximumViewportFraction: CGFloat = 0.08
+
+    static func prediction(
+        previous: TimelineWaveformInteractionMotionSample?,
+        current: TimelineWaveformInteractionMotionSample,
+        isInteractionActive: Bool,
+        isPinchActive: Bool,
+        isPlaying: Bool,
+        displayRefreshRate: CGFloat
+    ) -> TimelineWaveformInteractionOffsetPrediction {
+        let exact = TimelineWaveformInteractionOffsetPrediction(
+            contentOffsetX: current.contentOffsetX,
+            correctionX: 0
+        )
+        guard isInteractionActive,
+              !isPinchActive,
+              !isPlaying,
+              let previous,
+              current.contentOffsetX.isFinite,
+              current.contentWidth.isFinite,
+              current.contentWidth > 0,
+              current.viewportWidth.isFinite,
+              current.viewportWidth > 0,
+              previous.contentOffsetX.isFinite,
+              previous.contentWidth.isFinite,
+              abs(previous.contentWidth - current.contentWidth)
+                <= TimelineWaveformInteractionFallbackPolicy
+                    .contentWidthMatchTolerance else {
+            return exact
+        }
+        let sampleInterval = current.hostTime - previous.hostTime
+        guard sampleInterval.isFinite,
+              sampleInterval >= minimumSampleInterval,
+              sampleInterval <= maximumSampleInterval else {
+            return exact
+        }
+        let inputDelta = current.contentOffsetX - previous.contentOffsetX
+        guard inputDelta.isFinite, inputDelta != 0 else { return exact }
+        let refreshRate = min(
+            maximumRefreshRate,
+            max(minimumRefreshRate, displayRefreshRate)
+        )
+        let rawCorrection = inputDelta
+            / CGFloat(sampleInterval)
+            / refreshRate
+        let correctionLimit = min(
+            abs(inputDelta) * maximumInputDeltaMultiple,
+            current.viewportWidth * maximumViewportFraction
+        )
+        let correction = min(
+            correctionLimit,
+            max(-correctionLimit, rawCorrection)
+        )
+        guard correction.isFinite else { return exact }
+        return TimelineWaveformInteractionOffsetPrediction(
+            contentOffsetX: current.contentOffsetX + correction,
+            correctionX: correction
+        )
+    }
+}
+
 /// Which owner is presenting the visible waveform pixels right now.
 nonisolated enum WaveformSurfaceRenderer: String, Sendable {
     /// The persistent Metal scene owns the visible pixels.
@@ -1170,6 +1263,9 @@ nonisolated struct WaveformMetalPresentationTrace: Equatable, Sendable {
     var projectFrame = -1
     var presentationGeneration: UInt64 = 0
     var totalFrames = 1
+    /// Canonical packet value consumed by every non-Metal timeline lane.
+    var logicalContentOffsetX: CGFloat = .nan
+    /// Shader value after the bounded one-refresh interaction correction.
     var contentOffsetX: CGFloat = .nan
     var contentWidth: CGFloat = .nan
     var viewportWidth: CGFloat = .nan
@@ -1280,6 +1376,8 @@ nonisolated struct WaveformPresentedFrameSnapshot: Equatable, Sendable {
     var metalDrawableWidth = 0
     var metalDrawableHeight = 0
     var metalVisibleAtSubmission = false
+    var metalLogicalContentOffsetX: CGFloat = .nan
+    var metalPresentationCorrectionX: CGFloat = 0
 }
 
 nonisolated enum WaveformPresentedFrameTelemetryPolicy {
@@ -1663,6 +1761,12 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
             ),
             "metal_drawable_width": .int(snapshot.metalDrawableWidth),
             "metal_drawable_height": .int(snapshot.metalDrawableHeight),
+            "metal_logical_content_offset_x": number(
+                snapshot.metalLogicalContentOffsetX
+            ),
+            "metal_presentation_correction_x": number(
+                snapshot.metalPresentationCorrectionX
+            ),
             "metal_visible_at_submission": .bool(
                 snapshot.metalVisibleAtSubmission
             )
@@ -1953,6 +2057,13 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
             result.metalDrawPlanDecimation = metalFrame.drawPlanDecimation
             result.metalDrawableWidth = metalFrame.drawableWidth
             result.metalDrawableHeight = metalFrame.drawableHeight
+            result.metalLogicalContentOffsetX =
+                metalFrame.logicalContentOffsetX
+            result.metalPresentationCorrectionX =
+                metalFrame.logicalContentOffsetX.isFinite
+                    ? metalFrame.contentOffsetX
+                        - metalFrame.logicalContentOffsetX
+                    : 0
             result.metalVisibleAtSubmission = metalVisibleAtSubmission
             result.presentationPhase = metalPresentationPhase
         case .retainedSwiftUIPage, .legacyCanvas, .none:
@@ -2615,6 +2726,16 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var pendingInteractionFallbackExitGeneration: UInt64?
     private var pendingInteractionFallbackExitProjectFrame: Int?
     private var interactionFallbackExitTask: Task<Void, Never>?
+    private var previousInteractionMotionSample:
+        TimelineWaveformInteractionMotionSample?
+    private var currentInteractionMotionSample:
+        TimelineWaveformInteractionMotionSample?
+    private var interactionOffsetPrediction: (
+        generation: UInt64,
+        contentOffsetX: CGFloat,
+        correctionX: CGFloat
+    )?
+    private var interactionPredictionExitTask: Task<Void, Never>?
     private(set) var lastVisiblePeakCount = 0
     var onReadinessChanged: ((Bool) -> Void)?
     var onDismantle: (() -> Void)?
@@ -2788,6 +2909,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         interactionFallbackExitTask = nil
         pendingInteractionFallbackExitGeneration = nil
         pendingInteractionFallbackExitProjectFrame = nil
+        clearInteractionOffsetPrediction(cancelExitTask: true)
     }
 
     /// Live `TimelineWaveformGPUSceneHostView` count and the total number of
@@ -2879,6 +3001,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         projectFrame: Int
     ) {
         if !isPinchActive {
+            clearInteractionOffsetPrediction(cancelExitTask: true)
             WaveformPresentedFrameTelemetryLedger.shared.recordGestureState(
                 active: true,
                 pinchActive: true
@@ -3129,6 +3252,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         scene: TimelineSceneSnapshot,
         packet: TimelinePresentationPacket
     ) -> TimelineWaveformGPUSceneRenderExitReason? {
+        updateInteractionOffsetPrediction(for: packet)
         // Measured unconditionally so the kill-switch arm still records WHY a
         // hand-off was unsafe instead of only whether it happened.
         let retainedPageIsCurrent =
@@ -3179,6 +3303,100 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             pendingInteractionFallbackExitProjectFrame = packet.projectFrame
         }
         return render(scene: scene, packet: packet)
+    }
+
+    /// Records input motion at packet cadence. This does not mutate the packet
+    /// or any shared render-clock state; it prepares only the Metal shader's
+    /// display-latency correction for the matching generation.
+    private func updateInteractionOffsetPrediction(
+        for packet: TimelinePresentationPacket
+    ) {
+        let interactionActive = BackgroundAnalysisInteractionGate.shared
+            .isInteractionActive
+        guard interactionActive, !isPinchActive, !packet.isPlaying else {
+            clearInteractionOffsetPrediction(cancelExitTask: true)
+            return
+        }
+        if currentInteractionMotionSample?.generation == packet.generation {
+            return
+        }
+        let sample = TimelineWaveformInteractionMotionSample(
+            generation: packet.generation,
+            hostTime: CACurrentMediaTime(),
+            contentOffsetX: packet.contentOffsetX,
+            contentWidth: packet.contentWidth,
+            viewportWidth: packet.viewportWidth
+        )
+        previousInteractionMotionSample = currentInteractionMotionSample
+        currentInteractionMotionSample = sample
+        let prediction = TimelineWaveformInteractionOffsetPredictionPolicy
+            .prediction(
+                previous: previousInteractionMotionSample,
+                current: sample,
+                isInteractionActive: true,
+                isPinchActive: false,
+                isPlaying: false,
+                displayRefreshRate: CGFloat(
+                    window?.screen.maximumFramesPerSecond ?? 60
+                )
+            )
+        interactionOffsetPrediction = (
+            generation: packet.generation,
+            contentOffsetX: prediction.contentOffsetX,
+            correctionX: prediction.correctionX
+        )
+        if prediction.correctionX != 0 {
+            armInteractionPredictionExitCheck()
+        }
+    }
+
+    private func presentationContentOffsetX(
+        for packet: TimelinePresentationPacket
+    ) -> CGFloat {
+        guard BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+              !isPinchActive,
+              !packet.isPlaying,
+              let interactionOffsetPrediction,
+              interactionOffsetPrediction.generation == packet.generation else {
+            return packet.contentOffsetX
+        }
+        return interactionOffsetPrediction.contentOffsetX
+    }
+
+    /// The terminal touch packet can arrive while the shared interaction gate
+    /// is still active. Wait on the gate's exact lifecycle edge, then replace
+    /// the predicted drawable with the canonical packet even when no later UI
+    /// event occurs.
+    private func armInteractionPredictionExitCheck() {
+        guard interactionPredictionExitTask == nil else { return }
+        interactionPredictionExitTask = Task { @MainActor [weak self] in
+            await BackgroundAnalysisInteractionGate.shared
+                .waitUntilInteractionEnds()
+            guard !Task.isCancelled, let self else { return }
+            self.interactionPredictionExitTask = nil
+            guard !BackgroundAnalysisInteractionGate.shared
+                    .isInteractionActive else {
+                self.armInteractionPredictionExitCheck()
+                return
+            }
+            self.clearInteractionOffsetPrediction(cancelExitTask: false)
+            // The packet is identical but its shader offset is no longer
+            // predicted, so duplicate suppression must not keep the live-drag
+            // pixels on screen after release.
+            self.lastSubmittedKey = nil
+            _ = self.renderLastPresentation()
+        }
+    }
+
+    private func clearInteractionOffsetPrediction(
+        cancelExitTask: Bool
+    ) {
+        previousInteractionMotionSample = nil
+        currentInteractionMotionSample = nil
+        interactionOffsetPrediction = nil
+        guard cancelExitTask else { return }
+        interactionPredictionExitTask?.cancel()
+        interactionPredictionExitTask = nil
     }
 
     private func beginInteractionFallback(
@@ -3450,10 +3668,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             telemetry.recordExit(.zeroBounds)
             return .zeroBounds
         }
+        let presentationContentOffsetX = presentationContentOffsetX(
+            for: packet
+        )
         guard let residentWaveformCache,
               let drawPlan = TimelineWaveformGPUScenePlan.drawPlan(
             cache: residentWaveformCache,
-            contentOffsetX: packet.contentOffsetX,
+            contentOffsetX: presentationContentOffsetX,
             contentWidth: packet.contentWidth,
             viewportWidth: packet.viewportWidth,
             displayScale: configuration.displayScale
@@ -3477,7 +3698,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             documentVersion: packet.documentVersion,
             projectFrame: packet.projectFrame,
             totalFrames: packet.totalFrames,
-            contentOffsetX: packet.contentOffsetX,
+            contentOffsetX: presentationContentOffsetX,
             contentWidth: packet.contentWidth,
             viewportWidth: packet.viewportWidth,
             drawableWidth: Self.pixelExtent(drawableSize.width),
@@ -3576,7 +3797,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             projectFrame: packet.projectFrame,
             presentationGeneration: packet.generation,
             totalFrames: packet.totalFrames,
-            contentOffsetX: packet.contentOffsetX,
+            logicalContentOffsetX: packet.contentOffsetX,
+            contentOffsetX: presentationContentOffsetX,
             contentWidth: packet.contentWidth,
             viewportWidth: packet.viewportWidth,
             anchorPointX: metalLayer.anchorPoint.x,
@@ -3634,7 +3856,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     viewportTransform: SIMD4<Float>(
                         viewportWidth,
                         viewportHeight,
-                        Float(packet.contentOffsetX),
+                        Float(presentationContentOffsetX),
                         Float(packet.contentWidth)
                     ),
                     verticalAndMode: SIMD4<Float>(
@@ -3675,7 +3897,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             viewportTransform: SIMD4<Float>(
                 viewportWidth,
                 viewportHeight,
-                Float(packet.contentOffsetX),
+                Float(presentationContentOffsetX),
                 Float(packet.contentWidth)
             ),
             sourceGeometry: SIMD4<Float>(
@@ -3911,7 +4133,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             renderTotalMilliseconds:
                 (CACurrentMediaTime() - renderBeganAt) * 1_000,
             inFlightFrameCount: inFlightFrameCount,
-            drawableSize: drawableSize
+            drawableSize: drawableSize,
+            presentationContentOffsetX: presentationContentOffsetX
         )
         return nil
     }
@@ -4170,7 +4393,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         encodeSubmitMilliseconds: Double,
         renderTotalMilliseconds: Double,
         inFlightFrameCount: Int,
-        drawableSize: CGSize
+        drawableSize: CGSize,
+        presentationContentOffsetX: CGFloat
     ) {
         let isPeriodicSample = TimelineWaveformGPUSceneRenderSampling
             .isPeriodicSample(submittedFrameCount: submittedFrameCount)
@@ -4210,6 +4434,15 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         fields["render_total_ms"] = .double(renderTotalMilliseconds)
         fields["in_flight_frames_at_submit"] = .int(inFlightFrameCount)
         fields["content_width"] = .double(Double(packet.contentWidth))
+        fields["logical_content_offset_x"] = .double(
+            Double(packet.contentOffsetX)
+        )
+        fields["presentation_content_offset_x"] = .double(
+            Double(presentationContentOffsetX)
+        )
+        fields["presentation_offset_correction_x"] = .double(
+            Double(presentationContentOffsetX - packet.contentOffsetX)
+        )
         fields["drawable_width"] = .int(Self.pixelExtent(drawableSize.width))
         fields["drawable_height"] = .int(Self.pixelExtent(drawableSize.height))
         fields["frame_budget_ms"] = .double(

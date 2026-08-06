@@ -157,6 +157,30 @@ extension ContentViewModel {
         let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
         progressiveClipAnalysisEditSnapshot = nil
         progressiveClipAnalysisSubtitlesBefore = nil
+
+        // Detector callbacks are intentionally progressive, but a final
+        // document-wide pass catches any callback that arrived against an
+        // already-split boundary and makes the completed result deterministic.
+        var finalAlignmentChangedEdgeCount = 0
+        if subtitleAutoSnapToCutEnabled, !subtitles.isEmpty {
+            let finalAlignment = subtitleCutGapAlignment(for: subtitles)
+            logSubtitleCutGapAlignment(
+                finalAlignment,
+                context: "clip_analysis_final_commit",
+                mode: "completed_clip_analysis"
+            )
+            if finalAlignment.didChange {
+                subtitles = finalAlignment.subtitles
+                finalAlignmentChangedEdgeCount = finalAlignment.changedEdgeCount
+            }
+        }
+
+        let snappedSubtitles = subtitles
+        let recordedSourceAutoSnap = subtitleAutoSnapToCutEnabled
+            && recordSourceSubtitleClipAnalysisAutoSnap(
+                before: subtitlesBefore,
+                after: snappedSubtitles
+            )
         let didChange = snapshot != currentNLETimelineEditSnapshot() || subtitlesBefore != subtitles
         // A batch of pure same-source splits inserts cut boundaries only, so the media
         // output stays byte-identical. Keep exactly one undo registration and one
@@ -185,6 +209,11 @@ extension ContentViewModel {
                 "composition_rebuild_requested": .bool(compositionRebuildRequested),
                 "media_output_unchanged": .bool(mediaOutcome?.mediaOutputUnchanged ?? true),
                 "single_loaded_source_identity": .bool(mediaOutcome?.singleLoadedSourceIdentity ?? false),
+                "final_alignment_changed_edge_count": .int(finalAlignmentChangedEdgeCount),
+                "source_subtitle_auto_snap_recorded": .bool(recordedSourceAutoSnap),
+                "subtitle_auto_snap_retained_after_commit": .bool(
+                    !subtitleAutoSnapToCutEnabled || subtitles == snappedSubtitles
+                ),
                 "status": .string(didChange ? "ok" : "unchanged")
             ]
         )
