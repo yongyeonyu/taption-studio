@@ -9,6 +9,20 @@ struct SubtitleStylePopupViewTests {
         #expect(tabIDs == ["text", "effect", "background", "speaker", "export"])
     }
 
+    @Test func tabContentIsTypeErasedAtPopupBoundary() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains("var tabContent: AnyView"))
+        #expect(source.contains("return AnyView(textControls)"))
+        #expect(source.contains("return AnyView(speakerControls)"))
+    }
+
     @Test func speakerOutputOptionsStayInsideTheScrollingRegion() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)

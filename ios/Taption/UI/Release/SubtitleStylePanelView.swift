@@ -433,19 +433,24 @@ struct SubtitleStylePopupView: View {
         )
     }
 
-    @ViewBuilder
-    var tabContent: some View {
+    /// Keep the tab switch type-erased at the popup boundary.  The previous
+    /// single opaque result type contained five large tab trees (including the
+    /// speaker/avatar editor); on iPadOS SwiftUI could recursively instantiate
+    /// that metadata while opening the popup and overflow the main-thread
+    /// stack.  Each tab remains the same view, but the popup no longer asks the
+    /// runtime to materialize one enormous generic switch type.
+    var tabContent: AnyView {
         switch selectedTab {
         case .text:
-            textControls
+            return AnyView(textControls)
         case .effect:
-            effectControls
+            return AnyView(effectControls)
         case .background:
-            backgroundControls
+            return AnyView(backgroundControls)
         case .export:
-            exportControls
+            return AnyView(exportControls)
         case .speaker:
-            speakerControls
+            return AnyView(speakerControls)
         }
     }
 

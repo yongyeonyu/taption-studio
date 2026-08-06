@@ -198,7 +198,20 @@ nonisolated enum TimelineLiveSurfacePresentationPolicy {
         currentIdentity: TimelineLiveSurfaceMaterializationIdentity,
         materializedIdentity: TimelineLiveSurfaceMaterializationIdentity?
     ) -> Bool {
-        !isLiveTranslationActive || currentIdentity != materializedIdentity
+        guard isLiveTranslationActive else { return true }
+        guard let materializedIdentity else { return true }
+
+        // A live drag changes the sampled playhead frame on every input tick,
+        // but that frame is a CALayer translation, not a content rebuild.  The
+        // old whole-identity comparison treated `materializationFrame` (and
+        // the release-only `committedFrame`) as invalidation keys.  The retained
+        // host then replaced its root view while the same drag was still live;
+        // the incoming CALayer transform and the new page placement raced each
+        // other, producing the waveform shake seen on the trackpad path.
+        // Re-host only when the pixels themselves changed.  Release/idle still
+        // takes the unconditional path above, so the final frame is re-anchored
+        // exactly once.
+        return !currentIdentity.hasSameMaterializedContent(as: materializedIdentity)
     }
 }
 
@@ -1095,4 +1108,17 @@ nonisolated struct TimelineLiveSurfaceMaterializationIdentity: Hashable {
     let contentInvalidationID: AnyHashable?
     let activeSubtitleText: String
     let documentVersion: UInt64
+
+    /// Identity of the pixels hosted by the retained page.  Frame anchors are
+    /// intentionally excluded: while a gesture is live they belong to the
+    /// shared render clock's direct transform path, not to page materialization.
+    func hasSameMaterializedContent(
+        as other: TimelineLiveSurfaceMaterializationIdentity
+    ) -> Bool {
+        totalFrames == other.totalFrames
+            && ownerIdentity == other.ownerIdentity
+            && contentInvalidationID == other.contentInvalidationID
+            && activeSubtitleText == other.activeSubtitleText
+            && documentVersion == other.documentVersion
+    }
 }

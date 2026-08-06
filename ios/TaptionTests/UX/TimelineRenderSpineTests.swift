@@ -3472,6 +3472,39 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    func testRetainedContentDoesNotRehostForFrameOnlyLiveTranslation() {
+        let materialized = TimelineLiveSurfaceMaterializationIdentity(
+            materializationFrame: 500,
+            committedFrame: 480,
+            totalFrames: 1_000,
+            ownerIdentity: AnyHashable("waveform"),
+            contentInvalidationID: AnyHashable("peaks-v1"),
+            activeSubtitleText: "A",
+            documentVersion: 1
+        )
+        let nextInputFrame = TimelineLiveSurfaceMaterializationIdentity(
+            materializationFrame: 620,
+            committedFrame: 480,
+            totalFrames: 1_000,
+            ownerIdentity: AnyHashable("waveform"),
+            contentInvalidationID: AnyHashable("peaks-v1"),
+            activeSubtitleText: "A",
+            documentVersion: 1
+        )
+
+        // The host must keep the same rasterized page and move its layer from
+        // the shared clock. Replacing the page here is the source of the
+        // trackpad waveform wobble.
+        XCTAssertFalse(
+            TimelineLiveSurfacePresentationPolicy
+                .shouldRefreshMaterializedContent(
+                    isLiveTranslationActive: true,
+                    currentIdentity: nextInputFrame,
+                    materializedIdentity: materialized
+                )
+        )
+    }
+
     func testClockHealthLogPolicySuppressesActiveInteractionTicks() {
         XCTAssertFalse(
             TimelineRenderClockHealthLogPolicy.shouldLog(
