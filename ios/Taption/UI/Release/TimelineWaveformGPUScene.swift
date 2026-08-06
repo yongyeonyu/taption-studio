@@ -486,6 +486,24 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         var lastSubmittedGeneration: UInt64 = 0
         var lastPresentedGeneration: UInt64 = 0
         var maximumPresentedGenerationLag: Int64 = 0
+
+        /// The number of display packets that have been submitted since the
+        /// last packet acknowledged by the display server.  This is a live
+        /// lag reading, unlike `maximumPresentedGenerationLag`, which is only
+        /// a session diagnostic.  A display tick can publish several packets
+        /// while a drawable is queued, so the current value is the honest
+        /// amount of motion the next Metal frame must cover.
+        var presentedGenerationLag: Int64 {
+            guard lastSubmittedGeneration > 0,
+                  lastPresentedGeneration > 0 else {
+                return 0
+            }
+            return max(
+                0,
+                Int64(clamping: lastSubmittedGeneration)
+                    - Int64(clamping: lastPresentedGeneration)
+            )
+        }
         var exitCounts: [Int] = Array(
             repeating: 0,
             count: TimelineWaveformGPUSceneRenderExitReason.allCases.count
@@ -1091,23 +1109,31 @@ nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
     /// callback can never expand the horizon beyond three refreshes.
     static func presentationHorizon(
         displayRefreshRate: CGFloat,
-        measuredPresentationLatencyMilliseconds: Double?
+        measuredPresentationLatencyMilliseconds: Double?,
+        measuredPresentedGenerationLag: Int64? = nil
     ) -> TimeInterval {
         let refreshRate = min(
             maximumRefreshRate,
             max(minimumRefreshRate, displayRefreshRate)
         )
         let refreshInterval = 1 / TimeInterval(refreshRate)
-        guard let measuredPresentationLatencyMilliseconds,
-              measuredPresentationLatencyMilliseconds.isFinite,
-              measuredPresentationLatencyMilliseconds > 0 else {
-            return refreshInterval
+        let measuredInterval: TimeInterval
+        if let measuredPresentationLatencyMilliseconds,
+           measuredPresentationLatencyMilliseconds.isFinite,
+           measuredPresentationLatencyMilliseconds > 0 {
+            measuredInterval = measuredPresentationLatencyMilliseconds / 1_000
+        } else {
+            measuredInterval = 0
         }
-        let measuredInterval =
-            measuredPresentationLatencyMilliseconds / 1_000
+        let measuredGenerationInterval = Double(
+            max(0, measuredPresentedGenerationLag ?? 0)
+        ) * refreshInterval
         return min(
             refreshInterval * TimeInterval(maximumPresentationIntervalMultiple),
-            max(refreshInterval, measuredInterval)
+            max(
+                refreshInterval,
+                max(measuredInterval, measuredGenerationInterval)
+            )
         )
     }
 
@@ -1118,7 +1144,8 @@ nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
         isPinchActive: Bool,
         isPlaying: Bool,
         displayRefreshRate: CGFloat,
-        measuredPresentationLatencyMilliseconds: Double? = nil
+        measuredPresentationLatencyMilliseconds: Double? = nil,
+        measuredPresentedGenerationLag: Int64? = nil
     ) -> TimelineWaveformInteractionOffsetPrediction {
         let exact = TimelineWaveformInteractionOffsetPrediction(
             contentOffsetX: current.contentOffsetX,
@@ -1151,7 +1178,8 @@ nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
         let presentationHorizon = presentationHorizon(
             displayRefreshRate: displayRefreshRate,
             measuredPresentationLatencyMilliseconds:
-                measuredPresentationLatencyMilliseconds
+                measuredPresentationLatencyMilliseconds,
+            measuredPresentedGenerationLag: measuredPresentedGenerationLag
         )
         let rawCorrection = inputDelta
             / CGFloat(sampleInterval)
@@ -3360,6 +3388,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         )
         previousInteractionMotionSample = currentInteractionMotionSample
         currentInteractionMotionSample = sample
+        let telemetrySnapshot = telemetry.snapshot()
         let prediction = TimelineWaveformInteractionOffsetPredictionPolicy
             .prediction(
                 previous: previousInteractionMotionSample,
@@ -3371,7 +3400,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     window?.screen.maximumFramesPerSecond ?? 60
                 ),
                 measuredPresentationLatencyMilliseconds:
-                    telemetry.snapshot().lastPresentedLatencyMilliseconds
+                    telemetrySnapshot.lastPresentedLatencyMilliseconds,
+                measuredPresentedGenerationLag:
+                    telemetrySnapshot.presentedGenerationLag
             )
         interactionOffsetPrediction = (
             generation: packet.generation,
@@ -4357,6 +4388,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             ),
             "presented_generation": .int(
                 Int(clamping: snapshot.lastPresentedGeneration)
+            ),
+            "presented_generation_lag": .int(
+                Int(clamping: snapshot.presentedGenerationLag)
             ),
             "presented_generation_lag_max": .int(
                 Int(clamping: snapshot.maximumPresentedGenerationLag)

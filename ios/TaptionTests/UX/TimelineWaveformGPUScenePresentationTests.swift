@@ -629,6 +629,16 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    func testPresentedGenerationLagReportsCurrentVisiblePacketDistance() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        _ = telemetry.recordSubmission(generation: 40)
+        telemetry.recordPresented(latencyMilliseconds: 8.3, generation: 38)
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.presentedGenerationLag, 2)
+        XCTAssertEqual(snapshot.maximumPresentedGenerationLag, 2)
+    }
+
     func testDisplayGridReadingsAreEmittedOnTheSharedThresholdRecord() throws {
         let source = try sourceText(
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"

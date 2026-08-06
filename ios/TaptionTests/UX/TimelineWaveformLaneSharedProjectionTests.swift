@@ -348,6 +348,47 @@ struct TimelineWaveformLaneSharedProjectionTests {
         #expect(abs(prediction.contentOffsetX + 2_030) < 0.001)
     }
 
+    @Test func metalDragPredictionUsesLivePresentedGenerationLag() {
+        let previous = motionSample(
+            generation: 30,
+            time: 3,
+            offset: -3_000
+        )
+        let current = motionSample(
+            generation: 31,
+            time: 3 + 2.0 / 120.0,
+            offset: -3_010
+        )
+
+        let prediction = TimelineWaveformInteractionOffsetPredictionPolicy
+            .prediction(
+                previous: previous,
+                current: current,
+                isInteractionActive: true,
+                isPinchActive: false,
+                isPlaying: false,
+                displayRefreshRate: 120,
+                measuredPresentationLatencyMilliseconds: 8.338,
+                measuredPresentedGenerationLag: 3
+            )
+
+        // The drawable can acknowledge a packet several display ticks after
+        // submission.  The waveform must project across that live lag instead
+        // of only the last encode-to-display latency.
+        #expect(abs(prediction.correctionX + 15) < 0.001)
+        #expect(abs(prediction.contentOffsetX + 3_025) < 0.001)
+    }
+
+    @Test func metalDragPresentationHorizonUsesGenerationLagWithoutExceedingCap() {
+        let horizon = TimelineWaveformInteractionOffsetPredictionPolicy
+            .presentationHorizon(
+                displayRefreshRate: 120,
+                measuredPresentationLatencyMilliseconds: 8.338,
+                measuredPresentedGenerationLag: 4
+            )
+        #expect(abs(horizon - 3.0 / 120.0) < 0.000_001)
+    }
+
     @Test func metalDragPresentationHorizonRejectsDelayedCallbackOutliers() {
         let maximum = TimelineWaveformInteractionOffsetPredictionPolicy
             .presentationHorizon(
