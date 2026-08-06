@@ -193,8 +193,8 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
         )
     }
 
-    func testShippingRendererPolicyUsesExactRetainedCanvasForPausedDrag() {
-        XCTAssertTrue(
+    func testShippingRendererPolicyKeepsMetalVisibleForTheWholeDrag() {
+        XCTAssertFalse(
             TimelineWaveformInteractionFallbackPolicy.presentsRetainedCanvas(
                 isInteractionActive: true,
                 isPinchActive: false,

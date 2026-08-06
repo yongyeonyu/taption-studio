@@ -939,16 +939,17 @@ nonisolated enum TimelineWaveformGPUScenePlan {
 }
 
 nonisolated enum TimelineWaveformInteractionFallbackPolicy {
-    /// Paused non-pinch interaction uses the retained high-resolution Canvas.
-    /// It shares the exact Core Animation translation used by clip and subtitle
-    /// lanes, while immediate Metal can become visible one or more generations
-    /// later. Pinch remains on the vector Metal path.
+    /// Shipping keeps the vector Metal pixels visible for pinch, pan, scrub and
+    /// trim. The retained Canvas uses a different column rasterizer, so exposing
+    /// it during a drag changes the apparent resolution even when both surfaces
+    /// have identical frame geometry. The old hand-off remains available only
+    /// as an explicit diagnostic A/B override.
     ///
     /// `retainedPagePresentsCurrentGeometry` is the present-until-replaced
     /// gate: the hand-off hides a surface that HAS pixels, so it may only
     /// happen toward a page that has them too. It defaults to `true` for
     /// diagnostic callers that cannot observe the retained page; the separate
-    /// renderer-change gate remains launch-overridable for device A/B evidence.
+    /// renderer-change gate remains disabled in shipping builds.
     static func presentsRetainedCanvas(
         isInteractionActive: Bool,
         isPinchActive: Bool,
@@ -965,21 +966,20 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
             && retainedPagePresentsCurrentGeometry
     }
 
-    /// Exact subtitle/waveform motion is the shipping default. `metal` remains
-    /// available only as a device A/B arm without another build.
-    static let defaultAllowsRendererChange = true
+    /// The user-visible default is one renderer for the complete gesture.
+    /// `AISS_WAVEFORM_INTERACTION_RENDERER=canvas` exists only so a device run
+    /// can reproduce and compare the retired hand-off without another build.
+    static let defaultAllowsRendererChange = false
 
     static func allowsRendererChange(forRawValue rawValue: String?) -> Bool {
         guard let rawValue else { return defaultAllowsRendererChange }
         switch rawValue
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased() {
-        case "0", "metal", "immediate", "off", "false", "no":
-            return false
-        case "1", "canvas", "retained_canvas", "fallback", "on", "true", "yes":
+        case "1", "canvas", "retained_canvas", "fallback":
             return true
         default:
-            return defaultAllowsRendererChange
+            return false
         }
     }
 
@@ -1067,9 +1067,10 @@ nonisolated struct TimelineWaveformInteractionOffsetPrediction: Equatable,
 
 /// The physical iPad log shows immediate Metal consistently reaching the
 /// display one generation after the Core Animation lanes. During a paused,
-/// non-pinch drag, project the shader window one display interval along the
-/// measured input velocity. When that drawable becomes visible it meets the
-/// synchronous segment lanes instead of showing their previous position.
+/// non-pinch drag, project the shader window by the last measured drawable
+/// presentation latency along the input velocity. When that drawable becomes
+/// visible it meets the synchronous segment lanes instead of showing their
+/// previous position.
 ///
 /// The correction is bounded by both recent motion and viewport size, and is
 /// removed on the exact interaction-end edge. Playback, pinch, idle, geometry
@@ -1081,6 +1082,34 @@ nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
     static let maximumRefreshRate: CGFloat = 240
     static let maximumInputDeltaMultiple: CGFloat = 2.5
     static let maximumViewportFraction: CGFloat = 0.08
+    static let maximumPresentationIntervalMultiple: CGFloat = 3
+
+    /// Immediate Metal is not guaranteed to land on the next refresh. Use the
+    /// last drawable's actual display timestamp so a device that presents two
+    /// refreshes later advances two refreshes instead of retaining a permanent
+    /// one-frame tail. The first sample still uses one refresh, and a delayed
+    /// callback can never expand the horizon beyond three refreshes.
+    static func presentationHorizon(
+        displayRefreshRate: CGFloat,
+        measuredPresentationLatencyMilliseconds: Double?
+    ) -> TimeInterval {
+        let refreshRate = min(
+            maximumRefreshRate,
+            max(minimumRefreshRate, displayRefreshRate)
+        )
+        let refreshInterval = 1 / TimeInterval(refreshRate)
+        guard let measuredPresentationLatencyMilliseconds,
+              measuredPresentationLatencyMilliseconds.isFinite,
+              measuredPresentationLatencyMilliseconds > 0 else {
+            return refreshInterval
+        }
+        let measuredInterval =
+            measuredPresentationLatencyMilliseconds / 1_000
+        return min(
+            refreshInterval * TimeInterval(maximumPresentationIntervalMultiple),
+            max(refreshInterval, measuredInterval)
+        )
+    }
 
     static func prediction(
         previous: TimelineWaveformInteractionMotionSample?,
@@ -1088,7 +1117,8 @@ nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
         isInteractionActive: Bool,
         isPinchActive: Bool,
         isPlaying: Bool,
-        displayRefreshRate: CGFloat
+        displayRefreshRate: CGFloat,
+        measuredPresentationLatencyMilliseconds: Double? = nil
     ) -> TimelineWaveformInteractionOffsetPrediction {
         let exact = TimelineWaveformInteractionOffsetPrediction(
             contentOffsetX: current.contentOffsetX,
@@ -1118,13 +1148,14 @@ nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
         }
         let inputDelta = current.contentOffsetX - previous.contentOffsetX
         guard inputDelta.isFinite, inputDelta != 0 else { return exact }
-        let refreshRate = min(
-            maximumRefreshRate,
-            max(minimumRefreshRate, displayRefreshRate)
+        let presentationHorizon = presentationHorizon(
+            displayRefreshRate: displayRefreshRate,
+            measuredPresentationLatencyMilliseconds:
+                measuredPresentationLatencyMilliseconds
         )
         let rawCorrection = inputDelta
             / CGFloat(sampleInterval)
-            / refreshRate
+            * CGFloat(presentationHorizon)
         let correctionLimit = min(
             abs(inputDelta) * maximumInputDeltaMultiple,
             current.viewportWidth * maximumViewportFraction
@@ -3313,9 +3344,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     ) {
         let interactionActive = BackgroundAnalysisInteractionGate.shared
             .isInteractionActive
-        guard !TimelineWaveformInteractionFallbackPolicy
-                .resolvedAllowsRendererChange,
-              interactionActive, !isPinchActive, !packet.isPlaying else {
+        guard interactionActive, !isPinchActive, !packet.isPlaying else {
             clearInteractionOffsetPrediction(cancelExitTask: true)
             return
         }
@@ -3340,7 +3369,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 isPlaying: false,
                 displayRefreshRate: CGFloat(
                     window?.screen.maximumFramesPerSecond ?? 60
-                )
+                ),
+                measuredPresentationLatencyMilliseconds:
+                    telemetry.snapshot().lastPresentedLatencyMilliseconds
             )
         interactionOffsetPrediction = (
             generation: packet.generation,
@@ -3996,7 +4027,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     )
             let needsCoalescedPresentation = telemetry.recordPresented(
                 latencyMilliseconds:
-                    (callbackHostTime - encodeEndedAt) * 1_000,
+                    max(0, presentedHostTime - encodeEndedAt) * 1_000,
                 generation: presentedGeneration,
                 presentedHostTime: presentedHostTime,
                 encodeEndedHostTime: encodeEndedAt
