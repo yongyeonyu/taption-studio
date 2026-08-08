@@ -545,6 +545,128 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Physical-device high-zoom proof while the software-keyboard subtitle
+    /// editor owns the timeline. This intentionally does not query the inline
+    /// text view: the waveform contract depends on the live edit-mode surface,
+    /// keyboard and trackpad, while text-view accessibility materialization is
+    /// a separate editor concern that can fail before a valid drag is issued.
+    @MainActor
+    func testPhysicalHowToFilterHundredPercentEditModeWaveformDrag() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
+        app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = "1"
+        app.launchEnvironment["TAPTION_TIMELINE_DRAG_TRACE"] = "1"
+        app.launchEnvironment["TAPTION_UI_TEST_TIMELINE_ZOOM_PERCENT"] = "100"
+        app.launchArguments.append(
+            contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        )
+        installSystemDialogAllowMonitor()
+        app.launch()
+
+        let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
+            ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 20), "Managed project browser did not present")
+        let row = try XCTUnwrap(
+            findManagedProjectRow(named: projectName, in: app, browser: browser),
+            "Named physical project is missing: \(projectName)"
+        )
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorReady.waitForExistence(timeout: 25),
+            "Editor did not become queryable at 100%"
+        )
+        let openState = try requirePositiveTimelineFrameState(
+            editorReady,
+            step: "how-to-edit-100-percent-open"
+        )
+        let zoomButton = app.descendants(matching: .any)[
+            "button.trackpad.fit_timeline"
+        ].firstMatch
+        XCTAssertTrue(zoomButton.waitForExistence(timeout: 12), "Zoom percentage button is missing")
+        XCTAssertTrue(
+            waitForAccessibilityValue(zoomButton, containing: "100%", timeout: 8),
+            "Requested 100% zoom was not applied; value=\(String(describing: zoomButton.value))"
+        )
+        let timelinePanel = app.descendants(matching: .any)["panel.timeline"].firstMatch
+        XCTAssertTrue(timelinePanel.waitForExistence(timeout: 8), "Timeline panel is missing")
+        XCTAssertTrue(
+            waitForPositiveWaveformPeakCount(timelinePanel, timeout: 15),
+            "Waveform cache did not become resident; value=\(String(describing: timelinePanel.value))"
+        )
+
+        let pencil = app.buttons["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 8), "Missing subtitle edit pencil")
+        pencil.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(
+            keyboard.waitForExistence(timeout: 20),
+            "Edit-mode proof requires the real software keyboard"
+        )
+
+        let trackpad = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "trackpad.timeline",
+                "Timeline Trackpad"
+            )
+        ).firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 12), "Missing edit-mode timeline trackpad")
+        let beforeState = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value)),
+            "Frame state disappeared before edit-mode drag"
+        )
+        let left = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        let right = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+        left.press(
+            forDuration: 0.05,
+            thenDragTo: right,
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        let afterForwardState = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value)),
+            "Frame state disappeared after forward edit-mode drag"
+        )
+        XCTAssertNotEqual(
+            afterForwardState.current,
+            beforeState.current,
+            "100% edit-mode drag did not update the project frame"
+        )
+        right.press(
+            forDuration: 0.05,
+            thenDragTo: left,
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        XCTAssertTrue(keyboard.exists, "Edit-mode timeline drag dismissed the software keyboard")
+
+        attach(
+            XCUIScreen.main.screenshot(),
+            named: "how-to-edit-mode-timeline-drag-100-percent"
+        )
+        let observation = XCTAttachment(
+            string: [
+                "project=\(projectName)",
+                "zoom_percent=100",
+                "before_frame=\(beforeState.current)",
+                "after_forward_frame=\(afterForwardState.current)",
+                "total_frames=\(openState.total)",
+                "keyboard_visible=\(keyboard.exists)"
+            ].joined(separator: "\n")
+        )
+        observation.name = "how-to-edit-mode-100-percent-waveform-drag"
+        observation.lifetime = .keepAlways
+        add(observation)
+    }
+
     /// Physical-device editor RETIME lane.
     ///
     /// The 657 cycle could not verify "editor retime drag suppresses the
