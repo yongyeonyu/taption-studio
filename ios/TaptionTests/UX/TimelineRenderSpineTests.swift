@@ -1551,6 +1551,64 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    /// The video seek is issued before the retained clocks consume the same
+    /// drag input. It must update its lane without evaluating against the
+    /// retained lanes' previous input; the first retained callback schedules
+    /// the existing end-of-tick comparison after every lane has caught up.
+    @MainActor
+    func testVideoPreviewRequestWaitsForRetainedLaneTickBeforeEvaluation() {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+
+        for role in ["subtitle_frame_track", "waveform_panel"] {
+            ledger.record(
+                role: role,
+                projectFrame: 0,
+                contentOffsetX: -2_482_282,
+                isPlaying: false,
+                schedulesEvaluation: false
+            )
+        }
+
+        ledger.recordVideoPreviewSeekRequest(
+            frame: 38_455,
+            isPlaying: false
+        )
+
+        #if DEBUG
+        XCTAssertFalse(
+            ledger.isEvaluationScheduledForTesting,
+            "a new seek request cannot compare against previous-input lanes"
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            ),
+            "the pre-tick mixed samples remain a real mismatch if compared"
+        )
+
+        for role in ["subtitle_frame_track", "waveform_panel"] {
+            ledger.record(
+                role: role,
+                projectFrame: 38_455,
+                contentOffsetX: -2_482_282,
+                isPlaying: false
+            )
+        }
+        XCTAssertTrue(
+            ledger.isEvaluationScheduledForTesting,
+            "the retained tick owns comparison scheduling"
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            ),
+            "the same-input lanes remain exact at the comparison boundary"
+        )
+        #endif
+    }
+
     /// The lane name and its log fields must never claim a displayed frame.
     /// AVFoundation exposes no read for the frame the player layer is showing;
     /// what we have is the frame handed to its seek queue.

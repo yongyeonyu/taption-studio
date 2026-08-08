@@ -2504,7 +2504,13 @@ final class TimelineRetainedLaneFrameSyncLedger {
             projectFrame: frame,
             contentOffsetX: 0,
             isPlaying: isPlaying,
-            participatesInTranslationComparison: false
+            participatesInTranslationComparison: false,
+            // The seek request is issued before the retained timeline clocks
+            // consume the same input. Recording it may therefore update the
+            // fourth lane, but it must not compare that new request against
+            // the retained lanes' previous input. The first retained-lane
+            // callback below schedules the existing end-of-tick comparison.
+            schedulesEvaluation: false
         )
     }
 
@@ -2856,7 +2862,8 @@ final class TimelineRetainedLaneFrameSyncLedger {
         isPlaying: Bool,
         clockInstanceID: UInt64 = 0,
         presentationGeneration: UInt64 = 0,
-        participatesInTranslationComparison: Bool = true
+        participatesInTranslationComparison: Bool = true,
+        schedulesEvaluation: Bool = true
     ) {
         guard !role.isEmpty else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -2891,6 +2898,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
         if seekSettleWindowIsOpen {
             advanceSeekSettleWindow(now: now)
         }
+        guard schedulesEvaluation else { return }
         guard !isEvaluationScheduled else { return }
         if isPlaying {
             // Hard-throttled: playback must never pay a per-vsync dispatch.
@@ -3016,6 +3024,8 @@ final class TimelineRetainedLaneFrameSyncLedger {
     }
 
     var isSeekSettleWindowOpenForTesting: Bool { seekSettleWindowIsOpen }
+
+    var isEvaluationScheduledForTesting: Bool { isEvaluationScheduled }
 
     func evaluateForTesting() {
         evaluate()
