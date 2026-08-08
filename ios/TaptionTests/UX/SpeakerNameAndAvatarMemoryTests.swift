@@ -43,8 +43,18 @@ struct SpeakerNameAndAvatarMemoryTests {
     @Test func avatarTokenReflectsTheStoredImagePerSlot() {
         var style = SubtitleStyleSettings.desktopDefault
         for (index, slot) in SpeakerPresentation.slots.enumerated() {
-            style.setSpeakerImage("🦊", for: index)
-            #expect(style.speakerAvatarToken(forSpeakerID: slot.id) == "🦊")
+            let character = SpeakerAvatarCharacterReference(
+                characterID: "slot-\(index)",
+                versionID: "1",
+                isImported: true
+            )
+            style.setSpeakerAvatarCharacter(character, for: index)
+            let token = style.speakerAvatarToken(forSpeakerID: slot.id)
+            #expect(SpeakerAvatarFrameToken.parse(token ?? "")?.character == character)
+            #expect(
+                SpeakerAvatarFrameToken.parse(token ?? "")?.selection
+                    == SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+            )
         }
     }
 

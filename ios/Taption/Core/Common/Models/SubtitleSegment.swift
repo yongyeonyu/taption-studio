@@ -10,6 +10,9 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
     let text: String
     let speaker: String?
     let speakerLineAssignments: [String?]?
+    /// Presentation-only avatar metadata aligned with the visible speaker
+    /// lines. It never participates in subtitle text, timing or diarization.
+    let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
     let isGap: Bool
     let source: String?
 
@@ -33,6 +36,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         text: String,
         speaker: String? = nil,
         speakerLineAssignments: [String?]? = nil,
+        speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]? = nil,
         isGap: Bool = false,
         source: String? = nil
     ) {
@@ -48,6 +52,10 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         self.text = text
         self.speaker = resolvedSpeaker
         self.speakerLineAssignments = normalizedLineAssignments.isEmpty ? nil : normalizedLineAssignments
+        let normalizedPerformances = speakerAvatarLinePerformances?.map { $0?.normalized }
+        self.speakerAvatarLinePerformances = normalizedPerformances?.contains(where: { $0 != nil }) == true
+            ? normalizedPerformances
+            : nil
         self.isGap = isGap
         self.source = source
     }
@@ -61,6 +69,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         detail: String?,
         speaker: String? = nil,
         speakerLineAssignments: [String?]? = nil,
+        speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]? = nil,
         isGap: Bool = false
     ) {
         self.init(
@@ -71,6 +80,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: detail
         )
@@ -85,6 +95,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: newText,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: newSource ?? source
         )
@@ -106,6 +117,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: text,
             speaker: normalizedSpeaker,
             speakerLineAssignments: resolvedAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: source
         )
@@ -128,6 +140,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: text,
             speaker: assignments.first(where: { SpeakerPresentation.normalizedStoredSpeaker($0) != nil }) ?? nil,
             speakerLineAssignments: assignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: source
         )
@@ -143,6 +156,46 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         return updatingSpeakerLineAssignments(assignments)
     }
 
+    func speakerAvatarPerformance(at lineIndex: Int) -> SpeakerAvatarCuePerformance? {
+        guard lineIndex >= 0,
+              let speakerAvatarLinePerformances,
+              speakerAvatarLinePerformances.indices.contains(lineIndex) else {
+            return nil
+        }
+        return speakerAvatarLinePerformances[lineIndex]?.normalized
+    }
+
+    func updatingSpeakerAvatarPerformance(
+        _ performance: SpeakerAvatarCuePerformance?,
+        at lineIndex: Int,
+        visibleLineCount: Int
+    ) -> SubtitleSegment {
+        guard lineIndex >= 0 else { return self }
+        var performances = speakerAvatarLinePerformances
+            ?? Array(repeating: nil, count: max(1, visibleLineCount))
+        if performances.count < max(lineIndex + 1, visibleLineCount) {
+            performances.append(
+                contentsOf: repeatElement(
+                    nil,
+                    count: max(lineIndex + 1, visibleLineCount) - performances.count
+                )
+            )
+        }
+        performances[lineIndex] = performance?.normalized
+        return SubtitleSegment(
+            id: id,
+            index: index,
+            start: start,
+            end: end,
+            text: text,
+            speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: performances,
+            isGap: isGap,
+            source: source
+        )
+    }
+
     func updatingIndex(_ newIndex: Int) -> SubtitleSegment {
         SubtitleSegment(
             id: id,
@@ -152,6 +205,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: source
         )
@@ -168,6 +222,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: source
         )
@@ -190,6 +245,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: source
         )

@@ -180,6 +180,9 @@ extension ContentViewModel {
             timelineMarkers = TimelineMarkerStore(markers: markers)
             refreshMarkerUnsavedChanges()
         }
+        if let subtitleStyle = restore.subtitleStyle {
+            subtitleStyleSettings = subtitleStyle.normalized
+        }
         if usesSourceSubtitleStructure {
             // Undo operates at overlay-revision granularity: restore the
             // overlay table the entry captured, then re-derive the displayed
@@ -243,6 +246,9 @@ extension ContentViewModel {
         if let markers = restore.markers {
             timelineMarkers = TimelineMarkerStore(markers: markers)
             refreshMarkerUnsavedChanges()
+        }
+        if let subtitleStyle = restore.subtitleStyle {
+            subtitleStyleSettings = subtitleStyle.normalized
         }
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")

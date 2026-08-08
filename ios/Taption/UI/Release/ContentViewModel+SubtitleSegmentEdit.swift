@@ -145,14 +145,14 @@ extension ContentViewModel {
                 return
             }
             let before = subtitles
-            let newSegment = SubtitleSegment(
+            let newSegment = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                 id: segmentID,
                 index: nextSubtitlePersistentIndex(in: before),
                 start: current.start,
                 end: current.end,
                 text: newText,
                 source: SubtitleSegment.manualAddRowSource
-            )
+            ))
             let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
             subtitles.insert(newSegment, at: insertionIndex)
             selectedSubtitleID = segmentID
@@ -188,7 +188,9 @@ extension ContentViewModel {
         let previousScriptCache = scriptEditableSegmentsCache
         let previousSubtitleIndexCache = subtitleIndexByIDCache
         let previousSnapCandidateCache = playheadSnapCandidateCache
-        subtitles[index] = current.updatingText(newText)
+        subtitles[index] = preanalyzingSpeakerAvatarPerformance(
+            in: current.updatingText(newText)
+        )
         // R5 — a user edit supersedes the recognizer's confidence, so clear the
         // low-confidence review highlight for this row.
         whisperLowConfidenceSegmentIDs.remove(segmentID)
@@ -710,16 +712,17 @@ extension ContentViewModel {
                     fps: fps,
                     index: current.index
                 )
-                let right = SubtitleSegment(
+                let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                     index: nextPersistentIndex,
                     start: FrameClockSync.time(for: splitFrame, fps: fps),
                     end: FrameClockSync.time(for: endFrame, fps: fps),
                     text: rawRightText,
                     speaker: current.speaker,
                     speakerLineAssignments: current.speakerLineAssignments,
+                    speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
                     isGap: false,
                     source: current.source
-                )
+                ))
 
                 let before = subtitles
                 var updated = before
@@ -760,7 +763,7 @@ extension ContentViewModel {
                 let silenceEndFrame = leftEndFrame + silenceFrames
                 let nextPersistentIndex = nextSubtitlePersistentIndex()
 
-                let left = SubtitleSegment(
+                let left = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                     id: current.id,
                     index: current.index,
                     start: FrameClockSync.time(for: startFrame, fps: fps),
@@ -768,25 +771,27 @@ extension ContentViewModel {
                     text: leftText,
                     speaker: current.speaker,
                     speakerLineAssignments: current.speakerLineAssignments,
+                    speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
                     isGap: false,
                     source: current.source
-                )
+                ))
                 let silence = SubtitleTimelineRows.silenceSegment(
                     startFrame: leftEndFrame,
                     endFrame: silenceEndFrame,
                     fps: fps,
                     index: nextPersistentIndex
                 )
-                let right = SubtitleSegment(
+                let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                     index: nextPersistentIndex + 1,
                     start: FrameClockSync.time(for: silenceEndFrame, fps: fps),
                     end: FrameClockSync.time(for: endFrame, fps: fps),
                     text: AppUIStrings.newSubtitleText,
                     speaker: current.speaker,
                     speakerLineAssignments: current.speakerLineAssignments,
+                    speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
                     isGap: false,
                     source: current.source
-                )
+                ))
 
                 let before = subtitles
                 var updated = before
@@ -830,7 +835,7 @@ extension ContentViewModel {
 
         let before = subtitles
         let nextPersistentIndex = nextSubtitlePersistentIndex(in: before)
-        let left = SubtitleSegment(
+        let left = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
             id: current.id,
             index: current.index,
             start: FrameClockSync.time(for: startFrame, fps: fps),
@@ -838,19 +843,21 @@ extension ContentViewModel {
             text: leftText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
+            speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
             isGap: false,
             source: current.source
-        )
-        let right = SubtitleSegment(
+        ))
+        let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
             index: nextPersistentIndex,
             start: FrameClockSync.time(for: splitFrame, fps: fps),
             end: FrameClockSync.time(for: endFrame, fps: fps),
             text: rightText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
+            speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
             isGap: false,
             source: current.source
-        )
+        ))
 
         var updated = before
         updated[index] = left

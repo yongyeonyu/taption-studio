@@ -593,7 +593,7 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarNoneTitle = "None"
     static let subtitleStyleSpeakerAvatarFavoritesTitle = "Favorites"
     static let subtitleStyleSpeakerAvatarMoreTitle = "More Avatars"
-    static let subtitleStyleSpeakerAvatarImportTitle = "Import Image"
+    static let subtitleStyleSpeakerAvatarImportTitle = "Import Character Pack"
     static let subtitleStyleSpeakerAvatarCropTitle = "Shape"
     static let subtitleStyleSpeakerAvatarBorderTitle = "Background"
     static let subtitleStyleSpeakerAvatarBorderOnTitle = "On"
@@ -601,19 +601,34 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarBackgroundColorTitle = "Avatar Background Color"
     static let subtitleStyleSpeakerAvatarBackgroundTransparentTitle = "Transparent"
     static let subtitleStyleSpeakerAvatarCircleTitle = "Circle"
-    static let subtitleStyleSpeakerAvatarOriginalTitle = "Original"
+    static let subtitleStyleSpeakerAvatarOriginalTitle = "Square"
     static let subtitleStyleSpeakerAvatarLibraryTitle = "More Avatars"
-    static let subtitleStyleSpeakerAvatarLibraryDetail = "Pick built-in favorites or imported images for this speaker."
+    static let subtitleStyleSpeakerAvatarLibraryDetail = "Choose a built-in or imported character pack for this speaker."
     static let subtitleStyleSpeakerAvatarEmojiTitle = "Emoji"
     static let subtitleStyleSpeakerAvatarMenTitle = "Men"
     static let subtitleStyleSpeakerAvatarWomenTitle = "Women"
     static let subtitleStyleSpeakerAvatarCharactersTitle = "Characters"
     static let subtitleStyleSpeakerAvatarAnimalsTitle = "Animals"
-    static let subtitleStyleSpeakerAvatarImportedTitle = "Imported"
-    static let subtitleStyleSpeakerAvatarImportedEmptyDetail = "No imported images yet."
+    static let subtitleStyleSpeakerAvatarImportedTitle = "Imported Packs"
+    static let subtitleStyleSpeakerAvatarImportedEmptyDetail = "No imported character packs yet."
     static let subtitleStyleSpeakerAvatarDoneTitle = "Done"
     static let subtitleStyleSpeakerAvatarFavoriteTitle = "Favorite"
     static let subtitleStyleSpeakerAvatarUnfavoriteTitle = "Unfavorite"
+    static let speakerAvatarPerformanceTitle = "Avatar Performance"
+    static let speakerAvatarApplyScopeTitle = "Apply To"
+    static let speakerAvatarThisCueTitle = "This Subtitle"
+    static let speakerAvatarSameSpeakerTitle = "All for This Speaker"
+    static let speakerAvatarRepresentativeTitle = "Representative"
+    static let speakerAvatarAutomaticTitle = "Auto"
+    static let speakerAvatarDefaultModeTitle = "Default Mode"
+    static let speakerAvatarPackTitle = "Pack"
+    static let speakerAvatarTalkingPackTitle = "Talking"
+    static let speakerAvatarExpressionPackTitle = "Expression & Situation"
+    static let speakerAvatarEditAccessibilityLabel = "Edit speaker avatar"
+    static let speakerAvatarTalkingTileNameTemplate = "Talking pose {number}"
+    static let speakerAvatarExpressionTileNameTemplate = "Expression or situation {number}"
+    static let speakerAvatarImportTwoSheetsReason = "Select exactly two 1800 × 1800 PNG sheets: talking and expression."
+    static let speakerAvatarPackMissingWarningTemplate = "Missing avatar packs: {count}. Tapti was used instead."
     static let subtitleStyleSpeakerColorMappingTitle = "SRT Color Mapping"
     static let subtitleStyleSpeakerColorMappingDetail = "Import and save speaker-tagged SRT by matching these speaker colors."
     static let subtitleStyleSpeakerColorMappingDuplicateDetail = "Two speakers share one color, so a plain SRT cannot tell them apart. On reopen the lower speaker number wins. Give each speaker its own color, or keep the metadata file next to the SRT."
@@ -1153,6 +1168,13 @@ enum AppUIStrings {
 
     static func subtitleStyleSpeakerPrefixPlaceholder(_ speakerIndex: Int) -> String {
         "e.g. [S\(speakerIndex)] or Name:"
+    }
+
+    static func speakerAvatarPackMissingWarning(_ count: Int) -> String {
+        applyingReplacements(
+            ["{count}": String(max(0, count))],
+            to: speakerAvatarPackMissingWarningTemplate
+        )
     }
 
     static func subtitleStyleSpeakerAvatarImportFailed(_ reason: String) -> String {

@@ -46,6 +46,41 @@ struct NLESourceSubtitleDomainTests {
         #expect(negative.endFrame == 10)
     }
 
+    @Test("Avatar performance survives source-domain round trip and retiming")
+    func avatarPerformanceIsPresentationOnlyPersistentMetadata() throws {
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 14
+            ),
+            animationSeed: 0xCAFE
+        )
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 90,
+            text: "hello",
+            speaker: "00",
+            speakerLineAssignments: ["00"],
+            speakerAvatarLinePerformances: [performance],
+            origin: .automaticRecognition,
+            recognitionSource: "On-device"
+        )
+        let restored = try JSONDecoder().decode(
+            NLESourceSubtitleEntry.self,
+            from: JSONEncoder().encode(entry)
+        )
+        let retimed = restored.retimed(startFrame: 40, endFrame: 100)
+        let edited = retimed.updatingText("edited")
+
+        #expect(restored == entry)
+        #expect(retimed.speakerAvatarLinePerformances?.first == performance.normalized)
+        #expect(edited.speakerAvatarLinePerformances?.first == performance.normalized)
+        #expect(edited.startFrame == 40)
+        #expect(edited.endFrame == 100)
+        #expect(edited.text == "edited")
+    }
+
     @Test("Clamping narrows the frame range and keeps identity and text")
     func clampingPreservesIdentity() throws {
         let id = UUID()

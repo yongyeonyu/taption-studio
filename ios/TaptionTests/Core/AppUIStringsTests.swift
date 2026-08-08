@@ -231,6 +231,7 @@ struct AppUIStringsTests {
             AppUIStrings.exportCurrentFileFallback,
             AppUIStrings.subtitleStyleSpeakerAvatarImportFailed("permission denied"),
             AppUIStrings.subtitleStyleSpeakerAvatarSaveFailed("disk full"),
+            AppUIStrings.speakerAvatarPackMissingWarning(2),
             AppUIStrings.subtitleStyleFontImportSuccess("Demo Regular"),
             AppUIStrings.subtitleStyleFontImportFailed("invalid font")
         ]
@@ -408,6 +409,23 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle == "Background")
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle == "On")
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle == "No Background")
+    }
+
+    @Test func speakerAvatarPackStringsStayEnglishAndDescribeTwoSheets() {
+        #expect(
+            AppUIStrings.subtitleStyleSpeakerAvatarImportTitle
+                == "Import Character Pack"
+        )
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle == "Square")
+        #expect(AppUIStrings.speakerAvatarRepresentativeTitle == "Representative")
+        #expect(AppUIStrings.speakerAvatarAutomaticTitle == "Auto")
+        #expect(AppUIStrings.speakerAvatarTalkingPackTitle == "Talking")
+        #expect(
+            AppUIStrings.speakerAvatarExpressionPackTitle
+                == "Expression & Situation"
+        )
+        #expect(AppUIStrings.speakerAvatarImportTwoSheetsReason.contains("two 1800 × 1800 PNG sheets"))
+        #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("2"))
     }
 
     /// Owner (build 39): the per-speaker style editor is "Icon Style", and its

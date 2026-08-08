@@ -1229,6 +1229,14 @@ struct VideoPlayerPanelView: View {
     let preservesKeyboardOnTouch: Bool
     let onKeyboardPreservingTouchBegan: () -> Void
     let onKeyboardPreservingTouchEnded: () -> Void
+    var allowsSpeakerAvatarEditing = false
+    var onPauseSpeakerAvatarInteraction: () -> Void = {}
+    var onEditSpeakerAvatar: (
+        _ segmentID: UUID,
+        _ choice: SpeakerAvatarEditChoice,
+        _ scope: SpeakerAvatarEditScope,
+        _ lineIndex: Int
+    ) -> Void = { _, _, _, _ in }
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
@@ -1429,7 +1437,13 @@ struct VideoPlayerPanelView: View {
                             subtitleStyleSettings: subtitleStyleSettings,
                             sourcePresentationSize: videoState.resolution,
                             compact: compactOverlay,
-                            isPremiumActive: isPremiumActive
+                            isPremiumActive: isPremiumActive,
+                            currentProjectFrame: videoState.currentFrame,
+                            fps: videoState.normalizedFPS,
+                            playTimePublisher: playTimePublisher,
+                            allowsAvatarEditing: allowsSpeakerAvatarEditing,
+                            onAvatarInteractionBegan: onPauseSpeakerAvatarInteraction,
+                            onAvatarEdit: onEditSpeakerAvatar
                         )
 
                         if isVideoLoaded && committedCanvasGuideRect.width > 0 && committedCanvasGuideRect.height > 0 {

@@ -33,6 +33,7 @@ struct SpeakerAvatarBadgeView: View {
 
         switch cropMode {
         case .circle:
+            let borderWidth = max(1, size * (2.0 / 44.0))
             ZStack {
                 Circle().fill(backgroundColor ?? .clear)
                 imageView
@@ -44,25 +45,20 @@ struct SpeakerAvatarBadgeView: View {
                 .frame(width: size, height: size)
                 .overlay {
                     if showsBorder {
-                        Circle().stroke(accentColor.opacity(0.82), lineWidth: 1)
+                        Circle().strokeBorder(
+                            accentColor.opacity(0.82),
+                            lineWidth: borderWidth
+                        )
                     }
                 }
         case .original:
             ZStack {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(backgroundColor ?? .clear)
+                Rectangle().fill(backgroundColor ?? .clear)
                 imageView
                     .scaledToFit()
-                    .frame(height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .frame(width: size, height: size)
             }
-                .frame(height: size)
-                .overlay {
-                    if showsBorder {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(accentColor.opacity(0.58), lineWidth: 1)
-                    }
-                }
+                .frame(width: size, height: size)
         }
     }
 

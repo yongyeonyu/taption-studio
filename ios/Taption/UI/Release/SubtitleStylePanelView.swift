@@ -33,7 +33,7 @@ struct SubtitleStylePopupView: View {
     @State var draft: SubtitleStyleSettings
     @State var draftSubtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
     @State var selectedTab: StyleTab = .text
-    @State var avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
+    @State var importedAvatarPackManifests: [SpeakerAvatarPackManifest] = []
     @State var activeAvatarLibrarySpeakerIndex: Int?
     /// Owner ("화자 부분에 내용이 많은데 스크롤이 되는 영역 축소되야 할 듯"):
     /// the speaker tab edits one slot at a time instead of stacking four full
@@ -324,8 +324,8 @@ struct SubtitleStylePopupView: View {
         }
         .fileImporter(
             isPresented: $isAvatarImporterPresented,
-            allowedContentTypes: [.image],
-            allowsMultipleSelection: false,
+            allowedContentTypes: [.png],
+            allowsMultipleSelection: true,
             onCompletion: handleAvatarImportResult
         )
         .fileImporter(

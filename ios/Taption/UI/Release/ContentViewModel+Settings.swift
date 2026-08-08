@@ -112,6 +112,7 @@ extension ContentViewModel {
         func applySubtitleStyleSettings(_ settings: SubtitleStyleSettings) {
             let normalized = settings.normalized
             subtitleStyleSettings = normalized
+            analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
             refreshSubtitleUnsavedChanges()
             statusMessage = AppUIStrings.subtitleStyleAppliedMessage
             logAutomation(
@@ -153,6 +154,7 @@ extension ContentViewModel {
             do {
                 try subtitleStyleUserSettingsStore.save(normalized)
                 subtitleStyleSettings = normalized
+                analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
                 refreshSubtitleUnsavedChanges()
                 statusMessage = AppUIStrings.subtitleStyleSavedMessage
                 logAutomation(

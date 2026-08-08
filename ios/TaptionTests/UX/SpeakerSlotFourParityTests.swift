@@ -46,31 +46,39 @@ struct SpeakerSlotFourParityTests {
 
     // MARK: - Style customization
 
-    /// Every slot keeps its own prefix/avatar/color/crop/border. Before the fix
-    /// index 3 fell into the `default:` branch and silently read and wrote S3.
+    /// Every slot keeps its own prefix/character/color/background. Shape and
+    /// its circle border are deliberately project-wide.
     @Test func styleSettingsCustomizeEverySlotIndependently() {
         var style = SubtitleStyleSettings.desktopDefault
         let colors = ["#111111", "#222222", "#333333", "#444444"]
         for index in SpeakerPresentation.slots.indices {
             style.setSpeakerPrefix("P\(index)", for: index)
-            style.setSpeakerImage("token-\(index)", for: index)
+            style.setSpeakerAvatarCharacter(
+                SpeakerAvatarCharacterReference(
+                    characterID: "slot-\(index)",
+                    versionID: "1",
+                    isImported: true
+                ),
+                for: index
+            )
             style.setSpeakerColorHex(colors[index], for: index)
-            style.setSpeakerAvatarCropMode(index.isMultiple(of: 2) ? .circle : .original, for: index)
-            style.setSpeakerAvatarShowsBorder(index.isMultiple(of: 2), for: index)
+            style.setSpeakerAvatarBackgroundColorHex(colors[index], for: index)
         }
+        style.setSpeakerAvatarCropMode(.original, for: 3)
 
         for index in SpeakerPresentation.slots.indices {
             #expect(style.speakerPrefix(for: index) == "P\(index)")
-            #expect(style.speakerImage(for: index) == "token-\(index)")
-            #expect(style.speakerColorHex(for: index) == colors[index])
             #expect(
-                style.speakerAvatarCropMode(for: index)
-                    == (index.isMultiple(of: 2) ? .circle : .original)
+                style.speakerAvatarCharacter(for: index)?.characterID
+                    == "slot-\(index)"
             )
-            #expect(style.speakerAvatarShowsBorder(for: index) == index.isMultiple(of: 2))
+            #expect(style.speakerColorHex(for: index) == colors[index])
+            #expect(style.speakerAvatarBackgroundColorHex(for: index) == colors[index])
+            #expect(style.speakerAvatarCropMode(for: index) == .original)
+            #expect(!style.speakerAvatarShowsBorder(for: index))
         }
         #expect(style.speakerS4Prefix == "P3")
-        #expect(style.speakerS4Image == "token-3")
+        #expect(style.speakerS4Image == "")
         #expect(style.speakerS4ColorHex == "#444444")
         #expect(style.speakerS3Prefix == "P2")
     }
@@ -118,19 +126,28 @@ struct SpeakerSlotFourParityTests {
     @Test func styleSettingsRoundTripSpeakerFourThroughCodable() throws {
         var style = SubtitleStyleSettings.desktopDefault
         style.setSpeakerPrefix("Narrator", for: 3)
-        style.setSpeakerImage("emoji.fox", for: 3)
+        let character = SpeakerAvatarCharacterReference(
+            characterID: "face-character-02",
+            versionID: "4",
+            isImported: true
+        )
+        style.setSpeakerAvatarCharacter(character, for: 3)
+        style.setSpeakerAvatarPlaybackMode(.automatic, for: 3)
         style.setSpeakerColorHex("#0A0B0C", for: 3)
         style.setSpeakerAvatarCropMode(.original, for: 3)
-        style.setSpeakerAvatarShowsBorder(false, for: 3)
+        style.setSpeakerAvatarBackgroundColorHex("#102030", for: 3)
+        style = style.normalized
 
         let data = try JSONEncoder().encode(style)
         let decoded = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
 
         #expect(decoded.speakerS4Prefix == "Narrator")
-        #expect(decoded.speakerS4Image == "emoji.fox")
+        #expect(decoded.speakerAvatarCharacter(for: 3) == character)
+        #expect(decoded.speakerAvatarBehavior(for: 3).mode == .automatic)
         #expect(decoded.speakerS4ColorHex == "#0A0B0C")
         #expect(decoded.speakerS4AvatarCropMode == .original)
-        #expect(decoded.speakerS4AvatarShowsBorder == false)
+        #expect(decoded.speakerAvatarBackgroundColorHex(for: 3) == "#102030")
+        #expect(!decoded.speakerAvatarShowsBorder(for: 3))
         #expect(decoded == style)
     }
 
@@ -162,7 +179,14 @@ struct SpeakerSlotFourParityTests {
         var style = SubtitleStyleSettings.desktopDefault
         for index in SpeakerPresentation.slots.indices {
             style.setSpeakerPrefix("P\(index):", for: index)
-            style.setSpeakerImage("token-\(index)", for: index)
+            style.setSpeakerAvatarCharacter(
+                SpeakerAvatarCharacterReference(
+                    characterID: "slot-\(index)",
+                    versionID: "1",
+                    isImported: true
+                ),
+                for: index
+            )
         }
 
         for (index, slot) in SpeakerPresentation.slots.enumerated() {
@@ -180,7 +204,10 @@ struct SpeakerSlotFourParityTests {
             )
             #expect(lines.first?.speakerSlot?.id == slot.id)
             #expect(lines.first?.prefixText == "P\(index):")
-            #expect(lines.first?.avatarToken == "token-\(index)")
+            #expect(
+                SpeakerAvatarFrameToken.parse(lines.first?.avatarToken ?? "")?
+                    .character.characterID == "slot-\(index)"
+            )
             #expect(lines.first?.avatarCropMode == .circle)
             #expect(lines.first?.avatarShowsBorder == true)
         }
@@ -225,7 +252,10 @@ struct SpeakerSlotFourParityTests {
         #expect(style.hasSpeakerAppearanceCustomization)
 
         var avatarOnly = SubtitleStyleSettings.desktopDefault
-        avatarOnly.setSpeakerImage("emoji.fox", for: 3)
+        avatarOnly.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 3
+        )
         #expect(avatarOnly.hasSpeakerAppearanceCustomization)
     }
 

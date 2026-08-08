@@ -147,9 +147,12 @@ extension ContentViewModel {
             return 0
         }
 
+        let analyzedSegments = preanalyzingSpeakerAvatarPerformances(
+            in: acceptedSegments
+        )
         let before = subtitles
-        subtitles = SubtitleTimelineRows.renumber(subtitles + acceptedSegments)
-        selectedSubtitleID = acceptedSegments.last?.id
+        subtitles = SubtitleTimelineRows.renumber(subtitles + analyzedSegments)
+        selectedSubtitleID = analyzedSegments.last?.id
         voiceInputSpeechSessionState = nil
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.voiceInputVADSegmentsAppliedMessage(acceptedSegments.count)
@@ -738,16 +741,19 @@ extension ContentViewModel {
         let currentDuration = max(minimumDuration, current.end - current.start)
 
         let before = subtitles
-        subtitles[index] = SubtitleSegment(
-            id: current.id,
-            index: current.index,
-            start: current.start,
-            end: current.end,
-            text: normalizedTranscript,
-            speaker: current.speaker,
-            speakerLineAssignments: current.speakerLineAssignments,
-            isGap: current.isGap,
-            source: VoiceInputPlaceholderPolicy.recognizedTranscriptSource
+        subtitles[index] = preanalyzingSpeakerAvatarPerformance(
+            in: SubtitleSegment(
+                id: current.id,
+                index: current.index,
+                start: current.start,
+                end: current.end,
+                text: normalizedTranscript,
+                speaker: current.speaker,
+                speakerLineAssignments: current.speakerLineAssignments,
+                speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
+                isGap: current.isGap,
+                source: VoiceInputPlaceholderPolicy.recognizedTranscriptSource
+            )
         )
         let recordedDuration = measuredDuration ?? currentDuration
         let temporaryRecordingFileURL = voiceSegmentSpeechTranscriber.consumeLatestRecordingFileURL()

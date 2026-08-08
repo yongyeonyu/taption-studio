@@ -367,11 +367,20 @@ struct SpeakerDiarizationTests {
     /// real speakers were S3 and S4 was filed under S4 and the entirely unused
     /// S2. A run that measured one speaker now attributes one speaker.
     @Test func twoLineDialogueCaptionUsesMeasuredSpeakersOnly() {
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 6
+            ),
+            animationSeed: 18
+        )
         let segment = SubtitleSegment(
             index: 1,
             start: 0,
             end: 2,
-            text: "- First turn\n- Second turn"
+            text: "- First turn\n- Second turn",
+            speakerAvatarLinePerformances: [performance, nil]
         )
 
         let single = SpeakerDiarizationSubtitleAssembler.apply(
@@ -383,6 +392,7 @@ struct SpeakerDiarizationTests {
         #expect(single.subtitles[0].text == "- First turn\n- Second turn")
         #expect(single.subtitles[0].speaker == "00")
         #expect(single.subtitles[0].speakerLineAssignments == nil)
+        #expect(single.subtitles[0].speakerAvatarPerformance(at: 0) == performance.normalized)
         #expect(single.twoLineDialogueCount == 0)
 
         let measured = SpeakerDiarizationSubtitleAssembler.apply(
@@ -399,6 +409,7 @@ struct SpeakerDiarizationTests {
         #expect(measured.subtitles[0].speakerLineAssignments == ["02", "03"])
         #expect(measured.subtitles[0].start == 0)
         #expect(measured.subtitles[0].end == 2)
+        #expect(measured.subtitles[0].speakerAvatarPerformance(at: 0) == performance.normalized)
         #expect(measured.twoLineDialogueCount == 1)
     }
 

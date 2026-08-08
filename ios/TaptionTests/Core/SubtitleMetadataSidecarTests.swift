@@ -19,20 +19,36 @@ struct SubtitleMetadataSidecarTests {
                 text: "Bye"
             )
         ]
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 8
+            ),
+            animationSeed: 991
+        )
         let metadataSegments = [
             baseSegments[0]
                 .updatingSpeaker("00")
                 .updatingSpeakerLineAssignment("00", at: 0, visibleLineCount: 2)
-                .updatingSpeakerLineAssignment("01", at: 1, visibleLineCount: 2),
+                .updatingSpeakerLineAssignment("01", at: 1, visibleLineCount: 2)
+                .updatingSpeakerAvatarPerformance(
+                    performance,
+                    at: 1,
+                    visibleLineCount: 2
+                ),
             baseSegments[1].updatingSpeaker("02")
         ]
-        let style = SubtitleStyleSettings(
+        var style = SubtitleStyleSettings(
             speakerS1Prefix: "[A]",
-            speakerS2Prefix: "[B]",
-            speakerS1Image: SpeakerAvatarCatalog.assetToken(for: "speaker-a"),
-            speakerS2Image: "mic.fill",
-            speakerS1AvatarCropMode: .original
+            speakerS2Prefix: "[B]"
         )
+        style.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        style.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+        style.setSpeakerAvatarCropMode(.original, for: 0)
 
         let snapshot = try #require(
             SubtitleMetadataSidecar.snapshot(
@@ -46,7 +62,13 @@ struct SubtitleMetadataSidecarTests {
         #expect(application.styleSettings == style.normalized)
         #expect(application.subtitles[0].speaker == "00")
         #expect(application.subtitles[0].speakerLineAssignments == ["00", "01"])
+        #expect(
+            application.subtitles[0].speakerAvatarPerformance(at: 1)
+                == performance.normalized
+        )
         #expect(application.subtitles[1].speaker == "02")
+        #expect(application.styleSettings.speakerAvatarProjectConfiguration.shape == .square)
+        #expect(SubtitleMetadataSidecar.currentVersion == 2)
     }
 
     @Test func mismatchedCueFallsBackToStyleOnlyApplication() throws {

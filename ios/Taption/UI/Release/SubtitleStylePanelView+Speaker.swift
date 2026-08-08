@@ -177,7 +177,7 @@ extension SubtitleStylePopupView {
                             token: nil,
                             speakerIndex: index
                         )
-                        ForEach(avatarLibrarySnapshot.favoriteTokensForPicker(including: speakerImage(for: index)), id: \.self) { token in
+                        ForEach(availableSpeakerAvatarTokens(including: speakerImage(for: index)), id: \.self) { token in
                             speakerAvatarMainPickerButton(
                                 token: token,
                                 speakerIndex: index
@@ -219,6 +219,20 @@ extension SubtitleStylePopupView {
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
+                )
+            }
+
+            HStack(spacing: 8) {
+                speakerRowLabel(uiText(AppUIStrings.speakerAvatarDefaultModeTitle))
+                speakerAvatarDefaultModeButton(
+                    title: uiText(AppUIStrings.speakerAvatarRepresentativeTitle),
+                    mode: .representative,
+                    speakerIndex: index
+                )
+                speakerAvatarDefaultModeButton(
+                    title: uiText(AppUIStrings.speakerAvatarAutomaticTitle),
+                    mode: .automatic,
+                    speakerIndex: index
                 )
             }
 
@@ -408,6 +422,58 @@ extension SubtitleStylePopupView {
         draft.setSpeakerImage(preset, for: index)
     }
 
+    func availableSpeakerAvatarTokens(including selectedToken: String?) -> [String] {
+        var tokens = SpeakerAvatarBuiltInPacks.all.map {
+            SpeakerAvatarFrameToken.make(
+                character: $0.character,
+                selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+            )
+        }
+        tokens.append(contentsOf: importedAvatarPackManifests.map {
+            SpeakerAvatarFrameToken.make(
+                character: $0.character,
+                selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+            )
+        })
+        if let selectedToken, !selectedToken.isEmpty, !tokens.contains(selectedToken) {
+            tokens.insert(selectedToken, at: 0)
+        }
+        var seen = Set<String>()
+        return tokens.filter { seen.insert($0).inserted }
+    }
+
+    func speakerAvatarDefaultModeButton(
+        title: String,
+        mode: SpeakerAvatarPlaybackMode,
+        speakerIndex: Int
+    ) -> some View {
+        let behavior = draft.normalized.speakerAvatarBehavior(for: speakerIndex)
+        let isSelected = behavior.mode == mode
+        return Button(title) {
+            draft.setSpeakerAvatarPlaybackMode(mode, for: speakerIndex)
+        }
+        .buttonStyle(.plain)
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
+        .foregroundStyle(
+            isSelected
+                ? editorInterfaceSettings.palette.accentOnPrimary
+                : editorInterfaceSettings.palette.chromeInk(0.78)
+        )
+        .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+        .padding(.horizontal, 10)
+        .background(
+            isSelected
+                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                : editorInterfaceSettings.palette.chromeWash(0.045)
+        )
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
+    }
+
     func speakerColorBinding(for index: Int) -> Binding<String> {
         Binding<String>(
             get: { draft.speakerColorHex(for: index) },
@@ -424,11 +490,18 @@ extension SubtitleStylePopupView {
     }
 
     func speakerAvatarShowsBorder(for index: Int) -> Bool {
-        draft.speakerAvatarShowsBorder(for: index)
+        !draft.speakerAvatarBackgroundColorHex(for: index).isEmpty
     }
 
     func setSpeakerAvatarShowsBorder(_ showsBorder: Bool, for index: Int) {
-        draft.setSpeakerAvatarShowsBorder(showsBorder, for: index)
+        draft.setSpeakerAvatarBackgroundColorHex(
+            showsBorder
+                ? (draft.speakerAvatarBackgroundColorHex(for: index).isEmpty
+                    ? draft.speakerColorHex(for: index)
+                    : draft.speakerAvatarBackgroundColorHex(for: index))
+                : "",
+            for: index
+        )
     }
 
     func speakerAvatarBackgroundColorBinding(for index: Int) -> Binding<String> {
@@ -460,7 +533,7 @@ extension SubtitleStylePopupView {
                         accentColor: isSelected ? editorInterfaceSettings.palette.accentOnPrimary : accentColor,
                         size: 26,
                         cropMode: speakerAvatarCropMode(for: speakerIndex),
-                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex),
+                        showsBorder: draft.speakerAvatarShowsBorder(for: speakerIndex),
                         backgroundColor: speakerAvatarBackgroundColor(for: speakerIndex)
                     )
                 } else {
@@ -554,7 +627,10 @@ extension SubtitleStylePopupView {
         let slot = SpeakerPresentation.slots[speakerIndex]
         let accentColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: speakerIndex))
         let selectedToken = speakerImage(for: speakerIndex)
-        let importedAssets = avatarLibrarySnapshot.normalized.importedAssets
+        let maleTokens = builtInSpeakerAvatarTokens(in: .male)
+        let femaleTokens = builtInSpeakerAvatarTokens(in: .female)
+        let characterTokens = builtInSpeakerAvatarTokens(in: .character)
+        let animalTokens = builtInSpeakerAvatarTokens(in: .animal)
 
         editorInterfaceSettings.palette.overlayScrim
             .ignoresSafeArea()
@@ -608,35 +684,34 @@ extension SubtitleStylePopupView {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoritesTitle),
-                        tokens: avatarLibrarySnapshot.favoriteTokensForPicker(including: selectedToken),
-                        speakerIndex: speakerIndex
-                    )
-
-                    avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarMenTitle),
-                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .male).map(\.token),
-                        speakerIndex: speakerIndex
-                    )
-
-                    avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarWomenTitle),
-                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .female).map(\.token),
-                        speakerIndex: speakerIndex
-                    )
-
-                    avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCharactersTitle),
-                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .character).map(\.token),
-                        speakerIndex: speakerIndex
-                    )
-
-                    avatarLibrarySection(
-                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarAnimalsTitle),
-                        tokens: SpeakerAvatarCatalog.pickerBuiltInAvatars(in: .animal).map(\.token),
-                        speakerIndex: speakerIndex
-                    )
+                    if !maleTokens.isEmpty {
+                        avatarLibrarySection(
+                            title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarMenTitle),
+                            tokens: maleTokens,
+                            speakerIndex: speakerIndex
+                        )
+                    }
+                    if !femaleTokens.isEmpty {
+                        avatarLibrarySection(
+                            title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarWomenTitle),
+                            tokens: femaleTokens,
+                            speakerIndex: speakerIndex
+                        )
+                    }
+                    if !characterTokens.isEmpty {
+                        avatarLibrarySection(
+                            title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCharactersTitle),
+                            tokens: characterTokens,
+                            speakerIndex: speakerIndex
+                        )
+                    }
+                    if !animalTokens.isEmpty {
+                        avatarLibrarySection(
+                            title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarAnimalsTitle),
+                            tokens: animalTokens,
+                            speakerIndex: speakerIndex
+                        )
+                    }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedTitle))
@@ -646,7 +721,7 @@ extension SubtitleStylePopupView {
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
-                        if importedAssets.isEmpty {
+                        if importedAvatarPackManifests.isEmpty {
                             Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedEmptyDetail))
                                 .font(.system(
                                     size: TaptionTypographyMetrics.metadataFontSize,
@@ -655,10 +730,16 @@ extension SubtitleStylePopupView {
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.52))
                         } else {
                             LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
-                                ForEach(importedAssets) { asset in
+                                ForEach(importedAvatarPackManifests, id: \.character.storageToken) { manifest in
                                     avatarLibraryTile(
-                                        token: asset.token,
-                                        label: asset.displayName,
+                                        token: SpeakerAvatarFrameToken.make(
+                                            character: manifest.character,
+                                            selection: SpeakerAvatarTileSelection(
+                                                pack: .talking,
+                                                tile: 1
+                                            )
+                                        ),
+                                        label: manifest.displayName,
                                         speakerIndex: speakerIndex
                                     )
                                 }
@@ -714,6 +795,19 @@ extension SubtitleStylePopupView {
         .padding(.horizontal, 18)
     }
 
+    func builtInSpeakerAvatarTokens(
+        in category: SpeakerAvatarCategory
+    ) -> [String] {
+        SpeakerAvatarBuiltInPacks.all
+            .filter { $0.category == category }
+            .map {
+                SpeakerAvatarFrameToken.make(
+                    character: $0.character,
+                    selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+                )
+            }
+    }
+
     func avatarLibrarySection(
         title: String,
         tokens: [String],
@@ -746,8 +840,7 @@ extension SubtitleStylePopupView {
     ) -> some View {
         let accentColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: speakerIndex))
         let isSelected = speakerImage(for: speakerIndex) == token
-        let isFavorite = avatarLibrarySnapshot.normalized.favoriteTokens.contains(token)
-        return ZStack(alignment: .topLeading) {
+        return ZStack {
             Button {
                 setSpeakerImage(for: speakerIndex, to: token)
                 activeAvatarLibrarySpeakerIndex = nil
@@ -758,7 +851,7 @@ extension SubtitleStylePopupView {
                         accentColor: isSelected ? editorInterfaceSettings.palette.accentOnPrimary : accentColor,
                         size: 34,
                         cropMode: speakerAvatarCropMode(for: speakerIndex),
-                        showsBorder: speakerAvatarShowsBorder(for: speakerIndex),
+                        showsBorder: draft.speakerAvatarShowsBorder(for: speakerIndex),
                         backgroundColor: speakerAvatarBackgroundColor(for: speakerIndex)
                     )
                     Text(label)
@@ -783,36 +876,6 @@ extension SubtitleStylePopupView {
             }
             .buttonStyle(.plain)
 
-            Button {
-                avatarLibrarySnapshot.toggleFavorite(token: token)
-                persistAvatarLibrarySnapshot()
-            } label: {
-                Image(systemName: isFavorite ? "checkmark.square.fill" : "square")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.standardIconSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(
-                        isFavorite
-                            ? editorInterfaceSettings.palette.accentWarning.opacity(0.96)
-                            : editorInterfaceSettings.palette.chromeInk(0.72)
-                    )
-                    .frame(width: 22, height: 22)
-                    .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.58))
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                            style: .continuous
-                        )
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                isFavorite
-                    ? uiText(AppUIStrings.subtitleStyleSpeakerAvatarUnfavoriteTitle)
-                    : uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoriteTitle)
-            )
-            .padding(5)
         }
     }
 
@@ -822,9 +885,15 @@ extension SubtitleStylePopupView {
     }
 
     func avatarLabel(for token: String) -> String {
-        if let assetID = SpeakerAvatarCatalog.assetID(for: token),
-           let asset = avatarLibrarySnapshot.importedAssets.first(where: { $0.id == assetID }) {
-            return asset.displayName
+        if let frame = SpeakerAvatarFrameToken.parse(token) {
+            if let builtIn = SpeakerAvatarBuiltInPacks.descriptor(for: frame.character) {
+                return builtIn.displayName
+            }
+            if let imported = importedAvatarPackManifests.first(where: {
+                $0.character == frame.character
+            }) {
+                return imported.displayName
+            }
         }
         return SpeakerAvatarCatalog.displayName(for: token)
             .map(uiText)
@@ -832,21 +901,8 @@ extension SubtitleStylePopupView {
     }
 
     func reloadAvatarLibrarySnapshot() {
-        do {
-            avatarLibrarySnapshot = try SpeakerAvatarCatalog.sharedStore.loadSnapshot()
-            avatarImportMessage = nil
-        } catch {
-            avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
-            avatarImportMessage = localizedAvatarSaveFailedMessage(error.localizedDescription)
-        }
-    }
-
-    func persistAvatarLibrarySnapshot() {
-        do {
-            try SpeakerAvatarCatalog.sharedStore.saveSnapshot(avatarLibrarySnapshot)
-        } catch {
-            avatarImportMessage = localizedAvatarSaveFailedMessage(error.localizedDescription)
-        }
+        importedAvatarPackManifests = SpeakerAvatarPackStore.shared.importedManifests()
+        avatarImportMessage = nil
     }
 
     func handleAvatarImportResult(_ result: Result<[URL], Error>) {
@@ -855,13 +911,19 @@ extension SubtitleStylePopupView {
 
         switch result {
         case .success(let urls):
-            guard let url = urls.first else { return }
+            guard let sheets = orderedAvatarPackURLs(urls) else {
+                avatarImportMessage = uiText(AppUIStrings.speakerAvatarImportTwoSheetsReason)
+                return
+            }
             do {
-                let asset = try SpeakerAvatarCatalog.sharedStore.importImage(from: url)
-                avatarLibrarySnapshot.upsertImportedAsset(asset)
-                avatarLibrarySnapshot.toggleFavorite(token: asset.token)
-                try SpeakerAvatarCatalog.sharedStore.saveSnapshot(avatarLibrarySnapshot)
-                setSpeakerImage(for: speakerIndex, to: asset.token)
+                let manifest = try SpeakerAvatarPackStore.shared.importPack(
+                    talkingURL: sheets.talking,
+                    expressionURL: sheets.expression,
+                    displayName: sheets.displayName,
+                    category: .character
+                )
+                importedAvatarPackManifests = SpeakerAvatarPackStore.shared.importedManifests()
+                draft.setSpeakerAvatarCharacter(manifest.character, for: speakerIndex)
                 avatarImportMessage = nil
             } catch {
                 avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
@@ -869,6 +931,46 @@ extension SubtitleStylePopupView {
         case .failure(let error):
             avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
         }
+    }
+
+    func orderedAvatarPackURLs(
+        _ urls: [URL]
+    ) -> (talking: URL, expression: URL, displayName: String)? {
+        guard urls.count == 2 else { return nil }
+        let expressionHints = ["expression", "emotion", "situation", "표정", "상황"]
+        let talkingHints = ["talk", "speak", "speech", "말하기", "대화"]
+        let lowered = urls.map { $0.deletingPathExtension().lastPathComponent.lowercased() }
+        let expressionIndex = lowered.firstIndex { name in
+            expressionHints.contains { name.contains($0) }
+        }
+        let talkingIndex = lowered.firstIndex { name in
+            talkingHints.contains { name.contains($0) }
+        }
+        let talking: URL
+        let expression: URL
+        if let expressionIndex {
+            expression = urls[expressionIndex]
+            talking = urls[expressionIndex == 0 ? 1 : 0]
+        } else if let talkingIndex {
+            talking = urls[talkingIndex]
+            expression = urls[talkingIndex == 0 ? 1 : 0]
+        } else {
+            let sorted = urls.sorted {
+                $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending
+            }
+            talking = sorted[0]
+            expression = sorted[1]
+        }
+        let rawName = talking.deletingPathExtension().lastPathComponent
+        let displayName = rawName
+            .replacingOccurrences(of: "talking", with: "", options: [.caseInsensitive])
+            .replacingOccurrences(of: "speech", with: "", options: [.caseInsensitive])
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-_ "))
+        return (
+            talking: talking,
+            expression: expression,
+            displayName: displayName
+        )
     }
 
     func localizedAvatarImportFailedMessage(_ reason: String) -> String {

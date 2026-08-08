@@ -5,6 +5,7 @@ import SwiftUI
 struct VideoPlayerSubtitleRasterizedFrame {
     let image: CGImage
     let plan: SubtitleOverlayLayoutPlan
+    let avatarRegions: [SubtitleVideoExportAvatarRegion]
 }
 
 nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
@@ -17,7 +18,9 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         text: String,
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
-        sourceVideoSize: CGSize
+        sourceVideoSize: CGSize,
+        projectFrame: Int = 0,
+        fps: Double = 30
     ) throws -> VideoPlayerSubtitleRasterizedFrame {
         let sourceWidth = sourceVideoSize.width.isFinite && sourceVideoSize.width > 0
             ? Int(sourceVideoSize.width.rounded())
@@ -35,7 +38,9 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         if let segment {
             cue = SubtitleVideoExportRenderer.renderedCue(
                 for: segment.updatingText(text),
-                settings: settings
+                settings: settings,
+                projectFrame: projectFrame,
+                fps: fps
             )
         } else {
             cue = SubtitleVideoExportRenderedCue(
@@ -46,14 +51,18 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
                 speakerColorHex: nil
             )
         }
-        let image = try SubtitleVideoExportRenderer.makeOverlayImage(
+        let overlayFrame = try SubtitleVideoExportRenderer.makeOverlayFrame(
             cue: cue,
             width: plan.renderWidth,
             height: plan.renderHeight,
             settings: settings,
             referenceHeight: CGFloat(plan.referenceVideoHeight)
         )
-        return VideoPlayerSubtitleRasterizedFrame(image: image, plan: plan)
+        return VideoPlayerSubtitleRasterizedFrame(
+            image: overlayFrame.image,
+            plan: plan,
+            avatarRegions: overlayFrame.avatarRegions
+        )
     }
 
     nonisolated static func displayedFrame(
@@ -136,6 +145,18 @@ struct RasterizedVideoSubtitleOverlayView: View {
     let settings: SubtitleStyleSettings
     let compact: Bool
     let isPremiumActive: Bool
+    let projectFrame: Int
+    let fps: Double
+    var allowsAvatarEditing = false
+    var onAvatarInteractionBegan: () -> Void = {}
+    var onAvatarEdit: (
+        _ segmentID: UUID,
+        _ choice: SpeakerAvatarEditChoice,
+        _ scope: SpeakerAvatarEditScope,
+        _ lineIndex: Int
+    ) -> Void = { _, _, _, _ in }
+
+    @Environment(\.appUILocalization) private var appUILocalization
 
     /// Owner C-2 (remaining): the video preview DOES own a static/dynamic
     /// split — this rasterized cue bitmap is its static surface. One process
@@ -159,6 +180,9 @@ struct RasterizedVideoSubtitleOverlayView: View {
 
     @State private var renderedImage: CGImage?
     @State private var renderedPlan: SubtitleOverlayLayoutPlan?
+    @State private var renderedAvatarRegions: [SubtitleVideoExportAvatarRegion] = []
+    @State private var renderedContentIdentity: String?
+    @State private var avatarPickerLineIndex: Int?
 
     /// Raster identity: cue text, segment, style and SOURCE pixel size.
     ///
@@ -170,11 +194,21 @@ struct RasterizedVideoSubtitleOverlayView: View {
         text: String,
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
-        sourceVideoSize: CGSize
+        sourceVideoSize: CGSize,
+        projectFrame: Int = 0,
+        fps: Double = 30
     ) -> String {
+        let cueSignature = segment.map {
+            SubtitleVideoExportRenderer.renderedCue(
+                for: $0.updatingText(text),
+                settings: settings,
+                projectFrame: projectFrame,
+                fps: fps
+            ).renderSignature
+        } ?? text
         [
             text,
-            String(reflecting: segment),
+            cueSignature,
             String(reflecting: settings),
             "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
         ].joined(separator: "|")
@@ -185,8 +219,19 @@ struct RasterizedVideoSubtitleOverlayView: View {
             text: text,
             segment: segment,
             settings: settings,
-            sourceVideoSize: sourceVideoSize
+            sourceVideoSize: sourceVideoSize,
+            projectFrame: projectFrame,
+            fps: fps
         )
+    }
+
+    private var contentIdentity: String {
+        [
+            text,
+            String(reflecting: segment),
+            String(reflecting: settings),
+            "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
+        ].joined(separator: "|")
     }
 
     var body: some View {
@@ -210,6 +255,53 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     )
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                if allowsAvatarEditing, let segment {
+                    ForEach(renderedAvatarRegions, id: \.lineIndex) { region in
+                        let displayedRegion = Self.displayedAvatarRegion(
+                            region.rect,
+                            displayedFrame: displayedFrame,
+                            plan: renderedPlan
+                        )
+                        Button {
+                            onAvatarInteractionBegan()
+                            avatarPickerLineIndex = region.lineIndex
+                        } label: {
+                            Color.clear
+                                .frame(
+                                    width: max(44, displayedRegion.width),
+                                    height: max(44, displayedRegion.height)
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .position(x: displayedRegion.midX, y: displayedRegion.midY)
+                        .accessibilityLabel(
+                            appUILocalization.text(
+                                AppUIStrings.speakerAvatarEditAccessibilityLabel
+                            )
+                        )
+                        .popover(
+                            isPresented: avatarPickerBinding(for: region.lineIndex),
+                            arrowEdge: .bottom
+                        ) {
+                            SpeakerAvatarQuickPickerView(
+                                segment: segment,
+                                lineIndex: region.lineIndex,
+                                settings: settings
+                            ) { choice, scope in
+                                onAvatarEdit(
+                                    segment.id,
+                                    choice,
+                                    scope,
+                                    region.lineIndex
+                                )
+                                avatarPickerLineIndex = nil
+                            }
+                            .presentationCompactAdaptation(.sheet)
+                            .presentationDetents([.medium, .large])
+                        }
+                    }
+                }
             } else {
                 VideoPlayerStyledSubtitleFallbackView(
                     videoContentRect: videoContentRect,
@@ -227,11 +319,19 @@ struct RasterizedVideoSubtitleOverlayView: View {
             guard !text.isEmpty else {
                 renderedImage = nil
                 renderedPlan = nil
+                renderedAvatarRegions = []
+                renderedContentIdentity = nil
                 return
             }
 
-            renderedImage = nil
-            renderedPlan = nil
+            // A 6 Hz avatar frame change retains the last fully rendered cue
+            // until its replacement is ready. Only an actual cue/style/source
+            // change drops to the existing styled fallback.
+            if renderedContentIdentity != contentIdentity {
+                renderedImage = nil
+                renderedPlan = nil
+                renderedAvatarRegions = []
+            }
             // C-2 instrumentation only: this task IS the static rebuild.
             if Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity) {
                 let ledger = SegmentTimelineStaticSurfaceRebuildLedger.shared
@@ -246,7 +346,9 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     text: text,
                     segment: segment,
                     settings: settings,
-                    sourceVideoSize: sourceVideoSize
+                    sourceVideoSize: sourceVideoSize,
+                    projectFrame: projectFrame,
+                    fps: fps
                 )
             }
             guard !Task.isCancelled else {
@@ -256,11 +358,40 @@ struct RasterizedVideoSubtitleOverlayView: View {
             case .success(let frame):
                 renderedPlan = frame.plan
                 renderedImage = frame.image
+                renderedAvatarRegions = frame.avatarRegions
+                renderedContentIdentity = contentIdentity
             case .failure(let error):
                 Self.logger.error(
                     "Player subtitle raster failed; retaining styled fallback: \(error.localizedDescription, privacy: .public)"
                 )
             }
         }
+    }
+
+    private func avatarPickerBinding(for lineIndex: Int) -> Binding<Bool> {
+        Binding(
+            get: { avatarPickerLineIndex == lineIndex },
+            set: { isPresented in
+                if !isPresented, avatarPickerLineIndex == lineIndex {
+                    avatarPickerLineIndex = nil
+                }
+            }
+        )
+    }
+
+    private static func displayedAvatarRegion(
+        _ sourceRect: CGRect,
+        displayedFrame: CGRect,
+        plan: SubtitleOverlayLayoutPlan
+    ) -> CGRect {
+        guard plan.renderWidth > 0, plan.renderHeight > 0 else { return .zero }
+        let scaleX = displayedFrame.width / CGFloat(plan.renderWidth)
+        let scaleY = displayedFrame.height / CGFloat(plan.renderHeight)
+        return CGRect(
+            x: displayedFrame.minX + sourceRect.minX * scaleX,
+            y: displayedFrame.minY + sourceRect.minY * scaleY,
+            width: sourceRect.width * scaleX,
+            height: sourceRect.height * scaleY
+        )
     }
 }

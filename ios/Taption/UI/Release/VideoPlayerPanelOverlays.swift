@@ -150,9 +150,21 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     let sourcePresentationSize: CGSize
     let compact: Bool
     let isPremiumActive: Bool
+    let currentProjectFrame: Int
+    let fps: Double
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
+    let allowsAvatarEditing: Bool
+    let onAvatarInteractionBegan: () -> Void
+    let onAvatarEdit: (
+        _ segmentID: UUID,
+        _ choice: SpeakerAvatarEditChoice,
+        _ scope: SpeakerAvatarEditScope,
+        _ lineIndex: Int
+    ) -> Void
 
     @State private var localizedActiveSubtitleText: String?
     @State private var localizedActiveSubtitleSegment: SubtitleSegment?
+    @State private var localizedProjectFrame: Int?
 
     var body: some View {
         let hasLocalizedTransaction = localizedActiveSubtitleText != nil
@@ -160,6 +172,7 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
         let displayedActiveSubtitleSegment = hasLocalizedTransaction
             ? localizedActiveSubtitleSegment
             : activeSubtitleSegment
+        let displayedProjectFrame = localizedProjectFrame ?? currentProjectFrame
 
         Group {
             if !displayedActiveSubtitleText.isEmpty,
@@ -172,9 +185,13 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
                     segment: displayedActiveSubtitleSegment,
                     settings: subtitleStyleSettings,
                     compact: compact,
-                    isPremiumActive: isPremiumActive
+                    isPremiumActive: isPremiumActive,
+                    projectFrame: displayedProjectFrame,
+                    fps: fps,
+                    allowsAvatarEditing: allowsAvatarEditing,
+                    onAvatarInteractionBegan: onAvatarInteractionBegan,
+                    onAvatarEdit: onAvatarEdit
                 )
-                .allowsHitTesting(false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -204,8 +221,14 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
                 localizedActiveSubtitleSegment = transaction.activeSubtitleSegment
             }
         }
+        .onReceive(playTimePublisher) { position in
+            if localizedProjectFrame != position.currentFrame {
+                localizedProjectFrame = position.currentFrame
+            }
+        }
         .onChange(of: sourceName) { _, _ in
             resetLocalizedActiveSubtitle()
+            localizedProjectFrame = nil
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying {

@@ -67,7 +67,7 @@ extension ContentViewModel {
             let keep = previewRows[keepIndex]
             let originalStart = ordered.map(\.start).min() ?? keep.start
             let originalEnd = ordered.map(\.end).max() ?? keep.end
-            previewRows[keepIndex] = SubtitleSegment(
+            previewRows[keepIndex] = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                 id: keep.id,
                 index: keep.index,
                 start: originalStart,
@@ -75,9 +75,11 @@ extension ContentViewModel {
                 text: mergedText.isEmpty ? keep.text : mergedText,
                 speaker: keep.speaker ?? secondary?.speaker,
                 speakerLineAssignments: keep.speakerLineAssignments ?? secondary?.speakerLineAssignments,
+                speakerAvatarLinePerformances: keep.speakerAvatarLinePerformances
+                    ?? secondary?.speakerAvatarLinePerformances,
                 isGap: false,
                 source: keep.source ?? secondary?.source
-            )
+            ))
             syncVoiceScriptRecordingState(
                 replacing: primary.id,
                 removing: removedSegmentIDs
@@ -151,7 +153,7 @@ extension ContentViewModel {
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText([left.text, right.text])
             : normalizedMultiLineMergeText([left.text, right.text])
-        let merged = SubtitleSegment(
+        let merged = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
             id: primary.id,
             index: primary.index,
             start: min(mergedStart, mergedEnd),
@@ -159,9 +161,11 @@ extension ContentViewModel {
             text: mergedText.isEmpty ? primary.text : mergedText,
             speaker: primary.speaker ?? secondary.speaker,
             speakerLineAssignments: primary.speakerLineAssignments ?? secondary.speakerLineAssignments,
+            speakerAvatarLinePerformances: primary.speakerAvatarLinePerformances
+                ?? secondary.speakerAvatarLinePerformances,
             isGap: false,
             source: primary.source ?? secondary.source
-        )
+        ))
 
         syncVoiceScriptRecordingState(
             replacing: primary.id,
@@ -288,6 +292,7 @@ extension ContentViewModel {
                 text: keep.text,
                 speaker: keep.speaker,
                 speakerLineAssignments: keep.speakerLineAssignments,
+                speakerAvatarLinePerformances: keep.speakerAvatarLinePerformances,
                 isGap: false,
                 source: keep.source
             )
@@ -390,6 +395,7 @@ extension ContentViewModel {
             text: keep.text,
             speaker: keep.speaker,
             speakerLineAssignments: keep.speakerLineAssignments,
+            speakerAvatarLinePerformances: keep.speakerAvatarLinePerformances,
             isGap: false,
             source: keep.source
         )
@@ -483,7 +489,7 @@ extension ContentViewModel {
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText(ordered.map(\.text))
             : normalizedMultiLineMergeText(ordered.map(\.text))
-        let merged = SubtitleSegment(
+        let merged = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
             id: anchor.id,
             index: anchor.index,
             start: FrameClockSync.time(for: selection.startFrame, fps: fps),
@@ -491,9 +497,11 @@ extension ContentViewModel {
             text: mergedText.isEmpty ? anchor.text : mergedText,
             speaker: anchor.speaker ?? fallback?.speaker,
             speakerLineAssignments: anchor.speakerLineAssignments ?? fallback?.speakerLineAssignments,
+            speakerAvatarLinePerformances: anchor.speakerAvatarLinePerformances
+                ?? fallback?.speakerAvatarLinePerformances,
             isGap: false,
             source: anchor.source ?? fallback?.source
-        )
+        ))
 
         let selectedIDs = Set(selection.selectedSegmentIDs)
         subtitles = renumberedSubtitles(
@@ -545,6 +553,7 @@ extension ContentViewModel {
             text: anchor.text,
             speaker: anchor.speaker,
             speakerLineAssignments: anchor.speakerLineAssignments,
+            speakerAvatarLinePerformances: anchor.speakerAvatarLinePerformances,
             isGap: false,
             source: anchor.source
         )
@@ -596,6 +605,7 @@ extension ContentViewModel {
                     text: segment.text,
                     speaker: segment.speaker,
                     speakerLineAssignments: segment.speakerLineAssignments,
+                    speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                     isGap: false,
                     source: segment.source
                 )

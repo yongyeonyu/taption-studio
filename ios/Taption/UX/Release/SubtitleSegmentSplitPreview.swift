@@ -35,6 +35,7 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             text: preview.leftText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
+            speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
             isGap: false,
             source: current.source
         )
@@ -46,6 +47,7 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             text: preview.rightText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
+            speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
             isGap: false,
             source: current.source
         )

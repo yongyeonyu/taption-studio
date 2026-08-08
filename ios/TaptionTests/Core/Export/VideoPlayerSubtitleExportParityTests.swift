@@ -177,6 +177,51 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect(displayed.height > 0)
     }
 
+    @Test func previewAndStillExportShareFrameExactAvatarRaster() throws {
+        var settings = paritySettings
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        settings.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+        settings.speakerAvatarProjectConfiguration.updateBehavior(for: 0) {
+            $0.animationSeed = 912
+        }
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 3,
+            text: "Frame exact avatar",
+            speaker: "00"
+        )
+        let sourceSize = CGSize(width: 1280, height: 720)
+        let projectFrame = 37
+        let preview = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: subtitle.text,
+            segment: subtitle,
+            settings: settings,
+            sourceVideoSize: sourceSize,
+            projectFrame: projectFrame,
+            fps: 30
+        )
+        let still = try SubtitleVideoExportRenderer.makeOverlayImage(
+            segment: subtitle,
+            projectFrame: projectFrame,
+            fps: 30,
+            width: preview.plan.renderWidth,
+            height: preview.plan.renderHeight,
+            settings: settings,
+            referenceHeight: CGFloat(preview.plan.referenceVideoHeight)
+        )
+        let previewData = try #require(preview.image.dataProvider?.data)
+        let stillData = try #require(still.dataProvider?.data)
+
+        #expect(preview.avatarRegions.map(\.lineIndex) == [0])
+        #expect(preview.image.width == still.width)
+        #expect(preview.image.height == still.height)
+        #expect((previewData as Data) == (stillData as Data))
+    }
+
     @MainActor
     @Test func actualAlphaMOVFrameMatchesConfiguredPlayerRaster() async throws {
         let settings = paritySettings

@@ -254,12 +254,15 @@ struct SubtitleVideoExportRendererTests {
     }
 
     @Test func renderedCueIncludesSpeakerAvatarPresetForExport() {
-        let avatarToken = SpeakerAvatarCatalog.builtInToken(for: "female_06_wide")
+        let character = SpeakerAvatarBuiltInPacks.defaultCharacter
+        let avatarToken = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+        )
         var settings = SubtitleStyleSettings.desktopDefault
         settings.speakerS2Prefix = "Guest"
-        settings.speakerS2Image = avatarToken
-        settings.speakerS2AvatarCropMode = .original
-        settings.speakerS2AvatarShowsBorder = false
+        settings.setSpeakerAvatarCharacter(character, for: 1)
+        settings.setSpeakerAvatarCropMode(.original, for: 1)
 
         let segment = SubtitleSegment(
             index: 3,
@@ -279,21 +282,42 @@ struct SubtitleVideoExportRendererTests {
     }
 
     @Test func renderedCuePreservesLineSpeakerDecorationsForExportAlignment() {
-        let firstAvatar = SpeakerAvatarCatalog.builtInToken(for: "male_01_square")
-        let secondAvatar = SpeakerAvatarCatalog.builtInToken(for: "female_01_square")
+        let character = SpeakerAvatarBuiltInPacks.defaultCharacter
+        let firstSelection = SpeakerAvatarTileSelection(pack: .talking, tile: 3)
+        let secondSelection = SpeakerAvatarTileSelection(pack: .expression, tile: 8)
+        let firstAvatar = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: firstSelection
+        )
+        let secondAvatar = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: secondSelection
+        )
         var settings = SubtitleStyleSettings.desktopDefault
         settings.iconAlignmentMode = .longestLine
         settings.speakerS1Prefix = "A:"
         settings.speakerS2Prefix = "B:"
-        settings.speakerS1Image = firstAvatar
-        settings.speakerS2Image = secondAvatar
+        settings.setSpeakerAvatarCharacter(character, for: 0)
+        settings.setSpeakerAvatarCharacter(character, for: 1)
         let segment = SubtitleSegment(
             index: 4,
             start: 0,
             end: 1,
             text: "Short\nA much longer subtitle line",
             speaker: "00",
-            speakerLineAssignments: ["00", "01"]
+            speakerLineAssignments: ["00", "01"],
+            speakerAvatarLinePerformances: [
+                SpeakerAvatarCuePerformance(
+                    modeOverride: .manual,
+                    manualSelection: firstSelection,
+                    animationSeed: 1
+                ),
+                SpeakerAvatarCuePerformance(
+                    modeOverride: .manual,
+                    manualSelection: secondSelection,
+                    animationSeed: 2
+                )
+            ]
         )
 
         let cue = SubtitleVideoExportRenderer.renderedCue(for: segment, settings: settings)

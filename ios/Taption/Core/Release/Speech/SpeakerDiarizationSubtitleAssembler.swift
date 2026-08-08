@@ -48,6 +48,7 @@ nonisolated enum SpeakerDiarizationSubtitleAssembler {
                         text: segment.text,
                         speaker: speaker,
                         speakerLineAssignments: nil,
+                        speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                         isGap: segment.isGap,
                         source: segment.source
                     )

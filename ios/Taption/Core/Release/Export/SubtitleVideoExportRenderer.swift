@@ -7,6 +7,7 @@ import OSLog
 import UIKit
 
 struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
+    let lineIndex: Int
     let text: String
     let avatarToken: String?
     let avatarCropMode: SpeakerAvatarCropMode?
@@ -23,6 +24,7 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let prefixStyle: ResolvedSubtitlePrefixStyle?
 
     nonisolated init(
+        lineIndex: Int = 0,
         text: String,
         avatarToken: String?,
         avatarCropMode: SpeakerAvatarCropMode?,
@@ -32,6 +34,7 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         prefixText: String? = nil,
         prefixStyle: ResolvedSubtitlePrefixStyle? = nil
     ) {
+        self.lineIndex = max(0, lineIndex)
         self.text = text
         self.avatarToken = avatarToken
         self.avatarCropMode = avatarCropMode
@@ -80,6 +83,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
             speakerColorHex ?? "",
             lines.map {
                 [
+                    String($0.lineIndex),
                     $0.text,
                     $0.avatarToken ?? "",
                     $0.avatarCropMode?.rawValue ?? "",
@@ -92,6 +96,16 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
             }.joined(separator: "^")
         ].joined(separator: "|")
     }
+}
+
+nonisolated struct SubtitleVideoExportAvatarRegion: Equatable, Sendable {
+    let lineIndex: Int
+    let rect: CGRect
+}
+
+nonisolated struct SubtitleVideoExportOverlayFrame {
+    let image: CGImage
+    let avatarRegions: [SubtitleVideoExportAvatarRegion]
 }
 
 enum SubtitleVideoExportWidthMode: String, CaseIterable, Sendable {
@@ -406,7 +420,7 @@ enum SubtitleVideoExportRenderer {
     private struct Cue {
         let startFrame: Int
         let endFrameExclusive: Int
-        let renderedCue: SubtitleVideoExportRenderedCue
+        let segment: SubtitleSegment
 
         nonisolated func contains(_ frame: Int) -> Bool {
             frame >= startFrame && frame < endFrameExclusive
@@ -593,7 +607,12 @@ enum SubtitleVideoExportRenderer {
             }
 
             if activeCueIndex < cues.count, cues[activeCueIndex].contains(frame) {
-                let renderedCue = cues[activeCueIndex].renderedCue
+                let renderedCue = renderedCue(
+                    for: cues[activeCueIndex].segment,
+                    settings: settings,
+                    projectFrame: frame,
+                    fps: plan.fps
+                )
                 if renderedCue.renderSignature != activeCueSignature {
                     activeCueImage = try autoreleasepool {
                         try makeFrameImage(
@@ -769,8 +788,9 @@ enum SubtitleVideoExportRenderer {
         subtitles
             .filter { !$0.isGap }
             .compactMap { segment -> Cue? in
-                let renderedCue = renderedCue(for: segment, settings: settings)
-                guard !renderedCue.text.isEmpty else { return nil }
+                guard !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return nil
+                }
                 guard let interval = SubtitleCueFrameSchedule.interval(
                     startSeconds: segment.start,
                     endSeconds: segment.end,
@@ -781,7 +801,7 @@ enum SubtitleVideoExportRenderer {
                 return Cue(
                     startFrame: interval.startFrame,
                     endFrameExclusive: interval.endFrameExclusive,
-                    renderedCue: renderedCue
+                    segment: segment
                 )
             }
             .sorted {
@@ -798,7 +818,9 @@ enum SubtitleVideoExportRenderer {
 
     nonisolated static func renderedCue(
         for segment: SubtitleSegment,
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        projectFrame: Int? = nil,
+        fps: Double = 30
     ) -> SubtitleVideoExportRenderedCue {
         let normalized = settings.normalized
         let baseText = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -814,13 +836,16 @@ enum SubtitleVideoExportRenderer {
         let renderedLines = SpeakerDecoratedTextLayout.lines(
             for: segment,
             settings: normalized,
-            isPremiumActive: true
+            isPremiumActive: true,
+            projectFrame: projectFrame,
+            fps: fps
         ).map { line -> SubtitleVideoExportRenderedLine in
             let trimmedPrefix = line.prefixText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let trimmedText = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let text = trimmedPrefix.isEmpty ? trimmedText : "\(trimmedPrefix) \(trimmedText)"
             let trimmedAvatarToken = line.avatarToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return SubtitleVideoExportRenderedLine(
+                lineIndex: line.index,
                 text: text,
                 avatarToken: trimmedAvatarToken.isEmpty ? nil : trimmedAvatarToken,
                 avatarCropMode: trimmedAvatarToken.isEmpty ? nil : line.avatarCropMode,
@@ -948,6 +973,66 @@ enum SubtitleVideoExportRenderer {
             width: width,
             height: height,
             style: renderStyle
+        )
+    }
+
+    /// Still-image exports resolve the requested project frame through the
+    /// same cue builder and raster path as live preview and both video export
+    /// engines. Callers never need to duplicate avatar animation decisions.
+    nonisolated static func makeOverlayImage(
+        segment: SubtitleSegment,
+        projectFrame: Int,
+        fps: Double,
+        width: Int,
+        height: Int,
+        settings: SubtitleStyleSettings,
+        referenceHeight: CGFloat? = nil
+    ) throws -> CGImage {
+        try makeOverlayImage(
+            cue: renderedCue(
+                for: segment,
+                settings: settings,
+                projectFrame: projectFrame,
+                fps: fps
+            ),
+            width: width,
+            height: height,
+            settings: settings,
+            referenceHeight: referenceHeight
+        )
+    }
+
+    nonisolated static func makeOverlayFrame(
+        cue: SubtitleVideoExportRenderedCue,
+        width: Int,
+        height: Int,
+        settings: SubtitleStyleSettings,
+        referenceHeight: CGFloat? = nil
+    ) throws -> SubtitleVideoExportOverlayFrame {
+        let renderStyle = makeRenderStyle(
+            settings: settings.normalized,
+            width: width,
+            height: height,
+            referenceHeight: referenceHeight
+        )
+        var regions: [SubtitleVideoExportAvatarRegion] = []
+        let image = try makeFrameImage(
+            cue: cue,
+            width: width,
+            height: height,
+            style: renderStyle,
+            avatarRegionCollector: { lineIndex, rect in
+                regions.append(
+                    SubtitleVideoExportAvatarRegion(
+                        lineIndex: lineIndex,
+                        rect: rect
+                    )
+                )
+            }
+        )
+        return SubtitleVideoExportOverlayFrame(
+            image: image,
+            avatarRegions: regions
         )
     }
 
@@ -1326,7 +1411,8 @@ enum SubtitleVideoExportRenderer {
         width: Int,
         height: Int,
         style: RenderStyle,
-        avatarCache: ExportAvatarImageCache? = nil
+        avatarCache: ExportAvatarImageCache? = nil,
+        avatarRegionCollector: ((Int, CGRect) -> Void)? = nil
     ) throws -> CGImage {
         guard let context = SubtitleVideoExportRenderBuffers.bitmapContext(width: width, height: height) else {
             throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
@@ -1371,7 +1457,8 @@ enum SubtitleVideoExportRenderer {
                 fillAttributes: fillAttributes,
                 strokeAttributes: strokeAttributes,
                 shadowAttributes: shadowAttributes,
-                avatarCache: avatarCache
+                avatarCache: avatarCache,
+                avatarRegionCollector: avatarRegionCollector
             )
         }
 
@@ -1475,6 +1562,7 @@ enum SubtitleVideoExportRenderer {
         }
 
         if let avatarImage {
+            avatarRegionCollector?(0, avatarRect)
             drawAvatarImage(
                 avatarImage,
                 in: avatarRect,
@@ -1516,7 +1604,8 @@ enum SubtitleVideoExportRenderer {
         fillAttributes: [NSAttributedString.Key: Any],
         strokeAttributes: [NSAttributedString.Key: Any],
         shadowAttributes: [NSAttributedString.Key: Any]?,
-        avatarCache: ExportAvatarImageCache? = nil
+        avatarCache: ExportAvatarImageCache? = nil,
+        avatarRegionCollector: ((Int, CGRect) -> Void)? = nil
     ) throws -> CGImage {
         let layouts = lines
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -1645,6 +1734,7 @@ enum SubtitleVideoExportRenderer {
             ).integral
 
             if let avatarImage = layout.avatarImage {
+                avatarRegionCollector?(layout.line.lineIndex, avatarRect)
                 drawAvatarImage(
                     avatarImage,
                     in: avatarRect,
@@ -1733,14 +1823,7 @@ enum SubtitleVideoExportRenderer {
             context.addEllipse(in: rect)
             context.clip()
         case .original:
-            let path = CGPath(
-                roundedRect: rect,
-                cornerWidth: max(2, rect.height * 0.14),
-                cornerHeight: max(2, rect.height * 0.14),
-                transform: nil
-            )
-            context.addPath(path)
-            context.clip()
+            break
         }
         if let backgroundColor {
             context.setFillColor(backgroundColor)
@@ -1770,23 +1853,14 @@ enum SubtitleVideoExportRenderer {
         }
         context.restoreGState()
 
-        guard showsBorder else { return }
+        guard showsBorder, cropMode == .circle else { return }
         context.saveGState()
         context.setStrokeColor(borderColor)
-        context.setLineWidth(max(1, rect.width * 0.045))
-        switch cropMode {
-        case .circle:
-            context.strokeEllipse(in: rect.insetBy(dx: 0.5, dy: 0.5))
-        case .original:
-            let borderPath = CGPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5),
-                cornerWidth: max(2, rect.height * 0.14),
-                cornerHeight: max(2, rect.height * 0.14),
-                transform: nil
-            )
-            context.addPath(borderPath)
-            context.strokePath()
-        }
+        let lineWidth = max(1, rect.width * (2.0 / 44.0))
+        context.setLineWidth(lineWidth)
+        context.strokeEllipse(
+            in: rect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        )
         context.restoreGState()
     }
 

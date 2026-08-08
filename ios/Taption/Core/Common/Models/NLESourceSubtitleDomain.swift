@@ -48,6 +48,9 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
     let text: String
     let speaker: String?
     let speakerLineAssignments: [String?]?
+    /// Presentation-only avatar choices aligned with visible speaker lines.
+    /// This does not participate in recognition, text or frame placement.
+    let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
     let origin: NLESourceSubtitleOrigin
     /// Which recognizer produced this caption, verbatim as the recognition path
     /// labelled it (`"Apple Speech (ko-KR)"`, `"WhisperKit Progressive Draft"`,
@@ -76,6 +79,7 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
         case startFrame = "start_frame"
         case endFrame = "end_frame"
         case speakerLineAssignments = "speaker_line_assignments"
+        case speakerAvatarLinePerformances = "speaker_avatar_line_performances"
         case recognitionSource = "recognition_source"
     }
 
@@ -86,6 +90,7 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
         text: String,
         speaker: String? = nil,
         speakerLineAssignments: [String?]? = nil,
+        speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]? = nil,
         origin: NLESourceSubtitleOrigin,
         recognitionSource: String? = nil
     ) {
@@ -100,6 +105,10 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
         self.text = text
         self.speaker = normalizedAssignments.first(where: { $0 != nil }) ?? normalizedSpeaker
         self.speakerLineAssignments = normalizedAssignments.isEmpty ? nil : normalizedAssignments
+        let normalizedPerformances = speakerAvatarLinePerformances?.map { $0?.normalized }
+        self.speakerAvatarLinePerformances = normalizedPerformances?.contains(where: { $0 != nil }) == true
+            ? normalizedPerformances
+            : nil
         self.origin = origin
         let trimmedRecognitionSource = recognitionSource?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -123,6 +132,10 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
             speakerLineAssignments: try container.decodeIfPresent(
                 [String?].self,
                 forKey: .speakerLineAssignments
+            ),
+            speakerAvatarLinePerformances: try container.decodeIfPresent(
+                [SpeakerAvatarCuePerformance?].self,
+                forKey: .speakerAvatarLinePerformances
             ),
             origin: try container.decode(NLESourceSubtitleOrigin.self, forKey: .origin),
             // Absent in assets written before the engine label existed: an older
@@ -161,6 +174,7 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             origin: origin,
             recognitionSource: recognitionSource
         )
@@ -174,6 +188,7 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
             text: newText,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             origin: origin,
             recognitionSource: recognitionSource
         )

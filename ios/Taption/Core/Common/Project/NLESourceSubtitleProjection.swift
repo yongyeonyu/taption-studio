@@ -47,10 +47,43 @@ nonisolated enum NLESourceSubtitleProjection {
         let text: String
         let speaker: String?
         let speakerLineAssignments: [String?]?
+        let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
         /// The recognizer label carried through from the source entry, emitted
         /// as `SubtitleSegment.source` at the presentation edge.
         let recognitionSource: String?
         let provenance: NLESourceSubtitleProvenance
+
+        init(
+            id: UUID,
+            sourceEntryID: UUID,
+            sourceKey: String,
+            clipIDs: [String],
+            sourceStartFrame: Int,
+            sourceEndFrame: Int,
+            timelineStartFrame: Int,
+            timelineEndFrame: Int,
+            text: String,
+            speaker: String?,
+            speakerLineAssignments: [String?]?,
+            speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]? = nil,
+            recognitionSource: String?,
+            provenance: NLESourceSubtitleProvenance
+        ) {
+            self.id = id
+            self.sourceEntryID = sourceEntryID
+            self.sourceKey = sourceKey
+            self.clipIDs = clipIDs
+            self.sourceStartFrame = sourceStartFrame
+            self.sourceEndFrame = sourceEndFrame
+            self.timelineStartFrame = timelineStartFrame
+            self.timelineEndFrame = timelineEndFrame
+            self.text = text
+            self.speaker = speaker
+            self.speakerLineAssignments = speakerLineAssignments
+            self.speakerAvatarLinePerformances = speakerAvatarLinePerformances
+            self.recognitionSource = recognitionSource
+            self.provenance = provenance
+        }
 
         var timelineFrameRange: Range<Int> { timelineStartFrame..<timelineEndFrame }
         var sourceFrameRange: Range<Int> { sourceStartFrame..<sourceEndFrame }
@@ -276,6 +309,7 @@ nonisolated enum NLESourceSubtitleProjection {
                             text: visible.text,
                             speaker: visible.speaker,
                             speakerLineAssignments: visible.speakerLineAssignments,
+                            speakerAvatarLinePerformances: visible.speakerAvatarLinePerformances,
                             recognitionSource: visible.recognitionSource,
                             provenance: candidate.provenance
                         )
@@ -361,6 +395,7 @@ nonisolated enum NLESourceSubtitleProjection {
                     text: previous.text,
                     speaker: previous.speaker,
                     speakerLineAssignments: previous.speakerLineAssignments,
+                    speakerAvatarLinePerformances: previous.speakerAvatarLinePerformances,
                     recognitionSource: previous.recognitionSource,
                     provenance: previous.provenance
                 )
@@ -427,6 +462,7 @@ nonisolated enum NLESourceSubtitleProjection {
                 text: subtitle.text,
                 speaker: subtitle.speaker,
                 speakerLineAssignments: subtitle.speakerLineAssignments,
+                speakerAvatarLinePerformances: subtitle.speakerAvatarLinePerformances,
                 isGap: false,
                 // The recognizer label from source truth. Hardcoding `nil` here
                 // is what erased every recognition's engine label on the first

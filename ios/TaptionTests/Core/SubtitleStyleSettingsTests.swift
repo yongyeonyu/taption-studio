@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -111,15 +112,18 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerS1ColorHex == "#579DFF")
         #expect(style.speakerS2ColorHex == "#BBAADD")
         #expect(style.speakerS3ColorHex == "#FF9F2F")
-        #expect(style.speakerS1Image == "person.fill")
-        #expect(style.speakerS2Image == "mic.fill")
-        #expect(style.speakerS3Image == "star.fill")
+        #expect(style.speakerS1Image == "")
+        #expect(style.speakerS2Image == "")
+        #expect(style.speakerS3Image == "")
         #expect(style.speakerS1AvatarShowsBorder == false)
         #expect(style.speakerS2AvatarShowsBorder == true)
         #expect(style.speakerS3AvatarShowsBorder == false)
-        #expect(style.speakerS1AvatarCropMode == .original)
+        #expect(style.speakerS1AvatarCropMode == .circle)
         #expect(style.speakerS2AvatarCropMode == .circle)
-        #expect(style.speakerS3AvatarCropMode == .original)
+        #expect(style.speakerS3AvatarCropMode == .circle)
+        #expect(style.speakerAvatarCharacter(for: 0) == nil)
+        #expect(style.speakerAvatarCharacter(for: 1) == nil)
+        #expect(style.speakerAvatarCharacter(for: 2) == nil)
     }
 
     @Test func fontCatalogKeepsDesktopDefaultAndFallsBackForUnknownFonts() {
@@ -194,7 +198,7 @@ struct SubtitleStyleSettingsTests {
     }
 
     @Test func codableRoundTripPreservesSpeakerAvatarFields() throws {
-        let original = SubtitleStyleSettings(
+        var original = SubtitleStyleSettings(
             fontFamily: "Avenir Next",
             fontSize: 44,
             alignment: .left,
@@ -223,21 +227,103 @@ struct SubtitleStyleSettingsTests {
             speakerS1ColorHex: "#111111",
             speakerS2ColorHex: "#222222",
             speakerS3ColorHex: "#333333",
-            speakerS1Image: SpeakerAvatarCatalog.assetToken(for: "speaker-a"),
-            speakerS2Image: "mic.fill",
-            speakerS3Image: "person.fill",
-            speakerS1AvatarShowsBorder: false,
-            speakerS2AvatarShowsBorder: true,
-            speakerS3AvatarShowsBorder: false,
-            speakerS1AvatarCropMode: .original,
-            speakerS2AvatarCropMode: .circle,
-            speakerS3AvatarCropMode: .original
+            speakerS1AvatarBackgroundColorHex: "#112233",
+            speakerS3AvatarBackgroundColorHex: "#AABBCC"
         )
+        original.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        original.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+        original.setSpeakerAvatarCharacter(
+            SpeakerAvatarCharacterReference(
+                characterID: "face-woman-01",
+                versionID: "3",
+                isImported: true
+            ),
+            for: 1
+        )
+        original.setSpeakerAvatarDefaultSelection(
+            SpeakerAvatarTileSelection(pack: .expression, tile: 12),
+            for: 1
+        )
+        original.setSpeakerAvatarCropMode(.original, for: 0)
+        original = original.normalized
 
         let data = try JSONEncoder().encode(original)
         let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
 
         #expect(restored == original)
+    }
+
+    @Test func legacySingleAvatarTokensMigrateToNoAvatar() throws {
+        let data = try #require(
+            """
+            {
+              "speakerS1Image": "builtin:male_01_square",
+              "speakerS2Image": "asset:old-import",
+              "speakerS3Image": "🦊",
+              "speakerS4Image": "person.fill"
+            }
+            """.data(using: .utf8)
+        )
+        let restored = try JSONDecoder().decode(
+            SubtitleStyleSettings.self,
+            from: data
+        ).normalized
+
+        for slot in SpeakerPresentation.slots.indices {
+            #expect(restored.speakerImage(for: slot).isEmpty)
+            #expect(restored.speakerAvatarCharacter(for: slot) == nil)
+        }
+    }
+
+    @Test func transitionalPackTokenMigratesIntoVersionedConfiguration() throws {
+        let token = SpeakerAvatarBuiltInPacks.defaultCharacter.storageToken
+        let data = try #require(
+            "{\"speakerS1Image\":\"\(token)\"}".data(using: .utf8)
+        )
+        let restored = try JSONDecoder().decode(
+            SubtitleStyleSettings.self,
+            from: data
+        ).normalized
+
+        #expect(
+            restored.speakerAvatarCharacter(for: 0)
+                == SpeakerAvatarBuiltInPacks.defaultCharacter
+        )
+        #expect(restored.speakerAvatarBehavior(for: 0).mode == .representative)
+        #expect(restored.speakerS1Image.isEmpty)
+    }
+
+    @Test func avatarShapeIsProjectWideAndDerivesCircleBorder() {
+        var style = SubtitleStyleSettings()
+        style.setSpeakerAvatarCropMode(.original, for: 2)
+
+        #expect(style.speakerAvatarProjectConfiguration.shape == .square)
+        for slot in SpeakerPresentation.slots.indices {
+            #expect(style.speakerAvatarCropMode(for: slot) == .original)
+            #expect(!style.speakerAvatarShowsBorder(for: slot))
+        }
+
+        style.setSpeakerAvatarCropMode(.circle, for: 0)
+
+        #expect(style.speakerAvatarProjectConfiguration.shape == .circle)
+        for slot in SpeakerPresentation.slots.indices {
+            #expect(style.speakerAvatarCropMode(for: slot) == .circle)
+            #expect(style.speakerAvatarShowsBorder(for: slot))
+        }
+    }
+
+    @Test func avatarBackgroundRemainsPerSpeaker() {
+        var style = SubtitleStyleSettings()
+        style.setSpeakerAvatarBackgroundColorHex("#112233", for: 0)
+        style.setSpeakerAvatarBackgroundColorHex("", for: 1)
+        style.setSpeakerAvatarBackgroundColorHex("aabbcc", for: 2)
+
+        #expect(style.speakerAvatarBackgroundColorHex(for: 0) == "#112233")
+        #expect(style.speakerAvatarBackgroundColorHex(for: 1).isEmpty)
+        #expect(style.speakerAvatarBackgroundColorHex(for: 2) == "#AABBCC")
     }
 
     @Test func speakerColorMapUsesStyleColorsForDirectAssignmentSlots() {

@@ -205,6 +205,14 @@ extension EditorCanvasView {
             preservesKeyboardOnTouch: preservesVideoKeyboardOnTouch,
             onKeyboardPreservingTouchBegan: beginKeyboardNavigationInteraction,
             onKeyboardPreservingTouchEnded: endKeyboardNavigationInteraction,
+            allowsSpeakerAvatarEditing: editorMode.isEditing
+                || editorUIMode?.isEditing == true,
+            onPauseSpeakerAvatarInteraction: {
+                onPausePlaybackForTimelineInteraction()
+            },
+            onEditSpeakerAvatar: { segmentID, choice, scope, lineIndex in
+                onEditSpeakerAvatar(segmentID, lineIndex, choice, scope)
+            },
             onTogglePlayback: {
                 if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
                     togglePlaybackFromSubtitleEditingTimeline()
