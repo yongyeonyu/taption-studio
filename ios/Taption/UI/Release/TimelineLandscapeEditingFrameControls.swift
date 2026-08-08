@@ -144,8 +144,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                         accessibilityID: "button.trackpad.one_frame_scale",
                         accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                        accentColor: editorInterfaceSettings.palette.accentAlert,
-                        borderColor: editorInterfaceSettings.palette.accentAlert,
+                        accentColor: editorInterfaceSettings.palette.controlAccentA,
+                        borderColor: editorInterfaceSettings.palette.controlAccentA,
                         size: buttonSize,
                         fontSize: max(6, buttonSize * 0.28)
                     ) {
@@ -166,8 +166,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         title: "\(zoomPercent)%",
                         accessibilityID: "button.trackpad.fit_timeline",
                         accessibilityLabel: "Fit timeline",
-                        accentColor: editorInterfaceSettings.palette.infoAccentColor,
-                        borderColor: editorInterfaceSettings.palette.infoAccentColor,
+                        accentColor: editorInterfaceSettings.palette.controlAccentB,
+                        borderColor: editorInterfaceSettings.palette.controlAccentB,
                         size: buttonSize,
                         fontSize: max(6, buttonSize * 0.28)
                     ) {

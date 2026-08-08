@@ -389,27 +389,16 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
 
         let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
-        let canvasBackgroundStops = editorInterfaceSettings.palette.globalCanvasBackgroundStops
+        let canvasBackground = editorInterfaceSettings.palette.globalCanvasBackground
         let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
-        let silenceHue = editorInterfaceSettings.palette.accentSecondary
-        let subtitleHue = editorInterfaceSettings.palette.accentPrimary
+        let silenceHue = editorInterfaceSettings.palette.globalCanvasSilenceAccent
+        let subtitleHue = editorInterfaceSettings.palette.globalCanvasSubtitleAccent
         let silenceBgColor = silenceHue.opacity(isWhiteMode ? 0.08 : 0.13)
         let subtitleBgColor = subtitleHue.opacity(isWhiteMode ? 0.08 : 0.13)
         let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
         let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
-        if canvasBackgroundStops.count > 1 {
-            context.fill(
-                Path(rect),
-                with: .linearGradient(
-                    Gradient(colors: canvasBackgroundStops),
-                    startPoint: CGPoint(x: rect.midX, y: rect.minY),
-                    endPoint: CGPoint(x: rect.midX, y: rect.maxY)
-                )
-            )
-        } else if let canvasBackground = canvasBackgroundStops.first {
-            context.fill(Path(rect), with: .color(canvasBackground))
-        }
+        context.fill(Path(rect), with: .color(canvasBackground))
         drawClipOverlays(
             snapshot.clipOverlays,
             in: CGRect(

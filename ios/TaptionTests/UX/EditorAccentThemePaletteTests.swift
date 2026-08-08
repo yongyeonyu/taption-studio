@@ -7,21 +7,22 @@ import SwiftUI
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func eighteenEditorPalettesInStableMigrationSafeOrder() {
+    @Test func twentyOneEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
                 .blue, .orange, .green, .yellow, .violetNoir,
                 .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
                 .auroraContrast, .fluorescentSplit, .neonSplit,
                 .monoContrast, .cobaltSplit, .watercolorSplit,
-                .amberShieldLight, .amberShieldDark
+                .amberShieldLight, .amberShieldDark,
+                .blueprintDark, .pastelMonoLight, .pastelSkySplit
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 18)
+        #expect(EditorAccentTheme.allCases.count == 21)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
-        #expect(EditorAccentTheme.darkThemes.count == 6)
-        #expect(EditorAccentTheme.lightThemes.count == 6)
-        #expect(EditorAccentTheme.splitThemes.count == 6)
+        #expect(EditorAccentTheme.darkThemes.count == 7)
+        #expect(EditorAccentTheme.lightThemes.count == 7)
+        #expect(EditorAccentTheme.splitThemes.count == 7)
     }
 
     @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
@@ -36,12 +37,16 @@ struct EditorAccentThemePaletteTests {
         #expect([EditorAccentTheme.blue, .orange, .green, .yellow, .violetNoir].allSatisfy { $0.appearanceFamily == .dark })
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog].allSatisfy { $0.appearanceFamily == .light })
         #expect(EditorAccentTheme.splitThemes.allSatisfy { $0.appearanceFamily == .split })
-        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 3)
+        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 4)
         #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 3)
         #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
         #expect(!EditorAccentTheme.amberShieldDark.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldDark.appearanceFamily == .dark)
+        #expect(EditorAccentTheme.blueprintDark.appearanceFamily == .dark)
+        #expect(EditorAccentTheme.pastelMonoLight.appearanceFamily == .light)
+        #expect(EditorAccentTheme.pastelSkySplit.appearanceFamily == .split)
+        #expect(EditorAccentTheme.pastelSkySplit.usesDarkTouchWidgetAppearance)
     }
 
     @Test func finalWhiteModeChoicesKeepOneWarmWhiteHierarchy() {
@@ -64,7 +69,7 @@ struct EditorAccentThemePaletteTests {
         // The declared rank must be the menu order, not a second opinion about
         // it: the light group is rendered straight from `lightThemes`.
         #expect(
-            EditorAccentTheme.lightThemes.map(\.warmWhiteSurfaceRank) == [1, 2, 3, 4, 5, 6]
+            EditorAccentTheme.lightThemes.compactMap(\.warmWhiteSurfaceRank) == [1, 2, 3, 4, 5, 6]
         )
     }
 
@@ -76,7 +81,7 @@ struct EditorAccentThemePaletteTests {
     /// monotonically as the picker order advances. A retune is free to move any
     /// single value; it is not free to break the ordering the owner sees.
     @Test func whiteModeSurfacesWarmMonotonicallyInPickerOrder() {
-        let ordered = EditorAccentTheme.lightThemes
+        let ordered = EditorAccentTheme.lightThemes.filter { $0.warmWhiteSurfaceRank != nil }
         #expect(ordered.count == 6)
         #expect(
             ordered == [.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog, .amberShieldLight]
@@ -148,14 +153,16 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
-    @Test func eachThemeDrivesADistinctPrimaryAccent() {
-        let accents = EditorAccentTheme.allCases.map {
-            EditorInterfaceSettings().updatingAccentTheme($0).palette.accentPrimary
-        }
-        for i in accents.indices {
-            for j in accents.indices where j > i {
-                #expect(accents[i] != accents[j])
-            }
+    @Test func eachThemeUsesTheSameABRoleLocations() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(palette.accentPrimary == theme.accentA)
+            #expect(palette.menuSelectionAccent == theme.accentA)
+            #expect(palette.timingEditAccent == theme.accentA)
+            #expect(palette.clipEmphasisAccent == theme.accentA)
+            #expect(palette.waveformAccent == theme.accentB)
+            #expect(palette.infoAccentColor == theme.accentB)
+            #expect(theme.accentA != theme.accentB)
         }
     }
 
@@ -210,7 +217,7 @@ struct EditorAccentThemePaletteTests {
         for theme in EditorAccentTheme.allCases {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
             #expect(theme.previewColors.count == 3)
-            #expect(theme.previewColors[2] == palette.accentPrimary)
+            #expect(theme.previewColors[2] == theme.signatureAccent)
             if theme.appearanceFamily == .split {
                 #expect(theme.previewColors[1] == palette.touchWidgetBase)
             }
@@ -255,13 +262,16 @@ struct EditorAccentThemePaletteTests {
     @Test func splitThemesKeepBothUpperLowerPolarities() {
         let lightUpper = EditorAccentTheme.splitThemes.filter(\.prefersLightAppearance)
         let darkUpper = EditorAccentTheme.splitThemes.filter { !$0.prefersLightAppearance }
-        #expect(lightUpper == [.auroraContrast, .fluorescentSplit, .neonSplit])
+        #expect(lightUpper == [.auroraContrast, .fluorescentSplit, .neonSplit, .pastelSkySplit])
         #expect(darkUpper == [.monoContrast, .cobaltSplit, .watercolorSplit])
 
         for theme in lightUpper {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
             #expect(ContrastMath.relativeLuminance(palette.appBackground) > 0.65)
-            #expect(ContrastMath.relativeLuminance(palette.touchWidgetBase) < 0.08)
+            #expect(
+                ContrastMath.relativeLuminance(palette.touchWidgetBase)
+                    < ContrastMath.relativeLuminance(palette.appBackground)
+            )
         }
         for theme in darkUpper {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
@@ -270,19 +280,23 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
-    @Test func splitThemesBridgeUpperAndLowerSurfacesAcrossGlobalCanvas() {
+    @Test func splitThemesUseOneFlatMixedGlobalCanvasColor() {
         for theme in EditorAccentTheme.splitThemes {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
-            let stops = palette.globalCanvasBackgroundStops
-            #expect(stops.count == 3)
-            #expect(stops[0] == palette.surfaceRecessed)
-            #expect(stops[1] == Color(white: 0.5))
-            #expect(stops[2] == palette.touchWidgetBase)
+            #expect(palette.globalCanvasBackground != palette.surfaceRecessed)
+            #expect(palette.globalCanvasBackground != palette.touchWidgetBase)
+            let midpointLuminance = ContrastMath.relativeLuminance(palette.globalCanvasBackground)
+            let endpoints = [
+                ContrastMath.relativeLuminance(palette.surfaceRecessed),
+                ContrastMath.relativeLuminance(palette.touchWidgetBase)
+            ].sorted()
+            #expect(midpointLuminance > endpoints[0])
+            #expect(midpointLuminance < endpoints[1])
         }
 
         for theme in EditorAccentTheme.darkThemes + EditorAccentTheme.lightThemes {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
-            #expect(palette.globalCanvasBackgroundStops == [palette.surfaceRecessed])
+            #expect(palette.globalCanvasBackground == palette.surfaceRecessed)
         }
     }
 
@@ -307,15 +321,9 @@ struct EditorAccentThemePaletteTests {
         }
 
         #expect(Set(handleSignatures).count == EditorAccentTheme.allCases.count)
-        // Standard palettes preserve one blue contrast family in dark and
-        // light modes. The two explicit low-blue palettes use their warm
-        // accessible alternatives, while still keeping active/idle rendering
+        // Every theme owns a B value, while active/idle rendering stays
         // identical so Canvas and Metal cannot flash across interaction state.
-        let standardWaveforms = zip(EditorAccentTheme.allCases, waveformSignatures)
-            .filter { !LowBlueChromeContract.themes.contains($0.0) }
-            .map(\.1)
-        #expect(Set(standardWaveforms).count == 2)
-        #expect(Set(waveformSignatures).count == 4)
+        #expect(Set(waveformSignatures).count >= 18)
     }
 
     @Test func codableRoundTripPreservesAccentTheme() throws {

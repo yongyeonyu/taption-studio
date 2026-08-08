@@ -2150,11 +2150,8 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                // Owner 2026-08-04: the pencil's own ink IS the mode readout.
-                // Both colors are the palette-derived pair of the selected
-                // theme's two least-used colors (EditorPencilInkPolicy); no
-                // literal and no shared accent. Size, hit area and the toggle
-                // behavior are untouched.
+                // The pencil's own ink is the mode readout. Normal uses B and
+                // edit uses A at this same location for every theme.
                 accentColor: editorInterfaceSettings.palette.pencilEditInk,
                 showsAccent: isEditModeActive,
                 inactiveIconColor: editorInterfaceSettings.palette.pencilNormalInk,
@@ -2250,7 +2247,7 @@ struct FooterVideoTransportControlsView: View {
                                 // The activated border is the mode indicator, so
                                 // it uses the full-strength theme accent rather
                                 // than the resting neutral hairline.
-                                ? editorInterfaceSettings.palette.accentPrimary
+                                ? editorInterfaceSettings.palette.controlAccentA
                                 : editorInterfaceSettings.palette.cardBorder,
                             lineWidth: isRepositionActive ? 2 : 1
                         )
@@ -2566,7 +2563,7 @@ struct VideoTransportButton: View {
                 )
                 .fill(
                     fillsAccentBackground && isEnabled
-                        ? editorInterfaceSettings.palette.accentPrimary
+                        ? editorInterfaceSettings.palette.controlAccentA
                         : showsAccent
                             ? editorInterfaceSettings.palette.controlIslandSelectedFill
                             : editorInterfaceSettings.palette.controlIslandSubtleFill
@@ -3038,7 +3035,7 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
             .overlay(alignment: .bottom) {
                 if isSelected {
                     Capsule(style: .continuous)
-                        .fill(editorInterfaceSettings.palette.accentPrimary)
+                        .fill(editorInterfaceSettings.palette.controlAccentA)
                         .frame(height: BottomMenuItemPresentation.activeUnderlineThickness)
                         .padding(.horizontal, BottomMenuItemPresentation.activeUnderlineHorizontalInset)
                 }

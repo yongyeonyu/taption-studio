@@ -235,6 +235,9 @@ extension EditorSettingsPopupView {
         case .watercolorSplit: return AppUIStrings.settingsAccentThemeWatercolorSplitTitle
         case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
         case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle
+        case .blueprintDark: return AppUIStrings.settingsAccentThemeBlueprintDarkTitle
+        case .pastelMonoLight: return AppUIStrings.settingsAccentThemePastelMonoLightTitle
+        case .pastelSkySplit: return AppUIStrings.settingsAccentThemePastelSkySplitTitle
         }
     }
 

@@ -37,7 +37,7 @@ struct SegmentToolButtonStyle: ButtonStyle {
                 )
                     .stroke(
                         isPressed
-                            ? editorInterfaceSettings.palette.accentPrimaryStroke
+                            ? editorInterfaceSettings.palette.controlAccentA
                             : resolvedBorderColor,
                         lineWidth: isPressed ? 1.5 : 1
                     )
@@ -102,8 +102,8 @@ struct SegmentToolButton: View {
             return editorInterfaceSettings.palette.controlIslandPrimaryText
         }
         return editorInterfaceSettings.palette.usesLightControlAppearance
-            ? editorInterfaceSettings.palette.accentPrimary
-            : editorInterfaceSettings.palette.infoAccentColor
+            ? editorInterfaceSettings.palette.controlAccentA
+            : editorInterfaceSettings.palette.controlAccentB
     }
 
     private var resolvedAccentColor: Color {
@@ -197,10 +197,7 @@ struct TrackpadSpecialTouchAreaView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var accentColor: Color {
-        Color.playheadAccent(
-            for: .moving,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
+        editorInterfaceSettings.palette.controlAccentB
     }
 
     private var specialBackgroundFill: Color {
@@ -347,10 +344,7 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var accentColor: Color {
-        Color.playheadAccent(
-            for: .moving,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
+        editorInterfaceSettings.palette.controlAccentB
     }
 
     private var backgroundFill: Color {

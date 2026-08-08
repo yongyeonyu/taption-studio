@@ -1249,7 +1249,7 @@ struct SubtitleEditorPanelView: View {
             gapPrimaryActionText: segment.isGap ? "+" : nil,
             gapSecondaryActionText: nil,
             gapActionTextColor: UIColor(
-                editorInterfaceSettings.palette.destructiveAccent
+                editorInterfaceSettings.palette.accentPrimary
             ),
             // Owner 2026-08-05: one enablement truth for both editor surfaces.
             gapActionIsEnabled: SubtitleEditorSilenceAddEnablementPolicy.state(
@@ -1257,6 +1257,8 @@ struct SubtitleEditorPanelView: View {
                 allowsContentEditing: allowsEditing,
                 paintedGlyphIsOwnedByRetainedSurface: Self.usesPromotedScrubSurface
             ).isEnabled,
+            gapActionIsVisuallyActive:
+                segment.id == renderedSelectedSubtitleID,
             gapActionDisabledColor: UIColor(
                 editorInterfaceSettings.palette.mutedText
             )

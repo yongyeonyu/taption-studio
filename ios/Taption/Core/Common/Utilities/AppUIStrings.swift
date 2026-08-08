@@ -150,10 +150,11 @@ enum AppUIStrings {
     static let settingsAccentThemeMonoContrastTitle = "Petronas Split"
     static let settingsAccentThemeCobaltSplitTitle = "Bull Split"
     static let settingsAccentThemeWatercolorSplitTitle = "Watercolor Split"
-    // Low-blue (eye strain) pair. English-only until the localisation JSON
-    // picks these keys up.
     static let settingsAccentThemeAmberShieldLightTitle = "Kannapolis Red"
     static let settingsAccentThemeAmberShieldDarkTitle = "Scuderia Red"
+    static let settingsAccentThemeBlueprintDarkTitle = "Blueprint"
+    static let settingsAccentThemePastelMonoLightTitle = "Pastel Mono"
+    static let settingsAccentThemePastelSkySplitTitle = "Pastel Sky Split"
     static let settingsZoomWindowDurationTitle = "Zoom Window Duration"
     static let settingsZoomWindowDurationDetail = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window."
     static let settingsPortraitKeyboardPositionTitle = "Portrait Keyboard Position"

@@ -760,6 +760,9 @@ extension SubtitleEditorRowView {
                         paintedGlyphIsOwnedByRetainedSurface:
                             SubtitleEditorScrubSurfacePromotionPolicy.isPromotedInProcess
                     ),
+                    isVisuallyActive:
+                        selectionChromeRole == .selected
+                        || selectionChromeRole == .overlapSelected,
                     accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                     action: { onAddSubtitleFromSilenceSegment(segment) }
                 )
@@ -1343,6 +1346,7 @@ struct SubtitleEditorRowWarningPopover: View {
 /// control is disabled is recorded instead of silently doing nothing.
 private struct SubtitleEditorCircularAddButton: View {
     let state: SubtitleEditorSilenceAddState
+    let isVisuallyActive: Bool
     let accessibilityID: String
     let action: () -> Void
 
@@ -1359,7 +1363,7 @@ private struct SubtitleEditorCircularAddButton: View {
                 if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
                     Circle()
                         .stroke(
-                            editorInterfaceSettings.palette.destructiveAccent,
+                            editorInterfaceSettings.palette.accentPrimary,
                             lineWidth: 1
                         )
                 }
@@ -1372,7 +1376,7 @@ private struct SubtitleEditorCircularAddButton: View {
                     ))
                     .foregroundStyle(
                         isEnabled
-                            ? editorInterfaceSettings.palette.destructiveAccent
+                            ? editorInterfaceSettings.palette.accentPrimary
                             : editorInterfaceSettings.palette.mutedText
                     )
             }
@@ -1386,7 +1390,10 @@ private struct SubtitleEditorCircularAddButton: View {
             )
             .contentShape(Rectangle())
             .opacity(
-                isEnabled ? 1 : SubtitleEditorSilenceAddIconStyle.disabledOpacity
+                SubtitleEditorSilenceAddIconStyle.visualOpacity(
+                    isEnabled: isEnabled,
+                    isVisuallyActive: isVisuallyActive
+                )
             )
         }
         .buttonStyle(.plain)

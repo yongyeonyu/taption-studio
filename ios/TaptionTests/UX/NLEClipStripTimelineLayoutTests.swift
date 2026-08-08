@@ -1480,9 +1480,12 @@ struct NLEClipStripTimelineLayoutTests {
         // is ink-side (visible) on the light recessed canvas in white mode.
         #expect(clipOverlaySource.contains("palette.chromeWash(0.24)"))
         #expect(!clipOverlaySource.contains("Color.gray.opacity"))
-        #expect(drawSource.contains("let canvasBackgroundStops = editorInterfaceSettings.palette.globalCanvasBackgroundStops"))
-        #expect(drawSource.contains("with: .linearGradient("))
-        let canvasBackground = try #require(drawSource.range(of: "if canvasBackgroundStops.count > 1"))
+        #expect(drawSource.contains("let canvasBackground = editorInterfaceSettings.palette.globalCanvasBackground"))
+        #expect(drawSource.contains("context.fill(Path(rect), with: .color(canvasBackground))"))
+        #expect(!drawSource.contains(".linearGradient("))
+        let canvasBackground = try #require(
+            drawSource.range(of: "context.fill(Path(rect), with: .color(canvasBackground))")
+        )
         let clipOverlay = try #require(drawSource.range(of: "drawClipOverlays("))
         let silenceLaneBackground = try #require(drawSource.range(of: "context.fill(Path(silenceRect), with: .color(silenceBgColor))"))
         let silenceSegments = try #require(drawSource.range(of: "drawSegments(\n            snapshot.silenceSegments"))

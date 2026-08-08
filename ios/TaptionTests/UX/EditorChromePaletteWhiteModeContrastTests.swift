@@ -160,7 +160,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 ("timingEditAccent", palette.timingEditAccent, panelAndApp),
                 ("playheadRestingAccent", palette.playheadRestingAccent, panelAndApp),
                 ("playheadMovingAccent", palette.playheadMovingAccent, panelAndApp),
-                ("playbackPlayAccent", palette.playbackPlayAccent, panelAndApp),
+                ("playbackPlayAccent", palette.playbackPlayAccent, [palette.controlIslandBackground]),
                 ("playbackStopAccent", palette.playbackStopAccent, panelAndApp),
                 ("accentPrimaryStroke", palette.accentPrimaryStroke, panelAndApp),
                 ("accentPrimaryStrongFill", palette.accentPrimaryStrongFill, panelAndApp),
@@ -169,7 +169,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 ("border", palette.border, panelAndApp),
                 ("waveformAccent", palette.waveformAccent, [palette.surfaceRecessed, palette.appBackground]),
                 ("inactiveWaveformAccent", palette.inactiveWaveformAccent, [palette.surfaceRecessed, palette.appBackground]),
-                ("accentTrackpadTouchStroke", palette.accentTrackpadTouchStroke, [palette.surfaceRecessed, palette.panelBackground]),
+                ("accentTrackpadTouchStroke", palette.accentTrackpadTouchStroke, [palette.touchWidgetBase]),
                 ("inactiveSegmentStroke", palette.inactiveSegmentStroke, [palette.inactiveSegmentFill, palette.appBackground]),
                 ("subtleControlStroke", palette.subtleControlStroke, [palette.subtleControlFill, palette.panelBackground])
             ]
@@ -552,12 +552,15 @@ struct EditorChromePaletteWhiteModeContrastTests {
     }
 
     @Test func lowBlueAndSplitThemePersistenceValuesStayMigrationSafe() {
-        #expect(EditorAccentTheme.allCases.count == 15)
+        #expect(EditorAccentTheme.allCases.count == 21)
         #expect(EditorAccentTheme(rawValue: "violet-noir") == .violetNoir)
         #expect(EditorAccentTheme(rawValue: "lavender-fog") == .lavenderFog)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
         #expect(EditorAccentTheme(rawValue: "amber-shield-dark") == .amberShieldDark)
         #expect(EditorAccentTheme(rawValue: "cobalt-split") == .cobaltSplit)
+        #expect(EditorAccentTheme(rawValue: "blueprint-dark") == .blueprintDark)
+        #expect(EditorAccentTheme(rawValue: "pastel-mono-light") == .pastelMonoLight)
+        #expect(EditorAccentTheme(rawValue: "pastel-sky-split") == .pastelSkySplit)
         // The three retired split palettes decode to nil, which the settings
         // decoder already resolves to the `.blue` default — no migration code.
         #expect(EditorAccentTheme(rawValue: "rose-split") == nil)
@@ -575,19 +578,23 @@ struct EditorChromePaletteWhiteModeContrastTests {
     /// Every light theme must resolve the SAME token, and that token must be
     /// opaque white: if any theme, or any site, drifts to a different color the
     /// unification is gone and this fails.
-    @Test func layoutCornerHandlesResolveOneOpaqueWhiteInEveryLightTheme() {
+    @Test func layoutCornerHandlesStayOpaqueAndPastelMonoAvoidsPureWhite() {
         var resolved = Set<String>()
         for theme in Self.lightThemes {
             let palette = Self.palette(theme)
             let c = ContrastMath.components(palette.layoutCornerHandleStroke)
-            #expect(
-                min(c.red, c.green, c.blue) > 0.99,
-                "\(theme.rawValue) ㄴ handle is \(ContrastMath.hexString(palette.layoutCornerHandleStroke))"
-            )
+            if theme == .pastelMonoLight {
+                #expect(ContrastMath.hexString(palette.layoutCornerHandleStroke) == "#F0F0F0")
+            } else {
+                #expect(
+                    min(c.red, c.green, c.blue) > 0.99,
+                    "\(theme.rawValue) ㄴ handle is \(ContrastMath.hexString(palette.layoutCornerHandleStroke))"
+                )
+            }
             #expect(abs(c.alpha - 1.0) < 0.005, "\(theme.rawValue) ㄴ handle alpha is \(c.alpha)")
             resolved.insert("\(ContrastMath.hexString(palette.layoutCornerHandleStroke))@\(c.alpha)")
         }
-        #expect(resolved.count == 1, "the light themes disagree on the ㄴ handle color: \(resolved)")
+        #expect(resolved == ["#FFFFFF@1.0", "#F0F0F0@1.0"])
     }
 
     /// Dark mode is untouched: the shape keeps the 85% white wash it shipped.
@@ -657,14 +664,15 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
-    @Test func splitModeKeepsCanvasLightAndDirectControlSurfacesDark() {
+    @Test func lightUpperSplitModeKeepsDirectControlSurfacesDarker() {
         for theme in Self.splitThemes {
             let palette = Self.palette(theme)
             let scrollSurface = palette.scrollSurface(replacingDark: .clear)
             #expect(palette.isWhiteModeEnabled)
             #expect(
-                ContrastMath.relativeLuminance(palette.touchWidgetBase) < 0.03,
-                "\(theme.rawValue) touch widget is not dark"
+                ContrastMath.relativeLuminance(palette.touchWidgetBase)
+                    < ContrastMath.relativeLuminance(palette.appBackground),
+                "\(theme.rawValue) touch widget is not darker than the upper editor"
             )
             #expect(
                 ContrastMath.relativeLuminance(palette.appBackground) > 0.65,

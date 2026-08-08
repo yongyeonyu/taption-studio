@@ -88,119 +88,51 @@ nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
 }
 
 extension EditorAccentTheme {
-    /// Timeline-handle roles are RGB values because the interaction policy is a
-    /// SwiftUI-free, Sendable UX primitive. Keeping the mapping here lets each
-    /// theme carry its own handle family without coupling the policy to Color.
+    /// Timeline handle positions consume the same A/B/state roles as every
+    /// other theme surface. The policy remains SwiftUI-free and Sendable by
+    /// converting the catalog RGB values at this boundary.
     nonisolated var boundaryHandleColors: SubtitleBoundaryHandleColorPalette {
-        switch self {
-        case .blue:
-            return .obsidianGoldDefault
-        case .orange:
-            return .init(
-                arrowIdle: .hex(0xAFA294), diamondIdle: .hex(0xDCD2C6),
-                arrowSelected: .hex(0xFF8000), diamondSelected: .hex(0xE77B91),
-                mergePreview: .hex(0x47D7A0), moving: .hex(0xE4B84A), error: .hex(0xFF6B6B)
-            )
-        case .green:
-            return .init(
-                arrowIdle: .hex(0x99B6A3), diamondIdle: .hex(0xC9DED0),
-                arrowSelected: .hex(0x52E252), diamondSelected: .hex(0xF18DB1),
-                mergePreview: .hex(0x57E389), moving: .hex(0xD5F76A), error: .hex(0xFF6B6B)
-            )
-        case .yellow:
-            return .init(
-                arrowIdle: .hex(0x9BB0BE), diamondIdle: .hex(0xCCDAE4),
-                arrowSelected: .hex(0x64C4FF), diamondSelected: .hex(0xF29AAC),
-                mergePreview: .hex(0x66E0A0), moving: .hex(0xFFC964), error: .hex(0xFF6B6B)
-            )
-        case .violetNoir:
-            return .init(
-                arrowIdle: .hex(0xAAB3BE), diamondIdle: .hex(0xD4D9DF),
-                arrowSelected: .hex(0x27F4D2), diamondSelected: .hex(0xEB94AF),
-                mergePreview: .hex(0x60D98B), moving: .hex(0xC8D0D6), error: .hex(0xFF6B6B)
-            )
-        case .arcticBlue:
-            return .init(
-                arrowIdle: .hex(0x615A4C), diamondIdle: .hex(0x453F35),
-                arrowSelected: .hex(0x8F6C00), diamondSelected: .hex(0xB23A78),
-                mergePreview: .hex(0x267A42), moving: .hex(0xA35A00), error: .hex(0xB91C1C)
-            )
-        case .rosePaper:
-            return .init(
-                arrowIdle: .hex(0x655157), diamondIdle: .hex(0x4A3D42),
-                arrowSelected: .hex(0xD6169E), diamondSelected: .hex(0xB4235D),
-                mergePreview: .hex(0x267A4A), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
-            )
-        case .sageStudio:
-            return .init(
-                arrowIdle: .hex(0x59665C), diamondIdle: .hex(0x3E4A41),
-                arrowSelected: .hex(0x1C7E5D), diamondSelected: .hex(0xB4236A),
-                mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
-            )
-        case .warmSand:
-            return .init(
-                arrowIdle: .hex(0x62686F), diamondIdle: .hex(0x464B51),
-                arrowSelected: .hex(0x1E2A52), diamondSelected: .hex(0xB4232A),
-                mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
-            )
-        case .lavenderFog:
-            return .init(
-                arrowIdle: .hex(0x62686D), diamondIdle: .hex(0x464B50),
-                arrowSelected: .hex(0x0079AE), diamondSelected: .hex(0x996B00),
-                mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
-            )
-        case .auroraContrast:
-            return .init(
-                arrowIdle: .hex(0x475569), diamondIdle: .hex(0x64748B),
-                arrowSelected: .hex(0x836200), diamondSelected: .hex(0xBE185D),
-                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
-            )
-        case .fluorescentSplit:
-            return .init(
-                arrowIdle: .hex(0x46525B), diamondIdle: .hex(0x68737C),
-                arrowSelected: .hex(0x159947), diamondSelected: .hex(0xD91680),
-                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
-            )
-        case .neonSplit:
-            return .init(
-                arrowIdle: .hex(0x44505E), diamondIdle: .hex(0x66758A),
-                arrowSelected: .hex(0x007F8B), diamondSelected: .hex(0xB91C75),
-                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
-            )
-        case .monoContrast:
-            return .init(
-                arrowIdle: .hex(0x4B5563), diamondIdle: .hex(0x6B7280),
-                arrowSelected: .hex(0x0F7A6E), diamondSelected: .hex(0xB91C1C),
-                mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xB91C1C)
-            )
-        case .cobaltSplit:
-            return .init(
-                arrowIdle: .hex(0x91A0C4), diamondIdle: .hex(0xA6B4D4),
-                arrowSelected: .hex(0xFFC906), diamondSelected: .hex(0xC2410C),
-                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xDC2626)
-            )
-        case .watercolorSplit:
-            return .init(
-                arrowIdle: .hex(0x7E91A6), diamondIdle: .hex(0xAAB8C8),
-                arrowSelected: .hex(0x7FC6B8), diamondSelected: .hex(0xD989A6),
-                mergePreview: .hex(0x70B895), moving: .hex(0xD6AE70), error: .hex(0xD65A6F)
-            )
-        case .amberShieldLight:
-            return .init(
-                arrowIdle: .hex(0x7A6650), diamondIdle: .hex(0x8A7258),
-                arrowSelected: .hex(0xDA291C), diamondSelected: .hex(0xB42318),
-                mergePreview: .hex(0x5C7F27), moving: .hex(0xA86F08), error: .hex(0xB42318)
-            )
-        case .amberShieldDark:
-            return .init(
-                arrowIdle: .hex(0xB79D7F), diamondIdle: .hex(0xC8AB89),
-                arrowSelected: .hex(0xE8302D), diamondSelected: .hex(0xC86B55),
-                mergePreview: .hex(0xA7C85C), moving: .hex(0xF1B84B), error: .hex(0xE2644F)
+        let catalog = EditorThemePaletteCatalog.bundled
+        let theme = catalog.theme(id: rawValue)
+        let onLight = prefersLightAppearance
+
+        func handle(_ rgb: EditorThemeRGB) -> SubtitleBoundaryHandleRGB {
+            SubtitleBoundaryHandleRGB(
+                red: Double(rgb.red) / 255,
+                green: Double(rgb.green) / 255,
+                blue: Double(rgb.blue) / 255
             )
         }
+
+        func pair(_ id: String) -> SubtitleBoundaryHandleRGB {
+            handle(
+                theme.rgb("\(id).\(onLight ? "onLight" : "onDark")")
+            )
+        }
+
+        func state(_ id: String) -> SubtitleBoundaryHandleRGB {
+            if self == .pastelMonoLight {
+                return pair(
+                    id == EditorThemeStateColorID.destructive
+                        || id == EditorThemeStateColorID.alert
+                        ? EditorThemeColorID.accentA
+                        : EditorThemeColorID.accentB
+                )
+            }
+            return handle(catalog.stateRGB(id, onLightSurface: onLight))
+        }
+
+        return SubtitleBoundaryHandleColorPalette(
+            arrowIdle: handle(theme.rgb(EditorThemeColorID.inkMuted)),
+            diamondIdle: handle(theme.rgb(EditorThemeColorID.inkSecondary)),
+            arrowSelected: pair(EditorThemeColorID.accentA),
+            diamondSelected: pair(EditorThemeColorID.accentB),
+            mergePreview: state(EditorThemeStateColorID.success),
+            moving: pair(EditorThemeColorID.accentB),
+            error: state(EditorThemeStateColorID.destructive)
+        )
     }
 }
-
 nonisolated struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
     let fill: SubtitleBoundaryHandleRGB
     let scale: Double

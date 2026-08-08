@@ -150,5 +150,14 @@ nonisolated enum SubtitleEditorSilenceAddIconStyle {
         isEnabled ? .bold : .regular
     }
 
-    static let disabledOpacity: CGFloat = 0.42
+    static var disabledOpacity: CGFloat {
+        CGFloat(EditorThemePaletteCatalog.bundled.stateRules.disabledOpacity)
+    }
+
+    static func visualOpacity(
+        isEnabled: Bool,
+        isVisuallyActive: Bool
+    ) -> CGFloat {
+        isEnabled && isVisuallyActive ? 1 : disabledOpacity
+    }
 }
