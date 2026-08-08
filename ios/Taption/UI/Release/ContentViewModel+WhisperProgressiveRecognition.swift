@@ -1388,6 +1388,7 @@ extension ContentViewModel {
             profile: packet.dlTimingProfile,
             framesPerSecond: fps,
             exactCutFrames: Set(cutCandidates.exactFrames),
+            vadSpeechRanges: packet.vadSpeechRanges,
             totalFrames: totalFrames
         )
         let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet

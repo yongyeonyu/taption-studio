@@ -1,0 +1,64 @@
+# Taption feature ownership contract
+
+This contract applies to every net-new feature after the current stabilization
+baseline. It prevents feature state, async lifecycle, persistence and UI
+coordination from accumulating in the app-wide `ContentViewModel` extension
+set.
+
+## Define the boundary before source edits
+
+Before implementation, add the feature's exact primary owner and focused tests
+to `CODEMAP.md`. Select one owner for each required layer:
+
+| Responsibility | Default source shape |
+|---|---|
+| UI state, intents, presentation model and coordinator | `ios/Taption/UI/Release/Features/<Feature>/` |
+| UI-free policy, timing, algorithms and resource decisions | the closest `Core/Engine/`, `Core/Release/` or `ios/Packages/` domain |
+| Project schema, codec and migration | the closest `Core/Common/Project/` owner |
+| App composition bridge | a narrow `ContentViewModel+<Feature>.swift` adapter |
+| Focused proof | matching unit tests plus the required simulator or physical lane |
+
+Use only the layers the feature actually needs. A feature folder is an ownership
+boundary, not permission to create duplicate policy or storage.
+
+## ContentViewModel boundary
+
+`ContentViewModel` may:
+
+- construct the feature owner from existing app dependencies;
+- route user intent into the feature coordinator;
+- project immutable feature presentation state into existing views;
+- apply an explicit feature result to the owning project/document API.
+
+`ContentViewModel` must not become the feature's:
+
+- state machine or navigation lifecycle;
+- model-download, analysis-job or cancellation owner;
+- cache, retry, debounce or resource-pressure policy;
+- persistence schema, codec or migration implementation;
+- algorithm or duplicate source of timing/frame truth.
+
+Feature-owned async work must have cancellation, stale-result rejection,
+memory/thermal handling and a single publication owner before it is connected
+to the app model.
+
+## Integration gate
+
+A net-new feature is not ready to merge until:
+
+1. `CODEMAP.md` names its owners and focused proof;
+2. the feature can be tested without constructing unrelated app subsystems;
+3. its app bridge contains composition and result application, not hidden
+   feature state;
+4. project-format changes have explicit compatibility and migration behavior;
+5. disabling or removing the feature restores the prior workflow without stale
+   tasks, caches or UI state;
+6. source FPS, frames, subtitle timing, project data and export truth remain
+   unchanged unless the owner explicitly approved that product-contract change.
+
+## Existing code
+
+Do not perform a wholesale legacy refactor merely to satisfy this contract.
+Keep stable behavior intact. Apply the boundary when a new feature begins, and
+extract an existing responsibility only when that feature or a reproduced bug
+requires the same owner. Each extraction remains its own reviewed change.

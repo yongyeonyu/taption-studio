@@ -729,6 +729,11 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
     var exactCutProtectedStartCount = 0
     var exactCutProtectedEndCount = 0
     var blockedAdjustmentCount = 0
+    var vadSpeechRangeCount = 0
+    var vadSilenceGapCount = 0
+    var vadSilenceGapAdjustmentCount = 0
+    var vadSilenceGapAdjustedFrames = 0
+    var vadSilenceGapMaximumSeconds: TimeInterval?
     var totalEdgeShiftFrames = 0
     var maximumEdgeShiftFrames = 0
     var framesPerSecond: Double?
@@ -746,6 +751,10 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
             "dl_final_exact_cut_protected_start_count": .int(exactCutProtectedStartCount),
             "dl_final_exact_cut_protected_end_count": .int(exactCutProtectedEndCount),
             "dl_final_blocked_adjustment_count": .int(blockedAdjustmentCount),
+            "dl_final_vad_speech_range_count": .int(vadSpeechRangeCount),
+            "dl_final_vad_silence_gap_count": .int(vadSilenceGapCount),
+            "dl_final_vad_silence_gap_adjustment_count": .int(vadSilenceGapAdjustmentCount),
+            "dl_final_vad_silence_gap_adjusted_frames": .int(vadSilenceGapAdjustedFrames),
             "dl_final_total_edge_shift_frames": .int(totalEdgeShiftFrames),
             "dl_final_max_edge_shift_frames": .int(maximumEdgeShiftFrames)
         ]
@@ -760,6 +769,9 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
         }
         if let framesPerSecond {
             fields["dl_final_frame_rate"] = .double(framesPerSecond)
+        }
+        if let vadSilenceGapMaximumSeconds {
+            fields["dl_final_vad_silence_gap_max_sec"] = .double(vadSilenceGapMaximumSeconds)
         }
         return fields
     }
@@ -784,11 +796,24 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
         let endIsExactCut: Bool
     }
 
+    private struct SpeechFrameRange {
+        var start: Int
+        var end: Int
+    }
+
+    private struct VADSilenceGap {
+        let start: Int
+        let end: Int
+
+        var duration: Int { end - start }
+    }
+
     static func finalized(
         _ segments: [SubtitleSegment],
         profile: SubtitleDLTimingProfile?,
         framesPerSecond: Double,
         exactCutFrames: Set<Int> = [],
+        vadSpeechRanges: [RecognitionTimeRange] = [],
         totalFrames: Int = 0
     ) -> SubtitleDLFinalTimingResult {
         var metrics = SubtitleDLFinalTimingMetrics()
@@ -819,6 +844,28 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
             FrameClockSync.frame(for: profile.hardMaxDurationSec, fps: fps, mode: .floor)
         )
         let timelineCeiling = totalFrames > 0 ? totalFrames : Int.max
+        let effectiveSilenceGapMaximumSeconds = min(
+            profile.wordGapBreakSec,
+            profile.maximumGapBridgeSec
+        )
+        let silenceGapMaximumFrames = effectiveSilenceGapMaximumSeconds > 0
+            ? max(
+                1,
+                FrameClockSync.frame(
+                    for: effectiveSilenceGapMaximumSeconds,
+                    fps: fps,
+                    mode: .ceil
+                )
+            )
+            : 0
+        let vadEvidence = vadSilenceGaps(
+            speechRanges: vadSpeechRanges,
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        metrics.vadSpeechRangeCount = vadEvidence.speechRangeCount
+        metrics.vadSilenceGapCount = vadEvidence.gaps.count
+        metrics.vadSilenceGapMaximumSeconds = effectiveSilenceGapMaximumSeconds
 
         var edges = segments.map { segment in
             let start = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
@@ -905,6 +952,52 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
             }
         }
 
+        // The learned spacing rule consumes the paired VAD interval only after
+        // duration/CPS repair. A short subtitle gap must sit wholly inside one
+        // real `previous speech end -> next speech start` silence interval.
+        // Korean's shipped DL policy chooses `extend_previous_end`; long silence
+        // remains visible and any exact cut inside the movement stays sovereign.
+        if profile.allowsSubtitleSpacingAdjustment,
+           profile.allowsSubtitleEndAdjustment,
+           profile.gapBridgeDirection == .extendPreviousEnd,
+           silenceGapMaximumFrames > 0,
+           !vadEvidence.gaps.isEmpty {
+            let realIndices = edges.indices.filter { !segments[$0].isGap }
+            var claimedVADGapIndices: Set<Int> = []
+            for position in 0..<max(0, realIndices.count - 1) {
+                let leftIndex = realIndices[position]
+                let rightIndex = realIndices[position + 1]
+                let left = edges[leftIndex]
+                let right = edges[rightIndex]
+                guard left.end < right.start,
+                      !left.endIsExactCut,
+                      let vadGapIndex = vadEvidence.gaps.firstIndex(where: { gap in
+                          gap.start <= left.end
+                              && right.start <= gap.end
+                              && gap.duration <= silenceGapMaximumFrames
+                      }),
+                      !claimedVADGapIndices.contains(vadGapIndex) else {
+                    continue
+                }
+                let crossesExactCut = sortedCuts.contains { cut in
+                    cut >= left.end && cut < right.start
+                }
+                guard !crossesExactCut else { continue }
+
+                let extendedDuration = right.start - left.start
+                guard extendedDuration <= hardMaximumDurationFrames else {
+                    metrics.blockedAdjustmentCount += 1
+                    continue
+                }
+                let appliedFrames = right.start - left.end
+                guard appliedFrames > 0 else { continue }
+                edges[leftIndex].end = right.start
+                claimedVADGapIndices.insert(vadGapIndex)
+                metrics.vadSilenceGapAdjustmentCount += 1
+                metrics.vadSilenceGapAdjustedFrames += appliedFrames
+            }
+        }
+
         var finalized = segments
         for index in finalized.indices {
             let startShift = abs(edges[index].start - edges[index].originalStart)
@@ -926,6 +1019,60 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
             )
         }
         return SubtitleDLFinalTimingResult(segments: finalized, metrics: metrics)
+    }
+
+    private static func vadSilenceGaps(
+        speechRanges: [RecognitionTimeRange],
+        fps: Double,
+        totalFrames: Int
+    ) -> (speechRangeCount: Int, gaps: [VADSilenceGap]) {
+        let ceiling = totalFrames > 0 ? totalFrames : Int.max
+        let normalized = speechRanges.compactMap { range -> SpeechFrameRange? in
+            guard range.start.isFinite, range.end.isFinite, range.end > range.start else {
+                return nil
+            }
+            let start = min(
+                ceiling,
+                max(0, FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest))
+            )
+            let end = min(
+                ceiling,
+                max(start, FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest))
+            )
+            guard end > start else { return nil }
+            return SpeechFrameRange(start: start, end: end)
+        }
+        .sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            return lhs.end < rhs.end
+        }
+        guard !normalized.isEmpty else { return (0, []) }
+
+        var merged: [SpeechFrameRange] = []
+        merged.reserveCapacity(normalized.count)
+        for range in normalized {
+            guard var previous = merged.popLast() else {
+                merged.append(range)
+                continue
+            }
+            if range.start <= previous.end {
+                previous.end = max(previous.end, range.end)
+                merged.append(previous)
+            } else {
+                merged.append(previous)
+                merged.append(range)
+            }
+        }
+        var gaps: [VADSilenceGap] = []
+        gaps.reserveCapacity(max(0, merged.count - 1))
+        for index in 0..<max(0, merged.count - 1) {
+            let start = merged[index].end
+            let end = merged[index + 1].start
+            if end > start {
+                gaps.append(VADSilenceGap(start: start, end: end))
+            }
+        }
+        return (merged.count, gaps)
     }
 }
 

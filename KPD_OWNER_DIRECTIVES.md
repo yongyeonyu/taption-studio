@@ -1,75 +1,63 @@
-# Taption Studio KPD 즉시 작업 지시
+# Taption Studio current KPD shift
 
-> 이 문서는 현재 shift에서 KPD가 바로 이어서 수행할 미완료 작업만 둔다.
-> 장기 백로그는 `docs/planning_queue/ACTION_ITEMS.md`, 상시 규칙은
-> `AGENTS.md`, 검증 절차는 해당 `.agents/skills/*/SKILL.md`가 소유한다.
->
-> 최종 갱신: 2026-08-05 아침 (v35 파이프라인 완료)
-> 기준선: `main` / 00.00.35 (36) = 8e768df15 직후
-> 후보 이력: …30(31) → 31(32) 간접 스크롤+홈 자동 프로젝트+아이폰 2단계
-> → 32(33) frozen-wrap+방향성 리필+엔진 01.03.00 → 33(34) 리필 클립 관통
-> → **34(35)**: 빌드34 오너 피드백 19건 일괄 — 회색 줄(동결 페이지
-> 정체성 근본 수정, 음성대조 7040px→0), 테두리 인셋 통일, 비디오 드래그
-> 소유권(스테이지 레지스트리), 웨이브폼 소실 2원인(방향 홀드+용량 홀드),
-> 무음 "+"(그림-버튼 분리 해소, 경고 슬롯 정렬), 에디터 스크롤바 팔레트,
-> 룰러 팔레트 정체성, Whisper medium 이어받기+용량 사전확인, 화자 팝업
-> 3건, governor 디바운스(92→14), 분할 핸들 트랙패드+확인 개명, 문제
-> 신고+MetricKit+로그 마스킹(릴리즈 채널만), 도움말 전수 감사+터치패드
-> 10슬라이드, 웜 화이트 6단계, 판정 계측 3종(pan-begin wall/cpu,
-> waveform_surface_state, video_stage_drag_claimed, line_paint).
-> 통합 배터리 706/706, TestFlight 업로드 완료.
+> Keep only immediate unfinished shift work and label risk here. Durable
+> backlog belongs in `docs/planning_queue/ACTION_ITEMS.md`; permanent rules and
+> procedures belong in `AGENTS.md` and repository skills. Do not copy an app
+> version, build number, commit SHA or completed incident history into this
+> file. Read every live label from its current source before acting.
 
-## 오너 물리 확인 대기 (빌드 35 하나로 전부)
+## Current objective
 
-- 무음 "+" 한 탭 생성, 이동 중 줄 전체 흰색, 테두리 두께 동일, 드래그 중
-  웨이브폼 유지, 비디오 드래그 시 에디터 불가침, 화자 팝업(타이틀 없음·
-  넓은 히트·즉시 표시), 룰러 즉시 재도색, 웜 화이트 톤, medium 이어받기,
-  분할 핸들 터치패드, 문제 신고 공유 시트.
-- **세로 버벅임 최종 판정**: 세로 편집에서 트랙패드 드래그 몇 번 후 로그
-  업로드 1회 → pan_begin_callback_{wall,cpu}_ms가 (a) 동기 작업 vs (b)
-  워커 기아를 가름. (a)면 subtitleEditorScrollFollowSource 리셋을 final
-  프레임으로 한정하는 최소 수정, (b)면 추출 워커 QoS 조정으로 진행.
+- Produce the first stable public candidate before starting another product
+  feature.
+- Close the active timeline/waveform stabilization work, reconcile the current
+  main-worktree speech changes, align documentation and version ownership, then
+  cut one physical-device candidate.
+- Do not begin net-new feature implementation unless the owner explicitly
+  overrides this stabilization priority.
 
-## v35(36)에 실린 것 — 빌드35 실기 배치 13건
+## Active handoff
 
-- 무음 "+" 구조 수정(표시 표면이 직접 히트테스트), 편집모드 하이라이트
-  테두리 복원(가시 소유자 0→1), 진입 랩 캐시 이월(+first_materialization
-  계측), medium 취소 이어받기, 최근 목록 중복 해소(내구 식별자 dedup),
-  STT1 off 오표시, 복구 팝업 통일(마지막 시스템 alert 제거), 홈 터치위젯
-  프로젝트 탐색, 연필 2색(15테마 표), 코발트 하이라이트 #FF3754,
-  자동자막 메뉴 5건, stale 백업 문구 테스트 재고정. 배터리 890/890,
-  업로드 VALID.
-- 미포함(로그 대기): 웨이브폼 사라짐·비디오 드래그 — 빌드35 로그 미동기화.
-  판정 필드(waveform_surface_state / video_stage_drag_claimed /
-  pan_begin wall,cpu) 전부 탑재 상태. 로그 도착 즉시 판정→수정.
+- Preserve every pre-existing dirty path in the main worktree. The current
+  speech/VAD final-timing batch is independent from this documentation batch
+  and must not be overwritten, staged or folded into an unrelated commit.
+- PR #21 (`codex/fix-waveform-delay`) is the active timeline/waveform
+  stabilization branch while GitHub reports it open. Re-read the remote PR and
+  its local worktree before review; the committed PR head, local dirty source
+  and local version labels may differ.
+- Resolve same-file overlaps explicitly before merging any worktree. Merge,
+  commit, push, candidate cut and branch cleanup remain owner-authorized acts.
+- Cut the next app version only after the intended source scope is frozen and a
+  physical iPad install, archive or TestFlight candidate is actually requested.
 
-## 다음 버전(v37) 승인 대기열 — 컷 직후 착수
+## Physical gates
 
-- O (대형, 진행): 자동자막+영상분석 메뉴 합체 — 영상분석 팝업·탭
-  구조 + 맨 앞 "자동 자막" 탭, 하단 시작/정지 상시 활성, 시작=4기능
-  (자동자막·VAD·컷분석·화자인식) 일괄, 탭별 개별 실행도 가능, 설정→
-  음성의 VAD 항목 삭제(합체 메뉴로 이전), 설정→음성의 화자인식·화자학습
-  메뉴도 화자인식 탭으로 이동.
+- On representative real media, fast direct-touch and trackpad drag must move
+  the waveform, subtitle segments, ruler and playhead from one canonical frame
+  transform with `0.0 pt` relative drift on every observed sample.
+- The same result is required in normal and edit modes, including direction
+  reversal, playback and the relevant zoom levels. The waveform must not
+  disappear, fade, change resolution or present a stale position during the
+  interaction.
+- The current VAD-to-final-DL timing change requires a separate real-audio
+  check; deterministic simulator tests do not establish timing quality on the
+  owner's media.
+- Source review, unit tests, a simulator build, install and readback are
+  separate evidence. None closes physical motion by implication.
 
-## 미해결 잔여
+## Label risks
 
-- 세로-편집 contract_16 위반 17건, 무변화 재마운트 3회(진단 문서화됨).
-- Auto Caption 자동 다운로드 경로(ensureWhisperMenuModelDownloaded)
-  용량 사전확인 미적용(명시 다운로드만 적용됨).
-- 캐시 p95 기기 측정, marker/memo↔shuttle 물리 게이트, iPhone burn-in
-  export 물리 게이트.
-- 오너 결정 대기: 홈 썸네일 기준, 캔버스 조정 모드 스크롤 차단 여부,
-  아이폰 1~2단계 유지 여부(현 유지).
+- Read the main app version/build from `AppVersion.swift`, the Xcode project and
+  the one active release note. A dirty worktree is not a release candidate.
+- Read PR #21 state and committed head from GitHub. Never treat an uncommitted
+  version in its local worktree as the remote PR label or public candidate.
+- Build provenance is generated from Git at build time. Confirm the installed
+  app's version, build and generated SHA before accepting device logs.
+- Reinstalling unchanged code does not create a new candidate; installing
+  changed code under an old candidate label is forbidden.
 
-## 오너 10단계 지시 (2026-08-05 아침) — 현행 7트랙(V-video/V-wave/V-gray/V-lane/V-small/V-status/슬라이스·프레임탭) 완료 후 순차 실행, 10번까지 완료하고 대기
+## Closure
 
-1. 워크트리 클린, 커밋, 푸쉬 (버전 범프 포함 여부는 관례대로 후보 컷)
-2. 지금까지 수정한 것 시뮬레이터로 검증 (직접 재현·스크린샷)
-3. 검증에서 발견된 것 디버깅 진행
-4. 패키지로 묶을 수 있는 건 전부 TaptionCoreEngine 패키지로 이관 (08cfd48a4 패턴, 계약 범프)
-5. 에이전트 다중 호출 코드 리뷰 전수 검사 (버그 헌팅, 적대적 검증)
-6. 리뷰 findings 수정 반영 및 재검증
-7. UI 디버깅 로그 추가 (ui_surface_visibility_check 계열 확장)
-8. UX 디버깅 로그 추가 (제스처/전환/팝업 경로)
-9. 기본 동작 시뮬레이터 전수 검증 (홈→프로젝트→편집→이동→분할→자동자막 스모크)
-10. 워크트리 클린 및 커밋 푸쉬 → 대기 (오너 지시 전 신규 작업 금지)
+- When the stabilization objective closes, remove its shift details here.
+  Completed implementation and incident history remain in Git, not in current
+  operating documents.

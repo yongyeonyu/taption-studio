@@ -2,7 +2,9 @@
 
 ## Product
 
-- Taption is a touch-first subtitle editor built on a single-video-track NLE.
+- Taption is a local-first mobile subtitle production studio. The complete
+  product definition is owned by
+  `docs/product_behavior/PRODUCT_DEFINITION.md`.
 - Public behavior is shared across iPad and iPhone; only layout and resource
   tuning may differ.
 - User-visible app strings are English. Korean menu names in discussion use
@@ -28,6 +30,8 @@
 - Read the current request, then only the closest owner and focused tests in
   `docs/project_reference/CODEMAP.md`.
 - Inspect current source and evidence before theorizing.
+- Derive the live SHA, app version, build, release note and PR state from their
+  current owners. Never promote a dated handoff label into current fact.
 - Make the smallest complete change and run the smallest proof that can
   validate it.
 - For unknown-cause bugs, use
@@ -82,83 +86,6 @@ product documents or skills.
   frame accuracy, tests or required runtime evidence merely to reduce tokens or
   line count.
 
-## Next work (owner handoff, build 39 device pass, 2026-08-06)
-
-Owner installed `7cc4eedee` on the iPad and reported: 비디오 세로 드래그 OK, 영상 정보
-OK, 루마퓨전 OK, 자막 스타일 OK. Two defects remain open. Do not re-fix the
-verified items.
-
-### 0. Build provenance in the log is a lie — fix before the next capture
-
-`ios/Taption/Core/Common/BuildInfo.swift:10` pins `commitSHA = "c2e75c1"` and
-`sourceDate = "2026-07-12"` as hand-maintained constants. Every log captured since
-then — including the build-39 waveform captures — carries that stale SHA, so no
-device log can prove which source produced it. Make it automatic (build-phase script
-writing the real SHA) or at minimum correct it in the same change as the
-instrumentation below; otherwise the next debugging cycle inherits the same
-unfalsifiable evidence.
-
-### 1. Waveform still wrong after zoom — instrument first, fix second
-
-Owner: "웨이브폼 - NG, 이거 로그 최대한 추가해줘. 디버깅이 안되네." Three fixes have
-now failed to close this family, and the owner cannot debug it from the log.
-**Treat logging as the deliverable, not a step toward one.**
-
-Already landed (do not repeat): per-stream settle hold; present-until-replaced
-(`WaveformRetainedPagePlan.presentsCurrentGeometry`, Metal stays visible while a
-retained page cannot present); `staleContentTransform(pageGeometry:currentGeometry:)`
-anchoring a stale page to `TimelineFrameXTransform` (engine `01.06.00`); raster-safe
-ruler window. Each was proved by unit tests and each left a visible defect on device,
-so the gap is between the proven policies and what actually reaches the screen.
-
-Measured from the newest capture (`TaptionLogs-20260806-013246.txt.gz`, 00.00.38 (39),
-iPadOS 26.5.2, 10,102 rows) — this is what the current instrumentation can and cannot
-say. It can say: 8 zooms, **7 of them replaced the page mid-gesture**; 9 stale-page
-intervals in the session, longest **2.158 s**, 16 stale rows; `renderer=none` and
-uncovered-viewport both **0**, so nothing recorded a total blank; Metal held the real
-pixels for most of it and returned within **31.6–81.8 ms** on the 3 occasions the
-retained page went stale. It cannot say which of the two suspects below is acting,
-because the page's and the live `pointsPerFrame`, the resolved transform, the visible
-frame range and the tracker owner are all absent. That gap is the deliverable.
-
-Add bounded per-gesture telemetry that makes the on-screen geometry reconstructible
-without the device in hand: for every presented waveform frame during a gesture,
-the page's own geometry (content width, pointsPerFrame, originX, raster generation),
-the live geometry it is being presented under, the resolved transform (scaleX,
-translationX, anchorPoint), which surface actually holds the pixels (Metal scene /
-retained SwiftUI page / legacy Canvas), and the frame span the viewport should be
-showing per the canonical mapping. Sample on state change plus a bounded cadence
-during the gesture — enough to plot the drift, not a per-frame firehose. The test
-is: from one device log, a reader can say which surface was showing which frames at
-which scale, and where that diverged from the ruler.
-
-Then reproduce from that evidence. Suspects not yet excluded: the two independent
-`WaveformRetainedPageRefillDirectionTracker` instances for one lane (`WaveformPanelView`
-vs `TimelineRetainedContentTranslationHost`) sampling at different cadences, and
-`TimelineRetainedContentRoot`'s `.offset(-originX)`/`.clipped()` window composing with
-the new transform.
-
-### 2. Diamond handles — edit mode only
-
-Owner: "일반 모드 ok, 편집모드 NG." Normal mode was fixed by routing the localized
-playback highlight's stroke through `SubtitleLaneBasePresentationOwnerPolicy`
-`.swiftUIPageDrawsSegmentOutline`, so the retained lane owns both stroke and diamonds.
-Edit mode takes a different ownership path — find which layer draws the segment
-outline there and whether `swiftUIPageOwnsDiamondPixels` is false while the page still
-strokes. Same acceptance as normal mode: full-strength diamond, in front of its
-segment's highlight border, identical glyph in both lanes.
-
-### Open items not yet scheduled
-
-- `PlayheadKnobShapePolicy` returns `.square` while `TrackpadShuttleAudioAndKnobShapeTests`
-  expects `.circle` (precise scrub 0.5, shuttle 0) — decide which side is right.
-- Speaker recognition separates two similar female voices poorly. Needs a device log
-  captured right after a run; `separation_confidence`, `cluster_score`,
-  `minority_window_share` and the FluidAudio vs built-in comparison are the inputs.
-- `video_info_opened` still logs from `videoState.details`, so a reopened project
-  prints empty fields even though the card is now correct; the upstream fix is a
-  details-only sweep during project open.
-
 ## Universal safety
 
 - Search with `rg` and edit narrowly. Do not rewrite unrelated files or clean
@@ -188,6 +115,11 @@ segment's highlight border, identical glyph in both lanes.
 - Respect memory pressure, thermal safety, task expiration and data integrity.
 - A new SDK or resource-policy change must preserve the documented device
   contract or be proposed to the owner first.
+- Before implementing a net-new feature, define its state, coordinator,
+  runtime and persistence owners under
+  `docs/project_reference/FEATURE_BOUNDARIES.md`. `ContentViewModel` may compose
+  that feature but must not become its state machine, cache, job lifecycle or
+  persistence owner.
 
 ## Evidence and documentation
 
@@ -198,6 +130,8 @@ segment's highlight border, identical glyph in both lanes.
 - `docs/` contains current contracts, unfinished work and exactly one active
   release note. Procedures and research/legal references belong in the matching
   repository skill; completed history remains in Git.
+- Immediate work and temporary stabilization priorities belong only in
+  `KPD_OWNER_DIRECTIVES.md`; never place a dated build handoff in this file.
 - Do not store generated design previews, benchmark output, logs or test
   fixtures under `docs/`.
 - Documentation-only changes do not require an Xcode build.

@@ -1,7 +1,7 @@
 # Taption version contract
 
-Use `$taption-release-version` for the bump workflow. This document defines the
-facts that must agree.
+Use `$taption-release-version` for the candidate-cut workflow. This document
+defines the facts that must agree and when a new label is justified.
 
 ## Sources of truth
 
@@ -18,10 +18,37 @@ facts that must agree.
 `docs/release_notes/` contains only the note matching `AppVersion.current`;
 older candidates remain in Git history.
 
+## Label meanings
+
+- A source revision is a Git commit or dirty-worktree state. It is not a release
+  candidate by itself.
+- A simulator build or focused test run is evidence for that source revision.
+  It does not require or create a new app version.
+- A physical-device candidate is changed app code intentionally cut for an iPad
+  or iPhone install and readback cycle.
+- A distribution candidate is intentionally cut for archive, TestFlight or App
+  Store processing. Physical and distribution state remain separate evidence.
+- An uncommitted version in another worktree, a Draft PR title or a local
+  archive filename is not a candidate label.
+
+## Candidate-cut policy
+
+- Do not bump while a feature or fix is being edited, reviewed, simulator-tested
+  or iterated in a Draft PR.
+- Freeze the intended source scope first. Increment patch and build together
+  once, immediately before the owner-requested physical install, archive or
+  TestFlight candidate is created.
+- Re-running unchanged tests, reinstalling the same candidate or rebuilding an
+  unchanged test runner keeps the existing version/build.
+- If source changes after a candidate cut, do not install or distribute those
+  changes under the old label. Cut the next patch/build only when the revised
+  source is ready for its next physical or distribution candidate.
+- Avoid placeholder or speculative candidate bumps. A failed command with no
+  source change is a retry, not a new version.
+
 ## Agreement contract
 
-A physical-device candidate with changed app code advances patch and build
-together. The same version/build must appear in:
+At candidate cut, the same version/build must appear in:
 
 - `AppVersion.current` and `AppVersion.initialBuildNumber`;
 - every app-target `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`;
@@ -33,11 +60,13 @@ The tracked Xcode project path is lower-case
 `ios/taption.xcodeproj/project.pbxproj`. A capitalized staging path can silently
 miss it on a case-insensitive filesystem.
 
-Re-running unchanged tests or reinstalling only a test runner does not create a
-new app version. Code added after a candidate bump is not installed under that
-old label.
+The active release note describes the last cut candidate. Dirty or later source
+is reported as source state until the next candidate cut; do not rewrite the
+release note to make uncut work appear installed.
 
-Do not copy the live version into index or planning documents.
+Do not copy the live version into index, planning or permanent instruction
+documents. Immediate handoff documents should point to these sources of truth
+instead of preserving a dated label.
 
 ## Mechanical validator
 
@@ -51,6 +80,6 @@ Do not copy the live version into index or planning documents.
 - required engine layers and UI-framework import boundary.
 
 The script performs static checks. It does not prove checkpoint-test execution,
-build, install, readback or runtime behavior.
+build, install, readback, runtime behavior or App Store state.
 
 Commit, push, merge and release actions require the owner's explicit request.

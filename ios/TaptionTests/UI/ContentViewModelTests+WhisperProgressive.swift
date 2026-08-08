@@ -1653,6 +1653,60 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test func whisperProgressiveFinalDLConsumesTheJobScopedVADSilenceGap() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        let firstID = UUID()
+        let secondID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(
+            rows: [
+                WhisperRecognitionDraftRow(
+                    id: firstID,
+                    start: 0.2,
+                    end: 1.1,
+                    text: "앞 자막",
+                    state: .stableDraft,
+                    sourceWindowID: UUID()
+                ),
+                WhisperRecognitionDraftRow(
+                    id: secondID,
+                    start: 1.4,
+                    end: 2.4,
+                    text: "뒤 자막",
+                    state: .stableDraft,
+                    sourceWindowID: UUID()
+                )
+            ],
+            dlTimingProfile: SubtitleDLTimingProfile.forLanguageTag("ko-KR"),
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ]
+        ))
+
+        let first = try #require(model.subtitles.first { $0.id == firstID })
+        let second = try #require(model.subtitles.first { $0.id == secondID })
+        #expect(first.end == 1.4)
+        #expect(second.start == 1.4)
+        #expect(reviewFields.last?["dl_final_vad_speech_range_count"] == .int(2))
+        #expect(reviewFields.last?["dl_final_vad_silence_gap_count"] == .int(1))
+        #expect(reviewFields.last?["dl_final_vad_silence_gap_adjustment_count"] == .int(1))
+    }
+
     @Test func whisperProgressiveCutBoundaryMagnetOffLeavesDLEdgesUnsnapped() throws {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

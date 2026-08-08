@@ -11,7 +11,10 @@ import unittest
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from validate_documentation import documentation_layout_failures  # noqa: E402
+from validate_documentation import (  # noqa: E402
+    current_document_failures,
+    documentation_layout_failures,
+)
 
 
 class DocumentationLayoutTests(unittest.TestCase):
@@ -77,6 +80,94 @@ class DocumentationLayoutTests(unittest.TestCase):
 
         self.assertIn(
             "docs/.DS_Store: filesystem metadata does not belong under docs",
+            failures,
+        )
+
+
+class CurrentDocumentTests(unittest.TestCase):
+    def write_current_documents(self, root: Path) -> None:
+        (root / "AGENTS.md").write_text("# AGENTS.md\n", encoding="utf-8")
+        (root / "KPD_OWNER_DIRECTIVES.md").write_text(
+            "# KPD\n\n"
+            "## Current objective\n\n"
+            "## Active handoff\n\n"
+            "## Physical gates\n\n"
+            "## Label risks\n\n"
+            "## Closure\n",
+            encoding="utf-8",
+        )
+        action_items = root / "docs/planning_queue/ACTION_ITEMS.md"
+        action_items.parent.mkdir(parents=True)
+        action_items.write_text(
+            "# ACTION_ITEMS\n\n"
+            "## Release blocker\n\n"
+            "## Physical verification\n\n"
+            "## Bug\n\n"
+            "## Performance\n\n"
+            "## Feature\n\n"
+            "## Experiment\n\n"
+            "## Documentation drift\n",
+            encoding="utf-8",
+        )
+
+    def test_current_owner_documents_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_current_documents(root)
+
+            failures = current_document_failures(root)
+
+        self.assertEqual(failures, [])
+
+    def test_dated_agents_handoff_and_live_version_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_current_documents(root)
+            (root / "AGENTS.md").write_text(
+                "# AGENTS.md\n\n## Next work\n\nCandidate 00.00.35\n",
+                encoding="utf-8",
+            )
+
+            failures = current_document_failures(root)
+
+        self.assertIn(
+            "AGENTS.md: dated next-work handoff belongs in KPD directives",
+            failures,
+        )
+        self.assertIn("AGENTS.md: live app version snapshots are forbidden", failures)
+
+    def test_kpd_live_version_snapshot_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_current_documents(root)
+            kpd = root / "KPD_OWNER_DIRECTIVES.md"
+            kpd.write_text(
+                kpd.read_text(encoding="utf-8") + "00.00.35 (36)\n",
+                encoding="utf-8",
+            )
+
+            failures = current_document_failures(root)
+
+        self.assertIn(
+            "KPD_OWNER_DIRECTIVES.md: copy live labels from source, not prose",
+            failures,
+        )
+
+    def test_completed_action_item_state_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_current_documents(root)
+            action_items = root / "docs/planning_queue/ACTION_ITEMS.md"
+            action_items.write_text(
+                action_items.read_text(encoding="utf-8")
+                + "\n## Owner batch — EXECUTING\n\nSOURCE COMPLETE\n",
+                encoding="utf-8",
+            )
+
+            failures = current_document_failures(root)
+
+        self.assertTrue(
+            any("completed or shift-state marker" in failure for failure in failures),
             failures,
         )
 

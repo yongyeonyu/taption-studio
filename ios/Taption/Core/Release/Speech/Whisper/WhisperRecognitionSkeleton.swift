@@ -1032,6 +1032,10 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     /// Captured at recognition start so a settings change while a long job is
     /// running cannot change which learned timing values finalize its output.
     let dlTimingProfile: SubtitleDLTimingProfile?
+    /// Job-scoped VAD evidence captured beside the learned timing profile. The
+    /// final DL pass uses consecutive ranges as paired silence boundaries; it
+    /// must not read mutable waveform/UI state while a progressive job runs.
+    let vadSpeechRanges: [RecognitionTimeRange]
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
     let runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?
 
@@ -1049,6 +1053,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         effectiveWindowDuration: TimeInterval = 0,
         resolvedLocaleIdentifier: String = "ko-KR",
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
     ) {
@@ -1065,6 +1070,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.effectiveWindowDuration = effectiveWindowDuration
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
         self.dlTimingProfile = dlTimingProfile
+        self.vadSpeechRanges = vadSpeechRanges
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.runtimeMetrics = runtimeMetrics
     }
@@ -2327,10 +2333,14 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
     }
 }
 
+nonisolated enum SubtitleDLGapBridgeDirection: String, Equatable, Sendable {
+    case extendPreviousEnd = "extend_previous_end"
+}
+
 /// Runtime-ready view of the language DL artifact's `timing` payload. The
 /// profile is carried with progressive snapshots so these learned values can be
-/// applied again at the final editor-publication boundary, after aggregation
-/// and exact-cut snapping have finished.
+/// applied at the final editor-publication boundary, after aggregation and
+/// immediately before the one exact-cut magnet pass.
 nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
     let profileID: String
     let policyVersion: String
@@ -2340,6 +2350,8 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
     let minDurationSec: TimeInterval
     let maxCPS: Double
     let wordGapBreakSec: TimeInterval
+    let maximumGapBridgeSec: TimeInterval
+    let gapBridgeDirection: SubtitleDLGapBridgeDirection
     let allowsSubtitleStartAdjustment: Bool
     let allowsSubtitleEndAdjustment: Bool
     let allowsSubtitleSpacingAdjustment: Bool
@@ -2361,6 +2373,8 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
             && maxCPS > 0
             && wordGapBreakSec.isFinite
             && wordGapBreakSec >= 0
+            && maximumGapBridgeSec.isFinite
+            && maximumGapBridgeSec >= 0
             && (allowsSubtitleStartAdjustment || allowsSubtitleEndAdjustment)
     }
 
@@ -2368,7 +2382,10 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
         guard let resolved = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag),
               resolved.languageSpecificDLEnabled,
               let profileID = resolved.dlPolicyID,
-              let timing = resolved.dlTiming else {
+              let timing = resolved.dlTiming,
+              let gapBridgeDirection = SubtitleDLGapBridgeDirection(
+                rawValue: resolved.gapBridge.direction
+              ) else {
             return nil
         }
         let adjustments = Set(resolved.dlAllowedAdjustments)
@@ -2381,6 +2398,8 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
             minDurationSec: timing.minDurationSec,
             maxCPS: timing.maxCPS,
             wordGapBreakSec: timing.wordGapBreakSec,
+            maximumGapBridgeSec: resolved.gapBridge.maximumGapSec,
+            gapBridgeDirection: gapBridgeDirection,
             allowsSubtitleStartAdjustment: adjustments.contains("subtitle_start"),
             allowsSubtitleEndAdjustment: adjustments.contains("subtitle_end"),
             allowsSubtitleSpacingAdjustment: adjustments.contains("subtitle_spacing"),

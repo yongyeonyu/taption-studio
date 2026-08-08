@@ -7,15 +7,19 @@ description: Prepare, verify, or review a Taption patch/build bump and matching 
 
 ## Decide whether to bump
 
-- Increment patch and build together before installing changed app code on a
-  physical device.
-- Do not bump for an unchanged app/test-bundle rerun.
-- Never install code committed after a bump under that old version/build label;
-  create the next bump first.
-- Treat app version, build, installed readback and App Store state as separate
-  facts.
-
-Read `docs/project_reference/VERSIONING.md` before editing.
+- Read `docs/project_reference/VERSIONING.md` before editing.
+- Do not bump during ordinary source edits, code review, simulator testing or a
+  Draft PR iteration.
+- Freeze the intended source scope, then increment patch and build together once
+  immediately before an owner-requested physical install, archive or TestFlight
+  candidate.
+- Do not bump for unchanged tests, a same-candidate reinstall, a test-runner-only
+  retry or a failed command that changed no source.
+- Never install or distribute code changed after a candidate cut under that old
+  version/build. Cut the next candidate only when the revised source is ready
+  for another physical or distribution cycle.
+- Treat source revision, app version/build, installed readback and App Store
+  state as separate facts.
 
 ## Update the complete version set
 
@@ -38,7 +42,7 @@ Change all four owners in one patch:
 Replace the previous active release note in the same change; do not accumulate
 inactive candidates under `docs/release_notes/`. Git preserves their history.
 
-Do not copy the live version into planning or index documents.
+Do not copy the live version into planning, index, AGENTS or KPD documents.
 
 ## Validate before delivery
 
@@ -49,9 +53,9 @@ cd ios
 Scripts/validate_version.sh
 ```
 
-If this is a candidate cut, prove the required isolated build and release gates
+If this is a candidate cut, prove the isolated build and required release gates
 from the matching release note. Static checkpoint validation does not replace
-executing the checkpoint test when that gate is required.
+executing a named test, physical interaction or install/readback gate.
 
 ## Git safety
 

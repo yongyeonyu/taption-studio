@@ -17,6 +17,28 @@ Treat these as separate facts:
 
 A PASS on one surface never implies another.
 
+## Stable public candidate gate
+
+A stable public candidate exists only when all required evidence identifies the
+same frozen source revision and candidate version/build:
+
+- release blockers are closed or explicitly accepted by the owner as known
+  limitations;
+- the candidate version set and active release note pass static agreement;
+- focused tests and the serialized app build pass for the candidate source;
+- physical install and version/SHA readback identify that same source;
+- representative iPad touch and trackpad motion pass for every changed
+  interaction surface, with iPhone proof added where compact layout or public
+  behavior differs;
+- changed save/reopen, export or professional-editor handoff paths pass their
+  matching representative fixtures;
+- archive, TestFlight/App Store processing and account readiness are reported
+  independently rather than inferred from local proof.
+
+A Draft PR, dirty worktree, simulator-only result, static screenshot or local
+version edit is not a stable public candidate. Any source change after the cut
+invalidates the old candidate for the next physical or distribution cycle.
+
 ## Current performance gates
 
 Recheck the named source constant before reporting a changed value.

@@ -68,6 +68,8 @@ struct SubtitleTimingPolicyTests {
             minDurationSec: minDuration,
             maxCPS: maxCPS,
             wordGapBreakSec: 0.65,
+            maximumGapBridgeSec: 5.0,
+            gapBridgeDirection: .extendPreviousEnd,
             allowsSubtitleStartAdjustment: true,
             allowsSubtitleEndAdjustment: true,
             allowsSubtitleSpacingAdjustment: true,
@@ -162,6 +164,8 @@ struct SubtitleTimingPolicyTests {
         #expect(learned.minDurationSec == 0.3)
         #expect(learned.maxCPS == 10)
         #expect(learned.wordGapBreakSec == 0.65)
+        #expect(learned.maximumGapBridgeSec == 5.0)
+        #expect(learned.gapBridgeDirection == .extendPreviousEnd)
         #expect(learned.allowsSubtitleStartAdjustment)
         #expect(learned.allowsSubtitleEndAdjustment)
         #expect(learned.allowsSubtitleSpacingAdjustment)
@@ -222,6 +226,73 @@ struct SubtitleTimingPolicyTests {
         #expect(!result.metrics.profileApplied)
         #expect(result.metrics.startAdjustmentCount == 0)
         #expect(result.metrics.endAdjustmentCount == 0)
+    }
+
+    @Test func finalDLPayloadUsesPairedVADBoundariesToBridgeShortSilence() {
+        let result = SubtitleDLFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.1, text: "앞 자막"),
+                SubtitleSegment(index: 2, start: 1.4, end: 2.4, text: "뒤 자막")
+            ],
+            profile: dlProfile(),
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ],
+            totalFrames: 300
+        )
+
+        #expect(result.segments[0].end == 1.4)
+        #expect(result.segments[1].start == 1.4)
+        #expect(result.metrics.vadSpeechRangeCount == 2)
+        #expect(result.metrics.vadSilenceGapCount == 1)
+        #expect(result.metrics.vadSilenceGapAdjustmentCount == 1)
+        #expect(result.metrics.vadSilenceGapAdjustedFrames == 9)
+    }
+
+    @Test func finalDLPayloadPreservesLongVADSilence() {
+        let input = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.1, text: "앞 자막"),
+            SubtitleSegment(index: 2, start: 1.9, end: 2.9, text: "뒤 자막")
+        ]
+        let result = SubtitleDLFinalTimingPipeline.finalized(
+            input,
+            profile: dlProfile(),
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 2.0, end: 2.9)
+            ],
+            totalFrames: 300
+        )
+
+        #expect(result.segments == input)
+        #expect(result.metrics.vadSilenceGapCount == 1)
+        #expect(result.metrics.vadSilenceGapAdjustmentCount == 0)
+    }
+
+    @Test func finalDLPayloadLeavesShortVADSilenceForTheExactCutMagnet() {
+        let input = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.1, text: "컷 전"),
+            SubtitleSegment(index: 2, start: 1.4, end: 2.4, text: "컷 후")
+        ]
+        let result = SubtitleDLFinalTimingPipeline.finalized(
+            input,
+            profile: dlProfile(),
+            framesPerSecond: 30,
+            exactCutFrames: [36],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ],
+            totalFrames: 300
+        )
+
+        #expect(result.segments == input)
+        #expect(result.metrics.vadSilenceGapAdjustmentCount == 0)
     }
 
     // MARK: S2 ① word-boundary snapping

@@ -1169,6 +1169,7 @@ extension ContentViewModel {
             effectiveWindowDuration: packet.effectiveWindowDuration,
             resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
             dlTimingProfile: packet.dlTimingProfile,
+            vadSpeechRanges: packet.vadSpeechRanges,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
         )
@@ -1501,6 +1502,7 @@ extension ContentViewModel {
                             stt1FinalPacket.resolvedLocaleIdentifier
                         )
                         : nil,
+                    vadSpeechRanges: stt1FinalPacket.vadSpeechRanges,
                     audioPreprocessingMetrics: stt1FinalPacket.audioPreprocessingMetrics,
                     runtimeMetrics: stt1FinalPacket.runtimeMetrics
                 )

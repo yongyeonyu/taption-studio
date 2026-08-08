@@ -48,6 +48,15 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 Resolve wildcard families with `rg --files` before choosing a file. Do not add
 line numbers or per-build behavior summaries here.
 
+## Net-new feature registration
+
+Before implementing a new feature, register its exact UI state/coordinator,
+UI-free policy/runtime, persistence adapter and focused-test owners in the table
+above. Follow `FEATURE_BOUNDARIES.md`; a `ContentViewModel+<Feature>.swift` file
+is an app composition bridge, not the feature's state machine, cache, job
+lifecycle, algorithm or persistence owner. Do not add placeholder owner paths
+until the feature is explicitly authorized.
+
 ## Timeline hot path
 
 ### Frame and presentation truth

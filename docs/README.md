@@ -11,8 +11,10 @@ owner document needed for the task.
 | [`planning_queue/ACTION_ITEMS.md`](planning_queue/ACTION_ITEMS.md) | Durable unfinished work |
 | [`project_reference/CODEMAP.md`](project_reference/CODEMAP.md) | Source-owner and focused-test routing |
 | [`project_reference/COMPATIBLE_DEVICES.md`](project_reference/COMPATIBLE_DEVICES.md) | Public device and resource contract |
+| [`project_reference/FEATURE_BOUNDARIES.md`](project_reference/FEATURE_BOUNDARIES.md) | Net-new feature state and composition ownership |
 | [`project_reference/VERSIONING.md`](project_reference/VERSIONING.md) | Version/build agreement |
 | [`quality_validation/VALIDATION.md`](quality_validation/VALIDATION.md) | Meaning and limits of proof surfaces |
+| [`product_behavior/PRODUCT_DEFINITION.md`](product_behavior/PRODUCT_DEFINITION.md) | Product scope and principles |
 | [`product_behavior/`](product_behavior/) | Current shipping behavior contracts |
 | [`release_notes/`](release_notes/) | The one note matching `AppVersion.current` |
 

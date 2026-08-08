@@ -620,6 +620,7 @@ actor WhisperKitRecognitionRuntime {
                                     effectiveWindowDuration: plan.effectiveWindowDuration,
                                     resolvedLocaleIdentifier: localeIdentifier,
                                     dlTimingProfile: dlTimingProfile,
+                                    vadSpeechRanges: vadSpeechRanges,
                                     audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                         audioExtractionElapsed: item.extractionElapsed,
@@ -768,6 +769,7 @@ actor WhisperKitRecognitionRuntime {
                             effectiveWindowDuration: plan.effectiveWindowDuration,
                             resolvedLocaleIdentifier: localeIdentifier,
                             dlTimingProfile: dlTimingProfile,
+                            vadSpeechRanges: vadSpeechRanges,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                 audioExtractionElapsed: extractionElapsed,
@@ -873,6 +875,7 @@ actor WhisperKitRecognitionRuntime {
             packagingProfile: packagingProfile,
             baseTimingContext: baseTimingContext,
             finalDLTimingProfile: finalDLTimingProfile,
+            vadSpeechRanges: vadSpeechRanges,
             localeIdentifier: localeIdentifier,
             mediaDuration: duration,
             clipAudioCacheElapsed: clipAudioCacheElapsed,
@@ -1676,6 +1679,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
     private let packagingProfile: WhisperSubtitlePackagingProfile
     private let baseTimingContext: SubtitleTimingRefinementContext
     private let finalDLTimingProfile: SubtitleDLTimingProfile?
+    private let vadSpeechRanges: [RecognitionTimeRange]
     private let localeIdentifier: String
     private let mediaDuration: TimeInterval
     private let clipAudioCacheElapsed: TimeInterval
@@ -1696,6 +1700,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         packagingProfile: WhisperSubtitlePackagingProfile,
         baseTimingContext: SubtitleTimingRefinementContext = .inactive,
         finalDLTimingProfile: SubtitleDLTimingProfile? = nil,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
         localeIdentifier: String,
         mediaDuration: TimeInterval,
         clipAudioCacheElapsed: TimeInterval,
@@ -1708,6 +1713,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         self.packagingProfile = packagingProfile
         self.baseTimingContext = baseTimingContext
         self.finalDLTimingProfile = finalDLTimingProfile
+        self.vadSpeechRanges = vadSpeechRanges
         self.localeIdentifier = localeIdentifier
         self.mediaDuration = mediaDuration
         self.clipAudioCacheElapsed = clipAudioCacheElapsed
@@ -2030,6 +2036,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
                     effectiveWindowDuration: plan.effectiveWindowDuration,
                     resolvedLocaleIdentifier: localeIdentifier,
                     dlTimingProfile: finalDLTimingProfile,
+                    vadSpeechRanges: vadSpeechRanges,
                     audioPreprocessingMetrics: audioPreprocessingMetrics,
                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                         audioExtractionElapsed: context.extractionElapsed,

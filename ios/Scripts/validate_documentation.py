@@ -18,7 +18,9 @@ REQUIRED_DOCUMENTS = (
     Path("docs/planning_queue/ACTION_ITEMS.md"),
     Path("docs/project_reference/CODEMAP.md"),
     Path("docs/project_reference/COMPATIBLE_DEVICES.md"),
+    Path("docs/project_reference/FEATURE_BOUNDARIES.md"),
     Path("docs/project_reference/VERSIONING.md"),
+    Path("docs/product_behavior/PRODUCT_DEFINITION.md"),
     Path("docs/quality_validation/VALIDATION.md"),
 )
 
@@ -63,6 +65,23 @@ SKILL_FRONTMATTER = re.compile(
     r"name: ([a-z0-9-]+)\n"
     r"description: ([^\n]+)\n"
     r"---\n"
+)
+APP_VERSION_LITERAL = re.compile(r"\b\d{2}\.\d{2}\.\d{2}\b")
+ACTION_ITEM_HEADINGS = (
+    "## Release blocker",
+    "## Physical verification",
+    "## Bug",
+    "## Performance",
+    "## Feature",
+    "## Experiment",
+    "## Documentation drift",
+)
+KPD_HEADINGS = (
+    "## Current objective",
+    "## Active handoff",
+    "## Physical gates",
+    "## Label risks",
+    "## Closure",
 )
 
 
@@ -136,6 +155,44 @@ def documentation_layout_failures(repo_root: Path) -> list[str]:
             "docs/release_notes must contain only "
             f"{expected_release}; found {', '.join(map(str, release_notes)) or 'none'}"
         )
+
+    return failures
+
+
+def current_document_failures(repo_root: Path) -> list[str]:
+    failures: list[str] = []
+    agents_path = repo_root / "AGENTS.md"
+    kpd_path = repo_root / "KPD_OWNER_DIRECTIVES.md"
+    action_items_path = repo_root / "docs/planning_queue/ACTION_ITEMS.md"
+
+    agents = agents_path.read_text(encoding="utf-8")
+    kpd = kpd_path.read_text(encoding="utf-8")
+    action_items = action_items_path.read_text(encoding="utf-8")
+
+    if "## Next work" in agents:
+        failures.append("AGENTS.md: dated next-work handoff belongs in KPD directives")
+    if APP_VERSION_LITERAL.search(agents):
+        failures.append("AGENTS.md: live app version snapshots are forbidden")
+
+    for heading in KPD_HEADINGS:
+        if heading not in kpd:
+            failures.append(f"KPD_OWNER_DIRECTIVES.md: missing current-shift heading {heading}")
+    if APP_VERSION_LITERAL.search(kpd):
+        failures.append("KPD_OWNER_DIRECTIVES.md: copy live labels from source, not prose")
+    for marker in ("후보 이력", "오너 10단계 지시"):
+        if marker in kpd:
+            failures.append(
+                f"KPD_OWNER_DIRECTIVES.md: completed historical marker is forbidden: {marker}"
+            )
+
+    for heading in ACTION_ITEM_HEADINGS:
+        if heading not in action_items:
+            failures.append(f"ACTION_ITEMS.md: missing backlog category {heading}")
+    for marker in ("SOURCE COMPLETE", "## Owner batch", "— EXECUTING"):
+        if marker in action_items:
+            failures.append(
+                f"ACTION_ITEMS.md: completed or shift-state marker is forbidden: {marker}"
+            )
 
     return failures
 
@@ -270,6 +327,7 @@ def main() -> int:
         if not (repo_root / relative_path).is_file()
     )
     failures.extend(documentation_layout_failures(repo_root))
+    failures.extend(current_document_failures(repo_root))
 
     markdown_files = repository_markdown(repo_root)
     link_failures, checked_links = local_link_failures(repo_root, markdown_files)
