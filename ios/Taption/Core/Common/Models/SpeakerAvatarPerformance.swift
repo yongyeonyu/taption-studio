@@ -212,11 +212,21 @@ nonisolated struct SpeakerAvatarVoiceEnvelope: Equatable, Codable, Sendable {
         self.samples = Array(samples.prefix(120_000))
     }
 
-    func normalizedEnergy(at elapsedSeconds: TimeInterval) -> Double? {
-        guard !samples.isEmpty, elapsedSeconds.isFinite else { return nil }
+    func normalizedEnergy(atFrameOffset frameOffset: Int, fps: Double) -> Double? {
+        guard !samples.isEmpty else { return nil }
+        let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
         let index = min(
             samples.count - 1,
-            max(0, Int((max(0, elapsedSeconds) * Double(Self.sampleRate)).rounded(.down)))
+            max(
+                0,
+                Int(
+                    (
+                        Double(max(0, frameOffset))
+                            * Double(Self.sampleRate)
+                            / safeFPS
+                    ).rounded(.down)
+                )
+            )
         )
         return Double(samples[index]) / 255.0
     }
@@ -423,10 +433,10 @@ nonisolated enum SpeakerAvatarExpressionCatalog {
         Descriptor(tile: 19, semanticTag: "frustrated", automaticCore: false),
         Descriptor(tile: 20, semanticTag: "celebration", automaticCore: false),
         Descriptor(tile: 21, semanticTag: "heart_gesture", automaticCore: false),
-        Descriptor(tile: 22, semanticTag: "thumbs_up", automaticCore: false),
-        Descriptor(tile: 23, semanticTag: "cheering", automaticCore: false),
-        Descriptor(tile: 24, semanticTag: "listening", automaticCore: false),
-        Descriptor(tile: 25, semanticTag: "pointing", automaticCore: false)
+        Descriptor(tile: 22, semanticTag: "satisfied", automaticCore: false),
+        Descriptor(tile: 23, semanticTag: "hungry", automaticCore: false),
+        Descriptor(tile: 24, semanticTag: "hot", automaticCore: false),
+        Descriptor(tile: 25, semanticTag: "cold", automaticCore: false)
     ]
 
     static func descriptor(for tile: Int) -> Descriptor? {
@@ -499,7 +509,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
         projectFrame: Int,
         fps: Double
     ) -> SpeakerAvatarResolvedPresentation? {
-        let lineCount = max(1, SubtitleLineDisplayPolicy.displayLines(for: segment.text).count)
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(for: segment.text)
+        let lineCount = max(1, displayLines.count)
         let assignments = segment.resolvedSpeakerLineAssignments(lineCount: lineCount)
         guard assignments.indices.contains(lineIndex),
               let slotIndex = SubtitleStyleSettings.slotIndex(forSpeakerID: assignments[lineIndex]) else {
@@ -533,6 +544,9 @@ nonisolated enum SpeakerAvatarFrameResolver {
                 performance: performance,
                 behavior: behavior,
                 character: character,
+                subtitleText: displayLines.indices.contains(lineIndex)
+                    ? displayLines[lineIndex]
+                    : segment.text,
                 projectFrame: projectFrame,
                 fps: fps
             )
@@ -544,6 +558,7 @@ nonisolated enum SpeakerAvatarFrameResolver {
         performance: SpeakerAvatarCuePerformance?,
         behavior: SpeakerAvatarSpeakerBehavior,
         character: SpeakerAvatarCharacterReference,
+        subtitleText: String,
         projectFrame: Int,
         fps: Double
     ) -> SpeakerAvatarResolvedPresentation {
@@ -551,12 +566,15 @@ nonisolated enum SpeakerAvatarFrameResolver {
         let interval = FrameClockSync.segmentFrameRange(for: segment, fps: safeFPS)
         let clampedFrame = min(max(interval.lowerBound, projectFrame), max(interval.lowerBound, interval.upperBound - 1))
         let relativeFrame = max(0, clampedFrame - interval.lowerBound)
-        let duration = segment.end - segment.start
         // The speaker seed and absolute project frame make adjacent cues from
         // the same speaker one continuous deterministic performance.
         let seed = behavior.animationSeed
 
-        if duration < shortCueThreshold {
+        let shortCueFrameThreshold = max(
+            1,
+            Int((safeFPS * shortCueThreshold).rounded(.up))
+        )
+        if interval.count < shortCueFrameThreshold {
             let tile = 1 + Int(SpeakerAvatarStableHash.combine(seed, 0x53484F5254) % 25)
             return fixed(
                 character: character,
@@ -571,11 +589,18 @@ nonisolated enum SpeakerAvatarFrameResolver {
             return fixed(character: character, selection: expression.selection)
         }
 
-        let framesPerMouthStep = max(1, Int((safeFPS / 6.0).rounded()))
-        let step = max(0, clampedFrame / framesPerMouthStep)
+        let framesPerMouthStep = mouthStepFrameCount(
+            subtitleText: subtitleText,
+            durationFrames: interval.count,
+            fps: safeFPS
+        )
+        let cadenceFrame = max(0, clampedFrame)
+        let step = cadenceFrame / framesPerMouthStep
+        let currentStepFrame = step * framesPerMouthStep
+        let previousStepFrame = max(0, currentStepFrame - framesPerMouthStep)
         let current = talkingSelection(
             step: step,
-            projectFrame: clampedFrame,
+            projectFrame: currentStepFrame,
             segmentStartFrame: interval.lowerBound,
             fps: safeFPS,
             seed: seed,
@@ -583,13 +608,13 @@ nonisolated enum SpeakerAvatarFrameResolver {
         )
         let previous = talkingSelection(
             step: max(0, step - 1),
-            projectFrame: max(0, clampedFrame - framesPerMouthStep),
+            projectFrame: previousStepFrame,
             segmentStartFrame: interval.lowerBound,
             fps: safeFPS,
             seed: seed,
             envelope: performance?.voiceEnvelope
         )
-        let transitionOffset = clampedFrame % framesPerMouthStep
+        let transitionOffset = cadenceFrame % framesPerMouthStep
         let isTransition = step > 0 && current != previous && transitionOffset < transitionFrameCount
         let progress = isTransition
             ? Double(transitionOffset + 1) / Double(transitionFrameCount)
@@ -599,6 +624,35 @@ nonisolated enum SpeakerAvatarFrameResolver {
             selection: current,
             outgoingSelection: isTransition ? previous : nil,
             transitionProgress: progress
+        )
+    }
+
+    /// Resolves one deterministic mouth-change cadence from subtitle density,
+    /// then quantizes it to whole source frames. A short/slow line bottoms out
+    /// at 3 changes per second, a normal line stays near 6, and a dense/fast
+    /// line tops out at 9. Two transition frames plus at least one settled
+    /// source frame are therefore always available.
+    static func mouthStepFrameCount(
+        subtitleText: String,
+        durationFrames: Int,
+        fps: Double
+    ) -> Int {
+        let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
+        let spokenUnitCount = max(
+            1,
+            subtitleText.reduce(into: 0) { count, character in
+                if !character.isWhitespace {
+                    count += 1
+                }
+            }
+        )
+        let spokenUnitsPerSecond = Double(spokenUnitCount)
+            * safeFPS
+            / Double(max(1, durationFrames))
+        let targetChangesPerSecond = min(9, max(3, spokenUnitsPerSecond))
+        return max(
+            transitionFrameCount + 1,
+            Int((safeFPS / targetChangesPerSecond).rounded())
         )
     }
 
@@ -641,9 +695,11 @@ nonisolated enum SpeakerAvatarFrameResolver {
         let gazeEpoch = max(0, projectFrame / gazeFrames)
         let gesture = Int(SpeakerAvatarStableHash.combine(seed, UInt64(gestureEpoch)) % 5)
         let gaze = Int(SpeakerAvatarStableHash.combine(seed ^ 0x47415A45, UInt64(gazeEpoch)) % 5)
-        let elapsed = Double(max(0, projectFrame - segmentStartFrame)) / fps
         let mouth: Int
-        if let energy = envelope?.normalizedEnergy(at: elapsed) {
+        if let energy = envelope?.normalizedEnergy(
+            atFrameOffset: max(0, projectFrame - segmentStartFrame),
+            fps: fps
+        ) {
             mouth = min(4, max(0, Int((energy * 5).rounded(.down))))
         } else {
             mouth = Int(
@@ -654,7 +710,7 @@ nonisolated enum SpeakerAvatarFrameResolver {
             )
         }
         var state = (mouth + gaze) % 5
-        // Alternate the column parity at the 6 Hz mouth cadence. Gesture and
+        // Alternate the column parity at the frame-quantized mouth cadence. Gesture and
         // gaze still choose the content, while this final one-step adjustment
         // proves that the exact same tile can never appear three times in a
         // row (in practice it cannot repeat on adjacent mouth steps).

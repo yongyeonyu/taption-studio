@@ -20,16 +20,19 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(SpeakerAvatarBuiltInPacks.tapti.category == .character)
         #expect(SpeakerAvatarBuiltInPacks.ownerCat.category == .animal)
         #expect(SpeakerAvatarBuiltInPacks.ownerCat.character.characterID == "owner-cat")
+        #expect(SpeakerAvatarBuiltInPacks.ownerCat.displayName == "Hwa-rang")
         #expect(SpeakerAvatarBuiltInPacks.ownerCatOrange.category == .animal)
         #expect(
             SpeakerAvatarBuiltInPacks.ownerCatOrange.character.characterID
                 == "owner-cat-orange"
         )
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatOrange.displayName == "Chun-Hyang")
         #expect(SpeakerAvatarBuiltInPacks.ownerCatBrown.category == .animal)
         #expect(
             SpeakerAvatarBuiltInPacks.ownerCatBrown.character.characterID
                 == "owner-cat-brown"
         )
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatBrown.displayName == "Yun-Bok")
     }
 
     @Test func packGeometryContractIsExactlyFiveByFive() {
@@ -42,6 +45,29 @@ struct SpeakerAvatarLibraryStoreTests {
                 * SpeakerAvatarPackManifest.tilePixelSize
                 == SpeakerAvatarPackManifest.sheetPixelSize
         )
+    }
+
+    @Test func downloadableReferenceTemplateHasExactGridCirclesAndTransparency() throws {
+        let data = try #require(SpeakerAvatarReferenceTemplate.pngData())
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(image.width == 1_800)
+        #expect(image.height == 1_800)
+        #expect(image.alphaInfo != .none)
+        #expect(image.alphaInfo != .noneSkipFirst)
+        #expect(image.alphaInfo != .noneSkipLast)
+
+        let pixels = try rgbaPixels(of: image)
+        let bytesPerRow = image.width * 4
+        func alpha(x: Int, y: Int) -> UInt8 {
+            pixels[(y * bytesPerRow) + (x * 4) + 3]
+        }
+
+        #expect(alpha(x: 180, y: 180) == 0)
+        #expect((120...136).contains(alpha(x: 360, y: 90)))
+        #expect(alpha(x: 361, y: 90) == 0)
+        #expect(alpha(x: 180, y: 1) > 0)
+        #expect((120...200).contains(alpha(x: 720, y: 450)))
     }
 
     @Test func builtInSheetsPassExactAlphaGridAndSafeAreaValidation() throws {
@@ -63,6 +89,213 @@ struct SpeakerAvatarLibraryStoreTests {
                 #expect(image.alphaInfo != .none)
                 #expect(image.alphaInfo != .noneSkipFirst)
                 #expect(image.alphaInfo != .noneSkipLast)
+            }
+        }
+    }
+
+    @Test func ownerCatTalkingFacesAreCenteredAndUseStableScale() throws {
+        let ownerCats = [
+            SpeakerAvatarBuiltInPacks.ownerCat,
+            SpeakerAvatarBuiltInPacks.ownerCatOrange,
+            SpeakerAvatarBuiltInPacks.ownerCatBrown
+        ]
+
+        for descriptor in ownerCats {
+            let kind = SpeakerAvatarPackKind.talking
+            let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+            let source = try #require(
+                CGImageSourceCreateWithData(data as CFData, nil)
+            )
+            let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            var referenceMaximumDimension: Int?
+
+            for tile in 0..<25 {
+                let tileImage = try tileImage(from: sheet, tile: tile)
+                let geometry = try largestVisibleComponentGeometry(of: tileImage)
+                let maximumDimension = max(geometry.width, geometry.height)
+
+                #expect(
+                    abs(geometry.centerX - 180) <= 4,
+                    "\(descriptor.displayName) talking tile \(tile + 1) face is off center"
+                )
+                #expect(
+                    abs(geometry.centerY - 180) <= 4,
+                    "\(descriptor.displayName) talking tile \(tile + 1) face is off center"
+                )
+                #expect(
+                    (320...348).contains(maximumDimension),
+                    "\(descriptor.displayName) talking tile \(tile + 1) face is too small"
+                )
+                if let referenceMaximumDimension {
+                    #expect(
+                        abs(maximumDimension - referenceMaximumDimension) <= 5,
+                        "\(descriptor.displayName) talking tile \(tile + 1) face scale changed"
+                    )
+                } else {
+                    referenceMaximumDimension = maximumDimension
+                }
+            }
+        }
+    }
+
+    @Test func ownerCatFaceContourStaysStableAcrossAll150Tiles() throws {
+        let ownerCats = [
+            SpeakerAvatarBuiltInPacks.ownerCat,
+            SpeakerAvatarBuiltInPacks.ownerCatOrange,
+            SpeakerAvatarBuiltInPacks.ownerCatBrown
+        ]
+        var checkedTileCount = 0
+
+        for descriptor in ownerCats {
+            var referenceContour: FaceContourSignature?
+            var characterTileCount = 0
+            for kind in SpeakerAvatarPackKind.allCases {
+                let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+                let source = try #require(
+                    CGImageSourceCreateWithData(data as CFData, nil)
+                )
+                let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+
+                for tile in 0..<25 {
+                    let column = tile % SpeakerAvatarPackManifest.gridDimension
+                    let row = tile / SpeakerAvatarPackManifest.gridDimension
+                    let tileImage = try #require(sheet.cropping(to: CGRect(
+                        x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                        y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                        width: SpeakerAvatarPackManifest.tilePixelSize,
+                        height: SpeakerAvatarPackManifest.tilePixelSize
+                    )))
+                    let contour = try lowerFaceContourSignature(of: tileImage)
+                    if let referenceContour {
+                        let relativeAreaDifference = abs(
+                            Double(contour.area - referenceContour.area)
+                        ) / Double(referenceContour.area)
+                        #expect(
+                            abs(contour.centerX - referenceContour.centerX) <= 15,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) lower face is off center"
+                        )
+                        #expect(
+                            abs(contour.meanWidth - referenceContour.meanWidth) <= 25,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) face width changed"
+                        )
+                        #expect(
+                            contour.meanEdgeDifference(from: referenceContour) <= 17,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) face contour changed"
+                        )
+                        #expect(
+                            relativeAreaDifference <= 0.20,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) face area changed"
+                        )
+                    } else {
+                        referenceContour = contour
+                    }
+                    checkedTileCount += 1
+                    characterTileCount += 1
+                }
+            }
+            #expect(characterTileCount == 50)
+        }
+        #expect(checkedTileCount == 150)
+    }
+
+    @Test func everyTalkingPackContains25DistinctMotionCombinations() throws {
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            let data = try Data(contentsOf: builtInSheetURL(.talking, descriptor: descriptor))
+            let source = try #require(
+                CGImageSourceCreateWithData(data as CFData, nil)
+            )
+            let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            var uniqueTiles = Set<Data>()
+
+            for tile in 0..<25 {
+                let column = tile % SpeakerAvatarPackManifest.gridDimension
+                let row = tile / SpeakerAvatarPackManifest.gridDimension
+                let tileImage = try #require(sheet.cropping(to: CGRect(
+                    x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                    y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                    width: SpeakerAvatarPackManifest.tilePixelSize,
+                    height: SpeakerAvatarPackManifest.tilePixelSize
+                )))
+                uniqueTiles.insert(Data(try rgbaPixels(of: tileImage)))
+            }
+
+            #expect(
+                uniqueTiles.count == 25,
+                "\(descriptor.displayName) talking pack contains duplicate motion tiles"
+            )
+        }
+    }
+
+    @Test func everyExpressionPackContains25DistinctEmotionTiles() throws {
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            let data = try Data(contentsOf: builtInSheetURL(.expression, descriptor: descriptor))
+            let source = try #require(
+                CGImageSourceCreateWithData(data as CFData, nil)
+            )
+            let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            var uniqueTiles = Set<Data>()
+
+            for tile in 0..<25 {
+                let column = tile % SpeakerAvatarPackManifest.gridDimension
+                let row = tile / SpeakerAvatarPackManifest.gridDimension
+                let tileImage = try #require(sheet.cropping(to: CGRect(
+                    x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                    y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                    width: SpeakerAvatarPackManifest.tilePixelSize,
+                    height: SpeakerAvatarPackManifest.tilePixelSize
+                )))
+                uniqueTiles.insert(Data(try rgbaPixels(of: tileImage)))
+            }
+
+            #expect(
+                uniqueTiles.count == 25,
+                "\(descriptor.displayName) expression pack contains duplicate emotion tiles"
+            )
+        }
+    }
+
+    @Test func everyBuiltInTileStaysInsideThe348PixelArtworkSafeCircle() throws {
+        let center = Double(SpeakerAvatarPackManifest.tilePixelSize) / 2
+        let safeRadiusSquared = 174.0 * 174.0
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            for kind in SpeakerAvatarPackKind.allCases {
+                let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+                let source = try #require(
+                    CGImageSourceCreateWithData(data as CFData, nil)
+                )
+                let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+
+                for tile in 0..<25 {
+                    let column = tile % SpeakerAvatarPackManifest.gridDimension
+                    let row = tile / SpeakerAvatarPackManifest.gridDimension
+                    let tileImage = try #require(sheet.cropping(to: CGRect(
+                        x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                        y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                        width: SpeakerAvatarPackManifest.tilePixelSize,
+                        height: SpeakerAvatarPackManifest.tilePixelSize
+                    )))
+                    let pixels = try rgbaPixels(of: tileImage)
+                    let side = SpeakerAvatarPackManifest.tilePixelSize
+                    var artworkIsInsideCircle = true
+                    for y in 0..<side {
+                        for x in 0..<side {
+                            guard pixels[((y * side + x) * 4) + 3] > 4 else {
+                                continue
+                            }
+                            let dx = Double(x) + 0.5 - center
+                            let dy = Double(y) + 0.5 - center
+                            if (dx * dx) + (dy * dy) > safeRadiusSquared {
+                                artworkIsInsideCircle = false
+                                break
+                            }
+                        }
+                        if !artworkIsInsideCircle { break }
+                    }
+                    #expect(
+                        artworkIsInsideCircle,
+                        "\(descriptor.displayName) \(kind) tile \(tile + 1) leaves the safe circle"
+                    )
+                }
             }
         }
     }
@@ -177,6 +410,20 @@ struct SpeakerAvatarLibraryStoreTests {
         )
         #expect(tile.width == 144)
         #expect(tile.height == 144)
+    }
+
+    @Test func transitionBlendDoesNotDipOpaqueAvatarAlpha() throws {
+        let outgoing = try #require(solidImage(red: 1, green: 0, blue: 0))
+        let incoming = try #require(solidImage(red: 0, green: 0, blue: 1))
+        let blended = try #require(
+            SpeakerAvatarPackRasterizer.blend(
+                outgoing: outgoing,
+                incoming: incoming,
+                progress: 0.5
+            )
+        )
+
+        #expect(try centerAlpha(of: blended) == 255)
     }
 
     @Test func projectCopyAndRestoreKeepImportedCharacterIdentity() throws {
@@ -323,6 +570,245 @@ struct SpeakerAvatarLibraryStoreTests {
             ? descriptor.talkingResourceName
             : descriptor.expressionResourceName) + ".png"
         return builtInAvatarDirectoryURL().appendingPathComponent(filename)
+    }
+
+    private func solidImage(red: CGFloat, green: CGFloat, blue: CGFloat) -> CGImage? {
+        guard let context = CGContext(
+            data: nil,
+            width: 4,
+            height: 4,
+            bitsPerComponent: 8,
+            bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(red: red, green: green, blue: blue, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        return context.makeImage()
+    }
+
+    private func centerAlpha(of image: CGImage) throws -> UInt8 {
+        let bytesPerRow = image.width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * image.height)
+        let didRender = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let address = buffer.baseAddress,
+                  let context = CGContext(
+                    data: address,
+                    width: image.width,
+                    height: image.height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: bytesPerRow,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else { return false }
+            context.draw(
+                image,
+                in: CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            )
+            return true
+        }
+        try #require(didRender)
+        let centerX = image.width / 2
+        let centerY = image.height / 2
+        return pixels[(centerY * bytesPerRow) + (centerX * 4) + 3]
+    }
+
+    private struct FaceGeometry {
+        let centerX: Double
+        let centerY: Double
+        let width: Int
+        let height: Int
+        let area: Int
+    }
+
+    private struct FaceContourSignature {
+        let rows: [Int]
+        let leftEdges: [Int]
+        let rightEdges: [Int]
+        let centerX: Double
+        let meanWidth: Double
+        let area: Int
+
+        func meanEdgeDifference(from other: FaceContourSignature) -> Double {
+            let ownEdges = Dictionary(uniqueKeysWithValues: zip(
+                rows,
+                zip(leftEdges, rightEdges).map { ($0.0, $0.1) }
+            ))
+            let otherEdges = Dictionary(uniqueKeysWithValues: zip(
+                other.rows,
+                zip(other.leftEdges, other.rightEdges).map { ($0.0, $0.1) }
+            ))
+            let commonRows = Set(rows).intersection(other.rows)
+            guard commonRows.count >= 40 else { return .infinity }
+            var difference = 0.0
+            for row in commonRows {
+                guard let own = ownEdges[row], let compared = otherEdges[row] else {
+                    continue
+                }
+                difference += abs(
+                    (Double(own.0) - centerX)
+                        - (Double(compared.0) - other.centerX)
+                )
+                difference += abs(
+                    (Double(own.1) - centerX)
+                        - (Double(compared.1) - other.centerX)
+                )
+            }
+            return difference / Double(commonRows.count * 2)
+        }
+    }
+
+    private func tileImage(from sheet: CGImage, tile: Int) throws -> CGImage {
+        let column = tile % SpeakerAvatarPackManifest.gridDimension
+        let row = tile / SpeakerAvatarPackManifest.gridDimension
+        return try #require(sheet.cropping(to: CGRect(
+            x: column * SpeakerAvatarPackManifest.tilePixelSize,
+            y: row * SpeakerAvatarPackManifest.tilePixelSize,
+            width: SpeakerAvatarPackManifest.tilePixelSize,
+            height: SpeakerAvatarPackManifest.tilePixelSize
+        )))
+    }
+
+    private func largestVisibleComponentGeometry(of image: CGImage) throws -> FaceGeometry {
+        let pixels = try rgbaPixels(of: image)
+        var visited = [Bool](repeating: false, count: image.width * image.height)
+        var largestGeometry: FaceGeometry?
+
+        func isVisible(_ pixel: Int) -> Bool {
+            pixels[(pixel * 4) + 3] > 4
+        }
+
+        for y in 0..<image.height {
+            for x in 0..<image.width {
+                let start = y * image.width + x
+                guard !visited[start], isVisible(start) else { continue }
+                visited[start] = true
+                var queue = [start]
+                var cursor = 0
+                var minX = x
+                var minY = y
+                var maxX = x
+                var maxY = y
+
+                while cursor < queue.count {
+                    let pixel = queue[cursor]
+                    cursor += 1
+                    let pixelX = pixel % image.width
+                    let pixelY = pixel / image.width
+                    minX = min(minX, pixelX)
+                    minY = min(minY, pixelY)
+                    maxX = max(maxX, pixelX)
+                    maxY = max(maxY, pixelY)
+
+                    for offsetY in -1...1 {
+                        for offsetX in -1...1 where offsetX != 0 || offsetY != 0 {
+                            let nextX = pixelX + offsetX
+                            let nextY = pixelY + offsetY
+                            guard nextX >= 0, nextX < image.width,
+                                  nextY >= 0, nextY < image.height else {
+                                continue
+                            }
+                            let next = nextY * image.width + nextX
+                            guard !visited[next], isVisible(next) else { continue }
+                            visited[next] = true
+                            queue.append(next)
+                        }
+                    }
+                }
+
+                let geometry = FaceGeometry(
+                    centerX: Double(minX + maxX + 1) / 2,
+                    centerY: Double(minY + maxY + 1) / 2,
+                    width: maxX - minX + 1,
+                    height: maxY - minY + 1,
+                    area: queue.count
+                )
+                if largestGeometry == nil || geometry.area > largestGeometry!.area {
+                    largestGeometry = geometry
+                }
+            }
+        }
+        return try #require(largestGeometry)
+    }
+
+    private func lowerFaceContourSignature(
+        of image: CGImage
+    ) throws -> FaceContourSignature {
+        let pixels = try rgbaPixels(of: image)
+        var rows: [Int] = []
+        var leftEdges: [Int] = []
+        var rightEdges: [Int] = []
+        var area = 0
+
+        // Bitmap rows are bottom-up. This fixed band covers the cheeks and
+        // chin, excluding effects plus the permitted ear/whisker movement.
+        for y in 40..<180 {
+            let center = image.width / 2
+            func isFaceBody(_ x: Int) -> Bool {
+                var visibleRows = 0
+                for offsetY in -3...3 {
+                    let candidateY = y + offsetY
+                    guard candidateY >= 0, candidateY < image.height else { continue }
+                    if pixels[((candidateY * image.width + x) * 4) + 3] > 4 {
+                        visibleRows += 1
+                    }
+                }
+                return visibleRows >= 5
+            }
+            guard isFaceBody(center) else { continue }
+            var left = center
+            var right = center
+            while left > 0, isFaceBody(left - 1) { left -= 1 }
+            while right + 1 < image.width, isFaceBody(right + 1) { right += 1 }
+            guard right - left >= 80 else { continue }
+            rows.append(y)
+            leftEdges.append(left)
+            rightEdges.append(right)
+            area += right - left + 1
+        }
+        try #require(leftEdges.count >= 40)
+
+        let centers = zip(leftEdges, rightEdges).map { pair in
+            Double(pair.0 + pair.1 + 1) / 2
+        }
+        let widths = zip(leftEdges, rightEdges).map { pair in
+            Double(pair.1 - pair.0 + 1)
+        }
+        return FaceContourSignature(
+            rows: rows,
+            leftEdges: leftEdges,
+            rightEdges: rightEdges,
+            centerX: centers.reduce(0, +) / Double(centers.count),
+            meanWidth: widths.reduce(0, +) / Double(widths.count),
+            area: area
+        )
+    }
+
+    private func rgbaPixels(of image: CGImage) throws -> [UInt8] {
+        let bytesPerRow = image.width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * image.height)
+        let didRender = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let address = buffer.baseAddress,
+                  let context = CGContext(
+                      data: address,
+                      width: image.width,
+                      height: image.height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                          | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else { return false }
+            context.draw(
+                image,
+                in: CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            )
+            return true
+        }
+        try #require(didRender)
+        return pixels
     }
 
     private func builtInAvatarDirectoryURL() -> URL {

@@ -128,8 +128,8 @@ struct SpeakerAvatarPerformanceTests {
 
     @Test func adjacentCuesForSameSpeakerContinueAbsoluteSequence() throws {
         let settings = avatarSettings(mode: .automatic, seed: 901)
-        let longCue = subtitle(start: 0, end: 2)
-        let adjacentCue = subtitle(start: 1, end: 2)
+        let longCue = subtitle(start: 0, end: 2, text: "abcdefghijkl")
+        let adjacentCue = subtitle(start: 1, end: 2, text: "abcdef")
 
         for frame in 30..<60 {
             let continuous = SpeakerAvatarFrameResolver.presentation(
@@ -152,8 +152,16 @@ struct SpeakerAvatarPerformanceTests {
 
     @Test func automaticTalkingTileNeverRepeatsThreeSteps() throws {
         let settings = avatarSettings(mode: .automatic, seed: 44)
-        let segment = subtitle(start: 0, end: 30)
-        let framesPerStep = 5
+        let segment = subtitle(
+            start: 0,
+            end: 30,
+            text: String(repeating: "a", count: 180)
+        )
+        let framesPerStep = SpeakerAvatarFrameResolver.mouthStepFrameCount(
+            subtitleText: segment.text,
+            durationFrames: 900,
+            fps: 30
+        )
         var tiles: [SpeakerAvatarTileSelection] = []
 
         for step in 0..<150 {
@@ -176,8 +184,16 @@ struct SpeakerAvatarPerformanceTests {
 
     @Test func changedTalkingTilesCrossfadeForExactlyTwoSourceFrames() throws {
         let settings = avatarSettings(mode: .automatic, seed: 73)
-        let segment = subtitle(start: 0, end: 12)
-        let framesPerStep = 5
+        let segment = subtitle(
+            start: 0,
+            end: 12,
+            text: String(repeating: "a", count: 72)
+        )
+        let framesPerStep = SpeakerAvatarFrameResolver.mouthStepFrameCount(
+            subtitleText: segment.text,
+            durationFrames: 360,
+            fps: 30
+        )
         var changedStep: Int?
 
         for step in 1..<60 {
@@ -217,6 +233,56 @@ struct SpeakerAvatarPerformanceTests {
         #expect(second.outgoingSelection != nil)
         #expect(second.transitionProgress == 1)
         #expect(settled.outgoingSelection == nil)
+    }
+
+    @Test func automaticCadenceTracksSubtitleSpeedOnWholeSourceFrames() throws {
+        let settings = avatarSettings(mode: .automatic, seed: 418)
+        let slow = subtitle(start: 0, end: 4, text: "slow")
+        let fast = subtitle(
+            start: 0,
+            end: 4,
+            text: String(repeating: "f", count: 40)
+        )
+        let slowStepFrames = SpeakerAvatarFrameResolver.mouthStepFrameCount(
+            subtitleText: slow.text,
+            durationFrames: 120,
+            fps: 30
+        )
+        let fastStepFrames = SpeakerAvatarFrameResolver.mouthStepFrameCount(
+            subtitleText: fast.text,
+            durationFrames: 120,
+            fps: 30
+        )
+
+        #expect(slowStepFrames == 10)
+        #expect(fastStepFrames == 3)
+
+        let slowChanges = try selectionChangeFrames(
+            segment: slow,
+            settings: settings,
+            frameRange: 0..<120
+        )
+        let fastChanges = try selectionChangeFrames(
+            segment: fast,
+            settings: settings,
+            frameRange: 0..<120
+        )
+
+        #expect(fastChanges.count > slowChanges.count)
+        #expect(slowChanges.allSatisfy { $0.isMultiple(of: slowStepFrames) })
+        #expect(fastChanges.allSatisfy { $0.isMultiple(of: fastStepFrames) })
+    }
+
+    @Test func voiceEnvelopeSamplingUsesSourceFrameOffsets() throws {
+        let envelope = SpeakerAvatarVoiceEnvelope(samples: [0, 128, 255])
+
+        #expect(envelope.normalizedEnergy(atFrameOffset: 0, fps: 30) == 0)
+        #expect(envelope.normalizedEnergy(atFrameOffset: 2, fps: 30) == 0)
+        #expect(
+            try #require(envelope.normalizedEnergy(atFrameOffset: 3, fps: 30))
+                == Double(128) / 255
+        )
+        #expect(envelope.normalizedEnergy(atFrameOffset: 5, fps: 30) == 1)
     }
 
     @Test func cuesShorterThanHalfSecondUseOneDeterministicStill() throws {
@@ -268,6 +334,10 @@ struct SpeakerAvatarPerformanceTests {
             SpeakerAvatarExpressionCatalog.descriptors.filter { $0.tile >= 16 }.count
                 == 10
         )
+        #expect(SpeakerAvatarExpressionCatalog.descriptor(for: 22)?.semanticTag == "satisfied")
+        #expect(SpeakerAvatarExpressionCatalog.descriptor(for: 23)?.semanticTag == "hungry")
+        #expect(SpeakerAvatarExpressionCatalog.descriptor(for: 24)?.semanticTag == "hot")
+        #expect(SpeakerAvatarExpressionCatalog.descriptor(for: 25)?.semanticTag == "cold")
     }
 
     private func avatarSettings(
@@ -289,17 +359,43 @@ struct SpeakerAvatarPerformanceTests {
     private func subtitle(
         start: TimeInterval,
         end: TimeInterval,
+        text: String = "Speaker line",
         performance: SpeakerAvatarCuePerformance? = nil
     ) -> SubtitleSegment {
         SubtitleSegment(
             index: 1,
             start: start,
             end: end,
-            text: "Speaker line",
+            text: text,
             speaker: "00",
             speakerLineAssignments: ["00"],
             speakerAvatarLinePerformances: performance.map { [$0] }
         )
+    }
+
+    private func selectionChangeFrames(
+        segment: SubtitleSegment,
+        settings: SubtitleStyleSettings,
+        frameRange: Range<Int>
+    ) throws -> [Int] {
+        var previous: SpeakerAvatarTileSelection?
+        var changes: [Int] = []
+        for frame in frameRange {
+            let current = try #require(
+                SpeakerAvatarFrameResolver.presentation(
+                    segment: segment,
+                    lineIndex: 0,
+                    settings: settings,
+                    projectFrame: frame,
+                    fps: 30
+                )
+            ).selection
+            if let previous, current != previous {
+                changes.append(frame)
+            }
+            previous = current
+        }
+        return changes
     }
 
     private func presentation(

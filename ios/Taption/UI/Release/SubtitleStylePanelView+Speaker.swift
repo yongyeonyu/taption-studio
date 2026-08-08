@@ -746,6 +746,64 @@ extension SubtitleStylePopupView {
                             }
                         }
                     }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTemplateTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+
+                        Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTemplateDetail))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.58))
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Button(action: prepareAvatarReferenceTemplateExport) {
+                            Label(
+                                uiText(
+                                    AppUIStrings.subtitleStyleSpeakerAvatarTemplateDownloadTitle
+                                ),
+                                systemImage: "square.and.arrow.down"
+                            )
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                            .taptionSoftControlChrome(
+                                border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(
+                            "button.subtitle_style.speaker_avatar.download_template"
+                        )
+
+                        if let avatarImportMessage, !avatarImportMessage.isEmpty {
+                            Text(avatarImportMessage)
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
+                        }
+                    }
+                    .padding(12)
+                    .background(editorInterfaceSettings.palette.chromeWash(0.025))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                            style: .continuous
+                        )
+                    )
                 }
             }
             .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
@@ -887,7 +945,7 @@ extension SubtitleStylePopupView {
     func avatarLabel(for token: String) -> String {
         if let frame = SpeakerAvatarFrameToken.parse(token) {
             if let builtIn = SpeakerAvatarBuiltInPacks.descriptor(for: frame.character) {
-                return builtIn.displayName
+                return uiText(builtIn.displayName)
             }
             if let imported = importedAvatarPackManifests.first(where: {
                 $0.character == frame.character
@@ -978,6 +1036,33 @@ extension SubtitleStylePopupView {
             AppUIStrings.subtitleStyleSpeakerAvatarImportFailedTemplate,
             replacements: ["{reason}": appUILocalization.text(reason)]
         )
+    }
+
+    func prepareAvatarReferenceTemplateExport() {
+        avatarImportMessage = nil
+        guard let pngData = SpeakerAvatarReferenceTemplate.pngData() else {
+            avatarImportMessage = uiText(
+                AppUIStrings.speakerAvatarReferenceTemplateGenerationFailedReason
+            )
+            return
+        }
+        avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument(
+            pngData: pngData
+        )
+        isAvatarReferenceTemplateExporterPresented = true
+    }
+
+    func handleAvatarReferenceTemplateExportResult(_ result: Result<URL, Error>) {
+        defer { avatarReferenceTemplateDocument = nil }
+        switch result {
+        case .success:
+            avatarImportMessage = nil
+        case .failure(let error):
+            avatarImportMessage = appUILocalization.text(
+                AppUIStrings.subtitleStyleSpeakerAvatarTemplateExportFailedTemplate,
+                replacements: ["{reason}": appUILocalization.text(error.localizedDescription)]
+            )
+        }
     }
 
     func localizedAvatarSaveFailedMessage(_ reason: String) -> String {

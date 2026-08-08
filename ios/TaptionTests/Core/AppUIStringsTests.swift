@@ -416,6 +416,18 @@ struct AppUIStringsTests {
             AppUIStrings.subtitleStyleSpeakerAvatarImportTitle
                 == "Import Character Pack"
         )
+        #expect(
+            AppUIStrings.subtitleStyleSpeakerAvatarTemplateDownloadTitle
+                == "Download Template"
+        )
+        #expect(
+            AppUIStrings.subtitleStyleSpeakerAvatarTemplateDetail
+                .contains("AI reference")
+        )
+        #expect(
+            AppUIStrings.speakerAvatarReferenceTemplateFilename
+                == "Taption Avatar 5x5 Reference Template"
+        )
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle == "Square")
         #expect(AppUIStrings.speakerAvatarRepresentativeTitle == "Representative")
         #expect(AppUIStrings.speakerAvatarAutomaticTitle == "Auto")

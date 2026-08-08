@@ -2,6 +2,24 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+struct SpeakerAvatarReferenceTemplateDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.png] }
+
+    let pngData: Data
+
+    init(pngData: Data) {
+        self.pngData = pngData
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        pngData = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: pngData)
+    }
+}
+
 struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
     let isPremiumActive: Bool
@@ -43,6 +61,8 @@ struct SubtitleStylePopupView: View {
     @State var pendingAvatarImportSpeakerIndex: Int?
     @State var isAvatarImporterPresented = false
     @State var avatarImportMessage: String?
+    @State var avatarReferenceTemplateDocument: SpeakerAvatarReferenceTemplateDocument?
+    @State var isAvatarReferenceTemplateExporterPresented = false
     @State var customFontLibrarySnapshot = CustomFontLibrarySnapshot()
     @State var isCustomFontImporterPresented = false
     @State var customFontImportMessage: String?
@@ -333,6 +353,13 @@ struct SubtitleStylePopupView: View {
             allowedContentTypes: customFontImportContentTypes,
             allowsMultipleSelection: false,
             onCompletion: handleCustomFontImportResult
+        )
+        .fileExporter(
+            isPresented: $isAvatarReferenceTemplateExporterPresented,
+            document: avatarReferenceTemplateDocument,
+            contentType: .png,
+            defaultFilename: uiText(AppUIStrings.speakerAvatarReferenceTemplateFilename),
+            onCompletion: handleAvatarReferenceTemplateExportResult
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_style")

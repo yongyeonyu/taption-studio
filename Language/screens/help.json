@@ -966,9 +966,9 @@
     },
     {
       "variable": "help-style-export.summary",
-      "source": "자막 모양을 다듬고, 완성한 결과물을 원하는 형식으로 내보냅니다.",
-      "eng": "Polish how captions look, then export the finished result in the format you need.",
-      "kor": "자막 모양을 다듬고, 완성한 결과물을 원하는 형식으로 내보냅니다.",
+      "source": "Style captions and speaker avatars, create or import avatar packs, and export the finished result in the format you need.",
+      "eng": "Style captions and speaker avatars, create or import avatar packs, and export the finished result in the format you need.",
+      "kor": "자막과 화자 아바타의 모양을 다듬고, 아바타 팩을 제작·가져온 뒤 완성한 결과물을 원하는 형식으로 내보냅니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

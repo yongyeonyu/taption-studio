@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import UIKit
+import UniformTypeIdentifiers
 
 nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
     static let currentSchemaVersion = 1
@@ -39,6 +40,83 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
     }
 }
 
+/// Downloadable drawing/AI reference only. These guides are never composited
+/// into imported packs, preview frames, or exported video.
+nonisolated enum SpeakerAvatarReferenceTemplate {
+    static let pixelSize = SpeakerAvatarPackManifest.sheetPixelSize
+    static let tilePixelSize = SpeakerAvatarPackManifest.tilePixelSize
+    static let gridDimension = SpeakerAvatarPackManifest.gridDimension
+    static let guideGray = 0.5
+    static let guideAlpha = 0.5
+    static let guideLineWidth = 1.0
+
+    static func pngData() -> Data? {
+        let bytesPerRow = pixelSize * 4
+        guard let context = CGContext(
+            data: nil,
+            width: pixelSize,
+            height: pixelSize,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return nil }
+
+        context.clear(CGRect(x: 0, y: 0, width: pixelSize, height: pixelSize))
+        context.setStrokeColor(
+            CGColor(
+                gray: guideGray,
+                alpha: guideAlpha
+            )
+        )
+        context.setLineWidth(guideLineWidth)
+        context.setLineCap(.butt)
+        context.setLineJoin(.miter)
+
+        // Half-pixel placement makes every 1px grid line crisp at scale 1.
+        context.setShouldAntialias(false)
+        context.beginPath()
+        for boundary in 0...gridDimension {
+            let rawCoordinate = CGFloat(boundary * tilePixelSize) + 0.5
+            let coordinate = min(CGFloat(pixelSize) - 0.5, rawCoordinate)
+            context.move(to: CGPoint(x: coordinate, y: 0))
+            context.addLine(to: CGPoint(x: coordinate, y: CGFloat(pixelSize)))
+            context.move(to: CGPoint(x: 0, y: coordinate))
+            context.addLine(to: CGPoint(x: CGFloat(pixelSize), y: coordinate))
+        }
+        context.strokePath()
+
+        // Each circle occupies the complete 360×360 cell, including its 1px
+        // stroke. It is a visual clipping/safe-area reference, not output art.
+        context.setShouldAntialias(true)
+        for row in 0..<gridDimension {
+            for column in 0..<gridDimension {
+                context.strokeEllipse(
+                    in: CGRect(
+                        x: CGFloat(column * tilePixelSize) + 0.5,
+                        y: CGFloat(row * tilePixelSize) + 0.5,
+                        width: CGFloat(tilePixelSize) - 1,
+                        height: CGFloat(tilePixelSize) - 1
+                    )
+                )
+            }
+        }
+
+        guard let image = context.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data,
+            UTType.png.identifier as CFString,
+            1,
+            nil
+        ) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+}
+
 nonisolated struct SpeakerAvatarPackDescriptor: Identifiable, Equatable, Sendable {
     let character: SpeakerAvatarCharacterReference
     let displayName: String
@@ -66,7 +144,7 @@ nonisolated enum SpeakerAvatarBuiltInPacks {
             characterID: "owner-cat",
             versionID: "1"
         ),
-        displayName: "Pink Heart Cat",
+        displayName: "Hwa-rang",
         category: .animal,
         talkingResourceName: "taption_avatar_owner_cat_v1_talking",
         expressionResourceName: "taption_avatar_owner_cat_v1_expression"
@@ -77,7 +155,7 @@ nonisolated enum SpeakerAvatarBuiltInPacks {
             characterID: "owner-cat-orange",
             versionID: "1"
         ),
-        displayName: "Orange Fringe Cat",
+        displayName: "Chun-Hyang",
         category: .animal,
         talkingResourceName: "taption_avatar_owner_cat_orange_v1_talking",
         expressionResourceName: "taption_avatar_owner_cat_orange_v1_expression"
@@ -88,7 +166,7 @@ nonisolated enum SpeakerAvatarBuiltInPacks {
             characterID: "owner-cat-brown",
             versionID: "1"
         ),
-        displayName: "Brown Fang Cat",
+        displayName: "Yun-Bok",
         category: .animal,
         talkingResourceName: "taption_avatar_owner_cat_brown_v1_talking",
         expressionResourceName: "taption_avatar_owner_cat_brown_v1_expression"
@@ -589,7 +667,7 @@ nonisolated enum SpeakerAvatarPackRasterizer {
         ))
     }
 
-    private static func blend(
+    static func blend(
         outgoing: CGImage,
         incoming: CGImage,
         progress: Double
@@ -611,8 +689,10 @@ nonisolated enum SpeakerAvatarPackRasterizer {
         ) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: side, height: side)
         let clamped = min(1, max(0, progress))
+        context.setBlendMode(.copy)
         context.setAlpha(1 - clamped)
         context.draw(outgoing, in: rect)
+        context.setBlendMode(.plusLighter)
         context.setAlpha(clamped)
         context.draw(incoming, in: rect)
         return context.makeImage()

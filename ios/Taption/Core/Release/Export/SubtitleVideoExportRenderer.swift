@@ -469,6 +469,7 @@ enum SubtitleVideoExportRenderer {
         nonisolated(unsafe) let strokeString: NSAttributedString
         nonisolated(unsafe) let shadowString: NSAttributedString?
         let textSize: CGSize
+        let textInkCenterYOffset: CGFloat
         let avatarImage: CGImage?
         let avatarSize: CGFloat
         let avatarGap: CGFloat
@@ -1512,9 +1513,12 @@ enum SubtitleVideoExportRenderer {
             width: textWidth,
             height: textSize.height
         ).integral
+        let textInkCenterYOffset = avatarImage == nil
+            ? 0
+            : textInkCenterYOffset(fillString, in: textRect.size)
         let avatarRect = CGRect(
             x: contentX,
-            y: y + max(0, (contentHeight - avatarSize) / 2),
+            y: textRect.midY + textInkCenterYOffset - avatarSize / 2,
             width: avatarSize,
             height: avatarSize
         ).integral
@@ -1641,6 +1645,9 @@ enum SubtitleVideoExportRenderer {
                         )
                     },
                     textSize: textSize,
+                    textInkCenterYOffset: avatarImage == nil
+                        ? 0
+                        : textInkCenterYOffset(fillString, in: textSize),
                     avatarImage: avatarImage,
                     avatarSize: avatarSize,
                     avatarGap: avatarGap,
@@ -1722,7 +1729,11 @@ enum SubtitleVideoExportRenderer {
             let rowY = currentY
             let avatarRect = CGRect(
                 x: rowX,
-                y: rowY + max(0, (layout.rowHeight - layout.avatarSize) / 2),
+                y: rowY
+                    + max(0, (layout.rowHeight - layout.textSize.height) / 2)
+                    + layout.textSize.height / 2
+                    + layout.textInkCenterYOffset
+                    - layout.avatarSize / 2,
                 width: layout.avatarSize,
                 height: layout.avatarSize
             ).integral
@@ -2003,6 +2014,52 @@ enum SubtitleVideoExportRenderer {
             width: ceil(min(maxWidth, suggested.width)),
             height: ceil(suggested.height)
         )
+    }
+
+    /// Returns the visual glyph center relative to the CoreText line-box center.
+    /// CoreText's suggested height includes ascender/descender padding, which can
+    /// place an avatar below the visible center of Korean and other scripts.
+    private nonisolated static func textInkCenterYOffset(
+        _ string: NSAttributedString,
+        in textSize: CGSize
+    ) -> CGFloat {
+        guard string.length > 0, textSize.width > 0, textSize.height > 0 else {
+            return 0
+        }
+
+        let framesetter = CTFramesetterCreateWithAttributedString(string)
+        let path = CGPath(
+            rect: CGRect(origin: .zero, size: textSize),
+            transform: nil
+        )
+        let frame = CTFramesetterCreateFrame(
+            framesetter,
+            CFRange(location: 0, length: string.length),
+            path,
+            nil
+        )
+        let lines = CTFrameGetLines(frame)
+        let lineCount = CFArrayGetCount(lines)
+        guard lineCount > 0 else { return 0 }
+
+        var origins = [CGPoint](repeating: .zero, count: lineCount)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        var minimumInkY = CGFloat.greatestFiniteMagnitude
+        var maximumInkY = -CGFloat.greatestFiniteMagnitude
+
+        for index in 0..<lineCount {
+            guard let value = CFArrayGetValueAtIndex(lines, index) else { continue }
+            let line = Unmanaged<CTLine>.fromOpaque(value).takeUnretainedValue()
+            let bounds = CTLineGetImageBounds(line, nil)
+            guard !bounds.isNull, !bounds.isInfinite, bounds.height > 0 else { continue }
+            minimumInkY = min(minimumInkY, origins[index].y + bounds.minY)
+            maximumInkY = max(maximumInkY, origins[index].y + bounds.maxY)
+        }
+
+        guard minimumInkY <= maximumInkY else { return 0 }
+        let coreTextInkCenterY = (minimumInkY + maximumInkY) / 2
+        let topLeftInkCenterY = textSize.height - coreTextInkCenterY
+        return topLeftInkCenterY - textSize.height / 2
     }
 
     private nonisolated static func physicalLineCount(

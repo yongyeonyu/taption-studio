@@ -222,6 +222,57 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect((previewData as Data) == (stillData as Data))
     }
 
+    @Test func avatarVisualCenterMatchesKoreanSubtitleInkCenter() throws {
+        var settings = paritySettings
+        settings.alignment = .left
+        settings.verticalOffset = 0
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        settings.borderWidth = 0
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        settings.setSpeakerAvatarPlaybackMode(.representative, for: 0)
+        settings.setSpeakerAvatarShowsBorder(false, for: 0)
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "이거",
+            speaker: "00"
+        )
+        let frame = try SubtitleVideoExportRenderer.makeOverlayFrame(
+            cue: SubtitleVideoExportRenderer.renderedCue(
+                for: subtitle,
+                settings: settings,
+                projectFrame: 0,
+                fps: 30
+            ),
+            width: 640,
+            height: 360,
+            settings: settings
+        )
+        let avatarRegion = try #require(frame.avatarRegions.first).rect
+        let avatarBand = try #require(frame.image.cropping(to: CGRect(
+            x: floor(avatarRegion.minX),
+            y: 0,
+            width: ceil(avatarRegion.maxX) - floor(avatarRegion.minX),
+            height: CGFloat(frame.image.height)
+        )))
+        let textBandX = ceil(avatarRegion.maxX)
+        let textBand = try #require(frame.image.cropping(to: CGRect(
+            x: textBandX,
+            y: 0,
+            width: CGFloat(frame.image.width) - textBandX,
+            height: CGFloat(frame.image.height)
+        )))
+        let avatarInk = try inkProfile(of: avatarBand)
+        let textInk = try inkProfile(of: textBand)
+
+        #expect(abs(avatarInk.bounds.midY - textInk.bounds.midY) <= 1)
+    }
+
     @MainActor
     @Test func actualAlphaMOVFrameMatchesConfiguredPlayerRaster() async throws {
         let settings = paritySettings
