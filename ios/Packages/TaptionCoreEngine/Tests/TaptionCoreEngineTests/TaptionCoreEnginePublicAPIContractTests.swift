@@ -147,6 +147,18 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 displayScale: 2
             ) == 4_000
         )
+        let retainedPresentation = WaveformRetainedPagePlan
+            .exactPresentation(
+                window: WaveformRetainedPageWindow(
+                    originX: 500,
+                    width: 4_000
+                ),
+                contentOffsetX: -1_000
+            )
+        #expect(retainedPresentation.pageLocalTranslationX == -500)
+        #expect(retainedPresentation.hostTranslationX == -500)
+        #expect(retainedPresentation.contentOffsetX == -1_000)
+        #expect(retainedPresentation.correctionX == 0)
 
         #expect(TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame == 16)
         #expect(TrackpadFrameDetentMetrics.stepDelta(translation: 32) == 2)

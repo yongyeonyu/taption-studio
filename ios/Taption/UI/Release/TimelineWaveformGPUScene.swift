@@ -5,14 +5,15 @@ import SwiftUI
 import TaptionCoreEngine
 import UIKit
 
-/// Launch-frozen escape hatch for the persistent waveform scene.
+/// Launch-frozen diagnostic escape hatch for the persistent waveform scene.
 ///
-/// The legacy SwiftUI Canvas remains mounted underneath Metal after the first
-/// frame so non-pinch touch navigation can use its transaction-synchronous
-/// retained translation. A device without Metal also keeps that proven path
-/// instead of exposing an empty timeline.
+/// Shipping presentation is the retained high-resolution page. It is moved by
+/// the same synchronous CALayer transaction as the subtitle lane and stays the
+/// pixel owner before, during and after a gesture. Metal remains opt-in for
+/// comparison captures, but an asynchronous drawable cannot own shipping
+/// position while the exact-zero synchronization contract is in force.
 nonisolated enum TimelineWaveformGPUScenePolicy {
-    nonisolated static let defaultIsEnabled = true
+    nonisolated static let defaultIsEnabled = false
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_TIMELINE_GPU_SCENE") else {
@@ -974,7 +975,7 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
         isGPUSceneReady: Bool,
         cacheIsEmpty: Bool,
         retainedPagePresentsCurrentGeometry: Bool = true,
-        allowsRendererChange: Bool = true
+        allowsRendererChange: Bool = defaultAllowsRendererChange
     ) -> Bool {
         allowsRendererChange
             && isInteractionActive
@@ -984,18 +985,10 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
             && retainedPagePresentsCurrentGeometry
     }
 
-    /// Paused non-pinch navigation uses the retained high-resolution Canvas.
-    /// Its CALayer translation is committed in the same transaction as the
-    /// ruler, clip and subtitle lanes, while immediate Metal can acknowledge
-    /// one or more display generations later. Keeping Metal visible required a
-    /// velocity prediction whose correction changed by tens of points inside
-    /// one physical trackpad drag, producing the visible shake it was meant to
-    /// hide. The retained page already resolves one sample per device pixel and
-    /// stays mounted underneath Metal, so it is the frame-exact interaction
-    /// owner; Metal returns only after the canonical release drawable is
-    /// presented. `AISS_WAVEFORM_INTERACTION_RENDERER=metal` keeps the former
-    /// path available for diagnostic comparison.
-    static let defaultAllowsRendererChange = true
+    /// A mounted diagnostic Metal scene must remain the same pixel owner for
+    /// its entire run. Renderer hand-off was itself visible as a resolution and
+    /// contrast change, even when both owners had the same frame geometry.
+    static let defaultAllowsRendererChange = false
 
     static func allowsRendererChange(forRawValue rawValue: String?) -> Bool {
         guard let rawValue else { return defaultAllowsRendererChange }
@@ -1076,140 +1069,6 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
     }()
 }
 
-/// One canonical input sample used to compensate only the measured display
-/// latency of the immediate-present Metal surface. The model/ruler/clip/
-/// subtitle lanes continue to consume the unmodified presentation packet.
-nonisolated struct TimelineWaveformInteractionMotionSample: Equatable, Sendable {
-    let generation: UInt64
-    let hostTime: TimeInterval
-    let contentOffsetX: CGFloat
-    let contentWidth: CGFloat
-    let viewportWidth: CGFloat
-}
-
-nonisolated struct TimelineWaveformInteractionOffsetPrediction: Equatable,
-    Sendable {
-    let contentOffsetX: CGFloat
-    let correctionX: CGFloat
-}
-
-/// The physical iPad log shows immediate Metal consistently reaching the
-/// display one generation after the Core Animation lanes. During a paused,
-/// non-pinch drag, project the shader window by the last measured drawable
-/// presentation latency along the input velocity. When that drawable becomes
-/// visible it meets the synchronous segment lanes instead of showing their
-/// previous position.
-///
-/// The correction is bounded by both recent motion and viewport size, and is
-/// removed on the exact interaction-end edge. Playback, pinch, idle, geometry
-/// changes and discontinuous samples always use the canonical packet unchanged.
-nonisolated enum TimelineWaveformInteractionOffsetPredictionPolicy {
-    static let minimumSampleInterval: TimeInterval = 0.001
-    static let maximumSampleInterval: TimeInterval = 1.0 / 15.0
-    static let minimumRefreshRate: CGFloat = 30
-    static let maximumRefreshRate: CGFloat = 240
-    static let maximumInputDeltaMultiple: CGFloat = 2.5
-    static let maximumViewportFraction: CGFloat = 0.08
-    static let maximumPresentationIntervalMultiple: CGFloat = 3
-
-    /// Immediate Metal is not guaranteed to land on the next refresh. Use the
-    /// last drawable's actual display timestamp so a device that presents two
-    /// refreshes later advances two refreshes instead of retaining a permanent
-    /// one-frame tail. The first sample still uses one refresh, and a delayed
-    /// callback can never expand the horizon beyond three refreshes.
-    static func presentationHorizon(
-        displayRefreshRate: CGFloat,
-        measuredPresentationLatencyMilliseconds: Double?,
-        measuredPresentedGenerationLag: Int64? = nil
-    ) -> TimeInterval {
-        let refreshRate = min(
-            maximumRefreshRate,
-            max(minimumRefreshRate, displayRefreshRate)
-        )
-        let refreshInterval = 1 / TimeInterval(refreshRate)
-        let measuredInterval: TimeInterval
-        if let measuredPresentationLatencyMilliseconds,
-           measuredPresentationLatencyMilliseconds.isFinite,
-           measuredPresentationLatencyMilliseconds > 0 {
-            measuredInterval = measuredPresentationLatencyMilliseconds / 1_000
-        } else {
-            measuredInterval = 0
-        }
-        let measuredGenerationInterval = Double(
-            max(0, measuredPresentedGenerationLag ?? 0)
-        ) * refreshInterval
-        return min(
-            refreshInterval * TimeInterval(maximumPresentationIntervalMultiple),
-            max(
-                refreshInterval,
-                max(measuredInterval, measuredGenerationInterval)
-            )
-        )
-    }
-
-    static func prediction(
-        previous: TimelineWaveformInteractionMotionSample?,
-        current: TimelineWaveformInteractionMotionSample,
-        isInteractionActive: Bool,
-        isPinchActive: Bool,
-        isPlaying: Bool,
-        displayRefreshRate: CGFloat,
-        measuredPresentationLatencyMilliseconds: Double? = nil,
-        measuredPresentedGenerationLag: Int64? = nil
-    ) -> TimelineWaveformInteractionOffsetPrediction {
-        let exact = TimelineWaveformInteractionOffsetPrediction(
-            contentOffsetX: current.contentOffsetX,
-            correctionX: 0
-        )
-        guard isInteractionActive,
-              !isPinchActive,
-              !isPlaying,
-              let previous,
-              current.contentOffsetX.isFinite,
-              current.contentWidth.isFinite,
-              current.contentWidth > 0,
-              current.viewportWidth.isFinite,
-              current.viewportWidth > 0,
-              previous.contentOffsetX.isFinite,
-              previous.contentWidth.isFinite,
-              abs(previous.contentWidth - current.contentWidth)
-                <= TimelineWaveformInteractionFallbackPolicy
-                    .contentWidthMatchTolerance else {
-            return exact
-        }
-        let sampleInterval = current.hostTime - previous.hostTime
-        guard sampleInterval.isFinite,
-              sampleInterval >= minimumSampleInterval,
-              sampleInterval <= maximumSampleInterval else {
-            return exact
-        }
-        let inputDelta = current.contentOffsetX - previous.contentOffsetX
-        guard inputDelta.isFinite, inputDelta != 0 else { return exact }
-        let presentationHorizon = presentationHorizon(
-            displayRefreshRate: displayRefreshRate,
-            measuredPresentationLatencyMilliseconds:
-                measuredPresentationLatencyMilliseconds,
-            measuredPresentedGenerationLag: measuredPresentedGenerationLag
-        )
-        let rawCorrection = inputDelta
-            / CGFloat(sampleInterval)
-            * CGFloat(presentationHorizon)
-        let correctionLimit = min(
-            abs(inputDelta) * maximumInputDeltaMultiple,
-            current.viewportWidth * maximumViewportFraction
-        )
-        let correction = min(
-            correctionLimit,
-            max(-correctionLimit, rawCorrection)
-        )
-        guard correction.isFinite else { return exact }
-        return TimelineWaveformInteractionOffsetPrediction(
-            contentOffsetX: current.contentOffsetX + correction,
-            correctionX: correction
-        )
-    }
-}
-
 /// Which owner is presenting the visible waveform pixels right now.
 nonisolated enum WaveformSurfaceRenderer: String, Sendable {
     /// The persistent Metal scene owns the visible pixels.
@@ -1243,7 +1102,10 @@ nonisolated enum WaveformPresentedPixelSurface: String, Sendable {
         case .metal:
             return .metalScene
         case .fallbackCanvas:
-            return rendererReason == "interaction_gate"
+            return [
+                "interaction_gate",
+                "retained_page_shipping_owner"
+            ].contains(rendererReason)
                 ? .retainedSwiftUIPage
                 : .legacyCanvas
         case .none:
@@ -1417,6 +1279,7 @@ nonisolated struct WaveformPresentedFrameSnapshot: Equatable, Sendable {
 
     var contentTrackerOwnerID = "unknown"
     var contentRefillDirection = "unknown"
+    var contentLiveRefillDirection = "unknown"
     var contentPageContentWidth: CGFloat = .nan
     var contentPagePointsPerFrame: CGFloat = .nan
     var contentPageOriginX: CGFloat = .nan
@@ -1455,10 +1318,12 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
     /// 120 Hz presentation cadence. Discrete surface/page/tracker changes emit
     /// immediately and do not wait for this cadence.
     static let interactionSampleInterval: TimeInterval = 0.2
-    /// Even a broken cadence gate cannot exceed this many rich records per app
-    /// process. At the normal cadence this covers 96 seconds of continuous
-    /// gesture motion, well beyond one owner reproduction.
-    static let sessionRecordCap = 480
+    /// One gesture gets its own bounded budget, reset on the exact begin edge.
+    /// At the normal cadence this covers 48 seconds plus discrete changes.
+    static let gestureRecordCap = 240
+    /// A separate process cap prevents unbounded logs without allowing one
+    /// early reproduction to blind every later gesture in the same session.
+    static let sessionRecordCap = 2_400
 
     struct StateIdentity: Equatable, Sendable {
         let pixelSurface: WaveformPresentedPixelSurface
@@ -1567,18 +1432,25 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
             contentWidth: contentWidth,
             totalFrames: totalFrames
         )
-        let originX = visibleOriginX(
-            contentOffsetX: contentOffsetX,
-            contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+        // Intersect the physical viewport with the timeline's actual screen
+        // interval. At frame zero the playhead is centered and the left half
+        // of the viewport is intentionally outside the project; at the final
+        // frame the same is true on the right. Adding a full viewport width to
+        // a clamped origin falsely labeled those out-of-domain halves as
+        // visible waveform frames.
+        let firstContentX = max(0, -contentOffsetX)
+        let lastContentX = min(
+            contentWidth,
+            viewportWidth - contentOffsetX
         )
+        guard lastContentX >= firstContentX else { return .unavailable }
         return WaveformPresentedFrameSpan(
             start: transform.contentFrame(
-                atContentX: originX,
+                atContentX: firstContentX,
                 rounding: .down
             ),
             end: transform.contentFrame(
-                atContentX: originX + min(viewportWidth, contentWidth),
+                atContentX: lastContentX,
                 rounding: .up
             )
         )
@@ -1658,14 +1530,31 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
         pageWidth: CGFloat,
         viewportWidth: CGFloat,
         resolvedScaleX: CGFloat,
-        effectiveContentTranslationX: CGFloat
+        effectiveContentTranslationX: CGFloat,
+        liveContentOffsetX: CGFloat,
+        liveContentWidth: CGFloat
     ) -> Double {
         guard pageWidth.isFinite, pageWidth > 0,
               viewportWidth.isFinite, viewportWidth > 0,
               resolvedScaleX.isFinite, resolvedScaleX > 0,
-              effectiveContentTranslationX.isFinite else {
+              effectiveContentTranslationX.isFinite,
+              liveContentOffsetX.isFinite,
+              liveContentWidth.isFinite, liveContentWidth > 0 else {
             return 0
         }
+        // At frame zero (and at the project end) the fixed-center playhead
+        // deliberately leaves part of the physical viewport outside the
+        // timeline domain. That area has no waveform pixels to cover. Measure
+        // the presented page against only the canonical content interval that
+        // should be visible on screen, otherwise a perfectly covered start or
+        // end frame is falsely reported as 50% blank.
+        let requiredStart = max(0, liveContentOffsetX)
+        let requiredEnd = min(
+            viewportWidth,
+            liveContentOffsetX + liveContentWidth
+        )
+        let requiredWidth = max(0, requiredEnd - requiredStart)
+        guard requiredWidth > 0 else { return 1 }
         let firstScreenX = effectiveContentTranslationX
         let lastScreenX = effectiveContentTranslationX
             + resolvedScaleX * pageWidth
@@ -1673,9 +1562,9 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
         let screenEnd = max(firstScreenX, lastScreenX)
         let covered = max(
             0,
-            min(viewportWidth, screenEnd) - max(0, screenStart)
+            min(requiredEnd, screenEnd) - max(requiredStart, screenStart)
         )
-        return Double(min(1, covered / viewportWidth))
+        return Double(min(1, covered / requiredWidth))
     }
 
     static func fields(
@@ -1775,6 +1664,9 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
             "content_refill_direction": .string(
                 snapshot.contentRefillDirection
             ),
+            "content_live_refill_direction": .string(
+                snapshot.contentLiveRefillDirection
+            ),
             "content_page_content_width": number(
                 snapshot.contentPageContentWidth
             ),
@@ -1867,6 +1759,7 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         WaveformPresentedFrameTelemetryPolicy.StateIdentity?
     private var lastEmittedAt: TimeInterval = 0
     private var emittedCount = 0
+    private var currentGestureEmittedCount = 0
     private var lastSnapshot: WaveformPresentedFrameSnapshot?
 
     init() {}
@@ -2008,6 +1901,9 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
     ) {
         if active && !isGestureActive {
             gestureSequence &+= 1
+            currentGestureEmittedCount = 0
+            lastEmittedIdentity = nil
+            lastEmittedAt = 0
         }
         isGestureActive = active
         isPinchActive = pinchActive
@@ -2026,6 +1922,11 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         // emit.
         guard emittedCount
                 < WaveformPresentedFrameTelemetryPolicy.sessionRecordCap else {
+            return nil
+        }
+        if isGestureActive,
+           currentGestureEmittedCount
+                >= WaveformPresentedFrameTelemetryPolicy.gestureRecordCap {
             return nil
         }
         guard var candidate = composedSnapshotLocked(
@@ -2053,6 +1954,9 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         lastEmittedAt = now
         lastSnapshot = candidate
         emittedCount += 1
+        if isGestureActive {
+            currentGestureEmittedCount += 1
+        }
         return candidate
     }
 
@@ -2072,8 +1976,13 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         switch pixelSurface {
         case .metalScene:
             guard metalFrame.isValid else { return nil }
-            let originX = WaveformPresentedFrameTelemetryPolicy.visibleOriginX(
+            let presentedOriginX = WaveformPresentedFrameTelemetryPolicy.visibleOriginX(
                 contentOffsetX: metalFrame.contentOffsetX,
+                contentWidth: metalFrame.contentWidth,
+                viewportWidth: metalFrame.viewportWidth
+            )
+            let logicalOriginX = WaveformPresentedFrameTelemetryPolicy.visibleOriginX(
+                contentOffsetX: metalFrame.logicalContentOffsetX,
                 contentWidth: metalFrame.contentWidth,
                 viewportWidth: metalFrame.viewportWidth
             )
@@ -2094,14 +2003,14 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
                     contentWidth: metalFrame.contentWidth,
                     totalFrames: metalFrame.totalFrames
                 )
-            result.pageOriginX = originX
+            result.pageOriginX = presentedOriginX
             result.pageWidth = metalFrame.viewportWidth
             result.pageRasterGeneration =
                 metalFrame.presentationGeneration
             result.liveContentWidth = metalFrame.contentWidth
             result.livePointsPerFrame = result.pagePointsPerFrame
-            result.liveOriginX = originX
-            result.liveContentOffsetX = metalFrame.contentOffsetX
+            result.liveOriginX = logicalOriginX
+            result.liveContentOffsetX = metalFrame.logicalContentOffsetX
             result.liveGeometryGeneration =
                 metalFrame.presentationGeneration
             result.resolvedScaleX = 1
@@ -2111,12 +2020,18 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
             result.anchorPointY = metalFrame.anchorPointY
             result.visibleFrameSpan =
                 WaveformPresentedFrameTelemetryPolicy.visibleFrameSpan(
+                    contentOffsetX: metalFrame.logicalContentOffsetX,
+                    contentWidth: metalFrame.contentWidth,
+                    viewportWidth: metalFrame.viewportWidth,
+                    totalFrames: metalFrame.totalFrames
+                )
+            result.presentedFrameSpan =
+                WaveformPresentedFrameTelemetryPolicy.visibleFrameSpan(
                     contentOffsetX: metalFrame.contentOffsetX,
                     contentWidth: metalFrame.contentWidth,
                     viewportWidth: metalFrame.viewportWidth,
                     totalFrames: metalFrame.totalFrames
                 )
-            result.presentedFrameSpan = result.visibleFrameSpan
             result.pageViewportCoverageRatio = 1
             result.metalDrawPlanLevelIndex =
                 metalFrame.drawPlanLevelIndex
@@ -2214,7 +2129,11 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
                         viewportWidth: retainedHost.viewportWidth,
                         resolvedScaleX: retainedHost.resolvedScaleX,
                         effectiveContentTranslationX:
-                            retainedHost.effectiveContentTranslationX
+                            retainedHost.effectiveContentTranslationX,
+                        liveContentOffsetX:
+                            retainedHost.liveContentOffsetX,
+                        liveContentWidth:
+                            retainedHost.liveContentWidth
                     )
         }
 
@@ -2222,9 +2141,7 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         let current = currentContentPage
         if placed.isValid {
             result.contentTrackerOwnerID = placed.ownerID
-            result.contentRefillDirection = current.isValid
-                ? current.refillDirection
-                : placed.refillDirection
+            result.contentRefillDirection = placed.refillDirection
             result.contentPageContentWidth = placed.contentWidth
             result.contentPagePointsPerFrame =
                 WaveformPresentedFrameTelemetryPolicy.pointsPerFrame(
@@ -2240,8 +2157,11 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
                 )
         }
         if current.isValid {
-            result.contentTrackerOwnerID = current.ownerID
-            result.contentRefillDirection = current.refillDirection
+            if !placed.isValid {
+                result.contentTrackerOwnerID = current.ownerID
+                result.contentRefillDirection = current.refillDirection
+            }
+            result.contentLiveRefillDirection = current.refillDirection
             result.contentLiveContentWidth = current.contentWidth
             result.contentLivePointsPerFrame =
                 WaveformPresentedFrameTelemetryPolicy.pointsPerFrame(
@@ -2260,14 +2180,19 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
             result.hostPageRasterGeneration =
                 retainedHost.pageRasterGeneration
         }
-        result.trackerComparisonAvailable = current.isValid
+        // Compare the two owners that actually place the pixels on screen.
+        // `current` may already describe the next asynchronously prepared
+        // window while present-until-replaced deliberately keeps `placed`
+        // visible. Comparing that plan to the old host reports a large false
+        // drift even though the displayed page and host are identical.
+        result.trackerComparisonAvailable = placed.isValid
             && retainedHost.isValid
         if result.trackerComparisonAvailable {
-            result.trackerDirectionMatches = current.refillDirection
+            result.trackerDirectionMatches = placed.refillDirection
                 == retainedHost.refillDirection
-            result.trackerOriginDeltaX = current.originX
+            result.trackerOriginDeltaX = placed.originX
                 - retainedHost.pageOriginX
-            result.trackerWidthDeltaX = current.width
+            result.trackerWidthDeltaX = placed.width
                 - retainedHost.pageWidth
         }
         if !result.rasterFrameSpan.isAvailable,
@@ -2795,16 +2720,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var pendingInteractionFallbackExitGeneration: UInt64?
     private var pendingInteractionFallbackExitProjectFrame: Int?
     private var interactionFallbackExitTask: Task<Void, Never>?
-    private var previousInteractionMotionSample:
-        TimelineWaveformInteractionMotionSample?
-    private var currentInteractionMotionSample:
-        TimelineWaveformInteractionMotionSample?
-    private var interactionOffsetPrediction: (
-        generation: UInt64,
-        contentOffsetX: CGFloat,
-        correctionX: CGFloat
-    )?
-    private var interactionPredictionExitTask: Task<Void, Never>?
     private(set) var lastVisiblePeakCount = 0
     var onReadinessChanged: ((Bool) -> Void)?
     var onDismantle: (() -> Void)?
@@ -2978,7 +2893,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         interactionFallbackExitTask = nil
         pendingInteractionFallbackExitGeneration = nil
         pendingInteractionFallbackExitProjectFrame = nil
-        clearInteractionOffsetPrediction(cancelExitTask: true)
     }
 
     /// Live `TimelineWaveformGPUSceneHostView` count and the total number of
@@ -3070,7 +2984,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         projectFrame: Int
     ) {
         if !isPinchActive {
-            clearInteractionOffsetPrediction(cancelExitTask: true)
             WaveformPresentedFrameTelemetryLedger.shared.recordGestureState(
                 active: true,
                 pinchActive: true
@@ -3321,7 +3234,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         scene: TimelineSceneSnapshot,
         packet: TimelinePresentationPacket
     ) -> TimelineWaveformGPUSceneRenderExitReason? {
-        updateInteractionOffsetPrediction(for: packet)
         // Measured unconditionally so the kill-switch arm still records WHY a
         // hand-off was unsafe instead of only whether it happened.
         let retainedPageIsCurrent =
@@ -3374,103 +3286,12 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         return render(scene: scene, packet: packet)
     }
 
-    /// Records input motion at packet cadence. This does not mutate the packet
-    /// or any shared render-clock state; it prepares only the Metal shader's
-    /// display-latency correction for the matching generation.
-    private func updateInteractionOffsetPrediction(
-        for packet: TimelinePresentationPacket
-    ) {
-        let interactionActive = BackgroundAnalysisInteractionGate.shared
-            .isInteractionActive
-        guard interactionActive, !isPinchActive, !packet.isPlaying else {
-            clearInteractionOffsetPrediction(cancelExitTask: true)
-            return
-        }
-        if currentInteractionMotionSample?.generation == packet.generation {
-            return
-        }
-        let sample = TimelineWaveformInteractionMotionSample(
-            generation: packet.generation,
-            hostTime: CACurrentMediaTime(),
-            contentOffsetX: packet.contentOffsetX,
-            contentWidth: packet.contentWidth,
-            viewportWidth: packet.viewportWidth
-        )
-        previousInteractionMotionSample = currentInteractionMotionSample
-        currentInteractionMotionSample = sample
-        let telemetrySnapshot = telemetry.snapshot()
-        let prediction = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: previousInteractionMotionSample,
-                current: sample,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: CGFloat(
-                    window?.screen.maximumFramesPerSecond ?? 60
-                ),
-                measuredPresentationLatencyMilliseconds:
-                    telemetrySnapshot.lastPresentedLatencyMilliseconds,
-                measuredPresentedGenerationLag:
-                    telemetrySnapshot.presentedGenerationLag
-            )
-        interactionOffsetPrediction = (
-            generation: packet.generation,
-            contentOffsetX: prediction.contentOffsetX,
-            correctionX: prediction.correctionX
-        )
-        if prediction.correctionX != 0 {
-            armInteractionPredictionExitCheck()
-        }
-    }
-
     private func presentationContentOffsetX(
         for packet: TimelinePresentationPacket
     ) -> CGFloat {
-        guard BackgroundAnalysisInteractionGate.shared.isInteractionActive,
-              !isPinchActive,
-              !packet.isPlaying,
-              let interactionOffsetPrediction,
-              interactionOffsetPrediction.generation == packet.generation else {
-            return packet.contentOffsetX
-        }
-        return interactionOffsetPrediction.contentOffsetX
-    }
-
-    /// The terminal touch packet can arrive while the shared interaction gate
-    /// is still active. Wait on the gate's exact lifecycle edge, then replace
-    /// the predicted drawable with the canonical packet even when no later UI
-    /// event occurs.
-    private func armInteractionPredictionExitCheck() {
-        guard interactionPredictionExitTask == nil else { return }
-        interactionPredictionExitTask = Task { @MainActor [weak self] in
-            await BackgroundAnalysisInteractionGate.shared
-                .waitUntilInteractionEnds()
-            guard !Task.isCancelled, let self else { return }
-            self.interactionPredictionExitTask = nil
-            guard !BackgroundAnalysisInteractionGate.shared
-                    .isInteractionActive else {
-                self.armInteractionPredictionExitCheck()
-                return
-            }
-            self.clearInteractionOffsetPrediction(cancelExitTask: false)
-            // The packet is identical but its shader offset is no longer
-            // predicted, so duplicate suppression must not keep the live-drag
-            // pixels on screen after release.
-            self.lastSubmittedKey = nil
-            _ = self.renderLastPresentation()
-        }
-    }
-
-    private func clearInteractionOffsetPrediction(
-        cancelExitTask: Bool
-    ) {
-        previousInteractionMotionSample = nil
-        currentInteractionMotionSample = nil
-        interactionOffsetPrediction = nil
-        guard cancelExitTask else { return }
-        interactionPredictionExitTask?.cancel()
-        interactionPredictionExitTask = nil
+        // Diagnostic Metal consumes the same canonical packet as every other
+        // lane. Drawable latency may delay pixels, but it may never move them.
+        packet.contentOffsetX.isFinite ? packet.contentOffsetX : 0
     }
 
     private func beginInteractionFallback(

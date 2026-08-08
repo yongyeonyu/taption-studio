@@ -387,8 +387,9 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
 /// so a lane that has not yet been updated in the current tick cannot register
 /// as a false mismatch.
 nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
-    /// Sub-half-point differences map to the same device pixel at 2x.
-    static let contentOffsetTolerance: CGFloat = 0.5
+    /// Every lane must consume the identical published translation. Any
+    /// nonzero span is a synchronization failure, even below one device pixel.
+    static let contentOffsetTolerance: CGFloat = 0
     /// The contract is exact: every lane shows the same project frame.
     static let allowedFrameSpan = 0
     /// Playback tolerance, and the only reason it is not 0.
@@ -480,7 +481,7 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
     }
 
     /// A single lane is trivially synchronized; two or more must agree exactly
-    /// on the frame and within one device pixel on the translation.
+    /// on both the frame and the translation.
     static func isSynchronized(
         _ samples: [TimelineRetainedLaneFrameSample],
         isPlaying: Bool = false

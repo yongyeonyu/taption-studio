@@ -78,6 +78,15 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         viewportWidth: 1_000,
         displayScale: 2
     )
+    let retainedPresentation = WaveformRetainedPagePlan.exactPresentation(
+        window: WaveformRetainedPageWindow(originX: 500, width: 4_000),
+        contentOffsetX: -1_000
+    )
+    _ = retainedPresentation.window
+    _ = retainedPresentation.contentOffsetX
+    _ = retainedPresentation.pageLocalTranslationX
+    _ = retainedPresentation.hostTranslationX
+    _ = retainedPresentation.correctionX
     _ = TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame
     _ = TrackpadFrameDetentMetrics.stepDelta(translation: 32)
     _ = TrackpadFrameDetentMetrics.hapticTickCount(detentCount: 3)

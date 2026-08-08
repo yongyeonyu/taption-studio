@@ -3,7 +3,8 @@ import Foundation
 import Testing
 @testable import TaptionCoreEngine
 
-/// Contract `01.05.00`: the retained waveform page decision layer.
+/// Contract `01.07.00`: the retained waveform page decision layer and exact
+/// synchronous presentation placement.
 ///
 /// The values here are the exact geometry the two app implementations produced
 /// before the move (waveform pixel window and retained content layer window),
@@ -140,6 +141,48 @@ struct WaveformRetainedPagePlanTests {
                 trailingViewportCount: 1.5
             ) == nil
         )
+    }
+
+    // MARK: - Exact presentation placement
+
+    @Test func pageAndHostComposeToTheCanonicalOffsetWithNoCorrection() {
+        let window = WaveformRetainedPageWindow(
+            originX: 8_742.5,
+            width: 9_562
+        )
+        let presentation = WaveformRetainedPagePlan.exactPresentation(
+            window: window,
+            contentOffsetX: -12_345.5
+        )
+
+        #expect(presentation.window == window)
+        #expect(presentation.contentOffsetX == -12_345.5)
+        #expect(presentation.pageLocalTranslationX == -8_742.5)
+        #expect(presentation.hostTranslationX == -3_603)
+        #expect(
+            presentation.pageLocalTranslationX
+                + presentation.hostTranslationX == -12_345.5
+        )
+        #expect(presentation.correctionX == 0)
+    }
+
+    @Test func exactPresentationSanitizesOnlyDegenerateInputs() {
+        let presentation = WaveformRetainedPagePlan.exactPresentation(
+            window: WaveformRetainedPageWindow(
+                originX: .nan,
+                width: .infinity
+            ),
+            contentOffsetX: .nan
+        )
+
+        #expect(
+            presentation.window
+                == WaveformRetainedPageWindow(originX: 0, width: 1)
+        )
+        #expect(presentation.contentOffsetX == 0)
+        #expect(presentation.pageLocalTranslationX == 0)
+        #expect(presentation.hostTranslationX == 0)
+        #expect(presentation.correctionX == 0)
     }
 
     // MARK: - Reuse gate

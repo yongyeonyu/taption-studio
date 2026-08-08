@@ -226,7 +226,8 @@ struct TaptionEngineImportBoundaryTests {
         #expect(carryOverAdapter.contains("deinit {"))
     }
 
-    /// Engine contract `01.05.00`: the retained waveform page decision layer.
+    /// Engine contract `01.07.00`: the retained waveform page decision layer
+    /// and exact synchronous presentation placement.
     ///
     /// Owner item ("웨이브폼 오류가 계속 발생하는데 별도 함수로 빼서 패키지로 묶고
     /// 호출하는 함수 확인해서 최적화 해줘"). The page placement existed twice —
@@ -263,6 +264,7 @@ struct TaptionEngineImportBoundaryTests {
             "public static func uncoveredViewportRatio",
             "public static func presentsCurrentGeometry",
             "public static func staleContentTransform",
+            "public static func exactPresentation",
             "public static func clampedResidentViewportCount",
             "public static func symmetricTrailingViewportCount"
         ] {
