@@ -270,6 +270,7 @@ extension ContentViewModel {
         let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
         let outputFormat = editorInterfaceSettings.videoExportFormat
         let fallbackBaseName = subtitleVideoExportBaseName
+        let canvasSettings = videoCanvasDisplaySettings
 
         clearPreparedSubtitleVideoExport(removeFile: true)
         isSubtitleVideoExportPickerPresented = false
@@ -308,6 +309,7 @@ extension ContentViewModel {
                     outputFormat: outputFormat,
                     fallbackBaseName: fallbackBaseName,
                     fps: normalizedFPS,
+                    canvasSettings: canvasSettings,
                     reportProgress: { progress in
                         await progressRelay.report(progress)
                     }

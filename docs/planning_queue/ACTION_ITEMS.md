@@ -9,14 +9,16 @@ item when its outcome is complete. Git retains completed history.
 
 ### RB-001 — Close timeline and waveform synchronization
 
-- Finish PR #21 without changing frame truth, subtitle timing or established
-  interaction semantics. Waveform, ruler, playhead, clips and subtitle segments
-  must consume one frame-to-X presentation packet during direct-touch and
-  trackpad movement in normal and edit modes.
+- The waveform-delay candidate is implemented on the separate waveform-delay
+  branch and is awaiting merge into `main`; do not reimplement the same fix on
+  `main` while that merge is pending.
+- After merge, review the merged diff and prove that waveform, ruler, playhead,
+  clips and subtitle segments still consume one frame-to-X presentation packet
+  during direct-touch and trackpad movement in normal and edit modes.
 - Closure requires zero relative presentation drift, no disappearing/fading or
-  resolution substitution, focused source proof and representative physical
-  motion evidence. Reread the live branch, worktree and current-session evidence
-  before acting; do not duplicate transient state here.
+  resolution substitution, focused source/test proof and representative
+  physical motion evidence from the merged `main` SHA. Until those gates pass,
+  this remains a release blocker rather than a completed item.
 
 ### RB-002 — Cut the first stable public candidate
 
@@ -64,11 +66,19 @@ item when its outcome is complete. Git retains completed history.
 
 ### PV-002 — VAD-to-final-DL timing quality
 
-- Run Auto Caption on representative real speech and confirm the final DL stage
-  consumes the paired interval from prior speech end to following speech start.
-  Check short-silence adjustment, long-silence preservation, exact-cut
-  sovereignty and the final cut-magnet order from current device logs and
-  visible subtitle timing.
+- Run Auto Caption on representative real speech on the candidate SHA/build and
+  retain the device log plus the generated subtitle artifact.
+- Confirm the processing record is exactly `VAD -> Whisper using VAD
+  boundaries -> LoRA once -> final DL once -> cut-boundary magnet once ->
+  publish`; there must be no second DL or snap pass hidden in a post-publish
+  callback.
+- For each selected utterance, compare the previous speech end and next speech
+  start from VAD with the final subtitle frames. Prove that the intervening
+  silence is applied to the following boundary as intended, while short silence
+  is adjusted and long silence is preserved.
+- Check exact-cut sovereignty, final frame boundaries and visible subtitle
+  timing. Record the model/VAD/LoRA/DL identifiers, candidate SHA/build and
+  representative media so a later run can be compared rather than inferred.
 
 ### PV-003 — Export and professional-editor handoff
 
@@ -89,44 +99,104 @@ item when its outcome is complete. Git retains completed history.
 
 ## Bug
 
-### BUG-001 — Resolve playhead knob-shape contract conflict
-
-- Decide whether precise scrub/shuttle-zero uses the current square policy or
-  the circle expected by `TrackpadShuttleAudioAndKnobShapeTests`, then align one
-  source of truth and its focused proof without changing unrelated shuttle
-  behavior.
-
 ### BUG-002 — Improve similar-speaker separation
 
 - Reproduce the two-similar-female-voice failure on representative audio and
   compare current separation confidence, cluster score, minority-window share
   and FluidAudio versus built-in routing before changing the diarization policy.
 
-### BUG-003 — Restore reopened-project video-info diagnostics
+### BUG-003 — Reconcile reopened-project video-info diagnostics
 
-- Make `video_info_opened` report the restored media details used by the visible
-  card after project reopen instead of an empty stale `videoState.details`
-  snapshot. Preserve project-open behavior and run a details-only focused sweep.
+- Source check on current `main`: the visual popup path is already repaired by
+  `VideoInfoSourceMetadataStore` and `VideoTimelinePopupViews`, which load
+  source metadata when the reopened presentation has no technical details.
+  The diagnostic path is **not** repaired: `ContentViewModel.openVideoInfo()`
+  (`ios/Taption/UI/Release/ContentViewModel.swift`) still logs
+  `videoState.details`, while the project-reopen paths in
+  `ContentViewModel+AISSProjectOpen.swift` and
+  `ContentViewModel+MediaMetadata.swift` intentionally rebuild a presentation
+  with empty details. The existing reopen test documents this exact mismatch
+  and only proves the popup's later source load.
+- Keep project-open behavior unchanged, but make the event use the same resolved
+  source metadata as the visible card, or emit one explicit pending/unknown
+  event followed by one reconciled event after the source load. Do not emit a
+  misleading `status=ok` row containing the stale empty snapshot.
+- Add a reopened-project-focused test that asserts the `video_info_opened`
+  fields (or the documented pending/reconciled pair) agree with the popup source
+  metadata. Remove this item only after source proof and a fresh log confirm the
+  fix on the current candidate; the current source does not justify marking it
+  complete.
 
 ### BUG-004 — Unify the Learning popup presentation
 
-- Route Settings → System → Learning through the shared popup presentation
-  owner while preserving its actions, state, accessibility and iPad/iPhone
-  layout behavior.
+- The presentation route is already shared: `EditorSettingsPopupView` closes
+  settings and sets the Learning state, and `EditorCanvasView` presents
+  `SubtitleLearningHostView` in the in-canvas overlay family. The shared
+  `.taptionMainScreenPopupChrome` is also covered by
+  `TaptionStudioSoftVisualSystemTests`; this is no longer a routing task.
+- Remaining work is a single size/style contract. `SubtitleLearningHostView`
+  currently resolves `PopupViewportPolicy.panelSize` from the regular
+  `EditorSettingsPopupView.Metrics.regularPopupWidth/Height` (640x560), while
+  Settings resolves compact and regular metrics separately. Centralize the
+  preferred width/height, panel inset, stack spacing, header/footer heights,
+  scroll budget, safe-area handling, scrim, corner radius, border, shadow,
+  title/button typography, close affordance and control height in one popup
+  metrics owner used by both paths. Compact iPhone/iPad-width behavior must not
+  silently fall back to the regular Learning size.
+- Owners to update or review: `SubtitleLearningHostView.swift`,
+  `EditorSettingsPopupView.swift`, `EditorSettingsPopupComponents.swift`,
+  `PopupViewportPolicy.swift` and `TaptionControlMetrics.swift`. Preserve all
+  Learning actions, state, accessibility identifiers and shared iPad/iPhone
+  behavior.
+- Add source/layout tests for compact and regular resolved sizes and shared
+  chrome, plus simulator host smoke and one physical iPad/iPhone visual check.
+  Do not close this item until the two popups have the same measured panel
+  geometry and chrome, not merely the same modifier name.
 
 ## Performance
 
 ### PERF-001 — Adaptive retained-page capacity and I/O throughput
 
-- Replace the fixed retained timeline-page baseline with a byte-capped adaptive
-  target that can expand to the measured hardware limit and contracts under
-  memory or thermal pressure. Ruler, waveform, clip and subtitle surfaces must
-  retain one frame interval and generation.
-- Keep decode, raster preparation, file I/O and allocation-heavy work outside
-  input callbacks. Measure cache hits/misses, resident bytes/range,
-  refill/eviction latency, queue depth, throughput, I/O wait and stale-result
-  rejection against the current gates in `VALIDATION.md`; never trade visible
-  synchronization for throughput.
+- The deterministic 4–10 viewport policy already exists in
+  `AdaptiveRetainedPageCapacityPolicy.swift`, including byte-budget scaling,
+  shedding contraction and the shared interaction/settle hold. It is consumed
+  through several independent call sites rather than one immutable packet:
+  `WaveformPanelView.swift` resolves the waveform page,
+  `TimelineTrackHostView.swift` resolves the retained content layer,
+  `SubtitleFrameTrackView.swift` resolves subtitle diagnostics, and
+  `TimelineSegmentMaterializationWindowCache.swift` resolves the subtitle
+  materialization range through `SubtitleSegmentPanPrefetchWindowPolicy`.
+  Verify that all four surfaces sample the same capacity, generation and frame
+  interval for one resolve; a policy existing in source is not proof of atomic
+  cross-lane residency.
+- Audit `WaveformRetainedRenderWindowCache`/
+  `WaveformRetainedRenderWindowPolicy` and the retained content-layer window in
+  `TimelineTrackHostView.swift` for geometry replacement when capacity changes.
+  A capacity change must be held during interaction, contracted immediately
+  under pressure, and adopted only at an allowed generation boundary without a
+  blank or resolution downgrade.
+- The peak cache already has bounded pieces but still needs end-to-end evidence:
+  `WaveformAsyncPeakMemoizer` in `WaveformAsyncLoader.swift` uses an 8-entry
+  LRU plus a live byte limit; `WaveformPeakDiskCache` uses 24 files/96 MiB and
+  performs mapped reads, atomic writes and pruning. Confirm these operations
+  remain on utility/background work, never the input callback, and measure
+  resident bytes, hit/miss source, eviction, read/write duration and failed or
+  stale-result rejection. Existing `waveform_loaded` rows expose peak count,
+  elapsed time and cache source, but not the full byte/queue/I/O story.
+- `TimelineSegmentMaterializationWindowCache` and
+  `TimelineWaveformGPUScene` already expose range/refill and drawable
+  back-pressure traces; extend the performance evidence only where needed to
+  join those records with cache bytes, queue depth, refill/eviction latency and
+  the retained page generation. `TimelineRetainedLaneResidencyProbe` is a
+  DEBUG/accessibility diagnostic, not a shipping throughput proof.
+- Focused proof owners/tests: `AdaptiveRetainedPageCapacityPolicyTests`,
+  `TimelineSegmentMaterializationWindowCacheTests`,
+  `WaveformRetainedRenderWindowPolicyTests`,
+  `WaveformAsyncLoaderTests`, `WaveformPeakPersistenceCapTests` and
+  `TimelineRetainedLaneResidencyProbeTests`, followed by representative
+  physical drag/playback memory and I/O evidence against the gates in
+  `docs/quality_validation/VALIDATION.md`. Never trade visible synchronization
+  or stale-result rejection for throughput.
 
 ## Feature
 

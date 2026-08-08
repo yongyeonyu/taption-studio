@@ -175,6 +175,9 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         store.setPreciseScrubbing(true)
         #expect(store.knobShape == .square)
         #expect(store.preciseScrubRate == TrackpadPreciseScrubRatePolicy.initialRate)
+        // The gesture layer releases precise scrub before a shuttle can begin;
+        // keep this store sequence faithful to that mutually exclusive route.
+        store.setPreciseScrubbing(false)
         store.setShuttling(true)
         #expect(store.knobShape == .circle)
         store.setShuttleRate(1.5)

@@ -53,6 +53,7 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let outputFormat: EditorInterfaceSettings.VideoExportFormat
     let renderWidth: Int
     let renderHeight: Int
+    let canvasSettings: VideoCanvasDisplaySettings
     let fps: Double
     let duration: TimeInterval
     let outputFilename: String
@@ -127,6 +128,7 @@ enum BurnedSubtitleVideoExportRenderer {
         fallbackBaseName: String,
         fps: Double,
         allowExportSessionFallback: Bool = true,
+        canvasSettings: VideoCanvasDisplaySettings = .default,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
         guard let source else {
@@ -148,7 +150,8 @@ enum BurnedSubtitleVideoExportRenderer {
             outputFormat: outputFormat,
             fps: fps,
             sourceProfile: sourceProfile,
-            deviceProfile: deviceProfile
+            deviceProfile: deviceProfile,
+            canvasSettings: canvasSettings
         )
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
         guard !cues.isEmpty else {
@@ -189,7 +192,8 @@ enum BurnedSubtitleVideoExportRenderer {
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fps: Double,
         sourceProfile: BurnedSubtitleVideoSourceProfile,
-        deviceProfile: BurnedSubtitleVideoDeviceProfile
+        deviceProfile: BurnedSubtitleVideoDeviceProfile,
+        canvasSettings: VideoCanvasDisplaySettings
     ) async throws -> BurnedSubtitleVideoExportPlan {
         let tracks = try? await asset.load(.tracks)
         guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
@@ -197,7 +201,8 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         let sourceAudioTrackCount = tracks?.filter { $0.mediaType == .audio }.count ?? 0
 
-        let renderSize = await normalizedRenderSize(for: videoTrack)
+        let sourceSize = await normalizedRenderSize(for: videoTrack)
+        let renderSize = canvasSettings.canvasSize(sourceSize: sourceSize)
         guard renderSize.width > 0, renderSize.height > 0 else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
@@ -226,6 +231,7 @@ enum BurnedSubtitleVideoExportRenderer {
             outputFormat: outputFormat,
             renderWidth: even(Int(renderSize.width.rounded())),
             renderHeight: even(Int(renderSize.height.rounded())),
+            canvasSettings: canvasSettings,
             fps: normalizedFPS,
             duration: duration,
             outputFilename: "\(baseName)_자막입힘.\(outputFormat.rawValue)",
@@ -895,6 +901,7 @@ enum BurnedSubtitleVideoExportRenderer {
         let fps: Double
         let renderSize: CGSize
         let renderRect: CGRect
+        let canvasSettings: VideoCanvasDisplaySettings
 
         private let signatures: [String]
         private let renderedCues: [SubtitleVideoExportRenderedCue]
@@ -925,6 +932,7 @@ enum BurnedSubtitleVideoExportRenderer {
             renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer,
             placement: CGAffineTransform,
             renderSize: CGSize,
+            canvasSettings: VideoCanvasDisplaySettings = .default,
             capacity: Int
         ) {
             self.startTimes = startTimes
@@ -938,6 +946,7 @@ enum BurnedSubtitleVideoExportRenderer {
             self.placement = placement
             self.renderSize = renderSize
             self.renderRect = CGRect(origin: .zero, size: renderSize)
+            self.canvasSettings = canvasSettings
             self.capacity = max(1, capacity)
         }
 
@@ -1166,6 +1175,7 @@ enum BurnedSubtitleVideoExportRenderer {
             renderer: overlayRenderer,
             placement: placement,
             renderSize: renderSize,
+            canvasSettings: plan.canvasSettings,
             capacity: 24
         )
     }
@@ -1182,24 +1192,96 @@ enum BurnedSubtitleVideoExportRenderer {
         let renderSize = timeline.renderSize
         let renderRect = timeline.renderRect
         let extent = source.extent
-        let scaledSource: CIImage
-        if extent.width > 0, extent.height > 0,
-           abs(extent.width - renderSize.width) > 0.5
-            || abs(extent.height - renderSize.height) > 0.5
-            || extent.minX != 0 || extent.minY != 0 {
-            let normalize = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
-                .concatenating(CGAffineTransform(
-                    scaleX: renderSize.width / extent.width,
-                    y: renderSize.height / extent.height
-                ))
-            scaledSource = source.transformed(by: normalize)
-        } else {
-            scaledSource = source
-        }
+        let scaledSource = transformedSourceFrame(
+            source,
+            renderSize: renderSize,
+            settings: timeline.canvasSettings
+        )
         guard let overlay = timeline.overlay(at: presentationTime) else {
             return scaledSource.cropped(to: renderRect)
         }
         return overlay.composited(over: scaledSource).cropped(to: renderRect)
+    }
+
+    /// Normalizes the decoded source into the selected canvas. This is applied
+    /// once at the final composed asset, so a project containing multiple clips
+    /// receives exactly the same aspect/fit policy for every clip.
+    private nonisolated static func transformedSourceFrame(
+        _ source: CIImage,
+        renderSize: CGSize,
+        settings: VideoCanvasDisplaySettings
+    ) -> CIImage {
+        let extent = source.extent
+        guard extent.width > 0, extent.height > 0,
+              renderSize.width > 0, renderSize.height > 0 else {
+            return source
+        }
+
+        let normalized = source.transformed(
+            by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+        )
+        let sourceSize = extent.size
+        let target = CGRect(origin: .zero, size: renderSize)
+        let destination: CGRect
+        switch settings.fitMethod {
+        case .stretch:
+            destination = target
+        case .fill:
+            destination = aspectFillRect(contentSize: sourceSize, in: target)
+        case .fit, .actual, .custom:
+            destination = SubtitleOverlayPresentationMetrics.aspectFitRect(
+                contentSize: sourceSize,
+                in: target
+            )
+        }
+
+        let baseTransform = CGAffineTransform(
+            translationX: destination.minX,
+            y: destination.minY
+        ).concatenating(
+            CGAffineTransform(
+                scaleX: destination.width / sourceSize.width,
+                y: destination.height / sourceSize.height
+            )
+        )
+        let adjustedTransform: CGAffineTransform
+        if settings.appliesCustomSourceTransform {
+            let center = CGPoint(x: target.midX, y: target.midY)
+            adjustedTransform = baseTransform
+                .concatenating(CGAffineTransform(
+                    translationX: -center.x,
+                    y: -center.y
+                ))
+                .concatenating(CGAffineTransform(
+                    scaleX: settings.effectiveScaleX,
+                    y: settings.effectiveScaleY
+                ))
+                .concatenating(CGAffineTransform(
+                    translationX: center.x + settings.effectivePosition.x,
+                    y: center.y + settings.effectivePosition.y
+                ))
+        } else {
+            adjustedTransform = baseTransform
+        }
+
+        let background = CIImage(color: CIColor.black).cropped(to: target)
+        return normalized
+            .transformed(by: adjustedTransform)
+            .composited(over: background)
+            .cropped(to: target)
+    }
+
+    private nonisolated static func aspectFillRect(contentSize: CGSize, in bounds: CGRect) -> CGRect {
+        guard contentSize.width > 0, contentSize.height > 0,
+              bounds.width > 0, bounds.height > 0 else { return bounds }
+        let scale = max(bounds.width / contentSize.width, bounds.height / contentSize.height)
+        let size = CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
+        return CGRect(
+            x: bounds.midX - size.width / 2,
+            y: bounds.midY - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
     }
 
     private nonisolated static func makeVideoComposition(

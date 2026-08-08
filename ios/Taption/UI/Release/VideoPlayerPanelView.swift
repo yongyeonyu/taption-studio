@@ -1702,28 +1702,17 @@ struct VideoPlayerPanelView: View {
                                     .zIndex(20_000)
                             }
 
-                            VideoCanvasControlsMenuView(
-                                settings: videoCanvasDisplaySettings,
-                                onUpdate: onUpdateVideoCanvasDisplaySettings,
-                                onApplyAll: onApplyVideoCanvasDisplaySettingsToAllClips,
-                                // Owner: tapping the custom preset enters adjust mode
-                                // directly instead of routing through a numeric menu.
-                                onRequestCanvasAdjustMode: {
-                                    if !isCanvasAdjustModeActive {
-                                        toggleCanvasAdjustMode()
-                                    }
-                                },
+                            // The canvas below this widget is part of the
+                            // card's placement rect; without it the card was
+                            // clamped to the video widget and lost its last
+                            // rows.
+                            canvasControlsMenu(
                                 compact: compact,
-                                // The canvas below this widget is part of the
-                                // card's placement rect; without it the card was
-                                // clamped to the video widget and lost its last
-                                // rows.
                                 availableHeight: max(
                                     proxy.size.height,
                                     canvasControlsAvailableHeight
                                 ),
-                                availableWidth: proxy.size.width,
-                                isPresented: canvasControlsPresentedBinding
+                                availableWidth: proxy.size.width
                             )
 
                             VideoCanvasAdjustModeButton(
@@ -1815,6 +1804,29 @@ struct VideoPlayerPanelView: View {
         } message: { confirmation in
             Text(confirmation.message)
         }
+    }
+
+    @ViewBuilder
+    private func canvasControlsMenu(
+        compact: Bool,
+        availableHeight: CGFloat,
+        availableWidth: CGFloat
+    ) -> some View {
+        VideoCanvasControlsMenuView(
+            settings: videoCanvasDisplaySettings,
+            onUpdate: onUpdateVideoCanvasDisplaySettings,
+            onApplyAll: onApplyVideoCanvasDisplaySettingsToAllClips,
+            onRequestCanvasAdjustMode: {
+                if !isCanvasAdjustModeActive {
+                    toggleCanvasAdjustMode()
+                }
+            },
+            compact: compact,
+            availableHeight: availableHeight,
+            availableWidth: availableWidth,
+            sourceSize: videoState.resolution,
+            isPresented: canvasControlsPresentedBinding
+        )
     }
 
     private var showsTopRightCloseAction: Bool {

@@ -32,6 +32,36 @@ struct VideoPresentationStateTests {
         #expect(VideoCanvasFitMethod.allCases == [.fit, .fill, .stretch, .actual, .custom])
     }
 
+    @Test func videoCanvasResolutionSliderUsesStandardSizesForSelectedAspect() {
+        let sourceSize = CGSize(width: 3840, height: 2160)
+        let settings = VideoCanvasDisplaySettings(aspectRatioPreset: .ratio16x9)
+        let options = settings.resolutionOptions(sourceSize: sourceSize)
+
+        #expect(options.first(where: { $0.preset == .fullHD1080 })?.size == CGSize(width: 1920, height: 1080))
+        #expect(options.first(where: { $0.preset == .qhd1440 })?.size == CGSize(width: 2560, height: 1440))
+        #expect(options.first(where: { $0.preset == .custom })?.size == CGSize(width: 1920, height: 1080))
+
+        let square = VideoCanvasDisplaySettings(
+            resolutionPreset: .fullHD1080,
+            aspectRatioPreset: .ratio1x1
+        )
+        #expect(square.canvasSize(sourceSize: sourceSize) == CGSize(width: 1080, height: 1080))
+
+        let vertical = VideoCanvasDisplaySettings(
+            resolutionPreset: .fullHD1080,
+            aspectRatioPreset: .ratio9x16
+        )
+        #expect(vertical.canvasSize(sourceSize: sourceSize) == CGSize(width: 1080, height: 1920))
+    }
+
+    @Test func sourceResolutionAspectChangePreservesSourcePixelArea() {
+        let settings = VideoCanvasDisplaySettings(aspectRatioPreset: .ratio4x3)
+        let size = settings.canvasSize(sourceSize: CGSize(width: 1920, height: 1080))
+
+        #expect(abs((size.width / size.height) - (4.0 / 3.0)) < 0.001)
+        #expect(abs((size.width * size.height) - (1920.0 * 1080.0)) < 1)
+    }
+
     @Test func videoCanvasDisplayLayoutTracksFitFillStretchAndCustomRect() {
         let sourceSize = CGSize(width: 1920, height: 1080)
         let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)

@@ -401,6 +401,7 @@ enum AppUIStrings {
     static let videoCanvasMenuTitle = "Canvas"
     static let videoCanvasAspectSectionTitle = "Aspect Ratio"
     static let videoCanvasFitSectionTitle = "Fit Method"
+    static let videoCanvasResolutionSectionTitle = "Resolution"
     static let videoCanvasResolutionSourceTitle = "Source Resolution"
     static let videoCanvasAspectSourceTitle = "Source Aspect"
     static let videoCanvasFitTitle = "Fit"

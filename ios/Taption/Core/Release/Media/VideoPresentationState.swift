@@ -53,6 +53,28 @@ nonisolated enum VideoCanvasResolutionPreset: String, CaseIterable, Codable, Equ
     }
 
     nonisolated func size(sourceSize: CGSize, customWidth: Int, customHeight: Int) -> CGSize {
+        size(
+            sourceSize: sourceSize,
+            customWidth: customWidth,
+            customHeight: customHeight,
+            aspectRatio: nil
+        )
+    }
+
+    nonisolated func size(
+        sourceSize: CGSize,
+        customWidth: Int,
+        customHeight: Int,
+        aspectRatio: CGFloat?
+    ) -> CGSize {
+        if let aspectRatio,
+           aspectRatio.isFinite,
+           aspectRatio > 0,
+           self != .source,
+           self != .custom,
+           let standard = standardSize(for: aspectRatio) {
+            return standard
+        }
         switch self {
         case .source:
             return sourceSize
@@ -75,6 +97,72 @@ nonisolated enum VideoCanvasResolutionPreset: String, CaseIterable, Codable, Equ
         case .custom:
             return CGSize(width: max(1, customWidth), height: max(1, customHeight))
         }
+    }
+
+    /// Returns a standard canvas size for the selected aspect ratio. Keeping
+    /// this mapping here makes the resolution slider deterministic and keeps
+    /// the preview/export paths on the same output dimensions.
+    private nonisolated func standardSize(for aspectRatio: CGFloat) -> CGSize? {
+        let landscape16x9: [CGSize] = [
+            CGSize(width: 854, height: 480),
+            CGSize(width: 1280, height: 720),
+            CGSize(width: 1920, height: 1080),
+            CGSize(width: 2560, height: 1440),
+            CGSize(width: 3840, height: 2160)
+        ]
+        let portrait9x16: [CGSize] = landscape16x9.map { CGSize(width: $0.height, height: $0.width) }
+        let square1x1: [CGSize] = [480, 720, 1080, 1440, 2160].map {
+            CGSize(width: CGFloat($0), height: CGFloat($0))
+        }
+        let landscape4x3: [CGSize] = [
+            CGSize(width: 640, height: 480),
+            CGSize(width: 960, height: 720),
+            CGSize(width: 1440, height: 1080),
+            CGSize(width: 1920, height: 1440),
+            CGSize(width: 2880, height: 2160)
+        ]
+        let ultrawide21x9: [CGSize] = [
+            CGSize(width: 1120, height: 480),
+            CGSize(width: 1680, height: 720),
+            CGSize(width: 2520, height: 1080),
+            CGSize(width: 3360, height: 1440),
+            CGSize(width: 5040, height: 2160)
+        ]
+        let levels: [CGSize]
+        if abs(aspectRatio - (16.0 / 9.0)) < 0.01 {
+            levels = landscape16x9
+        } else if abs(aspectRatio - (9.0 / 16.0)) < 0.01 {
+            levels = portrait9x16
+        } else if abs(aspectRatio - 1) < 0.01 {
+            levels = square1x1
+        } else if abs(aspectRatio - (4.0 / 3.0)) < 0.01 {
+            levels = landscape4x3
+        } else if abs(aspectRatio - (21.0 / 9.0)) < 0.01 {
+            levels = ultrawide21x9
+        } else {
+            return nil
+        }
+        switch self {
+        case .sd480: return levels[0]
+        case .hd720: return levels[1]
+        case .fullHD1080: return levels[2]
+        case .qhd1440: return levels[3]
+        case .uhd4K: return levels[4]
+        default: return nil
+        }
+    }
+}
+
+nonisolated struct VideoCanvasResolutionOption: Equatable, Identifiable, Sendable {
+    let preset: VideoCanvasResolutionPreset
+    let size: CGSize
+
+    var id: String {
+        "\(preset.rawValue)-\(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
+    }
+
+    var dimensionsText: String {
+        "\(Int(size.width.rounded())) × \(Int(size.height.rounded()))"
     }
 }
 
@@ -257,26 +345,42 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
         let source = sourceSize.width > 0 && sourceSize.height > 0
             ? sourceSize
             : CGSize(width: 1920, height: 1080)
+        let ratio = aspectRatioPreset.ratio(
+            sourceSize: source,
+            customWidth: customAspectWidth,
+            customHeight: customAspectHeight
+        )
         var size = resolutionPreset.size(
             sourceSize: source,
             customWidth: customWidth,
-            customHeight: customHeight
+            customHeight: customHeight,
+            aspectRatio: ratio
         )
         if aspectRatioPreset != .source,
-           let ratio = aspectRatioPreset.ratio(
-               sourceSize: source,
-               customWidth: customAspectWidth,
-               customHeight: customAspectHeight
-           ),
+           let ratio,
            ratio.isFinite,
            ratio > 0,
            size.width > 0,
            size.height > 0 {
+            // Keep the selected resolution's pixel area while changing only
+            // its aspect ratio. Standard presets already use the exact
+            // dimensions for that ratio; custom presets retain their area.
             let area = max(size.width * size.height, 1)
             let height = sqrt(area / ratio)
             size = CGSize(width: height * ratio, height: height)
         }
         return CGSize(width: max(1, size.width), height: max(1, size.height))
+    }
+
+    nonisolated func resolutionOptions(sourceSize: CGSize) -> [VideoCanvasResolutionOption] {
+        VideoCanvasResolutionPreset.menuPresets.map { preset in
+            var candidate = self
+            candidate.resolutionPreset = preset
+            return VideoCanvasResolutionOption(
+                preset: preset,
+                size: candidate.canvasSize(sourceSize: sourceSize)
+            )
+        }
     }
 
     static func clampedScale(_ value: Double) -> Double {

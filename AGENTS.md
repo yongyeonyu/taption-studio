@@ -90,6 +90,30 @@ product documents or skills.
   frame accuracy, tests or required runtime evidence merely to reduce tokens or
   line count.
 
+## Branch and pull-request workflow
+
+- Keep one approved task or batch on one topic branch and in one pull request.
+  Do not mix unrelated fixes, cleanup or experiments into that branch or PR.
+- Use an isolated branch and worktree plus a Draft PR by default for runtime
+  bugs, performance work, architecture or data-model changes, new features,
+  dependency changes, or edits crossing multiple `CODEMAP` owners. A direct
+  `main` commit is allowed only when the owner explicitly requests it; small
+  documentation or copy-only changes do not require a PR when directly
+  authorized.
+- Keep `main` unchanged until the PR's changed paths match the approved
+  allowlist, focused tests or CI have run, required runtime evidence is stated,
+  and remaining evidence gaps are visible. Never merge a PR without explicit
+  owner approval.
+- Before PR handoff, report the changed owners and paths, behavior and data
+  impact, validation results, device-only gates, and rollback boundary. A
+  second-agent review may inspect the PR but must not silently expand its scope.
+- Parallel coding work uses separate worktrees, topic branches and PRs with
+  disjoint file ownership. Do not let multiple agents edit the same timeline
+  core or shared worktree concurrently.
+- Branch protection and required CI are GitHub repository settings. Verify
+  their actual state before describing `main` as protected or a check as
+  required; agent instructions alone do not establish either control.
+
 ## Universal safety
 
 - Search with `rg` and edit narrowly. Do not rewrite unrelated files or clean
