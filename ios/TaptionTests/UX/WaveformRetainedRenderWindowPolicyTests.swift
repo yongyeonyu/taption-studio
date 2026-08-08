@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import XCTest
 @testable import Taption
 
@@ -584,5 +585,27 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
                 displayScale: 2
             )
         )
+    }
+
+    /// Build 56 proved that correct tile geometry is insufficient when an
+    /// offset-only ZStack shrink-wraps to one tile and SwiftUI centers it in
+    /// the complete retained page. Pin the concrete renderer to layout-owned,
+    /// contiguous placement so the pixels consume the package tile order
+    /// without a second coordinate system.
+    func testRetainedWaveformTilesUseContiguousLayoutInsteadOfOffsets() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/WaveformPanelView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(source.contains("HStack(alignment: .top, spacing: 0)"))
+        XCTAssertFalse(source.contains(".offset(x: renderWindow.startX"))
+        XCTAssertFalse(source.contains("renderOriginX"))
     }
 }

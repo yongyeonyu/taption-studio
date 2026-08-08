@@ -1134,7 +1134,6 @@ struct WaveformPanelView: View {
                         cache: cache,
                         speechRanges: speechRanges,
                         renderWindows: retainedWaveformRenderWindows,
-                        renderOriginX: retainedPixelWindow.startX,
                         waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
                         totalFrames: totalFrames,
@@ -1163,7 +1162,6 @@ struct WaveformPanelView: View {
                                 )
                             )
                         ],
-                        renderOriginX: 0,
                         waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
                         totalFrames: totalFrames,
@@ -2189,7 +2187,6 @@ private struct WaveformPlaybackHighlightedDetailView: View {
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
     let renderWindows: [WaveformRetainedRenderWindow]
-    let renderOriginX: CGFloat
     let waveformDuration: TimeInterval
     let nleTimelineClips: [AISSProjectMappedClip]
     let totalFrames: Int
@@ -2212,7 +2209,13 @@ private struct WaveformPlaybackHighlightedDetailView: View {
             ),
             clipIndex: clipIndex
         )
-        ZStack(alignment: .topLeading) {
+        // Contiguous layout is intentional. An offset-only ZStack shrink-wraps
+        // to one tile and is then centered inside the full retained page,
+        // shifting every tile's time mapping at high zoom. A zero-spacing
+        // HStack owns the complete page width in layout space, so tile 0 starts
+        // at the page origin and every following tile begins at the exact prior
+        // tile end without any presentation correction.
+        HStack(alignment: .top, spacing: 0) {
             ForEach(renderWindows.indices, id: \.self) { index in
                 let renderWindow = renderWindows[index]
                 DetailedWaveformView(
@@ -2224,7 +2227,6 @@ private struct WaveformPlaybackHighlightedDetailView: View {
                     usesResidentStaticSurface: usesResidentStaticSurface
                 )
                 .frame(width: renderWindow.width)
-                .offset(x: renderWindow.startX - renderOriginX)
             }
         }
         .onReceive(playTimePublisher) { timeInfo in
