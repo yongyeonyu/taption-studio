@@ -42,6 +42,38 @@ Feature-owned async work must have cancellation, stale-result rejection,
 memory/thermal handling and a single publication owner before it is connected
 to the app model.
 
+## Target app composition
+
+Grow the app through independently testable owners rather than additional
+shared mutable `ContentViewModel` state. Introduce only the owners needed by an
+approved feature, using this target composition as the direction:
+
+```text
+AppCoordinator
+├── ProjectStore
+├── MediaStore
+├── TimelineStore
+├── TranscriptStore
+├── SubtitleStore
+├── SpeechAnalysisStore
+├── SpeakerStore
+├── StyleStore
+└── ExportStore
+```
+
+- Stores own domain state and mutations through explicit commands.
+- Cross-feature reads use immutable snapshots with a named generation.
+- Cross-feature writes route through the destination owner's command API.
+- A presentation packet may combine snapshots for one screen, but it may not
+  become a second mutable document.
+- Transcript, Subtitle, Script, Translation, edit decisions, Voice Clip and
+  Word Motion remain separate domain meanings even when one derives another.
+
+Extract an existing responsibility only when an approved feature or reproduced
+bug needs that boundary. Project persistence and canonical Transcript are the
+first extraction candidates after current stabilization; do not start a
+whole-app rewrite.
+
 ## Integration gate
 
 A net-new feature is not ready to merge until:

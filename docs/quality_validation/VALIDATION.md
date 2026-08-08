@@ -39,6 +39,49 @@ A Draft PR, dirty worktree, simulator-only result, static screenshot or local
 version edit is not a stable public candidate. Any source change after the cut
 invalidates the old candidate for the next physical or distribution cycle.
 
+## Reproducible source-build gate
+
+- Xcode Cloud and release build hooks must not fetch copy or model inputs,
+  require a content-service secret, or mutate tracked source and resources.
+- Help and app copy come only from committed `Language/screens/*.json` plus
+  committed generated resources. The pre-build hook runs read-only localization
+  and documentation checks and fails if the tracked worktree changes.
+- A build reports the exact Git SHA, version/build and dependency/model
+  provenance. The same frozen inputs must be sufficient to reproduce the same
+  app content without Notion or another mutable external source.
+
+## Commercial project-durability gate
+
+A native `.taptionproj` implementation is not public-release ready until
+focused fault-injection and representative Files/iCloud/external-media tests
+prove:
+
+- one complete generation is published or the previous complete generation
+  remains readable after cancellation, crash, low storage and write failure;
+- schema migration is versioned, repeatable, non-destructive and retains an
+  openable pre-migration copy until the new package validates;
+- external bookmarks, managed media, missing-media relink, duplicate/rename,
+  Consolidate Media and iCloud conflict-copy behavior preserve project truth;
+- SRT and FCPXML are regenerated derivatives and cannot become newer competing
+  document authorities.
+
+## Shipping localization gate
+
+- English and Korean public shipping entries, Help, errors/recovery,
+  privacy/consent and accessibility labels are authored and reviewed.
+- `build_localization.py report` shows zero `N/A` for the English and Korean
+  shipping catalog. Runtime automatic translation is not release proof.
+- Focused localization tests prove stable keys, placeholder parity, generated
+  resource agreement and English fallback without exposing `N/A`.
+
+## Device-surface regression matrix
+
+Project schema, edit commands, frame meaning and export semantics must agree on
+iPad and iPhone even when the visible feature set differs. Run physical proof
+on every device surface touched by a change. Advanced iPad-only presentation
+does not require duplicating its exact layout on iPhone, but opening, editing,
+saving and exporting the same project may not lose hidden data.
+
 ## Current performance gates
 
 Recheck the named source constant before reporting a changed value.

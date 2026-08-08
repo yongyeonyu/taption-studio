@@ -10,17 +10,17 @@
 
 - Produce the first stable public candidate before starting another product
   feature.
-- Close the active timeline/waveform stabilization work, reconcile the current
-  main-worktree speech changes, align documentation and version ownership, then
-  cut one physical-device candidate.
+- Close the active timeline/waveform stabilization work first. Then close the
+  native-project durability and reviewed Korean-localization release blockers
+  before calling a build the first paid public candidate.
 - Do not begin net-new feature implementation unless the owner explicitly
   overrides this stabilization priority.
 
 ## Active handoff
 
-- Preserve every pre-existing dirty path in the main worktree. The current
-  speech/VAD final-timing batch is independent from this documentation batch
-  and must not be overwritten, staged or folded into an unrelated commit.
+- Preserve every pre-existing dirty path in every worktree. Documentation,
+  build-pipeline and project-format work must not be folded into PR #21's
+  timeline source changes.
 - PR #21 (`codex/fix-waveform-delay`) is the active timeline/waveform
   stabilization branch while GitHub reports it open. Re-read the remote PR and
   its local worktree before review; the committed PR head, local dirty source

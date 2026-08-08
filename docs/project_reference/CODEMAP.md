@@ -23,6 +23,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Area | Primary owner | Focused proof starts at |
 |---|---|---|
 | User-visible copy | `Language/screens/*.json`, `build_localization.py`, `AppUILocalization.swift` | localization check, `AppUIStringsTests` |
+| Reproducible Xcode Cloud pre-build | `ios/ci_scripts/ci_pre_xcodebuild.sh`, `ios/Scripts/build_localization.py`, `ios/Scripts/validate_documentation.py` | `ios/Scripts/test_ci_pre_xcodebuild.py`, `ios/Scripts/test_build_localization.py` |
 | Media open/import | `ContentViewModel+Media*.swift`, `+Import.swift`, `+LoadedMediaSession.swift` | `ContentViewModelTests+Import`, media-open tests |
 | Project open/save | `ContentViewModel+*ProjectOpen.swift`, `+LocalProjectSave.swift`, `Core/Common/Project/` | project persistence/import tests |
 | Playback clock | `Core/Engine/Frame/PlaybackRefreshClock.swift` adapter, `Packages/TaptionCoreEngine/Playback/`, `VideoPlaybackUXController.swift`, `ContentViewModel+Playback*.swift` | `PlaybackRefreshClockTests`, `VideoPlaybackUXControllerTests`, `TaptionCoreEngineTests` |

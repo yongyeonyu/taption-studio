@@ -2,10 +2,10 @@
 
 ## Product statement
 
-Taption is a local-first mobile subtitle production studio that performs Auto
-Caption and speaker analysis on device, supports frame-exact editing through
-touch and trackpad input, and hands the result off as finished video, subtitle
-assets or a project for professional editing tools.
+Taption is a local-first spoken-content editor and mobile subtitle production
+studio. It performs Auto Caption and speaker analysis on device, supports
+frame-exact editing through touch and trackpad input, and hands the result off
+as finished video, subtitle assets or a project for professional editing tools.
 
 Taption is not defined only as an iPad Auto Caption app. Auto Caption is one
 stage of a complete production workflow:
@@ -29,11 +29,32 @@ stage of a complete production workflow:
   compatibility claims require evidence from the receiving tool.
 - **Evidence backed:** source, tests, build, install/readback, physical behavior
   and distribution state are reported separately.
-- **Shared product behavior:** iPad and iPhone expose the same public behavior;
-  only layout and resource tuning may differ.
+- **Shared product meaning:** iPad and iPhone use the same project schema,
+  frame/edit semantics and export meaning. Layout, resource policy and exposed
+  editing surfaces may differ when project interoperability is lossless.
+
+## Canonical data meanings
+
+Do not overload subtitles with every spoken-content responsibility. As the
+matching feature is introduced, keep these meanings separate:
+
+| Data | Meaning |
+|---|---|
+| Transcript | what was spoken, including word timing, confidence, speaker and recognition provenance |
+| Subtitle | what is shown on screen, including segmentation and style |
+| Script | text intended for recording or synthesized voice |
+| Translation | a language-specific track derived without replacing its source |
+| Edit decision list | non-destructive clip decisions derived from transcript review |
+| Voice clip | recorded or synthesized audio installed on an owned audio lane |
+| Word Motion | word-level visual timing and presentation overrides |
 
 ## Current product boundary
 
 Taption remains a single-video-track subtitle-focused NLE. A new network
 service, generative feature, media track or compatibility format is a separate
 product scope and cannot silently alter subtitle, project or export truth.
+
+Taption does not compete as a full multicam, color-grading, transition-library
+or cloud-publishing NLE. Its owned advantage is local Korean spoken-content
+analysis, precise review and correction, text-driven non-destructive cleanup,
+word-level caption presentation and professional-editor handoff.

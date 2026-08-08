@@ -45,13 +45,15 @@ Language/
 - `variable`: 코드와 연결되는 고유 변수명입니다. 변경하지 않는 것을 권장합니다.
 - `source`: 기존 코드가 조회할 때 쓰는 안정적인 원문 값입니다. 변경하지 마세요.
 - `eng`: 영어 베이스입니다. 반드시 실제 문구가 있어야 합니다.
-- `kor`: 한국어입니다.
+- `kor`: 한국어입니다. 유료 한국어 공개 후보에서는 모든 shipping 및
+  accessibility 문구가 사람이 작성·검수된 값이어야 합니다.
 - `jpn`, `spa`, `fra`, `deu`, `por`, `hin`, `zho`: 각각 일본어, 스페인어,
   프랑스어, 독일어, 포르투갈어, 힌디어, 중국어(간체)용 ISO 639-2 3글자
   prefix입니다.
 - `N/A`: 직접 번역이 아직 없다는 뜻입니다. 화면에는 `N/A`가 노출되지
-  않습니다. 영어가 즉시 표시되고 Apple 온디바이스 번역이 완료되면 번역
-  결과로 바뀌며, 같은 카탈로그 버전에서는 기기 캐시를 재사용합니다.
+  않습니다. 내부 개발 후보와 한국어 이외의 미완성 언어에서는 영어가 먼저
+  표시되고 Apple 온디바이스 번역 결과를 캐시할 수 있습니다. 런타임 번역은
+  유료 한국어 공개 후보의 copy 정본이나 검수 증거가 될 수 없습니다.
 - `{value1}`, `{value2}`, `{count}`, `{filename}` 같은 표시는 실행 중 실제
   파일명·개수·오류 내용이 들어가는 자리입니다. 문장 안에서 위치는 옮겨도
   되지만 삭제하거나 이름을 바꾸면 실제 값이 빠지므로 그대로 유지합니다.
@@ -66,6 +68,9 @@ python3 ios/Scripts/build_localization.py write
 python3 ios/Scripts/build_localization.py check
 python3 ios/Scripts/build_localization.py report
 ```
+
+`report`에서 public shipping 언어의 `N/A`가 0인지 별도로 확인합니다. 현재
+공개 우선 언어는 영어와 한국어입니다.
 
 `write`는 앱 번들용 `.strings`와 `LanguageCatalog.json`을 만듭니다.
 생성된 `ios/Taption/Resources/*` 파일은 직접 편집하지 않습니다.

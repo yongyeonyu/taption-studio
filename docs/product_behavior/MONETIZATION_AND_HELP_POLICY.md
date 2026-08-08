@@ -56,6 +56,11 @@
 - `ios/Scripts/sync_notion_help.py`는 `HelpContent.swift`를 직접 쓰는 구 파이프라인이다.
   현재 정본인 `Language/screens/help.json`을 지원하도록 고치기 전에는 실행하지 않는다.
   Notion은 참고/초안 소스일 수 있지만 앱 copy의 정본은 아니다.
+- Xcode Cloud와 배포 빌드는 Notion, 네트워크 또는 외부 secret으로 Help를
+  가져오지 않는다. `ci_pre_xcodebuild.sh`는 커밋된 language catalog와 생성
+  리소스 및 현재 문서의 정합성만 읽기 전용으로 검사해야 한다.
+- Notion에서 초안을 가져오는 작업은 개발자가 명시적으로 실행하고 결과를
+  `help.json`에 검토·반영·커밋한 뒤에만 배포 입력이 될 수 있다.
 - 기능 추가/삭제/유료 정책 변경 시 Help 업데이트가 없으면 해당 작업은 미완료로 본다.
 
 ## 자동 테스트 기준

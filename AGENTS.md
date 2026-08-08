@@ -5,10 +5,14 @@
 - Taption is a local-first mobile subtitle production studio. The complete
   product definition is owned by
   `docs/product_behavior/PRODUCT_DEFINITION.md`.
-- Public behavior is shared across iPad and iPhone; only layout and resource
-  tuning may differ.
-- User-visible app strings are English. Korean menu names in discussion use
-  normal spacing such as `자동 자막` and `영상 분석`.
+- Project data, edit meaning, frame truth and export semantics are shared across
+  iPad and iPhone. Layout, resource tuning and exposed editing surfaces may
+  differ by device when every project remains losslessly interoperable.
+- English is the stable source language for user-visible copy. Every shipping
+  string must use the localization catalog, and a paid Korean public release
+  requires authored and reviewed Korean copy instead of runtime translation.
+  Korean menu names in discussion use normal spacing such as `자동 자막` and
+  `영상 분석`.
 - Source FPS, frame boundaries, subtitle timing, project data and export output
   must remain exact.
 

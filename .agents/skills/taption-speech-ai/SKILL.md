@@ -51,6 +51,8 @@ executes.
   `references/rnnoise-review.md`
 - Retained Chatterbox research contract:
   `references/chatterbox.md`
+- TTS provider candidates, exclusions and VoiceProfile gate:
+  `references/tts-engine-candidates.md`
 
 These files contain current policy or legal provenance, not run history.
 Current generated proof stays under `ios/Reports/`.
