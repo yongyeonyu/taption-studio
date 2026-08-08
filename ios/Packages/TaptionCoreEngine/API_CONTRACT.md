@@ -51,18 +51,22 @@ performance improvements do not require a version bump.
   and release decision. The per-stream store, the clock and the physical
   interaction gate remain in the app.
 - `WaveformRasterPixelWindow`, `WaveformRasterSafeWindowPolicy`: raster ceiling,
-  whole-viewport safe width and the rasterizable sub-window of a resident page.
-  Lane-specific window types and the renderers remain in the app.
+  whole-viewport safe width, the rasterizable sub-window of a resident page and
+  complete contiguous raster-safe tiling of a retained page. Lane-specific
+  window types and the renderers remain in the app.
 - `WaveformRetainedPageWindow`, `WaveformRetainedPageGeometry`,
-  `WaveformRetainedPageContentTransform`, `WaveformRetainedPagePlan`: the
+  `WaveformRetainedPageContentTransform`,
+  `WaveformRetainedPagePresentation`, `WaveformRetainedPagePlan`: the
   retained timeline page decision layer — capacity band and clamp, symmetric
   trailing pad, the single resident-page placement shared by the waveform pixel
   window and the retained content layer, the page reuse gate, the
   uncovered-viewport ratio, the present-until-replaced rule and the
   canonical-mapping transform that anchors a page presented under a newer
-  geometry. Capacity grants, refill direction, the settle hold, the raster
-  ceiling, scale clamping, the layer anchor correction and every renderer remain
-  with their existing owners; this policy consumes their results.
+  geometry, plus the exact page-local/host placement whose presentation
+  correction is always `0pt`. Capacity grants, refill direction, the settle
+  hold, the raster ceiling, scale clamping, the layer anchor correction and
+  every renderer remain with their existing owners; this policy consumes their
+  results.
 - `TrackpadFrameDetentMetrics`: fixed points-per-frame interval, detent count,
   haptic tick count and the discrete step/clamp mapping. The runtime A/B flag,
   the haptic engine and the zoom-dependent fallback remain in the app.
@@ -106,9 +110,39 @@ the package's own focused test suite pass. `WaveformPeakResult` is `@frozen` so
 its stored-value layout is stable for clients; adding stored properties requires
 a contract review and version bump.
 
-## Frozen XCFramework distribution
+## Sealed waveform runtime
 
-The local Swift package source remains Taption's canonical app integration.
+`WaveformRasterSafeWindowPolicy` and `WaveformRetainedPagePlan`, including their
+public value types, ship from the library-evolution-enabled
+`TaptionWaveformRuntime.xcframework`. Their reviewable Swift files remain beside
+the other engine sources, but `Package.swift` excludes those two files from the
+source target. `TaptionCoreEngine` exposes source-compatible public type aliases;
+it does not compile a second implementation.
+
+This is an intentional stronger boundary than source packaging:
+
+- editing either review source cannot change the app binary;
+- the builder refuses uncommitted policy source and refuses to overwrite an
+  existing runtime;
+- source and every XCFramework file have SHA-256 locks;
+- the artifact embeds the exact policy-source revision and engine contract
+  version;
+- direct clients are typechecked against iOS device, iOS simulator and macOS
+  binary slices;
+- package and architecture tests prove the public symbols resolve to the
+  `TaptionWaveformRuntime` module and that the source implementations stay
+  excluded.
+
+`Scripts/build_taption_waveform_runtime_xcframework.sh --verify-existing` is the
+mechanical integrity gate. Regeneration requires an explicit contract change:
+review the source and public API, update the appropriate contract version when
+required, deliberately replace the exact artifact and locks, and run the full
+waveform validation surface. Normal app builds never regenerate it.
+
+## Full-engine XCFramework distribution
+
+The local Swift package product remains Taption's canonical app integration;
+that product now includes the sealed waveform runtime described above.
 `ios/Scripts/build_taption_core_engine_xcframework.sh` provides an explicit
 distribution artifact for a consumer that needs the frozen public contract; it
 does not alter `taption.xcodeproj` or silently replace the app's source-package

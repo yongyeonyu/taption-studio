@@ -8,7 +8,7 @@ import Testing
 /// the Core/Engine adapters. Keeping this as a source check makes an accidental
 /// direct import fail before a feature store grows a presentation dependency.
 struct TaptionArchitectureBoundaryTests {
-    private static let packageForbiddenTokens = [
+    private static let packageForbiddenImportDirectives = Set([
         "import UIKit",
         "import SwiftUI",
         "import AppKit",
@@ -16,7 +16,7 @@ struct TaptionArchitectureBoundaryTests {
         "import CoreMedia",
         "import Taption",
         "@testable import Taption"
-    ]
+    ])
 
     @Test("TaptionCoreEngine package stays UI and app free")
     func packageSourcesHaveNoPresentationOrAppImports() throws {
@@ -29,8 +29,11 @@ struct TaptionArchitectureBoundaryTests {
         var violations: [String] = []
         for file in files {
             let source = try String(contentsOf: file, encoding: .utf8)
-            for token in Self.packageForbiddenTokens where source.contains(token) {
-                violations.append("\(file.lastPathComponent): \(token)")
+            let imports = source.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter(Self.packageForbiddenImportDirectives.contains)
+            for importDirective in imports {
+                violations.append("\(file.lastPathComponent): \(importDirective)")
             }
         }
 
@@ -80,7 +83,7 @@ struct TaptionArchitectureBoundaryTests {
         )
     }
 
-    @Test("binary distribution preserves the source package as the app integration")
+    @Test("full engine binary distribution stays separate from app integration")
     func binaryDistributionBuildsFrozenPublicContractWithoutRewiringApp() throws {
         let distributionScriptURL = Self.iosRootURL
             .appendingPathComponent("Scripts/build_taption_core_engine_xcframework.sh")
@@ -99,6 +102,12 @@ struct TaptionArchitectureBoundaryTests {
         #expect(distributionScript.contains("arm64-apple-ios18.0-simulator"))
         #expect(distributionScript.contains("-enable-library-evolution"))
         #expect(distributionScript.contains("TaptionCoreEngineBinaryConsumer.swift"))
+        #expect(
+            distributionScript.contains(
+                "TaptionWaveformRuntimeCompatibility.swift"
+            ),
+            "the monolithic full-engine binary must omit package-only aliases"
+        )
         #expect(binaryConsumer.contains("import TaptionCoreEngine"))
         #expect(!binaryConsumer.contains("@testable import TaptionCoreEngine"))
         #expect(project.contains("relativePath = Packages/TaptionCoreEngine;"))

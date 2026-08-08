@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BinaryLockFile</key>
+	<string>TaptionWaveformRuntime.binary.sha256</string>
+	<key>ContractVersion</key>
+	<string>01.09.00</string>
+	<key>ModuleName</key>
+	<string>TaptionWaveformRuntime</string>
+	<key>PolicySourceRevision</key>
+	<string>be018b8d8bd5242b77727881777b7567e44f9ebd</string>
+	<key>SourceLockFile</key>
+	<string>TaptionWaveformRuntime.sources.sha256</string>
+</dict>
+</plist>

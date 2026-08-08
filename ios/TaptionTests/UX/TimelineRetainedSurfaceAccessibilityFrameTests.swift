@@ -183,6 +183,22 @@ private struct RetainedSurfaceProbeHarnessView: View {
     let totalFrames: Int
 
     var body: some View {
+        let residentViewportCount =
+            AdaptiveRetainedPageCapacityPolicy.minimumResidentViewportCount
+        let direction = SubtitleSegmentMaterializationDirection.stationary
+        let retainedPageResolution = TimelineRetainedContentLayerResolution(
+            window: TimelineRetainedContentLayerGeometry.residentWindow(
+                contentOffsetX: model.contentOffsetX,
+                contentWidth: contentWidth,
+                viewportWidth: viewportWidth,
+                residentViewportCount: residentViewportCount,
+                direction: direction
+            ),
+            totalFrames: max(1, totalFrames),
+            residentViewportCount: residentViewportCount,
+            refillDirection: direction,
+            refillTrackerOwnerID: "timeline-retained-ax-probe"
+        )
         TimelineContentTranslationView(
             renderClock: clock,
             restingContentOffsetX: model.contentOffsetX,
@@ -201,7 +217,8 @@ private struct RetainedSurfaceProbeHarnessView: View {
                 contentInvalidationID: "generation-\(model.generation)",
                 activeSubtitleText: "",
                 documentVersion: UInt64(model.generation)
-            )
+            ),
+            retainedPageResolution: retainedPageResolution
         ) {
             ZStack(alignment: .topLeading) {
                 Color.clear

@@ -10,7 +10,16 @@ let package = Package(
     targets: [
         .target(
             name: "TaptionCoreEngine",
-            path: "Sources/TaptionCoreEngine"
+            dependencies: ["TaptionWaveformRuntime"],
+            path: "Sources/TaptionCoreEngine",
+            exclude: [
+                "Waveform/WaveformRasterSafeWindowPolicy.swift",
+                "Waveform/WaveformRetainedPagePlan.swift"
+            ]
+        ),
+        .binaryTarget(
+            name: "TaptionWaveformRuntime",
+            path: "Binaries/TaptionWaveformRuntime.xcframework"
         ),
         .testTarget(
             name: "TaptionCoreEngineTests",

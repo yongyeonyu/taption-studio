@@ -112,6 +112,16 @@ struct TaptionCoreEnginePublicAPIContractTests {
 
     @Test func interactionAndPresentationPoliciesAreAvailableToClients() {
         #expect(
+            String(reflecting: WaveformRasterSafeWindowPolicy.self)
+                .contains("TaptionWaveformRuntime.WaveformRasterSafeWindowPolicy"),
+            "the stabilized raster policy must come from the sealed binary module"
+        )
+        #expect(
+            String(reflecting: WaveformRetainedPagePlan.self)
+                .contains("TaptionWaveformRuntime.WaveformRetainedPagePlan"),
+            "the stabilized placement policy must come from the sealed binary module"
+        )
+        #expect(
             WaveformRetainedPageSettleHoldRule.armsHold(
                 isMoving: true,
                 isInteractionActive: true
@@ -147,6 +157,25 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 displayScale: 2
             ) == 4_000
         )
+        let tiles = WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+            WaveformRasterPixelWindow(startX: 0, width: 9_000),
+            displayScale: 2
+        )
+        #expect(tiles.count == 3)
+        #expect(tiles.first?.startX == 0)
+        #expect(tiles.last.map { $0.startX + $0.width } == 9_000)
+        let retainedPresentation = WaveformRetainedPagePlan
+            .exactPresentation(
+                window: WaveformRetainedPageWindow(
+                    originX: 500,
+                    width: 4_000
+                ),
+                contentOffsetX: -1_000
+            )
+        #expect(retainedPresentation.pageLocalTranslationX == -500)
+        #expect(retainedPresentation.hostTranslationX == -500)
+        #expect(retainedPresentation.contentOffsetX == -1_000)
+        #expect(retainedPresentation.correctionX == 0)
 
         #expect(TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame == 16)
         #expect(TrackpadFrameDetentMetrics.stepDelta(translation: 32) == 2)

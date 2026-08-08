@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import TaptionCoreEngine
 
 @testable import Taption
 
@@ -263,222 +264,37 @@ struct TimelineWaveformLaneSharedProjectionTests {
         }
     }
 
-    // MARK: - Display-generation latency compensation
+    // MARK: - Exact presentation, no display-latency correction
 
-    private func motionSample(
-        generation: UInt64,
-        time: TimeInterval,
-        offset: CGFloat,
-        contentWidth: CGFloat? = nil
-    ) -> TimelineWaveformInteractionMotionSample {
-        TimelineWaveformInteractionMotionSample(
-            generation: generation,
-            hostTime: time,
-            contentOffsetX: offset,
-            contentWidth: contentWidth ?? self.contentWidth,
-            viewportWidth: viewportWidth
+    @Test func retainedPagePlacementComposesToTheCanonicalOffset() {
+        let placement = WaveformRetainedPagePlan.exactPresentation(
+            window: WaveformRetainedPageWindow(
+                originX: 8_000,
+                width: 4_000
+            ),
+            contentOffsetX: -9_250
         )
-    }
-
-    @Test func metalDragPredictionAdvancesOneRefreshInBothDirections() {
-        let previous = motionSample(
-            generation: 10,
-            time: 1,
-            offset: -1_000
-        )
-        let later = motionSample(
-            generation: 11,
-            time: 1 + 1.0 / 120.0,
-            offset: -1_012
-        )
-        let forward = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: previous,
-                current: later,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: 120
-            )
-        #expect(abs(forward.correctionX + 12) < 0.001)
-        #expect(abs(forward.contentOffsetX + 1_024) < 0.001)
-
-        let reversed = motionSample(
-            generation: 12,
-            time: 1 + 2.0 / 120.0,
-            offset: -1_004
-        )
-        let backward = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: later,
-                current: reversed,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: 120
-            )
-        #expect(abs(backward.correctionX - 8) < 0.001)
-        #expect(abs(backward.contentOffsetX + 996) < 0.001)
-    }
-
-    @Test func metalDragPredictionUsesMeasuredTwoRefreshPresentationLatency() {
-        let previous = motionSample(
-            generation: 20,
-            time: 2,
-            offset: -2_000
-        )
-        let current = motionSample(
-            generation: 21,
-            time: 2 + 1.0 / 120.0,
-            offset: -2_010
-        )
-
-        let prediction = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: previous,
-                current: current,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: 120,
-                measuredPresentationLatencyMilliseconds: 1_000 / 60
-            )
-
-        #expect(abs(prediction.correctionX + 20) < 0.001)
-        #expect(abs(prediction.contentOffsetX + 2_030) < 0.001)
-    }
-
-    @Test func metalDragPredictionUsesLivePresentedGenerationLag() {
-        let previous = motionSample(
-            generation: 30,
-            time: 3,
-            offset: -3_000
-        )
-        let current = motionSample(
-            generation: 31,
-            time: 3 + 2.0 / 120.0,
-            offset: -3_010
-        )
-
-        let prediction = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: previous,
-                current: current,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: 120,
-                measuredPresentationLatencyMilliseconds: 8.338,
-                measuredPresentedGenerationLag: 3
-            )
-
-        // The drawable can acknowledge a packet several display ticks after
-        // submission.  The waveform must project across that live lag instead
-        // of only the last encode-to-display latency.
-        #expect(abs(prediction.correctionX + 15) < 0.001)
-        #expect(abs(prediction.contentOffsetX + 3_025) < 0.001)
-    }
-
-    @Test func metalDragPresentationHorizonUsesGenerationLagWithoutExceedingCap() {
-        let horizon = TimelineWaveformInteractionOffsetPredictionPolicy
-            .presentationHorizon(
-                displayRefreshRate: 120,
-                measuredPresentationLatencyMilliseconds: 8.338,
-                measuredPresentedGenerationLag: 4
-            )
-        #expect(abs(horizon - 3.0 / 120.0) < 0.000_001)
-    }
-
-    @Test func metalDragPresentationHorizonRejectsDelayedCallbackOutliers() {
-        let maximum = TimelineWaveformInteractionOffsetPredictionPolicy
-            .presentationHorizon(
-                displayRefreshRate: 120,
-                measuredPresentationLatencyMilliseconds: 500
-            )
-        #expect(abs(maximum - 3.0 / 120.0) < 0.000_001)
-
-        let fallback = TimelineWaveformInteractionOffsetPredictionPolicy
-            .presentationHorizon(
-                displayRefreshRate: 120,
-                measuredPresentationLatencyMilliseconds: nil
-            )
-        #expect(abs(fallback - 1.0 / 120.0) < 0.000_001)
-    }
-
-    @Test func metalDragPredictionIsBoundedAndNeverChangesNonDragPaths() {
-        let previous = motionSample(
-            generation: 1,
-            time: 0,
-            offset: 0
-        )
-        let current = motionSample(
-            generation: 2,
-            time: 0.001,
-            offset: 100
-        )
-        let bounded = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: previous,
-                current: current,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: 120
-            )
+        #expect(placement.pageLocalTranslationX == -8_000)
+        #expect(placement.hostTranslationX == -1_250)
         #expect(
-            abs(bounded.correctionX)
-                <= viewportWidth
-                    * TimelineWaveformInteractionOffsetPredictionPolicy
-                        .maximumViewportFraction
+            placement.pageLocalTranslationX + placement.hostTranslationX
+                == placement.contentOffsetX
         )
-
-        for state in [
-            (active: false, pinch: false, playing: false),
-            (active: true, pinch: true, playing: false),
-            (active: true, pinch: false, playing: true)
-        ] {
-            let exact = TimelineWaveformInteractionOffsetPredictionPolicy
-                .prediction(
-                    previous: previous,
-                    current: current,
-                    isInteractionActive: state.active,
-                    isPinchActive: state.pinch,
-                    isPlaying: state.playing,
-                    displayRefreshRate: 120
-                )
-            #expect(exact.contentOffsetX == current.contentOffsetX)
-            #expect(exact.correctionX == 0)
-        }
-
-        let changedGeometry = motionSample(
-            generation: 3,
-            time: 0.002,
-            offset: 200,
-            contentWidth: contentWidth * 2
-        )
-        let exactGeometry = TimelineWaveformInteractionOffsetPredictionPolicy
-            .prediction(
-                previous: current,
-                current: changedGeometry,
-                isInteractionActive: true,
-                isPinchActive: false,
-                isPlaying: false,
-                displayRefreshRate: 120
-            )
-        #expect(exactGeometry.contentOffsetX == changedGeometry.contentOffsetX)
-        #expect(exactGeometry.correctionX == 0)
+        #expect(placement.correctionX == 0)
     }
 
-    @Test func predictedMetalOffsetIsClearedOnTheInteractionEndEdge()
+    @Test func diagnosticMetalConsumesTheCanonicalPacketWithoutPrediction()
         throws {
         let source = try sourceText(
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"
         )
-        #expect(source.contains("armInteractionPredictionExitCheck()"))
-        #expect(source.contains("waitUntilInteractionEnds()"))
-        #expect(source.contains("clearInteractionOffsetPrediction(cancelExitTask: false)"))
-        #expect(source.contains("self.lastSubmittedKey = nil"))
-        #expect(source.contains("_ = self.renderLastPresentation()"))
+        #expect(
+            source.contains(
+                "packet.contentOffsetX.isFinite ? packet.contentOffsetX : 0"
+            )
+        )
+        #expect(!source.contains("InteractionOffsetPrediction"))
+        #expect(!source.contains("presentationHorizon"))
         #expect(source.contains("logicalContentOffsetX: packet.contentOffsetX"))
         #expect(source.contains("contentOffsetX: presentationContentOffsetX"))
     }
@@ -498,11 +314,15 @@ struct TimelineWaveformLaneSharedProjectionTests {
     /// single 546-generation drag, and each denial is one input frame on which
     /// the waveform did not move while every CA lane did.
     ///
-    /// Flipping the default is not the fix: transaction mode already failed its
-    /// physical-device budget. Immediate mode remains the only shipping pixel
-    /// owner; paused non-pinch interaction compensates its measured display
-    /// generation without changing rasterizers.
+    /// Transaction mode already failed its physical-device budget. Immediate
+    /// Metal remains the settled pixel owner; paused non-pinch interaction uses
+    /// the already-resident high-resolution Canvas so its CALayer translation
+    /// shares the ruler/clip/subtitle transaction without blocking Metal.
     @Test func waveformPixelPresentationIsNotCarriedByTheCATransaction() {
+        #expect(
+            !TimelineWaveformGPUScenePolicy.defaultIsEnabled,
+            "shipping uses the synchronous retained page"
+        )
         #expect(
             TimelineWaveformGPUScenePresentMode.transaction
                 .presentsWithTransaction
@@ -524,7 +344,7 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
     }
 
-    @Test func diagnosticCanvasFallbackRunsOnlyWhenExplicitlyEnabled() {
+    @Test func diagnosticMetalNeverSwitchesRendererByDefault() {
         #expect(
             !TimelineWaveformInteractionFallbackPolicy
                 .presentsRetainedCanvas(
@@ -580,7 +400,7 @@ struct TimelineWaveformLaneSharedProjectionTests {
                     cacheIsEmpty: false,
                     allowsRendererChange: false
                 ),
-            "shipping keeps the same Metal column renderer for drag and release"
+            "the explicit Metal arm keeps the same renderer for comparison"
         )
         #expect(
             !TimelineWaveformInteractionFallbackPolicy
@@ -593,6 +413,10 @@ struct TimelineWaveformLaneSharedProjectionTests {
         #expect(
             !TimelineWaveformInteractionFallbackPolicy
                 .allowsRendererChange(forRawValue: nil)
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .allowsRendererChange(forRawValue: "metal")
         )
     }
 

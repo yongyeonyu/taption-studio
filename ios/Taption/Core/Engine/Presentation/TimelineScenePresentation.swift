@@ -89,7 +89,7 @@ nonisolated struct TimelinePresentationPacket: Equatable, Sendable {
         // continuous offset sampled from the tick's time; re-deriving a second
         // offset from the quantized project frame here made the Metal surface
         // trail the four lanes by up to half a frame of content width during
-        // playback (4 pt at 8 pt/frame, eight times `contentOffsetTolerance`).
+        // playback (4 pt at 8 pt/frame).
         // The packet now adopts the sampled offset whenever it provably
         // belongs to this packet's geometry, and falls back to the exact
         // frame projection otherwise.

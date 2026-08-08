@@ -120,9 +120,10 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         WaveformRetainedPagePlan.defaultRefreshSafetyViewportCount
 
     /// Widest surface, in PIXELS, that Core Animation will still rasterize for
-    /// the one lane on this page it draws itself: the SwiftUI ruler
-    /// (`Canvas` + `drawingGroup`). The waveform and clip lanes are Metal
-    /// scenes that tile internally and are not bound by this.
+    /// a retained SwiftUI `Canvas` + `drawingGroup`. The ruler consumes one
+    /// viewport-containing safe window; the shipping waveform fallback keeps
+    /// the complete retained page but partitions its backing surfaces into
+    /// safe tiles. Optional Metal scenes tile internally.
     ///
     /// Owner P0 (build 36, "눈금자가 사라짐"): an oversized raster surface does
     /// not degrade, it produces NOTHING. Measured on the iPad Pro 13 (M4)
@@ -342,6 +343,72 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
             displayScale: displayScale,
             maximumRasterPixelWidth: maximumRasterPixelWidth
         )
+    }
+
+    /// Complete retained waveform page expressed as contiguous raster-safe
+    /// render windows. The page/host geometry is deliberately unchanged: all
+    /// tiles remain children of the one synchronously translated retained
+    /// host, while no individual Canvas/drawing-group surface can exceed the
+    /// device texture ceiling.
+    nonisolated static func rasterSafeWindows(
+        pixelWindow: WaveformRetainedPixelWindow,
+        contentWidth: CGFloat,
+        duration: TimeInterval,
+        displayScale: CGFloat,
+        maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth
+    ) -> [WaveformRetainedRenderWindow] {
+        WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+            WaveformRasterPixelWindow(
+                startX: pixelWindow.startX,
+                width: pixelWindow.width
+            ),
+            displayScale: displayScale,
+            maximumRasterPixelWidth: maximumRasterPixelWidth
+        ).compactMap { tile in
+            window(
+                pixelWindow: WaveformRetainedPixelWindow(
+                    startX: tile.startX,
+                    width: tile.width
+                ),
+                contentWidth: contentWidth,
+                duration: duration
+            )
+        }
+    }
+
+    /// Visibility/readback check for the exact tile list handed to the
+    /// waveform renderer. Geometry coverage alone is not enough: build 55
+    /// covered the viewport with a 27,320px page whose single backing surface
+    /// could not be allocated and therefore showed no pixels.
+    nonisolated static func isCompleteRasterSafeTiling(
+        _ windows: [WaveformRetainedRenderWindow],
+        of pixelWindow: WaveformRetainedPixelWindow,
+        displayScale: CGFloat,
+        maximumRasterPixelWidth: CGFloat = maximumRasterPixelWidth,
+        tolerance: CGFloat = 0.001
+    ) -> Bool {
+        guard !windows.isEmpty,
+              pixelWindow.startX.isFinite,
+              pixelWindow.width.isFinite,
+              pixelWindow.width > 0 else {
+            return false
+        }
+        let resolvedTolerance = tolerance.isFinite ? max(0, tolerance) : 0
+        var expectedStartX = pixelWindow.startX
+        for window in windows {
+            guard abs(window.startX - expectedStartX) <= resolvedTolerance,
+                  isRasterSafe(
+                    width: window.width,
+                    displayScale: displayScale,
+                    maximumRasterPixelWidth: maximumRasterPixelWidth
+                  ) else {
+                return false
+            }
+            expectedStartX = window.startX + window.width
+        }
+        return abs(
+            expectedStartX - (pixelWindow.startX + pixelWindow.width)
+        ) <= resolvedTolerance
     }
 
     /// The rasterizable sub-window of a resident page.

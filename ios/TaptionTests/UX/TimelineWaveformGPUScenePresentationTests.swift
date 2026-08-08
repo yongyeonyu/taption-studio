@@ -1521,7 +1521,7 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
         XCTAssertTrue(
             panelSource.contains(
-                "direction: refillDirectionTracker.currentDirection,"
+                "direction: retainedPageResolution.refillDirection,"
             ),
             "the record must carry the direction the page was placed with"
         )
@@ -1550,6 +1550,26 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         XCTAssertEqual(visible, WaveformPresentedFrameSpan(start: 450, end: 500))
         XCTAssertEqual(presented, visible)
         XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.visibleFrameSpan(
+                contentOffsetX: 688,
+                contentWidth: 15_673.5,
+                viewportWidth: 1_376,
+                totalFrames: 893
+            ),
+            WaveformPresentedFrameSpan(start: 0, end: 40),
+            "fixed-center padding before frame zero is not project content"
+        )
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.visibleFrameSpan(
+                contentOffsetX: 688 - 15_673.5,
+                contentWidth: 15_673.5,
+                viewportWidth: 1_376,
+                totalFrames: 893
+            ),
+            WaveformPresentedFrameSpan(start: 853, end: 893),
+            "fixed-center padding after the final frame is not project content"
+        )
+        XCTAssertEqual(
             WaveformPresentedFrameTelemetryPolicy.pointsPerFrame(
                 contentWidth: 10_000,
                 totalFrames: 1_000
@@ -1563,10 +1583,77 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
                     pageWidth: 2_000,
                     viewportWidth: 1_000,
                     resolvedScaleX: 2,
-                    effectiveContentTranslationX: -1_000
+                    effectiveContentTranslationX: -1_000,
+                    liveContentOffsetX: -9_000,
+                    liveContentWidth: 20_000
                 ),
             1,
             accuracy: 0.000_1
+        )
+        // Frame zero is centered, so only the right half of the physical
+        // viewport belongs to the timeline. Covering that entire interval is
+        // 100%, not a false 50% blank.
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy
+                .pageViewportCoverageRatio(
+                    pageWidth: 2_000,
+                    viewportWidth: 1_000,
+                    resolvedScaleX: 1,
+                    effectiveContentTranslationX: 500,
+                    liveContentOffsetX: 500,
+                    liveContentWidth: 10_000
+                ),
+            1,
+            accuracy: 0.000_1
+        )
+        XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy
+                .pageViewportCoverageRatio(
+                    pageWidth: 250,
+                    viewportWidth: 1_000,
+                    resolvedScaleX: 1,
+                    effectiveContentTranslationX: 500,
+                    liveContentOffsetX: 500,
+                    liveContentWidth: 10_000
+                ),
+            0.5,
+            accuracy: 0.000_1
+        )
+    }
+
+    func testMetalTelemetryComparesCanonicalAndActuallyPresentedOffsets() {
+        let ledger = WaveformPresentedFrameTelemetryLedger()
+        ledger.recordPixelSurface(
+            .metalScene,
+            reason: "diagnostic_metal",
+            now: 1
+        )
+        ledger.recordMetalPresented(
+            WaveformMetalPresentationTrace(
+                projectFrame: 450,
+                presentationGeneration: 7,
+                totalFrames: 1_000,
+                logicalContentOffsetX: -9_000,
+                contentOffsetX: -9_050,
+                contentWidth: 20_000,
+                viewportWidth: 1_000
+            ),
+            presentationPhase: "test",
+            visibleAtSubmission: true,
+            now: 2
+        )
+
+        XCTAssertEqual(
+            ledger.snapshot?.visibleFrameSpan,
+            WaveformPresentedFrameSpan(start: 450, end: 500)
+        )
+        XCTAssertEqual(
+            ledger.snapshot?.presentedFrameSpan,
+            WaveformPresentedFrameSpan(start: 452, end: 503)
+        )
+        XCTAssertEqual(
+            ledger.snapshot?.metalPresentationCorrectionX,
+            -50
         )
     }
 
@@ -1623,16 +1710,20 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
             0.2
         )
         XCTAssertEqual(
+            WaveformPresentedFrameTelemetryPolicy.gestureRecordCap,
+            240
+        )
+        XCTAssertEqual(
             WaveformPresentedFrameTelemetryPolicy.sessionRecordCap,
-            480
+            2_400
         )
     }
 
-    func testPresentedFrameTelemetryStopsComposingAfterSessionCap() {
+    func testPresentedFrameTelemetryResetsItsBoundedBudgetPerGesture() {
         let ledger = WaveformPresentedFrameTelemetryLedger()
         ledger.recordPixelSurface(.metalScene, reason: "gpu_scene_ready", now: 0)
         ledger.recordGestureState(active: true, pinchActive: false, now: 0)
-        for index in 0..<WaveformPresentedFrameTelemetryPolicy.sessionRecordCap {
+        for index in 0..<(WaveformPresentedFrameTelemetryPolicy.gestureRecordCap + 20) {
             ledger.recordMetalPresented(
                 WaveformMetalPresentationTrace(
                     projectFrame: index,
@@ -1647,6 +1738,17 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
                 now: Double(index + 1)
             )
         }
+        XCTAssertEqual(
+            ledger.loggedRecordCount,
+            WaveformPresentedFrameTelemetryPolicy.gestureRecordCap
+        )
+        XCTAssertEqual(
+            ledger.snapshot?.projectFrame,
+            WaveformPresentedFrameTelemetryPolicy.gestureRecordCap - 1
+        )
+
+        ledger.recordGestureState(active: false, pinchActive: false, now: 500)
+        ledger.recordGestureState(active: true, pinchActive: false, now: 501)
         ledger.recordMetalPresented(
             WaveformMetalPresentationTrace(
                 projectFrame: 999,
@@ -1656,22 +1758,19 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
                 contentWidth: 1_000,
                 viewportWidth: 100
             ),
-            presentationPhase: "after_cap",
+            presentationPhase: "next_gesture",
             visibleAtSubmission: true,
-            now: 2_000
+            now: 502
         )
 
-        XCTAssertEqual(
+        XCTAssertEqual(ledger.snapshot?.projectFrame, 999)
+        XCTAssertGreaterThan(
             ledger.loggedRecordCount,
-            WaveformPresentedFrameTelemetryPolicy.sessionRecordCap
-        )
-        XCTAssertEqual(
-            ledger.snapshot?.projectFrame,
-            WaveformPresentedFrameTelemetryPolicy.sessionRecordCap - 1
+            WaveformPresentedFrameTelemetryPolicy.gestureRecordCap
         )
     }
 
-    func testPresentedFrameTelemetryCarriesBothIndependentRefillTrackers() {
+    func testPresentedFrameTelemetryMakesARefillOwnerMismatchExplicit() {
         let ledger = WaveformPresentedFrameTelemetryLedger()
         ledger.recordContentPage(
             WaveformContentPagePresentationTrace(
@@ -1729,6 +1828,72 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         XCTAssertEqual(snapshot?.liveGeometryGeneration, 3)
     }
 
+    func testPresentedFrameTelemetryComparesThePlacedPageWhileARefillIsPending() {
+        let ledger = WaveformPresentedFrameTelemetryLedger()
+        let placed = WaveformContentPagePresentationTrace(
+            ownerRole: "waveform_panel_content",
+            ownerID: "shared-tracker",
+            refillDirection: "later",
+            contentWidth: 10_000,
+            originX: 4_000,
+            width: 2_000,
+            rasterGeneration: 7,
+            totalFrames: 1_000
+        )
+        ledger.recordContentPage(
+            placed,
+            presentationHeld: false,
+            pinchActive: false,
+            now: 1
+        )
+        ledger.recordRetainedHostPresentation(
+            WaveformRetainedHostPresentationTrace(
+                ownerRole: "waveform_panel",
+                ownerID: "retained-host",
+                trackerOwnerID: "shared-tracker",
+                refillDirection: "later",
+                projectFrame: 450,
+                totalFrames: 1_000,
+                viewportWidth: 1_000,
+                pageContentWidth: 10_000,
+                pageOriginX: 4_000,
+                pageWidth: 2_000,
+                pageRasterGeneration: 7,
+                liveContentWidth: 10_000,
+                liveContentOffsetX: -4_500,
+                effectiveContentTranslationX: -500
+            ),
+            presentationHeld: false,
+            pinchActive: false,
+            now: 2
+        )
+        ledger.recordContentPage(
+            WaveformContentPagePresentationTrace(
+                ownerRole: "waveform_panel_content",
+                ownerID: "shared-tracker",
+                refillDirection: "earlier",
+                contentWidth: 10_000,
+                originX: 4_100,
+                width: 1_800,
+                rasterGeneration: 8,
+                totalFrames: 1_000
+            ),
+            presentationHeld: true,
+            pinchActive: false,
+            now: 3
+        )
+
+        XCTAssertEqual(ledger.snapshot?.contentPageOriginX, 4_000)
+        XCTAssertEqual(ledger.snapshot?.contentPageWidth, 2_000)
+        XCTAssertEqual(ledger.snapshot?.contentLiveOriginX, 4_100)
+        XCTAssertEqual(ledger.snapshot?.contentLiveWidth, 1_800)
+        XCTAssertEqual(ledger.snapshot?.contentRefillDirection, "later")
+        XCTAssertEqual(ledger.snapshot?.contentLiveRefillDirection, "earlier")
+        XCTAssertEqual(ledger.snapshot?.trackerDirectionMatches, true)
+        XCTAssertEqual(ledger.snapshot?.trackerOriginDeltaX, 0)
+        XCTAssertEqual(ledger.snapshot?.trackerWidthDeltaX, 0)
+    }
+
     func testPresentedFrameFieldsContainEveryReconstructionInput() {
         var snapshot = WaveformPresentedFrameSnapshot()
         snapshot.pixelSurface = .retainedSwiftUIPage
@@ -1781,6 +1946,7 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
             "raster_frame_start",
             "raster_frame_end",
             "content_tracker_owner_id",
+            "content_live_refill_direction",
             "host_tracker_owner_id",
             "tracker_origin_delta_x",
             "metal_draw_plan_level_index",
@@ -1813,7 +1979,25 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
                 "WaveformPresentedFrameTelemetryLedger.shared.recordContentPage("
             )
         )
-        XCTAssertTrue(panelSource.contains("refillDirectionTracker.settleHoldOwnerKey"))
+        XCTAssertTrue(
+            panelSource.contains(
+                "ownerID: retainedPageResolution.refillTrackerOwnerID"
+            )
+        )
+
+        let canvasSource = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        XCTAssertTrue(
+            canvasSource.contains(
+                "@State private var retainedPageRefillDirectionTracker"
+            )
+        )
+        XCTAssertTrue(
+            canvasSource.contains(
+                "let layout = baseLayout.withRetainedPageResolution("
+            )
+        )
 
         let hostSource = try sourceText(
             "Taption/UI/Release/TimelineTrackHostView.swift"

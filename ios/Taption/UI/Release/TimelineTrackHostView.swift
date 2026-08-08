@@ -1029,11 +1029,27 @@ extension TimelineContentTranslationDriver: TimelineRetainedContentPresentationS
 }
 #endif
 
-nonisolated struct TimelineRetainedContentLayerWindow: Equatable {
+nonisolated struct TimelineRetainedContentLayerWindow: Equatable, Sendable {
     static let unit = TimelineRetainedContentLayerWindow(originX: 0, width: 1)
 
     let originX: CGFloat
     let width: CGFloat
+}
+
+/// One sampled retained-page placement shared by every layer in a timeline
+/// canvas. The direction tracker and capacity governor are sampled once by
+/// `TimelineViewportCanvas`; the waveform pixels and their UIKit translation
+/// host consume this same immutable value.
+nonisolated struct TimelineRetainedContentLayerResolution: Equatable, Sendable {
+    let window: TimelineRetainedContentLayerWindow
+    /// Canonical frame extent the page was materialized against. Keeping it
+    /// beside the window prevents a render clock that still holds pre-media
+    /// state from relabeling current page pixels as a one-frame timeline on
+    /// the first gesture sample.
+    let totalFrames: Int
+    let residentViewportCount: CGFloat
+    let refillDirection: SubtitleSegmentMaterializationDirection
+    let refillTrackerOwnerID: String
 }
 
 nonisolated enum TimelineRetainedContentLayerGeometry {
@@ -1123,11 +1139,18 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
         viewportWidth: CGFloat,
         residentWindow: TimelineRetainedContentLayerWindow
     ) -> CGFloat {
-        visualOffsetX(
+        let canonicalOffsetX = visualOffsetX(
             contentOffsetX: contentOffsetX,
             contentWidth: contentWidth,
             viewportWidth: viewportWidth
-        ) + residentWindow.originX
+        )
+        return WaveformRetainedPagePlan.exactPresentation(
+            window: WaveformRetainedPageWindow(
+                originX: residentWindow.originX,
+                width: residentWindow.width
+            ),
+            contentOffsetX: canonicalOffsetX
+        ).hostTranslationX
     }
 
     static func logicalContentOffsetX(
@@ -1154,6 +1177,7 @@ struct TimelineContentTranslationView<Content: View>: View {
     let viewportWidth: CGFloat
     let surfaceRole: String
     let materializationIdentity: TimelineLiveSurfaceMaterializationIdentity
+    let retainedPageResolution: TimelineRetainedContentLayerResolution
     let content: Content
 
     @StateObject private var driver: TimelineContentTranslationDriver
@@ -1166,6 +1190,7 @@ struct TimelineContentTranslationView<Content: View>: View {
         viewportWidth: CGFloat,
         surfaceRole: String,
         materializationIdentity: TimelineLiveSurfaceMaterializationIdentity,
+        retainedPageResolution: TimelineRetainedContentLayerResolution,
         @ViewBuilder content: () -> Content
     ) {
         self.renderClock = renderClock
@@ -1175,6 +1200,7 @@ struct TimelineContentTranslationView<Content: View>: View {
         self.viewportWidth = viewportWidth
         self.surfaceRole = surfaceRole
         self.materializationIdentity = materializationIdentity
+        self.retainedPageResolution = retainedPageResolution
         self.content = content()
         _driver = StateObject(
             wrappedValue: TimelineContentTranslationDriver(
@@ -1203,6 +1229,7 @@ struct TimelineContentTranslationView<Content: View>: View {
                 viewportWidth: viewportWidth,
                 surfaceRole: surfaceRole,
                 materializationIdentity: materializationIdentity,
+                retainedPageResolution: retainedPageResolution,
                 content: content
             )
             .frame(width: viewportWidth)
@@ -1240,15 +1267,6 @@ struct TimelineContentTranslationView<Content: View>: View {
     }
 }
 
-/// A bounded waveform subtree hosted in one UIKit view whose CALayer transform
-/// is driven directly by `TimelineRenderClock`. Unlike an ObservableObject
-/// offset, this does not publish into SwiftUI on each touch/display tick.
-private struct TimelineRetainedContentLayerResolution {
-    let window: TimelineRetainedContentLayerWindow
-    let refillDirection: SubtitleSegmentMaterializationDirection
-    let refillTrackerOwnerID: String
-}
-
 private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewControllerRepresentable {
     let renderClock: TimelineRenderClock
     let restingContentOffsetX: CGFloat
@@ -1257,16 +1275,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     let viewportWidth: CGFloat
     let surfaceRole: String
     let materializationIdentity: TimelineLiveSurfaceMaterializationIdentity
+    let retainedPageResolution: TimelineRetainedContentLayerResolution
     let content: Content
-
-    /// Live pan/scroll direction for this lane's retained page.
-    ///
-    /// Same shape as `WaveformPanelView`'s tracker: one `@State`-held object,
-    /// one stored struct, no publishing and no allocation per sample. It is
-    /// sampled exactly where the resident window is resolved, so the placement,
-    /// the clip and the direction can never disagree.
-    @State private var refillDirectionTracker =
-        WaveformRetainedPageRefillDirectionTracker()
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1277,7 +1287,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeUIViewController(context: Context) -> TimelineRetainedContentHostingController<Content> {
-        let resolution = resolvedRetainedLayerWindow()
+        let resolution = retainedPageResolution
         let controller = TimelineRetainedContentHostingController(
             rootView: hostedRoot(residentWindow: resolution.window)
         )
@@ -1297,15 +1307,20 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         )
         #endif
         controller.loadViewIfNeeded()
+        // Install the frame identity before configuration can trigger layout
+        // and emit a retained-host telemetry row. The inverse order produced
+        // a mixed row whose host geometry said `total_frames=1` while the
+        // content page already carried the real project frame count.
+        controller.didMaterialize(identity: materializationIdentity)
         controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             residentWindow: resolution.window,
+            totalFrames: resolution.totalFrames,
             refillDirection: resolution.refillDirection,
             refillTrackerOwnerID: resolution.refillTrackerOwnerID
         )
         controller.settle(contentOffsetX: restingContentOffsetX)
-        controller.didMaterialize(identity: materializationIdentity)
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] snapshot, frameInput in
             controller?.applyLive(snapshot: snapshot, frameInput: frameInput)
         }
@@ -1354,7 +1369,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
                 || requiresPinchCommitMaterialization else {
             return
         }
-        let resolution = resolvedRetainedLayerWindow()
+        let resolution = retainedPageResolution
         // IMPORTANT!! Re-materialization replaces the hosted root view and can
         // change the drawn primitive set: `allowsTimelineEditing` is a ZOOM
         // THRESHOLD (`totalDuration / detailWindowDuration`, 211.577 in the
@@ -1371,14 +1386,17 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.updateRootView(
             hostedRoot(residentWindow: resolution.window)
         )
+        // As in initial mounting, page layout may synchronously publish its
+        // final layer placement. Give that row the new frame identity first.
+        controller.didMaterialize(identity: materializationIdentity)
         let zoomGeometryChanged = controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             residentWindow: resolution.window,
+            totalFrames: resolution.totalFrames,
             refillDirection: resolution.refillDirection,
             refillTrackerOwnerID: resolution.refillTrackerOwnerID
         )
-        controller.didMaterialize(identity: materializationIdentity)
         if requiresPinchCommitMaterialization {
             // Commit is the one allowed layout/materialization after a
             // transform-only gesture. Anchor the newly crisp page to the exact
@@ -1486,29 +1504,6 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.renderClock = nil
     }
 
-    /// Samples the live direction for this update and resolves the resident
-    /// window from it. A function, not a computed property, because sampling
-    /// advances the tracker's step function — it must run exactly once per
-    /// materialization, which is also the only moment the window is re-placed.
-    private func resolvedRetainedLayerWindow()
-        -> TimelineRetainedContentLayerResolution {
-        let direction = refillDirectionTracker.direction(
-            contentOffsetX: restingContentOffsetX,
-            viewportWidth: viewportWidth,
-            contentWidth: contentWidth
-        )
-        return TimelineRetainedContentLayerResolution(
-            window: TimelineRetainedContentLayerGeometry.residentWindow(
-                contentOffsetX: restingContentOffsetX,
-                contentWidth: contentWidth,
-                viewportWidth: viewportWidth,
-                direction: direction
-            ),
-            refillDirection: direction,
-            refillTrackerOwnerID: refillDirectionTracker.settleHoldOwnerKey
-        )
-    }
-
     private func hostedRoot(
         residentWindow: TimelineRetainedContentLayerWindow
     ) -> TimelineRetainedContentRoot<Content> {
@@ -1538,8 +1533,15 @@ private struct TimelineRetainedContentRoot<Content: View>: View {
     let dynamicTypeSize: DynamicTypeSize
 
     var body: some View {
+        let pagePlacement = WaveformRetainedPagePlan.exactPresentation(
+            window: WaveformRetainedPageWindow(
+                originX: residentWindow.originX,
+                width: residentWindow.width
+            ),
+            contentOffsetX: 0
+        )
         content
-            .offset(x: -residentWindow.originX)
+            .offset(x: pagePlacement.pageLocalTranslationX)
             .frame(
                 width: residentWindow.width,
                 alignment: .topLeading
@@ -1728,6 +1730,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         residentWindow: TimelineRetainedContentLayerWindow,
+        totalFrames: Int,
         refillDirection: SubtitleSegmentMaterializationDirection,
         refillTrackerOwnerID: String
     ) -> Bool {
@@ -1748,6 +1751,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.residentWindow = residentWindow
+        lastPresentedTotalFrames = max(1, totalFrames)
         self.refillDirection = WaveformSurfaceStatePolicy.directionName(
             refillDirection
         )
@@ -1778,7 +1782,12 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput
     ) {
-        lastPresentedTotalFrames = max(1, snapshot.totalFrames)
+        // The retained page resolution is the frame-extent authority for the
+        // pixels currently on screen. The clock can briefly retain its
+        // pre-media `.empty` snapshot when width and offset are unchanged;
+        // accepting that here turned the first drag sample into a one-frame
+        // projection. Scene refresh remains independent of page placement.
+        _ = snapshot
         #if DEBUG
         diagnosticLiveTickCallCount &+= 1
         #endif
@@ -2495,7 +2504,13 @@ final class TimelineRetainedLaneFrameSyncLedger {
             projectFrame: frame,
             contentOffsetX: 0,
             isPlaying: isPlaying,
-            participatesInTranslationComparison: false
+            participatesInTranslationComparison: false,
+            // The seek request is issued before the retained timeline clocks
+            // consume the same input. Recording it may therefore update the
+            // fourth lane, but it must not compare that new request against
+            // the retained lanes' previous input. The first retained-lane
+            // callback below schedules the existing end-of-tick comparison.
+            schedulesEvaluation: false
         )
     }
 
@@ -2847,7 +2862,8 @@ final class TimelineRetainedLaneFrameSyncLedger {
         isPlaying: Bool,
         clockInstanceID: UInt64 = 0,
         presentationGeneration: UInt64 = 0,
-        participatesInTranslationComparison: Bool = true
+        participatesInTranslationComparison: Bool = true,
+        schedulesEvaluation: Bool = true
     ) {
         guard !role.isEmpty else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -2882,6 +2898,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
         if seekSettleWindowIsOpen {
             advanceSeekSettleWindow(now: now)
         }
+        guard schedulesEvaluation else { return }
         guard !isEvaluationScheduled else { return }
         if isPlaying {
             // Hard-throttled: playback must never pay a per-vsync dispatch.
@@ -3007,6 +3024,8 @@ final class TimelineRetainedLaneFrameSyncLedger {
     }
 
     var isSeekSettleWindowOpenForTesting: Bool { seekSettleWindowIsOpen }
+
+    var isEvaluationScheduledForTesting: Bool { isEvaluationScheduled }
 
     func evaluateForTesting() {
         evaluate()

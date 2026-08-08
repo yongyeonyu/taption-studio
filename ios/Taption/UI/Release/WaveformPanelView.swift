@@ -80,13 +80,6 @@ struct WaveformPanelView: View {
     @Environment(\.displayScale) private var displayScale
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
-    @State private var retainedRenderWindowCache = WaveformRetainedRenderWindowCache()
-    /// Live scroll/pan direction of the retained ruler/waveform/clip page,
-    /// sampled from the `contentOffsetX` this lane already receives on every
-    /// input frame. Off-viewport refill is biased ahead of the motion; idle,
-    /// jump and geometry changes fall back to the symmetric centered page.
-    @State private var refillDirectionTracker =
-        WaveformRetainedPageRefillDirectionTracker()
     /// Owner C-2 (remaining): the ruler and waveform now report real
     /// `static_rebuild_count_by_role` numbers instead of `n/a`. The key omits
     /// `contentOffsetX` on purpose — translating the retained page is a
@@ -459,34 +452,37 @@ struct WaveformPanelView: View {
                         }
                     }
                 ) { layout, size in
-                    // Call-site audit (owner: "호출하는 함수 확인해서 최적화"):
-                    // capacity used to be resolved TWICE per body pass — once as
-                    // the resolve's default argument and once again inside the
-                    // ledger record — and every resolve also WRITES the shared
-                    // capacity hold. One sample per pass keeps the reported
-                    // capacity provably equal to the one the page was placed
-                    // with, and halves the hold traffic on the drag path.
+                    // `TimelineViewportCanvas` sampled capacity and direction
+                    // exactly once. The pixels use the immutable page already
+                    // handed to their retained UIKit host; there is no second
+                    // cache/tracker cadence that can move the raster inside a
+                    // different outer clip.
+                    let retainedPageResolution =
+                        layout.retainedPageResolution
                     let residentViewportCount =
-                        AdaptiveRetainedPageCapacityPolicy
-                            .currentResidentViewportCount()
-                    let retainedPixelWindow = retainedRenderWindowCache.resolve(
-                        contentOffsetX: layout.contentOffsetX,
-                        viewportWidth: layout.viewportWidth,
-                        contentWidth: layout.contentWidth,
-                        isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled,
-                        residentViewportCount: residentViewportCount,
-                        direction: refillDirectionTracker.direction(
-                            contentOffsetX: layout.contentOffsetX,
-                            viewportWidth: layout.viewportWidth,
-                            contentWidth: layout.contentWidth
-                        )
+                        retainedPageResolution?.residentViewportCount
+                            ?? AdaptiveRetainedPageCapacityPolicy
+                                .minimumResidentViewportCount
+                    let retainedPixelWindow = retainedPixelWindow(
+                        for: layout
                     )
+                    let retainedWaveformRenderWindows =
+                        retainedPixelWindow.map {
+                            WaveformRetainedRenderWindowPolicy
+                                .rasterSafeWindows(
+                                    pixelWindow: $0,
+                                    contentWidth: layout.contentWidth,
+                                    duration: authoritativeWaveformDuration,
+                                    displayScale: displayScale
+                                )
+                        } ?? []
                     // Owner ("웨이브폼의 상태를 로그로 확인하게 추가"): joins this
                     // page with the Metal/fallback renderer state into one
                     // bounded `waveform_surface_state` record.
                     let _ = recordWaveformSurfaceState(
                         window: retainedPixelWindow,
                         layout: layout,
+                        retainedPageResolution: retainedPageResolution,
                         residentViewportCount: residentViewportCount
                     )
                     // C-2 instrumentation. This closure IS the retained page's
@@ -533,6 +529,8 @@ struct WaveformPanelView: View {
                         rulerHeight: rulerHeight,
                         waveformHeight: waveformPanelHeight,
                         retainedPixelWindow: retainedPixelWindow,
+                        retainedWaveformRenderWindows:
+                            retainedWaveformRenderWindows,
                         rulerFrameWindow: rulerFrameWindow
                     )
                     VStack(alignment: .leading, spacing: 0) {
@@ -557,6 +555,8 @@ struct WaveformPanelView: View {
                                 totalFrames: totalFrames,
                                 waveformHeight: waveformPanelHeight,
                                 retainedPixelWindow: retainedPixelWindow,
+                                retainedWaveformRenderWindows:
+                                    retainedWaveformRenderWindows,
                                 usesLegacyWaveform:
                                     TimelineWaveformGPUScenePlan
                                         .shouldKeepLegacyWaveformResident(
@@ -627,6 +627,19 @@ struct WaveformPanelView: View {
             .eraseToAnyPublisher()
     }
 
+    private func retainedPixelWindow(
+        for layout: TimelineViewportLayout
+    ) -> WaveformRetainedPixelWindow? {
+        guard WaveformRetainedRenderWindowPolicy.isEnabled,
+              let window = layout.retainedPageResolution?.window else {
+            return nil
+        }
+        return WaveformRetainedPixelWindow(
+            startX: window.originX,
+            width: window.width
+        )
+    }
+
     /// Records this lane's resolved retained page into the shared waveform
     /// surface state.
     ///
@@ -638,15 +651,25 @@ struct WaveformPanelView: View {
     private func recordWaveformSurfaceState(
         window: WaveformRetainedPixelWindow?,
         layout: TimelineViewportLayout,
+        retainedPageResolution:
+            TimelineRetainedContentLayerResolution?,
         residentViewportCount: CGFloat
     ) {
-        guard let window else { return }
+        guard let window, let retainedPageResolution else { return }
         let now = CACurrentMediaTime()
+        if !TimelineWaveformGPUScenePolicy.isEnabled, !cache.isEmpty {
+            WaveformSurfaceStateLedger.shared.recordRenderer(
+                .fallbackCanvas,
+                reason: "retained_page_shipping_owner",
+                projectFrame: videoState.currentFrame,
+                now: now
+            )
+        }
         WaveformSurfaceStateLedger.shared.recordRetainedPage(
             originX: window.startX,
             width: window.width,
             residentViewportCount: residentViewportCount,
-            direction: refillDirectionTracker.currentDirection,
+            direction: retainedPageResolution.refillDirection,
             contentOffsetX: layout.contentOffsetX,
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,
@@ -659,9 +682,9 @@ struct WaveformPanelView: View {
         WaveformPresentedFrameTelemetryLedger.shared.recordContentPage(
             WaveformContentPagePresentationTrace(
                 ownerRole: "waveform_panel_content",
-                ownerID: refillDirectionTracker.settleHoldOwnerKey,
+                ownerID: retainedPageResolution.refillTrackerOwnerID,
                 refillDirection: WaveformSurfaceStatePolicy.directionName(
-                    refillDirectionTracker.currentDirection
+                    retainedPageResolution.refillDirection
                 ),
                 contentWidth: layout.contentWidth,
                 originX: window.startX,
@@ -692,6 +715,8 @@ struct WaveformPanelView: View {
         rulerHeight: CGFloat,
         waveformHeight: CGFloat,
         retainedPixelWindow: WaveformRetainedPixelWindow?,
+        retainedWaveformRenderWindows:
+            [WaveformRetainedRenderWindow],
         rulerFrameWindow: (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)?
     ) {
         // A pre-media / pre-geometry body pass has nothing to show yet, and
@@ -754,12 +779,37 @@ struct WaveformPanelView: View {
                 isGPUSceneReady: gpuWaveformReady,
                 cacheIsEmpty: cache.isEmpty
             )
+        let retainedRasterPlanReady = retainedPixelWindow.map { window in
+            WaveformRetainedRenderWindowPolicy
+                .isCompleteRasterSafeTiling(
+                    retainedWaveformRenderWindows,
+                    of: window,
+                    displayScale: displayScale
+                )
+        } ?? false
+        // A ready Metal scene can own visible pixels independently. Shipping
+        // keeps Metal disabled for exact synchronous placement, so its retained
+        // Canvas must prove that every backing tile is allocatable as well as
+        // geometrically covered.
+        let retainedRasterRequired =
+            TimelineWaveformGPUScenePlan.shouldUseLegacyWaveform(
+                isGPUSceneEnabled: TimelineWaveformGPUScenePolicy.isEnabled,
+                isGPUSceneReady: gpuWaveformReady,
+                cacheIsEmpty: cache.isEmpty
+            )
+        let maximumWaveformRasterWidth =
+            retainedWaveformRenderWindows.map(\.width).max()
         ledger.record(
             surface: UISurfaceVisibilityCheckSurface.timelineWaveform,
             mounted: true,
-            frameWidth: retainedPixelWindow?.width ?? layout.viewportWidth,
+            frameWidth: maximumWaveformRasterWidth
+                ?? retainedPixelWindow?.width
+                ?? layout.viewportWidth,
             frameHeight: waveformHeight,
-            contentReady: !cache.isEmpty && hasPresentingOwner && coversViewport
+            contentReady: !cache.isEmpty
+                && hasPresentingOwner
+                && coversViewport
+                && (!retainedRasterRequired || retainedRasterPlanReady)
         )
     }
 
@@ -905,13 +955,13 @@ struct WaveformPanelView: View {
     /// The ruler's retained page in the frame domain, derived from the SAME
     /// resident page the waveform uses so both lanes swap together.
     ///
-    /// The ruler is the one lane on that page Core Animation rasterizes itself
-    /// (`Canvas` + `drawingGroup`); the waveform and clip lanes are Metal
-    /// scenes. Once `AdaptiveRetainedPageCapacityPolicy` grants enough
-    /// viewports for the page to pass the raster ceiling, that surface is not
-    /// allocated at all and the ruler draws NOTHING — owner P0, build 36. So
-    /// the ruler takes the rasterizable sub-window of the shared page: same
-    /// content-space geometry, same frame→x transform, just bounded.
+    /// Core Animation rasterizes the ruler's `Canvas` + `drawingGroup`. Once
+    /// `AdaptiveRetainedPageCapacityPolicy` grants enough viewports for the
+    /// page to pass the raster ceiling, that surface is not allocated at all
+    /// and the ruler draws NOTHING — owner P0, build 36. So the ruler takes the
+    /// rasterizable sub-window of the shared page: same content-space geometry,
+    /// same frame→x transform, just bounded. The retained SwiftUI waveform
+    /// below instead preserves the complete page using safe tiles.
     private func rulerRetainedFrameWindow(
         layout: TimelineViewportLayout,
         totalFrames: Int,
@@ -1016,6 +1066,8 @@ struct WaveformPanelView: View {
         totalFrames: Int,
         waveformHeight: CGFloat,
         retainedPixelWindow: WaveformRetainedPixelWindow?,
+        retainedWaveformRenderWindows:
+            [WaveformRetainedRenderWindow],
         usesLegacyWaveform: Bool
     ) -> some View {
         ZStack(alignment: .topLeading) {
@@ -1071,18 +1123,17 @@ struct WaveformPanelView: View {
                 // frame-derived video duration is the sole horizontal authority;
                 // subtitle extent and independently rounded audio duration are not.
                 if let retainedPixelWindow,
-                   let renderWindow = WaveformRetainedRenderWindowPolicy.window(
-                        pixelWindow: retainedPixelWindow,
-                        contentWidth: layout.contentWidth,
-                        duration: authoritativeWaveformDuration
-                   ) {
+                   !retainedWaveformRenderWindows.isEmpty {
                     // Retained window: placed in content space so the parent's
-                    // scroll offset carries it; inputs change only when the
-                    // window slides to a new page or zoom/geometry changes.
+                    // scroll offset carries it. The complete 4-10 viewport
+                    // interaction runway remains one synchronously translated
+                    // host, but its waveform backing is split below the 8,192px
+                    // surface ceiling so high zoom can never allocate a blank
+                    // single Canvas.
                     WaveformPlaybackHighlightedDetailView(
                         cache: cache,
                         speechRanges: speechRanges,
-                        visibleRange: renderWindow.timeRange,
+                        renderWindows: retainedWaveformRenderWindows,
                         waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
                         totalFrames: totalFrames,
@@ -1093,15 +1144,24 @@ struct WaveformPanelView: View {
                         usesResidentStaticSurface: true,
                         playTimePublisher: playTimePublisher
                     )
-                    .frame(width: renderWindow.width, height: waveformHeight)
-                    .offset(x: renderWindow.startX)
+                    .frame(
+                        width: retainedPixelWindow.width,
+                        height: waveformHeight
+                    )
+                    .offset(x: retainedPixelWindow.startX)
                 } else {
                     WaveformPlaybackHighlightedDetailView(
                         cache: cache,
                         speechRanges: speechRanges,
-                        visibleRange: layout.visibleTimeRange(
-                            duration: authoritativeWaveformDuration
-                        ),
+                        renderWindows: [
+                            WaveformRetainedRenderWindow(
+                                startX: 0,
+                                width: layout.viewportWidth,
+                                timeRange: layout.visibleTimeRange(
+                                    duration: authoritativeWaveformDuration
+                                )
+                            )
+                        ],
                         waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
                         totalFrames: totalFrames,
@@ -1132,12 +1192,7 @@ struct WaveformPanelView: View {
         waveformTopY: CGFloat,
         waveformHeight: CGFloat
     ) -> some View {
-        let retainedPixelWindow = retainedRenderWindowCache.resolve(
-            contentOffsetX: layout.contentOffsetX,
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled
-        )
+        let retainedPixelWindow = retainedPixelWindow(for: layout)
         return ZStack(alignment: .topLeading) {
             // Clip boxes render above the waveform drawing but below filename,
             // trim-arrow and seam controls.
@@ -2131,7 +2186,7 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
 private struct WaveformPlaybackHighlightedDetailView: View {
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
-    let visibleRange: ClosedRange<TimeInterval>
+    let renderWindows: [WaveformRetainedRenderWindow]
     let waveformDuration: TimeInterval
     let nleTimelineClips: [AISSProjectMappedClip]
     let totalFrames: Int
@@ -2147,20 +2202,33 @@ private struct WaveformPlaybackHighlightedDetailView: View {
 
     var body: some View {
         let clipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
-        DetailedWaveformView(
-            cache: cache,
-            speechRanges: speechRanges,
-            visibleRange: visibleRange,
-            waveformDuration: waveformDuration,
-            playheadClipRange: playheadClipWaveformRange(
-                currentFrame: FrameClockSync.clampedFrame(
-                    livePlaybackFrame ?? committedCurrentFrame,
-                    totalFrames: max(totalFrames, 1)
-                ),
-                clipIndex: clipIndex
+        let playheadClipRange = playheadClipWaveformRange(
+            currentFrame: FrameClockSync.clampedFrame(
+                livePlaybackFrame ?? committedCurrentFrame,
+                totalFrames: max(totalFrames, 1)
             ),
-            usesResidentStaticSurface: usesResidentStaticSurface
+            clipIndex: clipIndex
         )
+        // Contiguous layout is intentional. An offset-only ZStack shrink-wraps
+        // to one tile and is then centered inside the full retained page,
+        // shifting every tile's time mapping at high zoom. A zero-spacing
+        // HStack owns the complete page width in layout space, so tile 0 starts
+        // at the page origin and every following tile begins at the exact prior
+        // tile end without any presentation correction.
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(renderWindows.indices, id: \.self) { index in
+                let renderWindow = renderWindows[index]
+                DetailedWaveformView(
+                    cache: cache,
+                    speechRanges: speechRanges,
+                    visibleRange: renderWindow.timeRange,
+                    waveformDuration: waveformDuration,
+                    playheadClipRange: playheadClipRange,
+                    usesResidentStaticSurface: usesResidentStaticSurface
+                )
+                .frame(width: renderWindow.width)
+            }
+        }
         .onReceive(playTimePublisher) { timeInfo in
             let frame = FrameClockSync.clampedFrame(
                 timeInfo.currentFrame,

@@ -43,7 +43,7 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
                     snapshot(),
                     presentedContentWidth: 41_988.9
                 ),
-            "the shipping paused-drag hand-off must be unchanged"
+            "the diagnostic hand-off still rejects stale geometry"
         )
         XCTAssertTrue(
             TimelineWaveformInteractionFallbackPolicy.presentsRetainedCanvas(
@@ -51,7 +51,8 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
                 isPinchActive: false,
                 isGPUSceneReady: true,
                 cacheIsEmpty: false,
-                retainedPagePresentsCurrentGeometry: true
+                retainedPagePresentsCurrentGeometry: true,
+                allowsRendererChange: true
             )
         )
     }
@@ -182,8 +183,8 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
         )
     }
 
-    func testTheDefaultArgumentKeepsCallersThatCannotObserveThePage() {
-        XCTAssertTrue(
+    func testTheDefaultArgumentNeverChangesTheVisibleRenderer() {
+        XCTAssertFalse(
             TimelineWaveformInteractionFallbackPolicy.presentsRetainedCanvas(
                 isInteractionActive: true,
                 isPinchActive: false,
@@ -193,7 +194,8 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
         )
     }
 
-    func testShippingRendererPolicyKeepsMetalVisibleForTheWholeDrag() {
+    func testShippingRendererPolicyStartsAndStaysOnTheRetainedPage() {
+        XCTAssertFalse(TimelineWaveformGPUScenePolicy.defaultIsEnabled)
         XCTAssertFalse(
             TimelineWaveformInteractionFallbackPolicy.presentsRetainedCanvas(
                 isInteractionActive: true,

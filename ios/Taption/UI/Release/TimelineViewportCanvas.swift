@@ -384,6 +384,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
     let playheadContentX: CGFloat
     let playheadScreenX: CGFloat
     let isPlayheadVisible: Bool
+    let retainedPageResolution: TimelineRetainedContentLayerResolution?
     private let frameXCache: TimelineFrameXCoordinateCache?
 
     init(
@@ -393,6 +394,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
         playheadContentX: CGFloat,
         playheadScreenX: CGFloat,
         isPlayheadVisible: Bool,
+        retainedPageResolution: TimelineRetainedContentLayerResolution? = nil,
         frameXCache: TimelineFrameXCoordinateCache? = nil
     ) {
         self.viewportWidth = viewportWidth
@@ -401,6 +403,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
         self.playheadContentX = playheadContentX
         self.playheadScreenX = playheadScreenX
         self.isPlayheadVisible = isPlayheadVisible
+        self.retainedPageResolution = retainedPageResolution
         self.frameXCache = frameXCache
     }
 
@@ -411,6 +414,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
             && lhs.playheadContentX == rhs.playheadContentX
             && lhs.playheadScreenX == rhs.playheadScreenX
             && lhs.isPlayheadVisible == rhs.isPlayheadVisible
+            && lhs.retainedPageResolution == rhs.retainedPageResolution
     }
 
     static func make(
@@ -495,6 +499,21 @@ struct TimelineViewportLayout: Equatable, Sendable {
         let scale = max(0, displayScale)
         guard scale >= 1 else { return value }
         return (value * scale).rounded() / scale
+    }
+
+    func withRetainedPageResolution(
+        _ resolution: TimelineRetainedContentLayerResolution
+    ) -> TimelineViewportLayout {
+        TimelineViewportLayout(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            contentOffsetX: contentOffsetX,
+            playheadContentX: playheadContentX,
+            playheadScreenX: playheadScreenX,
+            isPlayheadVisible: isPlayheadVisible,
+            retainedPageResolution: resolution,
+            frameXCache: frameXCache
+        )
     }
 
     func xPosition(frame: Int, totalFrames: Int) -> CGFloat {
@@ -1112,6 +1131,12 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineRenderClockStore.clock
     }
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
+    /// The sole retained-page motion stream for this canvas. It arms the shared
+    /// settle/capacity hold, while shipping page placement stays symmetric so
+    /// a direction remembered from the previous gesture cannot drain the next
+    /// gesture's reverse runway.
+    @State private var retainedPageRefillDirectionTracker =
+        WaveformRetainedPageRefillDirectionTracker()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -1453,13 +1478,52 @@ struct TimelineViewportCanvas<Content: View>: View {
                     isFitToView: zoomState.isFitToView
                 )
                 : nil
-            let layout = TimelineViewportLayout.make(
+            let baseLayout = TimelineViewportLayout.make(
                 viewportWidth: laneViewportWidth,
                 playheadFrame: renderFrame,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
                 displayScale: displayScale,
                 frameXCache: frameXCache
+            )
+            let residentViewportCount =
+                AdaptiveRetainedPageCapacityPolicy
+                    .currentResidentViewportCount()
+            // Physical build-54 evidence at 100% zoom: a page left biased
+            // 8:1 after one drag had only one viewport of reverse runway. The
+            // next 1.80-viewport drag held that raster in place and exposed
+            // 79.6% uncovered waveform. Keep sampling the tracker because it
+            // owns the shared interaction/settle capacity hold, but never use
+            // a prediction from the previous gesture to place shipping pixels.
+            // The package-owned symmetric split keeps the same 10-viewport
+            // allocation while giving both directions 4.5 viewports.
+            let retainedPageDirection:
+                SubtitleSegmentMaterializationDirection = {
+                    _ = retainedPageRefillDirectionTracker.direction(
+                        contentOffsetX: baseLayout.contentOffsetX,
+                        viewportWidth: baseLayout.viewportWidth,
+                        contentWidth: baseLayout.contentWidth
+                    )
+                    return .stationary
+                }()
+            let retainedPageResolution =
+                TimelineRetainedContentLayerResolution(
+                    window:
+                        TimelineRetainedContentLayerGeometry.residentWindow(
+                            contentOffsetX: baseLayout.contentOffsetX,
+                            contentWidth: baseLayout.contentWidth,
+                            viewportWidth: baseLayout.viewportWidth,
+                            residentViewportCount: residentViewportCount,
+                            direction: retainedPageDirection
+                        ),
+                    totalFrames: max(1, totalFrames),
+                    residentViewportCount: residentViewportCount,
+                    refillDirection: retainedPageDirection,
+                    refillTrackerOwnerID:
+                        retainedPageRefillDirectionTracker.settleHoldOwnerKey
+                )
+            let layout = baseLayout.withRetainedPageResolution(
+                retainedPageResolution
             )
             ZStack(alignment: .topLeading) {
                 if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
@@ -1515,7 +1579,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                                 contentInvalidationID: contentInvalidationID,
                                 activeSubtitleText: activeSubtitleText,
                                 documentVersion: spineDocumentVersion
-                            )
+                            ),
+                        retainedPageResolution: retainedPageResolution
                     ) {
                         invalidatingContent(layout: layout, size: laneSize)
                             .frame(width: layout.contentWidth, height: proxy.size.height)
@@ -1644,7 +1709,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                                     activeSubtitleText: "",
                                     documentVersion:
                                         spineDocumentVersion
-                                )
+                                ),
+                            retainedPageResolution: retainedPageResolution
                         ) {
                             invalidatingRetainedOverlayContent(
                                 layout: layout,

@@ -641,8 +641,7 @@ final class TimelineRenderSpineTests: XCTestCase {
     /// The packet used to re-derive its offset from the quantized project
     /// frame. While paused the two agreed, because the anchor is quantized to
     /// the caller's exact frame; while PLAYING they diverged by up to half a
-    /// frame of content width — `0.4 * pointsPerFrame = 4 pt` here, eight
-    /// times the `contentOffsetTolerance` the lane contract allows.
+    /// frame of content width — `0.4 * pointsPerFrame = 4 pt` here.
     ///
     /// Mutation detection: reverting `TimelinePresentationPacket` to the
     /// frame-derived offset puts the packet back on -1_500 and fails both the
@@ -717,9 +716,9 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
-    /// Every sub-frame phase of one playing tick keeps both consumers inside
-    /// `contentOffsetTolerance`, not just the 0.4-frame phase above. Before the
-    /// fix the worst phase was half a frame of content width (5 pt here).
+    /// Every sub-frame phase of one playing tick keeps both consumers exactly
+    /// aligned, not just the 0.4-frame phase above. Before the fix the worst
+    /// phase was half a frame of content width (5 pt here).
     func testPlaybackOffsetsAgreeAtEverySubFramePhase() {
         for phase in stride(from: 0.0, through: 0.9, by: 0.1) {
             let clock = TimelineRenderClock()
@@ -1249,7 +1248,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRetainedLaneFrameSample(
                 role: "subtitle_frame_track",
                 projectFrame: 13_440,
-                contentOffsetX: -38_179.3
+                contentOffsetX: -38_179.5
             )
         ]
         XCTAssertTrue(
@@ -1306,6 +1305,26 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan,
             0,
             "the contract is one exact shared project frame"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.contentOffsetTolerance,
+            0,
+            "the contract permits no translation drift"
+        )
+
+        let minimallyDifferentOffset = [
+            synchronized[0],
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.4999
+            )
+        ]
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                minimallyDifferentOffset
+            ),
+            "any nonzero translation drift must fail"
         )
     }
 
@@ -1530,6 +1549,64 @@ final class TimelineRenderSpineTests: XCTestCase {
             ),
             "a video preview left behind by the drag is a contract 3 failure"
         )
+    }
+
+    /// The video seek is issued before the retained clocks consume the same
+    /// drag input. It must update its lane without evaluating against the
+    /// retained lanes' previous input; the first retained callback schedules
+    /// the existing end-of-tick comparison after every lane has caught up.
+    @MainActor
+    func testVideoPreviewRequestWaitsForRetainedLaneTickBeforeEvaluation() {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+
+        for role in ["subtitle_frame_track", "waveform_panel"] {
+            ledger.record(
+                role: role,
+                projectFrame: 0,
+                contentOffsetX: -2_482_282,
+                isPlaying: false,
+                schedulesEvaluation: false
+            )
+        }
+
+        ledger.recordVideoPreviewSeekRequest(
+            frame: 38_455,
+            isPlaying: false
+        )
+
+        #if DEBUG
+        XCTAssertFalse(
+            ledger.isEvaluationScheduledForTesting,
+            "a new seek request cannot compare against previous-input lanes"
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            ),
+            "the pre-tick mixed samples remain a real mismatch if compared"
+        )
+
+        for role in ["subtitle_frame_track", "waveform_panel"] {
+            ledger.record(
+                role: role,
+                projectFrame: 38_455,
+                contentOffsetX: -2_482_282,
+                isPlaying: false
+            )
+        }
+        XCTAssertTrue(
+            ledger.isEvaluationScheduledForTesting,
+            "the retained tick owns comparison scheduling"
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            ),
+            "the same-input lanes remain exact at the comparison boundary"
+        )
+        #endif
     }
 
     /// The lane name and its log fields must never claim a displayed frame.

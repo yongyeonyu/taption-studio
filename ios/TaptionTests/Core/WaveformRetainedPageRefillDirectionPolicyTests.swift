@@ -619,43 +619,48 @@ struct WaveformRetainedPageRefillDirectionPolicyTests {
 
     // MARK: - plumbing
 
-    /// The lane that owns the retained ruler/waveform/clip page must actually
-    /// feed the live signal into its refill resolve.
-    @Test func waveformPanelFeedsTheLiveDirectionIntoTheRefillResolve() throws {
-        let source = try refillDirectionSourceText(
+    /// The canvas samples one tracker and embeds its immutable result in the
+    /// layout consumed by both waveform pixels and the retained UIKit host.
+    @Test func oneCanvasOwnerFeedsEveryRetainedPageConsumer() throws {
+        let canvas = try refillDirectionSourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        let panel = try refillDirectionSourceText(
             "Taption/UI/Release/WaveformPanelView.swift"
         )
-
-        #expect(
-            source.contains(
-                "@State private var refillDirectionTracker =\n        WaveformRetainedPageRefillDirectionTracker()"
-            )
-        )
-        #expect(
-            source.contains(
-                "direction: refillDirectionTracker.direction(\n                            contentOffsetX: layout.contentOffsetX,"
-            )
-        )
-    }
-
-    /// The retained content layer's placement/clip lane samples the same
-    /// tracker, so it must inherit the same gesture hold. A call site that
-    /// passed its own `isInteractionActive` could re-place that layer mid-drag
-    /// again, which is the exact build-34 defect.
-    @Test func retainedContentLayerLaneInheritsTheGestureHold() throws {
-        let source = try refillDirectionSourceText(
+        let host = try refillDirectionSourceText(
             "Taption/UI/Release/TimelineTrackHostView.swift"
         )
 
-        #expect(source.contains("let direction = refillDirectionTracker.direction("))
-        #expect(source.contains("contentOffsetX: restingContentOffsetX"))
-        #expect(source.contains("viewportWidth: viewportWidth"))
-        #expect(source.contains("contentWidth: contentWidth"))
-        #expect(source.contains("direction: direction"))
-        #expect(source.contains("refillDirection: direction"))
-        // Survives reformatting: the lane may spell the gate out, but it may
-        // never opt out of the hold.
-        #expect(!source.contains("isInteractionActive: false"))
+        #expect(
+            canvas.contains(
+                "@State private var retainedPageRefillDirectionTracker"
+            )
+        )
+        #expect(
+            canvas.contains(
+                "_ = retainedPageRefillDirectionTracker.direction("
+            )
+        )
+        #expect(
+            canvas.contains(
+                "let retainedPageDirection:\n"
+                    + "                SubtitleSegmentMaterializationDirection = {"
+            )
+        )
+        #expect(canvas.contains("return .stationary"))
+        #expect(canvas.contains("direction: retainedPageDirection"))
+        #expect(canvas.contains("refillDirection: retainedPageDirection"))
+        #expect(!canvas.contains("direction: refillDirection"))
+        #expect(
+            canvas.contains(
+                "let layout = baseLayout.withRetainedPageResolution("
+            )
+        )
+        #expect(panel.contains("layout.retainedPageResolution"))
+        #expect(host.contains("let resolution = retainedPageResolution"))
+        #expect(!panel.contains("refillDirectionTracker"))
+        #expect(!host.contains("refillDirectionTracker"))
     }
 }
 

@@ -134,6 +134,62 @@ struct PackagedInteractionAndPresentationPoliciesTests {
             .truncatingRemainder(dividingBy: viewportWidth) == 0)
     }
 
+    @Test func rasterSafeTilesCoverTheCompleteTenViewportPageWithoutGaps() {
+        let page = WaveformRasterPixelWindow(
+            startX: 12_345.5,
+            width: 13_660
+        )
+        let tiles = WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+            page,
+            displayScale: 2
+        )
+
+        #expect(tiles.count == 4)
+        #expect(tiles.first?.startX == page.startX)
+        #expect(
+            tiles.last.map { $0.startX + $0.width }
+                == page.startX + page.width
+        )
+        for (index, tile) in tiles.enumerated() {
+            #expect(
+                WaveformRasterSafeWindowPolicy.isRasterSafe(
+                    width: tile.width,
+                    displayScale: 2
+                )
+            )
+            if index > 0 {
+                let previous = tiles[index - 1]
+                #expect(previous.startX + previous.width == tile.startX)
+            }
+        }
+    }
+
+    @Test func rasterSafeTilesLeaveAnAlreadySafePageUnchanged() {
+        let page = WaveformRasterPixelWindow(startX: 100, width: 4_096)
+        #expect(
+            WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+                page,
+                displayScale: 2
+            ) == [page]
+        )
+    }
+
+    @Test func rasterSafeTilesRespectThePhysicalPixelCeilingAtThreeX() {
+        let page = WaveformRasterPixelWindow(startX: 0, width: 10_000)
+        let tiles = WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+            page,
+            displayScale: 3
+        )
+
+        #expect(tiles.count == 4)
+        #expect(tiles.reduce(0) { $0 + $1.width } == page.width)
+        #expect(tiles.allSatisfy {
+            $0.width * 3
+                <= WaveformRasterSafeWindowPolicy
+                    .defaultMaximumRasterPixelWidth
+        })
+    }
+
     // MARK: - Trackpad detent metrics
 
     @Test func detentIntervalAndStepMappingTruncateTowardZero() {

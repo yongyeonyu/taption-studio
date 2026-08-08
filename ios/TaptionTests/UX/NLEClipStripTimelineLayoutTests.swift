@@ -1849,8 +1849,17 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("regularFillPath.addRect(fillRect)"))
         #expect(waveformSource.contains("selectedFillPath.addRect(fillRect)"))
         #expect(waveformSource.contains("WaveformRetainedRenderWindowPolicy.frameWindow("))
-        #expect(waveformSource.contains("@State private var retainedRenderWindowCache = WaveformRetainedRenderWindowCache()"))
-        #expect(waveformSource.contains("let retainedPixelWindow = retainedRenderWindowCache.resolve("))
+        #expect(!waveformSource.contains("@State private var retainedRenderWindowCache"))
+        #expect(
+            waveformSource.contains(
+                "let retainedPixelWindow = retainedPixelWindow(for: layout)"
+            )
+        )
+        #expect(
+            waveformSource.contains(
+                "let window = layout.retainedPageResolution?.window"
+            )
+        )
         #expect(waveformSource.contains("let renderStartX = retainedWindow?.startX ?? 0"))
         #expect(waveformSource.contains("let renderWidth = retainedWindow?.width ?? layout.contentWidth"))
         #expect(waveformSource.contains(".frame(width: renderWidth, height: widgetHeight"))

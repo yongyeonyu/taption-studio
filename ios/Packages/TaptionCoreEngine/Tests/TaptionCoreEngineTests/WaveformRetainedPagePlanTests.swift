@@ -3,7 +3,8 @@ import Foundation
 import Testing
 @testable import TaptionCoreEngine
 
-/// Contract `01.05.00`: the retained waveform page decision layer.
+/// Contract `01.07.00`: the retained waveform page decision layer and exact
+/// synchronous presentation placement.
 ///
 /// The values here are the exact geometry the two app implementations produced
 /// before the move (waveform pixel window and retained content layer window),
@@ -121,6 +122,58 @@ struct WaveformRetainedPagePlanTests {
         }
     }
 
+    /// Build 54 physical iPad evidence at 100% zoom. The first drag left a
+    /// ten-viewport page biased eight viewports behind and one ahead. A fast
+    /// reversal then moved 1.80 viewports, exposing 79.6% of the lane. The
+    /// package's symmetric placement uses the same allocation and covers the
+    /// complete measured reversal.
+    @Test func symmetricPageCoversTheMeasuredPhysicalReversal() throws {
+        let viewportWidth: CGFloat = 1_366
+        let contentWidth: CGFloat = 6_556_800
+        let initialVisibleOriginX: CGFloat = 2_429_136.3920655395
+        let finalVisibleOriginX: CGFloat = 2_431_589.776864224
+        let residentViewportCount: CGFloat = 10
+
+        let symmetric = try #require(
+            WaveformRetainedPagePlan.residentWindow(
+                contentOffsetX: -initialVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                residentViewportCount: residentViewportCount,
+                trailingViewportCount:
+                    WaveformRetainedPagePlan.symmetricTrailingViewportCount(
+                        residentViewportCount: residentViewportCount
+                    )
+            )
+        )
+        let previouslyBiased = try #require(
+            WaveformRetainedPagePlan.residentWindow(
+                contentOffsetX: -initialVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                residentViewportCount: residentViewportCount,
+                trailingViewportCount: 8
+            )
+        )
+
+        #expect(
+            WaveformRetainedPagePlan.uncoveredViewportRatio(
+                window: symmetric,
+                contentOffsetX: -finalVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            ) == 0
+        )
+        #expect(
+            WaveformRetainedPagePlan.uncoveredViewportRatio(
+                window: previouslyBiased,
+                contentOffsetX: -finalVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            ) > 0.79
+        )
+    }
+
     @Test func degenerateGeometryHasNoPage() {
         #expect(
             WaveformRetainedPagePlan.residentWindow(
@@ -140,6 +193,48 @@ struct WaveformRetainedPagePlanTests {
                 trailingViewportCount: 1.5
             ) == nil
         )
+    }
+
+    // MARK: - Exact presentation placement
+
+    @Test func pageAndHostComposeToTheCanonicalOffsetWithNoCorrection() {
+        let window = WaveformRetainedPageWindow(
+            originX: 8_742.5,
+            width: 9_562
+        )
+        let presentation = WaveformRetainedPagePlan.exactPresentation(
+            window: window,
+            contentOffsetX: -12_345.5
+        )
+
+        #expect(presentation.window == window)
+        #expect(presentation.contentOffsetX == -12_345.5)
+        #expect(presentation.pageLocalTranslationX == -8_742.5)
+        #expect(presentation.hostTranslationX == -3_603)
+        #expect(
+            presentation.pageLocalTranslationX
+                + presentation.hostTranslationX == -12_345.5
+        )
+        #expect(presentation.correctionX == 0)
+    }
+
+    @Test func exactPresentationSanitizesOnlyDegenerateInputs() {
+        let presentation = WaveformRetainedPagePlan.exactPresentation(
+            window: WaveformRetainedPageWindow(
+                originX: .nan,
+                width: .infinity
+            ),
+            contentOffsetX: .nan
+        )
+
+        #expect(
+            presentation.window
+                == WaveformRetainedPageWindow(originX: 0, width: 1)
+        )
+        #expect(presentation.contentOffsetX == 0)
+        #expect(presentation.pageLocalTranslationX == 0)
+        #expect(presentation.hostTranslationX == 0)
+        #expect(presentation.correctionX == 0)
     }
 
     // MARK: - Reuse gate

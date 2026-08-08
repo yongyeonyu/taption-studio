@@ -103,6 +103,41 @@ public struct WaveformRetainedPageContentTransform: Equatable, Sendable {
     }
 }
 
+/// Exact placement of one retained page under the canonical timeline offset.
+///
+/// The page-local translation and the host translation are a single value
+/// object so a renderer cannot invent an independent prediction/correction:
+///
+/// ```
+/// pageLocalTranslationX + hostTranslationX == contentOffsetX
+/// ```
+///
+/// Raster generation remains asynchronous, but placement never is. A caller
+/// may replace the pixels only after the replacement is ready; it must keep
+/// applying this canonical placement to whichever retained page is visible.
+public struct WaveformRetainedPagePresentation: Equatable, Sendable {
+    public let window: WaveformRetainedPageWindow
+    public let contentOffsetX: CGFloat
+    public let pageLocalTranslationX: CGFloat
+    public let hostTranslationX: CGFloat
+    /// The presentation contract deliberately has no predictive offset.
+    public let correctionX: CGFloat
+
+    public init(
+        window: WaveformRetainedPageWindow,
+        contentOffsetX: CGFloat,
+        pageLocalTranslationX: CGFloat,
+        hostTranslationX: CGFloat,
+        correctionX: CGFloat
+    ) {
+        self.window = window
+        self.contentOffsetX = contentOffsetX
+        self.pageLocalTranslationX = pageLocalTranslationX
+        self.hostTranslationX = hostTranslationX
+        self.correctionX = correctionX
+    }
+}
+
 /// The retained waveform/ruler page decision layer.
 ///
 /// Owner item ("웨이브폼 오류가 계속 발생하는데 별도 함수로 빼서 패키지로 묶고
@@ -200,6 +235,34 @@ public enum WaveformRetainedPagePlan {
         return WaveformRetainedPageWindow(
             originX: originX,
             width: residentWidth
+        )
+    }
+
+    /// One synchronous placement owner for the page-local clip and its host.
+    ///
+    /// `contentOffsetX` is already the caller's canonical/clamped timeline
+    /// offset. The result always preserves it exactly and reports a literal
+    /// zero correction; velocity, drawable latency and raster completion are
+    /// intentionally absent from this UI-free contract.
+    public static func exactPresentation(
+        window: WaveformRetainedPageWindow,
+        contentOffsetX: CGFloat
+    ) -> WaveformRetainedPagePresentation {
+        let originX = window.originX.isFinite ? window.originX : 0
+        let width = window.width.isFinite && window.width > 0
+            ? window.width
+            : 1
+        let canonicalOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
+        let resolvedWindow = WaveformRetainedPageWindow(
+            originX: originX,
+            width: width
+        )
+        return WaveformRetainedPagePresentation(
+            window: resolvedWindow,
+            contentOffsetX: canonicalOffsetX,
+            pageLocalTranslationX: -originX,
+            hostTranslationX: canonicalOffsetX + originX,
+            correctionX: 0
         )
     }
 
