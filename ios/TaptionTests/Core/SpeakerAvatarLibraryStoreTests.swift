@@ -4,16 +4,31 @@ import Testing
 @testable import Taption
 
 struct SpeakerAvatarLibraryStoreTests {
-    @Test func verticalSlicePublishesTaptiAndOwnerRequestedFaceOnlyCat() {
+    @Test func verticalSlicePublishesTaptiAndThreeOwnerRequestedFaceOnlyCats() {
         #expect(
             SpeakerAvatarBuiltInPacks.all
-                == [SpeakerAvatarBuiltInPacks.tapti, SpeakerAvatarBuiltInPacks.ownerCat]
+                == [
+                    SpeakerAvatarBuiltInPacks.tapti,
+                    SpeakerAvatarBuiltInPacks.ownerCat,
+                    SpeakerAvatarBuiltInPacks.ownerCatOrange,
+                    SpeakerAvatarBuiltInPacks.ownerCatBrown
+                ]
         )
         #expect(SpeakerAvatarBuiltInPacks.defaultCharacter.characterID == "tapti")
         #expect(SpeakerAvatarBuiltInPacks.defaultCharacter.versionID == "1")
         #expect(SpeakerAvatarBuiltInPacks.tapti.category == .character)
         #expect(SpeakerAvatarBuiltInPacks.ownerCat.category == .animal)
         #expect(SpeakerAvatarBuiltInPacks.ownerCat.character.characterID == "owner-cat")
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatOrange.category == .animal)
+        #expect(
+            SpeakerAvatarBuiltInPacks.ownerCatOrange.character.characterID
+                == "owner-cat-orange"
+        )
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatBrown.category == .animal)
+        #expect(
+            SpeakerAvatarBuiltInPacks.ownerCatBrown.character.characterID
+                == "owner-cat-brown"
+        )
     }
 
     @Test func packGeometryContractIsExactlyFiveByFive() {
@@ -58,6 +73,10 @@ struct SpeakerAvatarLibraryStoreTests {
             .sorted()
 
         #expect(filenames == [
+            "taption_avatar_owner_cat_brown_v1_expression.png",
+            "taption_avatar_owner_cat_brown_v1_talking.png",
+            "taption_avatar_owner_cat_orange_v1_expression.png",
+            "taption_avatar_owner_cat_orange_v1_talking.png",
             "taption_avatar_owner_cat_v1_expression.png",
             "taption_avatar_owner_cat_v1_talking.png",
             "taption_avatar_tapti_v1_expression.png",

@@ -66,16 +66,43 @@ nonisolated enum SpeakerAvatarBuiltInPacks {
             characterID: "owner-cat",
             versionID: "1"
         ),
-        displayName: "Hand-drawn Cat",
+        displayName: "Pink Heart Cat",
         category: .animal,
         talkingResourceName: "taption_avatar_owner_cat_v1_talking",
         expressionResourceName: "taption_avatar_owner_cat_v1_expression"
     )
 
-    /// The first vertical slice ships Tapti plus the owner's explicitly
-    /// requested hand-drawn cat. Broader catalog expansion still waits for the
-    /// save/reopen/undo/preview/export device gate.
-    static let all: [SpeakerAvatarPackDescriptor] = [tapti, ownerCat]
+    static let ownerCatOrange = SpeakerAvatarPackDescriptor(
+        character: SpeakerAvatarCharacterReference(
+            characterID: "owner-cat-orange",
+            versionID: "1"
+        ),
+        displayName: "Orange Fringe Cat",
+        category: .animal,
+        talkingResourceName: "taption_avatar_owner_cat_orange_v1_talking",
+        expressionResourceName: "taption_avatar_owner_cat_orange_v1_expression"
+    )
+
+    static let ownerCatBrown = SpeakerAvatarPackDescriptor(
+        character: SpeakerAvatarCharacterReference(
+            characterID: "owner-cat-brown",
+            versionID: "1"
+        ),
+        displayName: "Brown Fang Cat",
+        category: .animal,
+        talkingResourceName: "taption_avatar_owner_cat_brown_v1_talking",
+        expressionResourceName: "taption_avatar_owner_cat_brown_v1_expression"
+    )
+
+    /// The first vertical slice ships Tapti plus the owner's three explicitly
+    /// requested face-only hand-drawn cats. Broader catalog expansion still
+    /// waits for the save/reopen/undo/preview/export device gate.
+    static let all: [SpeakerAvatarPackDescriptor] = [
+        tapti,
+        ownerCat,
+        ownerCatOrange,
+        ownerCatBrown
+    ]
     static let defaultCharacter = tapti.character
 
     static func descriptor(

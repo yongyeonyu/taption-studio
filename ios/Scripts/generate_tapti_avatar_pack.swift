@@ -985,25 +985,13 @@ let outputDirectory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory
 try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 let talkingData = try makeSheet(kind: .talking)
 let expressionData = try makeSheet(kind: .expression)
-let ownerCatTalkingData = try makeSheet(kind: .talking, character: .ownerCat)
-let ownerCatExpressionData = try makeSheet(kind: .expression, character: .ownerCat)
 try validateSheet(talkingData)
 try validateSheet(expressionData)
-try validateSheet(ownerCatTalkingData)
-try validateSheet(ownerCatExpressionData)
 try talkingData.write(
     to: outputDirectory.appendingPathComponent("taption_avatar_tapti_v1_talking.png"),
     options: .atomic
 )
 try expressionData.write(
     to: outputDirectory.appendingPathComponent("taption_avatar_tapti_v1_expression.png"),
-    options: .atomic
-)
-try ownerCatTalkingData.write(
-    to: outputDirectory.appendingPathComponent("taption_avatar_owner_cat_v1_talking.png"),
-    options: .atomic
-)
-try ownerCatExpressionData.write(
-    to: outputDirectory.appendingPathComponent("taption_avatar_owner_cat_v1_expression.png"),
     options: .atomic
 )
