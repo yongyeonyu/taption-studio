@@ -4,6 +4,7 @@
 - Document version: `00.00.59-ios`
 - App build number: `60`
 - Engine contract: `01.09.00`
+- Waveform library: `TaptionWaveformRuntime 01.09.00`
 
 ## Changes
 
