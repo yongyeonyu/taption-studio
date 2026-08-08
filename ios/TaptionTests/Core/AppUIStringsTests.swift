@@ -426,6 +426,7 @@ struct AppUIStringsTests {
         )
         #expect(AppUIStrings.speakerAvatarImportTwoSheetsReason.contains("two 1800 × 1800 PNG sheets"))
         #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("2"))
+        #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("Tapty"))
     }
 
     /// Owner (build 39): the per-speaker style editor is "Icon Style", and its

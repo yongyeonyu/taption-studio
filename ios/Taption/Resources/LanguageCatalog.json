@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "5ec13f80425f41ec18297d5a",
+  "signature": "b3dfff811011b15b1679749e",
   "languageFields": [
     "eng",
     "kor",
@@ -12583,9 +12583,9 @@
     },
     {
       "variable": "speakerAvatarPackMissingWarningTemplate",
-      "source": "Missing avatar packs: {count}. Tapti was used instead.",
-      "eng": "Missing avatar packs: {count}. Tapti was used instead.",
-      "kor": "누락된 아바타 팩: {count}개. 대신 Tapti를 사용했습니다.",
+      "source": "Missing avatar packs: {count}. Tapty was used instead.",
+      "eng": "Missing avatar packs: {count}. Tapty was used instead.",
+      "kor": "누락된 아바타 팩: {count}개. 대신 Tapty를 사용했습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

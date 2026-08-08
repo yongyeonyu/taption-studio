@@ -4,7 +4,7 @@ import Testing
 @testable import Taption
 
 struct SpeakerAvatarLibraryStoreTests {
-    @Test func verticalSlicePublishesTaptiAndThreeOwnerRequestedFaceOnlyCats() {
+    @Test func verticalSlicePublishesTaptyAndThreeOwnerRequestedFaceOnlyCats() {
         #expect(
             SpeakerAvatarBuiltInPacks.all
                 == [
@@ -16,6 +16,7 @@ struct SpeakerAvatarLibraryStoreTests {
         )
         #expect(SpeakerAvatarBuiltInPacks.defaultCharacter.characterID == "tapti")
         #expect(SpeakerAvatarBuiltInPacks.defaultCharacter.versionID == "1")
+        #expect(SpeakerAvatarBuiltInPacks.tapti.displayName == "Tapty")
         #expect(SpeakerAvatarBuiltInPacks.tapti.category == .character)
         #expect(SpeakerAvatarBuiltInPacks.ownerCat.category == .animal)
         #expect(SpeakerAvatarBuiltInPacks.ownerCat.character.characterID == "owner-cat")

@@ -628,7 +628,7 @@ enum AppUIStrings {
     static let speakerAvatarTalkingTileNameTemplate = "Talking pose {number}"
     static let speakerAvatarExpressionTileNameTemplate = "Expression or situation {number}"
     static let speakerAvatarImportTwoSheetsReason = "Select exactly two 1800 × 1800 PNG sheets: talking and expression."
-    static let speakerAvatarPackMissingWarningTemplate = "Missing avatar packs: {count}. Tapti was used instead."
+    static let speakerAvatarPackMissingWarningTemplate = "Missing avatar packs: {count}. Tapty was used instead."
     static let subtitleStyleSpeakerColorMappingTitle = "SRT Color Mapping"
     static let subtitleStyleSpeakerColorMappingDetail = "Import and save speaker-tagged SRT by matching these speaker colors."
     static let subtitleStyleSpeakerColorMappingDuplicateDetail = "Two speakers share one color, so a plain SRT cannot tell them apart. On reopen the lower speaker number wins. Give each speaker its own color, or keep the metadata file next to the SRT."

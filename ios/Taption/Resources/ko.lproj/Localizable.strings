@@ -1538,8 +1538,8 @@
 "Expression or situation {number}" = "표정·상황 {number}";
 "speakerAvatarImportTwoSheetsReason" = "1800 × 1800 PNG 시트 2개(말하기, 표정·상황)를 정확히 선택하세요.";
 "Select exactly two 1800 × 1800 PNG sheets: talking and expression." = "1800 × 1800 PNG 시트 2개(말하기, 표정·상황)를 정확히 선택하세요.";
-"speakerAvatarPackMissingWarningTemplate" = "누락된 아바타 팩: {count}개. 대신 Tapti를 사용했습니다.";
-"Missing avatar packs: {count}. Tapti was used instead." = "누락된 아바타 팩: {count}개. 대신 Tapti를 사용했습니다.";
+"speakerAvatarPackMissingWarningTemplate" = "누락된 아바타 팩: {count}개. 대신 Tapty를 사용했습니다.";
+"Missing avatar packs: {count}. Tapty was used instead." = "누락된 아바타 팩: {count}개. 대신 Tapty를 사용했습니다.";
 "subtitleStyleSpeakerAvatarWomenTitle" = "여성";
 "Women" = "여성";
 "subtitleStyleSpeakerColorMappingDetail" = "이 화자 색상에 맞춰 화자 태그 SRT를 가져오고 저장합니다.";

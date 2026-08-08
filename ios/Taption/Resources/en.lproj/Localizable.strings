@@ -1687,8 +1687,8 @@
 "Expression or situation {number}" = "Expression or situation {number}";
 "speakerAvatarImportTwoSheetsReason" = "Select exactly two 1800 × 1800 PNG sheets: talking and expression.";
 "Select exactly two 1800 × 1800 PNG sheets: talking and expression." = "Select exactly two 1800 × 1800 PNG sheets: talking and expression.";
-"speakerAvatarPackMissingWarningTemplate" = "Missing avatar packs: {count}. Tapti was used instead.";
-"Missing avatar packs: {count}. Tapti was used instead." = "Missing avatar packs: {count}. Tapti was used instead.";
+"speakerAvatarPackMissingWarningTemplate" = "Missing avatar packs: {count}. Tapty was used instead.";
+"Missing avatar packs: {count}. Tapty was used instead." = "Missing avatar packs: {count}. Tapty was used instead.";
 "subtitleStyleSpeakerAvatarWomenTitle" = "Women";
 "Women" = "Women";
 "subtitleStyleSpeakerColorMappingDetail" = "Import and save speaker-tagged SRT by matching these speaker colors.";

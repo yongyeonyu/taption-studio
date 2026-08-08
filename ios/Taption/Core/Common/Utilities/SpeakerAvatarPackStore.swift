@@ -55,7 +55,7 @@ nonisolated enum SpeakerAvatarBuiltInPacks {
             characterID: "tapti",
             versionID: "1"
         ),
-        displayName: "Tapti",
+        displayName: "Tapty",
         category: .character,
         talkingResourceName: "taption_avatar_tapti_v1_talking",
         expressionResourceName: "taption_avatar_tapti_v1_expression"
@@ -94,7 +94,7 @@ nonisolated enum SpeakerAvatarBuiltInPacks {
         expressionResourceName: "taption_avatar_owner_cat_brown_v1_expression"
     )
 
-    /// The first vertical slice ships Tapti plus the owner's three explicitly
+    /// The first vertical slice ships Tapty plus the owner's three explicitly
     /// requested face-only hand-drawn cats. Broader catalog expansion still
     /// waits for the save/reopen/undo/preview/export device gate.
     static let all: [SpeakerAvatarPackDescriptor] = [
