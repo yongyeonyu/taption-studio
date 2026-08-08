@@ -7,20 +7,21 @@ import SwiftUI
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func fifteenEditorPalettesInStableMigrationSafeOrder() {
+    @Test func eighteenEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
                 .blue, .orange, .green, .yellow, .violetNoir,
                 .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
-                .auroraContrast, .monoContrast, .cobaltSplit,
+                .auroraContrast, .fluorescentSplit, .neonSplit,
+                .monoContrast, .cobaltSplit, .watercolorSplit,
                 .amberShieldLight, .amberShieldDark
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 15)
+        #expect(EditorAccentTheme.allCases.count == 18)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
         #expect(EditorAccentTheme.darkThemes.count == 6)
         #expect(EditorAccentTheme.lightThemes.count == 6)
-        #expect(EditorAccentTheme.splitThemes.count == 3)
+        #expect(EditorAccentTheme.splitThemes.count == 6)
     }
 
     @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
@@ -35,8 +36,8 @@ struct EditorAccentThemePaletteTests {
         #expect([EditorAccentTheme.blue, .orange, .green, .yellow, .violetNoir].allSatisfy { $0.appearanceFamily == .dark })
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog].allSatisfy { $0.appearanceFamily == .light })
         #expect(EditorAccentTheme.splitThemes.allSatisfy { $0.appearanceFamily == .split })
-        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 1)
-        #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 2)
+        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 3)
+        #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 3)
         #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
         #expect(!EditorAccentTheme.amberShieldDark.prefersLightAppearance)
@@ -254,8 +255,8 @@ struct EditorAccentThemePaletteTests {
     @Test func splitThemesKeepBothUpperLowerPolarities() {
         let lightUpper = EditorAccentTheme.splitThemes.filter(\.prefersLightAppearance)
         let darkUpper = EditorAccentTheme.splitThemes.filter { !$0.prefersLightAppearance }
-        #expect(lightUpper == [.auroraContrast])
-        #expect(darkUpper == [.monoContrast, .cobaltSplit])
+        #expect(lightUpper == [.auroraContrast, .fluorescentSplit, .neonSplit])
+        #expect(darkUpper == [.monoContrast, .cobaltSplit, .watercolorSplit])
 
         for theme in lightUpper {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
@@ -266,6 +267,22 @@ struct EditorAccentThemePaletteTests {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
             #expect(ContrastMath.relativeLuminance(palette.appBackground) < 0.08)
             #expect(ContrastMath.relativeLuminance(palette.touchWidgetBase) > 0.65)
+        }
+    }
+
+    @Test func splitThemesBridgeUpperAndLowerSurfacesAcrossGlobalCanvas() {
+        for theme in EditorAccentTheme.splitThemes {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            let stops = palette.globalCanvasBackgroundStops
+            #expect(stops.count == 3)
+            #expect(stops[0] == palette.surfaceRecessed)
+            #expect(stops[1] == Color(white: 0.5))
+            #expect(stops[2] == palette.touchWidgetBase)
+        }
+
+        for theme in EditorAccentTheme.darkThemes + EditorAccentTheme.lightThemes {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(palette.globalCanvasBackgroundStops == [palette.surfaceRecessed])
         }
     }
 

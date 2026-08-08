@@ -605,16 +605,26 @@ struct ContentView: View {
                     applyAppUILanguage(currentAppLanguage)
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
-                    if ContinuedAnalysisTaskCoordinator.shared.isActive {
+                    let continuedAnalysisCoordinator = ContinuedAnalysisTaskCoordinator.shared
+                    if continuedAnalysisCoordinator.isActive
+                        || continuedAnalysisCoordinator.hasExpiredBackgroundContinuation {
                         model.logAutomation(
                             "continued_analysis_scene_phase_changed",
                             fields: [
                                 "scene_phase": .string(String(describing: nextPhase)),
-                                "continued_analysis_active": .bool(true)
+                                "continued_analysis_active": .bool(
+                                    continuedAnalysisCoordinator.isActive
+                                ),
+                                "background_continuation_expired": .bool(
+                                    continuedAnalysisCoordinator.hasExpiredBackgroundContinuation
+                                )
                             ]
                         )
                     }
                     guard nextPhase == .background else { return }
+                    if continuedAnalysisCoordinator.hasExpiredBackgroundContinuation {
+                        model.handleContinuedAnalysisExpiration()
+                    }
                     InteractionDiagnosticsLogger.shared.flush()
                     model.prepareForBackgroundEnergySaving()
                 }
@@ -916,6 +926,13 @@ struct ContentView: View {
             onApplyAutoCaptionMenuSettings: { resetTimelineForFreshVAD in
                 model.applyAutoCaptionMenuSettings(
                     resetTimelineForFreshVAD: resetTimelineForFreshVAD
+                )
+            },
+            onSaveAutoCaptionMenuUserSettings: { settings, precisionStep, subtitleAutoSnapEnabled in
+                model.saveAutoCaptionMenuUserSettings(
+                    settings,
+                    precisionStep: precisionStep,
+                    subtitleAutoSnapEnabled: subtitleAutoSnapEnabled
                 )
             },
             onStartWaveformVADDetection: {

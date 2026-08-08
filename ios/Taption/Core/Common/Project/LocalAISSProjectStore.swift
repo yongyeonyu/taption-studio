@@ -72,7 +72,36 @@ struct LocalAISSProjectFile: Equatable, Sendable {
 
 nonisolated struct TaptionProjectExportSnapshot: Equatable, Sendable {
     let temporaryDirectoryURL: URL
-    let projectFolderURL: URL
+    let projectArchiveURL: URL
+}
+
+nonisolated struct TaptionProjectArchiveLimits: Sendable {
+    static let standard = TaptionProjectArchiveLimits(
+        maximumEntryCount: 50_000,
+        maximumPathByteCount: 4_096,
+        maximumEntryByteCount: 1 * 1_024 * 1_024 * 1_024,
+        maximumExpandedByteCount: 2 * 1_024 * 1_024 * 1_024,
+        maximumCompressedByteCount: 2_200 * 1_024 * 1_024
+    )
+
+    let maximumEntryCount: Int
+    let maximumPathByteCount: Int
+    let maximumEntryByteCount: Int64
+    let maximumExpandedByteCount: Int64
+    let maximumCompressedByteCount: Int64
+}
+
+private nonisolated enum TaptionProjectArchiveFormat {
+    static let fileExtension = "taptionarchive"
+    static let magic = Data("TAPTIONARCHIVE".utf8)
+    static let version: UInt32 = 1
+    static let chunkByteCount = 64 * 1_024
+}
+
+private nonisolated struct TaptionProjectArchiveSourceEntry {
+    let relativePath: String
+    let fileURL: URL
+    let byteCount: Int64
 }
 
 nonisolated enum TaptionProjectFolderTransferError: LocalizedError {
@@ -89,7 +118,7 @@ nonisolated enum TaptionProjectFolderTransferError: LocalizedError {
     }
 }
 
-struct LocalAISSProjectStore {
+nonisolated struct LocalAISSProjectStore {
     let projectDirectoryURL: URL
     private let fileManager: FileManager
 
@@ -158,12 +187,18 @@ struct LocalAISSProjectStore {
         }
     }
 
-    /// Copies a live managed project into a private immutable export snapshot.
-    /// Only the native `.fcpxml` and its generated asset tree are included;
-    /// source media remains an external reference by project-format contract.
+    static let projectTransferArchiveExtension = TaptionProjectArchiveFormat.fileExtension
+
+    /// Copies a live managed project into one compressed immutable
+    /// `.taptionarchive` transport file. The original `.fcpxml` bytes and the
+    /// complete generated asset tree are retained inside; source media remains
+    /// an external reference by project-format contract. Archive construction is
+    /// streamed through bounded chunks so project size does not become memory
+    /// usage.
     nonisolated static func makeExportSnapshot(
         of url: URL,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        limits: TaptionProjectArchiveLimits = .standard
     ) throws -> TaptionProjectExportSnapshot {
         let projectURL = url.standardizedFileURL
         let stem = projectURL.deletingPathExtension().lastPathComponent
@@ -186,35 +221,449 @@ struct LocalAISSProjectStore {
         let temporaryDirectoryURL = fileManager.temporaryDirectory
             .appendingPathComponent("TaptionProjectExports", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let projectFolderURL = temporaryDirectoryURL
-            .appendingPathComponent(
-                projectURL.deletingPathExtension().lastPathComponent,
-                isDirectory: true
-            )
+        let projectArchiveURL = temporaryDirectoryURL
+            .appendingPathComponent(stem)
+            .appendingPathExtension(projectTransferArchiveExtension)
+        let uncompressedArchiveURL = temporaryDirectoryURL
+            .appendingPathComponent("payload.taptionarchive.raw")
         do {
+            try Task.checkCancellation()
             try fileManager.createDirectory(
-                at: projectFolderURL,
+                at: temporaryDirectoryURL,
                 withIntermediateDirectories: true
             )
-            try fileManager.copyItem(
-                at: projectURL,
-                to: projectFolderURL.appendingPathComponent(projectURL.lastPathComponent)
-            )
-            try fileManager.copyItem(
+            var entries = [try archiveSourceEntry(
+                relativePath: projectURL.lastPathComponent,
+                fileURL: projectURL,
+                limits: limits
+            )]
+            let enumerator = fileManager.enumerator(
                 at: sourceAssetsURL,
-                to: projectFolderURL.appendingPathComponent(
-                    sourceAssetsURL.lastPathComponent,
-                    isDirectory: true
-                )
+                includingPropertiesForKeys: [
+                    .fileSizeKey,
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey
+                ],
+                options: []
             )
+            while let fileURL = enumerator?.nextObject() as? URL {
+                try Task.checkCancellation()
+                let values = try fileURL.resourceValues(forKeys: [
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey
+                ])
+                guard values.isRegularFile == true,
+                      values.isSymbolicLink != true else { continue }
+                let relativePath = String(
+                    fileURL.standardizedFileURL.path.dropFirst(
+                        sourceAssetsURL.standardizedFileURL.path.count + 1
+                    )
+                )
+                entries.append(try archiveSourceEntry(
+                    relativePath: "\(sourceAssetsURL.lastPathComponent)/\(relativePath)",
+                    fileURL: fileURL,
+                    limits: limits
+                ))
+                guard entries.count <= limits.maximumEntryCount else {
+                    throw TaptionProjectFolderTransferError.invalidProject
+                }
+            }
+            entries.sort { $0.relativePath < $1.relativePath }
+            let totalEntryBytes = try entries.reduce(Int64(0)) { partial, entry in
+                let (sum, overflow) = partial.addingReportingOverflow(entry.byteCount)
+                guard !overflow,
+                      sum <= limits.maximumExpandedByteCount else {
+                    throw TaptionProjectFolderTransferError.invalidProject
+                }
+                return sum
+            }
+            guard totalEntryBytes <= limits.maximumExpandedByteCount else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+            try writeUncompressedArchive(
+                to: uncompressedArchiveURL,
+                projectFilename: projectURL.lastPathComponent,
+                assetsDirectoryName: sourceAssetsURL.lastPathComponent,
+                entries: entries,
+                limits: limits,
+                fileManager: fileManager
+            )
+            try TaptionGzip.compressFile(
+                at: uncompressedArchiveURL,
+                to: projectArchiveURL,
+                maximumInputByteCount: limits.maximumExpandedByteCount
+            )
+            try? fileManager.removeItem(at: uncompressedArchiveURL)
             return TaptionProjectExportSnapshot(
                 temporaryDirectoryURL: temporaryDirectoryURL,
-                projectFolderURL: projectFolderURL
+                projectArchiveURL: projectArchiveURL
             )
         } catch {
             try? fileManager.removeItem(at: temporaryDirectoryURL)
             throw error
         }
+    }
+
+    /// Expands one `.taptionarchive` into an isolated temporary directory,
+    /// checks every relative path before writing it, validates the embedded
+    /// native project, then imports it through the same collision-safe path as
+    /// a folder project. Gzip and every embedded file are CRC-verified while
+    /// streaming, with bounded entry count, path length and byte counts.
+    func importTaptionProjectArchive(
+        at url: URL,
+        limits: TaptionProjectArchiveLimits = .standard
+    ) throws -> URL {
+        let archiveURL = url.standardizedFileURL
+        guard archiveURL.pathExtension.lowercased() == Self.projectTransferArchiveExtension,
+              fileManager.fileExists(atPath: archiveURL.path) else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        let temporaryRoot = fileManager.temporaryDirectory
+            .appendingPathComponent("TaptionProjectImports", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryRoot) }
+        try fileManager.createDirectory(at: temporaryRoot, withIntermediateDirectories: true)
+        let uncompressedArchiveURL = temporaryRoot
+            .appendingPathComponent("payload.taptionarchive.raw")
+        do {
+            try TaptionGzip.decompressFile(
+                at: archiveURL,
+                to: uncompressedArchiveURL,
+                maximumCompressedByteCount: limits.maximumCompressedByteCount,
+                maximumOutputByteCount: limits.maximumExpandedByteCount
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        let expectedProjectPath = try extractUncompressedArchive(
+            at: uncompressedArchiveURL,
+            to: temporaryRoot,
+            limits: limits,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: uncompressedArchiveURL)
+        let extractedProjectURL = temporaryRoot.appendingPathComponent(expectedProjectPath)
+        guard try TaptionFCPXMLProjectAssetsReader.validatedState(
+            for: extractedProjectURL,
+            fileManager: fileManager
+        ) != nil else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        return try importTaptionProject(at: extractedProjectURL)
+    }
+
+    private nonisolated static func archiveSourceEntry(
+        relativePath: String,
+        fileURL: URL,
+        limits: TaptionProjectArchiveLimits
+    ) throws -> TaptionProjectArchiveSourceEntry {
+        let pathBytes = Data(relativePath.utf8)
+        let values = try fileURL.resourceValues(forKeys: [
+            .fileSizeKey,
+            .isRegularFileKey,
+            .isSymbolicLinkKey
+        ])
+        guard isSafeArchivePath(relativePath),
+              !pathBytes.isEmpty,
+              pathBytes.count <= limits.maximumPathByteCount,
+              values.isRegularFile == true,
+              values.isSymbolicLink != true,
+              let fileSize = values.fileSize,
+              fileSize >= 0,
+              Int64(fileSize) <= limits.maximumEntryByteCount else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        return TaptionProjectArchiveSourceEntry(
+            relativePath: relativePath,
+            fileURL: fileURL,
+            byteCount: Int64(fileSize)
+        )
+    }
+
+    private nonisolated static func writeUncompressedArchive(
+        to archiveURL: URL,
+        projectFilename: String,
+        assetsDirectoryName: String,
+        entries: [TaptionProjectArchiveSourceEntry],
+        limits: TaptionProjectArchiveLimits,
+        fileManager: FileManager
+    ) throws {
+        guard entries.count <= limits.maximumEntryCount,
+              isSafeArchiveComponent(projectFilename),
+              isSafeArchiveComponent(assetsDirectoryName) else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        guard fileManager.createFile(atPath: archiveURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let output = try FileHandle(forWritingTo: archiveURL)
+        defer { try? output.close() }
+
+        try output.write(contentsOf: TaptionProjectArchiveFormat.magic)
+        try writeUInt32(TaptionProjectArchiveFormat.version, to: output)
+        try writeUInt32(UInt32(entries.count), to: output)
+        try writeArchiveString(
+            projectFilename,
+            to: output,
+            maximumByteCount: limits.maximumPathByteCount
+        )
+        try writeArchiveString(
+            assetsDirectoryName,
+            to: output,
+            maximumByteCount: limits.maximumPathByteCount
+        )
+
+        var totalEntryBytes: Int64 = 0
+        for entry in entries {
+            try Task.checkCancellation()
+            try writeArchiveString(
+                entry.relativePath,
+                to: output,
+                maximumByteCount: limits.maximumPathByteCount
+            )
+            try writeUInt64(UInt64(entry.byteCount), to: output)
+            let input = try FileHandle(forReadingFrom: entry.fileURL)
+            var crc = TaptionGzip.CRC32Accumulator()
+            var remaining = entry.byteCount
+            do {
+                while remaining > 0 {
+                    try Task.checkCancellation()
+                    let requestCount = Int(min(
+                        Int64(TaptionProjectArchiveFormat.chunkByteCount),
+                        remaining
+                    ))
+                    let chunk = try readExactly(input, byteCount: requestCount)
+                    crc.update(chunk)
+                    try output.write(contentsOf: chunk)
+                    remaining -= Int64(chunk.count)
+                    totalEntryBytes += Int64(chunk.count)
+                    guard totalEntryBytes <= limits.maximumExpandedByteCount else {
+                        throw TaptionProjectFolderTransferError.invalidProject
+                    }
+                }
+            } catch {
+                try? input.close()
+                throw error
+            }
+            try input.close()
+            try writeUInt32(crc.checksum, to: output)
+        }
+        try output.synchronize()
+    }
+
+    private func extractUncompressedArchive(
+        at archiveURL: URL,
+        to temporaryRoot: URL,
+        limits: TaptionProjectArchiveLimits,
+        fileManager: FileManager
+    ) throws -> String {
+        let input = try FileHandle(forReadingFrom: archiveURL)
+        defer { try? input.close() }
+        guard try Self.readExactly(
+            input,
+            byteCount: TaptionProjectArchiveFormat.magic.count
+        ) == TaptionProjectArchiveFormat.magic,
+              try Self.readUInt32(from: input) == TaptionProjectArchiveFormat.version else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        let entryCount = Int(try Self.readUInt32(from: input))
+        guard entryCount > 0,
+              entryCount <= limits.maximumEntryCount else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        let projectFilename = try Self.readArchiveString(
+            from: input,
+            maximumByteCount: limits.maximumPathByteCount
+        )
+        let assetsDirectoryName = try Self.readArchiveString(
+            from: input,
+            maximumByteCount: limits.maximumPathByteCount
+        )
+        guard Self.isSafeArchiveComponent(projectFilename),
+              Self.isSafeArchiveComponent(assetsDirectoryName),
+              projectFilename.lowercased().hasSuffix(".fcpxml"),
+              assetsDirectoryName
+                == "\(URL(fileURLWithPath: projectFilename).deletingPathExtension().lastPathComponent).assets" else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+
+        let assetsPrefix = assetsDirectoryName + "/"
+        var relativePaths = Set<String>()
+        var totalEntryBytes: Int64 = 0
+        for _ in 0..<entryCount {
+            try Task.checkCancellation()
+            let relativePath = try Self.readArchiveString(
+                from: input,
+                maximumByteCount: limits.maximumPathByteCount
+            )
+            guard Self.isSafeArchivePath(relativePath),
+                  relativePath == projectFilename || relativePath.hasPrefix(assetsPrefix),
+                  relativePaths.insert(relativePath).inserted else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+            let entryByteCountValue = try Self.readUInt64(from: input)
+            guard entryByteCountValue <= UInt64(Int64.max) else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+            let entryByteCount = Int64(entryByteCountValue)
+            let (newTotal, overflow) = totalEntryBytes.addingReportingOverflow(entryByteCount)
+            guard !overflow,
+                  entryByteCount <= limits.maximumEntryByteCount,
+                  newTotal <= limits.maximumExpandedByteCount else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+            totalEntryBytes = newTotal
+
+            let outputURL = temporaryRoot.appendingPathComponent(relativePath)
+            let standardizedOutputURL = outputURL.standardizedFileURL
+            let standardizedRootPath = temporaryRoot.standardizedFileURL.path + "/"
+            guard standardizedOutputURL.path.hasPrefix(standardizedRootPath) else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+            try fileManager.createDirectory(
+                at: standardizedOutputURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            guard fileManager.createFile(atPath: standardizedOutputURL.path, contents: nil) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            let output = try FileHandle(forWritingTo: standardizedOutputURL)
+            var crc = TaptionGzip.CRC32Accumulator()
+            var remaining = entryByteCount
+            do {
+                while remaining > 0 {
+                    try Task.checkCancellation()
+                    let requestCount = Int(min(
+                        Int64(TaptionProjectArchiveFormat.chunkByteCount),
+                        remaining
+                    ))
+                    let chunk = try Self.readExactly(input, byteCount: requestCount)
+                    crc.update(chunk)
+                    try output.write(contentsOf: chunk)
+                    remaining -= Int64(chunk.count)
+                }
+                try output.synchronize()
+                try output.close()
+            } catch {
+                try? output.close()
+                throw error
+            }
+            guard crc.checksum == (try Self.readUInt32(from: input)) else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+        }
+        let trailingData = try input.read(upToCount: 1) ?? Data()
+        guard trailingData.isEmpty,
+              relativePaths.contains(projectFilename) else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        return projectFilename
+    }
+
+    private nonisolated static func writeArchiveString(
+        _ value: String,
+        to output: FileHandle,
+        maximumByteCount: Int
+    ) throws {
+        let data = Data(value.utf8)
+        guard !data.isEmpty,
+              data.count <= maximumByteCount,
+              data.count <= Int(UInt32.max) else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        try writeUInt32(UInt32(data.count), to: output)
+        try output.write(contentsOf: data)
+    }
+
+    private nonisolated static func readArchiveString(
+        from input: FileHandle,
+        maximumByteCount: Int
+    ) throws -> String {
+        let byteCount = Int(try readUInt32(from: input))
+        guard byteCount > 0,
+              byteCount <= maximumByteCount,
+              let value = String(
+                  data: try readExactly(input, byteCount: byteCount),
+                  encoding: .utf8
+              ) else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        return value
+    }
+
+    private nonisolated static func writeUInt32(
+        _ value: UInt32,
+        to output: FileHandle
+    ) throws {
+        var littleEndian = value.littleEndian
+        try withUnsafeBytes(of: &littleEndian) { bytes in
+            try output.write(contentsOf: Data(bytes))
+        }
+    }
+
+    private nonisolated static func writeUInt64(
+        _ value: UInt64,
+        to output: FileHandle
+    ) throws {
+        var littleEndian = value.littleEndian
+        try withUnsafeBytes(of: &littleEndian) { bytes in
+            try output.write(contentsOf: Data(bytes))
+        }
+    }
+
+    private nonisolated static func readUInt32(from input: FileHandle) throws -> UInt32 {
+        let data = try readExactly(input, byteCount: MemoryLayout<UInt32>.size)
+        return data.withUnsafeBytes { bytes in
+            bytes.loadUnaligned(as: UInt32.self).littleEndian
+        }
+    }
+
+    private nonisolated static func readUInt64(from input: FileHandle) throws -> UInt64 {
+        let data = try readExactly(input, byteCount: MemoryLayout<UInt64>.size)
+        return data.withUnsafeBytes { bytes in
+            bytes.loadUnaligned(as: UInt64.self).littleEndian
+        }
+    }
+
+    private nonisolated static func readExactly(
+        _ input: FileHandle,
+        byteCount: Int
+    ) throws -> Data {
+        guard byteCount >= 0 else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        var result = Data()
+        result.reserveCapacity(byteCount)
+        while result.count < byteCount {
+            let chunk = try input.read(upToCount: byteCount - result.count) ?? Data()
+            guard !chunk.isEmpty else {
+                throw TaptionProjectFolderTransferError.invalidProject
+            }
+            result.append(chunk)
+        }
+        return result
+    }
+
+    private nonisolated static func isSafeArchiveComponent(_ value: String) -> Bool {
+        !value.isEmpty
+            && value != "."
+            && value != ".."
+            && !value.contains("/")
+            && !value.contains("\\")
+    }
+
+    private nonisolated static func isSafeArchivePath(_ value: String) -> Bool {
+        guard !value.isEmpty,
+              !value.hasPrefix("/"),
+              !value.contains("\\") else {
+            return false
+        }
+        return value.split(separator: "/", omittingEmptySubsequences: false)
+            .allSatisfy { component in
+                !component.isEmpty && component != "." && component != ".."
+            }
     }
 
     /// Imports a validated native project as a new managed local project.
@@ -535,6 +984,7 @@ struct LocalAISSProjectStore {
             .standardizedFileURL
     }
 
+    @MainActor
     func save(_ request: LocalAISSProjectSaveRequest) throws -> LocalAISSProjectSaveResult {
         try fileManager.createDirectory(at: projectDirectoryURL, withIntermediateDirectories: true)
 
@@ -626,6 +1076,7 @@ struct LocalAISSProjectStore {
         return try? String(contentsOf: trackURL, encoding: .utf8)
     }
 
+    @MainActor
     private func projectManifest(
         request: LocalAISSProjectSaveRequest,
         projectName: String,

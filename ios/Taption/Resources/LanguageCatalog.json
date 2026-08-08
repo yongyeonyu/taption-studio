@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "ff61ceb6f28110128f93cbdf",
+  "signature": "1d0f54017862386abab08a8a",
   "languageFields": [
     "eng",
     "kor",
@@ -9414,6 +9414,20 @@
       "screen": "settings"
     },
     {
+      "variable": "settingsAccentThemeFluorescentSplitTitle",
+      "source": "Fluorescent Split",
+      "eng": "Fluorescent Split",
+      "kor": "형광 반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
       "variable": "settingsAccentThemeDetail",
       "source": "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls.",
       "eng": "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls.",
@@ -9474,6 +9488,20 @@
       "source": "Mono Contrast",
       "eng": "Mono Contrast",
       "kor": "모노 고대비",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "settingsAccentThemeNeonSplitTitle",
+      "source": "Neon Split",
+      "eng": "Neon Split",
+      "kor": "네온 반반",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -9614,6 +9642,20 @@
       "source": "Warm Sand",
       "eng": "Warm Sand",
       "kor": "웜 샌드",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "settingsAccentThemeWatercolorSplitTitle",
+      "source": "Watercolor Split",
+      "eng": "Watercolor Split",
+      "kor": "수채화 반반",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

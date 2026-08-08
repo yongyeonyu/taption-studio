@@ -28,7 +28,7 @@ matching skill:
 | Speech/AI/licenses | [`taption-speech-ai`](../.agents/skills/taption-speech-ai/SKILL.md) |
 | Validation | [`taption-validate-change`](../.agents/skills/taption-validate-change/SKILL.md) |
 | Version/release | [`taption-release-version`](../.agents/skills/taption-release-version/SKILL.md) |
-| KPD↔Dex handoff | [`taption-device-handoff`](../.agents/skills/taption-device-handoff/SKILL.md) |
+| Physical-device handoff | [`taption-device-handoff`](../.agents/skills/taption-device-handoff/SKILL.md) |
 | Documentation | [`taption-maintain-docs`](../.agents/skills/taption-maintain-docs/SKILL.md) |
 | Localization | [`taption-localize-ui`](../.agents/skills/taption-localize-ui/SKILL.md) |
 

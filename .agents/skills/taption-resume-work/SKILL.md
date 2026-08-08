@@ -8,15 +8,17 @@ description: Resume unfinished Taption work from repository truth, live trackers
 ## Restore current facts
 
 1. Run `git status --short --branch`.
-2. Fetch `origin/main` without changing the worktree, then record `HEAD`,
-   `origin/main`, and the live values in
-   `ios/Taption/Core/Common/AppVersion.swift`.
+2. Resolve the current branch's configured upstream with
+   `git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}'`, fetch that
+   remote without changing the worktree, then record `HEAD`, the fetched
+   tracking ref and the live values in `ios/Taption/Core/Common/AppVersion.swift`.
    If fetch is unavailable, label the local remote-tracking ref as potentially
    stale instead of treating it as current.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
-4. Read `KPD_OWNER_DIRECTIVES.md` for immediate shift work and version-label
-   risk.
+4. Treat the current request and current-session evidence as immediate shift
+   work and version-label risk; do not require or create a separate handoff
+   directive file.
 5. Read `docs/planning_queue/ACTION_ITEMS.md` only for durable unfinished work.
 6. Read only the selected owner's section and focused tests in
    `docs/project_reference/CODEMAP.md`.
@@ -56,7 +58,7 @@ Identify remembered context as memory-derived until reverified.
 
 - Do not repeat completed work unless source changed, evidence belongs to
   another revision/session, or the acceptance gate was never proved.
-- When `HEAD == origin/main`, the worktree is clean and installed readback
+- When `HEAD` equals its freshly fetched tracking ref, the worktree is clean and installed readback
   matches the live candidate, continue with the next unproved physical
   behavior. Do not bump, rebuild or reinstall unchanged code merely to resume
   a chat.
@@ -65,7 +67,8 @@ Identify remembered context as memory-derived until reverified.
 - Use `$taption-validate-change` before making a PASS or behavior claim.
 - Use `$taption-release-version` before changing or installing a new app
   candidate.
-- Use `$taption-device-handoff` for KPD/Dex or physical-device cycles.
+- Use `$taption-device-handoff` for physical-device install, readback or
+  verification cycles.
 
 ## Close out
 

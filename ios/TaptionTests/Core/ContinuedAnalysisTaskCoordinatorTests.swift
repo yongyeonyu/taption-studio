@@ -23,4 +23,15 @@ struct ContinuedAnalysisTaskCoordinatorTests {
             #expect(ContinuedAnalysisComponent.joinedDisplayTitle(for: components) == expected)
         }
     }
+
+    @Test func expirationPreservesForegroundWorkAndCancelsOnlyInBackground() {
+        #expect(
+            ContinuedAnalysisExpirationDisposition.resolve(applicationIsBackgrounded: false)
+                == .preserveForegroundRuntime
+        )
+        #expect(
+            ContinuedAnalysisExpirationDisposition.resolve(applicationIsBackgrounded: true)
+                == .cancelBackgroundRuntime
+        )
+    }
 }

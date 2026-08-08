@@ -828,11 +828,15 @@ struct SubtitleStylePopupView: View {
     }
 
     var popupWidth: CGFloat {
-        horizontalSizeClass == .compact ? 390 : 620
+        PopupViewportPolicy.primaryEditorPreferredSize(
+            compact: horizontalSizeClass == .compact
+        ).width
     }
 
     var popupHeight: CGFloat {
-        horizontalSizeClass == .compact ? 638 : 724
+        PopupViewportPolicy.primaryEditorPreferredSize(
+            compact: horizontalSizeClass == .compact
+        ).height
     }
 
     func cancelAndDismiss() {

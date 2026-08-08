@@ -3,6 +3,12 @@ import Combine
 import AVFoundation
 import Photos
 
+private nonisolated enum TaptionProjectArchiveImportOutcome: Sendable {
+    case success(URL)
+    case failure(String)
+    case cancelled
+}
+
 // MARK: - Extension
 extension ContentViewModel {
         func handleImportPickerResult(_ result: Result<[URL], Error>) {
@@ -25,11 +31,17 @@ extension ContentViewModel {
             isImportPickerPresented = false
             switch result {
             case .success(let urls):
-                guard let selectedFolderURL = urls.first else {
+                guard let selectedURL = urls.first else {
                     reportEmptyProjectFolderImport(folderURL: nil)
                     return
                 }
-                replaceActiveImportSecurityScopes(with: [selectedFolderURL])
+                replaceActiveImportSecurityScopes(with: [selectedURL])
+                if selectedURL.pathExtension.lowercased()
+                    == LocalAISSProjectStore.projectTransferArchiveExtension {
+                    importTaptionProjectArchive(selectedURL)
+                    return
+                }
+                let selectedFolderURL = selectedURL
                 persistGrantedCompanionFolders(for: [selectedFolderURL])
                 let projectURLs = ProjectFolderImportResolver.projectURLs(
                     in: selectedFolderURL
@@ -73,6 +85,69 @@ extension ContentViewModel {
                         "reason": .string(error.localizedDescription)
                     ]
                 )
+            }
+        }
+
+        private func importTaptionProjectArchive(_ archiveURL: URL) {
+            guard taptionProjectArchiveImportTask == nil else { return }
+            let projectDirectoryURL = localProjectStore.projectDirectoryURL
+            let worker = Task.detached(priority: .userInitiated) {
+                () -> TaptionProjectArchiveImportOutcome in
+                do {
+                    let store = LocalAISSProjectStore(
+                        projectDirectoryURL: projectDirectoryURL
+                    )
+                    return .success(try store.importTaptionProjectArchive(at: archiveURL))
+                } catch is CancellationError {
+                    return .cancelled
+                } catch {
+                    return .failure(error.localizedDescription)
+                }
+            }
+            taptionProjectArchiveImportTask = Task { [weak self] in
+                let outcome = await withTaskCancellationHandler {
+                    await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                guard let self else { return }
+                self.taptionProjectArchiveImportTask = nil
+                switch outcome {
+                case .success(let importedURL):
+                    guard !Task.isCancelled else { return }
+                    guard self.loadFCPXMLProject(from: importedURL) else {
+                        self.projectImportErrorMessage = self.statusMessage
+                        return
+                    }
+                    self.logAutomation(
+                        "project_archive_import_route",
+                        fields: [
+                            "status": .string("ok"),
+                            "route": .string("taption_archive"),
+                            "filename": .string(AutomationLogger.pathTail(importedURL))
+                        ]
+                    )
+                case .failure(let reason):
+                    let message = AppUIStrings.projectLoadFailed(reason)
+                    self.projectImportErrorMessage = message
+                    self.statusMessage = message
+                    self.logAutomation(
+                        "project_archive_import_route",
+                        fields: [
+                            "status": .string("error"),
+                            "route": .string("taption_archive"),
+                            "reason": .string(reason)
+                        ]
+                    )
+                case .cancelled:
+                    self.logAutomation(
+                        "project_archive_import_route",
+                        fields: [
+                            "status": .string("cancelled"),
+                            "route": .string("taption_archive")
+                        ]
+                    )
+                }
             }
         }
 

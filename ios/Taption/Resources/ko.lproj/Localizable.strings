@@ -1088,6 +1088,8 @@
 "Cobalt Split" = "코발트 반반";
 "settingsAccentThemeDarkGroupTitle" = "다크";
 "Dark" = "다크";
+"settingsAccentThemeFluorescentSplitTitle" = "형광 반반";
+"Fluorescent Split" = "형광 반반";
 "settingsAccentThemeDetail" = "화면 배경, 타임라인 핸들, 화살표, 파형, 활성 컨트롤까지 편집기 전체에 적용할 팔레트를 선택합니다.";
 "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls." = "화면 배경, 타임라인 핸들, 화살표, 파형, 활성 컨트롤까지 편집기 전체에 적용할 팔레트를 선택합니다.";
 "settingsAccentThemeGreenTitle" = "초록";
@@ -1098,6 +1100,8 @@
 "White" = "화이트";
 "settingsAccentThemeMonoContrastTitle" = "모노 고대비";
 "Mono Contrast" = "모노 고대비";
+"settingsAccentThemeNeonSplitTitle" = "네온 반반";
+"Neon Split" = "네온 반반";
 "settingsAccentThemeOrangeTitle" = "주황";
 "Orange" = "주황";
 "settingsAccentThemeRosePaperTitle" = "로즈 페이퍼";
@@ -1118,6 +1122,8 @@
 "Violet Noir" = "바이올렛 누아르";
 "settingsAccentThemeWarmSandTitle" = "웜 샌드";
 "Warm Sand" = "웜 샌드";
+"settingsAccentThemeWatercolorSplitTitle" = "수채화 반반";
+"Watercolor Split" = "수채화 반반";
 "settingsAccentThemeYellowTitle" = "노랑";
 "Yellow" = "노랑";
 "settingsAdPrivacyOptionsActionTitle" = "개인정보 옵션 열기";

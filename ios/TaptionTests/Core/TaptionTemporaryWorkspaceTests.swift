@@ -44,6 +44,43 @@ struct TaptionTemporaryWorkspaceTests {
         )
     }
 
+    @Test func automaticCleanupPreservesLiveLogsAndRemovesOnlyDisposableArtifacts() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseDirectory) }
+
+        let automationDirectory = TaptionTemporaryWorkspace.automationLogDirectory(
+            baseDirectoryURL: baseDirectory
+        )
+        let exportDirectory = TaptionTemporaryWorkspace.exportDirectory(
+            baseDirectoryURL: baseDirectory
+        )
+        let logPackageDirectory = TaptionTemporaryWorkspace.diagnosticsDirectory(
+            baseDirectoryURL: baseDirectory
+        ).appendingPathComponent("LogPackages", isDirectory: true)
+        try TaptionTemporaryWorkspace.ensureDirectory(automationDirectory)
+        try TaptionTemporaryWorkspace.ensureDirectory(exportDirectory)
+        try TaptionTemporaryWorkspace.ensureDirectory(logPackageDirectory)
+        let liveLog = automationDirectory.appendingPathComponent("latest.jsonl")
+        try Data(repeating: 1, count: 5).write(to: liveLog)
+        try Data(repeating: 2, count: 7).write(
+            to: exportDirectory.appendingPathComponent("preview.mov")
+        )
+        try Data(repeating: 3, count: 11).write(
+            to: logPackageDirectory.appendingPathComponent("TaptionLogs.txt.gz")
+        )
+
+        let removed = try TaptionTemporaryWorkspace.clearRecreatableArtifacts(
+            baseDirectoryURL: baseDirectory
+        )
+
+        #expect(removed.fileCount == 2)
+        #expect(removed.byteCount == 18)
+        #expect(FileManager.default.fileExists(atPath: liveLog.path))
+        #expect(!FileManager.default.fileExists(atPath: exportDirectory.path))
+        #expect(!FileManager.default.fileExists(atPath: logPackageDirectory.path))
+    }
+
     @Test func staleEntriesPolicySelectsOnlyEntriesOlderThanMaxAge() {
         let now = Date(timeIntervalSince1970: 100_000)
         let entries = [
@@ -209,5 +246,47 @@ struct TaptionTemporaryWorkspaceTests {
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents
         ).byteCount == 22)
+    }
+
+    @Test func automaticManagedCleanupPreservesRuntimeAndTestEvidence() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let encoded = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let proxy = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let beta = TaptionManagedCacheWorkspace.betaDeviceTestDirectory(
+            cachesDirectoryURL: caches
+        )
+        for directory in [encoded, proxy, e5rt, beta] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(repeating: 1, count: 4).write(to: directory.appendingPathComponent("data.bin"))
+        }
+
+        let removed = try TaptionManagedCacheWorkspace.clearRecreatableMediaCaches(
+            cachesDirectoryURL: caches
+        )
+
+        #expect(removed.fileCount == 2)
+        #expect(!FileManager.default.fileExists(atPath: encoded.path))
+        #expect(!FileManager.default.fileExists(atPath: proxy.path))
+        #expect(FileManager.default.fileExists(atPath: e5rt.path))
+        #expect(FileManager.default.fileExists(atPath: beta.path))
+    }
+
+    @Test func automaticCleanupSkipsExplicitDeviceAndConsoleRuns() {
+        #expect(ContentViewModel.automaticCacheCleanupAllowed(environment: [:]))
+        #expect(!ContentViewModel.automaticCacheCleanupAllowed(
+            environment: ["TAPTION_BETA_DEVICE_TEST": "1"]
+        ))
+        #expect(!ContentViewModel.automaticCacheCleanupAllowed(
+            environment: ["TAPTION_TEST_CONSOLE_AUTORUN": "all"]
+        ))
     }
 }

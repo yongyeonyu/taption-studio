@@ -324,7 +324,10 @@ extension ContentViewModel {
             )
         }
     
-        func saveEditorInterfaceUserSettings(_ settings: EditorInterfaceSettings) {
+        @discardableResult
+        func saveEditorInterfaceUserSettings(
+            _ settings: EditorInterfaceSettings
+        ) -> Bool {
             let normalized = settings.normalized
             do {
                 try editorInterfaceUserSettingsStore.save(normalized)
@@ -335,6 +338,7 @@ extension ContentViewModel {
                     "editor_settings_user_default_saved",
                     fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
                 )
+                return true
             } catch {
                 statusMessage = AppUIStrings.settingsSaveFailed(error.localizedDescription)
                 logAutomation(
@@ -344,7 +348,43 @@ extension ContentViewModel {
                         "status": .string("error")
                     ]
                 )
+                return false
             }
+        }
+
+        @discardableResult
+        func saveAutoCaptionMenuUserSettings(
+            _ settings: EditorInterfaceSettings,
+            precisionStep: Int,
+            subtitleAutoSnapEnabled: Bool
+        ) -> Bool {
+            guard saveEditorInterfaceUserSettings(settings) else {
+                logAutomation(
+                    "auto_caption_menu_user_default_saved",
+                    fields: [
+                        "clip_analysis_precision_step": .int(
+                            ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep)
+                        ),
+                        "subtitle_auto_snap_enabled": .bool(subtitleAutoSnapEnabled),
+                        "status": .string("error"),
+                        "reason": .string("editor_settings_save_failed")
+                    ]
+                )
+                return false
+            }
+            ClipAnalysisSettingsStore.savePrecisionStep(precisionStep)
+            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapEnabled)
+            logAutomation(
+                "auto_caption_menu_user_default_saved",
+                fields: [
+                    "clip_analysis_precision_step": .int(
+                        ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep)
+                    ),
+                    "subtitle_auto_snap_enabled": .bool(subtitleAutoSnapEnabled),
+                    "status": .string("ok")
+                ]
+            )
+            return true
         }
     
         func editorInterfaceSettingsAutomationFields(

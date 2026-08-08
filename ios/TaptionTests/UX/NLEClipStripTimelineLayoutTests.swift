@@ -1356,6 +1356,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!overlaySource.contains(".highPriorityGesture(TapGesture().onEnded(togglePresented))"))
         #expect(overlaySource.contains("@Binding var isPresented"))
         #expect(overlaySource.contains("let onApplyAll: (VideoCanvasDisplaySettings) -> Void"))
+        #expect(overlaySource.contains("@State private var isResolutionSliderEditing = false"))
+        #expect(overlaySource.contains("@State private var isAspectSliderEditing = false"))
+        #expect(overlaySource.contains("@State private var isFitSliderEditing = false"))
+        #expect(overlaySource.contains("guard !isResolutionSliderEditing,"))
+        #expect(overlaySource.contains("!isAspectSliderEditing,"))
+        #expect(overlaySource.contains("!isFitSliderEditing else"))
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(!overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
         // Owner: the Canvas/조정 buttons shed their 44pt minimum height —
@@ -1474,7 +1480,9 @@ struct NLEClipStripTimelineLayoutTests {
         // is ink-side (visible) on the light recessed canvas in white mode.
         #expect(clipOverlaySource.contains("palette.chromeWash(0.24)"))
         #expect(!clipOverlaySource.contains("Color.gray.opacity"))
-        let canvasBackground = try #require(drawSource.range(of: "context.fill(Path(rect), with: .color(canvasBgColor))"))
+        #expect(drawSource.contains("let canvasBackgroundStops = editorInterfaceSettings.palette.globalCanvasBackgroundStops"))
+        #expect(drawSource.contains("with: .linearGradient("))
+        let canvasBackground = try #require(drawSource.range(of: "if canvasBackgroundStops.count > 1"))
         let clipOverlay = try #require(drawSource.range(of: "drawClipOverlays("))
         let silenceLaneBackground = try #require(drawSource.range(of: "context.fill(Path(silenceRect), with: .color(silenceBgColor))"))
         let silenceSegments = try #require(drawSource.range(of: "drawSegments(\n            snapshot.silenceSegments"))
@@ -1882,7 +1890,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!segmentBoxSource.contains(".stroke(Color.gray.opacity"))
         #expect(!waveformSource.contains("selectedClipRange:"))
         #expect(!waveformSource.contains("selectedClipWaveformRange()"))
-        #expect(waveformSource.contains("playheadClipRange: playheadClipWaveformRange("))
+        #expect(waveformSource.contains("let playheadClipRange = playheadClipWaveformRange("))
+        #expect(waveformSource.contains("playheadClipRange: playheadClipRange"))
         #expect(!waveformRenderSource.contains("selectedClipRange"))
         #expect(waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
         // Playback keeps the waveform highlight frozen until pause/stop.

@@ -72,7 +72,7 @@ skill; combine only the skills required by the request.
 | STT, VAD, speaker, Voice, TTS, AI model or license work | `$taption-speech-ai` |
 | Tests, build, logs, xcresult, device proof or verdict | `$taption-validate-change` |
 | Version/build bump or release candidate | `$taption-release-version` |
-| KPD↔Dex or physical-device handoff | `$taption-device-handoff` |
+| Physical-device install, readback or verification handoff | `$taption-device-handoff` |
 | Development docs, AGENTS or repo skills | `$taption-maintain-docs` |
 | User-visible or accessibility copy | `$taption-localize-ui` |
 

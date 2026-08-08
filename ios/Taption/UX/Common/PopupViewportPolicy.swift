@@ -1,6 +1,16 @@
 import CoreGraphics
 
 nonisolated enum PopupViewportPolicy {
+    /// Shared outer size for the four primary editor popups: Subtitle,
+    /// Auto Caption, Settings and Chapters. Their inner content may scroll,
+    /// but switching menus must not resize the modal frame on the same device.
+    static let primaryEditorRegularSize = CGSize(width: 720, height: 640)
+    static let primaryEditorCompactSize = CGSize(width: 390, height: 638)
+
+    static func primaryEditorPreferredSize(compact: Bool) -> CGSize {
+        compact ? primaryEditorCompactSize : primaryEditorRegularSize
+    }
+
     static func panelSize(
         preferred: CGSize,
         viewport: CGSize,

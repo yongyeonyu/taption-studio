@@ -1537,6 +1537,13 @@ extension EditorCanvasView {
                         }
                         onApplyAutoCaptionMenuSettings(startFresh)
                     },
+                    onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled in
+                        onSaveAutoCaptionMenuUserSettings(
+                            settings,
+                            precisionStep,
+                            subtitleAutoSnapEnabled
+                        )
+                    },
                     onStart: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
                         // vad-fresh-reset: "새로 시작" collapses the existing clip

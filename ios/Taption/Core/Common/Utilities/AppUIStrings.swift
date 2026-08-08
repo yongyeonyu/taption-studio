@@ -145,8 +145,11 @@ enum AppUIStrings {
     static let settingsAccentThemeWarmSandTitle = "Bull Navy"
     static let settingsAccentThemeLavenderFogTitle = "Enstone Blue"
     static let settingsAccentThemeAuroraContrastTitle = "Gold Split"
+    static let settingsAccentThemeFluorescentSplitTitle = "Fluorescent Split"
+    static let settingsAccentThemeNeonSplitTitle = "Neon Split"
     static let settingsAccentThemeMonoContrastTitle = "Petronas Split"
     static let settingsAccentThemeCobaltSplitTitle = "Bull Split"
+    static let settingsAccentThemeWatercolorSplitTitle = "Watercolor Split"
     // Low-blue (eye strain) pair. English-only until the localisation JSON
     // picks these keys up.
     static let settingsAccentThemeAmberShieldLightTitle = "Kannapolis Red"

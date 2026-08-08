@@ -1,119 +1,94 @@
 ---
 name: taption-device-handoff
-description: Run or audit the KPD-to-Dex Taption physical-device verification workflow. Use for KPD/Dex handoffs, version-bump install cycles, connected-iPad validation, handoff folders, pending tests, screenshot requests, last-tested SHA handling, or physical PASS/FAIL classification.
+description: Install, read back, or audit a Taption physical-device candidate. Use for connected iPad or iPhone installs, version/SHA readback, physical verification, handoff evidence, pending device gates, or PASS/FAIL classification.
 ---
 
-# Run the Taption device handoff
+# Run a Taption physical-device handoff
 
 ## Load current facts
 
 Read only the live owners needed for the cycle:
 
-1. `KPD_OWNER_DIRECTIVES.md` for immediate work and post-bump label risk;
-2. the release note matching `AppVersion.current`;
-3. `handoff/pending-tests.md` and `handoff/screenshot-requests.md`;
-4. the newest relevant completed `handoff/<version>-<build>-<UTC>/summary.md`.
+1. the current request and current-session evidence for immediate work;
+2. `ios/Taption/Core/Common/AppVersion.swift` and its matching release note;
+3. `git status --short --branch`, `HEAD` and the freshly fetched configured
+   tracking ref;
+4. the newest relevant completed `handoff/*/summary.md` or, when none exists,
+   the newest matching readback under `ios/Reports/`.
 
-The skill is the sole reusable KPD/Dex protocol. Do not create a separate
-protocol, dated agent prompt, per-chat handoff or completed-item ledger.
+Do not require or recreate a separate shift-directive file, pending-test queue
+or screenshot queue. Durable unfinished outcomes belong in `ACTION_ITEMS.md`;
+candidate-specific gates belong in the active release note; the current request
+owns transient work.
 
-## Preserve lane ownership
+## Preserve worktree ownership
 
-- KPD implements, commits and pushes from the main worktree.
-- Dex validates from `/Users/u_mo_c/Documents/taption-dex`.
-- Dex never edits, commits or pushes source.
-- Neither lane cleans or changes the other worktree.
-- Use `handoff/<version>-<build>-<UTC>/` for Dex evidence.
-- Re-read files immediately before using them; the main worktree may change
-  while Dex is validating.
-
-If acting as Dex and source changes are required, return the defect to KPD.
-
-## Use live files as channels
-
-- `KPD_OWNER_DIRECTIVES.md`: immediate shift work, owner decisions and label
-  risk. Delete completed rows when their implementation lands.
-- Matching release note: candidate changes and required evidence.
-- `handoff/pending-tests.md`: unproved automated gates. KPD adds rows; Dex
-  deletes only classified rows.
-- `handoff/screenshot-requests.md`: unproved visual gates. Delete only
-  classified rows and record an unreachable precondition.
-- Cycle directory: raw evidence and classifications. Write `summary.md` last;
-  its appearance marks cycle completion.
-- `handoff/.last_tested_sha`: Dex-only completed-candidate stamp. Never use it
-  as a heartbeat or build-success marker.
+- Build from the exact admitted candidate revision in a clean worktree.
+- A read-only verifier may use a dedicated worktree when the current main
+  worktree has active edits. Never edit, clean, commit or push another lane's
+  worktree.
+- Use `handoff/<version>-<build>-<UTC>/` for one device cycle's evidence.
+- Re-read version, SHA and status immediately before the build because another
+  authorized lane may have advanced the repository.
+- If verification finds a product defect, report it to the implementation
+  owner; do not repair product source inside the verification lane.
 
 ## Admit only a valid candidate
 
-1. Fetch `origin/main` without changing the KPD worktree.
-2. Verify the exact candidate SHA and clean Dex worktree.
-3. Confirm the candidate HEAD itself is a complete version-bump commit.
-4. Run `ios/Scripts/validate_version.sh`.
-5. If code exists after the bump, wait for the next bump; do not install it
-   under the old label.
-6. Resolve the current device dynamically; do not hard-code a device ID.
+1. Resolve the branch's configured upstream rather than assuming a remote name,
+   then fetch it without changing the implementation worktree.
+2. Verify the exact candidate SHA and clean build worktree.
+3. Run `ios/Scripts/validate_version.sh` and confirm the release-note label and
+   candidate revision agree.
+4. If app source changed after the candidate cut, wait for the next version
+   cut. Do not install changed app code under the old label.
+5. Documentation-only commits after a cut do not become a new app candidate.
+   Build the exact candidate revision named by the active release note or cut a
+   new label only when app source changed.
+6. Resolve the connected device dynamically with
+   `ios/Scripts/list_test_devices.sh`; never hard-code an identifier.
 
-A non-bump commit receives fetch-only handling and no install, summary or
-`.last_tested_sha` change.
+An install request is not permission to stage, commit, push, merge or clean
+source. Those Git actions still require explicit owner authorization.
 
 ## Build, install and read back
 
-- Serialize the build with `ios/Scripts/build_lock.sh`.
-- Let the owner-aware lock reclaim dead owners; never replace it with a bare
-  directory lock.
-- Keep adequate disk headroom and clean only the current lane's build output.
-  On ENOSPC, remove the current lane's build/DerivedData and scratch output
-  before considering any other lane.
-- Use canonical repository device scripts.
-- Record build, install and bundle version/build readback separately.
-- Write `handoff/.last_tested_sha` only after install, readback and a completed
-  verification verdict.
-- Representative 30-minute media is ignored by Git and may need to be copied
-  into the Dex checkout before an interaction run.
+- Serialize every Xcode operation by sourcing `ios/Scripts/build_lock.sh` and
+  acquiring its owner-aware lock.
+- Use the repository's canonical connected-device build/install scripts.
+- Keep adequate disk headroom and clean only build output created by the
+  current cycle.
+- Record build, signing, install, launch and bundle readback as separate facts.
+- Read back bundle ID, app version, build and embedded source SHA from the
+  installed app or its generated provenance; do not infer them from filenames.
+- Representative media may be Git-ignored and must be provisioned explicitly
+  before interaction testing.
 
-## Execute the requested gates
+## Execute only requested gates
 
-- Take the gate list from the matching release note,
-  `handoff/pending-tests.md`, and `handoff/screenshot-requests.md`.
-- Preserve exact selector parentheses and prove executed counts from xcresult.
-- Run source-scanning suites on the simulator lane.
-- Use representative physical media/subtitles for interaction conclusions.
-- Capture screen sequences or recordings for motion; a static screenshot is
-  insufficient.
-- Compare failures against a same-revision baseline.
+- Take device gates from the active release note, the current request and the
+  applicable durable item in `ACTION_ITEMS.md`.
+- Preserve exact test selectors and prove executed, passed, failed and skipped
+  counts from one xcresult.
+- Use representative physical media and subtitles for touch, trackpad,
+  playback, keyboard, waveform and performance conclusions.
+- Capture a screen sequence or recording for motion; installation, launch or a
+  static screenshot cannot prove interaction behavior.
+- Compare failures only against a same-revision baseline.
 
-Classify each gate as product PASS/FAIL, harness/precondition failure, or
-unproved. Never turn zero tests, an interrupted build or a runner bootstrap
-failure into a product verdict.
+Classify every gate as product PASS/FAIL, harness or unmet precondition, or
+unproved. Never convert zero tests, an interrupted build or missing media into a
+product verdict.
 
 ## Close the cycle
 
 1. Save raw artifacts and concise classifications in the cycle directory.
-2. Remove only completed rows from pending-test and screenshot queues.
-3. Write `summary.md` last.
-4. Update `.last_tested_sha` only when the protocol conditions are satisfied.
-5. Report code/build, install, readback, automated execution and physical
-   observation as separate facts.
-
-## Change shifts
-
-Before leaving a lane:
-
-- commit authorized finished implementation or record exact dirty files in
-  `KPD_OWNER_DIRECTIVES.md`;
-- update immediate work and post-bump label risk;
-- update only the applicable pending-test or screenshot queue;
-- clean only the current lane's scratch and DerivedData.
-
-When entering a lane:
-
-1. restore status, HEAD, `origin/main`, live app version and installed-device
-   readback as separate facts;
-2. read immediate directives, the candidate release note, pending queues and
-   newest completed handoff summary in that order;
-3. apply the version-label rule before build or install;
-4. resume only unfinished gates.
+2. Write `summary.md` last; its presence marks the cycle complete.
+3. Update `handoff/.last_tested_sha` only after install, readback and the
+   requested verification verdict complete for that exact candidate.
+4. Update the active release note only with proven candidate facts; keep
+   physical interaction unproved until it was actually observed.
+5. Report source/build, install, readback, automated execution, physical
+   observation and distribution state separately.
 
 Do not create a self-running polling loop or recurring coordination machinery.
-If another lane is silent, inspect process, lock and file modification state,
-then send a concrete fact-based resume message instead of a generic status ping.

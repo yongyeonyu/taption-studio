@@ -228,8 +228,11 @@ extension EditorSettingsPopupView {
         case .warmSand: return AppUIStrings.settingsAccentThemeWarmSandTitle
         case .lavenderFog: return AppUIStrings.settingsAccentThemeLavenderFogTitle
         case .auroraContrast: return AppUIStrings.settingsAccentThemeAuroraContrastTitle
+        case .fluorescentSplit: return AppUIStrings.settingsAccentThemeFluorescentSplitTitle
+        case .neonSplit: return AppUIStrings.settingsAccentThemeNeonSplitTitle
         case .monoContrast: return AppUIStrings.settingsAccentThemeMonoContrastTitle
         case .cobaltSplit: return AppUIStrings.settingsAccentThemeCobaltSplitTitle
+        case .watercolorSplit: return AppUIStrings.settingsAccentThemeWatercolorSplitTitle
         case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
         case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle
         }

@@ -155,6 +155,18 @@ extension EditorAccentTheme {
                 arrowSelected: .hex(0x836200), diamondSelected: .hex(0xBE185D),
                 mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
             )
+        case .fluorescentSplit:
+            return .init(
+                arrowIdle: .hex(0x46525B), diamondIdle: .hex(0x68737C),
+                arrowSelected: .hex(0x159947), diamondSelected: .hex(0xD91680),
+                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
+            )
+        case .neonSplit:
+            return .init(
+                arrowIdle: .hex(0x44505E), diamondIdle: .hex(0x66758A),
+                arrowSelected: .hex(0x007F8B), diamondSelected: .hex(0xB91C75),
+                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
+            )
         case .monoContrast:
             return .init(
                 arrowIdle: .hex(0x4B5563), diamondIdle: .hex(0x6B7280),
@@ -166,6 +178,12 @@ extension EditorAccentTheme {
                 arrowIdle: .hex(0x91A0C4), diamondIdle: .hex(0xA6B4D4),
                 arrowSelected: .hex(0xFFC906), diamondSelected: .hex(0xC2410C),
                 mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xDC2626)
+            )
+        case .watercolorSplit:
+            return .init(
+                arrowIdle: .hex(0x7E91A6), diamondIdle: .hex(0xAAB8C8),
+                arrowSelected: .hex(0x7FC6B8), diamondSelected: .hex(0xD989A6),
+                mergePreview: .hex(0x70B895), moving: .hex(0xD6AE70), error: .hex(0xD65A6F)
             )
         case .amberShieldLight:
             return .init(

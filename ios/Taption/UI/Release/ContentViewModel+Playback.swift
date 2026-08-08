@@ -415,6 +415,7 @@ extension ContentViewModel {
             ]
         )
         pendingExitRequestSource = nil
+        scheduleAutomaticCacheCleanup(reason: "home")
     }
 
     func closeCurrentSubtitlesForRegeneration(source: String = "subtitle_editor_close_button") {

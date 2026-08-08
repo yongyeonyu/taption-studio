@@ -30,10 +30,18 @@ struct ChapterNavigationListPanelView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var deleteConfirmationEntry: ChapterNavigationEntry?
 
     var body: some View {
-        ZStack {
+        GeometryReader { proxy in
+            let panelSize = PopupViewportPolicy.panelSize(
+                preferred: PopupViewportPolicy.primaryEditorPreferredSize(
+                    compact: horizontalSizeClass == .compact
+                ),
+                viewport: proxy.size
+            )
+            ZStack {
             // Lighter than the export popup's 0.58: the point of this surface is
             // to watch the playhead land while it stays open.
             Color.black.opacity(0.28)
@@ -88,7 +96,7 @@ struct ChapterNavigationListPanelView: View {
                             }
                         }
                     }
-                    .frame(minHeight: 140, maxHeight: 320)
+                    .frame(minHeight: 140, maxHeight: .infinity)
                     .background(
                         editorInterfaceSettings.palette.scrollSurface(
                             replacingDark: editorInterfaceSettings.palette.chromeWash(0.055)
@@ -146,9 +154,10 @@ struct ChapterNavigationListPanelView: View {
                 }
             }
             .padding(16)
-            .frame(maxWidth: 460)
+            .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 20)
+            }
         }
         .confirmationDialog(
             appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),

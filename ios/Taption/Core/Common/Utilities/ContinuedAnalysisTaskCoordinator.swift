@@ -44,6 +44,15 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
     }
 }
 
+nonisolated enum ContinuedAnalysisExpirationDisposition: Equatable, Sendable {
+    case preserveForegroundRuntime
+    case cancelBackgroundRuntime
+
+    static func resolve(applicationIsBackgrounded: Bool) -> Self {
+        applicationIsBackgrounded ? .cancelBackgroundRuntime : .preserveForegroundRuntime
+    }
+}
+
 @MainActor
 final class ContinuedAnalysisTaskCoordinator {
     static let shared = ContinuedAnalysisTaskCoordinator()
@@ -54,6 +63,7 @@ final class ContinuedAnalysisTaskCoordinator {
     private var pendingComponents: Set<ContinuedAnalysisComponent> = []
     private var progressByComponent: [ContinuedAnalysisComponent: Double] = [:]
     private var componentFailures: Set<ContinuedAnalysisComponent> = []
+    private(set) var hasExpiredBackgroundContinuation = false
 
     #if os(iOS)
     /// Stored type stays deployment-target-safe; every downcast is guarded by
@@ -80,6 +90,7 @@ final class ContinuedAnalysisTaskCoordinator {
         pendingComponents = normalized
         progressByComponent = Dictionary(uniqueKeysWithValues: normalized.map { ($0, 0) })
         componentFailures = []
+        hasExpiredBackgroundContinuation = false
         let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
         sessionIdentifier = identifier
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(true)
@@ -169,20 +180,35 @@ final class ContinuedAnalysisTaskCoordinator {
         task.progress.totalUnitCount = 1_000
         task.expirationHandler = {
             Task { @MainActor in
+                let coordinator = ContinuedAnalysisTaskCoordinator.shared
+                let applicationState = UIApplication.shared.applicationState
+                let disposition = ContinuedAnalysisExpirationDisposition.resolve(
+                    applicationIsBackgrounded: applicationState == .background
+                )
+                coordinator.hasExpiredBackgroundContinuation = true
                 AutomationLogger.shared.log(
                     "continued_analysis_expired",
                     fields: [
                         "identifier": .string(task.identifier),
                         "pending_components": .string(
-                            ContinuedAnalysisTaskCoordinator.shared.componentList(
-                                ContinuedAnalysisTaskCoordinator.shared.pendingComponents
-                            )
+                            coordinator.componentList(coordinator.pendingComponents)
+                        ),
+                        "application_state": .string(String(describing: applicationState)),
+                        "runtime_disposition": .string(
+                            disposition == .cancelBackgroundRuntime
+                                ? "cancel_background_runtime"
+                                : "preserve_foreground_runtime"
                         ),
                         "status": .string("expired")
                     ]
                 )
+                guard disposition == .cancelBackgroundRuntime else {
+                    coordinator.continuedTask = nil
+                    task.setTaskCompleted(success: false)
+                    return
+                }
                 NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: nil)
-                ContinuedAnalysisTaskCoordinator.shared.completeSession(success: false)
+                coordinator.completeSession(success: false)
             }
         }
         publishProgress()
@@ -204,15 +230,31 @@ final class ContinuedAnalysisTaskCoordinator {
         ) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
+                let applicationState = UIApplication.shared.applicationState
+                let disposition = ContinuedAnalysisExpirationDisposition.resolve(
+                    applicationIsBackgrounded: applicationState == .background
+                )
+                self.hasExpiredBackgroundContinuation = true
                 AutomationLogger.shared.log(
                     "continued_analysis_expired",
                     fields: [
                         "identifier": .string(identifier),
                         "pending_components": .string(self.componentList(self.pendingComponents)),
                         "route": .string("legacy_finite_background_time"),
+                        "application_state": .string(String(describing: applicationState)),
+                        "runtime_disposition": .string(
+                            disposition == .cancelBackgroundRuntime
+                                ? "cancel_background_runtime"
+                                : "preserve_foreground_runtime"
+                        ),
                         "status": .string("expired")
                     ]
                 )
+                if self.fallbackTaskIdentifier != .invalid {
+                    UIApplication.shared.endBackgroundTask(self.fallbackTaskIdentifier)
+                    self.fallbackTaskIdentifier = .invalid
+                }
+                guard disposition == .cancelBackgroundRuntime else { return }
                 NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: nil)
                 self.completeSession(success: false)
             }
@@ -224,6 +266,11 @@ final class ContinuedAnalysisTaskCoordinator {
         )
     }
     #endif
+
+    func cancelSessionAfterExpiredBackgroundContinuation() {
+        guard hasExpiredBackgroundContinuation, sessionIdentifier != nil else { return }
+        completeSession(success: false)
+    }
 
     private func publishProgress() {
         let componentCount = max(1, progressByComponent.count)
@@ -252,6 +299,7 @@ final class ContinuedAnalysisTaskCoordinator {
     }
 
     private func completeSession(success: Bool) {
+        guard sessionIdentifier != nil else { return }
         let identifier = sessionIdentifier ?? ""
         #if os(iOS)
         if #available(iOS 26.0, *),
@@ -277,6 +325,7 @@ final class ContinuedAnalysisTaskCoordinator {
         pendingComponents = []
         progressByComponent = [:]
         componentFailures = []
+        hasExpiredBackgroundContinuation = false
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(false)
     }
 

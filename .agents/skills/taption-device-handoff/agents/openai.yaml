@@ -1,4 +1,4 @@
 interface:
   display_name: "Taption Device Handoff"
-  short_description: "Run KPD and Dex physical-device handoffs safely"
-  default_prompt: "Use $taption-device-handoff to run this KPD to Dex device verification handoff."
+  short_description: "Install and verify Taption device candidates safely"
+  default_prompt: "Use $taption-device-handoff to install, read back, and verify this Taption physical-device candidate."

@@ -753,8 +753,10 @@ final class ContentViewModel: ObservableObject {
     /// Whether subtitle edges near a new cut boundary auto-align onto it
     /// (owner: 컷분석 "자막 자동 스냅"). Gates the generous split-time alignment.
     @Published var subtitleAutoSnapToCutEnabled: Bool = ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
-    /// Guards the once-per-launch stale-transcode sweep (KPD-070 #1).
+    /// Guards the once-per-launch disposable-artifact cleanup.
     private var hasSweptStaleArtifactsThisLaunch = false
+    var automaticCacheCleanupTask: Task<Void, Never>?
+    var isWhisperDownloadCacheReclaimInProgress = false
     @Published var projectEditableFinalTrackURL: URL?
     @Published var recentProjects: [RecentProjectEntry]
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
@@ -1043,6 +1045,7 @@ final class ContentViewModel: ObservableObject {
     var srtExportStatusBeforeRequest: String?
     var explicitProjectSaveTask: Task<Void, Never>?
     var taptionProjectExportTask: Task<Void, Never>?
+    var taptionProjectArchiveImportTask: Task<Void, Never>?
     var taptionProjectExportPreparedDirectoryURL: URL?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
@@ -1596,6 +1599,8 @@ final class ContentViewModel: ObservableObject {
         subtitleAutosaveTask?.cancel()
         editorSessionExitSaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
+        taptionProjectArchiveImportTask?.cancel()
+        automaticCacheCleanupTask?.cancel()
         whisperUserRecognitionTask?.cancel()
         whisperModelDownloadTask?.cancel()
         whisperModelDownloadProgressTask?.cancel()
@@ -2338,7 +2343,13 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectFileTypes: [UTType] {
-        [.folder]
+        var result: [UTType] = [.folder]
+        if let archiveType = UTType(
+            filenameExtension: LocalAISSProjectStore.projectTransferArchiveExtension
+        ) {
+            result.append(archiveType)
+        }
+        return result
     }
 
     var companionAccessFileTypes: [UTType] {
@@ -2670,35 +2681,94 @@ final class ContentViewModel: ObservableObject {
             reason: "editor_appear",
             thenPrewarmWith: betaDeviceTestEnvironment
         )
-        sweepStaleTemporaryArtifactsOnceAtLaunch()
+        sweepStaleTemporaryArtifactsOnceAtLaunch(
+            environment: betaDeviceTestEnvironment
+        )
     }
 
-    /// Reclaims orphaned video-transcode artifacts left in the temporary workspace
-    /// by a prior crashed/killed session (owner storage bloat, KPD-070 #1). Runs
-    /// once per launch, off the main actor, and only removes VideoCompatibility
-    /// files older than an hour, so an in-flight transcode is never touched.
-    private func sweepStaleTemporaryArtifactsOnceAtLaunch() {
+    /// Reclaims disposable output/cache data during the logo launch window. An
+    /// explicitly requested device/test-console run owns its fixtures and skips
+    /// this pass; the next normal launch performs it instead.
+    private func sweepStaleTemporaryArtifactsOnceAtLaunch(
+        environment: [String: String]
+    ) {
         guard !hasSweptStaleArtifactsThisLaunch else { return }
         hasSweptStaleArtifactsThisLaunch = true
-        Task.detached(priority: .background) { [weak self] in
-            let result = TaptionTemporaryWorkspace.sweepStaleVideoCompatibilityArtifacts()
-            let removedTestCache = TaptionManagedCacheWorkspace.sweepStaleBetaDeviceTestRuns()
-            guard result.removedFileCount > 0 || removedTestCache.fileCount > 0 else { return }
-            await MainActor.run { [weak self] in
-                self?.logAutomation(
-                    "temporary_artifact_sweep_completed",
-                    fields: [
-                        "category": .string("video_compatibility_transcode"),
-                        "removed_file_count": .int(result.removedFileCount),
-                        "removed_byte_count": .int(result.removedByteCount),
-                        "removed_beta_test_cache_file_count": .int(removedTestCache.fileCount),
-                        "removed_beta_test_cache_byte_count": .int(Int(removedTestCache.byteCount)),
-                        "status": .string("ok")
-                    ]
-                )
-                self?.refreshTemporaryWorkspaceUsage()
-            }
+        guard Self.automaticCacheCleanupAllowed(environment: environment) else { return }
+        scheduleAutomaticCacheCleanup(reason: "launch")
+    }
+
+    nonisolated static func automaticCacheCleanupAllowed(
+        environment: [String: String]
+    ) -> Bool {
+        let betaRequested = environment["TAPTION_BETA_DEVICE_TEST"] == "1"
+            || environment["TAPTION_DEVICE_TEST"] == "1"
+        let consoleRequested = !(environment["TAPTION_TEST_CONSOLE_AUTORUN"] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+        return !betaRequested && !consoleRequested
+    }
+
+    func scheduleAutomaticCacheCleanup(reason: String) {
+        guard automaticCacheCleanupTask == nil else { return }
+        let preservedEncodedMediaURL = selectedVideoURL
+        let preservedPreviewProxyURL = activePreviewProxyURL
+        let downloadCacheCleanupAllowed = ContentViewModel.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: whisperModelDownloadTask != nil,
+            phaseDownloading: whisperRecognitionMenuState.phase == .downloading
+        )
+        // Main-actor lease: a model download cannot begin after this point until
+        // the detached reclaim finishes. This closes the check/delete race where
+        // a new download could otherwise start after the safety sample.
+        isWhisperDownloadCacheReclaimInProgress = downloadCacheCleanupAllowed
+
+        automaticCacheCleanupTask = Task { [weak self] in
+            let result = await Task.detached(priority: .background) {
+                let temporary = (try? TaptionTemporaryWorkspace.clearRecreatableArtifacts())
+                    ?? .empty
+                let managed = (try? TaptionManagedCacheWorkspace.clearRecreatableMediaCaches(
+                    preservingEncodedMediaURL: preservedEncodedMediaURL,
+                    preservingPreviewProxyURL: preservedPreviewProxyURL
+                )) ?? .empty
+                let staleTestRuns = TaptionManagedCacheWorkspace.sweepStaleBetaDeviceTestRuns()
+                let modelDownloadBytes = downloadCacheCleanupAllowed
+                    ? ContentViewModel.reclaimWhisperMenuDownloadCaches()
+                    : 0
+                return (temporary, managed, staleTestRuns, modelDownloadBytes)
+            }.value
+            guard let self else { return }
+            self.automaticCacheCleanupTask = nil
+            self.isWhisperDownloadCacheReclaimInProgress = false
+            self.logAutomation(
+                "automatic_cache_cleanup_completed",
+                fields: [
+                    "reason": .string(reason),
+                    "removed_temporary_file_count": .int(result.0.fileCount),
+                    "removed_temporary_byte_count": .int(Int(result.0.byteCount)),
+                    "removed_media_cache_file_count": .int(result.1.fileCount),
+                    "removed_media_cache_byte_count": .int(Int(result.1.byteCount)),
+                    "removed_stale_test_file_count": .int(result.2.fileCount),
+                    "removed_stale_test_byte_count": .int(Int(result.2.byteCount)),
+                    "removed_model_download_cache_byte_count": .int(Int(result.3)),
+                    "downloaded_models_preserved": .bool(true),
+                    "projects_preserved": .bool(true),
+                    "status": .string("ok")
+                ]
+            )
+            self.refreshTemporaryWorkspaceUsage()
         }
+    }
+
+    /// Every Whisper download path passes through this gate before touching the
+    /// shared `.cache` directory. Direct menu actions are rejected while the
+    /// lease is held; automatic recognition waits for the bounded reclaim to
+    /// finish and then proceeds normally.
+    func waitForWhisperDownloadCacheReclaimBeforeDownload() async throws {
+        if isWhisperDownloadCacheReclaimInProgress,
+           let cleanupTask = automaticCacheCleanupTask {
+            await cleanupTask.value
+        }
+        try Task.checkCancellation()
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {

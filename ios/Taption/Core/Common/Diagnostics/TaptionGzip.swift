@@ -7,6 +7,29 @@ import Foundation
 /// header + CRC32/ISIZE trailer so the output is a standard `.gz` any `gunzip`
 /// reads. Nonisolated + pure (no Date/random) so it is safe from any context.
 nonisolated enum TaptionGzip {
+    enum StreamError: Error {
+        case invalidArchive
+        case sizeLimitExceeded
+        case codecFailure
+    }
+
+    struct CRC32Accumulator {
+        private var state: UInt32 = 0xffff_ffff
+
+        mutating func update(_ data: Data) {
+            for byte in data {
+                let index = Int((state ^ UInt32(byte)) & 0xff)
+                state = crc32Table[index] ^ (state >> 8)
+            }
+        }
+
+        var checksum: UInt32 {
+            state ^ 0xffff_ffff
+        }
+    }
+
+    private static let streamChunkByteCount = 64 * 1024
+
     /// Returns the gzip-compressed bytes of `data`, or nil if DEFLATE failed
     /// (callers fall back to writing the plain payload).
     static func compressed(_ data: Data) -> Data? {
@@ -42,6 +65,340 @@ nonisolated enum TaptionGzip {
             return Data()
         }
         return rawInflate(Data(data[bodyStart..<bodyEnd]), expectedSize: expectedSize)
+    }
+
+    /// Compresses a file without materializing either the source or destination
+    /// in memory. The output uses the same deterministic RFC 1952 wrapper as
+    /// `compressed(_:)` and checks cancellation between bounded chunks.
+    @discardableResult
+    static func compressFile(
+        at sourceURL: URL,
+        to destinationURL: URL,
+        maximumInputByteCount: Int64
+    ) throws -> Int64 {
+        let fileManager = FileManager.default
+        let sourceValues = try sourceURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard sourceValues.isRegularFile == true,
+              let sourceSize = sourceValues.fileSize,
+              sourceSize >= 0,
+              Int64(sourceSize) <= maximumInputByteCount else {
+            throw StreamError.sizeLimitExceeded
+        }
+
+        try? fileManager.removeItem(at: destinationURL)
+        guard fileManager.createFile(atPath: destinationURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let source = try FileHandle(forReadingFrom: sourceURL)
+        let destination = try FileHandle(forWritingTo: destinationURL)
+        defer {
+            try? source.close()
+            try? destination.close()
+        }
+
+        let initialSourcePointer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        let initialDestinationPointer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        defer {
+            initialSourcePointer.deallocate()
+            initialDestinationPointer.deallocate()
+        }
+        var stream = compression_stream(
+            dst_ptr: initialDestinationPointer,
+            dst_size: 0,
+            src_ptr: UnsafePointer(initialSourcePointer),
+            src_size: 0,
+            state: nil
+        )
+        guard compression_stream_init(
+            &stream,
+            COMPRESSION_STREAM_ENCODE,
+            COMPRESSION_ZLIB
+        ) != COMPRESSION_STATUS_ERROR else {
+            throw StreamError.codecFailure
+        }
+        defer { compression_stream_destroy(&stream) }
+
+        do {
+            try destination.write(contentsOf: Data([
+                0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff
+            ]))
+            var crc = CRC32Accumulator()
+            var inputByteCount: Int64 = 0
+            while true {
+                try Task.checkCancellation()
+                let input = try source.read(upToCount: streamChunkByteCount) ?? Data()
+                let isFinal = input.isEmpty
+                inputByteCount += Int64(input.count)
+                guard inputByteCount <= maximumInputByteCount else {
+                    throw StreamError.sizeLimitExceeded
+                }
+                crc.update(input)
+                let status = try processStream(
+                    &stream,
+                    input: input,
+                    finalizing: isFinal,
+                    destination: destination
+                )
+                if isFinal {
+                    guard status == COMPRESSION_STATUS_END else {
+                        throw StreamError.codecFailure
+                    }
+                    var trailer = Data()
+                    appendLittleEndianUInt32(crc.checksum, to: &trailer)
+                    appendLittleEndianUInt32(
+                        UInt32(truncatingIfNeeded: inputByteCount),
+                        to: &trailer
+                    )
+                    try destination.write(contentsOf: trailer)
+                    try destination.synchronize()
+                    return inputByteCount
+                }
+            }
+        } catch {
+            try? fileManager.removeItem(at: destinationURL)
+            throw error
+        }
+    }
+
+    /// Expands a simple RFC 1952 stream to disk with bounded memory. It rejects
+    /// oversized input/output, truncated streams, trailing DEFLATE bytes, CRC
+    /// mismatches and an incorrect gzip ISIZE trailer.
+    @discardableResult
+    static func decompressFile(
+        at sourceURL: URL,
+        to destinationURL: URL,
+        maximumCompressedByteCount: Int64,
+        maximumOutputByteCount: Int64
+    ) throws -> Int64 {
+        let fileManager = FileManager.default
+        let sourceValues = try sourceURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard sourceValues.isRegularFile == true,
+              let sourceSizeValue = sourceValues.fileSize else {
+            throw StreamError.invalidArchive
+        }
+        let sourceSize = Int64(sourceSizeValue)
+        guard sourceSize >= 18,
+              sourceSize <= maximumCompressedByteCount else {
+            throw StreamError.sizeLimitExceeded
+        }
+
+        let source = try FileHandle(forReadingFrom: sourceURL)
+        defer { try? source.close() }
+        let header = try readExactly(source, byteCount: 10)
+        guard header == Data([
+            0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff
+        ]) else {
+            throw StreamError.invalidArchive
+        }
+        try source.seek(toOffset: UInt64(sourceSize - 8))
+        let trailer = try readExactly(source, byteCount: 8)
+        let expectedCRC = littleEndianUInt32(in: trailer, at: trailer.startIndex)
+        let expectedSize = littleEndianUInt32(in: trailer, at: trailer.startIndex + 4)
+        if UInt64(expectedSize) > UInt64(maximumOutputByteCount) {
+            throw StreamError.sizeLimitExceeded
+        }
+        try source.seek(toOffset: 10)
+
+        try? fileManager.removeItem(at: destinationURL)
+        guard fileManager.createFile(atPath: destinationURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let destination = try FileHandle(forWritingTo: destinationURL)
+        defer { try? destination.close() }
+
+        let initialSourcePointer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        let initialDestinationPointer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
+        defer {
+            initialSourcePointer.deallocate()
+            initialDestinationPointer.deallocate()
+        }
+        var stream = compression_stream(
+            dst_ptr: initialDestinationPointer,
+            dst_size: 0,
+            src_ptr: UnsafePointer(initialSourcePointer),
+            src_size: 0,
+            state: nil
+        )
+        guard compression_stream_init(
+            &stream,
+            COMPRESSION_STREAM_DECODE,
+            COMPRESSION_ZLIB
+        ) != COMPRESSION_STATUS_ERROR else {
+            throw StreamError.codecFailure
+        }
+        defer { compression_stream_destroy(&stream) }
+
+        do {
+            var compressedBytesRemaining = sourceSize - 18
+            var outputByteCount: Int64 = 0
+            var crc = CRC32Accumulator()
+            var reachedEnd = false
+            while compressedBytesRemaining > 0 {
+                try Task.checkCancellation()
+                let requestCount = Int(min(
+                    Int64(streamChunkByteCount),
+                    compressedBytesRemaining
+                ))
+                let input = try readExactly(source, byteCount: requestCount)
+                compressedBytesRemaining -= Int64(input.count)
+                let status = try processStream(
+                    &stream,
+                    input: input,
+                    finalizing: compressedBytesRemaining == 0,
+                    destination: destination,
+                    maximumOutputByteCount: maximumOutputByteCount,
+                    outputByteCount: &outputByteCount,
+                    crc: &crc
+                )
+                if status == COMPRESSION_STATUS_END {
+                    guard compressedBytesRemaining == 0 else {
+                        throw StreamError.invalidArchive
+                    }
+                    reachedEnd = true
+                    break
+                }
+            }
+            guard reachedEnd,
+                  crc.checksum == expectedCRC,
+                  UInt32(truncatingIfNeeded: outputByteCount) == expectedSize else {
+                throw StreamError.invalidArchive
+            }
+            try destination.synchronize()
+            return outputByteCount
+        } catch {
+            try? fileManager.removeItem(at: destinationURL)
+            throw error
+        }
+    }
+
+    private static func processStream(
+        _ stream: inout compression_stream,
+        input: Data,
+        finalizing: Bool,
+        destination: FileHandle
+    ) throws -> compression_status {
+        var emptyInput: UInt8 = 0
+        return try withUnsafePointer(to: &emptyInput) { emptyInputPointer in
+            try input.withUnsafeBytes { sourceRaw in
+                stream.src_ptr = sourceRaw.bindMemory(to: UInt8.self).baseAddress
+                    ?? emptyInputPointer
+                stream.src_size = input.count
+                var lastStatus = COMPRESSION_STATUS_OK
+                repeat {
+                    let outputCapacity = streamChunkByteCount
+                    var output = [UInt8](repeating: 0, count: outputCapacity)
+                    lastStatus = try output.withUnsafeMutableBytes { destinationRaw in
+                        guard let destinationPointer = destinationRaw
+                            .bindMemory(to: UInt8.self)
+                            .baseAddress else {
+                            throw StreamError.codecFailure
+                        }
+                        stream.dst_ptr = destinationPointer
+                        stream.dst_size = outputCapacity
+                        return compression_stream_process(
+                            &stream,
+                            finalizing ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+                        )
+                    }
+                    guard lastStatus != COMPRESSION_STATUS_ERROR else {
+                        throw StreamError.codecFailure
+                    }
+                    let produced = outputCapacity - stream.dst_size
+                    if produced > 0 {
+                        try destination.write(contentsOf: Data(output.prefix(produced)))
+                    }
+                    if lastStatus == COMPRESSION_STATUS_END {
+                        guard stream.src_size == 0 else {
+                            throw StreamError.invalidArchive
+                        }
+                        return lastStatus
+                    }
+                    if stream.src_size == 0, !finalizing {
+                        return lastStatus
+                    }
+                    if stream.src_size == 0, finalizing, produced == 0 {
+                        throw StreamError.codecFailure
+                    }
+                } while true
+            }
+        }
+    }
+
+    private static func processStream(
+        _ stream: inout compression_stream,
+        input: Data,
+        finalizing: Bool,
+        destination: FileHandle,
+        maximumOutputByteCount: Int64,
+        outputByteCount: inout Int64,
+        crc: inout CRC32Accumulator
+    ) throws -> compression_status {
+        var emptyInput: UInt8 = 0
+        return try withUnsafePointer(to: &emptyInput) { emptyInputPointer in
+            try input.withUnsafeBytes { sourceRaw in
+                stream.src_ptr = sourceRaw.bindMemory(to: UInt8.self).baseAddress
+                    ?? emptyInputPointer
+                stream.src_size = input.count
+                var lastStatus = COMPRESSION_STATUS_OK
+                repeat {
+                    let outputCapacity = streamChunkByteCount
+                    var output = [UInt8](repeating: 0, count: outputCapacity)
+                    lastStatus = try output.withUnsafeMutableBytes { destinationRaw in
+                        guard let destinationPointer = destinationRaw
+                            .bindMemory(to: UInt8.self)
+                            .baseAddress else {
+                            throw StreamError.invalidArchive
+                        }
+                        stream.dst_ptr = destinationPointer
+                        stream.dst_size = outputCapacity
+                        return compression_stream_process(
+                            &stream,
+                            finalizing ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+                        )
+                    }
+                    guard lastStatus != COMPRESSION_STATUS_ERROR else {
+                        throw StreamError.invalidArchive
+                    }
+                    let produced = outputCapacity - stream.dst_size
+                    if produced > 0 {
+                        let chunk = Data(output.prefix(produced))
+                        outputByteCount += Int64(chunk.count)
+                        guard outputByteCount <= maximumOutputByteCount else {
+                            throw StreamError.sizeLimitExceeded
+                        }
+                        crc.update(chunk)
+                        try destination.write(contentsOf: chunk)
+                    }
+                    if lastStatus == COMPRESSION_STATUS_END {
+                        guard stream.src_size == 0 else {
+                            throw StreamError.invalidArchive
+                        }
+                        return lastStatus
+                    }
+                    if stream.src_size == 0, !finalizing {
+                        return lastStatus
+                    }
+                    if stream.src_size == 0, finalizing, produced == 0 {
+                        throw StreamError.invalidArchive
+                    }
+                } while true
+            }
+        }
+    }
+
+    private static func readExactly(
+        _ handle: FileHandle,
+        byteCount: Int
+    ) throws -> Data {
+        guard byteCount >= 0 else { throw StreamError.invalidArchive }
+        var result = Data()
+        result.reserveCapacity(byteCount)
+        while result.count < byteCount {
+            let chunk = try handle.read(upToCount: byteCount - result.count) ?? Data()
+            guard !chunk.isEmpty else { throw StreamError.invalidArchive }
+            result.append(chunk)
+        }
+        return result
     }
 
     private static func rawInflate(_ deflated: Data, expectedSize: Int) -> Data? {
@@ -118,11 +475,8 @@ nonisolated enum TaptionGzip {
     }()
 
     static func crc32(_ data: Data) -> UInt32 {
-        var crc: UInt32 = 0xffff_ffff
-        for byte in data {
-            let index = Int((crc ^ UInt32(byte)) & 0xff)
-            crc = crc32Table[index] ^ (crc >> 8)
-        }
-        return crc ^ 0xffff_ffff
+        var accumulator = CRC32Accumulator()
+        accumulator.update(data)
+        return accumulator.checksum
     }
 }

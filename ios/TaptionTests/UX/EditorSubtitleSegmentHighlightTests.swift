@@ -11,7 +11,7 @@ import UIKit
 /// same time.
 ///
 /// The 반반(Split) picker group is `EditorAccentTheme.splitThemes`. Two of the
-/// three now override the highlight, and the bar for an override is 3.5:1 on
+/// six override the highlight, and the bar for an override is 3.5:1 on
 /// every surface a selected block is seen against, not the bare 3:1 graphic
 /// minimum. These tests pin both colors, the reason each was chosen (a MEASURED
 /// hue separation, not a preference), and the untouched third palette.
@@ -47,7 +47,16 @@ struct EditorSubtitleSegmentHighlightTests {
     @Test func onlyTheTwoDarkLaneSplitThemesOverrideTheSubtitleSegmentHighlight() {
         // The settings picker renders `darkThemes`, `lightThemes`, then
         // `splitThemes` (EditorSettingsPopupView+Release).
-        #expect(EditorAccentTheme.splitThemes == [.auroraContrast, .monoContrast, .cobaltSplit])
+        #expect(
+            EditorAccentTheme.splitThemes == [
+                .auroraContrast,
+                .fluorescentSplit,
+                .neonSplit,
+                .monoContrast,
+                .cobaltSplit,
+                .watercolorSplit
+            ]
+        )
 
         let overriding = EditorAccentTheme.allCases.filter {
             $0.subtitleSegmentHighlightOverride != nil

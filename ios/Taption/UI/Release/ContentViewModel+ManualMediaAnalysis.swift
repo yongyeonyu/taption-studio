@@ -14,6 +14,8 @@ extension ContentViewModel {
                 "continued_analysis_runtime_cancelled_after_expiration",
                 fields: ["status": .string("cancelled")]
             )
+            ContinuedAnalysisTaskCoordinator.shared
+                .cancelSessionAfterExpiredBackgroundContinuation()
         }
 
         func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {

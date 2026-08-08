@@ -17,10 +17,10 @@ struct EditorSettingsPopupView: View {
         static let stepButtonHeight: CGFloat = 24
         static let valueBadgeHeight: CGFloat = 24
         static let footerButtonHeight: CGFloat = 29
-        static let compactPopupWidth: CGFloat = 360
-        static let regularPopupWidth: CGFloat = 640
-        static let compactPopupHeight: CGFloat = 520
-        static let regularPopupHeight: CGFloat = 560
+        static let compactPopupWidth: CGFloat = PopupViewportPolicy.primaryEditorCompactSize.width
+        static let regularPopupWidth: CGFloat = PopupViewportPolicy.primaryEditorRegularSize.width
+        static let compactPopupHeight: CGFloat = PopupViewportPolicy.primaryEditorCompactSize.height
+        static let regularPopupHeight: CGFloat = PopupViewportPolicy.primaryEditorRegularSize.height
         static let compactTabContentHeight: CGFloat = 366
         static let regularTabContentHeight: CGFloat = 420
         // Unified, generous category tab sizing: every tab shares one roomy

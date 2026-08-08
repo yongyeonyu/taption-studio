@@ -10,6 +10,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     let showsPremiumBadge: (Item) -> Bool
     let accessibilityIdentifier: (Item) -> String
     var progress: (Item) -> Double? = { _ in nil }
+    var progressTint: Color? = nil
     let onSelect: (Item) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -64,7 +65,10 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                                 Capsule()
                                     .fill(editorInterfaceSettings.palette.chromeInk(0.16))
                                 Capsule()
-                                    .fill(editorInterfaceSettings.palette.accentPrimary)
+                                    .fill(
+                                        progressTint
+                                            ?? editorInterfaceSettings.palette.accentPrimary
+                                    )
                                     .frame(
                                         width: geometry.size.width
                                             * CGFloat(min(1, max(0, fraction)))

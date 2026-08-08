@@ -42,7 +42,8 @@ Change all four owners in one patch:
 Replace the previous active release note in the same change; do not accumulate
 inactive candidates under `docs/release_notes/`. Git preserves their history.
 
-Do not copy the live version into planning, index, AGENTS or KPD documents.
+Do not copy the live version into planning, index, AGENTS or other permanent
+instruction documents.
 
 ## Validate before delivery
 
@@ -63,7 +64,9 @@ executing a named test, physical interaction or install/readback gate.
 - Commit, push, merge or delete branches only when the user explicitly asks.
 - After a bump commit, inspect the committed lower-case pbxproj values with
   `git show`.
-- Trigger a Dex install cycle only when the candidate HEAD itself is the
-  validated bump commit.
+- Install only a validated candidate revision. If documentation-only commits
+  follow a candidate cut, do not attribute the installed app to those commits:
+  rebuild the recorded candidate revision, or cut a new version only when app
+  source has changed and is ready for a new physical cycle.
 
 Use `$taption-device-handoff` for the physical install and verdict cycle.

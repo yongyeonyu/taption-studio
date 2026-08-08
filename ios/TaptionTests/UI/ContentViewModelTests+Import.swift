@@ -160,25 +160,12 @@ import Testing
         defer { try? fileManager.removeItem(at: snapshot.temporaryDirectoryURL) }
         #expect(
             fileManager.fileExists(
-                atPath: snapshot.projectFolderURL
-                    .appendingPathComponent("Native.fcpxml")
-                    .path
+                atPath: snapshot.projectArchiveURL.path
             )
         )
-        #expect(
-            fileManager.fileExists(
-                atPath: snapshot.projectFolderURL
-                    .appendingPathComponent("Native.assets", isDirectory: true)
-                    .path
-            )
-        )
-        #expect(
-            !fileManager.fileExists(
-                atPath: snapshot.projectFolderURL
-                    .appendingPathComponent("unrelated.txt")
-                    .path
-            )
-        )
+        #expect(snapshot.projectArchiveURL.pathExtension == "taptionarchive")
+        let archiveBytes = try Data(contentsOf: snapshot.projectArchiveURL)
+        #expect(archiveBytes.starts(with: [0x1f, 0x8b]))
 
         let collisionFolder = managedRoot.appendingPathComponent("Native", isDirectory: true)
         try fileManager.createDirectory(at: collisionFolder, withIntermediateDirectories: true)
@@ -186,10 +173,13 @@ import Testing
             projectDirectoryURL: managedRoot,
             fileManager: fileManager
         )
-        let importedURL = try store.importTaptionProject(at: sourceProject)
+        let importedURL = try store.importTaptionProjectArchive(
+            at: snapshot.projectArchiveURL
+        )
 
         #expect(importedURL.lastPathComponent == "Native_1.fcpxml")
         #expect(store.isManagedProjectURL(importedURL))
+        #expect(try Data(contentsOf: importedURL) == Data(contentsOf: sourceProject))
         #expect(
             try TaptionFCPXMLProjectAssetsReader.validatedState(
                 for: importedURL,
@@ -201,6 +191,160 @@ import Testing
                 contentsOf: sourceFolder.appendingPathComponent("unrelated.txt"),
                 encoding: .utf8
             ) == "ignore"
+        )
+    }
+
+    @Test func projectArchiveRejectsCorruptionAndTruncationBeforeImport() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let fixture = try makeProjectArchiveFixture(root: root, fileManager: fileManager)
+        defer { try? fileManager.removeItem(at: fixture.snapshot.temporaryDirectoryURL) }
+        let store = LocalAISSProjectStore(
+            projectDirectoryURL: root.appendingPathComponent("managed", isDirectory: true),
+            fileManager: fileManager
+        )
+        var archiveBytes = try Data(contentsOf: fixture.snapshot.projectArchiveURL)
+        let corruptionIndex = max(10, archiveBytes.count / 2)
+        archiveBytes[corruptionIndex] ^= 0xff
+        let corruptedURL = root.appendingPathComponent("Corrupted.taptionarchive")
+        try archiveBytes.write(to: corruptedURL)
+
+        #expect(throws: TaptionProjectFolderTransferError.self) {
+            try store.importTaptionProjectArchive(at: corruptedURL)
+        }
+
+        var truncatedBytes = try Data(contentsOf: fixture.snapshot.projectArchiveURL)
+        truncatedBytes.removeLast(min(8, truncatedBytes.count))
+        let truncatedURL = root.appendingPathComponent("Truncated.taptionarchive")
+        try truncatedBytes.write(to: truncatedURL)
+        #expect(throws: TaptionProjectFolderTransferError.self) {
+            try store.importTaptionProjectArchive(at: truncatedURL)
+        }
+    }
+
+    @Test func projectArchiveRejectsConfiguredSizeLimitBeforeExpansion() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let fixture = try makeProjectArchiveFixture(root: root, fileManager: fileManager)
+        defer { try? fileManager.removeItem(at: fixture.snapshot.temporaryDirectoryURL) }
+        let compressedSize = try #require(
+            fixture.snapshot.projectArchiveURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        )
+        let limits = TaptionProjectArchiveLimits(
+            maximumEntryCount: 100,
+            maximumPathByteCount: 4_096,
+            maximumEntryByteCount: 1_024 * 1_024,
+            maximumExpandedByteCount: 4 * 1_024 * 1_024,
+            maximumCompressedByteCount: Int64(max(1, compressedSize - 1))
+        )
+        let store = LocalAISSProjectStore(
+            projectDirectoryURL: root.appendingPathComponent("managed", isDirectory: true),
+            fileManager: fileManager
+        )
+
+        #expect(throws: TaptionProjectFolderTransferError.self) {
+            try store.importTaptionProjectArchive(
+                at: fixture.snapshot.projectArchiveURL,
+                limits: limits
+            )
+        }
+    }
+
+    @Test func projectArchivePickerImportsOffMainActorThenPublishesResult() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let fixture = try makeProjectArchiveFixture(root: root, fileManager: fileManager)
+        defer { try? fileManager.removeItem(at: fixture.snapshot.temporaryDirectoryURL) }
+        let managedRoot = root.appendingPathComponent("managed", isDirectory: true)
+        let store = LocalAISSProjectStore(
+            projectDirectoryURL: managedRoot,
+            fileManager: fileManager
+        )
+        let model = ContentViewModel(previewMode: false, localProjectStore: store)
+
+        model.handleProjectImportPickerResult(.success([fixture.snapshot.projectArchiveURL]))
+
+        let importTask = try #require(model.taptionProjectArchiveImportTask)
+        await importTask.value
+        #expect(model.taptionProjectArchiveImportTask == nil)
+        #expect(store.projectFiles().count == 1)
+        #expect(model.loadedAISSProjectURL != nil)
+    }
+
+    @Test func projectExportCancellationReachesWorkerAndRemovesTemporaryOutput() async throws {
+        let fileManager = FileManager.default
+        let temporaryOutput = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let exportTask = Task {
+            try await ContentViewModel.runCancelableTaptionProjectExportWorker {
+                try fileManager.createDirectory(
+                    at: temporaryOutput,
+                    withIntermediateDirectories: true
+                )
+                defer { try? fileManager.removeItem(at: temporaryOutput) }
+                while true {
+                    try Task.checkCancellation()
+                    Thread.sleep(forTimeInterval: 0.001)
+                }
+            }
+        }
+
+        for _ in 0..<1_000 where !fileManager.fileExists(atPath: temporaryOutput.path) {
+            await Task.yield()
+        }
+        #expect(fileManager.fileExists(atPath: temporaryOutput.path))
+        exportTask.cancel()
+        do {
+            try await exportTask.value
+            Issue.record("Cancelled export worker unexpectedly completed")
+        } catch is CancellationError {
+            // Expected: the outer task cancels its detached archive worker.
+        }
+        #expect(!fileManager.fileExists(atPath: temporaryOutput.path))
+    }
+
+    private func makeProjectArchiveFixture(
+        root: URL,
+        fileManager: FileManager
+    ) throws -> (snapshot: TaptionProjectExportSnapshot, sourceProject: URL) {
+        let sourceFolder = root
+            .appendingPathComponent("ArchiveFixture", isDirectory: true)
+        let sourceProject = sourceFolder
+            .appendingPathComponent("ArchiveFixture.fcpxml")
+        try fileManager.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/archive-fixture.mov"),
+            displayName: "archive-fixture.mov",
+            duration: 10,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: sourceProject,
+            video: video,
+            subtitles: [
+                SubtitleSegment(index: 1, start: 0, end: 1, text: "archive")
+            ],
+            clips: [],
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+        return (
+            try LocalAISSProjectStore.makeExportSnapshot(
+                of: sourceProject,
+                fileManager: fileManager
+            ),
+            sourceProject
         )
     }
 }
@@ -441,7 +585,7 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func projectPickerUsesFolderOnlySingleSelectionMode() {
+    @Test func projectPickerUsesFolderOrCompressedArchiveSingleSelectionMode() {
         let model = ContentViewModel(previewMode: false)
 
         model.presentProjectFilePicker()
@@ -450,7 +594,10 @@ extension ContentViewModelTests {
         #expect(model.isProjectBrowserPresented == false)
         #expect(model.importPickerAllowsMultipleSelection == false)
         #expect(model.importPickerAllowedContentTypes == model.projectFileTypes)
-        #expect(model.projectFileTypes == [.folder])
+        #expect(model.projectFileTypes.contains(.folder))
+        if let archiveType = UTType(filenameExtension: "taptionarchive") {
+            #expect(model.projectFileTypes.contains(archiveType))
+        }
     }
 
     @Test func projectButtonOpensManagedProjectBrowserWithoutFileImporter() throws {

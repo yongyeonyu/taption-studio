@@ -9,16 +9,16 @@ item when its outcome is complete. Git retains completed history.
 
 ### RB-001 — Close timeline and waveform synchronization
 
-- The waveform-delay candidate is implemented on the separate waveform-delay
-  branch and is awaiting merge into `main`; do not reimplement the same fix on
-  `main` while that merge is pending.
-- After merge, review the merged diff and prove that waveform, ruler, playhead,
-  clips and subtitle segments still consume one frame-to-X presentation packet
-  during direct-touch and trackpad movement in normal and edit modes.
+- The waveform-delay implementation and sealed waveform runtime are integrated
+  into `main`; the topic branch and dedicated worktree are retired. Do not
+  recreate or re-merge that implementation as unfinished work.
+- Complete the remaining candidate proof that waveform, ruler, playhead, clips
+  and subtitle segments consume one frame-to-X presentation packet during
+  direct-touch and trackpad movement in normal and edit modes.
 - Closure requires zero relative presentation drift, no disappearing/fading or
   resolution substitution, focused source/test proof and representative
-  physical motion evidence from the merged `main` SHA. Until those gates pass,
-  this remains a release blocker rather than a completed item.
+  physical motion evidence from the installed merged candidate. Installation
+  and version readback alone do not close the visible-motion gate.
 
 ### RB-002 — Cut the first stable public candidate
 

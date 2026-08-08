@@ -167,6 +167,33 @@ enum TaptionManagedCacheWorkspace {
         return removed
     }
 
+    /// Automatic Home/launch cleanup. Unlike the explicit Settings cleanup,
+    /// this removes only regenerated media caches. It never touches beta-test
+    /// evidence, automation documents, the E5RT runtime cache, or downloaded
+    /// recognition models.
+    @discardableResult
+    nonisolated static func clearRecreatableMediaCaches(
+        preservingEncodedMediaURL: URL? = nil,
+        preservingPreviewProxyURL: URL? = nil,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) throws -> TaptionTemporaryWorkspaceUsage {
+        try clearEncodedMediaCache(
+            preserving: preservingEncodedMediaURL,
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ).adding(
+            try clearDerivedMediaCache(
+                root: previewProxyCacheDirectory(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                ),
+                preserving: preservingPreviewProxyURL,
+                fileManager: fileManager
+            )
+        )
+    }
+
     private nonisolated static func clearEncodedMediaCache(
         preserving preservedURL: URL?,
         fileManager: FileManager,
@@ -486,5 +513,55 @@ enum TaptionTemporaryWorkspace {
             try fileManager.removeItem(at: rootDirectoryURL)
         }
         return currentUsage
+    }
+
+    /// Clears only disposable outputs while preserving the live automation and
+    /// interaction logs needed for diagnosis. Every removed subtree is rebuilt
+    /// on demand; user projects, recovery data, and downloaded models live
+    /// outside this namespace and are never addressed here.
+    @discardableResult
+    nonisolated static func clearRecreatableArtifacts(
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil
+    ) throws -> TaptionTemporaryWorkspaceUsage {
+        let diagnosticsPackages = diagnosticsDirectory(
+            fileManager: fileManager,
+            baseDirectoryURL: baseDirectoryURL
+        ).appendingPathComponent("LogPackages", isDirectory: true)
+        let directories = [
+            exportDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL),
+            videoCompatibilityDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL),
+            voiceDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL),
+            diagnosticsPackages
+        ]
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for directory in directories where fileManager.fileExists(atPath: directory.path) {
+            removed = removed.adding(directoryUsage(directory, fileManager: fileManager))
+            try fileManager.removeItem(at: directory)
+        }
+        return removed
+    }
+
+    private nonisolated static func directoryUsage(
+        _ directory: URL,
+        fileManager: FileManager
+    ) -> TaptionTemporaryWorkspaceUsage {
+        guard fileManager.fileExists(atPath: directory.path) else { return .empty }
+        let enumerator = fileManager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )
+        var bytes: Int64 = 0
+        var files = 0
+        while let url = enumerator?.nextObject() as? URL {
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true else {
+                continue
+            }
+            files += 1
+            bytes += Int64(values.fileSize ?? 0)
+        }
+        return TaptionTemporaryWorkspaceUsage(byteCount: bytes, fileCount: files)
     }
 }

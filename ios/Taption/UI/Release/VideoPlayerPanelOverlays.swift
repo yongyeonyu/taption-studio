@@ -410,6 +410,9 @@ struct VideoCanvasControlsMenuView: View {
     @State private var resolutionSliderValue = 0.0
     @State private var aspectSliderValue = 0.0
     @State private var fitSliderValue = 0.0
+    @State private var isResolutionSliderEditing = false
+    @State private var isAspectSliderEditing = false
+    @State private var isFitSliderEditing = false
 
     var body: some View {
         canvasButton
@@ -592,6 +595,7 @@ struct VideoCanvasControlsMenuView: View {
                             in: 0...Double(max(0, options.count - 1)),
                             step: 1
                         ) { editing in
+                            isResolutionSliderEditing = editing
                             if !editing {
                                 applyResolutionSlider(options: options)
                             }
@@ -637,6 +641,7 @@ struct VideoCanvasControlsMenuView: View {
                             in: 0...Double(max(0, ratios.count - 1)),
                             step: 1
                         ) { editing in
+                            isAspectSliderEditing = editing
                             if !editing {
                                 applyAspectSlider(ratios: ratios)
                             }
@@ -673,6 +678,7 @@ struct VideoCanvasControlsMenuView: View {
                         in: 0...Double(max(0, fitMethods.count - 1)),
                         step: 1
                     ) { editing in
+                        isFitSliderEditing = editing
                         if !editing {
                             applyFitSlider(methods: fitMethods)
                         }
@@ -893,6 +899,11 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private func syncSliderValues() {
+        guard !isResolutionSliderEditing,
+              !isAspectSliderEditing,
+              !isFitSliderEditing else {
+            return
+        }
         let options = resolutionOptions
         if let index = options.firstIndex(where: { $0.preset == settings.resolutionPreset }) {
             resolutionSliderValue = Double(index)

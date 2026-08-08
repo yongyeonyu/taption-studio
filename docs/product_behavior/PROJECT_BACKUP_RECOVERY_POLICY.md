@@ -6,6 +6,12 @@ This policy applies only to imported desktop `.aissproj` sessions.
 Taption-native projects use `.fcpxml` plus the sibling `.assets/` tree and are
 outside this document. There is no native `.taptionproj` package contract.
 
+Project sharing currently uses one compressed `.taptionarchive` transport file.
+It contains the original `.fcpxml` bytes and generated sibling assets, but it is
+not a canonical native-project package and does not reserve the future
+`.taptionproj` format. Import validates the archive before copying a new managed
+project.
+
 ## Write boundary
 
 For an imported `.aissproj` session:

@@ -1838,6 +1838,16 @@ struct SubtitleEditorPanelView: View {
     ) -> some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Group {
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.yellow)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(width: 12)
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
@@ -1848,11 +1858,6 @@ struct SubtitleEditorPanelView: View {
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-                }
             }
             .contentShape(Rectangle())
             .frame(maxWidth: .infinity)

@@ -65,6 +65,8 @@ struct AutoCaptionMergedMenuTests {
         )
         #expect(runBar.contains("button.auto_caption_menu.start"))
         #expect(runBar.contains("button.auto_caption_menu.stop"))
+        #expect(runBar.contains("button.auto_caption_menu.save_user_default"))
+        #expect(runBar.contains("onSaveUserDefault("))
         #expect(runBar.contains("onStartCombinedRun(appliedSettings"))
         #expect(runBar.contains("onStopRun()"))
         #expect(runBar.contains("isEnabled: canStartCombinedRun"))
@@ -172,6 +174,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(countOccurrences(of: ".disabled(!", in: menu) >= 3)
         #expect(panel.contains(".disabled(!isFeatureEnabled)"))
         #expect(menu.contains("progress: { tabProgress(for: $0) }"))
+        #expect(menu.contains("progressTint: .blue"))
         #expect(segmented.contains("if let fraction = progress(item)"))
         #expect(segmented.contains(".frame(height: 3)"))
     }
@@ -369,6 +372,94 @@ struct AutoCaptionMergedMenuTests {
         #expect(!content.contains("sectionTitle("))
     }
 
+    @Test func autoCaptionUserSettingsDoNotReportSuccessAfterPrimaryStoreFailure() throws {
+        let blockedBaseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try Data("not a directory".utf8).write(to: blockedBaseURL)
+        defer { try? FileManager.default.removeItem(at: blockedBaseURL) }
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore(
+                baseDirectoryURL: blockedBaseURL
+            ),
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        let saved = model.saveAutoCaptionMenuUserSettings(
+            model.editorInterfaceSettings,
+            precisionStep: 4,
+            subtitleAutoSnapEnabled: true
+        )
+
+        #expect(saved == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "auto_caption_menu_user_default_saved"
+                && fields["status"] == .string("error")
+                && fields["reason"] == .string("editor_settings_save_failed")
+        })
+        #expect(!recorder.events.contains { event, fields in
+            event == "auto_caption_menu_user_default_saved"
+                && fields["status"] == .string("ok")
+        })
+    }
+
+    @Test func modelDownloadCannotStartDuringAutomaticCacheReclaimLease() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.isWhisperDownloadCacheReclaimInProgress = true
+
+        model.downloadWhisperRecognitionModel(.smallMultilingual)
+
+        #expect(model.whisperModelDownloadTask == nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_action_ignored"
+                && fields["reason"] == .string("download_cache_cleanup")
+        })
+    }
+
+    @Test func automaticRecognitionDownloadWaitsForAutomaticCacheReclaimLease() async throws {
+        let fileManager = FileManager.default
+        let releaseGate = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? fileManager.removeItem(at: releaseGate) }
+        let model = ContentViewModel(previewMode: false)
+        model.isWhisperDownloadCacheReclaimInProgress = true
+        model.automaticCacheCleanupTask = Task {
+            while !fileManager.fileExists(atPath: releaseGate.path) {
+                await Task.yield()
+            }
+        }
+        let completion = DownloadWaitCompletionProbe()
+        let downloadGateTask = Task {
+            try await model.waitForWhisperDownloadCacheReclaimBeforeDownload()
+            await completion.markCompleted()
+        }
+
+        for _ in 0..<20 { await Task.yield() }
+        #expect(await completion.completed == false)
+        try Data().write(to: releaseGate)
+        try await downloadGateTask.value
+        #expect(await completion.completed)
+
+        let source = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+WhisperMenuRecognition.swift"
+        )
+        let download = try sourceSlice(
+            source,
+            from: "private func downloadWhisperMenuModel(",
+            to: "private func markWhisperMenuModelInstalled("
+        )
+        #expect(download.contains("try await waitForWhisperDownloadCacheReclaimBeforeDownload()"))
+    }
+
     // MARK: - Helpers
 
     /// Drops whole-line `//` comments so a comment that names a removed call
@@ -411,5 +502,13 @@ struct AutoCaptionMergedMenuTests {
         let start = try #require(source.range(of: startToken)?.lowerBound)
         let end = try #require(source[start...].range(of: endToken)?.lowerBound)
         return String(source[start..<end])
+    }
+}
+
+private actor DownloadWaitCompletionProbe {
+    private(set) var completed = false
+
+    func markCompleted() {
+        completed = true
     }
 }

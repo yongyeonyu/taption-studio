@@ -3,6 +3,17 @@ import Testing
 @testable import Taption
 
 struct PopupViewportPolicyTests {
+    @Test func primaryEditorPopupsShareOneStableOuterSizePerLayoutClass() {
+        #expect(
+            PopupViewportPolicy.primaryEditorPreferredSize(compact: false)
+                == CGSize(width: 720, height: 640)
+        )
+        #expect(
+            PopupViewportPolicy.primaryEditorPreferredSize(compact: true)
+                == CGSize(width: 390, height: 638)
+        )
+    }
+
     @Test func preservesPreferredPanelOnLargeViewport() {
         #expect(
             PopupViewportPolicy.panelSize(

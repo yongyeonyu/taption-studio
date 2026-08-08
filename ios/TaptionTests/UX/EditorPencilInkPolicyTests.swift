@@ -142,7 +142,7 @@ struct EditorPencilInkPolicyTests {
     /// Every shipped theme currently resolves through synthesis: after the
     /// reserved signal colors are removed, no palette carries a spare,
     /// unreserved color within 45 degrees of its own complement. That is a
-    /// property of these fifteen palettes, not of the rule — the palette branch
+    /// property of these eighteen palettes, not of the rule — the palette branch
     /// is exercised directly in `complementaryBandPrefersAPaletteColorWhenItHasOne`.
     private static let pinnedTable: [EditorAccentTheme: PinnedPair] = [
         .blue: PinnedPair(
@@ -195,13 +195,23 @@ struct EditorPencilInkPolicyTests {
             normalHex: "#353F8C", normalContrast: 8.05,
             editHex: "#4C5BCC", editContrast: 4.91, distance: 64
         ),
-        // The three split palettes put the transport pill on the TOUCH island,
+        // The six split palettes put the transport pill on the TOUCH island,
         // which is the opposite polarity from their editor — so their pair is
         // measured against that island, not against the editor they tint.
         .auroraContrast: PinnedPair(
             dominantHue: 52.5, targetHue: 232.5,
             normalHex: "#ACB7FF", normalContrast: 8.46,
             editHex: "#8189BF", editContrast: 4.83, distance: 64
+        ),
+        .fluorescentSplit: PinnedPair(
+            dominantHue: 82.2, targetHue: 262.2,
+            normalHex: "#C6A4FF", normalContrast: 8.36,
+            editHex: "#947BBF", editContrast: 4.81, distance: 64
+        ),
+        .neonSplit: PinnedPair(
+            dominantHue: 255.9, targetHue: 75.9,
+            normalHex: "#CEFF47", normalContrast: 15.87,
+            editHex: "#9BBF35", editContrast: 8.72, distance: 64
         ),
         .monoContrast: PinnedPair(
             dominantHue: 220.9, targetHue: 40.9,
@@ -212,6 +222,11 @@ struct EditorPencilInkPolicyTests {
             dominantHue: 226.0, targetHue: 46.0,
             normalHex: "#332B12", normalContrast: 12.23,
             editHex: "#736129", editContrast: 5.27, distance: 64
+        ),
+        .watercolorSplit: PinnedPair(
+            dominantHue: 209.4, targetHue: 29.4,
+            normalHex: "#402F1E", normalContrast: 10.93,
+            editHex: "#805D3D", editContrast: 5.06, distance: 64
         ),
         // Clamped: 37.7 + 180 = 217.7 is deep in the blue half, which this
         // theme's eye-strain contract forbids outright, so the target is pulled
@@ -339,8 +354,9 @@ struct EditorPencilInkPolicyTests {
                 .dominantToneHue(of: Self.palette(theme)) else { return false }
             return dominant >= 180 && dominant <= 260
         }
-        // blue, yellow (Sky Blue), violetNoir, monoContrast, cobaltSplit.
-        #expect(blueToned.count == 5, "blue-toned set moved: \(blueToned.map(\.rawValue))")
+        // blue, yellow (Sky Blue), violetNoir, neonSplit, monoContrast,
+        // cobaltSplit, watercolorSplit.
+        #expect(blueToned.count == 7, "blue-toned set moved: \(blueToned.map(\.rawValue))")
 
         for theme in blueToned {
             let palette = Self.palette(theme)
@@ -408,9 +424,9 @@ struct EditorPencilInkPolicyTests {
         }
     }
 
-    /// Fifteen own pairs, not three group pairs: the owner asked for one pair
+    /// Eighteen own pairs, not three group pairs: the owner asked for one pair
     /// per theme, so no two themes may share both inks.
-    @Test func allFifteenThemesGetTheirOwnPairAcrossLightDarkAndSplitGroups() {
+    @Test func allEighteenThemesGetTheirOwnPairAcrossLightDarkAndSplitGroups() {
         var seen: Set<String> = []
         for theme in EditorAccentTheme.allCases {
             let selection = EditorPencilInkPolicy.selection(for: theme)
@@ -419,7 +435,7 @@ struct EditorPencilInkPolicyTests {
         }
         #expect(EditorAccentTheme.lightThemes.count == 6)
         #expect(EditorAccentTheme.darkThemes.count == 6)
-        #expect(EditorAccentTheme.splitThemes.count == 3)
+        #expect(EditorAccentTheme.splitThemes.count == 6)
     }
 
     /// The two gates, re-measured independently of the policy's own bookkeeping.
@@ -620,7 +636,7 @@ struct EditorPencilInkPolicyTests {
                 EditorPencilInkPolicy.selectionByTheme[theme]?.normalHex == selection.normalHex
             )
         }
-        #expect(EditorPencilInkPolicy.selectionByTheme.count == 15)
+        #expect(EditorPencilInkPolicy.selectionByTheme.count == 18)
     }
 
     /// The two low-blue themes carry a numeric eye-strain contract; a derived

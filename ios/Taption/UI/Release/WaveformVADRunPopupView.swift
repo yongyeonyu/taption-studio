@@ -30,7 +30,6 @@ struct WaveformVADRunPopupView: View {
     /// Height the merged menu asks for, clamped to the dismissal-scrim safe
     /// viewport. Four tabs plus a pinned run bar need more room than the
     /// three-tab popup used, and the tallest tab (the model list) scrolls.
-    static let preferredHeight: CGFloat = 600
     static let safeVerticalInset: CGFloat = 18
 
     let settings: EditorInterfaceSettings
@@ -53,6 +52,8 @@ struct WaveformVADRunPopupView: View {
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     /// Apply settings without starting (owner: Apply / Start 분리).
     let onApply: (EditorInterfaceSettings, Bool) -> Void
+    /// Save the whole menu configuration as the environment user default.
+    let onSaveUserDefault: (EditorInterfaceSettings, Int, Bool) -> Void
     /// Apply settings and start the VAD run.
     let onStart: (EditorInterfaceSettings, Bool) -> Void
     /// Apply the VAD tab's settings and start the COMBINED run across
@@ -109,6 +110,7 @@ struct WaveformVADRunPopupView: View {
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
+        onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool) -> Void = { _, _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onStartCombinedRun: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStopRun: @escaping () -> Void = {},
@@ -141,6 +143,7 @@ struct WaveformVADRunPopupView: View {
         self.autoCaptionTab = autoCaptionTab
         self.whisperRecognitionMenuState = whisperRecognitionMenuState
         self.onApply = onApply
+        self.onSaveUserDefault = onSaveUserDefault
         self.onStart = onStart
         self.onStartCombinedRun = onStartCombinedRun
         self.onStopRun = onStopRun
@@ -230,21 +233,15 @@ struct WaveformVADRunPopupView: View {
                 .onTapGesture(perform: onDismiss)
 
             GeometryReader { proxy in
-                // One measured size for EVERY tab (owner: 팝업창 화면 큰걸로
-                // 통일) so switching tabs never resizes the popup. The width
-                // follows the widest tab — the Auto Caption model list — and
-                // each tab's content scrolls inside the fixed body.
-                let popupWidth = STTRecognitionPopupLayoutPolicy.idealWidth(
-                    availableWidth: proxy.size.width,
-                    isCompact: horizontalSizeClass == .compact,
-                    measuredTexts: STTRecognitionPopupView.measuredTexts(
-                        state: whisperRecognitionMenuState,
-                        localization: appUILocalization
-                    )
+                // Subtitle, Auto Caption, Settings and Chapters share one
+                // measured outer frame. Every tab scrolls inside this frame.
+                let preferredSize = PopupViewportPolicy.primaryEditorPreferredSize(
+                    compact: horizontalSizeClass == .compact
                 )
-                let popupHeight = min(
-                    max(1, proxy.size.height - Self.safeVerticalInset * 2),
-                    Self.preferredHeight
+                let panelSize = PopupViewportPolicy.panelSize(
+                    preferred: preferredSize,
+                    viewport: proxy.size,
+                    verticalMargin: Self.safeVerticalInset * 2
                 )
                 VStack(alignment: .leading, spacing: 12) {
                     header
@@ -269,7 +266,7 @@ struct WaveformVADRunPopupView: View {
                     runControlBar
                 }
                 .padding(14)
-                .frame(width: popupWidth, height: popupHeight, alignment: .top)
+                .frame(width: panelSize.width, height: panelSize.height, alignment: .top)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
@@ -323,6 +320,7 @@ struct WaveformVADRunPopupView: View {
                 "button.video_analysis.tab.\($0.rawValue)"
             },
             progress: { tabProgress(for: $0) },
+            progressTint: .blue,
             onSelect: { selectedTab = $0 }
         )
     }
@@ -361,7 +359,7 @@ struct WaveformVADRunPopupView: View {
 
     // MARK: - Combined run bar
 
-    /// 적용 / 시작 / 정지 pinned to the bottom of the menu and ACTIVE on every
+    /// 저장 / 적용 / 시작 / 정지 pinned to the bottom of the menu and ACTIVE on every
     /// tab. 시작 runs the four configured functions as one combined run; the VAD
     /// tab's drafted settings are applied first, exactly as its own start does.
     ///
@@ -396,6 +394,19 @@ struct WaveformVADRunPopupView: View {
                 )
             }
             HStack(spacing: 8) {
+                footerButton(
+                    title: uiText(AppUIStrings.settingsSaveTitle),
+                    accessibilityID: "button.auto_caption_menu.save_user_default",
+                    isProminent: false,
+                    isEnabled: !isAnyRunActive
+                ) {
+                    guard !isAnyRunActive else { return }
+                    onSaveUserDefault(
+                        appliedSettings,
+                        precisionStep,
+                        subtitleAutoSnapEnabled
+                    )
+                }
                 footerButton(
                     title: uiText(AppUIStrings.commonApplyTitle),
                     accessibilityID: "button.waveform_vad_run.apply",

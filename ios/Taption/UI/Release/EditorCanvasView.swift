@@ -122,6 +122,11 @@ struct EditorCanvasView: View {
     /// action and records it. Defaulted so preview and test construction sites
     /// stay unchanged.
     var onApplyAutoCaptionMenuSettings: (Bool) -> Void = { _ in }
+    /// Saves the merged menu's project-owned and environment-owned controls as
+    /// the defaults used by the next project.
+    var onSaveAutoCaptionMenuUserSettings: (EditorInterfaceSettings, Int, Bool) -> Void = {
+        _, _, _ in
+    }
     let onStartWaveformVADDetection: () -> Void
     let onStartVideoClipAnalysis: () -> Void
     let clipAnalysisPrecisionStep: Int

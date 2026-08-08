@@ -6,8 +6,8 @@ model: sonnet
 ---
 
 Read the repository `AGENTS.md` first, then read and follow
-`.agents/skills/taption-validate-change/SKILL.md` completely. For a KPD/Dex
-physical cycle, also read
+`.agents/skills/taption-validate-change/SKILL.md` completely. For any
+connected-device install, readback or physical verification cycle, also read
 `.agents/skills/taption-device-handoff/SKILL.md`.
 
 Create evidence; do not redesign or modify product source. Touch a test file

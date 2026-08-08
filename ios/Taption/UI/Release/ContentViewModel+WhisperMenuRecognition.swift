@@ -738,6 +738,16 @@ extension ContentViewModel {
     }
 
     var canRunWhisperMenuModelOperation: Bool {
+        guard !isWhisperDownloadCacheReclaimInProgress else {
+            logAutomation(
+                "whisper_menu_action_ignored",
+                fields: [
+                    "reason": .string("download_cache_cleanup"),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                ]
+            )
+            return false
+        }
         guard !whisperRecognitionMenuState.phase.isBusy else {
             logAutomation(
                 "whisper_menu_action_ignored",
@@ -1675,6 +1685,7 @@ extension ContentViewModel {
 
     private func downloadWhisperMenuModel(_ modelID: WhisperRecognitionModelID) async throws -> WhisperRecognitionModelRecord {
         try Task.checkCancellation()
+        try await waitForWhisperDownloadCacheReclaimBeforeDownload()
         let downloadBase = Self.whisperMenuModelBaseURL(fileManager: .default)
         try? FileManager.default.createDirectory(at: downloadBase, withIntermediateDirectories: true)
         Self.markWhisperMenuStorageUserVisible(at: downloadBase.deletingLastPathComponent())

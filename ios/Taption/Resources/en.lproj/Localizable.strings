@@ -1215,6 +1215,8 @@
 "Cobalt Split" = "Cobalt Split";
 "settingsAccentThemeDarkGroupTitle" = "Dark";
 "Dark" = "Dark";
+"settingsAccentThemeFluorescentSplitTitle" = "Fluorescent Split";
+"Fluorescent Split" = "Fluorescent Split";
 "settingsAccentThemeDetail" = "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls.";
 "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls." = "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls.";
 "settingsAccentThemeGreenTitle" = "Green";
@@ -1225,6 +1227,8 @@
 "White" = "White";
 "settingsAccentThemeMonoContrastTitle" = "Mono Contrast";
 "Mono Contrast" = "Mono Contrast";
+"settingsAccentThemeNeonSplitTitle" = "Neon Split";
+"Neon Split" = "Neon Split";
 "settingsAccentThemeOrangeTitle" = "Orange";
 "Orange" = "Orange";
 "settingsAccentThemeRosePaperTitle" = "Rose Paper";
@@ -1245,6 +1249,8 @@
 "Violet Noir" = "Violet Noir";
 "settingsAccentThemeWarmSandTitle" = "Warm Sand";
 "Warm Sand" = "Warm Sand";
+"settingsAccentThemeWatercolorSplitTitle" = "Watercolor Split";
+"Watercolor Split" = "Watercolor Split";
 "settingsAccentThemeYellowTitle" = "Yellow";
 "Yellow" = "Yellow";
 "settingsAdPrivacyOptionsActionTitle" = "Open Privacy Options";
