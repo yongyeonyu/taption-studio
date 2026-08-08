@@ -206,7 +206,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
                 fps: fps
             ).renderSignature
         } ?? text
-        [
+        return [
             text,
             cueSignature,
             String(reflecting: settings),
