@@ -73,6 +73,10 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         contentWidth: 20_000,
         displayScale: 2
     )
+    _ = WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+        WaveformRasterPixelWindow(startX: 0, width: 9_000),
+        displayScale: 2
+    )
     _ = WaveformRasterSafeWindowPolicy.isRasterSafe(width: 100, displayScale: 2)
     _ = WaveformRasterSafeWindowPolicy.rasterSafeWidth(
         viewportWidth: 1_000,

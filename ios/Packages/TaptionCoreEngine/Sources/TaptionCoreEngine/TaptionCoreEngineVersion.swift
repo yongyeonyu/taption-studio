@@ -6,7 +6,7 @@
 /// `engine-v<version>` form documented in `API_CONTRACT.md`.
 public enum TaptionCoreEngineVersion {
     /// The current package API contract version.
-    public static let current = "01.07.00"
+    public static let current = "01.08.00"
 
     /// The canonical Git tag for this package contract.
     public static let contractTag = "engine-v\(current)"

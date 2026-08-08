@@ -396,17 +396,17 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(observation)
     }
 
-    /// Exact physical-device 0/50/100 zoom sweep over the owner's preserved
+    /// Exact physical-device 0/20/50/100 zoom sweep over the owner's preserved
     /// How-to project. Each lane uses real UIKit touch injection on the product
     /// trackpad and leaves `input_touch_trackpad_drag_summary` rows in the app
     /// container for the 240 Hz budget analyzer.
     @MainActor
-    func testPhysicalHowToFilterTimelineDragAtZeroFiftyHundredPercent() throws {
+    func testPhysicalHowToFilterTimelineDragAtZeroTwentyFiftyHundredPercent() throws {
         let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
             ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
         var observations: [String] = []
 
-        for (laneIndex, zoomPercent) in [0, 50, 100].enumerated() {
+        for (laneIndex, zoomPercent) in [0, 20, 50, 100].enumerated() {
             let app = XCUIApplication()
             app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
             app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
@@ -540,7 +540,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         let attachment = XCTAttachment(
             string: (["project=\(projectName)"] + observations).joined(separator: "\n")
         )
-        attachment.name = "how-to-0-50-100-physical-drag-summary"
+        attachment.name = "how-to-0-20-50-100-physical-drag-summary"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

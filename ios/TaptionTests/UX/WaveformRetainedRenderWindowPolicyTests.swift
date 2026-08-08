@@ -510,4 +510,79 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
             )
         )
     }
+
+    /// Build 55 rendered this exact ten-viewport iPad page as one 27,320px
+    /// drawing-group surface. Its geometry covered the viewport, but Core
+    /// Animation allocated no pixels above the 8,192px ceiling. The complete
+    /// page must instead remain covered by individually safe child tiles.
+    func testRasterSafeWaveformWindowsTileTheMeasuredBuild55Page() {
+        let page = WaveformRetainedPixelWindow(
+            startX: 0,
+            width: 13_660
+        )
+        let windows = WaveformRetainedRenderWindowPolicy.rasterSafeWindows(
+            pixelWindow: page,
+            contentWidth: 289_008.6041666666,
+            duration: 1_692.583,
+            displayScale: 2
+        )
+
+        XCTAssertEqual(windows.count, 4)
+        XCTAssertTrue(
+            WaveformRetainedRenderWindowPolicy.isCompleteRasterSafeTiling(
+                windows,
+                of: page,
+                displayScale: 2
+            )
+        )
+        XCTAssertEqual(windows.first?.startX, page.startX)
+        XCTAssertEqual(
+            windows.last.map { $0.startX + $0.width },
+            page.startX + page.width
+        )
+        XCTAssertEqual(windows.first?.timeRange.lowerBound, 0)
+        XCTAssertEqual(
+            windows.last?.timeRange.upperBound ?? -1,
+            1_692.583 * Double(page.width / 289_008.6041666666),
+            accuracy: 0.000_001
+        )
+    }
+
+    func testRasterSafeWaveformTilingRejectsAGapOrOversizedTile() {
+        let page = WaveformRetainedPixelWindow(startX: 0, width: 9_000)
+        let gap = [
+            WaveformRetainedRenderWindow(
+                startX: 0,
+                width: 4_000,
+                timeRange: 0...4
+            ),
+            WaveformRetainedRenderWindow(
+                startX: 4_001,
+                width: 4_999,
+                timeRange: 4...9
+            )
+        ]
+        XCTAssertFalse(
+            WaveformRetainedRenderWindowPolicy.isCompleteRasterSafeTiling(
+                gap,
+                of: page,
+                displayScale: 2
+            )
+        )
+
+        let oversized = [
+            WaveformRetainedRenderWindow(
+                startX: 0,
+                width: 9_000,
+                timeRange: 0...9
+            )
+        ]
+        XCTAssertFalse(
+            WaveformRetainedRenderWindowPolicy.isCompleteRasterSafeTiling(
+                oversized,
+                of: page,
+                displayScale: 2
+            )
+        )
+    }
 }

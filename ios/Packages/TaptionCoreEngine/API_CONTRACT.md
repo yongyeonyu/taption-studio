@@ -51,8 +51,9 @@ performance improvements do not require a version bump.
   and release decision. The per-stream store, the clock and the physical
   interaction gate remain in the app.
 - `WaveformRasterPixelWindow`, `WaveformRasterSafeWindowPolicy`: raster ceiling,
-  whole-viewport safe width and the rasterizable sub-window of a resident page.
-  Lane-specific window types and the renderers remain in the app.
+  whole-viewport safe width, the rasterizable sub-window of a resident page and
+  complete contiguous raster-safe tiling of a retained page. Lane-specific
+  window types and the renderers remain in the app.
 - `WaveformRetainedPageWindow`, `WaveformRetainedPageGeometry`,
   `WaveformRetainedPageContentTransform`,
   `WaveformRetainedPagePresentation`, `WaveformRetainedPagePlan`: the

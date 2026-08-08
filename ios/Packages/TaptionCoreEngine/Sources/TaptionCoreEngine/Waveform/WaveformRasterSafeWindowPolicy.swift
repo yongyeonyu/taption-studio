@@ -18,13 +18,14 @@ public struct WaveformRasterPixelWindow: Equatable, Sendable {
 ///
 /// An oversized raster surface does not degrade, it produces NOTHING: a page
 /// can hold every tick a layout policy produced and still present zero pixels
-/// because the surface itself was never allocated. This owner answers three
+/// because the surface itself was never allocated. This owner answers four
 /// questions with no renderer, no display and no view:
 ///
 /// 1. can a page of this width be rasterized at this display scale at all;
 /// 2. how wide may a page be — in whole viewports, because the page origin is
 ///    quantized to the same viewport grid;
-/// 3. which sub-window of an oversized resident page should actually be drawn.
+/// 3. how to tile a complete retained page without changing its geometry;
+/// 4. which sub-window of an oversized page a single-surface consumer draws.
 ///
 /// A page at or below the ceiling is returned unchanged, so every geometry that
 /// already fits is byte-identical to the un-clamped window.
@@ -58,6 +59,57 @@ public enum WaveformRasterSafeWindowPolicy {
         // viewport is the floor even where it exceeds the ceiling.
         let viewportCount = max(1, (safePoints / viewportWidth).rounded(.down))
         return viewportCount * viewportWidth
+    }
+
+    /// Splits one complete retained page into contiguous raster-safe tiles.
+    ///
+    /// The retained page itself stays wide enough to preserve the interaction
+    /// runway owned by `WaveformRetainedPagePlan`. Only the backing surfaces
+    /// are partitioned, so every tile moves in the same parent CALayer
+    /// transaction and no asynchronous renderer may introduce a position
+    /// correction. This differs from `rasterSafeWindow`, which selects one
+    /// viewport-containing sub-window for a single-surface consumer such as
+    /// the ruler.
+    public static func rasterSafeTiles(
+        _ window: WaveformRasterPixelWindow,
+        displayScale: CGFloat,
+        maximumRasterPixelWidth: CGFloat = defaultMaximumRasterPixelWidth
+    ) -> [WaveformRasterPixelWindow] {
+        guard window.startX.isFinite,
+              window.width.isFinite,
+              window.width > 0,
+              displayScale.isFinite,
+              maximumRasterPixelWidth.isFinite,
+              maximumRasterPixelWidth > 0 else {
+            return []
+        }
+        let resolvedDisplayScale = max(displayScale, 1)
+        let maximumTileWidth = maximumRasterPixelWidth / resolvedDisplayScale
+        guard maximumTileWidth.isFinite, maximumTileWidth > 0 else {
+            return []
+        }
+        let rawTileCount = (window.width / maximumTileWidth).rounded(.up)
+        guard rawTileCount.isFinite,
+              rawTileCount > 0,
+              rawTileCount <= CGFloat(Int.max) else {
+            return []
+        }
+
+        let tileCount = max(1, Int(rawTileCount))
+        let endX = window.startX + window.width
+        guard endX.isFinite else { return [] }
+        return (0..<tileCount).compactMap { index in
+            let startX = window.startX
+                + maximumTileWidth * CGFloat(index)
+            let remainingWidth = endX - startX
+            guard remainingWidth > 0 else { return nil }
+            return WaveformRasterPixelWindow(
+                startX: startX,
+                width: index == tileCount - 1
+                    ? remainingWidth
+                    : min(maximumTileWidth, remainingWidth)
+            )
+        }
     }
 
     /// The rasterizable sub-window of a resident page.

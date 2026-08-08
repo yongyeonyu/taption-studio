@@ -147,6 +147,13 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 displayScale: 2
             ) == 4_000
         )
+        let tiles = WaveformRasterSafeWindowPolicy.rasterSafeTiles(
+            WaveformRasterPixelWindow(startX: 0, width: 9_000),
+            displayScale: 2
+        )
+        #expect(tiles.count == 3)
+        #expect(tiles.first?.startX == 0)
+        #expect(tiles.last.map { $0.startX + $0.width } == 9_000)
         let retainedPresentation = WaveformRetainedPagePlan
             .exactPresentation(
                 window: WaveformRetainedPageWindow(

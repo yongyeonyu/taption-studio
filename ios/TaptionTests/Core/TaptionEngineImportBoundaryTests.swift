@@ -395,6 +395,7 @@ struct TaptionEngineImportBoundaryTests {
             )
         )
         #expect(rasterAdapter.contains("WaveformRasterSafeWindowPolicy.rasterSafeWindow"))
+        #expect(rasterAdapter.contains("WaveformRasterSafeWindowPolicy.rasterSafeTiles"))
         #expect(detentAdapter.contains("TrackpadFrameDetentMetrics.steppedValue"))
         #expect(
             splitAdapter.contains(
