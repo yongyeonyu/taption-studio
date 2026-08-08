@@ -984,10 +984,18 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
             && retainedPagePresentsCurrentGeometry
     }
 
-    /// The user-visible default is one renderer for the complete gesture.
-    /// `AISS_WAVEFORM_INTERACTION_RENDERER=canvas` exists only so a device run
-    /// can reproduce and compare the retired hand-off without another build.
-    static let defaultAllowsRendererChange = false
+    /// Paused non-pinch navigation uses the retained high-resolution Canvas.
+    /// Its CALayer translation is committed in the same transaction as the
+    /// ruler, clip and subtitle lanes, while immediate Metal can acknowledge
+    /// one or more display generations later. Keeping Metal visible required a
+    /// velocity prediction whose correction changed by tens of points inside
+    /// one physical trackpad drag, producing the visible shake it was meant to
+    /// hide. The retained page already resolves one sample per device pixel and
+    /// stays mounted underneath Metal, so it is the frame-exact interaction
+    /// owner; Metal returns only after the canonical release drawable is
+    /// presented. `AISS_WAVEFORM_INTERACTION_RENDERER=metal` keeps the former
+    /// path available for diagnostic comparison.
+    static let defaultAllowsRendererChange = true
 
     static func allowsRendererChange(forRawValue rawValue: String?) -> Bool {
         guard let rawValue else { return defaultAllowsRendererChange }
@@ -996,8 +1004,10 @@ nonisolated enum TimelineWaveformInteractionFallbackPolicy {
             .lowercased() {
         case "1", "canvas", "retained_canvas", "fallback":
             return true
-        default:
+        case "0", "metal", "gpu", "off", "false":
             return false
+        default:
+            return defaultAllowsRendererChange
         }
     }
 
