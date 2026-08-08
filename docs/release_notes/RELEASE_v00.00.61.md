@@ -33,5 +33,10 @@
   inactive-control simulator suite passed `152/152` with no failures or skips.
 - The arm64 simulator build-for-testing, JSON parse, Xcode project parse,
   localization generation and diff-whitespace checks pass.
-- Physical installation, installed-artifact readback and runtime interaction
-  remain separate device-handoff gates and are not claimed by this source note.
+- The clean app candidate `477d207d13a1ae5211ee6c9e4a721287a9c9a3a6`
+  passed physical-device build, signing and install on the paired iPad. Device
+  readback reports bundle `com.taption.studio`, version `00.00.61` and build
+  `62`; the generated artifact provenance records the same candidate SHA.
+- Automatic launch was denied because the iPad was locked. Physical theme
+  interaction and visual inspection remain unproved and are not claimed by
+  this release note.
