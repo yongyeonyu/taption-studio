@@ -112,6 +112,16 @@ struct TaptionCoreEnginePublicAPIContractTests {
 
     @Test func interactionAndPresentationPoliciesAreAvailableToClients() {
         #expect(
+            String(reflecting: WaveformRasterSafeWindowPolicy.self)
+                .contains("TaptionWaveformRuntime.WaveformRasterSafeWindowPolicy"),
+            "the stabilized raster policy must come from the sealed binary module"
+        )
+        #expect(
+            String(reflecting: WaveformRetainedPagePlan.self)
+                .contains("TaptionWaveformRuntime.WaveformRetainedPagePlan"),
+            "the stabilized placement policy must come from the sealed binary module"
+        )
+        #expect(
             WaveformRetainedPageSettleHoldRule.armsHold(
                 isMoving: true,
                 isInteractionActive: true

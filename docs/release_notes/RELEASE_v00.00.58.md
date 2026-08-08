@@ -1,10 +1,10 @@
-# Taption 00.00.57 (58)
+# Taption 00.00.58 (59)
 
-- Release app version: `00.00.57`
-- Document version: `00.00.57-ios`
-- App build number: `58`
-- TestFlight build number: `58`
-- Engine contract: `01.08.00`
+- Release app version: `00.00.58`
+- Document version: `00.00.58-ios`
+- App build number: `59`
+- TestFlight build number: `59`
+- Engine contract: `01.09.00`
 
 ## Changes
 
@@ -22,6 +22,11 @@
   end-of-tick comparison, without relaxing the `0`-frame and `0pt` contract.
 - Added normal-mode 0/20/50/100% and edit-mode 100% physical interaction
   coverage plus a focused regression for the telemetry scheduling boundary.
+- Sealed the proven raster-tiling and retained-page placement policies inside
+  `TaptionWaveformRuntime.xcframework`. The app now consumes their compiled ABI
+  through compatibility aliases; review source edits cannot affect shipping
+  behavior until an explicitly regenerated source- and binary-hash-locked
+  runtime passes the same waveform gates.
 
 ## Evidence status
 
@@ -34,6 +39,16 @@
   zero waveform frame delta, zero Metal correction and matching tracker
   geometry, but the first video seek scheduled one comparison against stale
   pre-input lane samples.
-- Build 58 is the exact-SHA device candidate for the repeated normal/edit
-  interaction run; source, simulator, signing, install/readback and physical
-  behavior remain separately reported gates.
+- Build 58 was the exact-SHA device candidate for the repeated normal/edit
+  interaction run. That physical waveform verdict predates the sealed binary
+  boundary and remains behavior evidence, not physical integration proof for
+  the libraryized artifact.
+- The sealed `01.09.00` runtime passed every source and binary hash check,
+  direct binary-consumer typechecking for iOS device, iOS simulator and macOS,
+  all 87 package tests, 180 selected iPad-simulator timeline tests, and the
+  final independent library-boundary test. The simulator app embedded, linked
+  and signed `TaptionWaveformRuntime`.
+- Build 59 is the libraryized physical-device candidate. Its version
+  checkpoint, source/build agreement, signing, install/readback and physical
+  interaction are reported as separate gates; no physical behavior result is
+  claimed by this note.

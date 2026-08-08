@@ -100,6 +100,13 @@ trap 'exit 143' TERM
 
 SOURCE_FILES=()
 while IFS= read -r source_file; do
+  # The app-facing source package resolves these public names through the
+  # sealed TaptionWaveformRuntime dependency. The standalone full-engine
+  # distribution remains monolithic, so compile the canonical policy sources
+  # below and omit only the package compatibility aliases.
+  if [[ "$(basename "$source_file")" == "TaptionWaveformRuntimeCompatibility.swift" ]]; then
+    continue
+  fi
   SOURCE_FILES+=("$source_file")
 done < <(find "$SOURCE_ROOT" -type f -name '*.swift' -print | sort)
 
