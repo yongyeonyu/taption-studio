@@ -134,8 +134,9 @@ product documents or skills.
 - `docs/` contains current contracts, unfinished work and exactly one active
   release note. Procedures and research/legal references belong in the matching
   repository skill; completed history remains in Git.
-- Immediate work and temporary stabilization priorities belong only in
-  `KPD_OWNER_DIRECTIVES.md`; never place a dated build handoff in this file.
+- Read immediate work and temporary stabilization priorities from the current
+  request and current-session evidence. Put only durable unfinished outcomes in
+  `ACTION_ITEMS.md`; never place a dated build handoff in this file.
 - Do not store generated design previews, benchmark output, logs or test
   fixtures under `docs/`.
 - Documentation-only changes do not require an Xcode build.

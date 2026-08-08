@@ -11,7 +11,8 @@ description: Create, audit, reorganize, or update Taption development documentat
 - `.agents/skills/*/SKILL.md`: reusable task procedures.
 - `.claude/agents/*.md`: Claude role/tool/model compatibility wrappers that
   point to repository skills instead of copying procedures.
-- `KPD_OWNER_DIRECTIVES.md`: immediate shift work and label risk.
+- current request and current-session evidence: immediate shift work and label
+  risk; do not create a repository handoff file for transient state.
 - `docs/planning_queue/ACTION_ITEMS.md`: durable unfinished work only.
 - `docs/project_reference/CODEMAP.md`: current source owners and focused tests.
 - `docs/quality_validation/VALIDATION.md`: proof definitions and current gates.

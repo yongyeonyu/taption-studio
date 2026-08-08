@@ -1,8 +1,9 @@
 # 키보드 입력 씬(Input Scenes)
 
 이 문서는 키보드·텍스트 편집 진입/종료의 현재 제품 계약이다. 구현 경로와
-테스트는 `CODEMAP.md`가, 아직 증명되지 않은 작업은 `KPD_OWNER_DIRECTIVES.md`와
-`ACTION_ITEMS.md`가 맡는다. 완료된 디버깅 이력은 Git에만 둔다.
+테스트는 `CODEMAP.md`가, 아직 증명되지 않은 지속 작업은 `ACTION_ITEMS.md`가
+맡는다. 현재 작업 상태는 현재 요청과 세션 증거에서 읽고, 완료된 디버깅
+이력은 Git에만 둔다.
 
 ## 1. 입력 씬
 

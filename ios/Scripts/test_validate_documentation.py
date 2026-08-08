@@ -87,15 +87,6 @@ class DocumentationLayoutTests(unittest.TestCase):
 class CurrentDocumentTests(unittest.TestCase):
     def write_current_documents(self, root: Path) -> None:
         (root / "AGENTS.md").write_text("# AGENTS.md\n", encoding="utf-8")
-        (root / "KPD_OWNER_DIRECTIVES.md").write_text(
-            "# KPD\n\n"
-            "## Current objective\n\n"
-            "## Active handoff\n\n"
-            "## Physical gates\n\n"
-            "## Label risks\n\n"
-            "## Closure\n",
-            encoding="utf-8",
-        )
         action_items = root / "docs/planning_queue/ACTION_ITEMS.md"
         action_items.parent.mkdir(parents=True)
         action_items.write_text(
@@ -131,27 +122,10 @@ class CurrentDocumentTests(unittest.TestCase):
             failures = current_document_failures(root)
 
         self.assertIn(
-            "AGENTS.md: dated next-work handoff belongs in KPD directives",
+            "AGENTS.md: dated next-work handoff is forbidden",
             failures,
         )
         self.assertIn("AGENTS.md: live app version snapshots are forbidden", failures)
-
-    def test_kpd_live_version_snapshot_fails(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            self.write_current_documents(root)
-            kpd = root / "KPD_OWNER_DIRECTIVES.md"
-            kpd.write_text(
-                kpd.read_text(encoding="utf-8") + "00.00.35 (36)\n",
-                encoding="utf-8",
-            )
-
-            failures = current_document_failures(root)
-
-        self.assertIn(
-            "KPD_OWNER_DIRECTIVES.md: copy live labels from source, not prose",
-            failures,
-        )
 
     def test_completed_action_item_state_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

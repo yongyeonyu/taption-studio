@@ -2,7 +2,7 @@
 
 This document defines the current subtitle-segment interaction contract. Do not
 change the established normal-mode editor UI unless the owner explicitly asks.
-Newer instructions in `KPD_OWNER_DIRECTIVES.md` may change edit-mode behavior.
+An explicit current owner request may change edit-mode behavior.
 `KEYBOARD_INPUT_SCENES.md` is authoritative for text-edit entry and exit.
 
 ## Interaction model

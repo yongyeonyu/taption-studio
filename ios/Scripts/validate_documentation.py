@@ -13,7 +13,6 @@ from urllib.parse import unquote
 
 REQUIRED_DOCUMENTS = (
     Path("AGENTS.md"),
-    Path("KPD_OWNER_DIRECTIVES.md"),
     Path("docs/README.md"),
     Path("docs/planning_queue/ACTION_ITEMS.md"),
     Path("docs/project_reference/CODEMAP.md"),
@@ -76,15 +75,6 @@ ACTION_ITEM_HEADINGS = (
     "## Experiment",
     "## Documentation drift",
 )
-KPD_HEADINGS = (
-    "## Current objective",
-    "## Active handoff",
-    "## Physical gates",
-    "## Label risks",
-    "## Closure",
-)
-
-
 def repository_markdown(repo_root: Path) -> list[Path]:
     result = subprocess.run(
         [
@@ -162,28 +152,15 @@ def documentation_layout_failures(repo_root: Path) -> list[str]:
 def current_document_failures(repo_root: Path) -> list[str]:
     failures: list[str] = []
     agents_path = repo_root / "AGENTS.md"
-    kpd_path = repo_root / "KPD_OWNER_DIRECTIVES.md"
     action_items_path = repo_root / "docs/planning_queue/ACTION_ITEMS.md"
 
     agents = agents_path.read_text(encoding="utf-8")
-    kpd = kpd_path.read_text(encoding="utf-8")
     action_items = action_items_path.read_text(encoding="utf-8")
 
     if "## Next work" in agents:
-        failures.append("AGENTS.md: dated next-work handoff belongs in KPD directives")
+        failures.append("AGENTS.md: dated next-work handoff is forbidden")
     if APP_VERSION_LITERAL.search(agents):
         failures.append("AGENTS.md: live app version snapshots are forbidden")
-
-    for heading in KPD_HEADINGS:
-        if heading not in kpd:
-            failures.append(f"KPD_OWNER_DIRECTIVES.md: missing current-shift heading {heading}")
-    if APP_VERSION_LITERAL.search(kpd):
-        failures.append("KPD_OWNER_DIRECTIVES.md: copy live labels from source, not prose")
-    for marker in ("후보 이력", "오너 10단계 지시"):
-        if marker in kpd:
-            failures.append(
-                f"KPD_OWNER_DIRECTIVES.md: completed historical marker is forbidden: {marker}"
-            )
 
     for heading in ACTION_ITEM_HEADINGS:
         if heading not in action_items:
