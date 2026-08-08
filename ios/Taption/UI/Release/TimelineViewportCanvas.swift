@@ -1131,9 +1131,10 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineRenderClockStore.clock
     }
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
-    /// The sole retained-page direction stream for this canvas. Its immutable
-    /// resolution is embedded in `TimelineViewportLayout`, so waveform pixels,
-    /// the base host and the overlay host cannot sample different cadences.
+    /// The sole retained-page motion stream for this canvas. It arms the shared
+    /// settle/capacity hold, while shipping page placement stays symmetric so
+    /// a direction remembered from the previous gesture cannot drain the next
+    /// gesture's reverse runway.
     @State private var retainedPageRefillDirectionTracker =
         WaveformRetainedPageRefillDirectionTracker()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1488,11 +1489,23 @@ struct TimelineViewportCanvas<Content: View>: View {
             let residentViewportCount =
                 AdaptiveRetainedPageCapacityPolicy
                     .currentResidentViewportCount()
-            let refillDirection = retainedPageRefillDirectionTracker.direction(
-                contentOffsetX: baseLayout.contentOffsetX,
-                viewportWidth: baseLayout.viewportWidth,
-                contentWidth: baseLayout.contentWidth
-            )
+            // Physical build-54 evidence at 100% zoom: a page left biased
+            // 8:1 after one drag had only one viewport of reverse runway. The
+            // next 1.80-viewport drag held that raster in place and exposed
+            // 79.6% uncovered waveform. Keep sampling the tracker because it
+            // owns the shared interaction/settle capacity hold, but never use
+            // a prediction from the previous gesture to place shipping pixels.
+            // The package-owned symmetric split keeps the same 10-viewport
+            // allocation while giving both directions 4.5 viewports.
+            let retainedPageDirection:
+                SubtitleSegmentMaterializationDirection = {
+                    _ = retainedPageRefillDirectionTracker.direction(
+                        contentOffsetX: baseLayout.contentOffsetX,
+                        viewportWidth: baseLayout.viewportWidth,
+                        contentWidth: baseLayout.contentWidth
+                    )
+                    return .stationary
+                }()
             let retainedPageResolution =
                 TimelineRetainedContentLayerResolution(
                     window:
@@ -1501,11 +1514,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                             contentWidth: baseLayout.contentWidth,
                             viewportWidth: baseLayout.viewportWidth,
                             residentViewportCount: residentViewportCount,
-                            direction: refillDirection
+                            direction: retainedPageDirection
                         ),
                     totalFrames: max(1, totalFrames),
                     residentViewportCount: residentViewportCount,
-                    refillDirection: refillDirection,
+                    refillDirection: retainedPageDirection,
                     refillTrackerOwnerID:
                         retainedPageRefillDirectionTracker.settleHoldOwnerKey
                 )

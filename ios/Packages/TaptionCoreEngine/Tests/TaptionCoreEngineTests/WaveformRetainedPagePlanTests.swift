@@ -122,6 +122,58 @@ struct WaveformRetainedPagePlanTests {
         }
     }
 
+    /// Build 54 physical iPad evidence at 100% zoom. The first drag left a
+    /// ten-viewport page biased eight viewports behind and one ahead. A fast
+    /// reversal then moved 1.80 viewports, exposing 79.6% of the lane. The
+    /// package's symmetric placement uses the same allocation and covers the
+    /// complete measured reversal.
+    @Test func symmetricPageCoversTheMeasuredPhysicalReversal() throws {
+        let viewportWidth: CGFloat = 1_366
+        let contentWidth: CGFloat = 6_556_800
+        let initialVisibleOriginX: CGFloat = 2_429_136.3920655395
+        let finalVisibleOriginX: CGFloat = 2_431_589.776864224
+        let residentViewportCount: CGFloat = 10
+
+        let symmetric = try #require(
+            WaveformRetainedPagePlan.residentWindow(
+                contentOffsetX: -initialVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                residentViewportCount: residentViewportCount,
+                trailingViewportCount:
+                    WaveformRetainedPagePlan.symmetricTrailingViewportCount(
+                        residentViewportCount: residentViewportCount
+                    )
+            )
+        )
+        let previouslyBiased = try #require(
+            WaveformRetainedPagePlan.residentWindow(
+                contentOffsetX: -initialVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                residentViewportCount: residentViewportCount,
+                trailingViewportCount: 8
+            )
+        )
+
+        #expect(
+            WaveformRetainedPagePlan.uncoveredViewportRatio(
+                window: symmetric,
+                contentOffsetX: -finalVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            ) == 0
+        )
+        #expect(
+            WaveformRetainedPagePlan.uncoveredViewportRatio(
+                window: previouslyBiased,
+                contentOffsetX: -finalVisibleOriginX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            ) > 0.79
+        )
+    }
+
     @Test func degenerateGeometryHasNoPage() {
         #expect(
             WaveformRetainedPagePlan.residentWindow(
