@@ -535,7 +535,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let greenBeanBlock = try Self.slice(
             overlay,
             from: "if showsRestingSelectionBean {",
-            to: ".zIndex(1.8)"
+            to: ".zIndex(1.6)"
         )
         // Same store-resolved shape as the red grip ("빨콩"), not a second
         // circle-only literal, and not a second store.
@@ -549,6 +549,10 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         // Only one store instance backs `gripShape` for the whole overlay.
         #expect(overlay.contains("@ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared"))
         #expect(overlay.contains("let gripShape = knobModeStore.knobShape"))
+        #expect(greenBeanBlock.contains(".fill(restingSelectionBeanAccent)"))
+        #expect(overlay.contains(".fill(editorInterfaceSettings.palette.playheadFrontKnobAccent)"))
+        #expect(overlay.contains("editorInterfaceSettings.palette.playheadRearKnobAccent"))
+        #expect(overlay.contains(".zIndex(4)"))
     }
 
     @Test func scaledKnobSizeKeepsTheSameRatioAtAnyRestingDiameter() {

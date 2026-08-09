@@ -117,13 +117,28 @@ nonisolated enum EditorCloseIndicatorVisualContract {
 
 struct EditorCloseIndicatorView: View {
     let palette: EditorChromePalette
+    var colorRole: ColorRole = .videoCanvas
+
+    enum ColorRole {
+        case subtitleEditor
+        case videoCanvas
+    }
+
+    private var accent: Color {
+        switch colorRole {
+        case .subtitleEditor:
+            palette.subtitleEditorCloseAccent
+        case .videoCanvas:
+            palette.videoCanvasCloseAccent
+        }
+    }
 
     var body: some View {
         ZStack {
             Circle()
                 .fill(palette.surfaceRecessed.opacity(0.92))
             Circle()
-                .fill(palette.destructiveAccent.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
+                .fill(accent.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
                 .frame(
                     width: EditorCloseIndicatorVisualContract.redDimDiameter,
                     height: EditorCloseIndicatorVisualContract.redDimDiameter

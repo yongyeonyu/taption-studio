@@ -2131,6 +2131,9 @@ struct FooterVideoTransportControlsView: View {
                 accentColor: isPlaying
                     ? editorInterfaceSettings.palette.playbackStopAccent
                     : editorInterfaceSettings.palette.playbackPlayAccent,
+                filledAccentInkColor: isPlaying
+                    ? editorInterfaceSettings.palette.playbackStopInk
+                    : editorInterfaceSettings.palette.playbackPlayInk,
                 showsAccent: true,
                 // Owner batch 2026-08-04 #9d: play/pause is the one
                 // accent-filled control inside the transport pill.
@@ -2150,11 +2153,8 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                // Owner 2026-08-04: the pencil's own ink IS the mode readout.
-                // Both colors are the palette-derived pair of the selected
-                // theme's two least-used colors (EditorPencilInkPolicy); no
-                // literal and no shared accent. Size, hit area and the toggle
-                // behavior are untouched.
+                // The pencil stays in the shared red family. Normal uses its
+                // darker inactive red; edit uses the full red token.
                 accentColor: editorInterfaceSettings.palette.pencilEditInk,
                 showsAccent: isEditModeActive,
                 inactiveIconColor: editorInterfaceSettings.palette.pencilNormalInk,
@@ -2250,7 +2250,7 @@ struct FooterVideoTransportControlsView: View {
                                 // The activated border is the mode indicator, so
                                 // it uses the full-strength theme accent rather
                                 // than the resting neutral hairline.
-                                ? editorInterfaceSettings.palette.accentPrimary
+                                ? editorInterfaceSettings.palette.controlAccentA
                                 : editorInterfaceSettings.palette.cardBorder,
                             lineWidth: isRepositionActive ? 2 : 1
                         )
@@ -2481,6 +2481,7 @@ struct VideoTransportButton: View {
     var firesActionOnTouchDown = false
     var showsTabTimingIcon = false
     var accentColor: Color? = nil
+    var filledAccentInkColor: Color? = nil
     var showsAccent = false
     /// Owner batch 2026-08-04 #9d: the play/pause control is the transport's
     /// single accent-FILLED button — a full `accentPrimary` background with the
@@ -2566,7 +2567,8 @@ struct VideoTransportButton: View {
                 )
                 .fill(
                     fillsAccentBackground && isEnabled
-                        ? editorInterfaceSettings.palette.accentPrimary
+                        ? (resolvedAccentColor
+                            ?? editorInterfaceSettings.palette.playbackPlayAccent)
                         : showsAccent
                             ? editorInterfaceSettings.palette.controlIslandSelectedFill
                             : editorInterfaceSettings.palette.controlIslandSubtleFill
@@ -2756,7 +2758,8 @@ struct VideoTransportButton: View {
         // The filled accent play control needs the palette's on-accent ink for
         // a high-contrast glyph; disabled falls through to the standard path.
         if fillsAccentBackground, isEnabled {
-            return editorInterfaceSettings.palette.accentOnPrimary
+            return filledAccentInkColor
+                ?? editorInterfaceSettings.palette.playbackPlayInk
         }
         if showsAccent, let accentColor = resolvedAccentColor {
             if isEnabled {
@@ -3038,7 +3041,7 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
             .overlay(alignment: .bottom) {
                 if isSelected {
                     Capsule(style: .continuous)
-                        .fill(editorInterfaceSettings.palette.accentPrimary)
+                        .fill(editorInterfaceSettings.palette.controlAccentA)
                         .frame(height: BottomMenuItemPresentation.activeUnderlineThickness)
                         .padding(.horizontal, BottomMenuItemPresentation.activeUnderlineHorizontalInset)
                 }

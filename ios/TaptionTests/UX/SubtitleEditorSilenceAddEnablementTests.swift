@@ -102,6 +102,29 @@ struct SubtitleEditorSilenceAddEnablementTests {
         #expect(slot.hitTarget.contains(slot.glyph))
     }
 
+    @Test func inactiveAndDisabledControlsUseTheSharedDimmingOpacity() {
+        let dimmed = SubtitleEditorSilenceAddIconStyle.disabledOpacity
+        #expect(abs(dimmed - 0.38) < 0.001)
+        #expect(
+            SubtitleEditorSilenceAddIconStyle.visualOpacity(
+                isEnabled: true,
+                isVisuallyActive: true
+            ) == 1
+        )
+        #expect(
+            SubtitleEditorSilenceAddIconStyle.visualOpacity(
+                isEnabled: true,
+                isVisuallyActive: false
+            ) == dimmed
+        )
+        #expect(
+            SubtitleEditorSilenceAddIconStyle.visualOpacity(
+                isEnabled: false,
+                isVisuallyActive: true
+            ) == dimmed
+        )
+    }
+
     // MARK: - Bounded refusal diagnostics
 
     @Test func refusedTapsAreLoggedOncePerIntervalAndCapped() {
@@ -156,17 +179,24 @@ struct SubtitleEditorSilenceAddEnablementTests {
         #expect(rowSource.contains("SubtitleEditorSilenceAddEnablementPolicy.state("))
         #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled)"))
         #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.symbolWeight("))
+        #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.visualOpacity("))
         #expect(rowSource.contains("SubtitleEditorSilenceAddRefusalDiagnostics.shared.recordRefusedTap("))
+        #expect(rowSource.contains("palette.subtitleEditorSilenceAddActive"))
+        #expect(rowSource.contains("palette.subtitleEditorSilenceAddInactive"))
 
         let panelSource = try source("Taption/UI/Release/SubtitleEditorPanelView.swift")
         #expect(panelSource.contains("gapActionIsEnabled: SubtitleEditorSilenceAddEnablementPolicy.state("))
+        #expect(panelSource.contains("gapActionIsVisuallyActive:"))
         #expect(panelSource.contains("gapActionDisabledColor:"))
+        #expect(panelSource.contains("palette.subtitleEditorSilenceAddActive"))
+        #expect(panelSource.contains("palette.subtitleEditorSilenceAddInactive"))
 
         let surfaceSource = try source(
             "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
         )
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled)"))
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.uiSymbolWeight("))
+        #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.visualOpacity("))
         #expect(surfaceSource.contains("var gapActionIsEnabled = true"))
     }
 

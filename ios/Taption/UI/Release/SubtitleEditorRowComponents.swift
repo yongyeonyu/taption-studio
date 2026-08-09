@@ -675,7 +675,7 @@ extension SubtitleEditorRowView {
             editorInterfaceSettings.palette.panelBackground
             rowBackground
             if selectionChromeRole == .selected {
-                editorInterfaceSettings.palette.rowSelectionFill
+                editorInterfaceSettings.palette.subtitleEditorSelectionFill
             }
         }
     }
@@ -760,6 +760,9 @@ extension SubtitleEditorRowView {
                         paintedGlyphIsOwnedByRetainedSurface:
                             SubtitleEditorScrubSurfacePromotionPolicy.isPromotedInProcess
                     ),
+                    isVisuallyActive:
+                        selectionChromeRole == .selected
+                        || selectionChromeRole == .overlapSelected,
                     accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                     action: { onAddSubtitleFromSilenceSegment(segment) }
                 )
@@ -1343,6 +1346,7 @@ struct SubtitleEditorRowWarningPopover: View {
 /// control is disabled is recorded instead of silently doing nothing.
 private struct SubtitleEditorCircularAddButton: View {
     let state: SubtitleEditorSilenceAddState
+    let isVisuallyActive: Bool
     let accessibilityID: String
     let action: () -> Void
 
@@ -1359,7 +1363,9 @@ private struct SubtitleEditorCircularAddButton: View {
                 if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
                     Circle()
                         .stroke(
-                            editorInterfaceSettings.palette.destructiveAccent,
+                            isEnabled && isVisuallyActive
+                                ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
+                                : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive,
                             lineWidth: 1
                         )
                 }
@@ -1371,9 +1377,9 @@ private struct SubtitleEditorCircularAddButton: View {
                         )
                     ))
                     .foregroundStyle(
-                        isEnabled
-                            ? editorInterfaceSettings.palette.destructiveAccent
-                            : editorInterfaceSettings.palette.mutedText
+                        isEnabled && isVisuallyActive
+                            ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
+                            : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
                     )
             }
             .frame(
@@ -1386,7 +1392,10 @@ private struct SubtitleEditorCircularAddButton: View {
             )
             .contentShape(Rectangle())
             .opacity(
-                isEnabled ? 1 : SubtitleEditorSilenceAddIconStyle.disabledOpacity
+                SubtitleEditorSilenceAddIconStyle.visualOpacity(
+                    isEnabled: isEnabled,
+                    isVisuallyActive: isVisuallyActive
+                )
             )
         }
         .buttonStyle(.plain)
@@ -1439,7 +1448,7 @@ private struct SubtitleEditorCircularDeleteButton: View {
                         size: SubtitleEditorDeleteControlVisualContract.symbolSize,
                         weight: .bold
                     ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .foregroundStyle(editorInterfaceSettings.palette.subtitleEditorCloseAccent)
             }
             .frame(
                 width: SubtitleEditorDeleteControlVisualContract.visualDiameter,

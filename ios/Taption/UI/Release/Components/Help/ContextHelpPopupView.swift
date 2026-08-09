@@ -161,18 +161,22 @@ struct ContextHelpBadgeButton: View {
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
+    private var badgeAccent: Color {
+        surface == .trackpad ? palette.controlAccentB : palette.infoAccentColor
+    }
+
     var body: some View {
         Button(action: action) {
             Text(verbatim: "?")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(palette.accentPrimaryStroke)
+                .foregroundStyle(badgeAccent)
                 .frame(
                     width: ContextHelpBadgePolicy.badgeSize,
                     height: ContextHelpBadgePolicy.badgeSize
                 )
                 .background(Circle().fill(palette.subtleControlFill))
                 .overlay(
-                    Circle().stroke(palette.accentPrimaryBorder, lineWidth: 1)
+                    Circle().stroke(badgeAccent, lineWidth: 1)
                 )
                 .frame(
                     width: ContextHelpBadgePolicy.touchTargetSize,

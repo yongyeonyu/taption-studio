@@ -1,0 +1,381 @@
+import Foundation
+import TaptionThemeKit
+import Testing
+@testable import Taption
+
+@MainActor
+struct EditorThemePaletteCatalogTests {
+    private static let catalog = EditorThemePaletteCatalog.bundled
+
+    @Test func catalogCoversEveryPersistedThemeWithIdenticalGroupedItemIDs() {
+        #expect(Self.catalog.schemaVersion == 2)
+        #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
+        #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
+        #expect(Self.catalog.themes.count == 21)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 90)
+        #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
+
+        for theme in Self.catalog.themes {
+            #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
+            #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
+            #expect(theme.colors.count == 90)
+        }
+    }
+
+    @Test func genericRolesStaySmallWhileEveryConcreteItemOwnsAStableLeaf() {
+        let bindings = Self.catalog.roleBindings
+        #expect(bindings.count == 5)
+        #expect(bindings[EditorThemeRoleID.selection] == EditorThemeColorID.accentA)
+        #expect(bindings[EditorThemeRoleID.timelineEmphasis] == EditorThemeColorID.accentA)
+        #expect(bindings[EditorThemeRoleID.timelineEdit] == EditorThemeColorID.accentA)
+        #expect(bindings[EditorThemeRoleID.information] == EditorThemeColorID.accentB)
+        #expect(bindings[EditorThemeRoleID.secondaryAction] == EditorThemeColorID.accentB)
+        #expect(Self.catalog.stateRules.disabledOpacity == 0.38)
+        #expect(EditorThemeColorID.pairedThemeBases.count == 39)
+
+        let independentlyEditableRedItems: Set<String> = [
+            EditorThemeColorID.subtitleEditorSilenceAddActive,
+            EditorThemeColorID.subtitleEditorSilenceAddInactive,
+            EditorThemeColorID.subtitleEditorClose,
+            EditorThemeColorID.subtitleEditorSelectionFill,
+            EditorThemeColorID.subtitleEditorSelectionStroke,
+            EditorThemeColorID.timelineSubtitleSelectionFill,
+            EditorThemeColorID.timelineSubtitleSelectionStroke,
+            EditorThemeColorID.timelineSilenceSelectionFill,
+            EditorThemeColorID.timelineSilenceSelectionStroke,
+            EditorThemeColorID.timelineSilenceAdd,
+            EditorThemeColorID.timelineFitDuration,
+            EditorThemeColorID.timelinePlayFill,
+            EditorThemeColorID.timelinePauseFill,
+            EditorThemeColorID.timelineEditActive,
+            EditorThemeColorID.timelineEditInactive,
+            EditorThemeColorID.boundaryArrowSelected,
+            EditorThemeColorID.boundaryDiamondSelected,
+            EditorThemeColorID.boundaryMoving,
+            EditorThemeColorID.playheadFrontKnob,
+            EditorThemeColorID.globalCanvasSilenceSegment,
+            EditorThemeColorID.videoCanvasClose
+        ]
+        #expect(independentlyEditableRedItems.count == 21)
+    }
+
+    @Test func approvedThemePairsStayPinned() {
+        let expected: [String: [String]] = [
+            "blue": ["#EFD778", "#C8CFD6", "#EFD778", "#C8CFD6"],
+            "orange": ["#54C7EA", "#FF9A3D", "#54C7EA", "#FF9A3D"],
+            "green": ["#C080FF", "#FF69B4", "#C080FF", "#FF69B4"],
+            "yellow": ["#FFC964", "#8C9EF5", "#FFC964", "#8C9EF5"],
+            "violet-noir": ["#FF8A3D", "#C8D0D6", "#FF8A3D", "#C8D0D6"],
+            "arctic-blue": ["#0E6B63", "#7A5B00", "#0E6B63", "#7A5B00"],
+            "rose-paper": ["#4338CA", "#A90F73", "#4338CA", "#A90F73"],
+            "sage-studio": ["#A51F70", "#176B50", "#A51F70", "#176B50"],
+            "warm-sand": ["#765800", "#98182D", "#765800", "#98182D"],
+            "lavender-fog": ["#765800", "#9F2D5B", "#765800", "#9F2D5B"],
+            "aurora-contrast": ["#6D28D9", "#765700", "#C084FC", "#F0C75E"],
+            "fluorescent-split": ["#9D176E", "#3F5E14", "#FF65B7", "#C8FF6A"],
+            "neon-split": ["#006A70", "#A61B6B", "#48E2E0", "#FF6FB5"],
+            "mono-contrast": ["#A5343F", "#59636A", "#FF7C84", "#D5DBDE"],
+            "cobalt-split": ["#765900", "#9B1830", "#FFC906", "#FF8D9D"],
+            "watercolor-split": ["#9B4B3C", "#426C7A", "#F0A38C", "#B0D2DC"],
+            "amber-shield-light": ["#40561E", "#923428", "#40561E", "#923428"],
+            "amber-shield-dark": ["#F1B84B", "#D8CFC0", "#F1B84B", "#D8CFC0"],
+            "blueprint-dark": ["#FFB35C", "#78C9F5", "#FFB35C", "#78C9F5"],
+            "pastel-mono-light": ["#414141", "#5A5A5A", "#414141", "#5A5A5A"],
+            "pastel-sky-split": ["#A8412C", "#3E677A", "#FFC5AB", "#C2EAF4"]
+        ]
+
+        for theme in Self.catalog.themes {
+            let actual = [
+                theme.colors["accent.a.onLight"],
+                theme.colors["accent.b.onLight"],
+                theme.colors["accent.a.onDark"],
+                theme.colors["accent.b.onDark"]
+            ].compactMap { $0 }
+            #expect(actual == expected[theme.id], "\(theme.id) A/B pair changed")
+        }
+    }
+
+    @Test func allFunctionalPairsClearTheGraphicContrastBar() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            for (role, color) in [
+                ("A", theme.accentA),
+                ("B", theme.accentB),
+                ("subtitle red", palette.selectedSubtitleSegmentStroke),
+                ("silence add", palette.timelineSilenceAddAccent),
+                ("waveform", palette.waveformAccent)
+            ] {
+                let ratio = ContrastMath.ratio(of: color, on: palette.panelBackground)
+                #expect(ratio >= 3, "\(theme.rawValue).\(role) is \(ratio):1 on upper panel")
+            }
+
+            if theme.appearanceFamily == .split {
+                for (role, color) in [
+                    ("lower A", palette.controlAccentA),
+                    ("lower B", palette.controlAccentB),
+                    ("fit duration", palette.timelineFitDurationAccent),
+                    ("play", palette.playbackPlayAccent),
+                    ("edit", palette.pencilEditInk)
+                ] {
+                    let ratio = ContrastMath.ratio(of: color, on: palette.touchWidgetBase)
+                    #expect(ratio >= 3, "\(theme.rawValue).\(role) is \(ratio):1")
+                }
+            }
+        }
+    }
+
+    @Test func currentEqualValuesRemainSeparateAndWaveformStaysMoreProminent() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let definition = Self.catalog.theme(id: theme.rawValue)
+            let upperIsLight = theme.prefersLightAppearance
+            let lowerIsLight = theme.appearanceFamily == .split
+                ? !theme.usesDarkTouchWidgetAppearance
+                : upperIsLight
+
+            #expect(palette.selectedSubtitleSegmentStroke == definition.pairedColor(
+                EditorThemeColorID.timelineSubtitleSelectionStroke,
+                onLightSurface: upperIsLight
+            ))
+            #expect(palette.timelineSilenceAddAccent == definition.pairedColor(
+                EditorThemeColorID.timelineSilenceAdd,
+                onLightSurface: upperIsLight
+            ))
+            #expect(palette.playbackPlayAccent == definition.pairedColor(
+                EditorThemeColorID.timelinePlayFill,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.pencilEditInk == definition.pairedColor(
+                EditorThemeColorID.timelineEditActive,
+                onLightSurface: lowerIsLight
+            ))
+
+            let waveformRatio = ContrastMath.ratio(
+                of: palette.waveformAccent,
+                on: palette.panelBackground
+            )
+            let formerBRatio = ContrastMath.ratio(
+                of: theme.accentB,
+                on: palette.panelBackground
+            )
+            #expect(
+                waveformRatio > formerBRatio,
+                "\(theme.rawValue) waveform was not made more prominent"
+            )
+
+            let suffix = upperIsLight ? "onLight" : "onDark"
+            let app = definition.rgb(EditorThemeColorID.surfaceApp)
+            let tail = definition.rgb("\(EditorThemeColorID.playheadTail).\(suffix)")
+            #expect(Int(app.red) + Int(tail.red) == 255)
+            #expect(Int(app.green) + Int(tail.green) == 255)
+            #expect(Int(app.blue) + Int(tail.blue) == 255)
+            #expect(palette.playheadTailAccent == palette.playheadRearKnobAccent)
+        }
+    }
+
+    @Test func changingOneJSONItemChangesOnlyThatPaletteItem() throws {
+        let data = try Data(contentsOf: Self.sourceFileURL(
+            "Packages/TaptionThemeKit/Sources/TaptionThemeKit/Resources/editor-theme-palettes.json"
+        ))
+        let root = try #require(
+            try JSONSerialization.jsonObject(
+                with: data,
+                options: [.mutableContainers]
+            ) as? NSMutableDictionary
+        )
+        let themes = try #require(root["themes"] as? NSMutableArray)
+        let blue = try #require(themes.firstObject as? NSMutableDictionary)
+        let groups = try #require(blue["colorGroups"] as? NSMutableDictionary)
+        let timeline = try #require(groups["timeline"] as? NSMutableDictionary)
+        let fitDuration = try #require(timeline["fitDuration"] as? NSMutableDictionary)
+        fitDuration["onDark"] = "#D946EF"
+
+        let mutated = try EditorThemePaletteCatalog.decode(
+            JSONSerialization.data(withJSONObject: root)
+        )
+        let beforeDefinition = Self.catalog.theme(id: "blue")
+        let afterDefinition = mutated.theme(id: "blue")
+        let changedKeys = Set(beforeDefinition.colors.keys.filter {
+            beforeDefinition.colors[$0] != afterDefinition.colors[$0]
+        })
+        #expect(changedKeys == ["timeline.fitDuration.onDark"])
+
+        let before = Self.palette(.blue)
+        let after = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .blue,
+            themeCatalog: mutated
+        )
+        #expect(after.timelineFitDurationAccent != before.timelineFitDurationAccent)
+        #expect(after.playbackPlayAccent == before.playbackPlayAccent)
+        #expect(after.playbackStopAccent == before.playbackStopAccent)
+        #expect(after.pencilEditInk == before.pencilEditInk)
+        #expect(after.timelineSilenceAddAccent == before.timelineSilenceAddAccent)
+    }
+
+    @Test func newThemeContractsStayExact() throws {
+        let blueprint = Self.catalog.theme(id: "blueprint-dark")
+        #expect(blueprint.colors[EditorThemeColorID.surfaceApp] == "#0D1826")
+        #expect(blueprint.colors[EditorThemeColorID.surfaceTouchWidget] == "#0D1A2A")
+
+        let mono = Self.catalog.theme(id: "pastel-mono-light")
+        var grayscaleIDs = EditorThemeColorID.singleThemeIDs
+        for base in [
+            EditorThemeColorID.accentSignature,
+            EditorThemeColorID.accentA,
+            EditorThemeColorID.accentB,
+            EditorThemeColorID.timelineWaveform,
+            EditorThemeColorID.boundaryArrowIdle,
+            EditorThemeColorID.boundaryDiamondIdle,
+            EditorThemeColorID.boundaryMergePreview,
+            EditorThemeColorID.playheadTail,
+            EditorThemeColorID.playheadRearKnob,
+            EditorThemeColorID.globalCanvasSubtitleSegment,
+            EditorThemeColorID.stateWarning,
+            EditorThemeColorID.stateSuccess
+        ] {
+            grayscaleIDs.insert("\(base).onLight")
+            grayscaleIDs.insert("\(base).onDark")
+        }
+        for id in grayscaleIDs {
+            let hex = try #require(mono.colors[id])
+            let rgb = try EditorThemeRGB(hex: hex)
+            #expect(rgb.red == rgb.green && rgb.green == rgb.blue, "\(id) is not grayscale")
+            #expect(hex != "#000000")
+            #expect(hex != "#FFFFFF")
+        }
+
+        let sky = Self.catalog.theme(id: "pastel-sky-split")
+        #expect(sky.splitArrangement == "lightUpperDarkLower")
+        #expect(sky.colors[EditorThemeColorID.surfaceTouchWidget] == "#145F87")
+        #expect(sky.colors[EditorThemeColorID.surfaceApp] == "#E9F4F8")
+    }
+
+    @Test func splitCanvasUsesItsExplicitBackgroundAndOwnSegmentItems() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
+        #expect(source.contains("palette.globalCanvasBackground"))
+        #expect(source.contains("palette.globalCanvasSubtitleAccent"))
+        #expect(source.contains("palette.globalCanvasSilenceAccent"))
+        #expect(source.contains("with: .color(canvasBackground)"))
+        #expect(!source.contains("linearGradient"))
+
+        for theme in EditorAccentTheme.splitThemes {
+            let palette = Self.palette(theme)
+            let lowerIsLight = !theme.usesDarkTouchWidgetAppearance
+            let definition = Self.catalog.theme(id: theme.rawValue)
+            #expect(palette.globalCanvasBackground == definition.color(
+                EditorThemeColorID.globalCanvasBackground
+            ))
+            #expect(palette.globalCanvasSubtitleAccent == definition.pairedColor(
+                EditorThemeColorID.globalCanvasSubtitleSegment,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.globalCanvasSilenceAccent == definition.pairedColor(
+                EditorThemeColorID.globalCanvasSilenceSegment,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.globalCanvasBackground != palette.surfaceRecessed)
+            #expect(palette.globalCanvasBackground != palette.touchWidgetBase)
+
+            let canvasLuminance = ContrastMath.relativeLuminance(
+                palette.globalCanvasBackground
+            )
+            let touchLuminance = ContrastMath.relativeLuminance(
+                palette.touchWidgetBase
+            )
+            if lowerIsLight {
+                #expect(canvasLuminance < touchLuminance)
+                #expect(canvasLuminance > 0.5)
+            } else {
+                #expect(canvasLuminance > touchLuminance)
+                #expect(canvasLuminance < 0.5)
+            }
+        }
+    }
+
+    @Test func settingsSegmentsRoundOnlyTheirOuterCorners() throws {
+        let source = try Self.sourceFile(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+        )
+        #expect(source.contains("HStack(spacing: 0)"))
+        #expect(source.contains("UnevenRoundedRectangle("))
+        #expect(source.contains("topLeadingRadius: index == 0 ? radius : 0"))
+        #expect(source.contains("bottomLeadingRadius: index == 0 ? radius : 0"))
+        #expect(source.contains("bottomTrailingRadius: index == options.count - 1 ? radius : 0"))
+        #expect(source.contains("topTrailingRadius: index == options.count - 1 ? radius : 0"))
+    }
+
+    @Test func markedControlsReadTheirOwnPaletteItems() throws {
+        let timeline = try Self.sourceFile("Taption/UI/Release/VideoTimelinePanels.swift")
+        #expect(timeline.contains(
+            "accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent"
+        ))
+        #expect(timeline.contains(
+            "accentColor: editorInterfaceSettings.palette.controlAccentB"
+        ))
+
+        let landscape = try Self.sourceFile(
+            "Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift"
+        )
+        #expect(landscape.contains(
+            "accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent"
+        ))
+        #expect(landscape.contains(
+            "accentColor: editorInterfaceSettings.palette.controlAccentB"
+        ))
+
+        let transport = try Self.sourceFile(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        #expect(transport.contains("palette.playbackPlayAccent"))
+        #expect(transport.contains("palette.playbackStopAccent"))
+        #expect(transport.contains("palette.playbackPlayInk"))
+        #expect(transport.contains("palette.playbackStopInk"))
+
+        let subtitleEditor = try Self.sourceFile(
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+        )
+        #expect(subtitleEditor.contains("palette.subtitleEditorSilenceAddActive"))
+        #expect(subtitleEditor.contains("palette.subtitleEditorSilenceAddInactive"))
+        #expect(subtitleEditor.contains("palette.subtitleEditorCloseAccent"))
+
+        let playhead = try Self.sourceFile(
+            "Taption/UI/Release/TimelinePlayheadView.swift"
+        )
+        #expect(playhead.contains("palette.playheadFrontKnobAccent"))
+        #expect(playhead.contains("palette.playheadRearKnobAccent"))
+
+        let closeIndicator = try Self.sourceFile(
+            "Taption/UI/Release/VideoPlayerPanelOverlays.swift"
+        )
+        #expect(closeIndicator.contains("palette.subtitleEditorCloseAccent"))
+        #expect(closeIndicator.contains("palette.videoCanvasCloseAccent"))
+
+        let help = try Self.sourceFile(
+            "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift"
+        )
+        #expect(help.contains("palette.controlAccentB : palette.infoAccentColor"))
+        #expect(help.contains(".foregroundStyle(badgeAccent)"))
+        #expect(help.contains("Circle().stroke(badgeAccent, lineWidth: 1)"))
+    }
+
+    private static func palette(_ theme: EditorAccentTheme) -> EditorChromePalette {
+        EditorChromePalette(
+            isWhiteModeEnabled: theme.prefersLightAppearance,
+            accentTheme: theme
+        )
+    }
+
+    private static func sourceFile(_ relativePath: String) throws -> String {
+        try String(contentsOf: sourceFileURL(relativePath), encoding: .utf8)
+    }
+
+    private static func sourceFileURL(_ relativePath: String) -> URL {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return iosRoot.appendingPathComponent(relativePath)
+    }
+}

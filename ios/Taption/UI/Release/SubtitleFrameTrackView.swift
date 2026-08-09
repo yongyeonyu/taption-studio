@@ -1854,6 +1854,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 textColor: UIColor(
                     editorInterfaceSettings.palette.primaryText.opacity(0.90)
                 ).resolvedColor(with: traitCollection),
+                gapTextColor: UIColor(
+                    editorInterfaceSettings.palette.timelineSilenceAddAccent.opacity(0.92)
+                ).resolvedColor(with: traitCollection),
                 warningTextColor: UIColor(
                     editorInterfaceSettings.palette.accentWarning
                 ).resolvedColor(with: traitCollection),

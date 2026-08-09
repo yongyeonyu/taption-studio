@@ -318,9 +318,17 @@ extension EditorSettingsPopupView {
         options: [SettingsSegmentedOption<Value>],
         accessibilityID: String
     ) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 let isSelected = selection.wrappedValue == option.value
+                let radius = TaptionDesignMetrics.controlCornerRadius
+                let optionShape = UnevenRoundedRectangle(
+                    topLeadingRadius: index == 0 ? radius : 0,
+                    bottomLeadingRadius: index == 0 ? radius : 0,
+                    bottomTrailingRadius: index == options.count - 1 ? radius : 0,
+                    topTrailingRadius: index == options.count - 1 ? radius : 0,
+                    style: .continuous
+                )
                 Button {
                     selection.wrappedValue = option.value
                 } label: {
@@ -337,15 +345,14 @@ extension EditorSettingsPopupView {
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 32)
                         .background(
-                            isSelected
-                                ? editorInterfaceSettings.palette.selectedControlFill
-                                : editorInterfaceSettings.palette.subtleControlFill
+                            optionShape.fill(
+                                isSelected
+                                    ? editorInterfaceSettings.palette.selectedControlFill
+                                    : editorInterfaceSettings.palette.subtleControlFill
+                            )
                         )
                         .overlay(
-                            RoundedRectangle(
-                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                                style: .continuous
-                            )
+                            optionShape
                                 .stroke(
                                     isSelected
                                         ? editorInterfaceSettings.palette.accentPrimaryBorder

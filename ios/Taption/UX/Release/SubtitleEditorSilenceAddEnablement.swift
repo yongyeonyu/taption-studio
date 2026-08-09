@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import SwiftUI
+import TaptionThemeKit
 import UIKit
 
 /// Owner 2026-08-05: "자막에디터의 무음구간 '+'도 활성화/비활성화 구분해서
@@ -150,5 +151,14 @@ nonisolated enum SubtitleEditorSilenceAddIconStyle {
         isEnabled ? .bold : .regular
     }
 
-    static let disabledOpacity: CGFloat = 0.42
+    static var disabledOpacity: CGFloat {
+        CGFloat(EditorThemePaletteCatalog.bundled.stateRules.disabledOpacity)
+    }
+
+    static func visualOpacity(
+        isEnabled: Bool,
+        isVisuallyActive: Bool
+    ) -> CGFloat {
+        isEnabled && isVisuallyActive ? 1 : disabledOpacity
+    }
 }

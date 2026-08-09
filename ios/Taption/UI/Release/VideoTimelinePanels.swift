@@ -465,8 +465,8 @@ struct SubtitleSegmentsPanelView: View {
                 title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                 accessibilityID: "button.trackpad.one_frame_scale",
                 accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                accentColor: editorInterfaceSettings.palette.accentAlert,
-                borderColor: editorInterfaceSettings.palette.accentAlert,
+                accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
+                borderColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                 size: buttonSize,
                 fontSize: textFontSize
             ) {
@@ -486,8 +486,8 @@ struct SubtitleSegmentsPanelView: View {
                 title: "\(percent)%",
                 accessibilityID: "button.trackpad.fit_timeline",
                 accessibilityLabel: "Fit timeline",
-                accentColor: editorInterfaceSettings.palette.infoAccentColor,
-                borderColor: editorInterfaceSettings.palette.infoAccentColor,
+                accentColor: editorInterfaceSettings.palette.controlAccentB,
+                borderColor: editorInterfaceSettings.palette.controlAccentB,
                 size: buttonSize,
                 fontSize: textFontSize
             ) {

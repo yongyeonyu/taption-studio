@@ -119,6 +119,9 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     /// promoted topology (the one this surface exists for) always owns the
     /// glyph and is therefore always enabled.
     var gapActionIsEnabled = true
+    /// Selection controls emphasis only; it never removes the promoted
+    /// surface's direct add action.
+    var gapActionIsVisuallyActive = false
     /// Muted ink for the disabled glyph, resolved by the panel from the palette.
     var gapActionDisabledColor: UIColor = .gray
     /// Transient subtitle-editor movement chrome. It never enters the document
@@ -776,24 +779,29 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             inColumn: column
         )
         let isEnabled = presentation.gapActionIsEnabled
+        let visualOpacity = SubtitleEditorSilenceAddIconStyle.visualOpacity(
+            isEnabled: isEnabled,
+            isVisuallyActive: presentation.gapActionIsVisuallyActive
+        )
         let path = UIBezierPath(ovalIn: frame)
-        presentation.deleteFillColor.setFill()
+        presentation.deleteFillColor.withAlphaComponent(visualOpacity).setFill()
         path.fill()
         // Owner 2026-08-05: the disabled state drops the ring, exactly like the
         // shipping button's `SubtitleEditorSilenceAddIconStyle.drawsRing`.
         if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
-            presentation.gapActionTextColor.setStroke()
+            let ringColor = isEnabled && presentation.gapActionIsVisuallyActive
+                ? presentation.gapActionTextColor
+                : presentation.gapActionDisabledColor
+            ringColor.withAlphaComponent(visualOpacity).setStroke()
             path.lineWidth = 1
             path.stroke()
         }
-        let glyphColor = isEnabled
+        let glyphBaseColor = isEnabled && presentation.gapActionIsVisuallyActive
             ? presentation.gapActionTextColor
-            : presentation.gapActionDisabledColor.withAlphaComponent(
-                SubtitleEditorSilenceAddIconStyle.disabledOpacity
-            )
+            : presentation.gapActionDisabledColor
         drawCenteredText(
             primary,
-            color: glyphColor,
+            color: glyphBaseColor.withAlphaComponent(visualOpacity),
             font: .systemFont(
                 ofSize: SubtitleEditorDeleteControlVisualContract.symbolSize,
                 weight: SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(
