@@ -1,58 +1,108 @@
 import Foundation
+import TaptionAvatarPolicy
 
+// App-facing adapters preserve project Codable and source compatibility while
+// the UI-free normalization, token and stable-hash rules live in the package.
 nonisolated enum SpeakerAvatarPackKind: String, CaseIterable, Codable, Sendable {
     case talking
     case expression
+
+    var packageValue: TaptionAvatarPolicy.SpeakerAvatarPackKind {
+        switch self {
+        case .talking: .talking
+        case .expression: .expression
+        }
+    }
+
+    init(_ packageValue: TaptionAvatarPolicy.SpeakerAvatarPackKind) {
+        switch packageValue {
+        case .talking: self = .talking
+        case .expression: self = .expression
+        }
+    }
 }
 
 nonisolated struct SpeakerAvatarTileSelection: Equatable, Codable, Sendable {
-    static let validTileRange = 1...25
+    static let validTileRange =
+        TaptionAvatarPolicy.SpeakerAvatarTileSelection.validTileRange
 
     let pack: SpeakerAvatarPackKind
     let tile: Int
 
     init(pack: SpeakerAvatarPackKind, tile: Int) {
-        self.pack = pack
-        self.tile = min(Self.validTileRange.upperBound, max(Self.validTileRange.lowerBound, tile))
+        let value = TaptionAvatarPolicy.SpeakerAvatarTileSelection(
+            pack: pack.packageValue,
+            tile: tile
+        )
+        self.pack = SpeakerAvatarPackKind(value.pack)
+        self.tile = value.tile
+    }
+
+    fileprivate init(
+        _ packageValue: TaptionAvatarPolicy.SpeakerAvatarTileSelection
+    ) {
+        self.init(
+            pack: SpeakerAvatarPackKind(packageValue.pack),
+            tile: packageValue.tile
+        )
+    }
+
+    fileprivate var packageValue: TaptionAvatarPolicy.SpeakerAvatarTileSelection {
+        TaptionAvatarPolicy.SpeakerAvatarTileSelection(
+            pack: pack.packageValue,
+            tile: tile
+        )
     }
 }
 
 nonisolated struct SpeakerAvatarPackCapabilities: Equatable, Sendable {
     static let complete = SpeakerAvatarPackCapabilities(
-        talkingTiles: Array(SpeakerAvatarTileSelection.validTileRange),
-        expressionTiles: Array(SpeakerAvatarTileSelection.validTileRange)
+        TaptionAvatarPolicy.SpeakerAvatarPackCapabilities.complete
     )
     static let representativeOnly = SpeakerAvatarPackCapabilities(
-        talkingTiles: [1],
-        expressionTiles: []
+        TaptionAvatarPolicy.SpeakerAvatarPackCapabilities.representativeOnly
     )
 
     let talkingTiles: [Int]
     let expressionTiles: [Int]
 
     init(talkingTiles: [Int], expressionTiles: [Int]) {
-        self.talkingTiles = Self.normalized(talkingTiles)
-        self.expressionTiles = Self.normalized(expressionTiles)
+        self.init(
+            TaptionAvatarPolicy.SpeakerAvatarPackCapabilities(
+                talkingTiles: talkingTiles,
+                expressionTiles: expressionTiles
+            )
+        )
+    }
+
+    private init(
+        _ packageValue: TaptionAvatarPolicy.SpeakerAvatarPackCapabilities
+    ) {
+        talkingTiles = packageValue.talkingTiles
+        expressionTiles = packageValue.expressionTiles
     }
 
     var supportsAutomaticTalking: Bool {
-        talkingTiles.count > 1
+        packageValue.supportsAutomaticTalking
     }
 
     var hasExpressions: Bool {
-        !expressionTiles.isEmpty
+        packageValue.hasExpressions
     }
 
     func tiles(for kind: SpeakerAvatarPackKind) -> [Int] {
-        kind == .talking ? talkingTiles : expressionTiles
+        packageValue.tiles(for: kind.packageValue)
     }
 
     func contains(_ selection: SpeakerAvatarTileSelection) -> Bool {
-        tiles(for: selection.pack).contains(selection.tile)
+        packageValue.contains(selection.packageValue)
     }
 
-    private static func normalized(_ tiles: [Int]) -> [Int] {
-        Array(Set(tiles.filter(SpeakerAvatarTileSelection.validTileRange.contains))).sorted()
+    private var packageValue: TaptionAvatarPolicy.SpeakerAvatarPackCapabilities {
+        TaptionAvatarPolicy.SpeakerAvatarPackCapabilities(
+            talkingTiles: talkingTiles,
+            expressionTiles: expressionTiles
+        )
     }
 }
 
@@ -76,75 +126,62 @@ nonisolated enum SpeakerAvatarProjectShape: String, CaseIterable, Codable, Senda
 }
 
 nonisolated struct SpeakerAvatarCharacterReference: Equatable, Codable, Hashable, Sendable {
-    static let tokenPrefix = "avatar-character:"
+    static let tokenPrefix =
+        TaptionAvatarPolicy.SpeakerAvatarCharacterReference.tokenPrefix
 
     let characterID: String
     let versionID: String
     let isImported: Bool
 
     init(characterID: String, versionID: String, isImported: Bool = false) {
-        self.characterID = Self.normalizedIdentifier(characterID)
-        self.versionID = Self.normalizedIdentifier(versionID)
-        self.isImported = isImported
+        self.init(
+            TaptionAvatarPolicy.SpeakerAvatarCharacterReference(
+                characterID: characterID,
+                versionID: versionID,
+                isImported: isImported
+            )
+        )
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case characterID
-        case versionID
-        case isImported
+    fileprivate init(
+        _ packageValue: TaptionAvatarPolicy.SpeakerAvatarCharacterReference
+    ) {
+        characterID = packageValue.characterID
+        versionID = packageValue.versionID
+        isImported = packageValue.isImported
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
-            characterID: try container.decode(String.self, forKey: .characterID),
-            versionID: try container.decode(String.self, forKey: .versionID),
-            isImported: try container.decodeIfPresent(Bool.self, forKey: .isImported) ?? false
+            try TaptionAvatarPolicy.SpeakerAvatarCharacterReference(from: decoder)
         )
     }
 
     func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(characterID, forKey: .characterID)
-        try container.encode(versionID, forKey: .versionID)
-        try container.encode(isImported, forKey: .isImported)
+        try packageValue.encode(to: encoder)
     }
 
     var storageToken: String {
-        Self.tokenPrefix
-            + (isImported ? "imported:" : "built-in:")
-            + characterID
-            + ":"
-            + versionID
+        packageValue.storageToken
     }
 
     static func parse(storageToken: String) -> SpeakerAvatarCharacterReference? {
-        guard storageToken.hasPrefix(tokenPrefix) else { return nil }
-        let payload = storageToken.dropFirst(tokenPrefix.count)
-        let components = payload.split(separator: ":", omittingEmptySubsequences: false)
-        guard components.count == 3,
-              components[0] == "built-in" || components[0] == "imported",
-              !components[1].isEmpty,
-              !components[2].isEmpty else {
-            return nil
-        }
-        return SpeakerAvatarCharacterReference(
-            characterID: String(components[1]),
-            versionID: String(components[2]),
-            isImported: components[0] == "imported"
-        )
+        TaptionAvatarPolicy.SpeakerAvatarCharacterReference
+            .parse(storageToken: storageToken)
+            .map(SpeakerAvatarCharacterReference.init)
     }
 
-    private static func normalizedIdentifier(_ value: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        let scalars = value.lowercased().unicodeScalars.filter { allowed.contains($0) }
-        let result = String(scalars)
-        return result.isEmpty ? "unknown" : String(result.prefix(96))
+    fileprivate var packageValue: TaptionAvatarPolicy.SpeakerAvatarCharacterReference {
+        TaptionAvatarPolicy.SpeakerAvatarCharacterReference(
+            characterID: characterID,
+            versionID: versionID,
+            isImported: isImported
+        )
     }
 }
 
 nonisolated enum SpeakerAvatarFrameToken {
-    static let prefix = "avatar-frame:"
+    static let prefix = TaptionAvatarPolicy.SpeakerAvatarFrameToken.prefix
 
     struct Value: Equatable, Sendable {
         let character: SpeakerAvatarCharacterReference
@@ -155,41 +192,24 @@ nonisolated enum SpeakerAvatarFrameToken {
         character: SpeakerAvatarCharacterReference,
         selection: SpeakerAvatarTileSelection
     ) -> String {
-        prefix
-            + (character.isImported ? "imported:" : "built-in:")
-            + character.characterID
-            + ":"
-            + character.versionID
-            + ":"
-            + selection.pack.rawValue
-            + ":"
-            + String(selection.tile)
+        TaptionAvatarPolicy.SpeakerAvatarFrameToken.make(
+            character: character.packageValue,
+            selection: selection.packageValue
+        )
     }
 
     static func parse(_ token: String) -> Value? {
-        guard token.hasPrefix(prefix) else { return nil }
-        let payload = token.dropFirst(prefix.count)
-        let components = payload.split(separator: ":", omittingEmptySubsequences: false)
-        guard components.count == 5,
-              components[0] == "built-in" || components[0] == "imported",
-              let pack = SpeakerAvatarPackKind(rawValue: String(components[3])),
-              let tile = Int(components[4]),
-              SpeakerAvatarTileSelection.validTileRange.contains(tile) else {
-            return nil
+        TaptionAvatarPolicy.SpeakerAvatarFrameToken.parse(token).map {
+            Value(
+                character: SpeakerAvatarCharacterReference($0.character),
+                selection: SpeakerAvatarTileSelection($0.selection)
+            )
         }
-        return Value(
-            character: SpeakerAvatarCharacterReference(
-                characterID: String(components[1]),
-                versionID: String(components[2]),
-                isImported: components[0] == "imported"
-            ),
-            selection: SpeakerAvatarTileSelection(pack: pack, tile: tile)
-        )
     }
 }
 
 nonisolated enum SpeakerAvatarTransitionToken {
-    static let prefix = "avatar-transition:"
+    static let prefix = TaptionAvatarPolicy.SpeakerAvatarTransitionToken.prefix
 
     struct Value: Equatable, Sendable {
         let character: SpeakerAvatarCharacterReference
@@ -204,41 +224,23 @@ nonisolated enum SpeakerAvatarTransitionToken {
         incoming: SpeakerAvatarTileSelection,
         progress: Double
     ) -> String {
-        let step = min(2, max(1, Int((progress * 2).rounded())))
-        return prefix
-            + (character.isImported ? "imported:" : "built-in:")
-            + character.characterID + ":" + character.versionID + ":"
-            + outgoing.pack.rawValue + ":" + String(outgoing.tile) + ":"
-            + incoming.pack.rawValue + ":" + String(incoming.tile) + ":"
-            + String(step)
+        TaptionAvatarPolicy.SpeakerAvatarTransitionToken.make(
+            character: character.packageValue,
+            outgoing: outgoing.packageValue,
+            incoming: incoming.packageValue,
+            progress: progress
+        )
     }
 
     static func parse(_ token: String) -> Value? {
-        guard token.hasPrefix(prefix) else { return nil }
-        let components = token.dropFirst(prefix.count).split(
-            separator: ":",
-            omittingEmptySubsequences: false
-        )
-        guard components.count == 8,
-              components[0] == "built-in" || components[0] == "imported",
-              let outgoingPack = SpeakerAvatarPackKind(rawValue: String(components[3])),
-              let outgoingTile = Int(components[4]),
-              let incomingPack = SpeakerAvatarPackKind(rawValue: String(components[5])),
-              let incomingTile = Int(components[6]),
-              let step = Int(components[7]),
-              SpeakerAvatarTileSelection.validTileRange.contains(outgoingTile),
-              SpeakerAvatarTileSelection.validTileRange.contains(incomingTile),
-              (1...2).contains(step) else { return nil }
-        return Value(
-            character: SpeakerAvatarCharacterReference(
-                characterID: String(components[1]),
-                versionID: String(components[2]),
-                isImported: components[0] == "imported"
-            ),
-            outgoing: SpeakerAvatarTileSelection(pack: outgoingPack, tile: outgoingTile),
-            incoming: SpeakerAvatarTileSelection(pack: incomingPack, tile: incomingTile),
-            progressStep: step
-        )
+        TaptionAvatarPolicy.SpeakerAvatarTransitionToken.parse(token).map {
+            Value(
+                character: SpeakerAvatarCharacterReference($0.character),
+                outgoing: SpeakerAvatarTileSelection($0.outgoing),
+                incoming: SpeakerAvatarTileSelection($0.incoming),
+                progressStep: $0.progressStep
+            )
+        }
     }
 }
 
@@ -560,26 +562,15 @@ nonisolated enum SpeakerAvatarExpressionCatalog {
 
 nonisolated enum SpeakerAvatarStableHash {
     static func text(_ value: String) -> UInt64 {
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in value.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 1_099_511_628_211
-        }
-        return hash
+        TaptionAvatarPolicy.SpeakerAvatarStableHash.text(value)
     }
 
     static func combine(_ lhs: UInt64, _ rhs: UInt64) -> UInt64 {
-        mix(lhs ^ (rhs &+ 0x9E3779B97F4A7C15))
+        TaptionAvatarPolicy.SpeakerAvatarStableHash.combine(lhs, rhs)
     }
 
     static func mix(_ value: UInt64) -> UInt64 {
-        var mixed = value
-        mixed ^= mixed >> 30
-        mixed &*= 0xBF58476D1CE4E5B9
-        mixed ^= mixed >> 27
-        mixed &*= 0x94D049BB133111EB
-        mixed ^= mixed >> 31
-        return mixed
+        TaptionAvatarPolicy.SpeakerAvatarStableHash.mix(value)
     }
 }
 

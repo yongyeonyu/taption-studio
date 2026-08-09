@@ -1,13 +1,14 @@
 import Foundation
 import ImageIO
+import TaptionAvatarPolicy
 import UIKit
 import UniformTypeIdentifiers
 
 nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
     static let currentSchemaVersion = 1
-    static let sheetPixelSize = 1_800
-    static let gridDimension = 5
-    static let tilePixelSize = 360
+    static let sheetPixelSize = SpeakerAvatarSheetPolicy.sheetPixelSize
+    static let gridDimension = SpeakerAvatarSheetPolicy.gridDimension
+    static let tilePixelSize = SpeakerAvatarSheetPolicy.tilePixelSize
 
     let schemaVersion: Int
     let character: SpeakerAvatarCharacterReference
@@ -326,11 +327,6 @@ nonisolated enum SpeakerAvatarAtomicDirectoryInstall {
 }
 
 nonisolated enum SpeakerAvatarPackValidator {
-    /// Six transparent pixels are reserved at the cell edge. The remaining
-    /// 348px circle is the artwork-safe area used in both circle and square UI.
-    private static let safeRadius = 174.0
-    private static let visibleAlphaThreshold: UInt8 = 4
-
     static func validate(
         data: Data,
         kind: SpeakerAvatarPackKind
@@ -381,43 +377,44 @@ nonisolated enum SpeakerAvatarPackValidator {
             throw SpeakerAvatarPackValidationError.unreadableSheet(kind)
         }
 
-        let tileSide = SpeakerAvatarPackManifest.tilePixelSize
-        var occupiedTiles: [Int] = []
-        for tileIndex in 0..<(SpeakerAvatarPackManifest.gridDimension * SpeakerAvatarPackManifest.gridDimension) {
-            let column = tileIndex % SpeakerAvatarPackManifest.gridDimension
-            let row = tileIndex / SpeakerAvatarPackManifest.gridDimension
-            let originX = column * tileSide
-            let originY = row * tileSide
-            let center = Double(tileSide) / 2.0
-            var hasVisiblePixel = false
-            var leavesSafeArea = false
-
-            for y in 0..<tileSide {
-                let globalY = originY + y
-                for x in 0..<tileSide {
-                    let alphaIndex = (globalY * bytesPerRow) + ((originX + x) * 4) + 3
-                    guard pixels[alphaIndex] > visibleAlphaThreshold else { continue }
-                    hasVisiblePixel = true
-                    let dx = Double(x) + 0.5 - center
-                    let dy = Double(y) + 0.5 - center
-                    if (dx * dx) + (dy * dy) > safeRadius * safeRadius {
-                        leavesSafeArea = true
-                        break
-                    }
-                }
-                if leavesSafeArea { break }
-            }
-            guard hasVisiblePixel else { continue }
-            occupiedTiles.append(tileIndex + 1)
-            guard !leavesSafeArea else {
-                throw SpeakerAvatarPackValidationError.artworkOutsideSafeArea(
-                    kind,
-                    tile: tileIndex + 1
-                )
+        var alphaBytes = [UInt8](repeating: 0, count: width * height)
+        for y in 0..<height {
+            let sourceRow = y * bytesPerRow
+            let destinationRow = y * width
+            for x in 0..<width {
+                alphaBytes[destinationRow + x] = pixels[sourceRow + (x * 4) + 3]
             }
         }
-        if kind == .talking, !occupiedTiles.contains(1) {
-            throw SpeakerAvatarPackValidationError.missingRequiredTile(.talking, tile: 1)
+        let occupiedTiles: [Int]
+        do {
+            occupiedTiles = try SpeakerAvatarSheetPolicy.occupiedTiles(
+                alphaBytes: alphaBytes,
+                pixelWidth: width,
+                pixelHeight: height,
+                bytesPerRow: width,
+                kind: kind.packageValue
+            )
+        } catch let error as SpeakerAvatarSheetInspectionError {
+            switch error {
+            case let .invalidDimensions(width, height):
+                throw SpeakerAvatarPackValidationError.invalidDimensions(
+                    kind,
+                    width: width,
+                    height: height
+                )
+            case .invalidAlphaBuffer:
+                throw SpeakerAvatarPackValidationError.unreadableSheet(kind)
+            case let .missingRequiredTile(packKind, tile):
+                throw SpeakerAvatarPackValidationError.missingRequiredTile(
+                    SpeakerAvatarPackKind(packKind),
+                    tile: tile
+                )
+            case let .artworkOutsideSafeArea(packKind, tile):
+                throw SpeakerAvatarPackValidationError.artworkOutsideSafeArea(
+                    SpeakerAvatarPackKind(packKind),
+                    tile: tile
+                )
+            }
         }
         guard let normalizedPNG = UIImage(cgImage: image).pngData() else {
             throw SpeakerAvatarPackValidationError.unreadableSheet(kind)
