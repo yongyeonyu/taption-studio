@@ -32,7 +32,13 @@
   `00.00.64 (65)`.
 - Localization catalog generation/check passed after adding authored English
   and Korean project-save recovery messages.
-- Physical-device build, install and readback are pending for this candidate.
+- Physical-device build, install, automatic launch and installed-app readback
+  passed on the wired iPad Pro (12.9-inch) (6th generation), iPadOS `26.5.2`,
+  for source commit `f69b5e62489e130fbc669b55f3d3b4ed3b03058c`.
+- Installed bundle `com.taption.studio` reports version `00.00.64`, build `65`;
+  bundled provenance reports the same source commit and the embedded waveform
+  runtime reports `01.09.00`.
 - Manual avatar import, picker, project reopen and burned-video inspection on a
   physical iPad remain explicit verification gates; simulator tests are not a
-  substitute for those observations.
+  substitute for those observations. Automatic launch proves process startup,
+  not those manual interactions.
