@@ -9,10 +9,7 @@ func verifyTaptionCutAnalysisKitBinaryConsumer(videoURL: URL) async throws {
     let level = try CutAnalysisLevel(validating: 0)
     let profile = try CutAnalysisProfile.bundled()
     let resourcePolicy = CutAnalysisResourcePolicy(maximumCachedFrames: 3_000)
-    let analyzer = try TaptionCutAnalyzer(
-        profile: profile,
-        resourcePolicy: resourcePolicy
-    )
+    let analyzer = try TaptionCutAnalyzer(resourcePolicy: resourcePolicy)
     let cancellationToken = CutAnalysisCancellationToken()
     let metadata = CutAnalysisSourceMetadata(
         sourceFPS: 30,
