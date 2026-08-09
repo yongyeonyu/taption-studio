@@ -8,6 +8,7 @@ private enum EditorMainMenuPopup: Equatable {
     case subtitleStyle
     /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     case whisperRecognition
+    case chapterList
     /// Phone Phase 1 (batch 2026-08-04 #10): the tab bar's 더보기 popup.
     case phoneMoreMenu
 }
@@ -238,7 +239,11 @@ extension EditorCanvasView {
                 onExportLuma()
             },
             onShowChapterList: {
-                prepareBottomMenuNavigationAction()
+                prepareNonTextPopupPresentation("chapter_list")
+                prepareBottomMenuPopupAction(
+                    preserving: .chapterList,
+                    clearsActiveSubtitleSelectionMove: true
+                )
                 onShowYouTubeChapterList()
             },
             onStyle: {
@@ -310,6 +315,7 @@ extension EditorCanvasView {
 
     private func prepareBottomMenuNavigationAction() {
         prepareMainMenuAction(clearsActiveSubtitleSelectionMove: true)
+        dismissTransientMainMenuPopups()
     }
 
     private func prepareBottomMenuPopupAction(
@@ -355,6 +361,9 @@ extension EditorCanvasView {
         }
         if popup != .phoneMoreMenu {
             isPhoneMoreMenuPopupPresented = false
+        }
+        if popup != .chapterList {
+            onDismissChapterNavigationList()
         }
     }
 }

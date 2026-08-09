@@ -1203,6 +1203,10 @@ struct ContentView: View {
             onSaveSRT: { model.requestProjectSave() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
+            isChapterNavigationListPresented: model.isChapterNavigationListPresented,
+            onDismissChapterNavigationList: {
+                model.isChapterNavigationListPresented = false
+            },
             onShowYouTubeChapterList: { model.presentChapterNavigationList() },
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in

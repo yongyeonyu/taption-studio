@@ -11,6 +11,16 @@ nonisolated enum PopupViewportPolicy {
         compact ? primaryEditorCompactSize : primaryEditorRegularSize
     }
 
+    static func primaryEditorPanelSize(
+        compact: Bool,
+        viewport: CGSize
+    ) -> CGSize {
+        panelSize(
+            preferred: primaryEditorPreferredSize(compact: compact),
+            viewport: viewport
+        )
+    }
+
     static func panelSize(
         preferred: CGSize,
         viewport: CGSize,

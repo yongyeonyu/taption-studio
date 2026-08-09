@@ -686,11 +686,50 @@ struct EditorChromePalette {
         )
     }
 
-    /// Play and pause are separate authored items even though the initial
-    /// catalog intentionally gives them the same theme-adjusted red.
+    /// Play and pause are separate authored items so their two actions can use
+    /// an explicit contrasting pair in every theme.
     var playbackPlayAccent: Color {
         itemColor(
             EditorThemeColorID.timelinePlayFill,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var playbackJumpInk: Color {
+        itemColor(
+            EditorThemeColorID.timelineJumpInk,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var playbackStepInk: Color {
+        itemColor(
+            EditorThemeColorID.timelineStepInk,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    func playbackSliceInk(for target: TimelineSliceEditTarget) -> Color {
+        itemColor(
+            target == .clip
+                ? EditorThemeColorID.timelineSliceClipInk
+                : EditorThemeColorID.timelineSliceSubtitleInk,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    func playbackEraseInk(for target: TimelineSliceEditTarget) -> Color {
+        itemColor(
+            target == .clip
+                ? EditorThemeColorID.timelineEraseClipInk
+                : EditorThemeColorID.timelineEraseSubtitleInk,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var playbackAlignHereInk: Color {
+        itemColor(
+            EditorThemeColorID.timelineAlignHereInk,
             onLightSurface: usesLightControlAppearance
         )
     }
@@ -1279,8 +1318,8 @@ struct EditorChromePalette {
 
     // MARK: - Transport pencil ink
 
-    /// Both pencil states remain red. The inactive state uses the darker token;
-    /// active edit mode uses the full red token on the same lower surface.
+    /// Normal and edit mode are independently authored contrasting inks. The
+    /// palette keeps the mode change obvious without imposing a global red.
     var pencilNormalInk: Color {
         itemColor(
             EditorThemeColorID.timelineEditInactive,

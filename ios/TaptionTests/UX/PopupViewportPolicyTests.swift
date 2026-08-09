@@ -12,6 +12,18 @@ struct PopupViewportPolicyTests {
             PopupViewportPolicy.primaryEditorPreferredSize(compact: true)
                 == CGSize(width: 390, height: 638)
         )
+        #expect(
+            PopupViewportPolicy.primaryEditorPanelSize(
+                compact: false,
+                viewport: CGSize(width: 1_366, height: 1_024)
+            ) == CGSize(width: 720, height: 640)
+        )
+        #expect(
+            PopupViewportPolicy.primaryEditorPanelSize(
+                compact: true,
+                viewport: CGSize(width: 393, height: 852)
+            ) == CGSize(width: 369, height: 638)
+        )
     }
 
     @Test func preservesPreferredPanelOnLargeViewport() {

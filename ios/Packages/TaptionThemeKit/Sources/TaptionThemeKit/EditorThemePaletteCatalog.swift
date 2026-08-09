@@ -51,6 +51,13 @@ public enum EditorThemeColorID {
     public static let timelineSilenceSelectionStroke = "timeline.silenceSegment.selection.stroke"
     public static let timelineSilenceAdd = "timeline.silenceSegment.add"
     public static let timelineFitDuration = "timeline.fitDuration"
+    public static let timelineJumpInk = "timeline.transport.jump.ink"
+    public static let timelineStepInk = "timeline.transport.step.ink"
+    public static let timelineSliceClipInk = "timeline.transport.slice.clip.ink"
+    public static let timelineSliceSubtitleInk = "timeline.transport.slice.subtitle.ink"
+    public static let timelineEraseClipInk = "timeline.transport.erase.clip.ink"
+    public static let timelineEraseSubtitleInk = "timeline.transport.erase.subtitle.ink"
+    public static let timelineAlignHereInk = "timeline.transport.alignHere.ink"
     public static let timelinePlayFill = "timeline.transport.play.fill"
     public static let timelinePlayInk = "timeline.transport.play.ink"
     public static let timelinePauseFill = "timeline.transport.pause.fill"
@@ -96,7 +103,10 @@ public enum EditorThemeColorID {
         timelineWaveform, timelineSubtitleSelectionFill,
         timelineSubtitleSelectionStroke, timelineSilenceSelectionFill,
         timelineSilenceSelectionStroke, timelineSilenceAdd,
-        timelineFitDuration, timelinePlayFill, timelinePlayInk,
+        timelineFitDuration, timelineJumpInk, timelineStepInk,
+        timelineSliceClipInk, timelineSliceSubtitleInk,
+        timelineEraseClipInk, timelineEraseSubtitleInk,
+        timelineAlignHereInk, timelinePlayFill, timelinePlayInk,
         timelinePauseFill, timelinePauseInk, timelineEditActive,
         timelineEditInactive,
         boundaryArrowIdle, boundaryArrowSelected, boundaryArrowStroke,

@@ -74,12 +74,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B32632",
-              "onDark": "#FF626E"
+              "onLight": "#006A70",
+              "onDark": "#29B8BC"
             },
             "stroke": {
-              "onLight": "#B32632",
-              "onDark": "#FF626E"
+              "onLight": "#006A70",
+              "onDark": "#29B8BC"
             }
           }
         },
@@ -91,12 +91,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B32632",
-                "onDark": "#FF626E"
+                "onLight": "#006A70",
+                "onDark": "#29B8BC"
               },
               "stroke": {
-                "onLight": "#B32632",
-                "onDark": "#FF626E"
+                "onLight": "#006A70",
+                "onDark": "#29B8BC"
               }
             }
           },
@@ -121,10 +121,50 @@
             "onDark": "#FF626E"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#C8CFD6",
+                "onDark": "#C8CFD6"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F6F4EE"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E6F",
+                  "onDark": "#61E5C0"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F3F",
+                  "onDark": "#E56187"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E6F",
+                  "onDark": "#61E5C0"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F3F",
+                  "onDark": "#E56187"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B32632",
-                "onDark": "#FF626E"
+                "onLight": "#006A70",
+                "onDark": "#29B8BC"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -133,8 +173,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B32632",
-                "onDark": "#FF626E"
+                "onLight": "#63120D",
+                "onDark": "#BC2D29"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -143,12 +183,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B32632",
-                "onDark": "#FF626E"
+                "onLight": "#8E1F3F",
+                "onDark": "#E56187"
               },
               "inactive": {
-                "onLight": "#7A1A22",
-                "onDark": "#8C363D"
+                "onLight": "#1F8E6F",
+                "onDark": "#61E5C0"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#EFD778",
+                "onDark": "#EFD778"
               }
             }
           }
@@ -160,8 +206,8 @@
               "onDark": "#A9A69B"
             },
             "selected": {
-              "onLight": "#B32632",
-              "onDark": "#FF626E"
+              "onLight": "#006A70",
+              "onDark": "#29B8BC"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -293,12 +339,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B82D22",
-              "onDark": "#FF6758"
+              "onLight": "#6036A8",
+              "onDark": "#A875E8"
             },
             "stroke": {
-              "onLight": "#B82D22",
-              "onDark": "#FF6758"
+              "onLight": "#6036A8",
+              "onDark": "#A875E8"
             }
           }
         },
@@ -310,12 +356,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B82D22",
-                "onDark": "#FF6758"
+                "onLight": "#6036A8",
+                "onDark": "#A875E8"
               },
               "stroke": {
-                "onLight": "#B82D22",
-                "onDark": "#FF6758"
+                "onLight": "#6036A8",
+                "onDark": "#A875E8"
               }
             }
           },
@@ -340,10 +386,50 @@
             "onDark": "#FF6758"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#FF9A3D",
+                "onDark": "#FF9A3D"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F7F3EE"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E1F7E",
+                  "onDark": "#E561D1"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F8E30",
+                  "onDark": "#61E575"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E1F7E",
+                  "onDark": "#E561D1"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F8E30",
+                  "onDark": "#61E575"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B82D22",
-                "onDark": "#FF6758"
+                "onLight": "#6036A8",
+                "onDark": "#A875E8"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -352,8 +438,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B82D22",
-                "onDark": "#FF6758"
+                "onLight": "#7FAD31",
+                "onDark": "#B5E875"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -362,12 +448,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B82D22",
-                "onDark": "#FF6758"
+                "onLight": "#1F8E30",
+                "onDark": "#61E575"
               },
               "inactive": {
-                "onLight": "#7D1F17",
-                "onDark": "#8C3930"
+                "onLight": "#8E1F7E",
+                "onDark": "#E561D1"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#54C7EA",
+                "onDark": "#54C7EA"
               }
             }
           }
@@ -379,8 +471,8 @@
               "onDark": "#AFA294"
             },
             "selected": {
-              "onLight": "#B82D22",
-              "onDark": "#FF6758"
+              "onLight": "#6036A8",
+              "onDark": "#A875E8"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -512,12 +604,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B51F3B",
-              "onDark": "#FF5C78"
+              "onLight": "#7A4E00",
+              "onDark": "#E9B949"
             },
             "stroke": {
-              "onLight": "#B51F3B",
-              "onDark": "#FF5C78"
+              "onLight": "#7A4E00",
+              "onDark": "#E9B949"
             }
           }
         },
@@ -529,12 +621,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B51F3B",
-                "onDark": "#FF5C78"
+                "onLight": "#7A4E00",
+                "onDark": "#E9B949"
               },
               "stroke": {
-                "onLight": "#B51F3B",
-                "onDark": "#FF5C78"
+                "onLight": "#7A4E00",
+                "onDark": "#E9B949"
               }
             }
           },
@@ -559,10 +651,50 @@
             "onDark": "#FF5C78"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#FF69B4",
+                "onDark": "#FF69B4"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F0F7F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E4E1F",
+                  "onDark": "#E59961"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F608E",
+                  "onDark": "#61AEE5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E4E1F",
+                  "onDark": "#E59961"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F608E",
+                  "onDark": "#61AEE5"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B51F3B",
-                "onDark": "#FF5C78"
+                "onLight": "#7A4E00",
+                "onDark": "#E9B949"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -571,8 +703,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B51F3B",
-                "onDark": "#FF5C78"
+                "onLight": "#0F306B",
+                "onDark": "#4B7AE7"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -581,12 +713,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B51F3B",
-                "onDark": "#FF5C78"
+                "onLight": "#1F608E",
+                "onDark": "#61AEE5"
               },
               "inactive": {
-                "onLight": "#7B1528",
-                "onDark": "#8C3342"
+                "onLight": "#8E4E1F",
+                "onDark": "#E59961"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#C080FF",
+                "onDark": "#C080FF"
               }
             }
           }
@@ -598,8 +736,8 @@
               "onDark": "#99B6A3"
             },
             "selected": {
-              "onLight": "#B51F3B",
-              "onDark": "#FF5C78"
+              "onLight": "#7A4E00",
+              "onDark": "#E9B949"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -731,12 +869,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B8242E",
-              "onDark": "#FF6268"
+              "onLight": "#006B5F",
+              "onDark": "#3FC6B2"
             },
             "stroke": {
-              "onLight": "#B8242E",
-              "onDark": "#FF6268"
+              "onLight": "#006B5F",
+              "onDark": "#3FC6B2"
             }
           }
         },
@@ -748,12 +886,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B8242E",
-                "onDark": "#FF6268"
+                "onLight": "#006B5F",
+                "onDark": "#3FC6B2"
               },
               "stroke": {
-                "onLight": "#B8242E",
-                "onDark": "#FF6268"
+                "onLight": "#006B5F",
+                "onDark": "#3FC6B2"
               }
             }
           },
@@ -778,10 +916,50 @@
             "onDark": "#FF6268"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#8C9EF5",
+                "onDark": "#8C9EF5"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F2F7FB"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E5E",
+                  "onDark": "#61E5AC"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F4F",
+                  "onDark": "#E5619A"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E5E",
+                  "onDark": "#61E5AC"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F4F",
+                  "onDark": "#E5619A"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B8242E",
-                "onDark": "#FF6268"
+                "onLight": "#006B5F",
+                "onDark": "#3FC6B2"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -790,8 +968,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B8242E",
-                "onDark": "#FF6268"
+                "onLight": "#5E0D16",
+                "onDark": "#C83D51"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -800,12 +978,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B8242E",
-                "onDark": "#FF6268"
+                "onLight": "#8E1F4F",
+                "onDark": "#E5619A"
               },
               "inactive": {
-                "onLight": "#7D181F",
-                "onDark": "#8C3639"
+                "onLight": "#1F8E5E",
+                "onDark": "#61E5AC"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#FFC964",
+                "onDark": "#FFC964"
               }
             }
           }
@@ -817,8 +1001,8 @@
               "onDark": "#9BB0BE"
             },
             "selected": {
-              "onLight": "#B8242E",
-              "onDark": "#FF6268"
+              "onLight": "#006B5F",
+              "onDark": "#3FC6B2"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -950,12 +1134,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B51F42",
-              "onDark": "#FF5B77"
+              "onLight": "#087A5B",
+              "onDark": "#4BC99B"
             },
             "stroke": {
-              "onLight": "#B51F42",
-              "onDark": "#FF5B77"
+              "onLight": "#087A5B",
+              "onDark": "#4BC99B"
             }
           }
         },
@@ -967,12 +1151,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B51F42",
-                "onDark": "#FF5B77"
+                "onLight": "#087A5B",
+                "onDark": "#4BC99B"
               },
               "stroke": {
-                "onLight": "#B51F42",
-                "onDark": "#FF5B77"
+                "onLight": "#087A5B",
+                "onDark": "#4BC99B"
               }
             }
           },
@@ -997,10 +1181,50 @@
             "onDark": "#FF5B77"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#C8D0D6",
+                "onDark": "#C8D0D6"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F1F3F5"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E42",
+                  "onDark": "#61E58B"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F6B",
+                  "onDark": "#E561BC"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E42",
+                  "onDark": "#61E58B"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F6B",
+                  "onDark": "#E561BC"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B51F42",
-                "onDark": "#FF5B77"
+                "onLight": "#087A5B",
+                "onDark": "#4BC99B"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1009,8 +1233,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B51F42",
-                "onDark": "#FF5B77"
+                "onLight": "#72102A",
+                "onDark": "#CC4878"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1019,12 +1243,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B51F42",
-                "onDark": "#FF5B77"
+                "onLight": "#8E1F6B",
+                "onDark": "#E561BC"
               },
               "inactive": {
-                "onLight": "#7B152D",
-                "onDark": "#8C3241"
+                "onLight": "#1F8E42",
+                "onDark": "#61E58B"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#FF8A3D",
+                "onDark": "#FF8A3D"
               }
             }
           }
@@ -1036,8 +1266,8 @@
               "onDark": "#AAB3BE"
             },
             "selected": {
-              "onLight": "#B51F42",
-              "onDark": "#FF5B77"
+              "onLight": "#087A5B",
+              "onDark": "#4BC99B"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -1169,12 +1399,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#A92B2B",
-              "onDark": "#F06A64"
+              "onLight": "#5540A8",
+              "onDark": "#927CDE"
             },
             "stroke": {
-              "onLight": "#A92B2B",
-              "onDark": "#F06A64"
+              "onLight": "#5540A8",
+              "onDark": "#927CDE"
             }
           }
         },
@@ -1186,12 +1416,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#A92B2B",
-                "onDark": "#F06A64"
+                "onLight": "#5540A8",
+                "onDark": "#927CDE"
               },
               "stroke": {
-                "onLight": "#A92B2B",
-                "onDark": "#F06A64"
+                "onLight": "#5540A8",
+                "onDark": "#927CDE"
               }
             }
           },
@@ -1216,10 +1446,50 @@
             "onDark": "#F06A64"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#7A5B00",
+                "onDark": "#7A5B00"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#211E18",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#7B1F8E",
+                  "onDark": "#CF61E5"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#328E1F",
+                  "onDark": "#77E561"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#7B1F8E",
+                  "onDark": "#CF61E5"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#328E1F",
+                  "onDark": "#77E561"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#A92B2B",
-                "onDark": "#F06A64"
+                "onLight": "#5540A8",
+                "onDark": "#927CDE"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1228,8 +1498,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#A92B2B",
-                "onDark": "#F06A64"
+                "onLight": "#6F861A",
+                "onDark": "#C8DE7C"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1238,12 +1508,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#A92B2B",
-                "onDark": "#F06A64"
+                "onLight": "#328E1F",
+                "onDark": "#77E561"
               },
               "inactive": {
-                "onLight": "#731D1D",
-                "onDark": "#843A37"
+                "onLight": "#7B1F8E",
+                "onDark": "#CF61E5"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#0E6B63",
+                "onDark": "#0E6B63"
               }
             }
           }
@@ -1255,8 +1531,8 @@
               "onDark": "#615A4C"
             },
             "selected": {
-              "onLight": "#A92B2B",
-              "onDark": "#F06A64"
+              "onLight": "#5540A8",
+              "onDark": "#927CDE"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -1388,12 +1664,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B21E4B",
-              "onDark": "#FF5F83"
+              "onLight": "#006B60",
+              "onDark": "#42BDAE"
             },
             "stroke": {
-              "onLight": "#B21E4B",
-              "onDark": "#FF5F83"
+              "onLight": "#006B60",
+              "onDark": "#42BDAE"
             }
           }
         },
@@ -1405,12 +1681,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B21E4B",
-                "onDark": "#FF5F83"
+                "onLight": "#006B60",
+                "onDark": "#42BDAE"
               },
               "stroke": {
-                "onLight": "#B21E4B",
-                "onDark": "#FF5F83"
+                "onLight": "#006B60",
+                "onDark": "#42BDAE"
               }
             }
           },
@@ -1435,10 +1711,50 @@
             "onDark": "#FF5F83"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#A90F73",
+                "onDark": "#A90F73"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#231A1E",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E1F20",
+                  "onDark": "#E56162"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F8E8D",
+                  "onDark": "#61E5E4"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E1F20",
+                  "onDark": "#E56162"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F8E8D",
+                  "onDark": "#61E5E4"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B21E4B",
-                "onDark": "#FF5F83"
+                "onLight": "#006B60",
+                "onDark": "#42BDAE"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1447,8 +1763,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B21E4B",
-                "onDark": "#FF5F83"
+                "onLight": "#5E0D15",
+                "onDark": "#C7384A"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1457,12 +1773,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B21E4B",
-                "onDark": "#FF5F83"
+                "onLight": "#1F8E8D",
+                "onDark": "#61E5E4"
               },
               "inactive": {
-                "onLight": "#791433",
-                "onDark": "#8C3448"
+                "onLight": "#8E1F20",
+                "onDark": "#E56162"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#4338CA",
+                "onDark": "#4338CA"
               }
             }
           }
@@ -1474,8 +1796,8 @@
               "onDark": "#655157"
             },
             "selected": {
-              "onLight": "#B21E4B",
-              "onDark": "#FF5F83"
+              "onLight": "#006B60",
+              "onDark": "#42BDAE"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -1607,12 +1929,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#AA263B",
-              "onDark": "#F96372"
+              "onLight": "#8A5600",
+              "onDark": "#DFAE46"
             },
             "stroke": {
-              "onLight": "#AA263B",
-              "onDark": "#F96372"
+              "onLight": "#8A5600",
+              "onDark": "#DFAE46"
             }
           }
         },
@@ -1624,12 +1946,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#AA263B",
-                "onDark": "#F96372"
+                "onLight": "#8A5600",
+                "onDark": "#DFAE46"
               },
               "stroke": {
-                "onLight": "#AA263B",
-                "onDark": "#F96372"
+                "onLight": "#8A5600",
+                "onDark": "#DFAE46"
               }
             }
           },
@@ -1654,10 +1976,50 @@
             "onDark": "#F96372"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#176B50",
+                "onDark": "#176B50"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#1B231D",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#6C8E1F",
+                  "onDark": "#BCE561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#421F8E",
+                  "onDark": "#8A61E5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#6C8E1F",
+                  "onDark": "#BCE561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#421F8E",
+                  "onDark": "#8A61E5"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#AA263B",
-                "onDark": "#F96372"
+                "onLight": "#8A5600",
+                "onDark": "#DFAE46"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1666,8 +2028,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#AA263B",
-                "onDark": "#F96372"
+                "onLight": "#113879",
+                "onDark": "#4677DF"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1676,12 +2038,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#AA263B",
-                "onDark": "#F96372"
+                "onLight": "#421F8E",
+                "onDark": "#8A61E5"
               },
               "inactive": {
-                "onLight": "#741A28",
-                "onDark": "#89363F"
+                "onLight": "#6C8E1F",
+                "onDark": "#BCE561"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#A51F70",
+                "onDark": "#A51F70"
               }
             }
           }
@@ -1693,8 +2061,8 @@
               "onDark": "#59665C"
             },
             "selected": {
-              "onLight": "#AA263B",
-              "onDark": "#F96372"
+              "onLight": "#8A5600",
+              "onDark": "#DFAE46"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -1826,12 +2194,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#A83228",
-              "onDark": "#F56A5B"
+              "onLight": "#315B91",
+              "onDark": "#74A1DE"
             },
             "stroke": {
-              "onLight": "#A83228",
-              "onDark": "#F56A5B"
+              "onLight": "#315B91",
+              "onDark": "#74A1DE"
             }
           }
         },
@@ -1843,12 +2211,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#A83228",
-                "onDark": "#F56A5B"
+                "onLight": "#315B91",
+                "onDark": "#74A1DE"
               },
               "stroke": {
-                "onLight": "#A83228",
-                "onDark": "#F56A5B"
+                "onLight": "#315B91",
+                "onDark": "#74A1DE"
               }
             }
           },
@@ -1873,10 +2241,50 @@
             "onDark": "#F56A5B"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#98182D",
+                "onDark": "#98182D"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#202327",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E69",
+                  "onDark": "#61E5B9"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F45",
+                  "onDark": "#E5618E"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E69",
+                  "onDark": "#61E5B9"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F45",
+                  "onDark": "#E5618E"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#A83228",
-                "onDark": "#F56A5B"
+                "onLight": "#315B91",
+                "onDark": "#74A1DE"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1885,8 +2293,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#A83228",
-                "onDark": "#F56A5B"
+                "onLight": "#97682B",
+                "onDark": "#DEB174"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -1895,12 +2303,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#A83228",
-                "onDark": "#F56A5B"
+                "onLight": "#8E1F45",
+                "onDark": "#E5618E"
               },
               "inactive": {
-                "onLight": "#72221B",
-                "onDark": "#873A32"
+                "onLight": "#1F8E69",
+                "onDark": "#61E5B9"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#765800",
+                "onDark": "#765800"
               }
             }
           }
@@ -1912,8 +2326,8 @@
               "onDark": "#62686F"
             },
             "selected": {
-              "onLight": "#A83228",
-              "onDark": "#F56A5B"
+              "onLight": "#315B91",
+              "onDark": "#74A1DE"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -2045,12 +2459,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#AF2640",
-              "onDark": "#FA6178"
+              "onLight": "#266A67",
+              "onDark": "#67B9B2"
             },
             "stroke": {
-              "onLight": "#AF2640",
-              "onDark": "#FA6178"
+              "onLight": "#266A67",
+              "onDark": "#67B9B2"
             }
           }
         },
@@ -2062,12 +2476,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#AF2640",
-                "onDark": "#FA6178"
+                "onLight": "#266A67",
+                "onDark": "#67B9B2"
               },
               "stroke": {
-                "onLight": "#AF2640",
-                "onDark": "#FA6178"
+                "onLight": "#266A67",
+                "onDark": "#67B9B2"
               }
             }
           },
@@ -2092,10 +2506,50 @@
             "onDark": "#FA6178"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#9F2D5B",
+                "onDark": "#9F2D5B"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#202428",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E69",
+                  "onDark": "#61E5B9"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F45",
+                  "onDark": "#E5618E"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E69",
+                  "onDark": "#61E5B9"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F45",
+                  "onDark": "#E5618E"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#AF2640",
-                "onDark": "#FA6178"
+                "onLight": "#266A67",
+                "onDark": "#67B9B2"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2104,8 +2558,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#AF2640",
-                "onDark": "#FA6178"
+                "onLight": "#702023",
+                "onDark": "#CE525C"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2114,12 +2568,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#AF2640",
-                "onDark": "#FA6178"
+                "onLight": "#8E1F45",
+                "onDark": "#E5618E"
               },
               "inactive": {
-                "onLight": "#771A2C",
-                "onDark": "#8A3542"
+                "onLight": "#1F8E69",
+                "onDark": "#61E5B9"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#765800",
+                "onDark": "#765800"
               }
             }
           }
@@ -2131,8 +2591,8 @@
               "onDark": "#60666B"
             },
             "selected": {
-              "onLight": "#AF2640",
-              "onDark": "#FA6178"
+              "onLight": "#266A67",
+              "onDark": "#67B9B2"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -2264,12 +2724,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B1253D",
-              "onDark": "#FF617C"
+              "onLight": "#006E68",
+              "onDark": "#4BCABC"
             },
             "stroke": {
-              "onLight": "#B1253D",
-              "onDark": "#FF617C"
+              "onLight": "#006E68",
+              "onDark": "#4BCABC"
             }
           }
         },
@@ -2281,12 +2741,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B1253D",
-                "onDark": "#FF617C"
+                "onLight": "#006E68",
+                "onDark": "#4BCABC"
               },
               "stroke": {
-                "onLight": "#B1253D",
-                "onDark": "#FF617C"
+                "onLight": "#006E68",
+                "onDark": "#4BCABC"
               }
             }
           },
@@ -2311,10 +2771,50 @@
             "onDark": "#FF617C"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#765700",
+                "onDark": "#F0C75E"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#102125",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E411F",
+                  "onDark": "#E59861"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F6C8E",
+                  "onDark": "#61AEE5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8E411F",
+                  "onDark": "#E59861"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#1F6C8E",
+                  "onDark": "#61AEE5"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B1253D",
-                "onDark": "#FF617C"
+                "onLight": "#006E68",
+                "onDark": "#4BCABC"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2323,8 +2823,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B1253D",
-                "onDark": "#FF617C"
+                "onLight": "#610D12",
+                "onDark": "#CC4958"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2333,12 +2833,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B1253D",
-                "onDark": "#FF617C"
+                "onLight": "#1F6C8E",
+                "onDark": "#61AEE5"
               },
               "inactive": {
-                "onLight": "#781929",
-                "onDark": "#8C3544"
+                "onLight": "#8E411F",
+                "onDark": "#E59861"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#6D28D9",
+                "onDark": "#C084FC"
               }
             }
           }
@@ -2350,8 +2856,8 @@
               "onDark": "#526A70"
             },
             "selected": {
-              "onLight": "#B1253D",
-              "onDark": "#FF617C"
+              "onLight": "#006E68",
+              "onDark": "#4BCABC"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -2483,12 +2989,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B61C4A",
-              "onDark": "#FF4F82"
+              "onLight": "#324FB2",
+              "onDark": "#6E8DFF"
             },
             "stroke": {
-              "onLight": "#B61C4A",
-              "onDark": "#FF4F82"
+              "onLight": "#324FB2",
+              "onDark": "#6E8DFF"
             }
           }
         },
@@ -2500,12 +3006,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B61C4A",
-                "onDark": "#FF4F82"
+                "onLight": "#324FB2",
+                "onDark": "#6E8DFF"
               },
               "stroke": {
-                "onLight": "#B61C4A",
-                "onDark": "#FF4F82"
+                "onLight": "#324FB2",
+                "onDark": "#6E8DFF"
               }
             }
           },
@@ -2530,10 +3036,50 @@
             "onDark": "#FF4F82"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#3F5E14",
+                "onDark": "#C8FF6A"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#172014",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#718E1F",
+                  "onDark": "#B3E561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#3D1F8E",
+                  "onDark": "#9461E5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#718E1F",
+                  "onDark": "#B3E561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#3D1F8E",
+                  "onDark": "#9461E5"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B61C4A",
-                "onDark": "#FF4F82"
+                "onLight": "#324FB2",
+                "onDark": "#6E8DFF"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2542,8 +3088,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B61C4A",
-                "onDark": "#FF4F82"
+                "onLight": "#B29532",
+                "onDark": "#EED67F"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2552,12 +3098,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B61C4A",
-                "onDark": "#FF4F82"
+                "onLight": "#3D1F8E",
+                "onDark": "#9461E5"
               },
               "inactive": {
-                "onLight": "#7C1332",
-                "onDark": "#8C2B48"
+                "onLight": "#718E1F",
+                "onDark": "#B3E561"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#9D176E",
+                "onDark": "#FF65B7"
               }
             }
           }
@@ -2569,8 +3121,8 @@
               "onDark": "#5E6A58"
             },
             "selected": {
-              "onLight": "#B61C4A",
-              "onDark": "#FF4F82"
+              "onLight": "#324FB2",
+              "onDark": "#6E8DFF"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -2702,12 +3254,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B91E50",
-              "onDark": "#FF5A8F"
+              "onLight": "#805700",
+              "onDark": "#F2BB34"
             },
             "stroke": {
-              "onLight": "#B91E50",
-              "onDark": "#FF5A8F"
+              "onLight": "#805700",
+              "onDark": "#F2BB34"
             }
           }
         },
@@ -2719,12 +3271,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B91E50",
-                "onDark": "#FF5A8F"
+                "onLight": "#805700",
+                "onDark": "#F2BB34"
               },
               "stroke": {
-                "onLight": "#B91E50",
-                "onDark": "#FF5A8F"
+                "onLight": "#805700",
+                "onDark": "#F2BB34"
               }
             }
           },
@@ -2749,10 +3301,50 @@
             "onDark": "#FF5A8F"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#A61B6B",
+                "onDark": "#FF6FB5"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#21162F",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8B1F8E",
+                  "onDark": "#D961E5"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#238E1F",
+                  "onDark": "#6EE561"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#8B1F8E",
+                  "onDark": "#D961E5"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#238E1F",
+                  "onDark": "#6EE561"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B91E50",
-                "onDark": "#FF5A8F"
+                "onLight": "#805700",
+                "onDark": "#F2BB34"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2761,8 +3353,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B91E50",
-                "onDark": "#FF5A8F"
+                "onLight": "#0F2F71",
+                "onDark": "#4170E5"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2771,12 +3363,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B91E50",
-                "onDark": "#FF5A8F"
+                "onLight": "#238E1F",
+                "onDark": "#6EE561"
               },
               "inactive": {
-                "onLight": "#7E1436",
-                "onDark": "#8C324F"
+                "onLight": "#8B1F8E",
+                "onDark": "#D961E5"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#006A70",
+                "onDark": "#48E2E0"
               }
             }
           }
@@ -2788,8 +3386,8 @@
               "onDark": "#6C5E79"
             },
             "selected": {
-              "onLight": "#B91E50",
-              "onDark": "#FF5A8F"
+              "onLight": "#805700",
+              "onDark": "#F2BB34"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -2921,12 +3519,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#AD2A37",
-              "onDark": "#FF6971"
+              "onLight": "#355A84",
+              "onDark": "#79A8D6"
             },
             "stroke": {
-              "onLight": "#AD2A37",
-              "onDark": "#FF6971"
+              "onLight": "#355A84",
+              "onDark": "#79A8D6"
             }
           }
         },
@@ -2938,12 +3536,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#AD2A37",
-                "onDark": "#FF6971"
+                "onLight": "#355A84",
+                "onDark": "#79A8D6"
               },
               "stroke": {
-                "onLight": "#AD2A37",
-                "onDark": "#FF6971"
+                "onLight": "#355A84",
+                "onDark": "#79A8D6"
               }
             }
           },
@@ -2968,10 +3566,50 @@
             "onDark": "#FF6971"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#59636A",
+                "onDark": "#D5DBDE"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F8F7F4"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#338E1F",
+                  "onDark": "#74E561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#7A1F8E",
+                  "onDark": "#D261E5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#338E1F",
+                  "onDark": "#74E561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#7A1F8E",
+                  "onDark": "#D261E5"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#AD2A37",
-                "onDark": "#FF6971"
+                "onLight": "#355A84",
+                "onDark": "#79A8D6"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2980,8 +3618,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#AD2A37",
-                "onDark": "#FF6971"
+                "onLight": "#906029",
+                "onDark": "#D8A777"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -2990,12 +3628,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#AD2A37",
-                "onDark": "#FF6971"
+                "onLight": "#7A1F8E",
+                "onDark": "#D261E5"
               },
               "inactive": {
-                "onLight": "#761D25",
-                "onDark": "#8C3A3E"
+                "onLight": "#338E1F",
+                "onDark": "#74E561"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#A5343F",
+                "onDark": "#FF7C84"
               }
             }
           }
@@ -3007,8 +3651,8 @@
               "onDark": "#A3A6AC"
             },
             "selected": {
-              "onLight": "#AD2A37",
-              "onDark": "#FF6971"
+              "onLight": "#355A84",
+              "onDark": "#79A8D6"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -3140,12 +3784,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B22138",
-              "onDark": "#FF6479"
+              "onLight": "#0E6A61",
+              "onDark": "#57C7BA"
             },
             "stroke": {
-              "onLight": "#B22138",
-              "onDark": "#FF6479"
+              "onLight": "#0E6A61",
+              "onDark": "#57C7BA"
             }
           }
         },
@@ -3157,12 +3801,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B22138",
-                "onDark": "#FF6479"
+                "onLight": "#0E6A61",
+                "onDark": "#57C7BA"
               },
               "stroke": {
-                "onLight": "#B22138",
-                "onDark": "#FF6479"
+                "onLight": "#0E6A61",
+                "onDark": "#57C7BA"
               }
             }
           },
@@ -3187,10 +3831,50 @@
             "onDark": "#FF6479"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#9B1830",
+                "onDark": "#FF8D9D"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F4F7FF"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E6A",
+                  "onDark": "#61E5BE"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F44",
+                  "onDark": "#E56189"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E6A",
+                  "onDark": "#61E5BE"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F44",
+                  "onDark": "#E56189"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B22138",
-                "onDark": "#FF6479"
+                "onLight": "#0E6A61",
+                "onDark": "#57C7BA"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3199,8 +3883,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B22138",
-                "onDark": "#FF6479"
+                "onLight": "#6A0E17",
+                "onDark": "#CE505F"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3209,12 +3893,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B22138",
-                "onDark": "#FF6479"
+                "onLight": "#8E1F44",
+                "onDark": "#E56189"
               },
               "inactive": {
-                "onLight": "#791626",
-                "onDark": "#8C3743"
+                "onLight": "#1F8E6A",
+                "onDark": "#61E5BE"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#765900",
+                "onDark": "#FFC906"
               }
             }
           }
@@ -3226,8 +3916,8 @@
               "onDark": "#9EAFD6"
             },
             "selected": {
-              "onLight": "#B22138",
-              "onDark": "#FF6479"
+              "onLight": "#0E6A61",
+              "onDark": "#57C7BA"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -3359,12 +4049,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#A43C32",
-              "onDark": "#F47768"
+              "onLight": "#75406E",
+              "onDark": "#C080B3"
             },
             "stroke": {
-              "onLight": "#A43C32",
-              "onDark": "#F47768"
+              "onLight": "#75406E",
+              "onDark": "#C080B3"
             }
           }
         },
@@ -3376,12 +4066,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#A43C32",
-                "onDark": "#F47768"
+                "onLight": "#75406E",
+                "onDark": "#C080B3"
               },
               "stroke": {
-                "onLight": "#A43C32",
-                "onDark": "#F47768"
+                "onLight": "#75406E",
+                "onDark": "#C080B3"
               }
             }
           },
@@ -3406,10 +4096,50 @@
             "onDark": "#F47768"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#426C7A",
+                "onDark": "#B0D2DC"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F4F7F8"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E27",
+                  "onDark": "#61E574"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F86",
+                  "onDark": "#E561D2"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E27",
+                  "onDark": "#61E574"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F86",
+                  "onDark": "#E561D2"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#A43C32",
-                "onDark": "#F47768"
+                "onLight": "#75406E",
+                "onDark": "#C080B3"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3418,8 +4148,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#A43C32",
-                "onDark": "#F47768"
+                "onLight": "#288D35",
+                "onDark": "#6BD580"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3428,12 +4158,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#A43C32",
-                "onDark": "#F47768"
+                "onLight": "#8E1F86",
+                "onDark": "#E561D2"
               },
               "inactive": {
-                "onLight": "#702922",
-                "onDark": "#864139"
+                "onLight": "#1F8E27",
+                "onDark": "#61E574"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#9B4B3C",
+                "onDark": "#F0A38C"
               }
             }
           }
@@ -3445,8 +4181,8 @@
               "onDark": "#A6B5BB"
             },
             "selected": {
-              "onLight": "#A43C32",
-              "onDark": "#F47768"
+              "onLight": "#75406E",
+              "onDark": "#C080B3"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -3578,12 +4314,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#A93226",
-              "onDark": "#F06B5E"
+              "onLight": "#7A5700",
+              "onDark": "#D6A43A"
             },
             "stroke": {
-              "onLight": "#A93226",
-              "onDark": "#F06B5E"
+              "onLight": "#7A5700",
+              "onDark": "#D6A43A"
             }
           }
         },
@@ -3595,12 +4331,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#A93226",
-                "onDark": "#F06B5E"
+                "onLight": "#7A5700",
+                "onDark": "#D6A43A"
               },
               "stroke": {
-                "onLight": "#A93226",
-                "onDark": "#F06B5E"
+                "onLight": "#7A5700",
+                "onDark": "#D6A43A"
               }
             }
           },
@@ -3625,10 +4361,50 @@
             "onDark": "#F06B5E"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#923428",
+                "onDark": "#923428"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#2C2118",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#7A5700",
+                  "onDark": "#D6A43A"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#2D7028",
+                  "onDark": "#82C96B"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#7A5700",
+                  "onDark": "#D6A43A"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#2D7028",
+                  "onDark": "#82C96B"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#A93226",
-                "onDark": "#F06B5E"
+                "onLight": "#7A5700",
+                "onDark": "#D6A43A"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3637,8 +4413,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#A93226",
-                "onDark": "#F06B5E"
+                "onLight": "#2D7028",
+                "onDark": "#82C96B"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3647,12 +4423,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#A93226",
-                "onDark": "#F06B5E"
+                "onLight": "#2D7028",
+                "onDark": "#82C96B"
               },
               "inactive": {
-                "onLight": "#73221A",
-                "onDark": "#843B34"
+                "onLight": "#7A5700",
+                "onDark": "#D6A43A"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#40561E",
+                "onDark": "#40561E"
               }
             }
           }
@@ -3664,8 +4446,8 @@
               "onDark": "#6A5746"
             },
             "selected": {
-              "onLight": "#A93226",
-              "onDark": "#F06B5E"
+              "onLight": "#7A5700",
+              "onDark": "#D6A43A"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -3797,12 +4579,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B92E29",
-              "onDark": "#FF625C"
+              "onLight": "#496B18",
+              "onDark": "#8FCB4A"
             },
             "stroke": {
-              "onLight": "#B92E29",
-              "onDark": "#FF625C"
+              "onLight": "#496B18",
+              "onDark": "#8FCB4A"
             }
           }
         },
@@ -3814,12 +4596,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B92E29",
-                "onDark": "#FF625C"
+                "onLight": "#496B18",
+                "onDark": "#8FCB4A"
               },
               "stroke": {
-                "onLight": "#B92E29",
-                "onDark": "#FF625C"
+                "onLight": "#496B18",
+                "onDark": "#8FCB4A"
               }
             }
           },
@@ -3844,10 +4626,50 @@
             "onDark": "#FF625C"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#D8CFC0",
+                "onDark": "#D8CFC0"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F7E8D0"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#6E4D00",
+                  "onDark": "#DBA83A"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#316F25",
+                  "onDark": "#8BCB63"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#6E4D00",
+                  "onDark": "#DBA83A"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#316F25",
+                  "onDark": "#8BCB63"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B92E29",
-                "onDark": "#FF625C"
+                "onLight": "#496B18",
+                "onDark": "#8FCB4A"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3856,8 +4678,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B92E29",
-                "onDark": "#FF625C"
+                "onLight": "#6E4D00",
+                "onDark": "#DBA83A"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -3866,12 +4688,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B92E29",
-                "onDark": "#FF625C"
+                "onLight": "#316F25",
+                "onDark": "#8BCB63"
               },
               "inactive": {
-                "onLight": "#7E1F1C",
-                "onDark": "#8C3633"
+                "onLight": "#6E4D00",
+                "onDark": "#DBA83A"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#F1B84B",
+                "onDark": "#F1B84B"
               }
             }
           }
@@ -3883,8 +4711,8 @@
               "onDark": "#B79D7F"
             },
             "selected": {
-              "onLight": "#B92E29",
-              "onDark": "#FF625C"
+              "onLight": "#496B18",
+              "onDark": "#8FCB4A"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -4016,12 +4844,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#B52336",
-              "onDark": "#FF6072"
+              "onLight": "#6648B8",
+              "onDark": "#A486E8"
             },
             "stroke": {
-              "onLight": "#B52336",
-              "onDark": "#FF6072"
+              "onLight": "#6648B8",
+              "onDark": "#A486E8"
             }
           }
         },
@@ -4033,12 +4861,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#B52336",
-                "onDark": "#FF6072"
+                "onLight": "#6648B8",
+                "onDark": "#A486E8"
               },
               "stroke": {
-                "onLight": "#B52336",
-                "onDark": "#FF6072"
+                "onLight": "#6648B8",
+                "onDark": "#A486E8"
               }
             }
           },
@@ -4063,10 +4891,50 @@
             "onDark": "#FF6072"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#78C9F5",
+                "onDark": "#78C9F5"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F0F6FB"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E51",
+                  "onDark": "#61E59D"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F5C",
+                  "onDark": "#E561AA"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E51",
+                  "onDark": "#61E59D"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F5C",
+                  "onDark": "#E561AA"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#B52336",
-                "onDark": "#FF6072"
+                "onLight": "#6648B8",
+                "onDark": "#A486E8"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -4075,8 +4943,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#B52336",
-                "onDark": "#FF6072"
+                "onLight": "#A1C739",
+                "onDark": "#CAE886"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -4085,12 +4953,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#B52336",
-                "onDark": "#FF6072"
+                "onLight": "#8E1F5C",
+                "onDark": "#E561AA"
               },
               "inactive": {
-                "onLight": "#7B1825",
-                "onDark": "#8C353F"
+                "onLight": "#1F8E51",
+                "onDark": "#61E59D"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#FFB35C",
+                "onDark": "#FFB35C"
               }
             }
           }
@@ -4102,8 +4976,8 @@
               "onDark": "#93ABC0"
             },
             "selected": {
-              "onLight": "#B52336",
-              "onDark": "#FF6072"
+              "onLight": "#6648B8",
+              "onDark": "#A486E8"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -4235,12 +5109,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#A33B3B",
-              "onDark": "#E77474"
+              "onLight": "#445B97",
+              "onDark": "#7D95D1"
             },
             "stroke": {
-              "onLight": "#A33B3B",
-              "onDark": "#E77474"
+              "onLight": "#445B97",
+              "onDark": "#7D95D1"
             }
           }
         },
@@ -4252,12 +5126,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#A33B3B",
-                "onDark": "#E77474"
+                "onLight": "#445B97",
+                "onDark": "#7D95D1"
               },
               "stroke": {
-                "onLight": "#A33B3B",
-                "onDark": "#E77474"
+                "onLight": "#445B97",
+                "onDark": "#7D95D1"
               }
             }
           },
@@ -4282,10 +5156,50 @@
             "onDark": "#E77474"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#5A5A5A",
+                "onDark": "#5A5A5A"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#2D2D2D",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#288E1F",
+                  "onDark": "#6CE561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#851F8E",
+                  "onDark": "#DA61E5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#288E1F",
+                  "onDark": "#6CE561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#851F8E",
+                  "onDark": "#DA61E5"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#A33B3B",
-                "onDark": "#E77474"
+                "onLight": "#445B97",
+                "onDark": "#7D95D1"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -4294,8 +5208,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#A33B3B",
-                "onDark": "#E77474"
+                "onLight": "#9D7C27",
+                "onDark": "#D8BC76"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -4304,12 +5218,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#A33B3B",
-                "onDark": "#E77474"
+                "onLight": "#851F8E",
+                "onDark": "#DA61E5"
               },
               "inactive": {
-                "onLight": "#6F2828",
-                "onDark": "#7F4040"
+                "onLight": "#288E1F",
+                "onDark": "#6CE561"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#414141",
+                "onDark": "#414141"
               }
             }
           }
@@ -4321,8 +5241,8 @@
               "onDark": "#5C5C5C"
             },
             "selected": {
-              "onLight": "#A33B3B",
-              "onDark": "#E77474"
+              "onLight": "#445B97",
+              "onDark": "#7D95D1"
             },
             "stroke": {
               "onLight": "#FFFFFF",
@@ -4454,12 +5374,12 @@
           },
           "selection": {
             "fill": {
-              "onLight": "#A84035",
-              "onDark": "#FF907E"
+              "onLight": "#6A478D",
+              "onDark": "#B58BD0"
             },
             "stroke": {
-              "onLight": "#A84035",
-              "onDark": "#FF907E"
+              "onLight": "#6A478D",
+              "onDark": "#B58BD0"
             }
           }
         },
@@ -4471,12 +5391,12 @@
           "subtitleSegment": {
             "selection": {
               "fill": {
-                "onLight": "#A84035",
-                "onDark": "#FF907E"
+                "onLight": "#6A478D",
+                "onDark": "#B58BD0"
               },
               "stroke": {
-                "onLight": "#A84035",
-                "onDark": "#FF907E"
+                "onLight": "#6A478D",
+                "onDark": "#B58BD0"
               }
             }
           },
@@ -4501,10 +5421,50 @@
             "onDark": "#FF907E"
           },
           "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#3E677A",
+                "onDark": "#C2EAF4"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#24343D",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E29",
+                  "onDark": "#61E57F"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F85",
+                  "onDark": "#F68BDD"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E29",
+                  "onDark": "#61E57F"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F85",
+                  "onDark": "#F68BDD"
+                }
+              }
+            },
             "play": {
               "fill": {
-                "onLight": "#A84035",
-                "onDark": "#FF907E"
+                "onLight": "#6A478D",
+                "onDark": "#D9ACF4"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -4513,8 +5473,8 @@
             },
             "pause": {
               "fill": {
-                "onLight": "#A84035",
-                "onDark": "#FF907E"
+                "onLight": "#6AA52F",
+                "onDark": "#A4DB80"
               },
               "ink": {
                 "onLight": "#FFFFFF",
@@ -4523,12 +5483,18 @@
             },
             "edit": {
               "active": {
-                "onLight": "#A84035",
-                "onDark": "#FF907E"
+                "onLight": "#8E1F85",
+                "onDark": "#F68BDD"
               },
               "inactive": {
-                "onLight": "#722C24",
-                "onDark": "#8C4F45"
+                "onLight": "#1F8E29",
+                "onDark": "#61E57F"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#A8412C",
+                "onDark": "#FFC5AB"
               }
             }
           }
@@ -4540,8 +5506,8 @@
               "onDark": "#526A75"
             },
             "selected": {
-              "onLight": "#A84035",
-              "onDark": "#FF907E"
+              "onLight": "#6A478D",
+              "onDark": "#B58BD0"
             },
             "stroke": {
               "onLight": "#FFFFFF",

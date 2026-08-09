@@ -27,11 +27,6 @@ struct WaveformVADRunPopupView: View {
         case speaker
     }
 
-    /// Height the merged menu asks for, clamped to the dismissal-scrim safe
-    /// viewport. Four tabs plus a pinned run bar need more room than the
-    /// three-tab popup used, and the tallest tab (the model list) scrolls.
-    static let safeVerticalInset: CGFloat = 18
-
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
     let hasExistingClipSplits: Bool
@@ -228,20 +223,17 @@ struct WaveformVADRunPopupView: View {
 
     var body: some View {
         ZStack {
-            editorInterfaceSettings.palette.overlayScrim
-                .ignoresSafeArea()
-                .onTapGesture(perform: onDismiss)
+            PrimaryEditorPopupScrim(
+                color: editorInterfaceSettings.palette.overlayScrim,
+                onDismiss: onDismiss
+            )
 
             GeometryReader { proxy in
                 // Subtitle, Auto Caption, Settings and Chapters share one
                 // measured outer frame. Every tab scrolls inside this frame.
-                let preferredSize = PopupViewportPolicy.primaryEditorPreferredSize(
-                    compact: horizontalSizeClass == .compact
-                )
-                let panelSize = PopupViewportPolicy.panelSize(
-                    preferred: preferredSize,
-                    viewport: proxy.size,
-                    verticalMargin: Self.safeVerticalInset * 2
+                let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+                    compact: horizontalSizeClass == .compact,
+                    viewport: proxy.size
                 )
                 VStack(alignment: .leading, spacing: 12) {
                     header

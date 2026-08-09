@@ -148,8 +148,8 @@ struct EditorSettingsPopupView: View {
         let chromeStyle = editorInterfaceSettings.palette
         let activeCategory = normalizedSelectedCategory
         GeometryReader { proxy in
-            let panelSize = PopupViewportPolicy.panelSize(
-                preferred: CGSize(width: popupWidth, height: popupHeight),
+            let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+                compact: usesCompactPopupLayout,
                 viewport: proxy.size
             )
             let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
@@ -165,9 +165,9 @@ struct EditorSettingsPopupView: View {
             let panelInset: CGFloat = isViewportConstrained ? 4 : 5
             let footerSupplementalInset = max(0, 14 - panelInset)
             ZStack {
-            chromeStyle.overlayScrim
-                .ignoresSafeArea()
-                .onTapGesture {
+            PrimaryEditorPopupScrim(
+                color: chromeStyle.overlayScrim,
+                onDismiss: {
                     let changed = effectiveSettingsForSave.normalized != originalSettingsSnapshot?.normalized
                     if changed {
                         isSaveConfirmationPresented = true
@@ -175,6 +175,7 @@ struct EditorSettingsPopupView: View {
                         onDismiss()
                     }
                 }
+            )
 
             ZStack(alignment: .topLeading) {
                 Rectangle()

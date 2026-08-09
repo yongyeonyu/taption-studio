@@ -164,8 +164,8 @@ struct ChapterMenuDiscoverabilityTests {
 
     @Test func copyIsDisabledRatherThanHiddenWhileEmpty() throws {
         // "막다른 길 금지": an empty list still shows the copy button (so the
-        // reader learns what the panel is for) but cannot fire it, and the
-        // add-a-chapter action sits right above it.
+        // reader learns what the panel is for) but cannot fire it. Add remains
+        // available in the shared footer at the bottom-left.
         let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
         let footer = try sourceSlice(
             in: panel,
@@ -182,6 +182,65 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(footer.contains("editorInterfaceSettings.palette"))
         #expect(!footer.contains("Color(red:"))
         #expect(!footer.contains("#colorLiteral"))
+    }
+
+    @Test func chapterActionsStayInTheSharedBottomFooterForEveryState() throws {
+        let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        let emptyBranch = try sourceSlice(
+            in: panel,
+            from: "if entries.isEmpty {",
+            to: "} else {"
+        )
+        let footer = try sourceSlice(
+            in: panel,
+            from: "HStack(spacing: 10) {",
+            to: "private func chapterFooterButton("
+        )
+
+        #expect(emptyBranch.contains("AppUIStrings.chapterListEmptyMessage"))
+        #expect(emptyBranch.contains("label.chapters.empty"))
+        #expect(!emptyBranch.contains("button.chapters.add_at_playhead"))
+        #expect(footer.contains("button.chapters.add_at_playhead"))
+        #expect(footer.contains("button.chapters.copy"))
+        #expect(footer.contains("button.chapters.list_close"))
+        #expect(!footer.contains("if !entries.isEmpty"))
+    }
+
+    @Test func primaryEditorPopupsShareSizeAndLeaveTheBottomMenuInteractive() throws {
+        for path in [
+            "Taption/UI/Release/ChapterNavigationListPanelView.swift",
+            "Taption/UI/Release/WaveformVADRunPopupView.swift",
+            "Taption/UI/Release/SubtitleStylePanelView.swift",
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        ] {
+            let source = try sourceText(path)
+            #expect(source.contains("PopupViewportPolicy.primaryEditorPanelSize("))
+            #expect(source.contains("PrimaryEditorPopupScrim("))
+        }
+
+        let scrim = try sourceText("Taption/UI/Common/TaptionControlMetrics.swift")
+        #expect(scrim.contains("struct PrimaryEditorPopupScrim: View"))
+        #expect(scrim.contains("EditorBottomMenuLayoutMetrics.minimumPadHeight"))
+        #expect(scrim.contains("EditorBottomMenuLayoutMetrics.minimumPhoneHeight"))
+        #expect(scrim.contains(".allowsHitTesting(false)"))
+    }
+
+    @Test func chapterSubtitleAutoCaptionAndSettingsReplaceOneAnotherFromTheBottomMenu() throws {
+        let source = try sourceText("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
+        #expect(source.contains("case chapterList"))
+        #expect(source.contains("preserving: .chapterList"))
+        #expect(source.contains("if popup != .chapterList"))
+        #expect(source.contains("onDismissChapterNavigationList()"))
+
+        let canvas = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        #expect(canvas.contains("isChapterNavigationListPresented"))
+        #expect(canvas.contains("return .youTubeChapters"))
+
+        let content = try sourceText("Taption/ContentView.swift")
+        #expect(content.contains(
+            "isChapterNavigationListPresented: model.isChapterNavigationListPresented"
+        ))
+        #expect(content.contains("model.isChapterNavigationListPresented = false"))
     }
 
     @Test func phoneMenusPlaceChaptersImmediatelyAfterVoice() throws {
@@ -228,12 +287,11 @@ struct ChapterMenuDiscoverabilityTests {
             from: "if entries.isEmpty {",
             to: "} else {"
         )
-        // Guidance text AND a control that acts on it.
+        // Guidance stays in the empty content region. The action itself lives
+        // in the common bottom footer, tested above.
         #expect(emptyBranch.contains("AppUIStrings.chapterListEmptyMessage"))
-        #expect(emptyBranch.contains("AppUIStrings.chapterListAddAtPlayheadTitle"))
-        #expect(emptyBranch.contains("onAddChapterAtPlayhead"))
-        #expect(emptyBranch.contains("button.chapters.add_at_playhead"))
         #expect(emptyBranch.contains("label.chapters.empty"))
+        #expect(!emptyBranch.contains("button.chapters.add_at_playhead"))
 
         // Palette tokens only — no colour literals in the surface we touched.
         #expect(!emptyBranch.contains("Color(red:"))

@@ -166,8 +166,8 @@ struct SubtitleStylePopupView: View {
                 containerSize: proxy.size,
                 keyboardHeight: keyboardHeight
             )
-            let panelSize = PopupViewportPolicy.panelSize(
-                preferred: CGSize(width: popupWidth, height: popupHeight),
+            let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+                compact: horizontalSizeClass == .compact,
                 viewport: placement.availableRect.size
             )
             let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
@@ -180,9 +180,9 @@ struct SubtitleStylePopupView: View {
                 )
             )
             ZStack {
-            editorInterfaceSettings.palette.overlayScrim
-                .ignoresSafeArea()
-                .onTapGesture {
+            PrimaryEditorPopupScrim(
+                color: editorInterfaceSettings.palette.overlayScrim,
+                onDismiss: {
                     let changed = Self.hasPendingChanges(
                         settings: settings,
                         draft: draft,
@@ -195,6 +195,7 @@ struct SubtitleStylePopupView: View {
                         onCancel()
                     }
                 }
+            )
 
             VStack(
                 alignment: .leading,

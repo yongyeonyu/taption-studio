@@ -595,7 +595,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
 
         #expect(navigationPreparation.contains("clearsActiveSubtitleSelectionMove: true"))
-        #expect(!navigationPreparation.contains("dismissTransientMainMenuPopups"))
+        #expect(navigationPreparation.contains("dismissTransientMainMenuPopups()"))
         #expect(popupPreparation.contains("dismissTransientMainMenuPopups(except: popup)"))
         #expect(auxiliaryPreparation.contains("clearsActiveSubtitleSelectionMove: false"))
         #expect(auxiliaryPreparation.contains("dismissTransientMainMenuPopups()"))
@@ -621,11 +621,18 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         // Menu merge: `waveformVAD` is gone as a separate popup route — the VAD,
         // cut and speaker surfaces are tabs of `whisperRecognition` now, so one
         // route covers them.
-        for popup in ["settings", "subtitleStyle", "whisperRecognition", "phoneMoreMenu"] {
+        for popup in [
+            "settings",
+            "subtitleStyle",
+            "whisperRecognition",
+            "chapterList",
+            "phoneMoreMenu"
+        ] {
             #expect(source.contains("preserving: .\(popup)"))
             #expect(source.contains("if popup != .\(popup)"))
         }
         #expect(!source.contains("preserving: .waveformVAD"))
+        #expect(source.contains("onDismissChapterNavigationList()"))
     }
 
     @Test func deliberateTextTapEntryClearsExplicitHideLatchBeforeAdmission() throws {
@@ -859,7 +866,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let source = try sourceFile("Taption/UI/Release/WaveformVADRunPopupView.swift")
         let bodySource = try sourceSlice(source, from: "var body: some View", to: "private var header")
 
-        #expect(bodySource.contains(".onTapGesture(perform: onDismiss)"))
+        #expect(bodySource.contains("PrimaryEditorPopupScrim("))
+        #expect(bodySource.contains("onDismiss: onDismiss"))
         #expect(!source.contains("Text(\"Cancel\")"))
         #expect(!source.contains("Button(\"Cancel\""))
     }

@@ -35,19 +35,17 @@ struct ChapterNavigationListPanelView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let panelSize = PopupViewportPolicy.panelSize(
-                preferred: PopupViewportPolicy.primaryEditorPreferredSize(
-                    compact: horizontalSizeClass == .compact
-                ),
+            let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+                compact: horizontalSizeClass == .compact,
                 viewport: proxy.size
             )
             ZStack {
             // Lighter than the export popup's 0.58: the point of this surface is
             // to watch the playhead land while it stays open.
-            Color.black.opacity(0.28)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onClose)
+            PrimaryEditorPopupScrim(
+                color: Color.black.opacity(0.28),
+                onDismiss: onClose
+            )
 
             VStack(alignment: .leading, spacing: 12) {
                 Text(appUILocalization.text(AppUIStrings.chapterListTitle))
@@ -58,36 +56,20 @@ struct ChapterNavigationListPanelView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 if entries.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(appUILocalization.text(AppUIStrings.chapterListEmptyMessage))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.bodyFontSize,
-                                weight: .regular
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("label.chapters.empty")
-
-                        Button(
-                            appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
-                            action: onAddChapterAtPlayhead
+                    Text(appUILocalization.text(AppUIStrings.chapterListEmptyMessage))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(
+                            maxWidth: .infinity,
+                            maxHeight: .infinity,
+                            alignment: .topLeading
                         )
-                            .buttonStyle(.plain)
-                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                            .frame(
-                                minWidth: 160,
-                                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
-                            )
-                            .background(editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24))
-                            .taptionSoftControlChrome(
-                                border: editorInterfaceSettings.palette
-                                    .clipEmphasisAccent.opacity(0.72)
-                            )
-                            .accessibilityIdentifier("button.chapters.add_at_playhead")
-                    }
-                    .padding(.vertical, 14)
+                        .padding(.vertical, 14)
+                        .accessibilityIdentifier("label.chapters.empty")
                 } else {
                     ScrollView {
                         VStack(spacing: 0) {
@@ -113,23 +95,18 @@ struct ChapterNavigationListPanelView: View {
                 }
 
                 HStack(spacing: 10) {
-                    // Owner 2026-08-04: the add-at-playhead action lives in the
-                    // footer's bottom-left for the non-empty list too, so a
-                    // marker can be dropped without emptying the list first.
-                    if !entries.isEmpty {
-                        chapterFooterButton(
-                            title: appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
-                            accessibilityID: "button.chapters.add_at_playhead",
-                            foreground: editorInterfaceSettings.palette.chromeInk(1),
-                            background: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24),
-                            border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
-                            action: onAddChapterAtPlayhead
-                        )
-                    }
+                    chapterFooterButton(
+                        title: appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
+                        accessibilityID: "button.chapters.add_at_playhead",
+                        foreground: editorInterfaceSettings.palette.chromeInk(1),
+                        background: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24),
+                        border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
+                        action: onAddChapterAtPlayhead
+                    )
                     Spacer(minLength: 0)
                     // Disabled rather than hidden while empty: the reader can
-                    // see that copying is what this panel is for, and the
-                    // "add chapter here" action sits directly above it.
+                    // see that copying is what this panel is for, while the
+                    // matching add action remains available in this footer.
                     chapterFooterButton(
                         title: appUILocalization.text(AppUIStrings.chapterExportCopyTitle),
                         accessibilityID: "button.chapters.copy",

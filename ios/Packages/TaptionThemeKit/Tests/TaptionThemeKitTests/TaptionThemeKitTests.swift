@@ -19,12 +19,12 @@ struct TaptionThemeKitTests {
         #expect(catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(catalog.themes.map(\.id) == Self.themeIDs)
         #expect(catalog.themes.count == 21)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 90)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 104)
 
         for theme in catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 90)
+            #expect(theme.colors.count == 104)
         }
     }
 

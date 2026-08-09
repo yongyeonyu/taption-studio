@@ -2061,7 +2061,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "backward.fill",
                 accessibilityID: "button.video.prevCut",
                 isEnabled: isVideoLoaded,
-                accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
+                accentColor: editorInterfaceSettings.palette.playbackJumpInk,
                 showsAccent: true,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
@@ -2073,6 +2073,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.left",
                 accessibilityID: "button.video.prevFrame",
                 isEnabled: isVideoLoaded,
+                inactiveIconColor: editorInterfaceSettings.palette.playbackStepInk,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
@@ -2153,8 +2154,8 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                // The pencil stays in the shared red family. Normal uses its
-                // darker inactive red; edit uses the full red token.
+                // Normal and edit mode use the theme's authored contrasting
+                // pair so the same button communicates its two actions.
                 accentColor: editorInterfaceSettings.palette.pencilEditInk,
                 showsAccent: isEditModeActive,
                 inactiveIconColor: editorInterfaceSettings.palette.pencilNormalInk,
@@ -2190,11 +2191,8 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isVideoLoaded,
                 firesActionOnTouchDown: true,
                 showsTabTimingIcon: true,
-                accentColor: Color.playheadAccent(
-                    for: .moving,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
                 showsAccent: false,
+                inactiveIconColor: editorInterfaceSettings.palette.playbackAlignHereInk,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.72,
@@ -2205,6 +2203,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.right",
                 accessibilityID: "button.video.nextFrame",
                 isEnabled: isVideoLoaded,
+                inactiveIconColor: editorInterfaceSettings.palette.playbackStepInk,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
@@ -2216,7 +2215,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "forward.fill",
                 accessibilityID: "button.video.nextCut",
                 isEnabled: isVideoLoaded,
-                accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
+                accentColor: editorInterfaceSettings.palette.playbackJumpInk,
                 showsAccent: true,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
@@ -2489,12 +2488,11 @@ struct VideoTransportButton: View {
     /// quiet island fill. Visual only: size, hit target and gestures are
     /// byte-identical, and the disabled state falls back to the standard path.
     var fillsAccentBackground = false
-    /// Optional mode-off tint. The subtitle pencil is explicitly white while
-    /// inactive, independent of the light/dark control appearance.
+    /// Optional mode-off tint authored by the current theme.
     var inactiveIconColor: Color? = nil
-    /// Resolve the accent from this button's own environment settings
-    /// (scissors: playheadSliceAction → blue/yellow) so the tint tracks
-    /// settings changes even when an ancestor's body did not re-evaluate.
+    /// Resolve the accent from this button's own environment settings so a
+    /// two-action control follows its theme-authored contrasting pair even
+    /// when an ancestor's body did not re-evaluate.
     var tintFollowsPlayheadSliceAction = false
     var eraserTarget: TimelineSliceEditTarget? = nil
     let size: CGFloat
@@ -2746,10 +2744,12 @@ struct VideoTransportButton: View {
 
     private var resolvedAccentColor: Color? {
         if tintFollowsPlayheadSliceAction {
-            return ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction)
+            return editorInterfaceSettings.palette.playbackSliceInk(
+                for: editorInterfaceSettings.playheadSliceAction
+            )
         }
         if let eraserTarget {
-            return ScissorsTintPolicy.color(for: eraserTarget)
+            return editorInterfaceSettings.palette.playbackEraseInk(for: eraserTarget)
         }
         return accentColor
     }
@@ -2766,7 +2766,7 @@ struct VideoTransportButton: View {
                 return accentColor
             }
             // The accent IS the mode indicator on toggle-capable buttons
-            // (scissors: yellow=clip cut, blue=subtitle cut) and must survive
+            // (clip/subtitle use the theme's contrasting pair) and must survive
             // the disabled state — the long-press mode switch stays available
             // there. Plain accented buttons (clip skip) fall through to the
             // standard disabled color instead of a misleading dimmed accent.

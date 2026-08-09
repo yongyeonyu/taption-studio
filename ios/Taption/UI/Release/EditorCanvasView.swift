@@ -269,6 +269,8 @@ struct EditorCanvasView: View {
     let onExportLuma: () -> Void
     // Q2 YouTube chapter export (markers -> "m:ss title" -> clipboard + share).
     // Owner P2 #2: opens the chapter navigation list panel (jump to chapter).
+    var isChapterNavigationListPresented: Bool = false
+    var onDismissChapterNavigationList: () -> Void = {}
     var onShowYouTubeChapterList: () -> Void = {}
     let onCancelSubtitleVideoExport: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
@@ -753,6 +755,9 @@ struct EditorCanvasView: View {
         }
         if isWhisperRecognitionPopupPresented {
             return .stt
+        }
+        if isChapterNavigationListPresented {
+            return .youTubeChapters
         }
         if voiceScriptState.isActive
             || voiceInputSpeechSessionState != nil

@@ -12,13 +12,13 @@ struct EditorThemePaletteCatalogTests {
         #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
         #expect(Self.catalog.themes.count == 21)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 90)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 104)
         #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
 
         for theme in Self.catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 90)
+            #expect(theme.colors.count == 104)
         }
     }
 
@@ -31,9 +31,9 @@ struct EditorThemePaletteCatalogTests {
         #expect(bindings[EditorThemeRoleID.information] == EditorThemeColorID.accentB)
         #expect(bindings[EditorThemeRoleID.secondaryAction] == EditorThemeColorID.accentB)
         #expect(Self.catalog.stateRules.disabledOpacity == 0.38)
-        #expect(EditorThemeColorID.pairedThemeBases.count == 39)
+        #expect(EditorThemeColorID.pairedThemeBases.count == 46)
 
-        let independentlyEditableRedItems: Set<String> = [
+        let independentlyEditableSelectionAndTransportItems: Set<String> = [
             EditorThemeColorID.subtitleEditorSilenceAddActive,
             EditorThemeColorID.subtitleEditorSilenceAddInactive,
             EditorThemeColorID.subtitleEditorClose,
@@ -45,6 +45,13 @@ struct EditorThemePaletteCatalogTests {
             EditorThemeColorID.timelineSilenceSelectionStroke,
             EditorThemeColorID.timelineSilenceAdd,
             EditorThemeColorID.timelineFitDuration,
+            EditorThemeColorID.timelineJumpInk,
+            EditorThemeColorID.timelineStepInk,
+            EditorThemeColorID.timelineSliceClipInk,
+            EditorThemeColorID.timelineSliceSubtitleInk,
+            EditorThemeColorID.timelineEraseClipInk,
+            EditorThemeColorID.timelineEraseSubtitleInk,
+            EditorThemeColorID.timelineAlignHereInk,
             EditorThemeColorID.timelinePlayFill,
             EditorThemeColorID.timelinePauseFill,
             EditorThemeColorID.timelineEditActive,
@@ -56,7 +63,7 @@ struct EditorThemePaletteCatalogTests {
             EditorThemeColorID.globalCanvasSilenceSegment,
             EditorThemeColorID.videoCanvasClose
         ]
-        #expect(independentlyEditableRedItems.count == 21)
+        #expect(independentlyEditableSelectionAndTransportItems.count == 28)
     }
 
     @Test func approvedThemePairsStayPinned() {
@@ -143,6 +150,34 @@ struct EditorThemePaletteCatalogTests {
             ))
             #expect(palette.playbackPlayAccent == definition.pairedColor(
                 EditorThemeColorID.timelinePlayFill,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackJumpInk == definition.pairedColor(
+                EditorThemeColorID.timelineJumpInk,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackStepInk == definition.pairedColor(
+                EditorThemeColorID.timelineStepInk,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackSliceInk(for: .clip) == definition.pairedColor(
+                EditorThemeColorID.timelineSliceClipInk,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackSliceInk(for: .subtitle) == definition.pairedColor(
+                EditorThemeColorID.timelineSliceSubtitleInk,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackEraseInk(for: .clip) == definition.pairedColor(
+                EditorThemeColorID.timelineEraseClipInk,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackEraseInk(for: .subtitle) == definition.pairedColor(
+                EditorThemeColorID.timelineEraseSubtitleInk,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.playbackAlignHereInk == definition.pairedColor(
+                EditorThemeColorID.timelineAlignHereInk,
                 onLightSurface: lowerIsLight
             ))
             #expect(palette.pencilEditInk == definition.pairedColor(
@@ -384,6 +419,11 @@ struct EditorThemePaletteCatalogTests {
         #expect(transport.contains("palette.playbackStopAccent"))
         #expect(transport.contains("palette.playbackPlayInk"))
         #expect(transport.contains("palette.playbackStopInk"))
+        #expect(transport.contains("palette.playbackJumpInk"))
+        #expect(transport.contains("palette.playbackStepInk"))
+        #expect(transport.contains("palette.playbackSliceInk"))
+        #expect(transport.contains("palette.playbackEraseInk"))
+        #expect(transport.contains("palette.playbackAlignHereInk"))
 
         let subtitleEditor = try Self.sourceFile(
             "Taption/UI/Release/SubtitleEditorRowComponents.swift"

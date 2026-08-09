@@ -11,6 +11,48 @@ enum TaptionControlMetrics {
     static let textButtonHorizontalPadding: CGFloat = 16
 }
 
+/// Shared modal scrim for the four primary editor popups.
+///
+/// The popup still dims the complete editor, but the bottom menu band remains
+/// interactive so Chapters, Subtitle, Auto Caption and Settings can replace
+/// one another with one tap instead of requiring an explicit close first.
+struct PrimaryEditorPopupScrim: View {
+    let color: Color
+    let onDismiss: () -> Void
+
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    var body: some View {
+        GeometryReader { proxy in
+            let bottomMenuPassThroughHeight = max(
+                0,
+                (horizontalSizeClass == .compact
+                    ? EditorBottomMenuLayoutMetrics.minimumPhoneHeight
+                    : EditorBottomMenuLayoutMetrics.minimumPadHeight)
+                    + proxy.safeAreaInsets.bottom
+            )
+
+            ZStack {
+                color
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+
+                VStack(spacing: 0) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onDismiss)
+
+                    Color.clear
+                        .frame(height: bottomMenuPassThroughHeight)
+                        .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Shared visual hierarchy for the editor chrome.
 ///
 /// General Korean/UI copy uses the system face. Call sites opt into a
