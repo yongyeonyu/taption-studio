@@ -23,8 +23,18 @@ struct VideoFileMetadataStagedLoadTests {
         #expect(core.metadata.duration == combined.duration)
         #expect(core.metadata.fps == combined.fps)
         #expect(core.metadata.resolution == combined.resolution)
-        // Core never carries the supplement's fields.
-        #expect(core.metadata.details == .empty)
+        // Stage 1 now carries the identity-stable fields available from the
+        // video track load it already performs. Supplement-only fields remain
+        // unresolved until stage 2.
+        #expect(core.metadata.details.isAwaitingSupplement)
+        #expect(core.metadata.details.container == combined.details.container)
+        #expect(core.metadata.details.codec == combined.details.codec)
+        #expect(core.metadata.details.chromaSubsampling == combined.details.chromaSubsampling)
+        #expect(core.metadata.details.pixelFormat == combined.details.pixelFormat)
+        #expect(core.metadata.details.hdrSummary == combined.details.hdrSummary)
+        #expect(core.metadata.details.videoBitDepth == combined.details.videoBitDepth)
+        #expect(core.metadata.details.audioSummary == nil)
+        #expect(core.metadata.details.audioTrackCount == nil)
         #expect(core.metadata.sourceTimecode == nil)
         // Frame identity: the frame count derived from core values matches the
         // one derived from the combined load bit-for-bit.

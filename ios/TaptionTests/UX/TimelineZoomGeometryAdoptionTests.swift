@@ -370,7 +370,7 @@ struct TimelineZoomGeometryAdoptionTests {
             // 666: the geometry writer must stay out of the playback path,
             // where the position publisher already owns the clock's geometry.
             #expect(
-                body.contains("guard !renderClock.isDisplayLinkActive else {"),
+                body.contains("guard !renderClock.hasActivePlaybackClaim else {"),
                 "\(helper) lost the playback exclusion that fixed the 666 reverse"
             )
         }

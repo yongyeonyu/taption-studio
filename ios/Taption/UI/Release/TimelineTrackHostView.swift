@@ -1456,8 +1456,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     /// timeline, so the tick recomputes the offset from the time anchor); it is
     /// passed for completeness only.
     ///
-    /// IMPORTANT!! A running display link means playback owns this clock, and
-    /// while it plays the position publisher rewrites its geometry on every
+    /// IMPORTANT!! An active playback claim means the position publisher owns
+    /// this clock, and while it plays the publisher rewrites its geometry on every
     /// model publish — a second writer here is redundant, and 666 proved it is
     /// not harmless. `interaction_project_playback_retained_subtitle_sync` in
     /// both present modes (`D0A78DE5-…` and the `present-b` lane, identical
@@ -1472,7 +1472,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     /// than the counter relaxed. Zoom cannot change without a canvas body
     /// update, and that same update runs the publisher's geometry write.
     private func settlingTickOnMaterializedGeometry() {
-        guard !renderClock.isDisplayLinkActive else {
+        guard !renderClock.hasActivePlaybackClaim else {
             // Exactly the pre-665 playback path: one tick, no geometry writer.
             renderClock.requestSettlingTick()
             return
@@ -3785,14 +3785,14 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     /// behavior stands.
     ///
     /// IMPORTANT!! The playback exclusion is the 666 regression fix and applies
-    /// to both hosts that feed this clock: while a display link is running the
-    /// publisher already rewrites the geometry every model publish, and a second
+    /// to both hosts that feed this clock: while playback is active the publisher
+    /// already rewrites the geometry every model publish, and a second
     /// writer in front of a re-materialization settling tick turned two
     /// byte-identical ticks into two applied transforms, one of them backwards
     /// (`retained_subtitle_transform_reverse_count` 0 -> 1). See
     /// `settlingTickOnMaterializedGeometry()` for the full record.
     func synchronizeRenderClockGeometry() {
-        guard !renderClock.isDisplayLinkActive else {
+        guard !renderClock.hasActivePlaybackClaim else {
             // Config changes while playing keep the pre-665 path exactly.
             renderClock.requestSettlingTick()
             return

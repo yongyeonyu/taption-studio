@@ -263,7 +263,11 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
     }
 
     func testNoAudioFallbackFixtureReturnsNoSpeechRanges() {
-        let fixtureURL = URL(fileURLWithPath: "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/no_audio_fallback_8s.mp4")
+        let fixtureURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/no_audio_fallback_8s.mp4")
         let expectation = expectation(description: "no-audio fixture extraction")
         var capturedResult: AudioSpeechRegionExtractionResult?
 

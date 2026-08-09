@@ -475,9 +475,9 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
         #expect(hold.heldResidentViewportCount == idle)
     }
 
-    /// Every retained-page lane resolves capacity through the shared accessor
-    /// with no arguments, so all of them inherit the same gate and the same
-    /// held grant by construction.
+    /// Every retained-page lane resolves capacity through either the shared
+    /// accessor or the immutable retained-page resolution produced by that
+    /// accessor, so all lanes inherit the same gate and held grant.
     @Test func everyRetainedPageLaneResolvesCapacityThroughTheSharedHold() throws {
         for path in [
             "Taption/Core/Engine/Waveform/WaveformRetainedRenderWindowPolicy.swift",
@@ -493,11 +493,19 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
             let sharedCalls = source.components(
                 separatedBy: "currentResidentViewportCount()"
             ).count - 1
+            let sharedResolutionReads = source.components(
+                separatedBy: "retainedPageResolution?.residentViewportCount"
+            ).count - 1
 
-            #expect(calls > 0)
-            // A lane that supplied its own gate or its own carrier could opt a
-            // page out of the hold, which is the exact build-34 defect.
-            #expect(calls == sharedCalls)
+            #expect(sharedCalls > 0 || sharedResolutionReads > 0)
+            if calls > 0 {
+                // A lane that supplied its own gate or carrier could opt a
+                // page out of the hold, which is the exact build-34 defect.
+                #expect(calls == sharedCalls)
+            }
+            if sharedResolutionReads > 0 {
+                #expect(source.contains("minimumResidentViewportCount"))
+            }
         }
     }
 

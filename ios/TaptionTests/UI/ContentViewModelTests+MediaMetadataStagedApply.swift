@@ -31,7 +31,9 @@ struct MediaMetadataStagedApplyTests {
         // the timeline grid.
         let totalFramesAfterCore = model.videoState.totalFrames
         let fpsAfterCore = model.videoState.fps
-        await waitForViewModelTasks(until: { model.videoState.details.codec != nil })
+        await waitForViewModelTasks(until: {
+            !model.videoState.details.isAwaitingSupplement
+        })
         #expect(model.videoState.details.codec != nil)
         #expect(model.videoState.totalFrames == totalFramesAfterCore)
         #expect(model.videoState.fps == fpsAfterCore)

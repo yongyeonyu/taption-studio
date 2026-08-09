@@ -429,7 +429,11 @@ struct VideoSurfaceDragOwnershipClaimTests {
         #expect(source.contains("isVideoLoaded: isVideoLoaded"))
         #expect(source.contains("isCanvasControlsPresented: isCanvasControlsPresented"))
         #expect(source.contains("isCanvasAdjustModeActive: isCanvasAdjustModeActive"))
-        #expect(source.contains("var isOwnershipEnabled: Bool { ownershipEnablement.isEnabled }"))
+        #expect(
+            source.contains(
+                "var isOwnershipEnabled: Bool { inputEnabled && ownershipEnablement.isEnabled }"
+            )
+        )
     }
 
     private func sourceText(_ path: String) throws -> String {

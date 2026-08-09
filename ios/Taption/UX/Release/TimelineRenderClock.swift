@@ -683,6 +683,11 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         refreshCoordinator.hasLease(for: self)
     }
 
+    /// Playback ownership is distinct from a mounted refresh lease. Paused
+    /// dirty settlement also mounts a one-shot lease, but must not block a
+    /// newly materialized surface from adopting its committed zoom geometry.
+    var hasActivePlaybackClaim: Bool { isPlaying }
+
     var pendingDirtyGeneration: UInt64? {
         dirtyGenerationState.pendingGeneration
     }

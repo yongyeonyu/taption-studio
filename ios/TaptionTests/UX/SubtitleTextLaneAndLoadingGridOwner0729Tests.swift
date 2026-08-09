@@ -61,7 +61,8 @@ struct SubtitleTextLaneAndLoadingGridOwner0729Tests {
     // MARK: - 1. the subtitle text lane actually got longer
 
     /// The edit-log column and the 16pt gap ahead of it left the lane budget.
-    /// 68 + 16 = 84pt back to the caption, and nothing else in the budget moved.
+    /// The later fixed marker slot consumes 14 + 16pt of that reclaimed width,
+    /// leaving a net 54pt for the caption.
     @Test func editLogColumnLeftTheFixedLaneBudgetAndGaveItsWidthToTheText() {
         let legacyFixedLaneBudget: CGFloat = 200
         let reclaimed = legacyFixedLaneBudget
@@ -69,8 +70,10 @@ struct SubtitleTextLaneAndLoadingGridOwner0729Tests {
         #expect(
             reclaimed == SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth
                 + SubtitleEditorPanelLayoutMetrics.rowLaneSpacing
+                - SubtitleEditorRowWarningPresentation.reservedWidth
+                - SubtitleEditorPanelLayoutMetrics.rowLaneSpacing
         )
-        #expect(reclaimed == 84)
+        #expect(reclaimed == 54)
         // The warning slot and the delete control stay reserved — the trailing
         // lane must not shift between a warned and an unwarned row.
         #expect(
@@ -114,8 +117,8 @@ struct SubtitleTextLaneAndLoadingGridOwner0729Tests {
         for visibleCellCount in [0, 1, 2] {
             let rendered = renderedTimeColumn(visibleCellCount: visibleCellCount)
             let spacing = SubtitleEditorPanelLayoutMetrics.rowLaneSpacing
-            // time → content, content → Spacer(8) → trailing lane, warning,
-            // → Del, Del + its 2pt trailing padding.
+            // time → content, content → Spacer(8) → trailing lane,
+            // fixed marker/warning pair → Del, Del + its 2pt trailing padding.
             let drawnLane = scrollViewportWidth
                 - SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows
                 - SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding
@@ -123,8 +126,8 @@ struct SubtitleTextLaneAndLoadingGridOwner0729Tests {
                 - rendered
                 - spacing
                 - (spacing + 8 + spacing)
-                - SubtitleEditorRowWarningPresentation.reservedWidth
-                - spacing
+                - SubtitleEditorRowWarningPresentation.reservedWidth * 2
+                - spacing * 2
                 - SubtitleEditorDeleteControlVisualContract.hitTargetSize
                 - 2
 

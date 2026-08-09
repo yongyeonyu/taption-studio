@@ -18,6 +18,30 @@ struct TaptionArchitectureBoundaryTests {
         "@testable import Taption"
     ])
 
+    /// Explicit app seams approved by CODEMAP to consume packaged interaction,
+    /// presentation, diagnostics and speech policies directly. New paths must
+    /// still enter through Core/Engine or be added deliberately to this list.
+    private static let approvedDirectEngineSeams = Set([
+        "Core/Common/Diagnostics/UISurfaceVisibilityCheck.swift",
+        "Core/Common/Help/HelpContent.swift",
+        "Core/Release/Speech/FluidAudioSpeakerDiarizer.swift",
+        "Core/Release/Speech/SpeakerDiarization.swift",
+        "UI/Common/SharedEditorBottomMenuViews.swift",
+        "UI/Release/ContentViewModel+SpeakerDiarization.swift",
+        "UI/Release/EditorCanvasView+Popups.swift",
+        "UI/Release/TimelineTrackHostView.swift",
+        "UI/Release/TimelineWaveformGPUScene.swift",
+        "UI/Release/VideoPlayerPanelView.swift",
+        "UI/Release/VideoTimelinePopupViews.swift",
+        "UX/Common/EditorChromePalette.swift",
+        "UX/Release/BottomMenuPresentation.swift",
+        "UX/Release/HomeRecentProjectTrackpadRoutingPolicy.swift",
+        "UX/Release/SubtitleSplitTrackpadHandleRoutingPolicy.swift",
+        "UX/Release/TouchWidgetTrackpadPresentationPolicy.swift",
+        "UX/Release/TrackpadFrameDetentPolicy.swift",
+        "UX/Release/VideoFrameJumpTrackpadRoutingPolicy.swift"
+    ])
+
     @Test("TaptionCoreEngine package stays UI and app free")
     func packageSourcesHaveNoPresentationOrAppImports() throws {
         let packageRoot = Self.iosRootURL
@@ -54,14 +78,20 @@ struct TaptionArchitectureBoundaryTests {
         for file in sourceFiles
         where !file.standardizedFileURL.path.hasPrefix(engineRoot) {
             let source = try String(contentsOf: file, encoding: .utf8)
-            if source.contains("import TaptionCoreEngine") || source.contains("TaptionCoreEngine.") {
-                bypasses.append(file.path)
+            let relativePath = file.standardizedFileURL.path
+                .replacingOccurrences(
+                    of: appRoot.standardizedFileURL.path + "/",
+                    with: ""
+                )
+            if (source.contains("import TaptionCoreEngine") || source.contains("TaptionCoreEngine."))
+                && !Self.approvedDirectEngineSeams.contains(relativePath) {
+                bypasses.append(relativePath)
             }
         }
 
         #expect(
             bypasses.isEmpty,
-            "Only Core/Engine adapters may reference TaptionCoreEngine: \(bypasses.joined(separator: ", "))"
+            "Only Core/Engine adapters or approved app seams may reference TaptionCoreEngine: \(bypasses.joined(separator: ", "))"
         )
     }
 

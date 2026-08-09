@@ -77,6 +77,7 @@ struct TaptionSpeechPolicyBoundaryTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
+            .deletingLastPathComponent()
     }
 
     private static var packageRootURL: URL {
