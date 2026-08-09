@@ -7,10 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		D35A00000000000000000002 /* editor-theme-palettes.json in Resources */ = {isa = PBXBuildFile; fileRef = D35A00000000000000000001 /* editor-theme-palettes.json */; };
-		D35A00000000000000000003 /* editor-theme-palettes.json in Resources */ = {isa = PBXBuildFile; fileRef = D35A00000000000000000001 /* editor-theme-palettes.json */; };
-		D35A00000000000000000004 /* editor-theme-palettes.json in Resources */ = {isa = PBXBuildFile; fileRef = D35A00000000000000000001 /* editor-theme-palettes.json */; };
-		D35A00000000000000000005 /* editor-theme-palettes.json in Resources */ = {isa = PBXBuildFile; fileRef = D35A00000000000000000001 /* editor-theme-palettes.json */; };
+		E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
+		E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
+		E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
 		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C4A8E103A7B5498D842F0002 /* SnapshotTesting */; };
@@ -51,7 +50,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		D35A00000000000000000001 /* editor-theme-palettes.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "design-assets/Themes/editor-theme-palettes.json"; sourceTree = "<group>"; };
 		34131ADFCAE58AD7A5BDBD7E /* Taption Tests.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Taption Tests.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C38762FB99B0D0027A7DE /* Taption.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Taption.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C38832FB99B0E0027A7DE /* TaptionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -120,6 +118,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */,
 				F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */,
@@ -134,6 +133,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */,
 				F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */,
@@ -148,6 +148,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
 				F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */,
@@ -177,7 +178,6 @@
 		354C386D2FB99B0D0027A7DE = {
 			isa = PBXGroup;
 			children = (
-				D35A00000000000000000001 /* editor-theme-palettes.json */,
 				354C38782FB99B0D0027A7DE /* Taption */,
 				354C38862FB99B0E0027A7DE /* TaptionTests */,
 				354C38902FB99B0E0027A7DE /* TaptionUITests */,
@@ -228,6 +228,7 @@
 			);
 			name = Taption;
 			packageProductDependencies = (
+				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
@@ -258,6 +259,7 @@
 			);
 			name = TaptionTests;
 			packageProductDependencies = (
+				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
@@ -308,6 +310,7 @@
 			);
 			name = "Taption Tests";
 			packageProductDependencies = (
+				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
@@ -368,6 +371,7 @@
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
 				F1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechPolicy" */,
@@ -395,7 +399,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D35A00000000000000000002 /* editor-theme-palettes.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -403,7 +406,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D35A00000000000000000003 /* editor-theme-palettes.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -411,7 +413,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D35A00000000000000000004 /* editor-theme-palettes.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -419,7 +420,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D35A00000000000000000005 /* editor-theme-palettes.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -890,6 +890,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionThemeKit;
+		};
 		CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionCoreEngine;
@@ -940,6 +944,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		E7A55A010000000000000002 /* TaptionThemeKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */;
+			productName = TaptionThemeKit;
+		};
 		A17C2B7E1D5944C0A0B8E003 /* WhisperKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;

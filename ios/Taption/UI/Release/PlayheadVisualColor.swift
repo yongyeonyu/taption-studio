@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionThemeKit
 
 extension Color {
     static func playheadAccent(for state: PlayheadVisualState, whiteModeEnabled: Bool = false) -> Color {

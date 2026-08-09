@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionThemeKit
 
 nonisolated enum SubtitleBoundaryHandleKind: Sendable {
     case arrow

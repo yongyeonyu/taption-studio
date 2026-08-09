@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import TaptionThemeKit
 import Testing
 @testable import Taption
 

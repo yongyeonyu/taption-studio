@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import TaptionCoreEngine
+import TaptionThemeKit
 import UIKit
 
 /// Mode-aware surface ramp for one editor theme.

@@ -1,4 +1,5 @@
 import Foundation
+import TaptionThemeKit
 import Testing
 @testable import Taption
 
@@ -22,13 +23,13 @@ struct EditorThemePaletteCatalogTests {
     }
 
     @Test func genericRolesStaySmallWhileEveryConcreteItemOwnsAStableLeaf() {
-        #expect(Self.catalog.roleBindings == [
-            EditorThemeRoleID.selection: EditorThemeColorID.accentA,
-            EditorThemeRoleID.timelineEmphasis: EditorThemeColorID.accentA,
-            EditorThemeRoleID.timelineEdit: EditorThemeColorID.accentA,
-            EditorThemeRoleID.information: EditorThemeColorID.accentB,
-            EditorThemeRoleID.secondaryAction: EditorThemeColorID.accentB
-        ])
+        let bindings = Self.catalog.roleBindings
+        #expect(bindings.count == 5)
+        #expect(bindings[EditorThemeRoleID.selection] == EditorThemeColorID.accentA)
+        #expect(bindings[EditorThemeRoleID.timelineEmphasis] == EditorThemeColorID.accentA)
+        #expect(bindings[EditorThemeRoleID.timelineEdit] == EditorThemeColorID.accentA)
+        #expect(bindings[EditorThemeRoleID.information] == EditorThemeColorID.accentB)
+        #expect(bindings[EditorThemeRoleID.secondaryAction] == EditorThemeColorID.accentB)
         #expect(Self.catalog.stateRules.disabledOpacity == 0.38)
         #expect(EditorThemeColorID.pairedThemeBases.count == 39)
 
@@ -174,7 +175,7 @@ struct EditorThemePaletteCatalogTests {
 
     @Test func changingOneJSONItemChangesOnlyThatPaletteItem() throws {
         let data = try Data(contentsOf: Self.sourceFileURL(
-            "design-assets/Themes/editor-theme-palettes.json"
+            "Packages/TaptionThemeKit/Sources/TaptionThemeKit/Resources/editor-theme-palettes.json"
         ))
         let root = try #require(
             try JSONSerialization.jsonObject(
