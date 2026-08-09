@@ -396,7 +396,8 @@ struct SubtitlePrefixStyleTests {
                 panel.width < preferred.width || panel.height < preferred.height
             let reserved = SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: isViewportConstrained,
-                isCompact: testCase.isCompact
+                isCompact: testCase.isCompact,
+                showsFixedSpeakerSlots: true
             )
             let scroll = PopupViewportPolicy.scrollViewportHeight(
                 panelHeight: panel.height,
@@ -419,44 +420,50 @@ struct SubtitlePrefixStyleTests {
         }
     }
 
-    /// Speaker output options scroll with the speaker card, so they consume no
-    /// fixed-height panel furniture and cannot shrink the reachable viewport.
-    @Test func speakerOutputOptionsDoNotConsumeFixedPanelHeight() throws {
+    /// S1-S4 is fixed below the preview, while output options are overlaid in
+    /// the preview. Only the fixed speaker row consumes panel height.
+    @Test func fixedSpeakerTabsConsumeOneMeasuredPanelRow() throws {
         let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView.swift")
         let budget = try #require(source.range(of: "static func tabContentReservedHeight("))
         let container = try #require(source.range(of: "func tabContentContainer(", range: budget.upperBound..<source.endIndex))
         let budgetBody = source[budget.lowerBound..<container.lowerBound]
+        #expect(budgetBody.contains("showsFixedSpeakerSlots"))
+        #expect(budgetBody.contains("speakerSlotSelectorRowHeight"))
         #expect(!budgetBody.contains("showsIconAlignmentRow"))
-        #expect(source[container.lowerBound...].contains("speakerOutputOptionsMenu"))
+        #expect(!source[container.lowerBound...].contains("speakerOutputOptionsMenu"))
+        #expect(source.contains("speakerPreviewOutputOptionsMenu"))
     }
 
     /// Exact budgets, so a silent change to the header, tab bar, preview or
     /// footer metrics has to be re-measured here instead of shipping as a clip.
     @Test func expandedSpeakerTabReservesTheMeasuredPanelFurniture() {
         // Regular width, inline footer: 36 padding + 22 header + 50 tabs
-        // + 126 preview + 44 footer + 5 gaps of 12.
+        // + 126 preview + 44 speaker tabs + 44 footer + 6 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
-                isCompact: false
-            ) == 338
+                isCompact: false,
+                showsFixedSpeakerSlots: true
+            ) == 394
         )
         // Compact width, inline footer: 28 padding + 22 + 50 + 92 preview
-        // + 44 footer + 5 gaps of 12.
+        // + 44 speaker tabs + 44 footer + 6 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
-                isCompact: true
-            ) == 296
+                isCompact: true,
+                showsFixedSpeakerSlots: true
+            ) == 352
         )
         // Viewport-constrained: the footer is an overlay, so it is reserved by
         // the content inset instead and must not be counted twice here.
-        // 16 padding + 22 + 50 + 52 preview + 4 gaps of 6.
+        // 16 padding + 22 + 50 + 52 preview + 44 speaker tabs + 5 gaps of 6.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: true,
-                isCompact: true
-            ) == 164
+                isCompact: true,
+                showsFixedSpeakerSlots: true
+            ) == 214
         )
     }
 
@@ -481,8 +488,9 @@ struct SubtitlePrefixStyleTests {
         #expect(source.contains("SubtitlePrefixStylePresentation.resolve("))
         #expect(source.contains("prefixSpan("))
         #expect(source.contains("SubtitleLongestLineAlignmentPolicy.pinsLineToLeadingEdge("))
-        // The body span keeps reading the caption-level settings.
-        #expect(source.contains("SpeakerPalette.color(hex: settings.textColorHex)"))
+        // The body span uses the resolved per-line color so enabled SRT speaker
+        // tags affect preview and export without changing the prefix span.
+        #expect(source.contains("SpeakerPalette.color(hex: line.textColorHex)"))
     }
 
     @Test func prefixStyleEditorMirrorsTheSpanScopedStyleControls() throws {
@@ -527,6 +535,7 @@ struct SubtitlePrefixStyleTests {
         // that ignores the speaker tab's extra row.
         #expect(panel.contains("PopupViewportPolicy.scrollViewportHeight("))
         #expect(panel.contains("reservedHeight: Self.tabContentReservedHeight("))
+        #expect(panel.contains("showsFixedSpeakerSlots: showsFixedSpeakerSlots"))
         // The stack reads the same padding/spacing/preview numbers the budget
         // subtracts, so the two cannot drift apart.
         #expect(panel.contains("spacing: Self.stackSpacing(isViewportConstrained: isViewportConstrained)"))

@@ -10,6 +10,9 @@ struct SpeakerDecoratedTextLine: Equatable, Sendable {
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool?
     let avatarBackgroundColorHex: String?
+    let avatarBorderStyle: SpeakerAvatarBorderStyle?
+    let avatarBorderColorHex: String?
+    let textColorHex: String
 
     nonisolated init(
         index: Int,
@@ -20,7 +23,10 @@ struct SpeakerDecoratedTextLine: Equatable, Sendable {
         avatarToken: String?,
         avatarCropMode: SpeakerAvatarCropMode?,
         avatarShowsBorder: Bool?,
-        avatarBackgroundColorHex: String? = nil
+        avatarBackgroundColorHex: String? = nil,
+        avatarBorderStyle: SpeakerAvatarBorderStyle? = nil,
+        avatarBorderColorHex: String? = nil,
+        textColorHex: String = "#FFFFFF"
     ) {
         self.index = index
         self.text = text
@@ -31,6 +37,9 @@ struct SpeakerDecoratedTextLine: Equatable, Sendable {
         self.avatarCropMode = avatarCropMode
         self.avatarShowsBorder = avatarShowsBorder
         self.avatarBackgroundColorHex = avatarBackgroundColorHex
+        self.avatarBorderStyle = avatarBorderStyle
+        self.avatarBorderColorHex = avatarBorderColorHex
+        self.textColorHex = textColorHex
     }
 }
 
@@ -139,7 +148,10 @@ enum SpeakerDecoratedTextLayout {
                 avatarToken: shouldShowDecoration ? resolvedAvatar : nil,
                 avatarCropMode: shouldShowDecoration ? avatarCropMode(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
                 avatarShowsBorder: shouldShowDecoration ? avatarShowsBorder(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
-                avatarBackgroundColorHex: shouldShowDecoration ? avatarBackgroundColorHex(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil
+                avatarBackgroundColorHex: shouldShowDecoration ? avatarBackgroundColorHex(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                avatarBorderStyle: shouldShowDecoration ? avatarBorderStyle(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                avatarBorderColorHex: shouldShowDecoration ? avatarBorderColorHex(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                textColorHex: textColorHex(for: speakerID, settings: settings)
             )
         }
     }
@@ -195,6 +207,38 @@ enum SpeakerDecoratedTextLayout {
               let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
         let value = settings.normalized.speakerAvatarBackgroundColorHex(for: index)
         return value.isEmpty ? nil : value
+    }
+
+    private nonisolated static func avatarBorderStyle(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool
+    ) -> SpeakerAvatarBorderStyle? {
+        guard isPremiumActive,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
+        return settings.normalized.speakerAvatarBorderStyle(for: index)
+    }
+
+    private nonisolated static func avatarBorderColorHex(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings,
+        isPremiumActive: Bool
+    ) -> String? {
+        guard isPremiumActive,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
+        return settings.normalized.speakerAvatarBorderColorHex(for: index)
+    }
+
+    private nonisolated static func textColorHex(
+        for speakerID: String?,
+        settings: SubtitleStyleSettings
+    ) -> String {
+        let normalized = settings.normalized
+        guard normalized.usesSpeakerColorTags,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else {
+            return normalized.textColorHex
+        }
+        return normalized.speakerColorHex(for: index)
     }
 }
 

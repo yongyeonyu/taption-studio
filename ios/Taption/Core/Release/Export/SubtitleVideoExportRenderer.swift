@@ -13,7 +13,10 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool
     let avatarBackgroundColorHex: String?
+    let avatarBorderStyle: SpeakerAvatarBorderStyle
+    let avatarBorderColorHex: String?
     let speakerColorHex: String?
+    let textColorHex: String
     /// Leading speaker prefix inside `text`, and the span style it carries.
     ///
     /// Owner (build 38): the 접두어 can be styled on its own, and this renderer
@@ -30,7 +33,10 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         avatarCropMode: SpeakerAvatarCropMode?,
         avatarShowsBorder: Bool,
         avatarBackgroundColorHex: String? = nil,
+        avatarBorderStyle: SpeakerAvatarBorderStyle = .default,
+        avatarBorderColorHex: String? = nil,
         speakerColorHex: String?,
+        textColorHex: String = "#FFFFFF",
         prefixText: String? = nil,
         prefixStyle: ResolvedSubtitlePrefixStyle? = nil
     ) {
@@ -40,7 +46,10 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         self.avatarCropMode = avatarCropMode
         self.avatarShowsBorder = avatarShowsBorder
         self.avatarBackgroundColorHex = avatarBackgroundColorHex
+        self.avatarBorderStyle = avatarBorderStyle.normalized
+        self.avatarBorderColorHex = avatarBorderColorHex
         self.speakerColorHex = speakerColorHex
+        self.textColorHex = textColorHex
         self.prefixText = prefixText
         self.prefixStyle = prefixStyle
     }
@@ -52,7 +61,10 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
     let avatarCropMode: SpeakerAvatarCropMode?
     let avatarShowsBorder: Bool
     let avatarBackgroundColorHex: String?
+    let avatarBorderStyle: SpeakerAvatarBorderStyle
+    let avatarBorderColorHex: String?
     let speakerColorHex: String?
+    let textColorHex: String
     let lines: [SubtitleVideoExportRenderedLine]
 
     nonisolated init(
@@ -61,7 +73,10 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
         avatarCropMode: SpeakerAvatarCropMode?,
         avatarShowsBorder: Bool,
         avatarBackgroundColorHex: String? = nil,
+        avatarBorderStyle: SpeakerAvatarBorderStyle = .default,
+        avatarBorderColorHex: String? = nil,
         speakerColorHex: String?,
+        textColorHex: String = "#FFFFFF",
         lines: [SubtitleVideoExportRenderedLine] = []
     ) {
         self.text = text
@@ -69,7 +84,10 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
         self.avatarCropMode = avatarCropMode
         self.avatarShowsBorder = avatarShowsBorder
         self.avatarBackgroundColorHex = avatarBackgroundColorHex
+        self.avatarBorderStyle = avatarBorderStyle.normalized
+        self.avatarBorderColorHex = avatarBorderColorHex
         self.speakerColorHex = speakerColorHex
+        self.textColorHex = textColorHex
         self.lines = lines
     }
 
@@ -80,7 +98,11 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
             avatarCropMode?.rawValue ?? "",
             avatarShowsBorder ? "border" : "no-border",
             avatarBackgroundColorHex ?? "",
+            avatarBorderStyle.lineStyle.rawValue,
+            String(avatarBorderStyle.width),
+            avatarBorderColorHex ?? "",
             speakerColorHex ?? "",
+            textColorHex,
             lines.map {
                 [
                     String($0.lineIndex),
@@ -89,7 +111,11 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
                     $0.avatarCropMode?.rawValue ?? "",
                     $0.avatarShowsBorder ? "border" : "no-border",
                     $0.avatarBackgroundColorHex ?? "",
+                    $0.avatarBorderStyle.lineStyle.rawValue,
+                    String($0.avatarBorderStyle.width),
+                    $0.avatarBorderColorHex ?? "",
                     $0.speakerColorHex ?? "",
+                    $0.textColorHex,
                     $0.prefixText ?? "",
                     $0.prefixStyle.map { String(reflecting: $0) } ?? ""
                 ].joined(separator: "~")
@@ -101,6 +127,31 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
 nonisolated struct SubtitleVideoExportAvatarRegion: Equatable, Sendable {
     let lineIndex: Int
     let rect: CGRect
+}
+
+nonisolated struct SubtitleVideoExportBaselineRowMetrics: Equatable, Sendable {
+    let textTopOffset: CGFloat
+    let avatarTopOffset: CGFloat
+    let rowHeight: CGFloat
+
+    static func resolve(
+        textHeight: CGFloat,
+        firstBaselineFromTop: CGFloat,
+        avatarSize: CGFloat
+    ) -> SubtitleVideoExportBaselineRowMetrics {
+        let safeTextHeight = max(0, textHeight)
+        let safeBaseline = min(safeTextHeight, max(0, firstBaselineFromTop))
+        let safeAvatarSize = max(0, avatarSize)
+        let aboveBaseline = max(safeBaseline, safeAvatarSize)
+        let belowBaseline = max(0, safeTextHeight - safeBaseline)
+        return SubtitleVideoExportBaselineRowMetrics(
+            textTopOffset: max(0, aboveBaseline - safeBaseline),
+            avatarTopOffset: safeAvatarSize == 0
+                ? 0
+                : max(0, aboveBaseline - safeAvatarSize),
+            rowHeight: max(safeTextHeight, aboveBaseline + belowBaseline)
+        )
+    }
 }
 
 nonisolated struct SubtitleVideoExportOverlayFrame {
@@ -469,7 +520,9 @@ enum SubtitleVideoExportRenderer {
         nonisolated(unsafe) let strokeString: NSAttributedString
         nonisolated(unsafe) let shadowString: NSAttributedString?
         let textSize: CGSize
-        let textInkCenterYOffset: CGFloat
+        let textTopOffset: CGFloat
+        let avatarTopOffset: CGFloat
+        let resolvedRowHeight: CGFloat
         let avatarImage: CGImage?
         let avatarSize: CGFloat
         let avatarGap: CGFloat
@@ -485,7 +538,7 @@ enum SubtitleVideoExportRenderer {
         }
 
         nonisolated var rowHeight: CGFloat {
-            max(textSize.height, avatarSize)
+            resolvedRowHeight
         }
     }
 
@@ -831,6 +884,7 @@ enum SubtitleVideoExportRenderer {
                 avatarToken: nil,
                 avatarCropMode: nil,
                 avatarShowsBorder: false,
+                avatarBorderStyle: .none,
                 speakerColorHex: nil
             )
         }
@@ -852,7 +906,10 @@ enum SubtitleVideoExportRenderer {
                 avatarCropMode: trimmedAvatarToken.isEmpty ? nil : line.avatarCropMode,
                 avatarShowsBorder: line.avatarShowsBorder ?? false,
                 avatarBackgroundColorHex: trimmedAvatarToken.isEmpty ? nil : line.avatarBackgroundColorHex,
+                avatarBorderStyle: line.avatarBorderStyle ?? .none,
+                avatarBorderColorHex: trimmedAvatarToken.isEmpty ? nil : line.avatarBorderColorHex,
                 speakerColorHex: line.speakerID.flatMap { normalized.speakerColorHex(forSpeakerID: $0) },
+                textColorHex: line.textColorHex,
                 prefixText: trimmedPrefix.isEmpty ? nil : trimmedPrefix,
                 prefixStyle: trimmedPrefix.isEmpty
                     ? nil
@@ -870,7 +927,10 @@ enum SubtitleVideoExportRenderer {
             avatarCropMode: firstDecoratedLine?.avatarCropMode,
             avatarShowsBorder: firstDecoratedLine?.avatarShowsBorder ?? false,
             avatarBackgroundColorHex: firstDecoratedLine?.avatarBackgroundColorHex,
+            avatarBorderStyle: firstDecoratedLine?.avatarBorderStyle ?? .none,
+            avatarBorderColorHex: firstDecoratedLine?.avatarBorderColorHex,
             speakerColorHex: firstDecoratedLine?.speakerColorHex,
+            textColorHex: firstDecoratedLine?.textColorHex ?? normalized.textColorHex,
             lines: renderedLines
         )
     }
@@ -1463,7 +1523,15 @@ enum SubtitleVideoExportRenderer {
             )
         }
 
-        let fillString = NSAttributedString(string: cue.text, attributes: fillAttributes)
+        let cueFillAttributes = attributes(
+            fillAttributes,
+            replacingTextColorWith: cue.textColorHex
+        )
+        let cueStrokeAttributes = attributes(
+            strokeAttributes,
+            replacingTextColorWith: cue.textColorHex
+        )
+        let fillString = NSAttributedString(string: cue.text, attributes: cueFillAttributes)
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let marginX = style.backgroundMargin
         let avatarImage = exportAvatarImage(for: cue.avatarToken, cache: avatarCache)
@@ -1478,7 +1546,13 @@ enum SubtitleVideoExportRenderer {
             ? min(textMeasurementWidth, textSize.width)
             : min(textMeasurementWidth, textSize.width)
         let contentWidth = min(style.maxTextWidth, avatarBlockWidth + textWidth)
-        let contentHeight = max(textSize.height, avatarSize)
+        let baselineFromTop = firstTextBaselineFromTop(fillString, in: textSize)
+        let baselineMetrics = SubtitleVideoExportBaselineRowMetrics.resolve(
+            textHeight: textSize.height,
+            firstBaselineFromTop: baselineFromTop,
+            avatarSize: avatarImage == nil ? 0 : avatarSize
+        )
+        let contentHeight = baselineMetrics.rowHeight
         let x: CGFloat
         if fitBackgroundWidth != nil {
             x = (style.renderWidth - contentWidth) / 2
@@ -1509,16 +1583,13 @@ enum SubtitleVideoExportRenderer {
 
         let textRect = CGRect(
             x: contentX + avatarBlockWidth,
-            y: y + max(0, (contentHeight - textSize.height) / 2),
+            y: y + baselineMetrics.textTopOffset,
             width: textWidth,
             height: textSize.height
         ).integral
-        let textInkCenterYOffset = avatarImage == nil
-            ? 0
-            : textInkCenterYOffset(fillString, in: textRect.size)
         let avatarRect = CGRect(
             x: contentX,
-            y: textRect.midY + textInkCenterYOffset - avatarSize / 2,
+            y: y + baselineMetrics.avatarTopOffset,
             width: avatarSize,
             height: avatarSize
         ).integral
@@ -1571,9 +1642,13 @@ enum SubtitleVideoExportRenderer {
                 avatarImage,
                 in: avatarRect,
                 cropMode: cue.avatarCropMode ?? .circle,
-                showsBorder: cue.avatarShowsBorder,
+                borderStyle: cue.avatarShowsBorder ? cue.avatarBorderStyle : .none,
                 backgroundColor: avatarBackgroundColor(cue.avatarBackgroundColorHex),
-                borderColor: color(from: cue.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
+                borderColor: color(
+                    from: cue.avatarBorderColorHex ?? cue.speakerColorHex ?? "#FFFFFF",
+                    alpha: 1
+                ),
+                squareCornerRadius: style.backgroundCornerRadius,
                 context: context
             )
         }
@@ -1590,7 +1665,7 @@ enum SubtitleVideoExportRenderer {
         }
 
         drawAttributedString(
-            NSAttributedString(string: cue.text, attributes: strokeAttributes),
+            NSAttributedString(string: cue.text, attributes: cueStrokeAttributes),
             in: textRect,
             context: context
         )
@@ -1621,18 +1696,32 @@ enum SubtitleVideoExportRenderer {
                 let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
                 let textMeasurementWidth = max(24, style.maxTextWidth - (avatarSize + avatarGap))
                 let prefixSpan = prefixSpanPlan(for: line, style: style)
+                let lineFillAttributes = attributes(
+                    fillAttributes,
+                    replacingTextColorWith: line.textColorHex
+                )
+                let lineStrokeAttributes = attributes(
+                    strokeAttributes,
+                    replacingTextColorWith: line.textColorHex
+                )
                 let fillString = attributedLineString(
                     text: line.text,
-                    attributes: fillAttributes,
+                    attributes: lineFillAttributes,
                     prefixSpan: prefixSpan,
                     appliesTextColor: true
                 )
                 let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
+                let baselineFromTop = firstTextBaselineFromTop(fillString, in: textSize)
+                let baselineMetrics = SubtitleVideoExportBaselineRowMetrics.resolve(
+                    textHeight: textSize.height,
+                    firstBaselineFromTop: baselineFromTop,
+                    avatarSize: avatarImage == nil ? 0 : avatarSize
+                )
                 return RenderedLineLayout(
                     line: line,
                     strokeString: attributedLineString(
                         text: line.text,
-                        attributes: strokeAttributes,
+                        attributes: lineStrokeAttributes,
                         prefixSpan: prefixSpan,
                         appliesTextColor: true
                     ),
@@ -1645,14 +1734,14 @@ enum SubtitleVideoExportRenderer {
                         )
                     },
                     textSize: textSize,
-                    textInkCenterYOffset: avatarImage == nil
-                        ? 0
-                        : textInkCenterYOffset(fillString, in: textSize),
+                    textTopOffset: baselineMetrics.textTopOffset,
+                    avatarTopOffset: baselineMetrics.avatarTopOffset,
+                    resolvedRowHeight: baselineMetrics.rowHeight,
                     avatarImage: avatarImage,
                     avatarSize: avatarSize,
                     avatarGap: avatarGap,
                     prefixSpan: prefixSpan,
-                    prefixBoxAttributes: prefixSpan == nil ? nil : fillAttributes
+                    prefixBoxAttributes: prefixSpan == nil ? nil : lineFillAttributes
                 )
             }
         guard !layouts.isEmpty else {
@@ -1729,17 +1818,13 @@ enum SubtitleVideoExportRenderer {
             let rowY = currentY
             let avatarRect = CGRect(
                 x: rowX,
-                y: rowY
-                    + max(0, (layout.rowHeight - layout.textSize.height) / 2)
-                    + layout.textSize.height / 2
-                    + layout.textInkCenterYOffset
-                    - layout.avatarSize / 2,
+                y: rowY + layout.avatarTopOffset,
                 width: layout.avatarSize,
                 height: layout.avatarSize
             ).integral
             let textRect = CGRect(
                 x: rowX + layout.avatarBlockWidth,
-                y: rowY + max(0, (layout.rowHeight - layout.textSize.height) / 2),
+                y: rowY + layout.textTopOffset,
                 width: layout.textSize.width,
                 height: layout.textSize.height
             ).integral
@@ -1750,9 +1835,17 @@ enum SubtitleVideoExportRenderer {
                     avatarImage,
                     in: avatarRect,
                     cropMode: layout.line.avatarCropMode ?? .circle,
-                    showsBorder: layout.line.avatarShowsBorder,
+                    borderStyle: layout.line.avatarShowsBorder
+                        ? layout.line.avatarBorderStyle
+                        : .none,
                     backgroundColor: avatarBackgroundColor(layout.line.avatarBackgroundColorHex),
-                    borderColor: color(from: layout.line.speakerColorHex ?? "#FFFFFF", alpha: 0.82),
+                    borderColor: color(
+                        from: layout.line.avatarBorderColorHex
+                            ?? layout.line.speakerColorHex
+                            ?? "#FFFFFF",
+                        alpha: 1
+                    ),
+                    squareCornerRadius: style.backgroundCornerRadius,
                     context: context
                 )
             }
@@ -1821,24 +1914,41 @@ enum SubtitleVideoExportRenderer {
         _ image: CGImage,
         in rect: CGRect,
         cropMode: SpeakerAvatarCropMode,
-        showsBorder: Bool,
+        borderStyle: SpeakerAvatarBorderStyle,
         backgroundColor: CGColor?,
         borderColor: CGColor,
+        squareCornerRadius: CGFloat,
         context: CGContext
     ) {
         guard rect.width > 0, rect.height > 0 else { return }
+        let normalizedBorderStyle = borderStyle.normalized
+        let resolvedCornerRadius = backgroundColor == nil
+            ? 0
+            : min(
+                min(rect.width / 2, rect.height / 2),
+                max(0, squareCornerRadius)
+            )
+        let avatarPath: CGPath = {
+            switch cropMode {
+            case .circle:
+                return CGPath(ellipseIn: rect, transform: nil)
+            case .original:
+                return CGPath(
+                    roundedRect: rect,
+                    cornerWidth: resolvedCornerRadius,
+                    cornerHeight: resolvedCornerRadius,
+                    transform: nil
+                )
+            }
+        }()
 
         context.saveGState()
-        switch cropMode {
-        case .circle:
-            context.addEllipse(in: rect)
-            context.clip()
-        case .original:
-            break
-        }
+        context.addPath(avatarPath)
+        context.clip()
         if let backgroundColor {
             context.setFillColor(backgroundColor)
-            context.fill(rect)
+            context.addPath(avatarPath)
+            context.fillPath()
         }
         // `makeFrameImage` establishes top-left layout coordinates for the
         // whole subtitle raster. Core Graphics image pixels otherwise inherit
@@ -1864,15 +1974,58 @@ enum SubtitleVideoExportRenderer {
         }
         context.restoreGState()
 
-        guard showsBorder, cropMode == .circle else { return }
+        guard normalizedBorderStyle.isVisible else { return }
         context.saveGState()
         context.setStrokeColor(borderColor)
-        let lineWidth = max(1, rect.width * (2.0 / 44.0))
-        context.setLineWidth(lineWidth)
-        context.strokeEllipse(
-            in: rect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        let lineWidth = max(
+            1,
+            rect.width * CGFloat(normalizedBorderStyle.width) / 44.0
         )
+        context.setLineWidth(lineWidth)
+        context.setLineCap(.round)
+        switch normalizedBorderStyle.lineStyle {
+        case .none, .solid:
+            context.setLineDash(phase: 0, lengths: [])
+        case .dashed:
+            context.setLineDash(
+                phase: 0,
+                lengths: [lineWidth * 3, lineWidth * 2]
+            )
+        case .dotted:
+            context.setLineDash(
+                phase: 0,
+                lengths: [0, lineWidth * 2.2]
+            )
+        }
+        let borderRect = rect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        switch cropMode {
+        case .circle:
+            context.strokeEllipse(in: borderRect)
+        case .original:
+            let borderCornerRadius = max(0, resolvedCornerRadius - lineWidth / 2)
+            context.addPath(
+                CGPath(
+                    roundedRect: borderRect,
+                    cornerWidth: borderCornerRadius,
+                    cornerHeight: borderCornerRadius,
+                    transform: nil
+                )
+            )
+            context.strokePath()
+        }
         context.restoreGState()
+    }
+
+    private nonisolated static func attributes(
+        _ base: [NSAttributedString.Key: Any],
+        replacingTextColorWith hex: String
+    ) -> [NSAttributedString.Key: Any] {
+        var copy = base
+        copy[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = color(
+            from: hex,
+            alpha: 1
+        )
+        return copy
     }
 
     private nonisolated static func avatarBackgroundColor(_ hex: String?) -> CGColor? {
@@ -2016,15 +2169,15 @@ enum SubtitleVideoExportRenderer {
         )
     }
 
-    /// Returns the visual glyph center relative to the CoreText line-box center.
-    /// CoreText's suggested height includes ascender/descender padding, which can
-    /// place an avatar below the visible center of Korean and other scripts.
-    private nonisolated static func textInkCenterYOffset(
+    /// Returns the first typographic baseline measured from the top of the
+    /// rendered CoreText box. Avatar bottoms use this exact baseline in preview
+    /// and export so Korean, Latin, and mixed-script captions stay aligned.
+    private nonisolated static func firstTextBaselineFromTop(
         _ string: NSAttributedString,
         in textSize: CGSize
     ) -> CGFloat {
         guard string.length > 0, textSize.width > 0, textSize.height > 0 else {
-            return 0
+            return textSize.height
         }
 
         let framesetter = CTFramesetterCreateWithAttributedString(string)
@@ -2040,26 +2193,12 @@ enum SubtitleVideoExportRenderer {
         )
         let lines = CTFrameGetLines(frame)
         let lineCount = CFArrayGetCount(lines)
-        guard lineCount > 0 else { return 0 }
+        guard lineCount > 0 else { return textSize.height }
 
         var origins = [CGPoint](repeating: .zero, count: lineCount)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
-        var minimumInkY = CGFloat.greatestFiniteMagnitude
-        var maximumInkY = -CGFloat.greatestFiniteMagnitude
-
-        for index in 0..<lineCount {
-            guard let value = CFArrayGetValueAtIndex(lines, index) else { continue }
-            let line = Unmanaged<CTLine>.fromOpaque(value).takeUnretainedValue()
-            let bounds = CTLineGetImageBounds(line, nil)
-            guard !bounds.isNull, !bounds.isInfinite, bounds.height > 0 else { continue }
-            minimumInkY = min(minimumInkY, origins[index].y + bounds.minY)
-            maximumInkY = max(maximumInkY, origins[index].y + bounds.maxY)
-        }
-
-        guard minimumInkY <= maximumInkY else { return 0 }
-        let coreTextInkCenterY = (minimumInkY + maximumInkY) / 2
-        let topLeftInkCenterY = textSize.height - coreTextInkCenterY
-        return topLeftInkCenterY - textSize.height / 2
+        let baselineFromTop = textSize.height - origins[0].y
+        return min(textSize.height, max(0, baselineFromTop))
     }
 
     private nonisolated static func physicalLineCount(

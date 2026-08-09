@@ -37,6 +37,33 @@ struct SpeakerAvatarPerformanceTests {
         }
     }
 
+    @Test func stylePreviewTalkingSequenceIsDeterministicAndActuallyMoves() throws {
+        let settings = avatarSettings(mode: .automatic, seed: 0xCA7)
+        let firstPass = try (0..<120).map { frame in
+            try #require(
+                SpeakerAvatarFrameResolver.previewPresentation(
+                    settings: settings,
+                    speakerIndex: 0,
+                    previewFrame: frame,
+                    fps: 30
+                )
+            )
+        }
+        let secondPass = try (0..<120).map { frame in
+            try #require(
+                SpeakerAvatarFrameResolver.previewPresentation(
+                    settings: settings,
+                    speakerIndex: 0,
+                    previewFrame: frame,
+                    fps: 30
+                )
+            )
+        }
+
+        #expect(firstPass == secondPass)
+        #expect(firstPass.dropFirst().contains { $0.selection != firstPass[0].selection })
+    }
+
     @Test func manualCueSelectionOverridesAIAndSpeakerDefaultUntilAuto() throws {
         var settings = avatarSettings(mode: .automatic)
         settings.setSpeakerAvatarDefaultSelection(
@@ -283,6 +310,127 @@ struct SpeakerAvatarPerformanceTests {
                 == Double(128) / 255
         )
         #expect(envelope.normalizedEnergy(atFrameOffset: 5, fps: 30) == 1)
+    }
+
+    @Test func authoritativeVoiceActivityUsesExactSourceFrameOffsets() {
+        let envelope = SpeakerAvatarVoiceEnvelope(
+            samples: [255, 255],
+            voiceActivityFrames: [0, 0, 255, 255, 0]
+        )
+
+        #expect(envelope.isVoiceActive(atFrameOffset: 0, fps: 30) == false)
+        #expect(envelope.isVoiceActive(atFrameOffset: 1, fps: 30) == false)
+        #expect(envelope.isVoiceActive(atFrameOffset: 2, fps: 30) == true)
+        #expect(envelope.isVoiceActive(atFrameOffset: 4, fps: 30) == false)
+        #expect(envelope.activeSpeechRatio == 0.4)
+    }
+
+    @Test func silentSubtitleFramesAlwaysUseClosedMouthTalkingTiles() throws {
+        let settings = avatarSettings(mode: .automatic, seed: 211)
+        let envelope = SpeakerAvatarVoiceEnvelope(
+            samples: [255],
+            voiceActivityFrames: Array(repeating: 0, count: 120)
+        )
+        let segment = subtitle(
+            start: 0,
+            end: 4,
+            text: "silent subtitle",
+            performance: SpeakerAvatarCuePerformance(
+                modeOverride: .automatic,
+                animationSeed: 9,
+                voiceEnvelope: envelope
+            )
+        )
+
+        for frame in 0..<120 {
+            let resolved = try #require(presentation(
+                segment: segment,
+                settings: settings,
+                frame: frame
+            ))
+            #expect(resolved.selection.pack == .talking)
+            #expect((resolved.selection.tile - 1).isMultiple(of: 5))
+        }
+    }
+
+    @Test func speechStartsOnTheVADFrameWithTwoFrameTransition() throws {
+        let settings = avatarSettings(mode: .automatic, seed: 812)
+        let activity = Array(repeating: UInt8(0), count: 10)
+            + Array(repeating: UInt8(255), count: 20)
+        let segment = subtitle(
+            start: 0,
+            end: 1,
+            text: "hi",
+            performance: SpeakerAvatarCuePerformance(
+                modeOverride: .automatic,
+                animationSeed: 19,
+                voiceEnvelope: SpeakerAvatarVoiceEnvelope(
+                    samples: Array(repeating: 220, count: 12),
+                    voiceActivityFrames: activity
+                )
+            )
+        )
+
+        let silent = try #require(presentation(segment: segment, settings: settings, frame: 9))
+        let first = try #require(presentation(segment: segment, settings: settings, frame: 10))
+        let second = try #require(presentation(segment: segment, settings: settings, frame: 11))
+        let settled = try #require(presentation(segment: segment, settings: settings, frame: 12))
+
+        #expect((silent.selection.tile - 1).isMultiple(of: 5))
+        #expect(!(first.selection.tile - 1).isMultiple(of: 5))
+        #expect(first.outgoingSelection == silent.selection)
+        #expect(first.transitionProgress == 0.5)
+        #expect(second.outgoingSelection == silent.selection)
+        #expect(second.transitionProgress == 1)
+        #expect(settled.outgoingSelection == nil)
+    }
+
+    @Test func subtitleDensityUsesActiveSpeechDurationForCadence() {
+        let fullSpeech = SpeakerAvatarVoiceEnvelope(
+            samples: [220],
+            voiceActivityFrames: Array(repeating: 255, count: 120)
+        )
+        let halfSpeech = SpeakerAvatarVoiceEnvelope(
+            samples: [220],
+            voiceActivityFrames: Array(repeating: 0, count: 60)
+                + Array(repeating: 255, count: 60)
+        )
+
+        let fullStep = SpeakerAvatarFrameResolver.mouthStepFrameCount(
+            subtitleText: "twelve units",
+            durationFrames: 120,
+            fps: 30,
+            voiceEnvelope: fullSpeech
+        )
+        let compressedStep = SpeakerAvatarFrameResolver.mouthStepFrameCount(
+            subtitleText: "twelve units",
+            durationFrames: 120,
+            fps: 30,
+            voiceEnvelope: halfSpeech
+        )
+
+        #expect(compressedStep < fullStep)
+        #expect(fullStep >= SpeakerAvatarFrameResolver.transitionFrameCount + 1)
+        #expect(compressedStep >= SpeakerAvatarFrameResolver.transitionFrameCount + 1)
+    }
+
+    @Test func voiceActivityEnvelopeSurvivesProjectRoundTrip() throws {
+        let original = SpeakerAvatarVoiceEnvelope(
+            samples: [0, 80, 220],
+            voiceActivityFrames: [0, 255, 255, 0]
+        )
+        let restored = try JSONDecoder().decode(
+            SpeakerAvatarVoiceEnvelope.self,
+            from: JSONEncoder().encode(original)
+        )
+
+        #expect(restored == original)
+        for frame in 0..<4 {
+            #expect(
+                restored.isVoiceActive(atFrameOffset: frame, fps: 30)
+                    == original.isVoiceActive(atFrameOffset: frame, fps: 30)
+            )
+        }
     }
 
     @Test func cuesShorterThanHalfSecondUseOneDeterministicStill() throws {

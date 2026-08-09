@@ -11,6 +11,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.fontSize == 42)
         #expect(style.alignment == .center)
         #expect(style.iconAlignmentMode == .off)
+        #expect(style.usesSpeakerColorTags == false)
         #expect(style.lineSpacing == 10)
         #expect(style.verticalOffset == 0)
         #expect(style.isBold == true)
@@ -44,6 +45,8 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerS1AvatarCropMode == .circle)
         #expect(style.speakerS2AvatarCropMode == .circle)
         #expect(style.speakerS3AvatarCropMode == .circle)
+        #expect(style.speakerAvatarBorderStyle(for: 0) == .default)
+        #expect(style.speakerAvatarBorderColorHex(for: 0) == "#579DFF")
     }
 
     @Test func normalizedClampsTouchPanelValuesAndColors() {
@@ -203,6 +206,7 @@ struct SubtitleStyleSettingsTests {
             fontSize: 44,
             alignment: .left,
             iconAlignmentMode: .longestLine,
+            usesSpeakerColorTags: true,
             lineSpacing: 12,
             verticalOffset: -8,
             isBold: false,
@@ -248,6 +252,14 @@ struct SubtitleStyleSettingsTests {
             for: 1
         )
         original.setSpeakerAvatarCropMode(.original, for: 0)
+        original.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dashed,
+                colorHex: "#FEDCBA",
+                width: 5
+            ),
+            for: 0
+        )
         original = original.normalized
 
         let data = try JSONEncoder().encode(original)
@@ -296,23 +308,53 @@ struct SubtitleStyleSettingsTests {
         #expect(restored.speakerS1Image.isEmpty)
     }
 
-    @Test func avatarShapeIsProjectWideAndDerivesCircleBorder() {
+    @Test func avatarShapeIsProjectWideWhileBorderStyleRemainsPerSpeaker() {
         var style = SubtitleStyleSettings()
         style.setSpeakerAvatarCropMode(.original, for: 2)
 
         #expect(style.speakerAvatarProjectConfiguration.shape == .square)
         for slot in SpeakerPresentation.slots.indices {
             #expect(style.speakerAvatarCropMode(for: slot) == .original)
-            #expect(!style.speakerAvatarShowsBorder(for: slot))
+            #expect(style.speakerAvatarShowsBorder(for: slot))
         }
+
+        style.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dashed,
+                colorHex: "abcdef",
+                width: 99
+            ),
+            for: 2
+        )
+        #expect(style.speakerAvatarBorderStyle(for: 2).lineStyle == .dashed)
+        #expect(style.speakerAvatarBorderStyle(for: 2).colorHex == "#ABCDEF")
+        #expect(style.speakerAvatarBorderStyle(for: 2).width == 8)
 
         style.setSpeakerAvatarCropMode(.circle, for: 0)
 
         #expect(style.speakerAvatarProjectConfiguration.shape == .circle)
         for slot in SpeakerPresentation.slots.indices {
             #expect(style.speakerAvatarCropMode(for: slot) == .circle)
-            #expect(style.speakerAvatarShowsBorder(for: slot))
         }
+        #expect(style.speakerAvatarBorderStyle(for: 2).lineStyle == .dashed)
+    }
+
+    @Test func legacyAvatarBorderBooleansMigrateIntoPerSpeakerStyles() throws {
+        let data = try #require(
+            """
+            {
+              "speakerS1AvatarShowsBorder": false,
+              "speakerS2AvatarShowsBorder": true
+            }
+            """.data(using: .utf8)
+        )
+        let style = try JSONDecoder().decode(
+            SubtitleStyleSettings.self,
+            from: data
+        ).normalized
+
+        #expect(style.speakerAvatarBorderStyle(for: 0).lineStyle == .none)
+        #expect(style.speakerAvatarBorderStyle(for: 1) == .default)
     }
 
     @Test func avatarBackgroundRemainsPerSpeaker() {

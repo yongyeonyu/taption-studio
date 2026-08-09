@@ -2,9 +2,19 @@ import Testing
 @testable import Taption
 
 struct TrackpadSpecialTouchAreaViewTests {
+    @Test func expressionPickerProvidesTwentyFiveDistinctShortLabels() {
+        let titles = (1...25).map {
+            AppUIStrings.speakerAvatarExpressionTitleSource(for: $0)
+        }
+        #expect(titles.count == 25)
+        #expect(Set(titles).count == 25)
+        #expect(titles.allSatisfy { !$0.isEmpty })
+    }
+
     @Test func playbackActionsRequireLoadedVideo() {
         #expect(TrackpadScriptAction.playback.requiresLoadedVideo)
         #expect(TrackpadScriptAction.repeatPlayback.requiresLoadedVideo)
+        #expect(TrackpadScriptAction.speakerAvatarExpression.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.previous.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.next.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.backspace.requiresLoadedVideo)
@@ -25,6 +35,39 @@ struct TrackpadSpecialTouchAreaViewTests {
             isVideoLoaded: false,
             preservesKeyboardOnPress: false
         ))
+    }
+
+    @Test func avatarExpressionTargetRequiresASelectedSegmentWithACharacter() throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "Selected avatar",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+
+        #expect(TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: [segment],
+            selectedSubtitleID: nil,
+            settings: settings
+        )?.segment.id == nil)
+
+        let target = try #require(TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: [segment],
+            selectedSubtitleID: segment.id,
+            settings: settings
+        ))
+        #expect(target.segment.id == segment.id)
+        #expect(target.lineIndex == 0)
+        #expect(target.character == SpeakerAvatarBuiltInPacks.defaultCharacter)
+        #expect(SpeakerAvatarFrameToken.parse(target.representativeToken)?.selection.tile == 1)
+        #expect(SpeakerAvatarFrameToken.parse(target.representativeToken)?.selection.pack == .talking)
     }
 
     @Test func keyboardNavigationCanStillPreserveEditingFocus() {

@@ -51,6 +51,9 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines[0].avatarToken == avatarToken)
         #expect(lines[0].avatarCropMode == .original)
         #expect(lines[0].avatarShowsBorder == true)
+        #expect(lines[0].avatarBorderStyle == .default)
+        #expect(lines[0].avatarBorderColorHex == "#579DFF")
+        #expect(lines[0].textColorHex == settings.textColorHex)
         #expect(lines[1].prefixText == nil)
         #expect(lines[1].avatarToken == nil)
         #expect(lines[1].avatarCropMode == nil)
@@ -67,6 +70,7 @@ struct SpeakerDecoratedTextLayoutTests {
             speakerLineAssignments: ["00", "01"]
         )
         var settings = SubtitleStyleSettings(
+            usesSpeakerColorTags: true,
             speakerS1Prefix: "Alice:",
             speakerS2Prefix: "Bob:"
         )
@@ -82,6 +86,14 @@ struct SpeakerDecoratedTextLayoutTests {
         )
         settings.setSpeakerAvatarCharacter(firstCharacter, for: 0)
         settings.setSpeakerAvatarCharacter(secondCharacter, for: 1)
+        settings.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dotted,
+                colorHex: "#123456",
+                width: 4
+            ),
+            for: 1
+        )
 
         let lines = SpeakerDecoratedTextLayout.lines(
             for: segment,
@@ -96,6 +108,7 @@ struct SpeakerDecoratedTextLayoutTests {
         )
         #expect(lines[0].avatarCropMode == .circle)
         #expect(lines[0].avatarShowsBorder == true)
+        #expect(lines[0].textColorHex == "#579DFF")
         #expect(lines[1].prefixText == "Bob:")
         #expect(
             SpeakerAvatarFrameToken.parse(lines[1].avatarToken ?? "")?.character
@@ -103,6 +116,10 @@ struct SpeakerDecoratedTextLayoutTests {
         )
         #expect(lines[1].avatarCropMode == .circle)
         #expect(lines[1].avatarShowsBorder == true)
+        #expect(lines[1].avatarBorderStyle?.lineStyle == .dotted)
+        #expect(lines[1].avatarBorderStyle?.width == 4)
+        #expect(lines[1].avatarBorderColorHex == "#123456")
+        #expect(lines[1].textColorHex == "#75C76B")
     }
 
     @Test func subtitleEditorSpeakerLaneKeepsTextStartStableForSpeakerCounts() {

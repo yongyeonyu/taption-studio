@@ -13,6 +13,10 @@ struct TimelinePresentationContext {
     /// List of all subtitle segments to render
     let subtitles: [SubtitleSegment]
 
+    /// Effective project avatar configuration used by the selected-segment
+    /// special button and its expression picker.
+    let subtitleStyleSettings: SubtitleStyleSettings
+
     /// Monotonic token advanced whenever the subtitle source mutates.
     let subtitlesRevision: Int
 
@@ -267,6 +271,7 @@ extension TimelinePresentationContext: Equatable {
         // (ContentViewModel.subtitles didSet), so it stands in for the
         // O(N) array comparison.
         lhs.subtitlesRevision == rhs.subtitlesRevision &&
+            lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&
             isPlaybackTickInsensitiveVideoStateEqual(lhs, rhs) &&
             lhs.playTimePublisher === rhs.playTimePublisher &&
             lhs.committedSubtitlePresentationCoordinator
@@ -391,6 +396,12 @@ struct TimelineInteractionCallbacks {
     let onTogglePlaybackNormal: () -> Void
     let onTogglePlaybackEditing: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
+    let onEditSpeakerAvatar: (
+        UUID,
+        Int,
+        SpeakerAvatarEditChoice,
+        SpeakerAvatarEditScope
+    ) -> Void
     let onSelectPreviousVoiceScriptSegment: () -> Void
     let onSelectNextVoiceScriptSegment: () -> Void
     let onRestartVoiceScriptRecording: () -> Void

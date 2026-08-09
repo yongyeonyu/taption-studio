@@ -4,6 +4,7 @@ struct SpeakerAvatarQuickPickerView: View {
     let segment: SubtitleSegment
     let lineIndex: Int
     let settings: SubtitleStyleSettings
+    let expressionOnly: Bool
     let onChoose: (SpeakerAvatarEditChoice, SpeakerAvatarEditScope) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -15,47 +16,64 @@ struct SpeakerAvatarQuickPickerView: View {
         count: SpeakerAvatarPackManifest.gridDimension
     )
 
+    init(
+        segment: SubtitleSegment,
+        lineIndex: Int,
+        settings: SubtitleStyleSettings,
+        expressionOnly: Bool = false,
+        onChoose: @escaping (SpeakerAvatarEditChoice, SpeakerAvatarEditScope) -> Void
+    ) {
+        self.segment = segment
+        self.lineIndex = lineIndex
+        self.settings = settings
+        self.expressionOnly = expressionOnly
+        self.onChoose = onChoose
+        _selectedPack = State(initialValue: expressionOnly ? .expression : .talking)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(appUILocalization.text(AppUIStrings.speakerAvatarPerformanceTitle))
                 .font(.headline)
 
-            Picker(
-                appUILocalization.text(AppUIStrings.speakerAvatarApplyScopeTitle),
-                selection: $scope
-            ) {
-                Text(appUILocalization.text(AppUIStrings.speakerAvatarThisCueTitle))
-                    .tag(SpeakerAvatarEditScope.cue)
-                Text(appUILocalization.text(AppUIStrings.speakerAvatarSameSpeakerTitle))
-                    .tag(SpeakerAvatarEditScope.speaker)
-            }
-            .pickerStyle(.segmented)
+            if !expressionOnly {
+                Picker(
+                    appUILocalization.text(AppUIStrings.speakerAvatarApplyScopeTitle),
+                    selection: $scope
+                ) {
+                    Text(appUILocalization.text(AppUIStrings.speakerAvatarThisCueTitle))
+                        .tag(SpeakerAvatarEditScope.cue)
+                    Text(appUILocalization.text(AppUIStrings.speakerAvatarSameSpeakerTitle))
+                        .tag(SpeakerAvatarEditScope.speaker)
+                }
+                .pickerStyle(.segmented)
 
-            HStack(spacing: 8) {
-                modeButton(
-                    title: AppUIStrings.speakerAvatarRepresentativeTitle,
-                    systemImage: "person.crop.circle",
-                    choice: .representative,
-                    isSelected: resolvedMode == .representative
-                )
-                modeButton(
-                    title: AppUIStrings.speakerAvatarAutomaticTitle,
-                    systemImage: "wand.and.stars",
-                    choice: .automatic,
-                    isSelected: resolvedMode == .automatic
-                )
-            }
+                HStack(spacing: 8) {
+                    modeButton(
+                        title: AppUIStrings.speakerAvatarRepresentativeTitle,
+                        systemImage: "person.crop.circle",
+                        choice: .representative,
+                        isSelected: resolvedMode == .representative
+                    )
+                    modeButton(
+                        title: AppUIStrings.speakerAvatarAutomaticTitle,
+                        systemImage: "wand.and.stars",
+                        choice: .automatic,
+                        isSelected: resolvedMode == .automatic
+                    )
+                }
 
-            Picker(
-                appUILocalization.text(AppUIStrings.speakerAvatarPackTitle),
-                selection: $selectedPack
-            ) {
-                Text(appUILocalization.text(AppUIStrings.speakerAvatarTalkingPackTitle))
-                    .tag(SpeakerAvatarPackKind.talking)
-                Text(appUILocalization.text(AppUIStrings.speakerAvatarExpressionPackTitle))
-                    .tag(SpeakerAvatarPackKind.expression)
+                Picker(
+                    appUILocalization.text(AppUIStrings.speakerAvatarPackTitle),
+                    selection: $selectedPack
+                ) {
+                    Text(appUILocalization.text(AppUIStrings.speakerAvatarTalkingPackTitle))
+                        .tag(SpeakerAvatarPackKind.talking)
+                    Text(appUILocalization.text(AppUIStrings.speakerAvatarExpressionPackTitle))
+                        .tag(SpeakerAvatarPackKind.expression)
+                }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 6) {
@@ -68,7 +86,7 @@ struct SpeakerAvatarQuickPickerView: View {
         }
         .padding(16)
         .frame(minWidth: 320, idealWidth: 360, maxWidth: 420)
-        .frame(minHeight: 360, idealHeight: 440)
+        .frame(minHeight: expressionOnly ? 420 : 360, idealHeight: 440)
     }
 
     private var speakerSlotIndex: Int? {
@@ -127,32 +145,49 @@ struct SpeakerAvatarQuickPickerView: View {
         let selection = SpeakerAvatarTileSelection(pack: selectedPack, tile: tile)
         let isSelected = resolvedMode == .manual && resolvedManualSelection == selection
         Button {
-            onChoose(.manual(selection), scope)
+            onChoose(.manual(selection), expressionOnly ? .cue : scope)
         } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08))
-                if let character {
-                    SpeakerAvatarBadgeView(
-                        token: SpeakerAvatarFrameToken.make(
-                            character: character,
-                            selection: selection
-                        ),
-                        accentColor: speakerAccentColor,
-                        size: 48,
-                        cropMode: settings.normalized.speakerAvatarProjectConfiguration.shape.cropMode,
-                        showsBorder: settings.normalized.speakerAvatarProjectConfiguration.shape == .circle,
-                        backgroundColor: speakerBackgroundColor
-                    )
+            VStack(spacing: 3) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08))
+                    if let character {
+                        SpeakerAvatarBadgeView(
+                            token: SpeakerAvatarFrameToken.make(
+                                character: character,
+                                selection: selection
+                            ),
+                            accentColor: speakerAccentColor,
+                            size: 48,
+                            cropMode: settings.normalized.speakerAvatarProjectConfiguration.shape.cropMode,
+                            showsBorder: speakerBorderStyle.isVisible,
+                            backgroundColor: speakerBackgroundColor,
+                            borderColor: speakerBorderColor,
+                            borderStyle: speakerBorderStyle,
+                            squareCornerRadius: min(
+                                24,
+                                CGFloat(settings.normalized.backgroundCornerRadius) * 48 / 44
+                            )
+                        )
+                    }
+                    Text(String(tile))
+                        .font(.caption2.monospacedDigit().weight(.bold))
+                        .foregroundStyle(.primary)
+                        .padding(3)
+                        .background(.thinMaterial, in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                Text(String(tile))
-                    .font(.caption2.monospacedDigit().weight(.bold))
-                    .foregroundStyle(.primary)
-                    .padding(3)
-                    .background(.thinMaterial, in: Capsule())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .aspectRatio(1, contentMode: .fit)
+
+                if selectedPack == .expression {
+                    Text(expressionTitle(for: tile))
+                        .font(.system(size: 9, weight: .semibold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.65)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .top)
+                }
             }
-            .aspectRatio(1, contentMode: .fit)
         }
         .buttonStyle(.plain)
         .disabled(character == nil)
@@ -173,12 +208,39 @@ struct SpeakerAvatarQuickPickerView: View {
         return hex.isEmpty ? nil : SpeakerPalette.color(hex: hex)
     }
 
+    private var speakerBorderStyle: SpeakerAvatarBorderStyle {
+        guard let speakerSlotIndex else { return .none }
+        return settings.normalized.speakerAvatarBorderStyle(for: speakerSlotIndex)
+    }
+
+    private var speakerBorderColor: Color {
+        guard let speakerSlotIndex else { return .accentColor }
+        return SpeakerPalette.color(
+            hex: settings.normalized.speakerAvatarBorderColorHex(for: speakerSlotIndex)
+        )
+    }
+
     private func tileAccessibilityLabel(_ tile: Int) -> String {
+        if selectedPack == .expression {
+            let numberLabel = appUILocalization.text(
+                AppUIStrings.speakerAvatarExpressionTileNameTemplate,
+                replacements: ["{number}": String(tile)]
+            )
+            return expressionTitle(for: tile) + ", " + numberLabel
+        }
         let template = selectedPack == .expression
             ? AppUIStrings.speakerAvatarExpressionTileNameTemplate
             : AppUIStrings.speakerAvatarTalkingTileNameTemplate
         return appUILocalization.text(
             template,
+            replacements: ["{number}": String(tile)]
+        )
+    }
+
+    private func expressionTitle(for tile: Int) -> String {
+        let source = AppUIStrings.speakerAvatarExpressionTitleSource(for: tile)
+        return appUILocalization.text(
+            source,
             replacements: ["{number}": String(tile)]
         )
     }

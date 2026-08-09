@@ -38,6 +38,12 @@ extension ContentViewModel {
                     rangeCount: waveformSpeechRanges.count,
                     detectorLabel: result.extraction.detectorLabel
                 )
+            // The VAD result is now authoritative. Refresh automatic avatar
+            // metadata once at analysis completion so preview, reopen and
+            // export all use the same source-frame speech/silence decisions.
+            analyzeCurrentSpeakerAvatarPerformancesIfNeeded(
+                refreshesVoiceEnvelope: true
+            )
             finishWaveformSpeechRegionDisplayProgress()
             WaveformTimelineCoverageDiagnostics.record(
                 reason: "vad_loaded",

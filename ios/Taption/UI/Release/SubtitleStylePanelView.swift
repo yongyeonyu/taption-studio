@@ -58,6 +58,8 @@ struct SubtitleStylePopupView: View {
     /// cards, so its scroll region stays inside the panel's content budget.
     @State var selectedSpeakerIndex: Int = 0
     @State var activePrefixStyleSpeakerIndex: Int?
+    @State var activeAvatarBorderStyleSpeakerIndex: Int?
+    @State var previewAnimationStartDate = Date()
     @State var pendingAvatarImportSpeakerIndex: Int?
     @State var isAvatarImporterPresented = false
     @State var avatarImportMessage: String?
@@ -73,6 +75,7 @@ struct SubtitleStylePopupView: View {
     @State var presetErrorMessage: String?
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
     @Environment(\.appUILocalization) var appUILocalization
 
     init(
@@ -122,7 +125,11 @@ struct SubtitleStylePopupView: View {
         self.subtitleSaveFormat = subtitleSaveFormat
         self.keyboardHeight = keyboardHeight
         _draft = State(initialValue: settings.normalized)
-        _draftSubtitleSaveFormat = State(initialValue: subtitleSaveFormat)
+        _draftSubtitleSaveFormat = State(
+            initialValue: settings.normalized.usesSpeakerColorTags
+                ? .speakerColorTags
+                : .plain
+        )
         #if DEBUG
         if let forcedTab = Self.forcedInitialStyleTab() {
             _selectedTab = State(initialValue: forcedTab)
@@ -173,11 +180,16 @@ struct SubtitleStylePopupView: View {
     static func hasPendingChanges(
         settings: SubtitleStyleSettings,
         draft: SubtitleStyleSettings,
-        subtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat,
+        subtitleSaveFormat _: EditorInterfaceSettings.SubtitleSaveFormat,
         draftSubtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
     ) -> Bool {
-        draft.normalized != settings.normalized
-            || draftSubtitleSaveFormat != subtitleSaveFormat
+        let persistedFormat: EditorInterfaceSettings.SubtitleSaveFormat = settings
+            .normalized
+            .usesSpeakerColorTags
+            ? .speakerColorTags
+            : .plain
+        return draft.normalized != settings.normalized
+            || draftSubtitleSaveFormat != persistedFormat
     }
 
     var body: some View {
@@ -192,11 +204,13 @@ struct SubtitleStylePopupView: View {
             )
             let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
             let isCompact = horizontalSizeClass == .compact
+            let showsFixedSpeakerSlots = selectedTab == .speaker && isPremiumActive
             let resolvedTabContentHeight = PopupViewportPolicy.scrollViewportHeight(
                 panelHeight: panelSize.height,
                 reservedHeight: Self.tabContentReservedHeight(
                     isViewportConstrained: isViewportConstrained,
-                    isCompact: isCompact
+                    isCompact: isCompact,
+                    showsFixedSpeakerSlots: showsFixedSpeakerSlots
                 )
             )
             ZStack {
@@ -230,6 +244,10 @@ struct SubtitleStylePopupView: View {
                         )
                     )
                     .clipped()
+                if showsFixedSpeakerSlots {
+                    speakerSlotSelector
+                        .frame(height: Self.speakerSlotSelectorRowHeight)
+                }
                 tabContentContainer(
                     bottomInset: PopupViewportPolicy.scrollContentBottomInset(
                         overlaidFooterHeight: isViewportConstrained ? Self.footerBandHeight : 0
@@ -277,6 +295,14 @@ struct SubtitleStylePopupView: View {
                     .offset(y: -placement.sanitizedKeyboardHeight / 2)
             }
 
+            if let activeAvatarBorderStyleSpeakerIndex {
+                speakerAvatarBorderStyleOverlay(
+                    for: activeAvatarBorderStyleSpeakerIndex
+                )
+                    .zIndex(85)
+                    .offset(y: -placement.sanitizedKeyboardHeight / 2)
+            }
+
             if isPresetOverlayPresented {
                 presetLibraryOverlay
                     .zIndex(90)
@@ -300,11 +326,8 @@ struct SubtitleStylePopupView: View {
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                         Button(action: {
-                            onSaveUserDefault(draft.normalized)
-                            onSetSubtitleSaveFormat(draftSubtitleSaveFormat)
                             onApply(draft.normalized)
                             isSaveConfirmationPresented = false
-                            onCancel()
                         }) {
                             Text(uiText("Save"))
                                 .font(.system(
@@ -338,6 +361,18 @@ struct SubtitleStylePopupView: View {
             reloadCustomFontLibrarySnapshot()
             reloadPresetLibrary()
             onChange(draft.normalized)
+        }
+        .onChange(of: activeAvatarLibrarySpeakerIndex) { _, speakerIndex in
+            if speakerIndex != nil {
+                reloadAvatarLibrarySnapshot()
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: UIApplication.didBecomeActiveNotification
+            )
+        ) { _ in
+            reloadAvatarLibrarySnapshot()
         }
         .onChange(of: draft) { _, newValue in
             onChange(newValue.normalized)
@@ -434,23 +469,60 @@ struct SubtitleStylePopupView: View {
     }
 
     private var preview: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             TransparentCheckerboardView(squareSize: horizontalSizeClass == .compact ? 9 : 12)
             GeometryReader { proxy in
-                StyledSubtitleTextView(
-                    text: previewSampleText,
-                    settings: draft,
-                    compact: horizontalSizeClass == .compact,
-                    speaker: "00",
-                    speakerLineAssignments: ["00", "01"],
-                    isPremiumActive: isPremiumActive,
-                    backgroundFitReferenceWidth: max(0, proxy.size.width - 44),
-                    presentationContainerWidth: max(0, proxy.size.width - 44),
-                    presentationContainerHeight: max(0, proxy.size.height - 12)
-                )
-                .padding(.horizontal, 22)
-                .padding(.bottom, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                TimelineView(
+                    .animation(
+                        minimumInterval: 1.0 / 30.0,
+                        paused: !shouldAnimateSpeakerPreview
+                    )
+                ) { timeline in
+                    let previewFrame = accessibilityReduceMotion
+                        ? 0
+                        : max(
+                            0,
+                            Int(
+                                timeline.date.timeIntervalSince(previewAnimationStartDate)
+                                    * 30.0
+                            )
+                        )
+                    let secondarySpeakerIndex = selectedSpeakerIndex == 0 ? 1 : 0
+                    StyledSubtitleTextView(
+                        text: previewSampleText,
+                        settings: draft,
+                        compact: horizontalSizeClass == .compact,
+                        speaker: SpeakerPresentation.slots[selectedSpeakerIndex].id,
+                        speakerLineAssignments: [
+                            SpeakerPresentation.slots[selectedSpeakerIndex].id,
+                            SpeakerPresentation.slots[secondarySpeakerIndex].id
+                        ],
+                        isPremiumActive: isPremiumActive,
+                        backgroundFitReferenceWidth: max(0, proxy.size.width - 44),
+                        presentationContainerWidth: max(0, proxy.size.width - 44),
+                        presentationContainerHeight: max(0, proxy.size.height - 12),
+                        avatarTokensByLine: [
+                            previewAvatarToken(
+                                for: selectedSpeakerIndex,
+                                frame: previewFrame,
+                                animates: shouldAnimateSpeakerPreview
+                            ),
+                            previewAvatarToken(
+                                for: secondarySpeakerIndex,
+                                frame: 0,
+                                animates: false
+                            )
+                        ]
+                    )
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+
+            if selectedTab == .speaker {
+                speakerPreviewOutputOptionsMenu
+                    .padding(8)
             }
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
@@ -458,6 +530,108 @@ struct SubtitleStylePopupView: View {
         .taptionSoftCardChrome(
             border: editorInterfaceSettings.palette.border
         )
+    }
+
+    private var shouldAnimateSpeakerPreview: Bool {
+        guard selectedTab == .speaker,
+              isPremiumActive,
+              !accessibilityReduceMotion else { return false }
+        return draft.normalized.speakerAvatarProjectConfiguration
+            .behavior(for: selectedSpeakerIndex)
+            .mode == .automatic
+    }
+
+    private func previewAvatarToken(
+        for speakerIndex: Int,
+        frame: Int,
+        animates: Bool
+    ) -> String? {
+        let configuration = draft.normalized.speakerAvatarProjectConfiguration
+        let behavior = configuration.behavior(for: speakerIndex)
+        guard let character = behavior.character else { return nil }
+        if animates,
+           let presentation = SpeakerAvatarFrameResolver.previewPresentation(
+               settings: draft,
+               speakerIndex: speakerIndex,
+               previewFrame: frame,
+               fps: 30
+           ) {
+            return presentation.token
+        }
+        return SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+        )
+    }
+
+    private var speakerPreviewOutputOptionsMenu: some View {
+        HStack(spacing: 6) {
+            if Self.showsIconAlignmentRow(
+                featureVisible: showsIconAlignment,
+                selectedTab: selectedTab
+            ) {
+                previewOptionMenu(
+                    title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle),
+                    value: draft.iconAlignmentMode == .off
+                        ? uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle)
+                        : uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle)
+                ) {
+                    Button(uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle)) {
+                        draft.iconAlignmentMode = .off
+                    }
+                    Button(uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle)) {
+                        draft.iconAlignmentMode = .longestLine
+                    }
+                }
+                .accessibilityIdentifier("menu.subtitle_style.icon_alignment")
+            }
+
+            previewOptionMenu(
+                title: uiText(AppUIStrings.subtitleStyleSRTColorTagsTitle),
+                value: draft.usesSpeakerColorTags
+                    ? uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)
+                    : uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle)
+            ) {
+                Button(uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle)) {
+                    setSpeakerColorTagsEnabled(false)
+                }
+                Button(uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)) {
+                    setSpeakerColorTagsEnabled(true)
+                }
+            }
+            .accessibilityIdentifier("menu.subtitle_style.srt_color_tags")
+        }
+    }
+
+    private func previewOptionMenu<Content: View>(
+        title: String,
+        value: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Menu(content: content) {
+            HStack(spacing: 4) {
+                Text(title)
+                Text(value)
+                    .fontWeight(.semibold)
+            }
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .medium
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(editorInterfaceSettings.palette.chromeWash(0.72))
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.18)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func setSpeakerColorTagsEnabled(_ isEnabled: Bool) {
+        draft.usesSpeakerColorTags = isEnabled
+        draftSubtitleSaveFormat = isEnabled ? .speakerColorTags : .plain
     }
 
     /// Keep the tab switch type-erased at the popup boundary.  The previous
@@ -523,6 +697,9 @@ struct SubtitleStylePopupView: View {
     static let styleTabsRowHeight: CGFloat =
         TaptionControlMetrics.minimumTouchTargetHeight + 6
 
+    static let speakerSlotSelectorRowHeight: CGFloat =
+        TaptionControlMetrics.minimumTouchTargetHeight
+
     /// Everything in the panel column that is not the scrolling tab content:
     /// outer padding, header, tab bar, preview, the inline footer row, and every
     /// VStack gap between them — including the two gaps around the trailing
@@ -533,7 +710,8 @@ struct SubtitleStylePopupView: View {
     /// so it is never counted twice.
     static func tabContentReservedHeight(
         isViewportConstrained: Bool,
-        isCompact: Bool
+        isCompact: Bool,
+        showsFixedSpeakerSlots: Bool = false
     ) -> CGFloat {
         let spacing = stackSpacing(isViewportConstrained: isViewportConstrained)
         let padding = panelPadding(
@@ -550,6 +728,10 @@ struct SubtitleStylePopupView: View {
                 isViewportConstrained: isViewportConstrained,
                 isCompact: isCompact
             )
+        if showsFixedSpeakerSlots {
+            rows += speakerSlotSelectorRowHeight
+            childCount += 1
+        }
         if !isViewportConstrained {
             rows += TaptionControlMetrics.minimumTouchTargetHeight
             childCount += 1
@@ -562,12 +744,7 @@ struct SubtitleStylePopupView: View {
     /// the footer band and the panel's own bottom edge.
     func tabContentContainer(bottomInset: CGFloat) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 10) {
-                if selectedTab == .speaker {
-                    speakerOutputOptionsMenu
-                }
-                tabContent
-            }
+            tabContent
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.bottom, bottomInset)
         }
@@ -700,22 +877,17 @@ struct SubtitleStylePopupView: View {
         }
     }
 
-    /// Footer relabel repair (07-30, build 668 sweep — owner asked "오른쪽으로
-    /// 이동 이건 뭐냐?"). The 345 batch (d3ee2b94f) took the owner note
-    /// "Save→오른쪽으로 이동" literally and RENAMED the save button to "Move
-    /// Right"; it was a position instruction. Restored contract — every label
-    /// states exactly what its callback does:
-    ///   1. reset  → factory defaults        ("Load Defaults")
-    ///   2. load   → onLoadUserDefault()     ("Load Saved Default")
-    ///   3. save   → onSaveUserDefault(...)  ("Save"), pinned to the trailing
-    ///      edge after the Spacer — the move the 345 note actually asked for.
-    /// `SubtitleStyleFooterButtonContractTests` pins each key↔callback pair.
+    /// Project Save and app-level defaults are deliberately separate. Reset and
+    /// Load only replace the draft; Save as My Default only writes the app
+    /// default; the trailing Save applies the project and closes the popup.
     var footer: some View {
         HStack(spacing: 10) {
-            presetsButton
-
-            Button(uiText(key: "subtitle_style.load_defaults", source: AppUIStrings.subtitleStyleResetTitle)) {
+            Button(uiText(
+                key: "subtitle_style.load_defaults",
+                source: AppUIStrings.subtitleStyleResetTitle
+            )) {
                 draft = SubtitleStyleSettings.desktopDefault.normalized
+                draftSubtitleSaveFormat = .plain
             }
             .buttonStyle(.plain)
             .font(.system(
@@ -730,40 +902,57 @@ struct SubtitleStylePopupView: View {
             )
             .accessibilityIdentifier("button.subtitle_style.reset")
 
-            Button(uiText(key: "subtitle_style.load_saved_default", source: AppUIStrings.subtitleStyleLoadUserDefaultTitle)) {
-                draft = onLoadUserDefault().normalized
+            Menu {
+                Button(uiText(
+                    key: "subtitle_style.load_saved_default",
+                    source: AppUIStrings.subtitleStyleLoadUserDefaultTitle
+                )) {
+                    let loaded = onLoadUserDefault().normalized
+                    draft = loaded
+                    draftSubtitleSaveFormat = loaded.usesSpeakerColorTags
+                        ? .speakerColorTags
+                        : .plain
+                }
+                Button(uiText(AppUIStrings.subtitleStyleSaveAsUserDefaultTitle)) {
+                    onSaveUserDefault(draft.normalized)
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(uiText(AppUIStrings.subtitleStyleMyDefaultsTitle))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .padding(.horizontal, 14)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
             }
-            .buttonStyle(.plain)
-            .font(.system(
-                size: TaptionTypographyMetrics.buttonFontSize,
-                weight: .semibold
-            ))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
-            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 14)
-            .taptionSoftControlChrome(
-                border: editorInterfaceSettings.palette.chromeOutline(0.14)
-            )
-            .accessibilityIdentifier("button.subtitle_style.load")
+            .accessibilityIdentifier("menu.subtitle_style.my_defaults")
 
             Spacer()
 
-            Button(uiText(key: "subtitle_style.save", source: AppUIStrings.subtitleStyleSaveTitle)) {
-                onSaveUserDefault(draft.normalized)
+            Button(uiText(AppUIStrings.subtitleStyleSaveTitle)) {
+                onApply(draft.normalized)
             }
             .buttonStyle(.plain)
             .font(.system(
                 size: TaptionTypographyMetrics.buttonFontSize,
                 weight: .semibold
             ))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+            .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             .padding(.horizontal, 14)
-            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.16)
             )
-            .accessibilityIdentifier("button.subtitle_style.save_user_default")
+            .accessibilityIdentifier("button.subtitle_style.save")
         }
     }
 
@@ -973,117 +1162,6 @@ struct SubtitleStylePopupView: View {
                     )
             }
         }
-    }
-
-    var speakerOutputOptionsMenu: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if Self.showsIconAlignmentRow(
-                featureVisible: showsIconAlignment,
-                selectedTab: selectedTab
-            ) {
-                subtitleStyleCompactOptionGroup(
-                    title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle)
-                ) {
-                    iconAlignmentButton(
-                        title: uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle),
-                        mode: .off,
-                        width: 70
-                    )
-                    iconAlignmentButton(
-                        title: uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle),
-                        mode: .longestLine,
-                        width: horizontalSizeClass == .compact ? 116 : 132
-                    )
-                }
-            }
-            subtitleStyleCompactOptionGroup(
-                title: uiText(AppUIStrings.subtitleStyleSRTColorTagsTitle)
-            ) {
-                subtitleSaveFormatButton(
-                    title: uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle),
-                    format: .plain
-                )
-                subtitleSaveFormatButton(
-                    title: uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle),
-                    format: .speakerColorTags
-                )
-            }
-        }
-    }
-
-    func subtitleStyleCompactOptionGroup<Content: View>(
-        title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-            HStack(spacing: 6) {
-                content()
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    func subtitleSaveFormatButton(
-        title: String,
-        format: EditorInterfaceSettings.SubtitleSaveFormat
-    ) -> some View {
-        let isSelected = draftSubtitleSaveFormat == format
-        return Button(title) {
-            draftSubtitleSaveFormat = format
-        }
-        .buttonStyle(.plain)
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .semibold
-        ))
-        .foregroundStyle(
-            isSelected
-                ? editorInterfaceSettings.palette.accentOnPrimary
-                : editorInterfaceSettings.palette.chromeInk(0.78)
-        )
-        .frame(
-            width: horizontalSizeClass == .compact ? 62 : 72,
-            height: TaptionControlMetrics.minimumTouchTargetHeight
-        )
-        .background(
-            isSelected
-                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                : editorInterfaceSettings.palette.chromeWash(0.045)
-        )
-        .taptionSoftControlChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.14)
-        )
-        .accessibilityIdentifier(
-            "button.subtitle_style.srt_color_tags.\(format.rawValue)"
-        )
-    }
-
-    func iconAlignmentButton(
-        title: String,
-        mode: SubtitleIconAlignmentMode,
-        width: CGFloat
-    ) -> some View {
-        Button(title) {
-            draft.iconAlignmentMode = mode
-        }
-        .buttonStyle(.plain)
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .semibold
-        ))
-        .foregroundStyle(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-        .frame(width: width, height: TaptionControlMetrics.minimumTouchTargetHeight)
-        .background(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-        .taptionSoftControlChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.14)
-        )
-        .accessibilityIdentifier("button.subtitle_style.icon_alignment.\(mode.rawValue)")
     }
 
     func uiText(_ source: String) -> String {

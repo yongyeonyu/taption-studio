@@ -181,6 +181,27 @@ struct SubtitleSegmentsPanelView: View {
         )
     }
 
+    private var selectedSpeakerAvatarTarget: TrackpadSpeakerAvatarTarget? {
+        TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: context.subtitles,
+            selectedSubtitleID: context.selectedSubtitleID,
+            settings: context.subtitleStyleSettings
+        )
+    }
+
+    private func chooseSelectedSpeakerAvatarExpression(
+        _ choice: SpeakerAvatarEditChoice,
+        _ scope: SpeakerAvatarEditScope
+    ) {
+        guard let target = selectedSpeakerAvatarTarget else { return }
+        callbacks.onEditSpeakerAvatar(
+            target.segment.id,
+            target.lineIndex,
+            choice,
+            scope
+        )
+    }
+
     private var timelineEditingAccessibilityValue: String {
         let duration = context.videoState.duration > 0
             ? context.videoState.duration
@@ -598,7 +619,7 @@ struct SubtitleSegmentsPanelView: View {
             forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
         )
         let navigationWidgetAlignment: Alignment = showsControlColumnOnLeft ? .topLeading : .topTrailing
-        // The compact zoom + special card owns only its visible 155pt column.
+        // The compact zoom + special card owns only its visible control-column height.
         // In portrait, overlay that card on the full-width trackpad instead of
         // reserving its width through the entire (often 600pt+) touch surface.
         // The card still intercepts its own touches; the blank area below it is
@@ -823,6 +844,8 @@ struct SubtitleSegmentsPanelView: View {
                         callbacks.onToggleVoiceScriptRecording()
                         logTrackpadSpecialAction("script_record_toggle")
                     },
+                    speakerAvatarTarget: selectedSpeakerAvatarTarget,
+                    onChooseSpeakerAvatarExpression: chooseSelectedSpeakerAvatarExpression,
                     // Owner 07-29: 1s hold on the special area's play button.
                     onEnterControlColumnReposition: {
                         repositionController.activate(.controlColumn)
@@ -1056,7 +1079,9 @@ struct SubtitleSegmentsPanelView: View {
                 dismissPortraitEditingForTouchpadInput()
                 callbacks.onToggleVoiceScriptRecording()
                 logTrackpadSpecialAction("script_record_toggle")
-            }
+            },
+            speakerAvatarTarget: selectedSpeakerAvatarTarget,
+            onChooseSpeakerAvatarExpression: chooseSelectedSpeakerAvatarExpression
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 

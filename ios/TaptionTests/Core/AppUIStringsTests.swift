@@ -405,10 +405,13 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.voiceInputVADSegmentsAppliedMessage(2) == "2 voice subtitles added.")
     }
 
-    @Test func speakerAvatarBackgroundStringsExposeNoBackgroundOption() {
-        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle == "Background")
-        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle == "On")
-        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle == "No Background")
+    @Test func speakerAvatarAppearanceStringsDescribeBorderStyles() {
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle == "Border Style")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderNoneTitle == "None")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderSolidTitle == "Solid")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderDashedTitle == "Dashed")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderDottedTitle == "Dotted")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle == "Avatar Background Color")
     }
 
     @Test func speakerAvatarPackStringsStayEnglishAndDescribeTwoSheets() {
@@ -429,8 +432,8 @@ struct AppUIStringsTests {
                 == "Taption Avatar 5x5 Reference Template"
         )
         #expect(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle == "Square")
-        #expect(AppUIStrings.speakerAvatarRepresentativeTitle == "Representative")
-        #expect(AppUIStrings.speakerAvatarAutomaticTitle == "Auto")
+        #expect(AppUIStrings.speakerAvatarRepresentativeTitle == "Fixed")
+        #expect(AppUIStrings.speakerAvatarAutomaticTitle == "Talking")
         #expect(AppUIStrings.speakerAvatarTalkingPackTitle == "Talking")
         #expect(
             AppUIStrings.speakerAvatarExpressionPackTitle
@@ -453,8 +456,10 @@ struct AppUIStringsTests {
     @Test func subtitleStyleIconAlignmentStringsStayEnglish() {
         #expect(AppUIStrings.subtitleStyleIconAlignmentTitle == "Icon Alignment")
         #expect(AppUIStrings.subtitleStyleIconAlignmentOffTitle == "Off")
-        #expect(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle == "Longest Line")
+        #expect(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle == "On")
         #expect(AppUIStrings.subtitleStyleSaveTitle == "Save")
+        #expect(AppUIStrings.subtitleStyleResetTitle == "Reset")
+        #expect(AppUIStrings.subtitleStyleMyDefaultsTitle == "My Defaults")
         #expect(AppUIStrings.subtitleStyleFontAddTitle == "Add")
         #expect(AppUIStrings.subtitleStyleSavedMessage == "Subtitle style saved.")
         #expect(AppUIStrings.subtitleStyleSaveFailed("disk full").contains("disk full"))

@@ -175,7 +175,8 @@ extension ContentViewModel {
     }
 
     func preanalyzingSpeakerAvatarPerformancesIfNeeded(
-        in segments: [SubtitleSegment]
+        in segments: [SubtitleSegment],
+        refreshesVoiceEnvelope: Bool = false
     ) -> [SubtitleSegment] {
         segments.map { segment in
             guard !segment.isGap else { return segment }
@@ -185,15 +186,20 @@ extension ContentViewModel {
                 segment.speakerAvatarPerformance(at: lineIndex)?
                     .analyzedTextFingerprint == SpeakerAvatarStableHash.text(line)
             }
-            return isCurrent
+            return isCurrent && !refreshesVoiceEnvelope
                 ? segment
                 : preanalyzingSpeakerAvatarPerformance(in: segment)
         }
     }
 
-    func analyzeCurrentSpeakerAvatarPerformancesIfNeeded() {
+    func analyzeCurrentSpeakerAvatarPerformancesIfNeeded(
+        refreshesVoiceEnvelope: Bool = false
+    ) {
         let before = subtitles
-        let analyzed = preanalyzingSpeakerAvatarPerformancesIfNeeded(in: before)
+        let analyzed = preanalyzingSpeakerAvatarPerformancesIfNeeded(
+            in: before,
+            refreshesVoiceEnvelope: refreshesVoiceEnvelope
+        )
         guard analyzed != before else { return }
         subtitles = analyzed
         _ = applySourceSubtitleWriteBackIfNeeded(before: before)
@@ -204,27 +210,90 @@ extension ContentViewModel {
     ) -> SpeakerAvatarVoiceEnvelope? {
         let peaks = waveformPeaks
         let duration = canvasVideoState.duration
-        guard !peaks.isEmpty, duration.isFinite, duration > 0 else { return nil }
-        let start = min(duration, max(0, segment.start))
-        let end = min(duration, max(start, segment.end))
-        let sampleCount = max(
-            1,
-            Int(((end - start) * Double(SpeakerAvatarVoiceEnvelope.sampleRate)).rounded(.up))
-        )
-        let samples: [UInt8] = (0..<sampleCount).map { sampleIndex in
-            let time = min(
-                end,
-                start + (Double(sampleIndex) / Double(SpeakerAvatarVoiceEnvelope.sampleRate))
-            )
-            let progress = min(1, max(0, time / duration))
-            let peakIndex = min(
-                peaks.count - 1,
-                max(0, Int((progress * Double(peaks.count - 1)).rounded()))
-            )
-            let energy = min(1, max(0, Double(abs(peaks[peakIndex]))))
-            return UInt8((energy * 255).rounded())
+        let hasWaveform = !peaks.isEmpty && duration.isFinite && duration > 0
+        let hasAuthoritativeVAD: Bool
+        switch waveformSpeechRegionLoadState {
+        case .loaded, .empty:
+            hasAuthoritativeVAD = true
+        case .idle, .loading, .cancelled:
+            hasAuthoritativeVAD = false
         }
-        return SpeakerAvatarVoiceEnvelope(samples: samples)
+        guard hasWaveform || hasAuthoritativeVAD else { return nil }
+
+        let start = hasWaveform
+            ? min(duration, max(0, segment.start))
+            : max(0, segment.start)
+        let end = hasWaveform
+            ? min(duration, max(start, segment.end))
+            : max(start, segment.end)
+        let samples: [UInt8]
+        if hasWaveform {
+            let sampleCount = max(
+                1,
+                Int(((end - start) * Double(SpeakerAvatarVoiceEnvelope.sampleRate)).rounded(.up))
+            )
+            samples = (0..<sampleCount).map { sampleIndex in
+                let time = min(
+                    end,
+                    start + (Double(sampleIndex) / Double(SpeakerAvatarVoiceEnvelope.sampleRate))
+                )
+                let progress = min(1, max(0, time / duration))
+                let peakIndex = min(
+                    peaks.count - 1,
+                    max(0, Int((progress * Double(peaks.count - 1)).rounded()))
+                )
+                let energy = min(1, max(0, Double(abs(peaks[peakIndex]))))
+                return UInt8((energy * 255).rounded())
+            }
+        } else {
+            samples = []
+        }
+
+        let voiceActivityFrames: [UInt8]?
+        if hasAuthoritativeVAD {
+            let fps = canvasVideoState.normalizedFPS
+            let segmentFrames = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            // The waveform owner stores snapped/merged ranges in ascending
+            // order, so per-segment envelope refresh stays linear.
+            let ranges = waveformSpeechRanges
+            var rangeIndex = firstSpeakerAvatarSpeechRangeIndex(
+                endingAfter: FrameClockSync.time(for: segmentFrames.lowerBound, fps: fps),
+                in: ranges
+            )
+            voiceActivityFrames = segmentFrames.map { frame in
+                let frameStart = FrameClockSync.time(for: frame, fps: fps)
+                let frameEnd = FrameClockSync.time(for: frame + 1, fps: fps)
+                while rangeIndex < ranges.count, ranges[rangeIndex].end <= frameStart {
+                    rangeIndex += 1
+                }
+                guard rangeIndex < ranges.count else { return 0 }
+                let range = ranges[rangeIndex]
+                return range.start < frameEnd && range.end > frameStart ? 255 : 0
+            }
+        } else {
+            voiceActivityFrames = nil
+        }
+        return SpeakerAvatarVoiceEnvelope(
+            samples: samples,
+            voiceActivityFrames: voiceActivityFrames
+        )
+    }
+
+    private func firstSpeakerAvatarSpeechRangeIndex(
+        endingAfter time: TimeInterval,
+        in ranges: [WaveformSpeechRange]
+    ) -> Int {
+        var low = 0
+        var high = ranges.count
+        while low < high {
+            let middle = (low + high) / 2
+            if ranges[middle].end <= time {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low
     }
 
     private func speakerAvatarAnalysisIsEnabled(

@@ -115,11 +115,11 @@ extension ContentViewModelTests {
         #expect(failureEvent.1["backup_filename"] == .string(""))
     }
 
-    @Test func speakerColorSavePromptsWhenSpeakerAssignmentsExist() async {
-        let model = ContentViewModel(
-            previewMode: false,
-            editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags)
-        )
+    @Test func projectSpeakerColorTagsPromptWhenSpeakerAssignmentsExist() async {
+        let model = ContentViewModel(previewMode: false)
+        var style = model.subtitleStyleSettings
+        style.usesSpeakerColorTags = true
+        model.subtitleStyleSettings = style.normalized
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
         ]
@@ -593,11 +593,11 @@ extension ContentViewModelTests {
         #expect(!model.hasUnsavedPersistenceMetadataChanges)
     }
 
-    @Test func directSaveCanWriteSpeakerColorTaggedSRT() async throws {
-        let model = ContentViewModel(
-            previewMode: false,
-            editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags)
-        )
+    @Test func projectStyleCanWriteSpeakerColorTaggedSRT() async throws {
+        let model = ContentViewModel(previewMode: false)
+        var style = model.subtitleStyleSettings
+        style.usesSpeakerColorTags = true
+        model.subtitleStyleSettings = style.normalized
         let fixture = try makePairedFixture(stem: "speaker_color_direct_save")
         try FileManager.default.removeItem(at: fixture.videoURL)
 

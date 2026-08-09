@@ -46,8 +46,8 @@ struct SpeakerSlotFourParityTests {
 
     // MARK: - Style customization
 
-    /// Every slot keeps its own prefix/character/color/background. Shape and
-    /// its circle border are deliberately project-wide.
+    /// Every slot keeps its own prefix/character/color/background/border.
+    /// Shape remains deliberately project-wide.
     @Test func styleSettingsCustomizeEverySlotIndependently() {
         var style = SubtitleStyleSettings.desktopDefault
         let colors = ["#111111", "#222222", "#333333", "#444444"]
@@ -75,7 +75,7 @@ struct SpeakerSlotFourParityTests {
             #expect(style.speakerColorHex(for: index) == colors[index])
             #expect(style.speakerAvatarBackgroundColorHex(for: index) == colors[index])
             #expect(style.speakerAvatarCropMode(for: index) == .original)
-            #expect(!style.speakerAvatarShowsBorder(for: index))
+            #expect(style.speakerAvatarShowsBorder(for: index))
         }
         #expect(style.speakerS4Prefix == "P3")
         #expect(style.speakerS4Image == "")
@@ -136,6 +136,14 @@ struct SpeakerSlotFourParityTests {
         style.setSpeakerColorHex("#0A0B0C", for: 3)
         style.setSpeakerAvatarCropMode(.original, for: 3)
         style.setSpeakerAvatarBackgroundColorHex("#102030", for: 3)
+        style.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dotted,
+                colorHex: "#405060",
+                width: 6
+            ),
+            for: 3
+        )
         style = style.normalized
 
         let data = try JSONEncoder().encode(style)
@@ -147,7 +155,10 @@ struct SpeakerSlotFourParityTests {
         #expect(decoded.speakerS4ColorHex == "#0A0B0C")
         #expect(decoded.speakerS4AvatarCropMode == .original)
         #expect(decoded.speakerAvatarBackgroundColorHex(for: 3) == "#102030")
-        #expect(!decoded.speakerAvatarShowsBorder(for: 3))
+        #expect(decoded.speakerAvatarShowsBorder(for: 3))
+        #expect(decoded.speakerAvatarBorderStyle(for: 3).lineStyle == .dotted)
+        #expect(decoded.speakerAvatarBorderColorHex(for: 3) == "#405060")
+        #expect(decoded.speakerAvatarBorderStyle(for: 3).width == 6)
         #expect(decoded == style)
     }
 

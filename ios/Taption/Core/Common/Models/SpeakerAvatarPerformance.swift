@@ -205,30 +205,62 @@ nonisolated enum SpeakerAvatarTransitionToken {
 
 nonisolated struct SpeakerAvatarVoiceEnvelope: Equatable, Codable, Sendable {
     static let sampleRate = 12
+    static let maximumStoredSampleCount = 120_000
 
     let samples: [UInt8]
+    /// Exact source-frame VAD decisions for this subtitle. `nil` preserves
+    /// compatibility with projects created before frame-aligned silence was
+    /// stored; an empty/non-empty array is authoritative when present.
+    let voiceActivityFrames: [UInt8]?
+    /// Stored with the envelope so preview, reopen and export use the same
+    /// energy fallback when an authoritative VAD result is unavailable.
+    let silenceThreshold: UInt8?
 
-    init(samples: [UInt8]) {
-        self.samples = Array(samples.prefix(120_000))
+    init(samples: [UInt8], voiceActivityFrames: [UInt8]? = nil) {
+        let storedSamples = Array(samples.prefix(Self.maximumStoredSampleCount))
+        self.samples = storedSamples
+        self.voiceActivityFrames = voiceActivityFrames.map {
+            Array($0.prefix(Self.maximumStoredSampleCount)).map { $0 == 0 ? 0 : 255 }
+        }
+        self.silenceThreshold = Self.adaptiveSilenceThreshold(for: storedSamples)
     }
 
     func normalizedEnergy(atFrameOffset frameOffset: Int, fps: Double) -> Double? {
         guard !samples.isEmpty else { return nil }
-        let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
-        let index = min(
-            samples.count - 1,
-            max(
-                0,
-                Int(
-                    (
-                        Double(max(0, frameOffset))
-                            * Double(Self.sampleRate)
-                            / safeFPS
-                    ).rounded(.down)
-                )
-            )
-        )
+        let index = energySampleIndex(atFrameOffset: frameOffset, fps: fps)
         return Double(samples[index]) / 255.0
+    }
+
+    /// `nil` means no audio evidence exists and subtitle timing remains the
+    /// fallback. A Boolean is O(1) and source-frame aligned.
+    func isVoiceActive(atFrameOffset frameOffset: Int, fps: Double) -> Bool? {
+        if let voiceActivityFrames, !voiceActivityFrames.isEmpty {
+            let index = min(
+                voiceActivityFrames.count - 1,
+                max(0, frameOffset)
+            )
+            return voiceActivityFrames[index] != 0
+        }
+        guard !samples.isEmpty else { return nil }
+        let index = energySampleIndex(atFrameOffset: frameOffset, fps: fps)
+        return samples[index] > resolvedSilenceThreshold
+    }
+
+    /// Used only to calculate speaking cadence. Exact VAD frames win; energy
+    /// samples are the deterministic fallback for older or not-yet-analyzed
+    /// media.
+    var activeSpeechRatio: Double? {
+        if let voiceActivityFrames, !voiceActivityFrames.isEmpty {
+            let activeCount = voiceActivityFrames.reduce(into: 0) { count, value in
+                if value != 0 { count += 1 }
+            }
+            return Double(activeCount) / Double(voiceActivityFrames.count)
+        }
+        guard !samples.isEmpty else { return nil }
+        let activeCount = samples.reduce(into: 0) { count, value in
+            if value > resolvedSilenceThreshold { count += 1 }
+        }
+        return Double(activeCount) / Double(samples.count)
     }
 
     var meanEnergy: Double {
@@ -246,6 +278,49 @@ nonisolated struct SpeakerAvatarVoiceEnvelope: Equatable, Codable, Sendable {
             partial + abs(Double(pair.1) - Double(pair.0)) / 255.0
         }
         return total / Double(samples.count - 1)
+    }
+
+    private var resolvedSilenceThreshold: UInt8 {
+        silenceThreshold ?? Self.adaptiveSilenceThreshold(for: samples)
+    }
+
+    private func energySampleIndex(atFrameOffset frameOffset: Int, fps: Double) -> Int {
+        let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
+        return min(
+            samples.count - 1,
+            max(
+                0,
+                Int(
+                    (
+                        Double(max(0, frameOffset))
+                            * Double(Self.sampleRate)
+                            / safeFPS
+                    ).rounded(.down)
+                )
+            )
+        )
+    }
+
+    private static func adaptiveSilenceThreshold(for samples: [UInt8]) -> UInt8 {
+        guard !samples.isEmpty else { return 8 }
+        let sorted = samples.sorted()
+        let noiseIndex = min(
+            sorted.count - 1,
+            Int((Double(sorted.count - 1) * 0.2).rounded(.down))
+        )
+        let noiseFloor = Int(sorted[noiseIndex])
+        let peak = Int(sorted.last ?? 0)
+        if peak <= 8 { return 8 }
+        let dynamicRange = peak - noiseFloor
+        if dynamicRange < 12 {
+            return UInt8(min(254, max(8, Int((Double(peak) * 0.45).rounded()))))
+        }
+        return UInt8(
+            min(
+                254,
+                max(8, noiseFloor + max(8, Int((Double(dynamicRange) * 0.18).rounded())))
+            )
+        )
     }
 }
 
@@ -553,6 +628,74 @@ nonisolated enum SpeakerAvatarFrameResolver {
         }
     }
 
+    /// Deterministic talking animation for the subtitle-style preview. It uses
+    /// the same frame-quantized tile resolver and two-frame transition contract
+    /// as the real timeline without inventing a disposable subtitle segment.
+    static func previewPresentation(
+        settings: SubtitleStyleSettings,
+        speakerIndex: Int,
+        previewFrame: Int,
+        fps: Double
+    ) -> SpeakerAvatarResolvedPresentation? {
+        let normalized = settings.normalized
+        let behavior = normalized.speakerAvatarProjectConfiguration
+            .normalized
+            .behavior(for: speakerIndex)
+        guard let character = behavior.character else { return nil }
+        switch behavior.mode {
+        case .representative:
+            return fixed(
+                character: character,
+                selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+            )
+        case .manual:
+            return fixed(
+                character: character,
+                selection: behavior.defaultSelection
+                    ?? SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+            )
+        case .automatic:
+            let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
+            let framesPerStep = max(
+                transitionFrameCount + 1,
+                Int((safeFPS / 6).rounded())
+            )
+            func selection(at frame: Int) -> SpeakerAvatarTileSelection {
+                let safeFrame = max(0, frame)
+                let step = safeFrame / framesPerStep
+                return talkingSelection(
+                    step: step,
+                    projectFrame: step * framesPerStep,
+                    segmentStartFrame: 0,
+                    fps: safeFPS,
+                    seed: behavior.animationSeed,
+                    envelope: nil
+                )
+            }
+            let current = selection(at: previewFrame)
+            let previous = selection(at: previewFrame - 1)
+            let beforePrevious = selection(at: previewFrame - 2)
+            let outgoing: SpeakerAvatarTileSelection?
+            let progress: Double
+            if current != previous {
+                outgoing = previous
+                progress = 0.5
+            } else if previous != beforePrevious {
+                outgoing = beforePrevious
+                progress = 1
+            } else {
+                outgoing = nil
+                progress = 1
+            }
+            return SpeakerAvatarResolvedPresentation(
+                character: character,
+                selection: current,
+                outgoingSelection: outgoing,
+                transitionProgress: progress
+            )
+        }
+    }
+
     private static func automaticPresentation(
         segment: SubtitleSegment,
         performance: SpeakerAvatarCuePerformance?,
@@ -563,22 +706,96 @@ nonisolated enum SpeakerAvatarFrameResolver {
         fps: Double
     ) -> SpeakerAvatarResolvedPresentation {
         let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
-        let interval = FrameClockSync.segmentFrameRange(for: segment, fps: safeFPS)
+        let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: safeFPS)
+        let interval = segmentRange.lowerBound..<segmentRange.upperBound
         let clampedFrame = min(max(interval.lowerBound, projectFrame), max(interval.lowerBound, interval.upperBound - 1))
-        let relativeFrame = max(0, clampedFrame - interval.lowerBound)
         // The speaker seed and absolute project frame make adjacent cues from
         // the same speaker one continuous deterministic performance.
         let seed = behavior.animationSeed
 
+        let framesPerMouthStep = mouthStepFrameCount(
+            subtitleText: subtitleText,
+            durationFrames: interval.count,
+            fps: safeFPS,
+            voiceEnvelope: performance?.voiceEnvelope
+        )
+        let current = automaticSelection(
+            interval: interval,
+            performance: performance,
+            projectFrame: clampedFrame,
+            fps: safeFPS,
+            seed: seed,
+            framesPerMouthStep: framesPerMouthStep
+        )
+        let previousFrame = clampedFrame - 1
+        let previous = automaticSelection(
+            interval: interval,
+            performance: performance,
+            projectFrame: previousFrame,
+            fps: safeFPS,
+            seed: seed,
+            framesPerMouthStep: framesPerMouthStep
+        )
+        let beforePrevious = automaticSelection(
+            interval: interval,
+            performance: performance,
+            projectFrame: clampedFrame - 2,
+            fps: safeFPS,
+            seed: seed,
+            framesPerMouthStep: framesPerMouthStep
+        )
+        let outgoing: SpeakerAvatarTileSelection?
+        let progress: Double
+        if current != previous {
+            outgoing = previous
+            progress = 0.5
+        } else if previous != beforePrevious {
+            outgoing = beforePrevious
+            progress = 1
+        } else {
+            outgoing = nil
+            progress = 1
+        }
+        return SpeakerAvatarResolvedPresentation(
+            character: character,
+            selection: current,
+            outgoingSelection: outgoing,
+            transitionProgress: progress
+        )
+    }
+
+    private static func automaticSelection(
+        interval: Range<Int>,
+        performance: SpeakerAvatarCuePerformance?,
+        projectFrame: Int,
+        fps: Double,
+        seed: UInt64,
+        framesPerMouthStep: Int
+    ) -> SpeakerAvatarTileSelection {
+        let relativeFrame = max(0, projectFrame - interval.lowerBound)
+        let voiceIsActive = performance?.voiceEnvelope?.isVoiceActive(
+            atFrameOffset: relativeFrame,
+            fps: fps
+        )
+        if voiceIsActive == false {
+            return idleClosedMouthSelection(
+                projectFrame: projectFrame,
+                fps: fps,
+                seed: seed
+            )
+        }
+
         let shortCueFrameThreshold = max(
             1,
-            Int((safeFPS * shortCueThreshold).rounded(.up))
+            Int((fps * shortCueThreshold).rounded(.up))
         )
         if interval.count < shortCueFrameThreshold {
-            let tile = 1 + Int(SpeakerAvatarStableHash.combine(seed, 0x53484F5254) % 25)
-            return fixed(
-                character: character,
-                selection: SpeakerAvatarTileSelection(pack: .talking, tile: tile)
+            let state = SpeakerAvatarStableHash.combine(seed, 0x53484F5254)
+            let row = Int(state % 5)
+            let openMouthColumn = 1 + Int((state >> 8) % 4)
+            return SpeakerAvatarTileSelection(
+                pack: .talking,
+                tile: (row * 5) + openMouthColumn + 1
             )
         }
 
@@ -586,44 +803,18 @@ nonisolated enum SpeakerAvatarFrameResolver {
            expression.confidence >= 0.62,
            relativeFrame >= expression.highlightStartFrameOffset,
            relativeFrame < expression.highlightStartFrameOffset + expression.highlightDurationFrames {
-            return fixed(character: character, selection: expression.selection)
+            return expression.selection
         }
 
-        let framesPerMouthStep = mouthStepFrameCount(
-            subtitleText: subtitleText,
-            durationFrames: interval.count,
-            fps: safeFPS
-        )
-        let cadenceFrame = max(0, clampedFrame)
+        let cadenceFrame = max(0, projectFrame)
         let step = cadenceFrame / framesPerMouthStep
-        let currentStepFrame = step * framesPerMouthStep
-        let previousStepFrame = max(0, currentStepFrame - framesPerMouthStep)
-        let current = talkingSelection(
+        return talkingSelection(
             step: step,
-            projectFrame: currentStepFrame,
+            projectFrame: step * framesPerMouthStep,
             segmentStartFrame: interval.lowerBound,
-            fps: safeFPS,
+            fps: fps,
             seed: seed,
             envelope: performance?.voiceEnvelope
-        )
-        let previous = talkingSelection(
-            step: max(0, step - 1),
-            projectFrame: previousStepFrame,
-            segmentStartFrame: interval.lowerBound,
-            fps: safeFPS,
-            seed: seed,
-            envelope: performance?.voiceEnvelope
-        )
-        let transitionOffset = cadenceFrame % framesPerMouthStep
-        let isTransition = step > 0 && current != previous && transitionOffset < transitionFrameCount
-        let progress = isTransition
-            ? Double(transitionOffset + 1) / Double(transitionFrameCount)
-            : 1
-        return SpeakerAvatarResolvedPresentation(
-            character: character,
-            selection: current,
-            outgoingSelection: isTransition ? previous : nil,
-            transitionProgress: progress
         )
     }
 
@@ -635,7 +826,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
     static func mouthStepFrameCount(
         subtitleText: String,
         durationFrames: Int,
-        fps: Double
+        fps: Double,
+        voiceEnvelope: SpeakerAvatarVoiceEnvelope? = nil
     ) -> Int {
         let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
         let spokenUnitCount = max(
@@ -646,9 +838,19 @@ nonisolated enum SpeakerAvatarFrameResolver {
                 }
             }
         )
+        let activeSpeechFrames: Int
+        if let activeSpeechRatio = voiceEnvelope?.activeSpeechRatio,
+           activeSpeechRatio > 0 {
+            activeSpeechFrames = max(
+                transitionFrameCount + 1,
+                Int((Double(max(1, durationFrames)) * activeSpeechRatio).rounded())
+            )
+        } else {
+            activeSpeechFrames = max(1, durationFrames)
+        }
         let spokenUnitsPerSecond = Double(spokenUnitCount)
             * safeFPS
-            / Double(max(1, durationFrames))
+            / Double(activeSpeechFrames)
         let targetChangesPerSecond = min(9, max(3, spokenUnitsPerSecond))
         return max(
             transitionFrameCount + 1,
@@ -673,6 +875,24 @@ nonisolated enum SpeakerAvatarFrameResolver {
             envelope: envelope
         )
         return SpeakerAvatarTileSelection(pack: .talking, tile: tile)
+    }
+
+    private static func idleClosedMouthSelection(
+        projectFrame: Int,
+        fps: Double,
+        seed: UInt64
+    ) -> SpeakerAvatarTileSelection {
+        let idleDuration = 1.5 + Double(
+            SpeakerAvatarStableHash.combine(seed, 0x49444C45445552) % 1_501
+        ) / 1_000.0
+        let idleFrames = max(1, Int((fps * idleDuration).rounded()))
+        let epoch = max(0, projectFrame / idleFrames)
+        let row = Int(
+            SpeakerAvatarStableHash.combine(seed ^ 0x49444C45, UInt64(epoch)) % 5
+        )
+        // Column zero is closed-mouth on every Talking sheet. Rows are free
+        // to vary eyes, ears and whiskers subtly while silence remains closed.
+        return SpeakerAvatarTileSelection(pack: .talking, tile: (row * 5) + 1)
     }
 
     private static func rawTalkingTile(
@@ -700,16 +920,16 @@ nonisolated enum SpeakerAvatarFrameResolver {
             atFrameOffset: max(0, projectFrame - segmentStartFrame),
             fps: fps
         ) {
-            mouth = min(4, max(0, Int((energy * 5).rounded(.down))))
+            mouth = min(4, max(1, Int((energy * 4).rounded(.up))))
         } else {
-            mouth = Int(
+            mouth = 1 + Int(
                 SpeakerAvatarStableHash.combine(
                     seed ^ 0x4D4F555448,
                     UInt64(max(0, step))
-                ) % 5
+                ) % 4
             )
         }
-        var state = (mouth + gaze) % 5
+        var state = 1 + ((mouth - 1 + gaze) % 4)
         // Alternate the column parity at the frame-quantized mouth cadence. Gesture and
         // gaze still choose the content, while this final one-step adjustment
         // proves that the exact same tile can never appear three times in a
@@ -717,7 +937,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
         if state.isMultiple(of: 2) != step.isMultiple(of: 2) {
             state = state == 4 ? 3 : state + 1
         }
-        return gesture * 5 + state + 1
+        let row = (gesture + gaze) % 5
+        return row * 5 + state + 1
     }
 
     private static func fixed(

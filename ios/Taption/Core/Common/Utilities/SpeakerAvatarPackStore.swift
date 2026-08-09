@@ -15,6 +15,8 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
     let category: SpeakerAvatarCategory
     let talkingFilename: String
     let expressionFilename: String
+    let sourceIdentifier: String?
+    let sourceFingerprint: String?
     let createdAt: Date
 
     init(
@@ -23,6 +25,8 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
         category: SpeakerAvatarCategory,
         talkingFilename: String = "talking.png",
         expressionFilename: String = "expression.png",
+        sourceIdentifier: String? = nil,
+        sourceFingerprint: String? = nil,
         createdAt: Date = Date()
     ) {
         self.schemaVersion = Self.currentSchemaVersion
@@ -32,6 +36,8 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
         self.category = category
         self.talkingFilename = talkingFilename
         self.expressionFilename = expressionFilename
+        self.sourceIdentifier = sourceIdentifier
+        self.sourceFingerprint = sourceFingerprint
         // JSONEncoder's ISO-8601 strategy persists whole seconds. Normalize at
         // creation so the in-memory manifest equals its project/disk round trip.
         self.createdAt = Date(
@@ -535,6 +541,48 @@ struct SpeakerAvatarPackStore: Sendable {
             .appendingPathComponent(character.versionID, isDirectory: true)
     }
 
+    func upsertImageSheetPack(
+        character: SpeakerAvatarCharacterReference,
+        displayName: String,
+        sourceIdentifier: String,
+        sourceFingerprint: String,
+        talking: SpeakerAvatarValidatedSheet,
+        expression: SpeakerAvatarValidatedSheet
+    ) throws -> SpeakerAvatarPackManifest {
+        guard character.isImported,
+              talking.kind == .talking,
+              expression.kind == .expression else {
+            throw SpeakerAvatarPackValidationError.failedToWritePack
+        }
+        let manifest = SpeakerAvatarPackManifest(
+            character: character,
+            displayName: displayName,
+            category: .character,
+            sourceIdentifier: sourceIdentifier,
+            sourceFingerprint: sourceFingerprint,
+            createdAt: manifest(for: character)?.createdAt ?? Date()
+        )
+        try writePack(
+            manifest: manifest,
+            talkingData: talking.pngData,
+            expressionData: expression.pngData,
+            replacingExisting: true
+        )
+        return manifest
+    }
+
+    func removePack(for character: SpeakerAvatarCharacterReference) throws {
+        guard character.isImported else { return }
+        let fileManager = FileManager.default
+        let destination = packDirectoryURL(for: character)
+        guard fileManager.fileExists(atPath: destination.path) else { return }
+        try fileManager.removeItem(at: destination)
+        let characterDirectory = destination.deletingLastPathComponent()
+        if (try? fileManager.contentsOfDirectory(atPath: characterDirectory.path).isEmpty) == true {
+            try? fileManager.removeItem(at: characterDirectory)
+        }
+    }
+
     private func writePack(
         manifest: SpeakerAvatarPackManifest,
         talkingData: Data,
@@ -587,6 +635,378 @@ struct SpeakerAvatarPackStore: Sendable {
         return applicationSupportDirectory
             .appendingPathComponent("Taption", isDirectory: true)
             .appendingPathComponent("AvatarPacks", isDirectory: true)
+    }
+}
+
+nonisolated struct SpeakerAvatarImageSheetSyncResult: Equatable, Sendable {
+    let manifests: [SpeakerAvatarPackManifest]
+    let removedCharacters: [SpeakerAvatarCharacterReference]
+    let rejectedNames: [String]
+}
+
+nonisolated enum SpeakerAvatarImageSheetStoreError: Error, Equatable, Sendable {
+    case missingBundledSheet(String, SpeakerAvatarPackKind)
+    case failedToCreateGuide
+}
+
+/// Files-visible source of truth for user-authored two-sheet avatar packs.
+/// `Basic` contains reference copies only; matching PNG names in `Talking`
+/// and `Expression` are validated through the same pack pipeline used by the
+/// in-app importer.
+nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
+    static let shared = SpeakerAvatarImageSheetStore()
+
+    static let directoryName = "Image Sheet"
+    static let talkingDirectoryName = "Talking"
+    static let expressionDirectoryName = "Expression"
+    static let guideDirectoryName = "Guide"
+    static let basicDirectoryName = "Basic"
+    static let guideFilename = "Taption-Avatar-Guide.png"
+
+    let rootDirectoryURL: URL
+    let packStore: SpeakerAvatarPackStore
+
+    private let fileManager: FileManager
+    private let bundledSheetURL: @Sendable (
+        SpeakerAvatarPackDescriptor,
+        SpeakerAvatarPackKind
+    ) -> URL?
+    private let lock = NSLock()
+
+    init(
+        rootDirectoryURL: URL? = nil,
+        packStore: SpeakerAvatarPackStore = .shared,
+        fileManager: FileManager = .default,
+        bundledSheetURL: @escaping @Sendable (
+            SpeakerAvatarPackDescriptor,
+            SpeakerAvatarPackKind
+        ) -> URL? = SpeakerAvatarImageSheetStore.defaultBundledSheetURL
+    ) {
+        self.rootDirectoryURL = rootDirectoryURL ?? Self.defaultRootDirectoryURL()
+        self.packStore = packStore
+        self.fileManager = fileManager
+        self.bundledSheetURL = bundledSheetURL
+    }
+
+    var talkingDirectoryURL: URL {
+        rootDirectoryURL.appendingPathComponent(
+            Self.talkingDirectoryName,
+            isDirectory: true
+        )
+    }
+
+    var expressionDirectoryURL: URL {
+        rootDirectoryURL.appendingPathComponent(
+            Self.expressionDirectoryName,
+            isDirectory: true
+        )
+    }
+
+    var guideDirectoryURL: URL {
+        rootDirectoryURL.appendingPathComponent(
+            Self.guideDirectoryName,
+            isDirectory: true
+        )
+    }
+
+    var basicDirectoryURL: URL {
+        rootDirectoryURL.appendingPathComponent(
+            Self.basicDirectoryName,
+            isDirectory: true
+        )
+    }
+
+    func prepareWorkspace() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try prepareWorkspaceLocked()
+    }
+
+    func synchronizeUserPacks(
+        preserving preservedCharacters: Set<SpeakerAvatarCharacterReference> = []
+    ) throws -> SpeakerAvatarImageSheetSyncResult {
+        lock.lock()
+        defer { lock.unlock() }
+        try prepareWorkspaceLocked()
+
+        let talkingFiles = try pngFiles(in: talkingDirectoryURL)
+        let expressionFiles = try pngFiles(in: expressionDirectoryURL)
+        let pairedKeys = Set(talkingFiles.keys).intersection(expressionFiles.keys)
+        let unmatchedKeys = Set(talkingFiles.keys).symmetricDifference(expressionFiles.keys)
+        var desiredSourceIdentifiers = Set<String>()
+        var rejectedNames = unmatchedKeys.compactMap {
+            talkingFiles[$0]?.displayName ?? expressionFiles[$0]?.displayName
+        }
+
+        for key in pairedKeys.sorted() {
+            guard let talkingFile = talkingFiles[key],
+                  let expressionFile = expressionFiles[key] else { continue }
+            let displayName = talkingFile.displayName
+            let sourceIdentifier = Self.sourceIdentifier(for: key)
+            let character = Self.characterReference(for: sourceIdentifier)
+            desiredSourceIdentifiers.insert(sourceIdentifier)
+
+            do {
+                let talkingData = try Data(contentsOf: talkingFile.url)
+                let expressionData = try Data(contentsOf: expressionFile.url)
+                let fingerprint = Self.fingerprint(
+                    talkingData: talkingData,
+                    expressionData: expressionData
+                )
+                if let existing = packStore.manifest(for: character),
+                   existing.sourceIdentifier == sourceIdentifier,
+                   existing.sourceFingerprint == fingerprint,
+                   packStore.hasPack(for: character) {
+                    continue
+                }
+                let talking = try SpeakerAvatarPackValidator.validate(
+                    data: talkingData,
+                    kind: .talking
+                )
+                let expression = try SpeakerAvatarPackValidator.validate(
+                    data: expressionData,
+                    kind: .expression
+                )
+                _ = try packStore.upsertImageSheetPack(
+                    character: character,
+                    displayName: displayName,
+                    sourceIdentifier: sourceIdentifier,
+                    sourceFingerprint: fingerprint,
+                    talking: talking,
+                    expression: expression
+                )
+            } catch {
+                rejectedNames.append(displayName)
+            }
+        }
+
+        var removedCharacters: [SpeakerAvatarCharacterReference] = []
+        for manifest in packStore.importedManifests() {
+            guard let sourceIdentifier = manifest.sourceIdentifier,
+                  sourceIdentifier.hasPrefix(Self.sourceIdentifierPrefix),
+                  !desiredSourceIdentifiers.contains(sourceIdentifier),
+                  !preservedCharacters.contains(manifest.character) else {
+                continue
+            }
+            try packStore.removePack(for: manifest.character)
+            removedCharacters.append(manifest.character)
+        }
+
+        let visibleManifests = packStore.importedManifests().filter { manifest in
+            guard let sourceIdentifier = manifest.sourceIdentifier,
+                  sourceIdentifier.hasPrefix(Self.sourceIdentifierPrefix) else {
+                return true
+            }
+            return desiredSourceIdentifiers.contains(sourceIdentifier)
+        }
+        return SpeakerAvatarImageSheetSyncResult(
+            manifests: visibleManifests,
+            removedCharacters: removedCharacters,
+            rejectedNames: Array(Set(rejectedNames)).sorted()
+        )
+    }
+
+    func importPack(
+        talkingURL: URL,
+        expressionURL: URL,
+        displayName: String
+    ) throws -> SpeakerAvatarPackManifest {
+        let talkingAccess = talkingURL.startAccessingSecurityScopedResource()
+        let expressionAccess = expressionURL.startAccessingSecurityScopedResource()
+        defer {
+            if talkingAccess { talkingURL.stopAccessingSecurityScopedResource() }
+            if expressionAccess { expressionURL.stopAccessingSecurityScopedResource() }
+        }
+
+        let talking = try SpeakerAvatarPackValidator.validate(
+            data: Data(contentsOf: talkingURL),
+            kind: .talking
+        )
+        let expression = try SpeakerAvatarPackValidator.validate(
+            data: Data(contentsOf: expressionURL),
+            kind: .expression
+        )
+        let safeDisplayName = Self.fileSafeDisplayName(displayName)
+        let filename = safeDisplayName + ".png"
+
+        lock.lock()
+        defer { lock.unlock() }
+        try prepareWorkspaceLocked()
+        let publicTalkingURL = talkingDirectoryURL.appendingPathComponent(filename)
+        let publicExpressionURL = expressionDirectoryURL.appendingPathComponent(filename)
+        try writeIfChanged(talking.pngData, to: publicTalkingURL)
+        try writeIfChanged(expression.pngData, to: publicExpressionURL)
+
+        let normalizedKey = Self.normalizedFilenameKey(safeDisplayName)
+        let sourceIdentifier = Self.sourceIdentifier(for: normalizedKey)
+        let character = Self.characterReference(for: sourceIdentifier)
+        return try packStore.upsertImageSheetPack(
+            character: character,
+            displayName: safeDisplayName,
+            sourceIdentifier: sourceIdentifier,
+            sourceFingerprint: Self.fingerprint(
+                talkingData: talking.pngData,
+                expressionData: expression.pngData
+            ),
+            talking: talking,
+            expression: expression
+        )
+    }
+
+    private func prepareWorkspaceLocked() throws {
+        let basicTalkingDirectory = basicDirectoryURL.appendingPathComponent(
+            Self.talkingDirectoryName,
+            isDirectory: true
+        )
+        let basicExpressionDirectory = basicDirectoryURL.appendingPathComponent(
+            Self.expressionDirectoryName,
+            isDirectory: true
+        )
+        for directory in [
+            rootDirectoryURL,
+            talkingDirectoryURL,
+            expressionDirectoryURL,
+            guideDirectoryURL,
+            basicDirectoryURL,
+            basicTalkingDirectory,
+            basicExpressionDirectory
+        ] {
+            try fileManager.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true
+            )
+        }
+
+        guard let guideData = SpeakerAvatarReferenceTemplate.pngData() else {
+            throw SpeakerAvatarImageSheetStoreError.failedToCreateGuide
+        }
+        try writeIfChanged(
+            guideData,
+            to: guideDirectoryURL.appendingPathComponent(Self.guideFilename)
+        )
+
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            for kind in SpeakerAvatarPackKind.allCases {
+                guard let sourceURL = bundledSheetURL(descriptor, kind) else {
+                    throw SpeakerAvatarImageSheetStoreError.missingBundledSheet(
+                        descriptor.displayName,
+                        kind
+                    )
+                }
+                let destinationDirectory = kind == .talking
+                    ? basicTalkingDirectory
+                    : basicExpressionDirectory
+                try writeIfChanged(
+                    Data(contentsOf: sourceURL),
+                    to: destinationDirectory.appendingPathComponent(
+                        descriptor.displayName + ".png"
+                    )
+                )
+            }
+        }
+    }
+
+    private func pngFiles(in directory: URL) throws -> [String: (displayName: String, url: URL)] {
+        let urls = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        var files: [String: (displayName: String, url: URL)] = [:]
+        for url in urls where url.pathExtension.caseInsensitiveCompare("png") == .orderedSame {
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+                continue
+            }
+            let displayName = url.deletingPathExtension().lastPathComponent
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !displayName.isEmpty else { continue }
+            files[Self.normalizedFilenameKey(displayName)] = (displayName, url)
+        }
+        return files
+    }
+
+    private func writeIfChanged(_ data: Data, to destination: URL) throws {
+        if let existing = try? Data(contentsOf: destination, options: [.mappedIfSafe]),
+           existing == data {
+            return
+        }
+        try data.write(to: destination, options: .atomic)
+    }
+
+    private static let sourceIdentifierPrefix = "image-sheet:"
+
+    private static func sourceIdentifier(for normalizedFilename: String) -> String {
+        sourceIdentifierPrefix + normalizedFilename
+    }
+
+    private static func characterReference(
+        for sourceIdentifier: String
+    ) -> SpeakerAvatarCharacterReference {
+        SpeakerAvatarCharacterReference(
+            characterID: "image-sheet-" + stableHash([Data(sourceIdentifier.utf8)]),
+            versionID: "1",
+            isImported: true
+        )
+    }
+
+    private static func fingerprint(
+        talkingData: Data,
+        expressionData: Data
+    ) -> String {
+        stableHash([talkingData, expressionData])
+    }
+
+    private static func stableHash(_ components: [Data]) -> String {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for component in components {
+            for byte in component {
+                hash ^= UInt64(byte)
+                hash &*= 1_099_511_628_211
+            }
+            hash ^= 0xff
+            hash &*= 1_099_511_628_211
+        }
+        return String(format: "%016llx", hash)
+    }
+
+    private static func normalizedFilenameKey(_ value: String) -> String {
+        value.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    private static func fileSafeDisplayName(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let replaced = trimmed.unicodeScalars.map { scalar -> Character in
+            if scalar == "/" || scalar == ":" || CharacterSet.controlCharacters.contains(scalar) {
+                return "-"
+            }
+            return Character(String(scalar))
+        }
+        let safe = String(replaced).trimmingCharacters(in: CharacterSet(charactersIn: ".- "))
+        return safe.isEmpty ? "Imported Avatar" : String(safe.prefix(80))
+    }
+
+    private static func defaultRootDirectoryURL() -> URL {
+        let fileManager = FileManager.default
+        let documents = fileManager.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first ?? fileManager.temporaryDirectory
+        return documents.appendingPathComponent(directoryName, isDirectory: true)
+    }
+
+    private static func defaultBundledSheetURL(
+        descriptor: SpeakerAvatarPackDescriptor,
+        kind: SpeakerAvatarPackKind
+    ) -> URL? {
+        let resourceName = kind == .talking
+            ? descriptor.talkingResourceName
+            : descriptor.expressionResourceName
+        return Bundle.main.url(forResource: resourceName, withExtension: "png")
+            ?? Bundle.main.url(
+                forResource: resourceName,
+                withExtension: "png",
+                subdirectory: "BuiltInAvatars/png"
+            )
     }
 }
 

@@ -10,6 +10,9 @@ struct SpeakerAvatarBadgeView: View {
     /// Fill behind transparent avatar artwork. `nil` is intentionally
     /// transparent so built-in avatars do not acquire an implicit tile color.
     var backgroundColor: Color? = nil
+    var borderColor: Color? = nil
+    var borderStyle: SpeakerAvatarBorderStyle = .default
+    var squareCornerRadius: CGFloat = 0
 
     var body: some View {
         if let resolvedImage = (
@@ -33,7 +36,6 @@ struct SpeakerAvatarBadgeView: View {
 
         switch cropMode {
         case .circle:
-            let borderWidth = max(1, size * (2.0 / 44.0))
             ZStack {
                 Circle().fill(backgroundColor ?? .clear)
                 imageView
@@ -44,21 +46,37 @@ struct SpeakerAvatarBadgeView: View {
             }
                 .frame(width: size, height: size)
                 .overlay {
-                    if showsBorder {
+                    if resolvedBorderIsVisible {
                         Circle().strokeBorder(
-                            accentColor.opacity(0.82),
-                            lineWidth: borderWidth
+                            resolvedBorderColor,
+                            style: resolvedStrokeStyle
                         )
                     }
                 }
         case .original:
+            let cornerRadius = backgroundColor == nil
+                ? 0
+                : min(size / 2, max(0, squareCornerRadius))
             ZStack {
-                Rectangle().fill(backgroundColor ?? .clear)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(backgroundColor ?? .clear)
                 imageView
                     .scaledToFit()
                     .frame(width: size, height: size)
             }
                 .frame(width: size, height: size)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                )
+                .overlay {
+                    if resolvedBorderIsVisible {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(
+                                resolvedBorderColor,
+                                style: resolvedStrokeStyle
+                            )
+                    }
+                }
         }
     }
 
@@ -68,8 +86,11 @@ struct SpeakerAvatarBadgeView: View {
                 .fill(accentColor.opacity(0.18))
                 .frame(width: size, height: size)
                 .overlay {
-                    if showsBorder {
-                        Circle().stroke(accentColor.opacity(0.82), lineWidth: 1)
+                    if resolvedBorderIsVisible {
+                        Circle().strokeBorder(
+                            resolvedBorderColor,
+                            style: resolvedStrokeStyle
+                        )
                     }
                 }
 
@@ -81,6 +102,37 @@ struct SpeakerAvatarBadgeView: View {
                     .font(.system(size: max(8, size * 0.40), weight: .bold))
                     .foregroundStyle(accentColor)
             }
+        }
+    }
+
+    private var resolvedBorderIsVisible: Bool {
+        showsBorder && borderStyle.normalized.isVisible
+    }
+
+    private var resolvedBorderColor: Color {
+        borderColor ?? accentColor
+    }
+
+    private var resolvedStrokeStyle: StrokeStyle {
+        let scaledWidth = max(
+            1,
+            size * CGFloat(borderStyle.normalized.width) / 44.0
+        )
+        switch borderStyle.normalized.lineStyle {
+        case .none, .solid:
+            return StrokeStyle(lineWidth: scaledWidth)
+        case .dashed:
+            return StrokeStyle(
+                lineWidth: scaledWidth,
+                lineCap: .round,
+                dash: [scaledWidth * 3, scaledWidth * 2]
+            )
+        case .dotted:
+            return StrokeStyle(
+                lineWidth: scaledWidth,
+                lineCap: .round,
+                dash: [0, scaledWidth * 2.2]
+            )
         }
     }
 

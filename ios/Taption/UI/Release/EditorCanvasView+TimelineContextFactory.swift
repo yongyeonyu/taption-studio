@@ -100,6 +100,7 @@ extension EditorCanvasView {
 
         return TimelinePresentationContext(
             subtitles: timelineSubtitles,
+            subtitleStyleSettings: effectiveSubtitleStyleSettings,
             subtitlesRevision: subtitleSourceRevision,
             videoState: videoState,
             playTimePublisher: playTimePublisher,
@@ -219,6 +220,9 @@ extension EditorCanvasView {
             onTogglePlaybackNormal: { togglePlaybackFromNormalTimeline() },
             onTogglePlaybackEditing: togglePlaybackFromSubtitleEditingTimeline,
             onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,
+            onEditSpeakerAvatar: { segmentID, lineIndex, choice, scope in
+                onEditSpeakerAvatar(segmentID, lineIndex, choice, scope)
+            },
             onSelectPreviousVoiceScriptSegment: onSelectPreviousVoiceScriptSegment,
             onSelectNextVoiceScriptSegment: onSelectNextVoiceScriptSegment,
             onRestartVoiceScriptRecording: {

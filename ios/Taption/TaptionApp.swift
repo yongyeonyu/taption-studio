@@ -36,6 +36,9 @@ struct TaptionApp: App {
             )
         }
         #endif
+        Task.detached(priority: .utility) {
+            _ = try? SpeakerAvatarImageSheetStore.shared.synchronizeUserPacks()
+        }
         let resourceProfile = DeviceResourceManager.currentProfile()
 
         // Measure every main-run-loop input/state pass against the 240 Hz

@@ -23,7 +23,7 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains("return AnyView(speakerControls)"))
     }
 
-    @Test func speakerOutputOptionsStayInsideTheScrollingRegion() throws {
+    @Test func speakerTabsAndOutputOptionsStayFixedAboveTheScrollingRegion() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -32,15 +32,35 @@ struct SubtitleStylePopupViewTests {
                 .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView.swift"),
             encoding: .utf8
         )
+        let preview = try #require(source.range(of: "                preview\n"))
+        let slots = try #require(
+            source.range(
+                of: "                if showsFixedSpeakerSlots {",
+                range: preview.upperBound..<source.endIndex
+            )
+        )
         let scrollStart = try #require(source.range(of: "func tabContentContainer("))
         let scrollEnd = try #require(
             source.range(of: "func colorSelector(", range: scrollStart.upperBound..<source.endIndex)
         )
         let scrollBody = source[scrollStart.lowerBound..<scrollEnd.lowerBound]
-        #expect(scrollBody.contains("speakerOutputOptionsMenu"))
+        let scrollCall = try #require(
+            source.range(
+                of: "                tabContentContainer(",
+                range: slots.upperBound..<source.endIndex
+            )
+        )
+        #expect(preview.lowerBound < slots.lowerBound)
+        #expect(slots.lowerBound < scrollCall.lowerBound)
+        #expect(!scrollBody.contains("speakerSlotSelector"))
+        #expect(!scrollBody.contains("speakerPreviewOutputOptionsMenu"))
+        #expect(source.contains("speakerPreviewOutputOptionsMenu"))
         #expect(source.contains("subtitleStyleSRTColorTagsTitle"))
-        #expect(source.contains("onSetSubtitleSaveFormat(draftSubtitleSaveFormat)"))
-        #expect(!source.contains("onSetSubtitleSaveFormat(format)"))
+        #expect(source.contains("draft.usesSpeakerColorTags = isEnabled"))
+        #expect(source.contains("draft.iconAlignmentMode = .longestLine"))
+        #expect(source.contains("avatarTokensByLine:"))
+        #expect(source.contains("SpeakerAvatarFrameResolver.previewPresentation("))
+        #expect(source.contains(".fileExporter("))
         #expect(source.contains("TouchWidgetPopupPlacementPolicy("))
         #expect(source.contains("viewport: placement.availableRect.size"))
         #expect(source.contains(".offset(y: -placement.sanitizedKeyboardHeight / 2)"))
@@ -74,6 +94,30 @@ struct SubtitleStylePopupViewTests {
         #expect(autoCaption.contains("toggle.auto_caption_menu.speaker_recognition"))
         #expect(autoCaption.contains("toggle.settings.speaker_learning_enabled"))
         #expect(autoCaption.contains("button.settings.speaker_learning.reset"))
+    }
+
+    @Test func speakerCardUsesTheFourApprovedSectionsAndColorOwnedBackground() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"),
+            encoding: .utf8
+        )
+
+        for title in [
+            "subtitleStyleSpeakerInfoSectionTitle",
+            "subtitleStyleSpeakerAvatarSectionTitle",
+            "subtitleStyleSpeakerPlaybackSectionTitle",
+            "subtitleStyleSpeakerAppearanceSectionTitle"
+        ] {
+            #expect(source.contains(title))
+        }
+        #expect(source.contains("speakerAvatarBorderStyleButton(for: index)"))
+        #expect(source.contains("includeTransparent: true"))
+        #expect(!source.contains("speakerAvatarBorderRow(for:"))
+        #expect(!source.contains("speakerAvatarBorderButton("))
     }
 
     @Test func speakerTabStaysHiddenWhenSpeakerSettingsAreHidden() {
