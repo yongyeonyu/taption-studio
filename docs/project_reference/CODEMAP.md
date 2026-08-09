@@ -36,6 +36,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `Packages/TaptionCoreEngine/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests and `TaptionCoreEngineTests` |
 | Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
 | Subtitle-segment UX contract | `UX/Release/SubtitleSegmentInteraction/`, bridged by `SubtitleFrameTrackGestureManager*.swift` | `SubtitleSegmentInteractionContractTests`, retained-surface and gesture tests |
+| Subtitle-editor row reorder | state/coordinator `UI/Release/SubtitleEditorRowReorderCoordinator.swift`; visible owners `SubtitleEditorPanelView.swift`, `SubtitleEditorScrubTranscriptSurface.swift`; canonical release bridge `ContentViewModel+SubtitleSegmentEdit.swift` | `SubtitleEditorRowReorderInteractionTests`, `ContentViewModelTests+Edit`, retained transcript tests |
 | Timeline document edits | `ContentViewModel+NLE*.swift`, `+Subtitle*.swift` | NLE edit and subtitle mutation tests |
 | Input callback visibility | owning input view/coordinator plus post-cache presentation owner | `EditorInputCallbackVisibilityContractTests`, nearest interaction test |
 | Keyboard/text focus | `EditorCanvasView+Keyboard*.swift`, `EditorTextInputNavigationController.swift`, `EditorInputScenePolicy.swift` | input-scene, navigation and shortcut tests |

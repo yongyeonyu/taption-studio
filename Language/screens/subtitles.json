@@ -1669,6 +1669,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleRowMovedPositionAnnouncement",
+      "source": "Subtitle moved to position {position} of {count}.",
+      "eng": "Subtitle moved to position {position} of {count}.",
+      "kor": "자막을 {count}개 중 {position}번째 위치로 이동했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleScissorsSelectedMessage",
       "source": "Subtitle scissors selected.",
       "eng": "Subtitle scissors selected.",

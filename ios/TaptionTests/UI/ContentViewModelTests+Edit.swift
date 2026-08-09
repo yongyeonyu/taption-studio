@@ -81,17 +81,6 @@ extension ContentViewModelTests {
         #expect(resolution?.affectedRange == 0..<3)
     }
 
-    @Test func subtitleEditorRowDropPayloadRejectsForeignDrags() {
-        let segmentID = UUID()
-
-        #expect(
-            SubtitleEditorRowDragPayload.decode(
-                SubtitleEditorRowDragPayload.encode(segmentID)
-            ) == segmentID
-        )
-        #expect(SubtitleEditorRowDragPayload.decode("external-text") == nil)
-    }
-
     @Test func subtitleEditorRowReorderCommitsOneUndoableModelEdit() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
@@ -119,6 +108,41 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
         #expect(model.undoSubtitleEdit())
         #expect(model.subtitles == [first, second])
+    }
+
+    @Test func subtitleEditorAccessibilityMoveUsesTheCanonicalUndoableBridge() throws {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 4, end: 5, text: "Third")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "accessibility-reorder.mp4"
+        )
+        model.subtitles = [first, second, third]
+        let destination = try #require(
+            SubtitleEditorRowReorderAccessibilityPolicy.destination(
+                visibleRows: model.subtitles,
+                movingID: second.id,
+                offset: -1
+            )
+        )
+
+        #expect(
+            model.reorderSubtitleEditorRow(
+                movingID: second.id,
+                targetID: destination.targetID
+            )
+        )
+        #expect(model.subtitles.map(\.id) == [second.id, first.id, third.id])
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second, third])
     }
 
     @Test func updateSubtitleTextReplacesMatchingSegment() {
