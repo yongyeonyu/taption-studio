@@ -24,9 +24,17 @@
 - `TaptionAvatarPolicy` package: `9/9` passed in two suites.
 - Focused avatar speech, VAD-result application and project persistence tests:
   `35/35` passed, `0` failed, `0` skipped on the iPad simulator.
-- Documentation validation and `git diff --check` passed before candidate cut.
-- The release-version checkpoint, serialized physical-device build, install,
-  launch and installed-app readback are candidate gates for this release.
+- The serialized release checkpoint and focused regression lane executed
+  `550/550` tests successfully with `0` failed and `0` skipped; the explicit
+  zero-execution gate passed.
+- Documentation validation, version-contract validation and `git diff --check`
+  passed for candidate source commit
+  `4f2be77947033a4175548c738bbf330daa449883`.
+- That exact source commit produced the Apple Development-signed app installed
+  and automatically launched on the wired iPad Pro (12.9-inch) (6th
+  generation), iPadOS `26.5.2`.
+- Direct installed-app readback passed for bundle `com.taption.studio`, version
+  `00.00.65`, build `66`; the embedded waveform runtime reports `01.09.00`.
 - Physical observation of silence freezing and volume-responsive mouth motion
   on representative media remains an explicit owner verification gate;
   automated tests and installation do not prove that visual behavior.
