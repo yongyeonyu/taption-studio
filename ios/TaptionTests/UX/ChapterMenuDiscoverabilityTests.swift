@@ -164,8 +164,9 @@ struct ChapterMenuDiscoverabilityTests {
 
     @Test func copyIsDisabledRatherThanHiddenWhileEmpty() throws {
         // "막다른 길 금지": an empty list still shows the copy button (so the
-        // reader learns what the panel is for) but cannot fire it, and the
-        // add-a-chapter action sits right above it.
+        // reader learns what the panel is for) but cannot fire it. Its active
+        // palette stays visually stable while the disabled state blocks the
+        // action.
         let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
         let footer = try sourceSlice(
             in: panel,
@@ -179,7 +180,9 @@ struct ChapterMenuDiscoverabilityTests {
             to: "@ViewBuilder"
         )
         #expect(helper.contains(".disabled(!isEnabled)"))
-        #expect(footer.contains("editorInterfaceSettings.palette"))
+        #expect(footer.contains("editorInterfaceSettings.palette.accentOnPrimary"))
+        #expect(footer.contains("editorInterfaceSettings.palette.clipEmphasisAccent"))
+        #expect(!footer.contains("entries.isEmpty ?"))
         #expect(!footer.contains("Color(red:"))
         #expect(!footer.contains("#colorLiteral"))
     }
@@ -228,12 +231,21 @@ struct ChapterMenuDiscoverabilityTests {
             from: "if entries.isEmpty {",
             to: "} else {"
         )
-        // Guidance text AND a control that acts on it.
+        // Guidance fills the body while the shared footer owns every action.
         #expect(emptyBranch.contains("AppUIStrings.chapterListEmptyMessage"))
-        #expect(emptyBranch.contains("AppUIStrings.chapterListAddAtPlayheadTitle"))
-        #expect(emptyBranch.contains("onAddChapterAtPlayhead"))
-        #expect(emptyBranch.contains("button.chapters.add_at_playhead"))
         #expect(emptyBranch.contains("label.chapters.empty"))
+        #expect(emptyBranch.contains("Spacer(minLength: 0)"))
+        #expect(emptyBranch.contains("maxHeight: .infinity"))
+
+        let footer = try sourceSlice(
+            in: source,
+            from: "HStack(spacing: 10) {",
+            to: "private func chapterFooterButton("
+        )
+        #expect(footer.contains("AppUIStrings.chapterListAddAtPlayheadTitle"))
+        #expect(footer.contains("onAddChapterAtPlayhead"))
+        #expect(footer.contains("button.chapters.add_at_playhead"))
+        #expect(!footer.contains("if !entries.isEmpty"))
 
         // Palette tokens only — no colour literals in the surface we touched.
         #expect(!emptyBranch.contains("Color(red:"))
