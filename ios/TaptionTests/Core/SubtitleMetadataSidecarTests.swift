@@ -25,7 +25,11 @@ struct SubtitleMetadataSidecarTests {
                 pack: .expression,
                 tile: 8
             ),
-            animationSeed: 991
+            animationSeed: 991,
+            voiceEnvelope: SpeakerAvatarVoiceEnvelope(
+                samples: [0, 80, 220],
+                voiceActivityFrames: [0, 255, 255, 0]
+            )
         )
         let metadataSegments = [
             baseSegments[0]
@@ -65,6 +69,12 @@ struct SubtitleMetadataSidecarTests {
         #expect(
             application.subtitles[0].speakerAvatarPerformance(at: 1)
                 == performance.normalized
+        )
+        #expect(
+            application.subtitles[0]
+                .speakerAvatarPerformance(at: 1)?
+                .voiceEnvelope?
+                .voiceActivityFrames == [0, 255, 255, 0]
         )
         #expect(application.subtitles[1].speaker == "02")
         #expect(application.styleSettings.speakerAvatarProjectConfiguration.shape == .square)

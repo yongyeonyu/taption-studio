@@ -272,6 +272,24 @@ nonisolated struct SpeakerAvatarVoiceEnvelope: Equatable, Codable, Sendable {
         return Double(samples[index]) / 255.0
     }
 
+    /// Maps stored amplitude to four visibly distinct talking mouth states.
+    /// WebRTC VAD remains the authoritative speech gate; this curve only
+    /// controls how strongly an already-active speech frame opens the mouth.
+    /// A sub-linear response makes normal speech visibly active without
+    /// requiring clipping-level peaks.
+    func responsiveMouthIntensity(atFrameOffset frameOffset: Int, fps: Double) -> Int? {
+        guard let energy = normalizedEnergy(atFrameOffset: frameOffset, fps: fps) else {
+            return nil
+        }
+        let floor = Double(resolvedSilenceThreshold) / 255.0
+        let dynamicEnergy = min(
+            1,
+            max(0, (energy - floor) / max(1.0 / 255.0, 1 - floor))
+        )
+        let responsiveEnergy = pow(dynamicEnergy, 0.55)
+        return min(4, max(1, Int((responsiveEnergy * 4).rounded(.up))))
+    }
+
     /// `nil` means no audio evidence exists and subtitle timing remains the
     /// fallback. A Boolean is O(1) and source-frame aligned.
     func isVoiceActive(atFrameOffset frameOffset: Int, fps: Double) -> Bool? {
@@ -781,6 +799,21 @@ nonisolated enum SpeakerAvatarFrameResolver {
             framesPerMouthStep: framesPerMouthStep,
             capabilities: capabilities
         )
+        let currentVoiceIsActive = performance?.voiceEnvelope?.isVoiceActive(
+            atFrameOffset: max(0, clampedFrame - interval.lowerBound),
+            fps: safeFPS
+        )
+        // An authoritative silent VAD frame is a hard presentation gate. It
+        // settles directly on the neutral tile and never crossfades or advances
+        // an idle expression while silence continues.
+        if currentVoiceIsActive == false {
+            return SpeakerAvatarResolvedPresentation(
+                character: character,
+                selection: current,
+                outgoingSelection: nil,
+                transitionProgress: 1
+            )
+        }
         let previousFrame = clampedFrame - 1
         let previous = automaticSelection(
             interval: interval,
@@ -835,12 +868,7 @@ nonisolated enum SpeakerAvatarFrameResolver {
             fps: fps
         )
         if voiceIsActive == false {
-            return idleClosedMouthSelection(
-                projectFrame: projectFrame,
-                fps: fps,
-                seed: seed,
-                capabilities: capabilities
-            )
+            return idleClosedMouthSelection(capabilities: capabilities)
         }
 
         let shortCueFrameThreshold = max(
@@ -965,27 +993,15 @@ nonisolated enum SpeakerAvatarFrameResolver {
     }
 
     private static func idleClosedMouthSelection(
-        projectFrame: Int,
-        fps: Double,
-        seed: UInt64,
         capabilities: SpeakerAvatarPackCapabilities
     ) -> SpeakerAvatarTileSelection {
-        let idleDuration = 1.5 + Double(
-            SpeakerAvatarStableHash.combine(seed, 0x49444C45445552) % 1_501
-        ) / 1_000.0
-        let idleFrames = max(1, Int((fps * idleDuration).rounded()))
-        let epoch = max(0, projectFrame / idleFrames)
-        let row = Int(
-            SpeakerAvatarStableHash.combine(seed ^ 0x49444C45, UInt64(epoch)) % 5
-        )
-        // Column zero is closed-mouth on every Talking sheet. Rows are free
-        // to vary eyes, ears and whiskers subtly while silence remains closed.
-        let preferred = (row * 5) + 1
+        // Talking tile 1 is the pack representative and neutral closed-mouth
+        // state. If a partial pack omits it, keep the first available
+        // closed-mouth tile stable for the entire silent range.
         let closedMouthTiles = capabilities.talkingTiles.filter { ($0 - 1).isMultiple(of: 5) }
-        let available = closedMouthTiles.isEmpty ? [1] : closedMouthTiles
-        let tile = available.contains(preferred)
-            ? preferred
-            : available[row % available.count]
+        let tile = closedMouthTiles.contains(1)
+            ? 1
+            : closedMouthTiles.first ?? capabilities.talkingTiles.first ?? 1
         return SpeakerAvatarTileSelection(pack: .talking, tile: tile)
     }
 
@@ -1009,27 +1025,29 @@ nonisolated enum SpeakerAvatarFrameResolver {
         let gazeEpoch = max(0, projectFrame / gazeFrames)
         let gesture = Int(SpeakerAvatarStableHash.combine(seed, UInt64(gestureEpoch)) % 5)
         let gaze = Int(SpeakerAvatarStableHash.combine(seed ^ 0x47415A45, UInt64(gazeEpoch)) % 5)
-        let mouth: Int
-        if let energy = envelope?.normalizedEnergy(
+        let state: Int
+        if let mouth = envelope?.responsiveMouthIntensity(
             atFrameOffset: max(0, projectFrame - segmentStartFrame),
             fps: fps
         ) {
-            mouth = min(4, max(1, Int((energy * 4).rounded(.up))))
+            // For analyzed speech, the column directly represents volume.
+            // Gesture and gaze may change the row, but cannot dilute the mouth
+            // intensity selected from the stored envelope.
+            state = mouth
         } else {
-            mouth = 1 + Int(
+            let mouth = 1 + Int(
                 SpeakerAvatarStableHash.combine(
                     seed ^ 0x4D4F555448,
                     UInt64(max(0, step))
                 ) % 4
             )
-        }
-        var state = 1 + ((mouth - 1 + gaze) % 4)
-        // Alternate the column parity at the frame-quantized mouth cadence. Gesture and
-        // gaze still choose the content, while this final one-step adjustment
-        // proves that the exact same tile can never appear three times in a
-        // row (in practice it cannot repeat on adjacent mouth steps).
-        if state.isMultiple(of: 2) != step.isMultiple(of: 2) {
-            state = state == 4 ? 3 : state + 1
+            var fallbackState = 1 + ((mouth - 1 + gaze) % 4)
+            // Preserve the deterministic legacy cadence for projects without
+            // stored energy analysis.
+            if fallbackState.isMultiple(of: 2) != step.isMultiple(of: 2) {
+                fallbackState = fallbackState == 4 ? 3 : fallbackState + 1
+            }
+            state = fallbackState
         }
         let row = (gesture + gaze) % 5
         return row * 5 + state + 1

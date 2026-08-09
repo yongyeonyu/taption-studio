@@ -91,7 +91,7 @@ struct MediaAttachAutoAnalysisTests {
 
     // MARK: - Behavioural: explicit runs still work
 
-    @Test func explicitVADRunStillLoadsSpeechRegionsAfterMediaAttach() async {
+    @Test func explicitVADRunStillLoadsSpeechRegionsAfterMediaAttach() async throws {
         let speechRanges = [
             WaveformSpeechRange(start: 0.4, end: 0.9),
             WaveformSpeechRange(start: 1.3, end: 1.8),
@@ -119,6 +119,32 @@ struct MediaAttachAutoAnalysisTests {
         )
 
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/explicit_vad_after_attach.mp4"))
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "explicit_vad_after_attach.mp4"
+        )
+        var avatarStyle = model.subtitleStyleSettings
+        avatarStyle.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        avatarStyle.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+        model.subtitleStyleSettings = avatarStyle
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 2,
+                text: "VAD avatar performance",
+                speaker: "00",
+                speakerLineAssignments: ["00"]
+            )
+        ]
         // No auto VAD on load.
         #expect(model.waveformSpeechRegionLoadState == .idle)
         #expect(model.waveformSpeechRanges.isEmpty)
@@ -139,6 +165,21 @@ struct MediaAttachAutoAnalysisTests {
 
         await waitForViewModelTasks(until: { model.waveformSpeechRanges == speechRanges })
         #expect(model.waveformSpeechRanges == speechRanges)
+        let envelope = try #require(
+            model.subtitles.first?
+                .speakerAvatarPerformance(at: 0)?
+                .voiceEnvelope
+        )
+        let activity = try #require(envelope.voiceActivityFrames)
+        #expect(activity.count == 60)
+        #expect(activity[11] == 0)
+        #expect(activity[12] == 255)
+        #expect(activity[26] == 255)
+        #expect(activity[27] == 0)
+        #expect(activity[38] == 0)
+        #expect(activity[39] == 255)
+        #expect(activity[53] == 255)
+        #expect(activity[54] == 0)
 
         model.cancelWaveformLoad(resetState: true)
     }

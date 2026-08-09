@@ -88,6 +88,28 @@ A net-new feature is not ready to merge until:
 6. source FPS, frames, subtitle timing, project data and export truth remain
    unchanged unless the owner explicitly approved that product-contract change.
 
+## Avatar speech animation boundary
+
+Avatar speech animation is derived presentation data. It must never mutate
+canonical audio, subtitle text, subtitle timing, speaker identity or VAD frame
+truth.
+
+- `SpeakerAvatarVoiceEnvelope` owns the immutable per-cue amplitude samples and
+  source-frame VAD decisions.
+- `SpeakerAvatarFrameResolver` owns the UI-free speech/silence gate, mouth
+  intensity and deterministic tile selection. An authoritative silent VAD frame
+  must resolve to one stable neutral tile with no transition.
+- `ContentViewModel+SpeakerAvatarPerformance.swift` only composes waveform and
+  authoritative VAD snapshots into cue metadata. VAD completion is routed once
+  through `ContentViewModel+WaveformSpeechRegionResultApplication.swift`.
+- `SubtitleMetadataSidecar` persists cue animation metadata, while
+  `AISSProjectVADAssetStore` persists the detector result and detector key. A
+  reopened project must therefore reproduce the same silence boundary and
+  mouth response without reinterpreting the media.
+- Projects without stored VAD decisions retain deterministic energy/subtitle
+  fallback behavior; this compatibility path cannot be reported as an
+  authoritative silence result.
+
 ## Existing code
 
 Do not perform a wholesale legacy refactor merely to satisfy this contract.

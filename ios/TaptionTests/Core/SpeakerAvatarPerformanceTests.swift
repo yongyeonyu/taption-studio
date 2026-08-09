@@ -434,6 +434,15 @@ struct SpeakerAvatarPerformanceTests {
         #expect(envelope.normalizedEnergy(atFrameOffset: 5, fps: 30) == 1)
     }
 
+    @Test func voiceEnvelopeUsesAggressiveFourStepMouthResponse() {
+        let envelope = SpeakerAvatarVoiceEnvelope(samples: [0, 64, 128, 255])
+
+        #expect(envelope.responsiveMouthIntensity(atFrameOffset: 0, fps: 30) == 1)
+        #expect(envelope.responsiveMouthIntensity(atFrameOffset: 3, fps: 30) == 2)
+        #expect(envelope.responsiveMouthIntensity(atFrameOffset: 5, fps: 30) == 3)
+        #expect(envelope.responsiveMouthIntensity(atFrameOffset: 8, fps: 30) == 4)
+    }
+
     @Test func authoritativeVoiceActivityUsesExactSourceFrameOffsets() {
         let envelope = SpeakerAvatarVoiceEnvelope(
             samples: [255, 255],
@@ -447,7 +456,7 @@ struct SpeakerAvatarPerformanceTests {
         #expect(envelope.activeSpeechRatio == 0.4)
     }
 
-    @Test func silentSubtitleFramesAlwaysUseClosedMouthTalkingTiles() throws {
+    @Test func authoritativeSilenceHoldsOneNeutralTileWithoutTransitions() throws {
         let settings = avatarSettings(mode: .automatic, seed: 211)
         let envelope = SpeakerAvatarVoiceEnvelope(
             samples: [255],
@@ -464,15 +473,47 @@ struct SpeakerAvatarPerformanceTests {
             )
         )
 
+        var presentations: [SpeakerAvatarResolvedPresentation] = []
         for frame in 0..<120 {
             let resolved = try #require(presentation(
                 segment: segment,
                 settings: settings,
                 frame: frame
             ))
-            #expect(resolved.selection.pack == .talking)
-            #expect((resolved.selection.tile - 1).isMultiple(of: 5))
+            presentations.append(resolved)
+            #expect(resolved.selection == talking(1))
+            #expect(resolved.outgoingSelection == nil)
+            #expect(resolved.transitionProgress == 1)
         }
+        #expect(Set(presentations.map(\.renderKey)).count == 1)
+    }
+
+    @Test func activeSpeechMouthColumnsFollowStoredVolume() throws {
+        let settings = avatarSettings(mode: .automatic, seed: 212)
+        let segment = subtitle(
+            start: 0,
+            end: 1,
+            text: "abcdefghi",
+            performance: SpeakerAvatarCuePerformance(
+                modeOverride: .automatic,
+                animationSeed: 20,
+                voiceEnvelope: SpeakerAvatarVoiceEnvelope(
+                    samples: [0, 64, 128, 255],
+                    voiceActivityFrames: Array(repeating: 255, count: 30)
+                )
+            )
+        )
+
+        let mouthColumns = try [0, 3, 6, 9].map { frame in
+            let resolved = try #require(presentation(
+                segment: segment,
+                settings: settings,
+                frame: frame
+            ))
+            return (resolved.selection.tile - 1) % 5
+        }
+
+        #expect(mouthColumns == [1, 2, 3, 4])
     }
 
     @Test func speechStartsOnTheVADFrameWithTwoFrameTransition() throws {
@@ -505,6 +546,35 @@ struct SpeakerAvatarPerformanceTests {
         #expect(second.outgoingSelection == silent.selection)
         #expect(second.transitionProgress == 1)
         #expect(settled.outgoingSelection == nil)
+    }
+
+    @Test func speechStopsOnTheFirstSilentVADFrameAndThenStaysStill() throws {
+        let settings = avatarSettings(mode: .automatic, seed: 813)
+        let activity = Array(repeating: UInt8(255), count: 10)
+            + Array(repeating: UInt8(0), count: 20)
+        let segment = subtitle(
+            start: 0,
+            end: 1,
+            text: "abcdefghi",
+            performance: SpeakerAvatarCuePerformance(
+                modeOverride: .automatic,
+                animationSeed: 21,
+                voiceEnvelope: SpeakerAvatarVoiceEnvelope(
+                    samples: Array(repeating: 220, count: 12),
+                    voiceActivityFrames: activity
+                )
+            )
+        )
+
+        let lastSpeech = try #require(presentation(segment: segment, settings: settings, frame: 9))
+        let silence = try (10..<30).map { frame in
+            try #require(presentation(segment: segment, settings: settings, frame: frame))
+        }
+
+        #expect(lastSpeech.selection != talking(1))
+        #expect(silence.allSatisfy { $0.selection == talking(1) })
+        #expect(silence.allSatisfy { $0.outgoingSelection == nil })
+        #expect(Set(silence.map(\.renderKey)).count == 1)
     }
 
     @Test func subtitleDensityUsesActiveSpeechDurationForCadence() {

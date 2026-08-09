@@ -260,7 +260,12 @@ extension ContentViewModel {
                 endingAfter: FrameClockSync.time(for: segmentFrames.lowerBound, fps: fps),
                 in: ranges
             )
-            voiceActivityFrames = segmentFrames.map { frame in
+            // `segmentFrameRange.upperBound` is Taption's half-open end
+            // boundary even though the compatibility API returns a
+            // ClosedRange. Store exactly one activity decision per rendered
+            // source frame so the persisted VAD gate lines up 1:1 with the
+            // avatar presentation interval.
+            voiceActivityFrames = (segmentFrames.lowerBound..<segmentFrames.upperBound).map { frame in
                 let frameStart = FrameClockSync.time(for: frame, fps: fps)
                 let frameEnd = FrameClockSync.time(for: frame + 1, fps: fps)
                 while rangeIndex < ranges.count, ranges[rangeIndex].end <= frameStart {
