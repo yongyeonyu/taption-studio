@@ -150,6 +150,7 @@ struct TimelineTrackpadView: View {
                             isOneFingerTap: true,
                             tapTiming: tapTiming
                         )
+                        triggerTrackpadLightHaptic()
                         onTrackpadSingleTap()
                     },
                     onDoubleTap: { location, tapTiming in
@@ -158,9 +159,10 @@ struct TimelineTrackpadView: View {
                             isOneFingerTap: true,
                             tapTiming: tapTiming
                         )
+                        triggerTrackpadMediumHaptic()
                         // Owner (screenshot): on Home the double tap opens the
                         // highlighted 최근 프로젝트 row. Everywhere else it keeps
-                        // its shipped meaning (Marker & Memo / split confirm).
+                        // its shipped meaning (I alignment / split confirm).
                         if routeDoubleTapToHomeRecentOpenIfNeeded() {
                             return
                         }
@@ -204,22 +206,31 @@ struct TimelineTrackpadView: View {
                     isPlaying: isPlaying,
                     onTwoFingerSliceTriggered: {
                         logTrackpadGestureRoute(gesture: "two_finger_slice")
+                        triggerTrackpadMediumHaptic()
                         onUserNavigationStarted()
                         onTwoFingerSliceTriggered()
                     },
                     onTwoFingerTapTriggered: {
                         logTrackpadGestureRoute(gesture: "two_finger_tap")
                         guard allowsTwoFingerSlice else { return }
+                        triggerTrackpadMediumHaptic()
                         onUserNavigationStarted()
                         onTrackpadTwoFingerTapTriggered("trackpad_two_finger_double_tap")
                     },
-                    onHistoryActionTriggered: onTrackpadHistoryAction,
+                    onHistoryActionTriggered: { action in
+                        let didPerformAction = onTrackpadHistoryAction(action)
+                        if didPerformAction {
+                            triggerTrackpadMediumHaptic()
+                        }
+                        return didPerformAction
+                    },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
                         logTrackpadGestureRoute(gesture: "pinch")
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
                             return
                         }
+                        triggerTrackpadLightHaptic()
                         beginPinch()
                     },
                     onPinchChanged: { magnification in
@@ -533,7 +544,7 @@ struct TimelineTrackpadView: View {
     }
 
     /// Shuttle engagement claims the held tail of a double tap. A completed
-    /// shuttle suppresses the Marker & Memo action that a simple release owns.
+    /// shuttle suppresses the I-alignment action that a simple release owns.
     ///
     /// `onUserNavigationStarted()` is the same entry the pan and precise-scrub
     /// paths use and is what pauses playback, so the shuttle cannot leave a
@@ -558,7 +569,7 @@ struct TimelineTrackpadView: View {
                 publishTrackpadFrame(frame, finished: false)
             },
             onDetent: {
-                EditorHaptics.triggerLightFeedback()
+                triggerTrackpadLightHaptic()
             }
         )
         shuttleController.begin(
@@ -731,6 +742,7 @@ struct TimelineTrackpadView: View {
         layout: TimelineViewportLayout
     ) {
         logTrackpadGestureRoute(gesture: "pan")
+        triggerTrackpadLightHaptic()
         if armSubtitleSplitHandleDragAnchorIfNeeded(
             at: location,
             touchSurfaceWidth: touchSurfaceWidth
@@ -953,6 +965,8 @@ struct TimelineTrackpadView: View {
         preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
         TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(preciseScrubRate)
         playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
+        frameDetentEmitter.setHapticsEnabled(editorInterfaceSettings.trackpadHapticsEnabled)
+        triggerTrackpadLightHaptic()
         frameDetentEmitter.begin(atFrame: anchorFrame)
     }
 
@@ -1095,6 +1109,16 @@ struct TimelineTrackpadView: View {
             contentX: layout.playheadContentX,
             contentScreenX: layout.playheadScreenX
         )
+    }
+
+    private func triggerTrackpadLightHaptic() {
+        guard editorInterfaceSettings.trackpadHapticsEnabled else { return }
+        EditorHaptics.triggerLightFeedback()
+    }
+
+    private func triggerTrackpadMediumHaptic() {
+        guard editorInterfaceSettings.trackpadHapticsEnabled else { return }
+        EditorHaptics.triggerMediumFeedback()
     }
 
     private var zoomSensitivityMultiplier: CGFloat {

@@ -1325,8 +1325,31 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func openHelpScreen(in app: XCUIApplication) {
-        XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button")
-        app.buttons[helpTitle].tap()
+        let directHelpButton = app.buttons[helpTitle]
+        if directHelpButton.waitForExistence(timeout: 2) {
+            directHelpButton.tap()
+        } else {
+            let phoneMoreButton = specialElement(app, id: "button.phone.tab.more")
+            tapSpecialElement(phoneMoreButton, failureMessage: "Missing Help button and phone More tab")
+
+            let phoneMorePopup = specialElement(app, id: "popup.phone_more_menu")
+            XCTAssertTrue(phoneMorePopup.waitForExistence(timeout: 5), "Phone More menu did not open")
+            let phoneHelpButton = specialElement(app, id: "button.phone_more_menu.help")
+            XCTAssertTrue(
+                phoneHelpButton.waitForExistence(timeout: 5),
+                "Missing Help action in phone More menu"
+            )
+            let phoneMoreScrollView = phoneMorePopup.descendants(matching: .scrollView).firstMatch
+            XCTAssertTrue(
+                phoneMoreScrollView.waitForExistence(timeout: 2),
+                "Missing scroll surface in phone More menu"
+            )
+            for _ in 0..<8 where !phoneHelpButton.isHittable {
+                phoneMoreScrollView.swipeUp()
+            }
+            XCTAssertTrue(phoneHelpButton.isHittable, "Help action did not scroll into view")
+            phoneHelpButton.tap()
+        }
         XCTAssertTrue(app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5), "Missing Help screen")
     }
 
@@ -7650,12 +7673,47 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing Help topic list")
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_detail"].waitForExistence(timeout: 5), "Missing Help topic detail")
         XCTAssertTrue(app.staticTexts["Feature guide for the mobile subtitle editor."].waitForExistence(timeout: 5), "Missing Help subtitle")
-        XCTAssertTrue(app.staticTexts["1. Get Started: Open and Play"].waitForExistence(timeout: 5), "Missing Get Started help topic")
-        XCTAssertTrue(app.descendants(matching: .any)["label.help.version"].waitForExistence(timeout: 5), "Missing Help version label")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["1. Get Started: Open and Play"].waitForExistence(timeout: 5),
+            "Missing Get Started help topic"
+        )
+        let versionButton = app.buttons["label.help.version"]
+        XCTAssertTrue(versionButton.waitForExistence(timeout: 5), "Missing Help version button")
+        XCTAssertTrue(versionButton.isHittable, "Help version button is not reachable")
+        versionButton.tap()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["popup.help.version_details"].waitForExistence(timeout: 5),
+            "Version Details did not open inside Help"
+        )
+        XCTAssertTrue(app.staticTexts["Core Engine Package"].exists, "Missing core engine version row")
+        XCTAssertTrue(app.staticTexts["Waveform Runtime Library"].exists, "Missing waveform version row")
+        XCTAssertTrue(app.staticTexts["LoRA Policy"].exists, "Missing LoRA version row")
+        XCTAssertTrue(app.staticTexts["DL Policy"].exists, "Missing DL version row")
+        let underlyingPlayback = specialElement(app, id: "button.trackpad.special.playback")
+        XCTAssertTrue(
+            !underlyingPlayback.exists || !underlyingPlayback.isHittable,
+            "Help must block the underlying playback control"
+        )
+
+        let versionDoneButton = app.buttons["button.help.version_details.done"]
+        XCTAssertTrue(versionDoneButton.isHittable, "Missing Version Details Done button")
+        versionDoneButton.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5),
+            "Closing Version Details must keep Help open"
+        )
 
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "Missing Help close button")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Editor did not return after closing Help")
+        XCTAssertFalse(
+            app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 1),
+            "Help remained visible after closing it"
+        )
+        XCTAssertTrue(
+            underlyingPlayback.waitForExistence(timeout: 5) && underlyingPlayback.isHittable,
+            "Underlying editor input did not return after closing Help"
+        )
     }
 
     @MainActor

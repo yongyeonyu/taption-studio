@@ -429,6 +429,12 @@ struct ContentView: View {
 
     private var mainNavigationPresentationBase: some View {
         mainViewContent
+                // `fullScreenCover` blocks normal SwiftUI controls, but this
+                // editor also owns window-level UIKit recognizers. Disable the
+                // underlying tree as a second line of defence while Help owns
+                // the screen; the recognizers receive the same state through
+                // `EditorCanvasView` below.
+                .allowsHitTesting(!isHelpPresented)
                 .environment(\.appUILocalization, appUILocalization)
                 .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
                     model.recordProjectRowTouchDown(entry, surface: surface)
@@ -1319,7 +1325,8 @@ struct ContentView: View {
                     surface: surface
                 )
             },
-            timelineInteraction: model.timelineInteraction
+            timelineInteraction: model.timelineInteraction,
+            isAppModalInputBlocked: isHelpPresented
         )
         // iPad Home intentionally retains the editor-shaped shell. Replace
         // the editor subtree at the Home boundary so retained GPU/UIKit

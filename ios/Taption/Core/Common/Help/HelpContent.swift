@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import TaptionSubtitlePolicy
 
 struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
@@ -18,6 +19,87 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
         self.title = title
         self.summary = summary
         self.slides = slides
+    }
+}
+
+struct HelpVersionEntry: Identifiable, Equatable, Sendable {
+    let id: String
+    let titleKey: String
+    let fallbackTitle: String
+    let value: String?
+}
+
+enum HelpVersionCatalog {
+    /// These are the exact package pins in Xcode's checked-in
+    /// `Package.resolved`. A focused test keeps the displayed values tied to
+    /// that file so Help never silently reports a stale dependency version.
+    static let argmaxOSSPackageVersion = "1.0.0"
+    static let fluidAudioPackageVersion = "0.15.5"
+
+    static var entries: [HelpVersionEntry] {
+        let koreanPolicy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
+        let policyVersion = SubtitleLearningPolicyLibrary.libraryVersion
+        return [
+            entry("app", AppUIStrings.helpVersionAppKey, AppUIStrings.helpVersionAppTitle, AppVersion.bundleReleaseTag),
+            entry("build", AppUIStrings.helpVersionBuildKey, AppUIStrings.helpVersionBuildTitle, AppVersion.bundleBuildNumber),
+            entry("commit", AppUIStrings.helpVersionCommitKey, AppUIStrings.helpVersionCommitTitle, BuildInfo.commitSHA),
+            entry("source-date", AppUIStrings.helpVersionSourceDateKey, AppUIStrings.helpVersionSourceDateTitle, BuildInfo.sourceDate),
+            entry("core-engine", AppUIStrings.helpVersionCoreEngineKey, AppUIStrings.helpVersionCoreEngineTitle, TaptionCoreEngineVersion.current),
+            entry("waveform", AppUIStrings.helpVersionWaveformRuntimeKey, AppUIStrings.helpVersionWaveformRuntimeTitle, waveformRuntimeVersion),
+            entry("subtitle-policy", AppUIStrings.helpVersionSubtitlePolicyKey, AppUIStrings.helpVersionSubtitlePolicyTitle, policyVersion),
+            entry(
+                "lora",
+                AppUIStrings.helpVersionLoRAPolicyKey,
+                AppUIStrings.helpVersionLoRAPolicyTitle,
+                policyValue(profileID: koreanPolicy?.loraPolicyID, policyVersion: policyVersion)
+            ),
+            entry(
+                "dl",
+                AppUIStrings.helpVersionDLPolicyKey,
+                AppUIStrings.helpVersionDLPolicyTitle,
+                policyValue(profileID: koreanPolicy?.dlPolicyID, policyVersion: policyVersion)
+            ),
+            entry("argmax", AppUIStrings.helpVersionArgmaxPackageKey, AppUIStrings.helpVersionArgmaxPackageTitle, argmaxOSSPackageVersion),
+            entry("fluid-audio", AppUIStrings.helpVersionFluidAudioPackageKey, AppUIStrings.helpVersionFluidAudioPackageTitle, fluidAudioPackageVersion)
+        ]
+    }
+
+    private static var waveformRuntimeVersion: String? {
+        let identifier = "com.taption.waveform-runtime"
+        let embeddedURL = Bundle.main.privateFrameworksURL?
+            .appendingPathComponent("TaptionWaveformRuntime.framework")
+        let bundle = Bundle(identifier: identifier)
+            ?? embeddedURL.flatMap(Bundle.init(url:))
+            ?? Bundle.allFrameworks.first(where: { $0.bundleIdentifier == identifier })
+        return bundle?.object(forInfoDictionaryKey: "TaptionWaveformRuntimeContractVersion") as? String
+            ?? bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    }
+
+    private static func entry(
+        _ id: String,
+        _ titleKey: String,
+        _ fallbackTitle: String,
+        _ value: String?
+    ) -> HelpVersionEntry {
+        HelpVersionEntry(
+            id: id,
+            titleKey: titleKey,
+            fallbackTitle: fallbackTitle,
+            value: normalizedValue(value)
+        )
+    }
+
+    private static func normalizedValue(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.lowercased() != "unavailable" else { return nil }
+        return trimmed
+    }
+
+    private static func policyValue(profileID: String?, policyVersion: String) -> String? {
+        guard let profileID = normalizedValue(profileID),
+              let policyVersion = normalizedValue(policyVersion) else { return nil }
+        return "\(profileID) · \(policyVersion)"
     }
 }
 

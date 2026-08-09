@@ -119,6 +119,8 @@ enum AppUIStrings {
     static let settingsPanelTitle = "Settings"
     static let settingsInvertTrackpadDirectionTitle = "Invert Trackpad Direction"
     static let settingsInvertTrackpadDirectionDetail = "Invert one-finger trackpad direction for subtitle scrolling."
+    static let settingsTrackpadHapticsTitle = "Touch Widget Haptics"
+    static let settingsTrackpadHapticsDetail = "Give touch-widget actions tactile feedback when supported by the device."
     static let settingsMagnetSnappingTitle = "Magnet Snapping"
     static let settingsMagnetSnappingDetail = "Enable playhead snapping to VAD boundaries and subtitle boundary snapping when dragging."
     static let settingsMagnetSnappingStrengthTitle = "Magnet Strength"

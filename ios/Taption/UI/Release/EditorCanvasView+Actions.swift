@@ -875,7 +875,7 @@ extension EditorCanvasView {
             "playhead_frame": .int(playheadFrame),
             "slice_edit_target": .string(timelineSliceEditTarget.rawValue),
             "touch_window_kind": .string(
-                isMainTransport ? "one_finger_button" : "two_finger_tap"
+                isMainTransport ? "one_finger_button" : "one_finger_double_tap"
             ),
             "input_surface": .string(
                 isMainTransport ? "main_playback_transport" : "timeline_trackpad"
@@ -890,12 +890,31 @@ extension EditorCanvasView {
             fields["touch_surface_event_path"] = .string("physical_uikit_callback")
         }
         logEditorInteractionTrace(
-            action: isMainTransport
-                ? "main_transport_tab_timing"
-                : "trackpad_two_finger_tab_timing",
+            action: isMainTransport ? "main_transport_tab_timing" : "trackpad_one_finger_tab_timing",
             phase: "action_completed",
             source: source,
             fields: fields,
+            flush: false
+        )
+    }
+
+    func requestTrackpadMarkerAtPlayhead(source: String) {
+        guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        let playheadFrame = FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: timelineTotalFrames
+        )
+        let created = onCreateTimelineMarkerAtFrame(playheadFrame)
+        logEditorInteractionTrace(
+            action: "trackpad_two_finger_add_marker",
+            phase: created == nil ? "ignored" : "action_completed",
+            source: source,
+            fields: [
+                "playhead_frame": .int(playheadFrame),
+                "touch_window_kind": .string("two_finger_double_tap"),
+                "input_surface": .string("timeline_trackpad"),
+                "ignore_reason": .string(created == nil ? "marker_exists_or_unavailable" : "none")
+            ],
             flush: false
         )
     }

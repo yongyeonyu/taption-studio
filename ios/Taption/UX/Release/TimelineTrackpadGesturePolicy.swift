@@ -11,7 +11,7 @@ nonisolated enum TimelineTrackpadMultiFingerTapResolution: Equatable, Sendable {
     case none
     case scheduleUndo
     case redo
-    case tabTiming
+    case addMarker
 }
 
 /// One UX owner for touch-widget gesture classification, history shortcuts,
@@ -161,7 +161,7 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let doubleTapMaximumDistance: CGFloat = 24
     /// Tap-decision window for a presentation that claims the pad's one-finger
     /// taps (자막 분할 모드). Deliberately NOT the global `doubleTapInterval`:
-    /// every other surface — Marker & Memo, 프레임 이동, the two-finger timing
+    /// every other surface — I alignment, 프레임 이동, and the two-finger marker
     /// tap — keeps 0.35 s.
     ///
     /// Owner (build 39, device): 자막 분할 모드에서 handle 드래그 → 릴리스 후 팝업이
@@ -246,8 +246,9 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         return .tapAction
     }
 
-    /// A simple one-finger double tap opens Marker & Memo on release. A
-    /// cancelled sequence or a held horizontal shuttle owns no marker action.
+    /// A simple one-finger double tap runs the transport `I` timing alignment
+    /// on release. A cancelled sequence or a held horizontal shuttle owns no
+    /// alignment action.
     static func completesSingleFingerDoubleTapAction(
         recognizesTap: Bool,
         didEngageShuttle: Bool
@@ -266,18 +267,18 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         }
     }
 
-    /// Two-finger single tap waits only long enough to distinguish the shipped
-    /// two-finger double-tap timing action. Three-finger redo has no competing
+    /// Two-finger single tap waits only long enough to distinguish the
+    /// two-finger double-tap marker action. Three-finger redo has no competing
     /// gesture and is therefore immediate.
     static func multiFingerTapResolution(
         touchCount: Int,
         isSecondNearbyTwoFingerTap: Bool,
-        allowsTabTiming: Bool = true
+        allowsMarkerCreation: Bool = true
     ) -> TimelineTrackpadMultiFingerTapResolution {
         switch touchCount {
         case 2:
-            return isSecondNearbyTwoFingerTap && allowsTabTiming
-                ? .tabTiming
+            return isSecondNearbyTwoFingerTap && allowsMarkerCreation
+                ? .addMarker
                 : .scheduleUndo
         case 3:
             return .redo

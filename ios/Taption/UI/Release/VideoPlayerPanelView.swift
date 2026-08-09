@@ -1079,7 +1079,8 @@ private final class VideoSurfaceDragOwnershipProbeView: UIView {
     /// Kept as the one armed-state input the gate reads, with its cause beside
     /// it so a refusal can name why the stage was not armed.
     var ownershipEnablement: VideoSurfaceDragOwnershipPolicy.Enablement = .noVideoLoaded
-    var isOwnershipEnabled: Bool { ownershipEnablement.isEnabled }
+    var inputEnabled = true
+    var isOwnershipEnabled: Bool { inputEnabled && ownershipEnablement.isEnabled }
     var trailingExclusionWidth: CGFloat = 0
     var bottomCornerExclusionSize: CGFloat = 0
     var onTouchBegan: (() -> Void) = {}
@@ -1134,6 +1135,7 @@ private final class VideoSurfaceDragOwnershipProbeView: UIView {
 }
 
 private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
+    let inputEnabled: Bool
     let enablement: VideoSurfaceDragOwnershipPolicy.Enablement
     let trailingExclusionWidth: CGFloat
     let bottomCornerExclusionSize: CGFloat
@@ -1145,6 +1147,7 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
         let view = VideoSurfaceDragOwnershipProbeView()
         update(
             view,
+            inputEnabled: inputEnabled,
             enablement: enablement,
             trailingExclusionWidth: trailingExclusionWidth,
             bottomCornerExclusionSize: bottomCornerExclusionSize,
@@ -1161,6 +1164,7 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
     ) {
         update(
             uiView,
+            inputEnabled: inputEnabled,
             enablement: enablement,
             trailingExclusionWidth: trailingExclusionWidth,
             bottomCornerExclusionSize: bottomCornerExclusionSize,
@@ -1173,6 +1177,7 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
 
     private func update(
         _ view: VideoSurfaceDragOwnershipProbeView,
+        inputEnabled: Bool,
         enablement: VideoSurfaceDragOwnershipPolicy.Enablement,
         trailingExclusionWidth: CGFloat,
         bottomCornerExclusionSize: CGFloat,
@@ -1180,6 +1185,7 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
         onTouchEnded: @escaping () -> Void,
         onTap: @escaping () -> Void
     ) {
+        view.inputEnabled = inputEnabled
         view.ownershipEnablement = enablement
         view.trailingExclusionWidth = trailingExclusionWidth
         view.bottomCornerExclusionSize = bottomCornerExclusionSize
@@ -1224,6 +1230,7 @@ struct VideoPlayerPanelView: View {
     let subtitleStyleSettings: SubtitleStyleSettings
     var activeSubtitleSegment: SubtitleSegment? = nil
     var isPremiumActive: Bool = false
+    var inputEnabled = true
     let shouldInterceptEditingDismiss: Bool
     let onDismissEditingTouch: () -> Void
     let preservesKeyboardOnTouch: Bool
@@ -1466,6 +1473,7 @@ struct VideoPlayerPanelView: View {
                     .frame(width: safeVideoRect.width, height: safeVideoRect.height)
                     .background {
                         VideoSurfaceDragOwnershipBridge(
+                            inputEnabled: inputEnabled,
                             enablement: VideoSurfaceDragOwnershipPolicy.enablement(
                                 isVideoLoaded: isVideoLoaded,
                                 isCanvasControlsPresented: isCanvasControlsPresented,

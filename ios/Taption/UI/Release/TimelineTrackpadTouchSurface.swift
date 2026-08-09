@@ -19,7 +19,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onDoubleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
     /// Shuttle claims the held-and-dragged tail of a double tap. A simple
     /// double tap fires `onDoubleTap` only when the second finger lifts, so it
-    /// can open Marker & Memo without racing the shuttle.
+    /// can run I alignment without racing the shuttle.
     var onShuttleBegan: () -> Void = {}
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
@@ -268,7 +268,7 @@ final class TimelineTrackpadUIView: UIView {
     private var measuredSingleFingerDecisionPoints: [CGPoint] = []
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
-    /// State of the second tap while it arbitrates a simple Marker & Memo
+    /// State of the second tap while it arbitrates a simple I-alignment
     /// action against a held horizontal shuttle.
     private var shuttleAnchorX: CGFloat?
     private var doubleTapActionLocation: CGPoint?
@@ -561,7 +561,7 @@ final class TimelineTrackpadUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         // A double tap whose second finger remains down reserves its horizontal
-        // tail for the shuttle. The simple Marker & Memo action waits for release
+        // tail for the shuttle. The simple I-alignment action waits for release
         // and is suppressed if this tail crosses the shuttle dead zone.
         if suppressedTouchSequence == .doubleTap {
             handleShuttleMove(touches)
@@ -1130,7 +1130,7 @@ final class TimelineTrackpadUIView: UIView {
     ///
     /// Engagement is deliberately conservative: below
     /// `TrackpadShuttleGesturePolicy.engagementDeadZone` the sequence behaves
-    /// as a simple Marker & Memo action, so an involuntary slip
+    /// as a simple I-alignment action, so an involuntary slip
     /// at the end of a tap cannot start moving the timeline.
     private func handleShuttleMove(_ touches: Set<UITouch>) {
         guard let shuttleAnchorX else { return }
@@ -1456,7 +1456,7 @@ final class TimelineTrackpadUIView: UIView {
         switch TimelineTrackpadGesturePolicy.multiFingerTapResolution(
             touchCount: maximumTouchCountInSequence,
             isSecondNearbyTwoFingerTap: isSecondNearbyTwoFingerTap,
-            allowsTabTiming: allowsTwoFingerSlice
+            allowsMarkerCreation: allowsTwoFingerSlice
         ) {
         case .none:
             return
@@ -1475,7 +1475,7 @@ final class TimelineTrackpadUIView: UIView {
             if performHistoryAction(.redo) {
                 logTouchMode("three_finger_redo", flush: true)
             }
-        case .tabTiming:
+        case .addMarker:
             cancelPendingTwoFingerUndo()
             clearTwoFingerDoubleTapCandidate()
             TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {

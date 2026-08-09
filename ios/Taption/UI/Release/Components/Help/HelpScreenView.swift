@@ -35,6 +35,7 @@ struct HelpScreenView: View {
     @State private var pendingTranslationLanguage: HelpLanguage?
     @State private var translationConfiguration: TranslationSession.Configuration?
     @State private var isKeyboardShortcutsPresented = false
+    @State private var isVersionDetailsPresented = false
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -68,6 +69,10 @@ struct HelpScreenView: View {
             VStack(spacing: 0) {
                 HelpHeaderView(
                     versionLabel: versionLabel,
+                    onShowVersions: {
+                        isKeyboardShortcutsPresented = false
+                        isVersionDetailsPresented = true
+                    },
                     onClose: onClose
                 )
 
@@ -79,6 +84,7 @@ struct HelpScreenView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(editorInterfaceSettings.palette.appBackground)
+            .contentShape(Rectangle())
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.help")
@@ -98,6 +104,13 @@ struct HelpScreenView: View {
                 }
                 .transition(.opacity)
                 .zIndex(1)
+            }
+            if isVersionDetailsPresented {
+                HelpVersionDetailsView(entries: HelpVersionCatalog.entries) {
+                    isVersionDetailsPresented = false
+                }
+                .transition(.opacity)
+                .zIndex(2)
             }
         }
     }
@@ -334,6 +347,7 @@ private struct HelpHeaderView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     let versionLabel: String
+    let onShowVersions: () -> Void
     let onClose: () -> Void
 
     var body: some View {
@@ -352,14 +366,18 @@ private struct HelpHeaderView: View {
 
             Spacer(minLength: 12)
 
-            Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
-                .accessibilityIdentifier("label.help.version")
+            Button(action: onShowVersions) {
+                Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            // Keep the stable identifier used by the device Help smoke test.
+            .accessibilityIdentifier("label.help.version")
 
             Button(appUILocalization.text(AppUIStrings.helpCloseTitle), action: onClose)
                 .buttonStyle(.plain)
@@ -377,6 +395,84 @@ private struct HelpHeaderView: View {
         .overlay(alignment: .bottom) {
             DividerLine()
         }
+    }
+}
+
+private struct HelpVersionDetailsView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    let entries: [HelpVersionEntry]
+    let onDismiss: () -> Void
+
+    private var palette: EditorChromePalette { editorInterfaceSettings.palette }
+
+    var body: some View {
+        ZStack {
+            palette.overlayScrim
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDismiss)
+                .accessibilityHidden(true)
+
+            VStack(spacing: 0) {
+                HStack {
+                    Text(localized(AppUIStrings.helpVersionDetailsTitleKey, AppUIStrings.helpVersionDetailsTitle))
+                        .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                    Spacer()
+                    Button(action: onDismiss) {
+                        Text(appUILocalization.text(AppUIStrings.helpCloseTitle))
+                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                            .foregroundStyle(palette.accentPrimaryStroke)
+                            .padding(.horizontal, 12)
+                            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                            .background(palette.subtleControlFill)
+                            .taptionSoftControlChrome(border: palette.border)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.help.version_details.done")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+                Divider().background(palette.border)
+
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(entries) { entry in
+                            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                                Text(localized(entry.titleKey, entry.fallbackTitle))
+                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
+                                    .foregroundStyle(palette.primaryText)
+                                Spacer(minLength: 12)
+                                Text(entry.value ?? localized(AppUIStrings.helpVersionUnavailableKey, AppUIStrings.helpVersionUnavailableTitle))
+                                    .font(.system(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(entry.value == nil ? palette.secondaryText : palette.accentPrimaryStroke)
+                                    .multilineTextAlignment(.trailing)
+                                    .textSelection(.enabled)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 11)
+
+                            if entry.id != entries.last?.id {
+                                Divider().background(palette.border.opacity(0.55))
+                            }
+                        }
+                    }
+                }
+                .background(palette.scrollSurface(replacingDark: Color.clear))
+            }
+            .frame(maxWidth: horizontalSizeClass == .compact ? 340 : 520, maxHeight: 520)
+            .taptionMainScreenPopupChrome(palette: palette)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("popup.help.version_details")
+            .padding(12)
+        }
+    }
+
+    private func localized(_ key: String, _ source: String) -> String {
+        appUILocalization.text(key: key, source: source)
     }
 }
 

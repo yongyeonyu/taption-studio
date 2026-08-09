@@ -248,7 +248,8 @@ extension EditorCanvasView {
                 }
                 cancelSubtitleSplitPopup()
             },
-            // Owner: a completed one-finger double tap opens Marker & Memo.
+            // Owner: a completed one-finger double tap runs the same exact
+            // timing-alignment path as the playback pill's `I` button.
             // While a split draft owns the touch widget, the same gesture keeps
             // its existing confirm meaning instead (슬라이스 모드: 두 번 탭 = 확인),
             // committing through the dialog's own confirm path.
@@ -258,11 +259,11 @@ extension EditorCanvasView {
                 ) {
                     confirmPendingSubtitleSplitFromKeyboard()
                 } else {
-                    presentPlayheadKnobActionPopup()
+                    requestTrackpadTabTiming(source: "trackpad_one_finger_double_tap")
                 }
             },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
-            onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
+            onTrackpadTwoFingerTapTriggered: requestTrackpadMarkerAtPlayhead,
             onTrackpadHistoryAction: { action in
                 switch action {
                 case .undo:
@@ -336,7 +337,9 @@ extension EditorCanvasView {
         let clamped = max(0, min(state.visibleEntryCount - 1, index))
         guard clamped != homeRecentHighlightIndex else { return }
         homeRecentHighlightIndex = clamped
-        EditorHaptics.triggerLightFeedback()
+        if editorInterfaceSettings.trackpadHapticsEnabled {
+            EditorHaptics.triggerLightFeedback()
+        }
     }
 
     /// Opens the highlighted row through the EXACT closure a direct tap on that

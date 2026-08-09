@@ -213,6 +213,111 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(abs(fixture.host.contentOffsetYForTesting - 88) < 0.51)
     }
 
+    /// Regression (2026-08-09 device log): while normal-mode playback owned the
+    /// retained transcript, a manual list/scrollbar move changed only the
+    /// shipping offset. The visible transcript stayed still while its scrollbar
+    /// moved. Manual input now mirrors immediately, wins over a simultaneous
+    /// playback boundary, and playback follow resumes at the next boundary
+    /// after the gesture ends.
+    @MainActor
+    @Test func ManualScrollWinsDuringPlaybackThenBoundaryFollowResumes() async {
+        let sourceName = "fixture-playback-manual-scroll"
+        let fixture = HostFixture(subtitleCount: 12)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1, sourceName: sourceName)
+
+        let shippingList = UIScrollView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 176)
+        )
+        shippingList.contentSize = CGSize(width: 320, height: 12 * 44)
+        let driver = SubtitleEditorScrollDriver()
+        driver.attach(scrollView: shippingList)
+        fixture.configurePromotion(
+            editMode: false,
+            isPlaybackFollowActive: true,
+            scrollDriver: driver
+        )
+        fixture.host.layoutIfNeeded()
+
+        let initialTarget = fixture.segments[8]
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            playbackTransaction(
+                sourceName: sourceName,
+                frame: 480,
+                previous: fixture.segments[7],
+                active: initialTarget
+            )
+        )
+        for _ in 0..<100
+        where !fixture.host.isPlaybackDriveActiveForTesting {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(fixture.host.isPlaybackDriveActiveForTesting)
+
+        driver.isScrollbarDragging = true
+        _ = driver.scrollTo(y: 88, animated: false)
+        #expect(abs(fixture.host.contentOffsetYForTesting - 88) < 0.51)
+
+        let boundaryDuringDrag = fixture.segments[9]
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            playbackTransaction(
+                sourceName: sourceName,
+                frame: 540,
+                previous: initialTarget,
+                active: boundaryDuringDrag
+            )
+        )
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        #expect(abs(fixture.host.contentOffsetYForTesting - 88) < 0.51)
+
+        driver.isScrollbarDragging = false
+        let resumedTarget = fixture.segments[10]
+        let expectedResumedOffset =
+            SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+                rowCenterY: CGFloat(10 * 44 + 22),
+                contentHeight: CGFloat(12 * 44),
+                viewportHeight: 176,
+                displayScale: fixture.host.traitCollection.displayScale
+            )
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            playbackTransaction(
+                sourceName: sourceName,
+                frame: 600,
+                previous: boundaryDuringDrag,
+                active: resumedTarget
+            )
+        )
+        for _ in 0..<100
+        where abs(
+            fixture.host.contentOffsetYForTesting - expectedResumedOffset
+        ) >= 0.51 {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(
+            abs(
+                fixture.host.contentOffsetYForTesting - expectedResumedOffset
+            ) < 0.51
+        )
+    }
+
+    private func playbackTransaction(
+        sourceName: String,
+        frame: Int,
+        previous: SubtitleSegment,
+        active: SubtitleSegment
+    ) -> PlaybackActiveSubtitleVisualTransaction {
+        PlaybackActiveSubtitleVisualTransaction(
+            currentFrame: frame,
+            sourceName: sourceName,
+            presentationSource: .playback,
+            isFinal: false,
+            previousSubtitleID: previous.id,
+            activeSubtitleID: active.id,
+            activeSubtitleText: active.text,
+            activeSubtitleSegment: active
+        )
+    }
+
     /// Edit-mode contracts (caret, 1-B in-place overlay, keyboard editing) all
     /// render in the live shipping row, so only the promoted edit-mode surface
     /// windows that row through its mask.

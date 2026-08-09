@@ -75,7 +75,7 @@ nonisolated enum SubtitleSplitTrackpadHandleRoutingPolicy {
     }
 
     /// One-finger double tap = 확인. Outside the dialog the same gesture keeps
-    /// its shipped Marker & Memo meaning.
+    /// its shipped I-alignment meaning.
     static func routesDoubleTapToSplitConfirm(isSplitDialogPresented: Bool) -> Bool {
         route(
             isSplitDialogPresented: isSplitDialogPresented,

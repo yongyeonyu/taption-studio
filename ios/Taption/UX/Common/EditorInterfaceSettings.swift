@@ -67,6 +67,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
+        case trackpadHapticsEnabled
         case whiteModeEnabled
         case accentTheme
         case trackpadHorizontalSensitivityStep
@@ -131,6 +132,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumTrackpadHorizontalSensitivityStep: Double = 32
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
+    static let defaultTrackpadHapticsEnabled = true
     static let minimumZoomWindowDurationSeconds: Double = 5
     static let maximumZoomWindowDurationSeconds: Double = 20
     static let defaultZoomWindowDurationSeconds: Double = 8
@@ -164,6 +166,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultSpeakerLearningEnabled = false
 
     var invertsTrackpadDirection = true
+    var trackpadHapticsEnabled = defaultTrackpadHapticsEnabled
     var whiteModeEnabled: Bool { accentTheme.prefersLightAppearance }
     var accentTheme: EditorAccentTheme = .blue
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
@@ -392,6 +395,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // ride alongside the positional normalizer instead of widening that
         // initializer's signature for every existing call site.
         normalized.autoCaptionEnabled = autoCaptionEnabled
+        normalized.trackpadHapticsEnabled = trackpadHapticsEnabled
         normalized.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         normalized.autoCaptionUsesDL = autoCaptionUsesDL
         normalized.clipAnalysisEnabled = clipAnalysisEnabled
@@ -463,6 +467,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func toggledTrackpadDirection() -> EditorInterfaceSettings {
         var copy = self
         copy.invertsTrackpadDirection.toggle()
+        return copy.normalized
+    }
+
+    func updatingTrackpadHapticsEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.trackpadHapticsEnabled = enabled
         return copy.normalized
     }
 
@@ -746,6 +756,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let invertsTrackpadDirection = try container.decodeIfPresent(Bool.self, forKey: .invertsTrackpadDirection) ?? true
+        let trackpadHapticsEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .trackpadHapticsEnabled
+        ) ?? Self.defaultTrackpadHapticsEnabled
         _ = try container.decodeIfPresent(Bool.self, forKey: .whiteModeEnabled)
         let trackpadHorizontalSensitivityStep = try container.decodeIfPresent(Double.self, forKey: .trackpadHorizontalSensitivityStep) ?? Self.defaultTrackpadHorizontalSensitivityStep
         let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? Self.defaultTextSizeStep
@@ -876,6 +890,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawAccentTheme: accentTheme
         )
         decoded.autoCaptionEnabled = autoCaptionEnabled
+        decoded.trackpadHapticsEnabled = trackpadHapticsEnabled
         decoded.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         decoded.autoCaptionUsesDL = autoCaptionUsesDL
         decoded.clipAnalysisEnabled = clipAnalysisEnabled
@@ -889,6 +904,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         let normalized = normalized
         try container.encode(normalized.invertsTrackpadDirection, forKey: .invertsTrackpadDirection)
+        try container.encode(normalized.trackpadHapticsEnabled, forKey: .trackpadHapticsEnabled)
         try container.encode(normalized.accentTheme, forKey: .accentTheme)
         try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)

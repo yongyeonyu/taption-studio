@@ -807,6 +807,9 @@ private extension TrackpadSpecialTouchAreaView {
     }
 
     private func handleScriptAction(_ action: TrackpadScriptAction) {
+        if editorInterfaceSettings.trackpadHapticsEnabled {
+            EditorHaptics.triggerLightFeedback()
+        }
         switch action {
         case .previous:
             onScriptPrevious()

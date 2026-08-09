@@ -8,7 +8,7 @@ import Testing
 ///
 /// The first five suites are TRIPWIRES. The shuttle claims a previously
 /// discarded gesture tail on a surface that already owns pan, precise scrub,
-/// double-tap Marker & Memo, slice, pinch and the window-level undo/redo taps. If any of
+/// double-tap I alignment, slice, pinch and the window-level undo/redo taps. If any of
 /// those arbitration constants move, these fail before the behaviour ships.
 struct TrackpadShuttleAndFrameDetentTests {
 
@@ -81,9 +81,9 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
     }
 
-    // MARK: - Invariant 3: double-tap Marker & Memo still works
+    // MARK: - Invariant 3: double-tap I alignment still works
 
-    @Test func doubleTapMarkerMemoSurvivesTheShuttle() {
+    @Test func doubleTapIAlignmentSurvivesTheShuttle() {
         #expect(TimelineTrackpadGesturePolicy.doubleTapInterval == 0.35)
         #expect(TimelineTrackpadGesturePolicy.doubleTapMaximumDistance == 24)
         #expect(TimelineTrackpadGesturePolicy.allowsDoubleTap(
@@ -129,7 +129,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
-    @Test func twoFingerDoubleTapAloneRoutesToTheTransportIAction() throws {
+    @Test func twoFingerDoubleTapAloneRoutesToMarkerCreation() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         let completion = try #require(surface.range(of: "private func finishMultiFingerTapIfNeeded()"))
         let completionEnd = try #require(
@@ -140,7 +140,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
         let body = surface[completion.lowerBound..<completionEnd.lowerBound]
         #expect(body.contains("TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap("))
-        #expect(body.contains("case .tabTiming:"))
+        #expect(body.contains("case .addMarker:"))
         #expect(body.contains("onTwoFingerTapTriggered()"))
         #expect(body.contains("lastTwoFingerTapTimestamp = now"))
         #expect(body.contains("case .scheduleUndo:"))
@@ -156,15 +156,16 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(trackpad.contains(
             "onTrackpadTwoFingerTapTriggered(\"trackpad_two_finger_double_tap\")"
         ))
-        #expect(trackpad.contains("onHistoryActionTriggered: onTrackpadHistoryAction"))
+        #expect(trackpad.contains("onHistoryActionTriggered: { action in"))
+        #expect(trackpad.contains("triggerTrackpadMediumHaptic()"))
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
-        #expect(factory.contains("onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming"))
+        #expect(factory.contains("onTrackpadTwoFingerTapTriggered: requestTrackpadMarkerAtPlayhead"))
         #expect(factory.contains("onTrackpadHistoryAction: { action in"))
         #expect(factory.contains("return onUndoSubtitleEdit()"))
         #expect(factory.contains("return onRedoSubtitleEdit()"))
     }
 
-    @Test func completedTrackpadDoubleTapUsesTheExistingPlayheadMarkerPopup() throws {
+    @Test func completedOneFingerDoubleTapUsesTheTransportIAlignmentPath() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         #expect(!surface.contains("scheduleSingleFingerMarkerHold"))
         #expect(!surface.contains("onLongPress"))
@@ -179,19 +180,21 @@ struct TrackpadShuttleAndFrameDetentTests {
         // Owner (build 36, 슬라이스 모드): the split claim is now expressed by
         // the dialog's own routing gate instead of a bare draft check, so the
         // pad's double tap keeps exactly two meanings — 확인 while 자막 분할 is
-        // presented, Marker & Memo everywhere else.
+        // presented, I alignment everywhere else.
         #expect(factory.contains(
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
         ))
         #expect(factory.contains("isSplitDialogPresented: pendingSubtitleSplitDraft != nil"))
         #expect(factory.contains("confirmPendingSubtitleSplitFromKeyboard()"))
-        #expect(factory.contains("presentPlayheadKnobActionPopup()"))
+        #expect(factory.contains(
+            "requestTrackpadTabTiming(source: \"trackpad_one_finger_double_tap\")"
+        ))
     }
 
     @Test func aSlippedDoubleTapDoesNotEngageTheShuttle() {
         // The whole risk of this entry point: the finger drifts a little at the
         // end of a tap. Everything inside the double tap's own 24pt tolerance
-        // must stay a simple Marker & Memo action.
+        // must stay a simple I-alignment action.
         // The dead zone is DERIVED from the double-tap recognizer's own
         // positional tolerance, so a drift the tap already accepted as "the
         // same spot" can never also mean "shuttle".
@@ -665,6 +668,22 @@ struct TrackpadShuttleAndFrameDetentTests {
             emitter.note(frame: 500)
         }
         #expect(haptics.lightFeedbackCount == 0)
+    }
+
+    @MainActor
+    @Test func disabledDetentHapticsStillAdvanceFrameStateWithoutFeedback() {
+        let haptics = MockHapticFeedbackProvider()
+        let emitter = TrackpadFrameDetentEmitter(haptics: haptics)
+        emitter.setHapticsEnabled(false)
+        emitter.begin(atFrame: 500)
+
+        #expect(emitter.note(frame: 503) == 0)
+        #expect(haptics.lightFeedbackCount == 0)
+        #expect(emitter.emittedTickCount == 0)
+
+        emitter.setHapticsEnabled(true)
+        #expect(emitter.note(frame: 504) == 1)
+        #expect(haptics.lightFeedbackCount == 1)
     }
 
     @Test func aFlickCollapsesToOneSlipTickInsteadOfASmear() {

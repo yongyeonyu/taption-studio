@@ -3,6 +3,24 @@ import Testing
 
 @MainActor
 struct EditorInterfaceSettingsTests {
+    @Test func touchWidgetHapticsDefaultOnAndPersistPerProject() throws {
+        let defaults = EditorInterfaceSettings()
+        #expect(defaults.trackpadHapticsEnabled)
+
+        let disabled = defaults.updatingTrackpadHapticsEnabled(false)
+        #expect(!disabled.trackpadHapticsEnabled)
+
+        let data = try JSONEncoder().encode(disabled)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+        #expect(!decoded.trackpadHapticsEnabled)
+
+        let legacy = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: Data(#"{"textSizeStep":-2}"#.utf8)
+        )
+        #expect(legacy.trackpadHapticsEnabled)
+    }
+
     @Test func timeFrameWidgetLocationIsExclusiveAndPersists() throws {
         let video = EditorInterfaceSettings()
             .updatingTimeFrameWidgetLocation(.videoWidget)

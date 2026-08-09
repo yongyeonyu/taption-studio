@@ -198,6 +198,7 @@ extension EditorCanvasView {
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
             activeSubtitleSegment: activeSubtitleSegment,
             isPremiumActive: isPremiumActive,
+            inputEnabled: !isAppModalInputBlocked,
             shouldInterceptEditingDismiss: false,
             onDismissEditingTouch: {
                 _ = endSubtitleEditorTextEditingForVideoWidgetTouch()

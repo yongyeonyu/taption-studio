@@ -1,4 +1,5 @@
 import Testing
+import TaptionCoreEngine
 @testable import Taption
 
 @MainActor
@@ -184,6 +185,9 @@ struct HelpContentTests {
         let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
         #expect(englishText.contains("one-finger double tap"))
         #expect(englishText.contains("two-finger double tap"))
+        #expect(englishText.contains("i button"))
+        #expect(englishText.contains("adds a marker"))
+        #expect(englishText.contains("touch widget haptics"))
 
         let korean = try #require(
             HelpLanguage.korean
@@ -193,6 +197,9 @@ struct HelpContentTests {
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
         #expect(koreanText.contains("한 손가락 더블 탭"))
         #expect(koreanText.contains("두 손가락 더블 탭"))
+        #expect(koreanText.contains("I 버튼"))
+        #expect(koreanText.contains("마커를 추가"))
+        #expect(koreanText.contains("터치 위젯 탭틱"))
     }
 
     /// Build 34: the trackpad badge is the widget's complete gesture reference.
@@ -296,6 +303,24 @@ struct HelpContentTests {
         #expect(HelpContent.versionLabel.contains(AppVersion.bundleReleaseTag))
         #expect(HelpContent.versionLabel.contains("(\(AppVersion.bundleBuildNumber))"))
         #expect(HelpContent.versionLabel.contains("LoRA Policy v01.02.00"))
+    }
+
+    @Test func helpVersionDetailsExposeAppPackageEngineAndLearningContracts() {
+        let entries = HelpVersionCatalog.entries
+        let ids = Set(entries.map(\.id))
+
+        #expect(ids.contains("app"))
+        #expect(ids.contains("build"))
+        #expect(ids.contains("commit"))
+        #expect(ids.contains("core-engine"))
+        #expect(ids.contains("waveform"))
+        #expect(ids.contains("lora"))
+        #expect(ids.contains("dl"))
+        #expect(ids.contains("argmax"))
+        #expect(ids.contains("fluid-audio"))
+        #expect(entries.first(where: { $0.id == "core-engine" })?.value == TaptionCoreEngineVersion.current)
+        #expect(entries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
+        #expect(entries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)
     }
 
     @Test func helpPrivacyPolicyMentionsDataAndCollect() async throws {

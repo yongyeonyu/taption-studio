@@ -948,7 +948,9 @@ final class SubtitleEditorScrubTranscriptHostView:
     private weak var mirrorScrollDriver: SubtitleEditorScrollDriver?
     /// True between the first intermediate scrub transaction and the release
     /// frame, or throughout normal-mode playback: the bus owns the offset and
-    /// at-rest mirroring stands aside.
+    /// at-rest mirroring stands aside. A live manual list/scrollbar gesture is
+    /// the one exception during playback; the visible retained transcript must
+    /// follow the user's offset in the same KVO turn.
     private var isScrubDriveActive = false
     private var isPlaybackDriveActive = false
     private let exposureMaskLayer = CAShapeLayer()
@@ -1172,8 +1174,14 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     /// At rest the shipping list is the scroll authority; the retained
     /// transcript translates to the identical offset inside the same KVO turn.
+    /// During normal playback, an active finger/trackpad/scrollbar gesture also
+    /// wins over playback follow so the visible rows and scrollbar cannot split
+    /// into two different positions.
     private func applyMirroredContentOffset(_ offsetY: CGFloat) {
-        guard isPromoted, !isScrubDriveActive else { return }
+        let manualPlaybackOverride = isPlaybackDriveActive
+            && (mirrorScrollDriver?.isManualScrollActive ?? false)
+        guard isPromoted,
+              !isScrubDriveActive || manualPlaybackOverride else { return }
         let contentHeight = flowLayout.sectionInset.top
             + rowHeightSum
             + flowLayout.sectionInset.bottom
@@ -1599,6 +1607,40 @@ final class SubtitleEditorScrubTranscriptHostView:
             isScrubDriveActive = true
             pendingHandoffHide?.cancel()
             pendingHandoffHide = nil
+            if mirrorScrollDriver?.isManualScrollActive == true {
+                // The shipping list receives the user's pan/trackpad/scrollbar
+                // movement first. Keep playback selection current, but never
+                // recenter over that same input callback. KVO mirrors the exact
+                // offset above; the next playback boundary after the gesture
+                // settles resumes normal retained follow.
+                applyMirroredSelection(
+                    transaction.activeSubtitleID
+                        ?? transaction.activeSubtitleSegment?.id
+                )
+                if let offsetY = mirrorScrollDriver?.currentContentOffsetY {
+                    applyMirroredContentOffset(offsetY)
+                }
+                AutomationLogger.shared.log(
+                    "subtitle_editor_playback_manual_scroll_applied",
+                    fields: [
+                        "project_frame": .int(transaction.currentFrame),
+                        "active_subtitle_id": .string(
+                            transaction.activeSubtitleID?.uuidString ?? ""
+                        ),
+                        "retained_offset_y": .double(
+                            Double(collectionView.contentOffset.y)
+                        ),
+                        "shipping_offset_y": .double(
+                            Double(
+                                mirrorScrollDriver?.currentContentOffsetY ?? 0
+                            )
+                        ),
+                        "manual_scroll_won": .bool(true),
+                        "surface": .string("retained_transcript")
+                    ]
+                )
+                return
+            }
             // SwiftUI may publish the mirrored selection before this queued
             // main-thread sink runs. Force the retained offset even when that
             // earlier comparison already installed the same row id.

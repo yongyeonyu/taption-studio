@@ -23,13 +23,13 @@ struct EditorMultiFingerUndoRedoGesturePolicyTests {
             TimelineTrackpadGesturePolicy.multiFingerTapResolution(
                 touchCount: 2,
                 isSecondNearbyTwoFingerTap: true
-            ) == .tabTiming
+            ) == .addMarker
         )
         #expect(
             TimelineTrackpadGesturePolicy.multiFingerTapResolution(
                 touchCount: 2,
                 isSecondNearbyTwoFingerTap: true,
-                allowsTabTiming: false
+                allowsMarkerCreation: false
             ) == .scheduleUndo
         )
         #expect(

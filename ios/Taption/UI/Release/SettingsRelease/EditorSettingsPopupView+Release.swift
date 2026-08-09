@@ -12,6 +12,17 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var trackpadHapticsToggle: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsTrackpadHapticsTitle),
+            detail: uiText(AppUIStrings.settingsTrackpadHapticsDetail),
+            isOn: settings.trackpadHapticsEnabled,
+            accessibilityID: "toggle.settings.trackpad_haptics"
+        ) {
+            onChange(settings.updatingTrackpadHapticsEnabled(!settings.trackpadHapticsEnabled))
+        }
+    }
+
     var magnetSnappingToggle: some View {
         settingToggleRow(
             title: uiText(AppUIStrings.settingsMagnetSnappingTitle),
@@ -780,6 +791,7 @@ extension EditorSettingsPopupView {
     var controlCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             trackpadDirectionToggle
+            trackpadHapticsToggle
             magnetSnappingToggle
             magnetSnappingStrengthRow
             trackpadHorizontalSensitivityRow

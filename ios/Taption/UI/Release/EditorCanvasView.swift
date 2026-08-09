@@ -367,6 +367,9 @@ struct EditorCanvasView: View {
     // fences, not the whole editor root body. ContentViewModel owns the
     // reference so physical diagnostics can drive the product path directly.
     let timelineInteraction: TimelineInteractionStateStore
+    /// Full-screen app presentations (currently Help) must suspend both the
+    /// SwiftUI editor and its UIWindow-installed UIKit recognizers.
+    var isAppModalInputBlocked = false
 
     /// Non-reactive convenience accessors: value sites keep their existing
     /// spelling, reads are always fresh through the reference store, and the
@@ -1155,7 +1158,8 @@ struct EditorCanvasView: View {
                 onRedo: onRedoSubtitleEdit,
                 canUndo: canUndoSubtitleEdit,
                 canRedo: canRedoSubtitleEdit,
-                triggersActionHaptics: false
+                isEnabled: !isAppModalInputBlocked,
+                triggersActionHaptics: editorInterfaceSettings.trackpadHapticsEnabled
             )
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)

@@ -1839,6 +1839,34 @@
       "key": "settings.trackpad_detail_search_rate.title"
     },
     {
+      "variable": "settingsTrackpadHapticsDetail",
+      "source": "Give touch-widget actions tactile feedback when supported by the device.",
+      "eng": "Give touch-widget actions tactile feedback when supported by the device.",
+      "kor": "기기에서 지원하는 경우 터치 위젯 동작에 탭틱 피드백을 제공합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "settings.trackpad_haptics.detail"
+    },
+    {
+      "variable": "settingsTrackpadHapticsTitle",
+      "source": "Touch Widget Haptics",
+      "eng": "Touch Widget Haptics",
+      "kor": "터치 위젯 탭틱",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "settings.trackpad_haptics.title"
+    },
+    {
       "variable": "settingsTrackpadHorizontalSensitivityDetail",
       "source": "Adjust one-finger horizontal timeline movement. 0 is 1.00x; negative values are slower and positive values are faster.",
       "eng": "Adjust one-finger horizontal timeline movement. 0 is 1.00x; negative values are slower and positive values are faster.",

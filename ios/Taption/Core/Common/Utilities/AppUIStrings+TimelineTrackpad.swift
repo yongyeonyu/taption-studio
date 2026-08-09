@@ -2,7 +2,7 @@ import Foundation
 
 extension AppUIStrings {
     static let timelineTrackpadTitle = "Timeline Trackpad"
-    static let timelineTrackpadHint = "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom"
+    static let timelineTrackpadHint = "One finger pans, one-finger double tap aligns subtitles, two-finger double tap adds a marker, press and hold for frame search, or pinch zoom"
     static let timelineTrackpadPlayheadLockedHint = "Playhead move armed. Drag to move the playhead. Pinch zoom paused"
     static let timelineTrackpadSpecialPlaybackTitle = "Play or pause from the touch widget"
     static let timelineTrackpadSpecialRepeatTitle = "Repeat selected subtitle segment"

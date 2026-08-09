@@ -113,7 +113,7 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
 
         // Double tap: same gate, and it commits through `confirmSubtitleSplit`,
         // which is the exact closure the dialog's 확인 button runs. Outside the
-        // dialog the same gesture keeps its shipped Marker & Memo meaning.
+        // dialog the same gesture keeps its shipped I-alignment meaning.
         let doubleTapClosure = try Self.body(
             of: "onTrackpadDoubleTap: { _ in",
             in: factorySource,
@@ -123,7 +123,9 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
         ))
         #expect(doubleTapClosure.contains("confirmPendingSubtitleSplitFromKeyboard()"))
-        #expect(doubleTapClosure.contains("presentPlayheadKnobActionPopup()"))
+        #expect(doubleTapClosure.contains(
+            "requestTrackpadTabTiming(source: \"trackpad_one_finger_double_tap\")"
+        ))
 
         let keyboardConfirm = try Self.body(
             of: "func confirmPendingSubtitleSplitFromKeyboard() {",

@@ -63,6 +63,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
     let onRedo: () -> Bool
     let canUndo: Bool
     let canRedo: Bool
+    let isEnabled: Bool
     let hapticProvider: HapticFeedbackProviding
     let triggersActionHaptics: Bool
 
@@ -71,6 +72,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         onRedo: @escaping () -> Bool,
         canUndo: Bool,
         canRedo: Bool,
+        isEnabled: Bool = true,
         hapticProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider(),
         triggersActionHaptics: Bool = true
     ) {
@@ -78,6 +80,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         self.onRedo = onRedo
         self.canUndo = canUndo
         self.canRedo = canRedo
+        self.isEnabled = isEnabled
         self.hapticProvider = hapticProvider
         self.triggersActionHaptics = triggersActionHaptics
     }
@@ -88,6 +91,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: onRedo,
             canUndo: canUndo,
             canRedo: canRedo,
+            isEnabled: isEnabled,
             hapticProvider: hapticProvider,
             triggersActionHaptics: triggersActionHaptics
         )
@@ -106,6 +110,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: onRedo,
             canUndo: canUndo,
             canRedo: canRedo,
+            isEnabled: isEnabled,
             hapticProvider: hapticProvider,
             triggersActionHaptics: triggersActionHaptics
         )
@@ -132,6 +137,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         private var onRedo: () -> Bool
         private var canUndo: Bool
         private var canRedo: Bool
+        private var isEnabled: Bool
         private var hapticProvider: HapticFeedbackProviding
         private var triggersActionHaptics: Bool
         private weak var installedWindow: UIWindow?
@@ -143,6 +149,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: @escaping () -> Bool,
             canUndo: Bool,
             canRedo: Bool,
+            isEnabled: Bool,
             hapticProvider: HapticFeedbackProviding,
             triggersActionHaptics: Bool
         ) {
@@ -150,6 +157,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             self.onRedo = onRedo
             self.canUndo = canUndo
             self.canRedo = canRedo
+            self.isEnabled = isEnabled
             self.hapticProvider = hapticProvider
             self.triggersActionHaptics = triggersActionHaptics
         }
@@ -163,6 +171,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             onRedo: @escaping () -> Bool,
             canUndo: Bool,
             canRedo: Bool,
+            isEnabled: Bool,
             hapticProvider: HapticFeedbackProviding,
             triggersActionHaptics: Bool
         ) {
@@ -170,8 +179,11 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             self.onRedo = onRedo
             self.canUndo = canUndo
             self.canRedo = canRedo
+            self.isEnabled = isEnabled
             self.hapticProvider = hapticProvider
             self.triggersActionHaptics = triggersActionHaptics
+            undoTapRecognizer?.isEnabled = isEnabled
+            redoTapRecognizer?.isEnabled = isEnabled
         }
 
         func install(on window: UIWindow?) {
@@ -191,6 +203,8 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
 
             window.addGestureRecognizer(undoRecognizer)
             window.addGestureRecognizer(redoRecognizer)
+            undoRecognizer.isEnabled = isEnabled
+            redoRecognizer.isEnabled = isEnabled
             installedWindow = window
             undoTapRecognizer = undoRecognizer
             redoTapRecognizer = redoRecognizer
@@ -228,6 +242,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             shouldReceive touch: UITouch
         ) -> Bool {
             {
+                guard isEnabled else { return false }
                 // Review B5: these recognizers span the WINDOW — including the
                 // still-gated editing canvases — and undo/redo mutate the
                 // document. While the pencil is live a planted palm IS a
@@ -239,6 +254,7 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard isEnabled else { return false }
             guard let tapRecognizer = gestureRecognizer as? UITapGestureRecognizer else {
                 return true
             }
@@ -270,7 +286,8 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         }
 
         @objc private func handleUndoTap(_ recognizer: UITapGestureRecognizer) {
-            guard recognizer.state == .ended,
+            guard isEnabled,
+                  recognizer.state == .ended,
                   TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                     forTapTouchCount: recognizer.numberOfTouchesRequired
                   ),
@@ -284,7 +301,8 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
         }
 
         @objc private func handleRedoTap(_ recognizer: UITapGestureRecognizer) {
-            guard recognizer.state == .ended,
+            guard isEnabled,
+                  recognizer.state == .ended,
                   TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                     forTapTouchCount: recognizer.numberOfTouchesRequired
                   ),

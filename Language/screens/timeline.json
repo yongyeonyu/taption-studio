@@ -1175,9 +1175,9 @@
     },
     {
       "variable": "timelineTrackpadHint",
-      "source": "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom",
-      "eng": "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom",
-      "kor": "한 손가락으로 이동, 두 번 탭으로 마커 및 메모 열기, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소",
+      "source": "One finger pans, one-finger double tap aligns subtitles, two-finger double tap adds a marker, press and hold for frame search, or pinch zoom",
+      "eng": "One finger pans, one-finger double tap aligns subtitles, two-finger double tap adds a marker, press and hold for frame search, or pinch zoom",
+      "kor": "한 손가락으로 이동, 한 손가락 더블 탭으로 자막 경계 맞춤, 두 손가락 더블 탭으로 마커 추가, 길게 눌러 프레임 탐색, 오므려서 확대/축소",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

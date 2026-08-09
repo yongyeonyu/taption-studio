@@ -9,8 +9,8 @@ import Foundation
 /// Entry is `double tap -> keep the finger down -> drag horizontally`. That
 /// sequence is the only genuinely free single-finger slot on this surface: the
 /// second touch-DOWN latches `SuppressedTouchSequence.doubleTap`. A simple
-/// release opens Marker & Memo; horizontal travel claims that held tail for
-/// shuttle playback and suppresses the marker action.
+/// release runs the transport I-button alignment; horizontal travel claims
+/// that held tail for shuttle playback and suppresses the alignment action.
 ///
 /// IMPORTANT!! The step ladder is the owner's decision. It is deliberately
 /// STEPPED rather than continuous so the user can name the speed they are in,
@@ -27,10 +27,10 @@ nonisolated enum TrackpadShuttleGesturePolicy {
 
     /// Travel required before the shuttle engages at all.
     ///
-    /// The whole risk of this entry point is that a double-tap marker action — the
+    /// The whole risk of this entry point is that a double-tap I action — the
     /// gesture the owner uses most on this surface — ends with the finger
     /// drifting a millimetre or two before it lifts. Below this the sequence
-    /// stays a simple Marker & Memo action and nothing else.
+    /// stays a simple I-alignment action and nothing else.
     ///
     /// Derived, not invented: it is exactly the double-tap recognizer's own
     /// positional tolerance. Any drift small enough for the recognizer to have

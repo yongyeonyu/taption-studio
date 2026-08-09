@@ -203,6 +203,7 @@ final class TrackpadShuttleController {
 final class TrackpadFrameDetentEmitter {
     private var lastFrame: Int?
     private(set) var emittedTickCount = 0
+    private var isHapticsEnabled = true
     private let haptics: HapticFeedbackProviding
 
     init(haptics: HapticFeedbackProviding = EditorHaptics.sharedProvider) {
@@ -212,6 +213,10 @@ final class TrackpadFrameDetentEmitter {
     func begin(atFrame frame: Int) {
         lastFrame = frame
         emittedTickCount = 0
+    }
+
+    func setHapticsEnabled(_ enabled: Bool) {
+        isHapticsEnabled = enabled
     }
 
     /// Fires detents for the boundaries crossed since the previous published
@@ -228,7 +233,7 @@ final class TrackpadFrameDetentEmitter {
             toFrame: frame
         )
         let ticks = TrackpadFrameDetentPolicy.hapticTickCount(detentCount: detents)
-        guard ticks > 0 else { return 0 }
+        guard isHapticsEnabled, ticks > 0 else { return 0 }
         for _ in 0..<ticks {
             haptics.triggerLightFeedback()
         }
