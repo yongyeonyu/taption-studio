@@ -328,6 +328,17 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var subtitleEditLogToggle: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsSubtitleEditLogTitle),
+            detail: uiText(AppUIStrings.settingsSubtitleEditLogDetail),
+            isOn: settings.showsSubtitleEditLog,
+            accessibilityID: "toggle.settings.shows_subtitle_edit_log"
+        ) {
+            onChange(settings.updatingShowsSubtitleEditLog(!settings.showsSubtitleEditLog))
+        }
+    }
+
     var subtitleStartTimeToggle: some View {
         settingToggleRow(
             title: uiText(AppUIStrings.settingsSubtitleStartTimeTitle),
@@ -826,6 +837,7 @@ extension EditorSettingsPopupView {
 
     private var displaySubtitleSection: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            subtitleEditLogToggle
             subtitleStartTimeToggle
             subtitleEndTimeToggle
             subtitleTimeFormatRow

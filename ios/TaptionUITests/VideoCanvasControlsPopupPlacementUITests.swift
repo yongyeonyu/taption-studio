@@ -27,6 +27,86 @@ final class VideoCanvasControlsPopupPlacementUITests: XCTestCase {
         try assertCanvasPopupIsFullyVisible(orientationName: "portrait")
     }
 
+    @MainActor
+    func testCanvasPopupSlidersRemainInteractiveAndUpdateTheirValues() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchEditorFixture()
+        waitForEditorReady(app)
+
+        let canvasButton = app.descendants(matching: .any)["button.video.canvas_settings"].firstMatch
+        XCTAssertTrue(
+            canvasButton.waitForExistence(timeout: 30),
+            "Harness precondition unmet — Canvas button missing"
+        )
+        canvasButton.tap()
+
+        let panel = app.descendants(matching: .any)["panel.video.canvas_settings"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Canvas popup panel did not open")
+
+        let identifiers = [
+            "slider.video.canvas_resolution",
+            "slider.video.canvas_aspect",
+            "slider.video.canvas_fit_method"
+        ]
+        for identifier in identifiers {
+            let slider = app.sliders[identifier].firstMatch
+            XCTAssertTrue(slider.waitForExistence(timeout: 5), "Missing Canvas slider: \(identifier)")
+            XCTAssertTrue(slider.isHittable, "Canvas slider is not interactive: \(identifier)")
+            let initialValue = String(describing: slider.value)
+            // Every fixture preset starts at the first detent, so the UISlider
+            // thumb is at the far leading edge. Begin on that thumb rather
+            // than tapping farther along the track (UISlider intentionally
+            // ignores a drag that does not begin on its thumb).
+            slider.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+                .press(
+                    forDuration: 0.1,
+                    thenDragTo: slider.coordinate(
+                        withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5)
+                    )
+                )
+            XCTAssertTrue(
+                waitFor(timeout: 3) {
+                    String(describing: slider.value) != initialValue
+                },
+                "Canvas slider value did not change after a physical drag: "
+                    + "\(identifier), value=\(initialValue)"
+            )
+            XCTAssertTrue(
+                panel.exists,
+                "Canvas popup dismissed while adjusting \(identifier)"
+            )
+        }
+
+        attach(XCUIScreen.main.screenshot(), named: "canvas-popup-sliders-updated")
+    }
+
+    @MainActor
+    func testCanvasPopupDismissesOnlyAfterAnOutsideTap() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchEditorFixture()
+        waitForEditorReady(app)
+
+        let canvasButton = app.descendants(matching: .any)["button.video.canvas_settings"].firstMatch
+        XCTAssertTrue(
+            canvasButton.waitForExistence(timeout: 30),
+            "Harness precondition unmet — Canvas button missing"
+        )
+        canvasButton.tap()
+
+        let panel = app.descendants(matching: .any)["panel.video.canvas_settings"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Canvas popup panel did not open")
+
+        // The lower-left editor canvas is deliberately outside the card and
+        // away from the transport cluster. This verifies that replacing the
+        // old touch-stealing overlay did not remove the established outside-
+        // tap dismissal behavior.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.72)).tap()
+        XCTAssertFalse(
+            panel.waitForExistence(timeout: 3),
+            "Canvas popup remained open after a tap outside its interaction frame"
+        )
+    }
+
     // MARK: - Shared assertion
 
     @MainActor

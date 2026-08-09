@@ -453,35 +453,26 @@ struct VideoCanvasControlsMenuView: View {
     @State private var isFitSliderEditing = false
 
     var body: some View {
-        canvasButton
-            // Keep the menu button's layout footprint inside the 22/24pt top
-            // rail. The old VStack grew to the popover's full 430/510pt height;
-            // its parent HStack then vertically centered that tall child and
-            // pushed the button/popover above the screen. The overlay anchors
-            // the popover immediately below the button without changing the
-            // rail's measured height.
-            .overlay(alignment: .topLeading) {
-                if isPresented {
-                    canvasSettingsPopover
-                        .offset(y: canvasButtonHeight + popoverSpacing)
-                        .transition(.opacity)
-                        .zIndex(1)
-                        .background(interactionFrameReporter)
-                }
+        // The popup must participate in layout while it is open. Rendering it
+        // as an overlay on the 22/24pt Canvas button made the card visible
+        // outside the button's hit-test bounds, so every control looked live
+        // but the underlying slider/button never received the touch.
+        VStack(alignment: .leading, spacing: popoverSpacing) {
+            canvasButton
+            if isPresented {
+                canvasSettingsPopover
+                    .transition(.opacity)
+                    .zIndex(1)
             }
-            .background {
-                if isPresented {
-                    interactionFrameReporter
-                }
+        }
+        .background {
+            if isPresented {
+                interactionFrameReporter
             }
-            .animation(.easeOut(duration: 0.12), value: isPresented)
-            .allowsHitTesting(true)
-            .contentShape(Rectangle())
-            .zIndex(isPresented ? 10_000 : 1)
-    }
-
-    private var canvasButtonHeight: CGFloat {
-        VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: compact)
+        }
+        .animation(.easeOut(duration: 0.12), value: isPresented)
+        .allowsHitTesting(true)
+        .zIndex(isPresented ? 10_000 : 1)
     }
 
     private var popoverSpacing: CGFloat {
@@ -619,8 +610,7 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private var canvasSettingsScrollContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: compact ? 8 : 10) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                 settingsSection(AppUIStrings.videoCanvasResolutionSectionTitle) {
                     let options = resolutionOptions
                     if !options.isEmpty {
@@ -735,21 +725,22 @@ struct VideoCanvasControlsMenuView: View {
                         updateCustom { $0.resetCustomAdjust() }
                     }
                 }
-            }
-            .padding(compact ? 10 : 12)
-            // Laid out at its ideal height inside the scroll view, so this is
-            // the card's natural content height and never depends on the card
-            // height it feeds.
-            .background {
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: VideoCanvasControlsContentHeightPreferenceKey.self,
-                        value: proxy.size.height
-                    )
-                }
+        }
+        .padding(compact ? 10 : 12)
+        // The Canvas card is content-fitted and all rows are visible at once.
+        // Keeping this stack out of a ScrollView gives its sliders and buttons
+        // direct ownership of touch, Pencil and trackpad input instead of
+        // allowing an ancestor scroll recognizer to cancel their gesture.
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: VideoCanvasControlsContentHeightPreferenceKey.self,
+                    value: proxy.size.height
+                )
             }
         }
         .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.video.canvas_settings")
         .onPreferenceChange(VideoCanvasControlsContentHeightPreferenceKey.self) { height in
             guard abs(measuredContentHeight - height) > 0.5 else { return }

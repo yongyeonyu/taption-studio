@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import PhotosUI
 
 struct SpeakerAvatarReferenceTemplateDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.png] }
@@ -61,7 +62,10 @@ struct SubtitleStylePopupView: View {
     @State var activeAvatarBorderStyleSpeakerIndex: Int?
     @State var previewAnimationStartDate = Date()
     @State var pendingAvatarImportSpeakerIndex: Int?
+    @State var isAvatarImportSourceChooserPresented = false
     @State var isAvatarImporterPresented = false
+    @State var isAvatarPhotoPickerPresented = false
+    @State var selectedAvatarPhotoItems: [PhotosPickerItem] = []
     @State var avatarImportMessage: String?
     @State var avatarReferenceTemplateDocument: SpeakerAvatarReferenceTemplateDocument?
     @State var isAvatarReferenceTemplateExporterPresented = false
@@ -371,6 +375,32 @@ struct SubtitleStylePopupView: View {
         }
         .onChange(of: draft) { _, newValue in
             onChange(newValue.normalized)
+        }
+        .confirmationDialog(
+            uiText(AppUIStrings.speakerAvatarImportSourceTitle),
+            isPresented: $isAvatarImportSourceChooserPresented,
+            titleVisibility: .visible
+        ) {
+            Button(uiText(AppUIStrings.speakerAvatarImportFromAlbumTitle)) {
+                selectedAvatarPhotoItems = []
+                isAvatarPhotoPickerPresented = true
+            }
+            Button(uiText(AppUIStrings.speakerAvatarImportFromFilesTitle)) {
+                isAvatarImporterPresented = true
+            }
+            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                pendingAvatarImportSpeakerIndex = nil
+            }
+        }
+        .photosPicker(
+            isPresented: $isAvatarPhotoPickerPresented,
+            selection: $selectedAvatarPhotoItems,
+            maxSelectionCount: 2,
+            matching: .images
+        )
+        .onChange(of: selectedAvatarPhotoItems) { _, items in
+            guard !items.isEmpty else { return }
+            handleAvatarPhotoSelection(items)
         }
         .fileImporter(
             isPresented: $isAvatarImporterPresented,

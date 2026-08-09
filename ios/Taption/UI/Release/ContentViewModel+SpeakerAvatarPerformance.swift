@@ -36,12 +36,15 @@ extension ContentViewModel {
         let beforeStyle = subtitleStyleSettings
         switch scope {
         case .cue:
-            let updated = applyingSpeakerAvatarChoice(
-                choice,
-                to: segment,
-                lineIndex: lineIndex,
-                lineCount: lineCount
-            )
+            var updated = segment
+            for cueLineIndex in 0..<lineCount {
+                updated = applyingSpeakerAvatarChoice(
+                    choice,
+                    to: updated,
+                    lineIndex: cueLineIndex,
+                    lineCount: lineCount
+                )
+            }
             subtitles[segmentIndex] = choice.isAutomatic
                 ? preanalyzingSpeakerAvatarPerformance(in: updated)
                 : updated

@@ -94,6 +94,40 @@ struct SubtitleEditLogDisplayPolicyTests {
     }
 
     @Test
+    func analysisAndTimingSourcesExposeTheAppliedProcessingStage() {
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(
+                forSource: "Whisper Large + VAD aligned"
+            ) == "VAD aligned"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(
+                forSource: "Auto Caption LoRA refinement"
+            ) == "LoRA segmented"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(
+                forSource: "Deep Learning final timing"
+            ) == "DL timing"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(
+                forSource: "Cut boundary snap"
+            ) == "Cut snapped"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(
+                forSource: "Speaker diarization"
+            ) == "Speaker analyzed"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(
+                forSource: "Auto Caption"
+            ) == "Auto caption"
+        )
+    }
+
+    @Test
     func unknownSourcesFallBackToShortReadableText() {
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(

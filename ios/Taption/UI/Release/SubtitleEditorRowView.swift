@@ -84,6 +84,7 @@ struct SubtitleEditorRowView: View, Equatable {
     /// edit mode, so it paints the in-place untruncated text overlay.
     let showsHighlightFullTextOverlay: Bool
     let onSelectRow: (UUID) -> Void
+    let onCancelRowReorder: () -> Void
     let onEditText: (UUID, String) -> Void
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onDeleteRow: (UUID) -> Void
@@ -117,11 +118,13 @@ struct SubtitleEditorRowView: View, Equatable {
     // Owner B2: timeline fps, used to render row time labels as frame numbers
     // when the interface setting selects the frame format.
     let fps: Double
+    let reorderConfiguration: SubtitleEditorRowReorderConfiguration?
 
     @State var draftText: String
     @State var isTextFocused: Bool
     @State var isMarkerDeleteDialogPresented = false
     @State var isWarningPopoverPresented = false
+    @State var isContextActionDialogPresented = false
 
     /// Owner (07-29) 2: `.highlightedRow` takes the whole caption's frame, so
     /// the popup is centered on the caption the user is reading. The legacy
@@ -182,6 +185,7 @@ struct SubtitleEditorRowView: View, Equatable {
         usesEditModeRowPresentation: Bool = false,
         showsHighlightFullTextOverlay: Bool = false,
         onSelectRow: @escaping (UUID) -> Void,
+        onCancelRowReorder: @escaping () -> Void = {},
         onEditText: @escaping (UUID, String) -> Void,
         onRequestTimeTagEdit: @escaping (SubtitleSegment) -> Void,
         onDeleteRow: @escaping (UUID) -> Void,
@@ -204,7 +208,8 @@ struct SubtitleEditorRowView: View, Equatable {
         markerForSegment: TimelineMarker? = nil,
         onMarkerFlagTap: @escaping (Int) -> Void = { _ in },
         onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in },
-        fps: Double = FrameClockSync.defaultFPS
+        fps: Double = FrameClockSync.defaultFPS,
+        reorderConfiguration: SubtitleEditorRowReorderConfiguration? = nil
     ) {
         self.segment = segment
         self.accentTheme = accentTheme
@@ -227,6 +232,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.usesEditModeRowPresentation = usesEditModeRowPresentation
         self.showsHighlightFullTextOverlay = showsHighlightFullTextOverlay
         self.onSelectRow = onSelectRow
+        self.onCancelRowReorder = onCancelRowReorder
         self.onEditText = onEditText
         self.onRequestTimeTagEdit = onRequestTimeTagEdit
         self.onDeleteRow = onDeleteRow
@@ -250,6 +256,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onMarkerFlagTap = onMarkerFlagTap
         self.onMarkerFlagDelete = onMarkerFlagDelete
         self.fps = fps
+        self.reorderConfiguration = reorderConfiguration
         _draftText = State(initialValue: segment.text)
         // Pencil entry can materialize this row after the focus UUID was
         // already published. Seed the local binding from that value so the
@@ -285,6 +292,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.markerFramesInSegment == rhs.markerFramesInSegment &&
             lhs.markerForSegment == rhs.markerForSegment &&
             lhs.fps == rhs.fps &&
+            lhs.reorderConfiguration?.stateToken == rhs.reorderConfiguration?.stateToken &&
             (lhs.onTabPressed != nil) == (rhs.onTabPressed != nil) &&
             ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController)
     }
@@ -431,13 +439,33 @@ struct SubtitleEditorRowView: View, Equatable {
                 isOverlapping: isTimingOverlapping
             )
         )
-        .modifier(SubtitleEditorRowContextMenuModifier(
-            segment: segment,
-            isEditingText: isEditingText,
-            isEnabled: allowsContentEditing,
-            hasMarker: !markerFramesInSegment.isEmpty,
-            onContextAction: onContextAction
-        ))
+        .confirmationDialog(
+            appUILocalization.text(AppUIStrings.segmentContextMenuSplitTitle),
+            isPresented: $isContextActionDialogPresented,
+            titleVisibility: .hidden
+        ) {
+            Button(appUILocalization.text(AppUIStrings.segmentContextMenuSplitTitle)) {
+                onContextAction(segment, .splitAtPlayhead)
+            }
+            Button(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle)) {
+                onContextAction(segment, .addMarker)
+            }
+            if !markerFramesInSegment.isEmpty {
+                Button(
+                    appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
+                    role: .destructive
+                ) {
+                    onContextAction(segment, .deleteMarker)
+                }
+            }
+            Button(
+                appUILocalization.text(AppUIStrings.segmentContextMenuDeleteTitle),
+                role: .destructive
+            ) {
+                onContextAction(segment, .delete)
+            }
+            Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {}
+        }
         .confirmationDialog(
             appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
             isPresented: $isMarkerDeleteDialogPresented,
@@ -625,6 +653,10 @@ struct SubtitleEditorRowView: View, Equatable {
 
     func handleTimeTagTap() {
         guard allowsContentEditing || allowsTimeTagInteraction else { return }
+        // The time tag is not the subtitle-text drag surface. If movement is
+        // active, leave that mode before preserving the shipped timing-editor
+        // tap route.
+        onCancelRowReorder()
         switch SubtitleEditorTapGesturePolicy.timeTagIntent(
             hasActiveEditingSession: hasAnyActiveEditingSession
         ) {
@@ -637,6 +669,9 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func selectRowIfDisplayMode() {
+        // Tapping row chrome is outside the held subtitle text. End movement
+        // first, then keep the ordinary row-selection/editing intent.
+        onCancelRowReorder()
         guard allowsContentEditing else {
             onSelectRow(segment.id)
             return
@@ -660,6 +695,10 @@ struct SubtitleEditorRowView: View, Equatable {
     func handleSubtitleTextTap(count: Int) {
         guard allowsContentEditing else {
             onSelectRow(segment.id)
+            return
+        }
+        if count >= 2, !segment.isGap, !isEditingText {
+            isContextActionDialogPresented = true
             return
         }
         applyTapIntent(

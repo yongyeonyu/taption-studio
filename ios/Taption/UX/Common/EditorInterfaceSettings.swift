@@ -88,6 +88,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case showsTimeFrameWidget
         case timeFrameWidgetLocation
         case showsSubtitlePreviewWidget
+        case showsSubtitleEditLog
         case autoCaptionEnabled
         case autoCaptionUsesLoRA
         case autoCaptionUsesDL
@@ -133,6 +134,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
     static let defaultTrackpadHapticsEnabled = true
+    static let defaultShowsSubtitleEditLog = true
     static let minimumZoomWindowDurationSeconds: Double = 5
     static let maximumZoomWindowDurationSeconds: Double = 20
     static let defaultZoomWindowDurationSeconds: Double = 8
@@ -187,6 +189,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var showsTimeFrameWidget = true
     var timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead
     var showsSubtitlePreviewWidget = true
+    var showsSubtitleEditLog = defaultShowsSubtitleEditLog
     var autoCaptionEnabled = defaultAutoCaptionEnabled
     var autoCaptionUsesLoRA = defaultAutoCaptionUsesLoRA
     var autoCaptionUsesDL = defaultAutoCaptionUsesDL
@@ -309,6 +312,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsTimeFrameWidget: Bool = true,
         timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead,
         showsSubtitlePreviewWidget: Bool = true,
+        showsSubtitleEditLog: Bool = defaultShowsSubtitleEditLog,
         waveformVADEnabled: Bool = defaultWaveformVADEnabled,
         waveformVADNoiseSuppressionEnabled: Bool = defaultWaveformVADNoiseSuppressionEnabled,
         waveformVADPresetLevel: Int = defaultWaveformVADPresetLevel,
@@ -355,6 +359,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawSpecialButtonKeyBindings: specialButtonKeyBindings,
             rawAccentTheme: accentTheme
         )
+        self.showsSubtitleEditLog = showsSubtitleEditLog
     }
 
     var normalized: EditorInterfaceSettings {
@@ -396,6 +401,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // initializer's signature for every existing call site.
         normalized.autoCaptionEnabled = autoCaptionEnabled
         normalized.trackpadHapticsEnabled = trackpadHapticsEnabled
+        normalized.showsSubtitleEditLog = showsSubtitleEditLog
         normalized.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         normalized.autoCaptionUsesDL = autoCaptionUsesDL
         normalized.clipAnalysisEnabled = clipAnalysisEnabled
@@ -607,6 +613,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingShowsSubtitleEditLog(_ show: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.showsSubtitleEditLog = show
+        return copy.normalized
+    }
+
     func updatingShowsSubtitleStartTime(_ show: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.showsSubtitleStartTime = show
@@ -788,6 +800,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             forKey: .timeFrameWidgetLocation
         ) ?? .playhead
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
+        let showsSubtitleEditLog = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .showsSubtitleEditLog
+        ) ?? Self.defaultShowsSubtitleEditLog
         // The two new keys are the migration marker for the merged four-gate
         // menu. Projects saved before this build get the owner-selected all-ON
         // baseline once; after the next save, explicit OFF choices persist.
@@ -891,6 +907,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
         decoded.autoCaptionEnabled = autoCaptionEnabled
         decoded.trackpadHapticsEnabled = trackpadHapticsEnabled
+        decoded.showsSubtitleEditLog = showsSubtitleEditLog
         decoded.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         decoded.autoCaptionUsesDL = autoCaptionUsesDL
         decoded.clipAnalysisEnabled = clipAnalysisEnabled
@@ -925,6 +942,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.timeFrameWidgetLocation, forKey: .timeFrameWidgetLocation)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
+        try container.encode(normalized.showsSubtitleEditLog, forKey: .showsSubtitleEditLog)
         try container.encode(normalized.autoCaptionEnabled, forKey: .autoCaptionEnabled)
         try container.encode(normalized.autoCaptionUsesLoRA, forKey: .autoCaptionUsesLoRA)
         try container.encode(normalized.autoCaptionUsesDL, forKey: .autoCaptionUsesDL)

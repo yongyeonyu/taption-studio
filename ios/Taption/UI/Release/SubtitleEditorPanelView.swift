@@ -37,7 +37,17 @@ private struct SubtitleEditorPlaybackBusOverride: Equatable {
     let followSource: SubtitleEditorScrollFollowSource
 }
 
-private struct SubtitleEditorRowReorderModifier: ViewModifier {
+struct SubtitleEditorRowReorderConfiguration {
+    let stateToken: Int
+    let allRows: [SubtitleSegment]
+    let visibleRows: [SubtitleSegment]
+    let fps: Double
+    let scrollDriver: SubtitleEditorScrollDriver
+    let coordinator: SubtitleEditorRowReorderCoordinator
+    let onReorder: (UUID, UUID) -> Bool
+}
+
+struct SubtitleEditorRowReorderModifier: ViewModifier {
     @Environment(\.appUILocalization) private var appUILocalization
 
     let enabled: Bool
@@ -161,6 +171,29 @@ private struct SubtitleEditorRowReorderModifier: ViewModifier {
             notification: .announcement,
             argument: announcement
         )
+    }
+}
+
+struct SubtitleEditorRowReorderAttachmentModifier: ViewModifier {
+    let configuration: SubtitleEditorRowReorderConfiguration?
+    let segmentID: UUID
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let configuration {
+            content.modifier(SubtitleEditorRowReorderModifier(
+                enabled: true,
+                segmentID: segmentID,
+                allRows: configuration.allRows,
+                visibleRows: configuration.visibleRows,
+                fps: configuration.fps,
+                scrollDriver: configuration.scrollDriver,
+                coordinator: configuration.coordinator,
+                onReorder: configuration.onReorder
+            ))
+        } else {
+            content
+        }
     }
 }
 
@@ -413,6 +446,10 @@ struct SubtitleEditorPanelView: View {
                                             VStack(alignment: .leading, spacing: 0) {
                                                 Color.clear
                                                     .frame(height: viewportResolution.topSpacerHeight)
+                                                    .contentShape(Rectangle())
+                                                    .onTapGesture {
+                                                        cancelActiveRowReorder()
+                                                    }
                                                     .accessibilityHidden(true)
                                                 ForEach(displayedSubtitles[viewportResolution.range]) { segment in
                                                     rowView(
@@ -423,6 +460,10 @@ struct SubtitleEditorPanelView: View {
                                                 }
                                                 Color.clear
                                                     .frame(height: viewportResolution.bottomSpacerHeight)
+                                                    .contentShape(Rectangle())
+                                                    .onTapGesture {
+                                                        cancelActiveRowReorder()
+                                                    }
                                                     .accessibilityHidden(true)
                                             }
                                         }
@@ -1469,7 +1510,15 @@ struct SubtitleEditorPanelView: View {
                 usesEditModeRowPresentation: usesEditModeRowPresentation,
                 showsHighlightFullTextOverlay:
                     segment.id == highlightFullTextOverlaySubtitleID,
-                onSelectRow: onSelectSubtitle,
+                onSelectRow: { selectedID in
+                    if rowReorderCoordinator.isActive,
+                       selectedID != rowReorderCoordinator.movingSubtitleID {
+                        rowReorderCoordinator.cancel(canonicalRows: subtitles)
+                        return
+                    }
+                    onSelectSubtitle(selectedID)
+                },
+                onCancelRowReorder: cancelActiveRowReorder,
                 onEditText: onEditText,
                 onRequestTimeTagEdit: onRequestTimeTagEdit,
                 onDeleteRow: onDeleteRow,
@@ -1491,7 +1540,18 @@ struct SubtitleEditorPanelView: View {
                 markerForSegment: markerForSegment,
                 onMarkerFlagTap: onMarkerFlagTap,
                 onMarkerFlagDelete: onDeleteMarkersInSegment,
-                fps: timelineMarkersFPS
+                fps: timelineMarkersFPS,
+                reorderConfiguration: allowsEditing && !segment.isGap
+                    ? SubtitleEditorRowReorderConfiguration(
+                        stateToken: subtitlesRevision,
+                        allRows: subtitles,
+                        visibleRows: visibleRowsForReorder,
+                        fps: timelineMarkersFPS,
+                        scrollDriver: scrollDriver,
+                        coordinator: rowReorderCoordinator,
+                        onReorder: onReorderRow
+                    )
+                    : nil
             )
             .equatable()
             .allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)
@@ -1515,21 +1575,16 @@ struct SubtitleEditorPanelView: View {
                     .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
             }
         }
-        .modifier(SubtitleEditorRowReorderModifier(
-            enabled: allowsEditing && !segment.isGap,
-            segmentID: segment.id,
-            allRows: subtitles,
-            visibleRows: visibleRowsForReorder,
-            fps: timelineMarkersFPS,
-            scrollDriver: scrollDriver,
-            coordinator: rowReorderCoordinator,
-            onReorder: onReorderRow
-        ))
         // Owner (07-29) 1-B: rows are siblings in a VStack, so a later row
         // would paint over an overlay that grew downward. Lift only the row
         // that currently owns the overlay.
         .zIndex(segment.id == highlightFullTextOverlaySubtitleID ? 1 : 0)
         .id(segment.id)
+    }
+
+    private func cancelActiveRowReorder() {
+        guard rowReorderCoordinator.isActive else { return }
+        rowReorderCoordinator.cancel(canonicalRows: subtitles)
     }
 
     /// Owner (07-29) 1-E: the highlighted subtitle's markers, capped by

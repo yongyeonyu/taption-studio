@@ -1265,6 +1265,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "timelineTrackpadSpecialMarkerMemoTitle",
+      "source": "Add marker or memo",
+      "eng": "Add marker or memo",
+      "kor": "마커 또는 메모 추가",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "timelineTrackpadSpecialPlaybackHint",
       "source": "Tap the special touch area to toggle playback without starting a trackpad gesture",
       "eng": "Tap the special touch area to toggle playback without starting a trackpad gesture",

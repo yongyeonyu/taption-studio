@@ -8,6 +8,7 @@ struct SpeakerAvatarQuickPickerView: View {
     let onChoose: (SpeakerAvatarEditChoice, SpeakerAvatarEditScope) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var selectedPack: SpeakerAvatarPackKind = .talking
     @State private var scope: SpeakerAvatarEditScope = .cue
 
@@ -78,18 +79,37 @@ struct SpeakerAvatarQuickPickerView: View {
                 .pickerStyle(.segmented)
             }
 
-            ScrollView {
+            if expressionOnly {
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
                         tileButton(tile: tile)
                     }
                 }
                 .padding(.vertical, 2)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 6) {
+                        ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
+                            tileButton(tile: tile)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
             }
         }
         .padding(16)
-        .frame(minWidth: 320, idealWidth: 360, maxWidth: 420)
-        .frame(minHeight: expressionOnly ? 420 : 360, idealHeight: 440)
+        .frame(
+            minWidth: 320,
+            idealWidth: expressionOnly ? 420 : 360,
+            maxWidth: 440
+        )
+        .frame(
+            minHeight: expressionOnly ? 430 : 360,
+            idealHeight: expressionOnly ? 430 : 440,
+            maxHeight: expressionOnly ? 430 : .infinity
+        )
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .background(editorInterfaceSettings.palette.popupBackground)
     }
 
     private var speakerSlotIndex: Int? {
@@ -148,7 +168,11 @@ struct SpeakerAvatarQuickPickerView: View {
                 .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
+                        .fill(
+                            isSelected
+                                ? editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
+                                : editorInterfaceSettings.palette.subtleControlFill
+                        )
                 )
         }
         .buttonStyle(.plain)
@@ -167,7 +191,11 @@ struct SpeakerAvatarQuickPickerView: View {
             VStack(spacing: 3) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08))
+                        .fill(
+                            isSelected
+                                ? editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
+                                : editorInterfaceSettings.palette.subtleControlFill
+                        )
                     if let character {
                         SpeakerAvatarBadgeView(
                             token: SpeakerAvatarFrameToken.make(
@@ -189,7 +217,7 @@ struct SpeakerAvatarQuickPickerView: View {
                     }
                     Text(String(tile))
                         .font(.caption2.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .padding(3)
                         .background(.thinMaterial, in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)

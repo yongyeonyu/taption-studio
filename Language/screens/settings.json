@@ -1539,6 +1539,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "settingsSubtitleEditLogDetail",
+      "source": "Show detailed generation, timing, speaker, and edit status beside the active subtitle.",
+      "eng": "Show detailed generation, timing, speaker, and edit status beside the active subtitle.",
+      "kor": "현재 자막 옆에 생성, 타이밍, 화자 및 편집 상태를 자세히 표시합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleEditLogTitle",
+      "source": "Subtitle Edit Log",
+      "eng": "Subtitle Edit Log",
+      "kor": "자막 로그 표시",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "settingsSubtitlePreviewWidgetDetail",
       "source": "Show or hide the real-time subtitle preview widget beside the playhead.",
       "eng": "Show or hide the real-time subtitle preview widget beside the playhead.",

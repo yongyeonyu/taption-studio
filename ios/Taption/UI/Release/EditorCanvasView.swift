@@ -1085,46 +1085,51 @@ struct EditorCanvasView: View {
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
             }
-            .overlay {
-                if isVideoCanvasSettingsPopoverPresented,
-                   isVideoCanvasOutsideDismissArmed,
-                   let videoCanvasSettingsInteractionFrame {
-                    outsideRectDismissOverlay(
-                        excludedRect: videoCanvasSettingsInteractionFrame.insetBy(
-                            dx: -4,
-                            dy: -4
-                        )
-                    ) {
-                        AutomationLogger.shared.log(
-                            "video_canvas_settings_outside_dismissed",
-                            fields: [
-                                "excluded_min_x": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.minX)
-                                ),
-                                "excluded_min_y": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.minY)
-                                ),
-                                "excluded_width": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.width)
-                                ),
-                                "excluded_height": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.height)
-                                ),
-                                "status": .string("dismissed")
-                            ]
-                        )
-                        NotificationCenter.default.post(
-                            name: .taptionDismissVideoCanvasControls,
-                            object: nil
-                        )
-                    }
-                }
-            }
             .onPreferenceChange(
                 VideoCanvasControlsInteractionFramePreferenceKey.self
             ) { frame in
                 videoCanvasSettingsInteractionFrame = frame
             }
+            // Observe taps without placing another hit-test surface above the
+            // Canvas card. The previous four-rectangle overlay looked
+            // transparent but still won UIKit delivery before the card's
+            // sliders and buttons, leaving every visible control inert.
+            .simultaneousGesture(
+                SpatialTapGesture().onEnded { event in
+                    guard isVideoCanvasSettingsPopoverPresented,
+                          isVideoCanvasOutsideDismissArmed,
+                          let videoCanvasSettingsInteractionFrame,
+                          !videoCanvasSettingsInteractionFrame.insetBy(
+                              dx: -4,
+                              dy: -4
+                          ).contains(event.location) else {
+                        return
+                    }
+                    AutomationLogger.shared.log(
+                        "video_canvas_settings_outside_dismissed",
+                        fields: [
+                            "excluded_min_x": .double(
+                                Double(videoCanvasSettingsInteractionFrame.minX)
+                            ),
+                            "excluded_min_y": .double(
+                                Double(videoCanvasSettingsInteractionFrame.minY)
+                            ),
+                            "excluded_width": .double(
+                                Double(videoCanvasSettingsInteractionFrame.width)
+                            ),
+                            "excluded_height": .double(
+                                Double(videoCanvasSettingsInteractionFrame.height)
+                            ),
+                            "status": .string("dismissed")
+                        ]
+                    )
+                    NotificationCenter.default.post(
+                        name: .taptionDismissVideoCanvasControls,
+                        object: nil
+                    )
+                },
+                including: .all
+            )
             .background {
                 Color.clear
                     .onChange(of: editorUIMode) { oldValue, newValue in

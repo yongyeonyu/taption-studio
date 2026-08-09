@@ -50,6 +50,24 @@ nonisolated enum SubtitleEditLogDisplayPolicy {
         if lowercased.contains("unsupported speech") {
             return "Unavailable"
         }
+        if lowercased.contains("lora") {
+            return "LoRA segmented"
+        }
+        if lowercased.contains("deep learning") || lowercased.contains("dl timing") {
+            return "DL timing"
+        }
+        if lowercased.contains("cut") && lowercased.contains("snap") {
+            return "Cut snapped"
+        }
+        if lowercased.contains("speaker") || lowercased.contains("diarization") {
+            return "Speaker analyzed"
+        }
+        if lowercased.contains("vad") {
+            return "VAD aligned"
+        }
+        if lowercased.contains("auto caption") || lowercased.contains("autocaption") {
+            return "Auto caption"
+        }
         if lowercased.contains("whisper") {
             return whisperDisplayText(for: lowercased)
         }

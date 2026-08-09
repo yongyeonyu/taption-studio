@@ -412,6 +412,7 @@ struct TimelineInteractionCallbacks {
     let onTrackpadDoubleTap: (Int) -> Void
     let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
+    let onOpenMarkerMemo: () -> Void
     let onTrackpadHistoryAction: (TimelineTrackpadHistoryAction) -> Bool
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void

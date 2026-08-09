@@ -111,11 +111,8 @@ struct ChapterNavigationListPanelView: View {
                         title: appUILocalization.text(AppUIStrings.chapterExportCopyTitle),
                         accessibilityID: "button.chapters.copy",
                         isEnabled: !entries.isEmpty,
-                        foreground: entries.isEmpty
-                            ? editorInterfaceSettings.palette.chromeInk(0.38)
-                            : editorInterfaceSettings.palette.accentOnPrimary,
-                        background: editorInterfaceSettings.palette.clipEmphasisAccent
-                            .opacity(entries.isEmpty ? 0.22 : 1),
+                        foreground: editorInterfaceSettings.palette.accentOnPrimary,
+                        background: editorInterfaceSettings.palette.clipEmphasisAccent,
                         border: editorInterfaceSettings.palette.border,
                         action: onCopyChapters
                     )

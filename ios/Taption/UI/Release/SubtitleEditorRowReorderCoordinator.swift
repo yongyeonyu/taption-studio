@@ -216,6 +216,10 @@ final class SubtitleEditorRowReorderCoordinator: NSObject, ObservableObject {
         preview?.affectedIDs ?? []
     }
 
+    var movingSubtitleID: UUID? {
+        preview?.movingID
+    }
+
     func register(host: any SubtitleEditorRowReorderPreviewHost) {
         let hostChanged = previewHost !== host
         previewHost = host

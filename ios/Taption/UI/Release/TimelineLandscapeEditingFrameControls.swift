@@ -307,8 +307,8 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             },
             onToggleSelectedSubtitleLoopPlayback: callbacks.onToggleSelectedSubtitleLoopPlayback,
             onTabTiming: {
-                callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
-                logSpecialAction("tab_timing")
+                callbacks.onOpenMarkerMemo()
+                logSpecialAction("marker_memo")
             },
             onScriptPrevious: {
                 callbacks.onKeyboardNavigationMoveUp()

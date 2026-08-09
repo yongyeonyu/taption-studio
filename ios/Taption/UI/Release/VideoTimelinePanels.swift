@@ -805,8 +805,8 @@ struct SubtitleSegmentsPanelView: View {
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onTabTiming: {
                         dismissPortraitEditingForTouchpadInput()
-                        callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
-                        logTrackpadSpecialAction("tab_timing")
+                        callbacks.onOpenMarkerMemo()
+                        logTrackpadSpecialAction("marker_memo")
                     },
                     onScriptPrevious: {
                         triggerSpecialPrevious()
@@ -1041,8 +1041,8 @@ struct SubtitleSegmentsPanelView: View {
             onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
             onTabTiming: {
                 dismissPortraitEditingForTouchpadInput()
-                callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
-                logTrackpadSpecialAction("tab_timing")
+                callbacks.onOpenMarkerMemo()
+                logTrackpadSpecialAction("marker_memo")
             },
             onScriptPrevious: {
                 triggerSpecialPrevious()

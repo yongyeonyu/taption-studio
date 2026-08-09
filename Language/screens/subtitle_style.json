@@ -1858,6 +1858,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "speakerAvatarImportFromAlbumTitle",
+      "source": "Album",
+      "eng": "Album",
+      "kor": "앨범",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speakerAvatarImportFromFilesTitle",
+      "source": "Files",
+      "eng": "Files",
+      "kor": "파일",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "speakerAvatarImportSourceTitle",
+      "source": "Choose Import Source",
+      "eng": "Choose Import Source",
+      "kor": "가져올 위치 선택",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "speakerAvatarReferenceTemplateFilename",
       "source": "Taption Avatar 5x5 Reference Template",
       "eng": "Taption Avatar 5x5 Reference Template",

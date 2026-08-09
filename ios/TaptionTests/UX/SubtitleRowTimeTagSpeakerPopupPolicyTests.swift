@@ -36,8 +36,26 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
             from: "func handleTimeTagTap()",
             to: "func selectRowIfDisplayMode()"
         )
+        #expect(handlerSource.contains("onCancelRowReorder()"))
         #expect(handlerSource.contains("SubtitleEditorTapGesturePolicy.timeTagIntent"))
         #expect(handlerSource.contains("onRequestTimeTagEdit(segment)"))
+    }
+
+    @Test func rowChromeAndVirtualizedBlankSpaceCancelMovementWithoutTakingTheTimeTagRoute() throws {
+        let rowSource = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
+        let chromeHandler = try sourceSlice(
+            rowSource,
+            from: "func selectRowIfDisplayMode()",
+            to: "func handleSubtitleTextTap(count: Int)"
+        )
+        #expect(chromeHandler.contains("onCancelRowReorder()"))
+
+        let panelSource = try sourceFile("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        #expect(panelSource.contains("onCancelRowReorder: cancelActiveRowReorder"))
+        #expect(
+            panelSource.components(separatedBy: "cancelActiveRowReorder()")
+                .count >= 4
+        )
     }
 
     @Test func timeTagIntentOutsideEditingSessionRequestsTimeTagEdit() {
@@ -264,9 +282,16 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(panelSource.contains("allowsEditing || allowsSpeakerBadgeInteraction"))
         #expect(panelSource.contains("!allowsEditing && !allowsSpeakerBadgeInteraction"))
 
-        let rowSource = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
-        #expect(rowSource.contains("let allowsContentEditing: Bool"))
-        #expect(rowSource.contains("isEnabled: allowsContentEditing"))
+        let componentsSource = try sourceFile(
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+        )
+        let badgeButtonSource = try sourceSlice(
+            componentsSource,
+            from: "struct SubtitleRowSpeakerBadgeButton: View",
+            to: "private extension EdgeInsets"
+        )
+        #expect(!badgeButtonSource.contains("allowsContentEditing"))
+        #expect(!badgeButtonSource.contains(".disabled("))
     }
 
     @Test func softWrappedSingleLineKeepsOneSpeakerBadge() throws {

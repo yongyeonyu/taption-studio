@@ -21,6 +21,24 @@ struct EditorInterfaceSettingsTests {
         #expect(legacy.trackpadHapticsEnabled)
     }
 
+    @Test func subtitleEditLogDefaultsOnAndPersistsPerProject() throws {
+        let defaults = EditorInterfaceSettings()
+        #expect(defaults.showsSubtitleEditLog)
+
+        let hidden = defaults.updatingShowsSubtitleEditLog(false)
+        #expect(!hidden.showsSubtitleEditLog)
+
+        let data = try JSONEncoder().encode(hidden)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+        #expect(!decoded.showsSubtitleEditLog)
+
+        let legacy = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: Data(#"{"textSizeStep":-2}"#.utf8)
+        )
+        #expect(legacy.showsSubtitleEditLog)
+    }
+
     @Test func timeFrameWidgetLocationIsExclusiveAndPersists() throws {
         let video = EditorInterfaceSettings()
             .updatingTimeFrameWidgetLocation(.videoWidget)

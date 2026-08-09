@@ -1718,7 +1718,7 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded && !hidesTopMenu {
                         // Vertically centered inside the unified top bar.
-                        HStack(alignment: .center, spacing: 2) {
+                        HStack(alignment: .top, spacing: 2) {
                             if isPhone, let phoneTopMenuOverlay {
                                 phoneTopMenuOverlay
                                     .zIndex(20_000)
@@ -1744,9 +1744,16 @@ struct VideoPlayerPanelView: View {
                                 onToggle: toggleCanvasAdjustMode
                             )
                         }
+                        // When the Canvas card is open its full layout must be
+                        // part of this overlay's hit-test bounds. Keeping the
+                        // parent at the 32pt rail height reproduced the same
+                        // visible-but-untouchable failure even after the card
+                        // itself started reporting its real size.
                         .frame(
-                            height: EditorTopChromePresentation.topMenuBarHeight,
-                            alignment: .center
+                            height: isCanvasControlsPresented
+                                ? nil
+                                : EditorTopChromePresentation.topMenuBarHeight,
+                            alignment: .topLeading
                         )
                         .padding(.leading, compact ? 8 : 10)
                         .offset(

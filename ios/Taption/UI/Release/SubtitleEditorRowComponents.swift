@@ -354,6 +354,10 @@ extension SubtitleEditorRowView {
                             }
 
                         }
+                        .modifier(SubtitleEditorRowReorderAttachmentModifier(
+                            configuration: reorderConfiguration,
+                            segmentID: segment.id
+                        ))
                     }
                 }
                     .frame(
@@ -656,7 +660,9 @@ extension SubtitleEditorRowView {
             // shared with the (removed) row column, so the popup keeps the
             // exact typography and the accessibility element the row used to
             // carry.
-            subtitleSourceLabelView
+            if editorInterfaceSettings.showsSubtitleEditLog {
+                subtitleSourceLabelView
+            }
             Color.clear
                 .frame(
                     width: SubtitleEditorDeleteControlVisualContract.hitTargetSize + 2,

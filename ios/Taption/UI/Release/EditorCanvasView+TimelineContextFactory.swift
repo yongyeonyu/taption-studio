@@ -268,6 +268,7 @@ extension EditorCanvasView {
             },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadMarkerAtPlayhead,
+            onOpenMarkerMemo: presentPlayheadKnobActionPopup,
             onTrackpadHistoryAction: { action in
                 switch action {
                 case .undo:

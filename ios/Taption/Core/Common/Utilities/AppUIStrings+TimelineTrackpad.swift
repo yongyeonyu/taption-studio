@@ -7,6 +7,7 @@ extension AppUIStrings {
     static let timelineTrackpadSpecialPlaybackTitle = "Play or pause from the touch widget"
     static let timelineTrackpadSpecialRepeatTitle = "Repeat selected subtitle segment"
     static let timelineTrackpadSpecialTabTimingTitle = "Snap subtitle edge to playhead"
+    static let timelineTrackpadSpecialMarkerMemoTitle = "Add marker or memo"
     static let timelineTrackpadSpecialScriptPreviousTitle = "Previous segment"
     static let timelineTrackpadSpecialScriptNextTitle = "Next segment"
     static let timelineTrackpadSegmentLoopStartedMessage = "Selected subtitle loop started."

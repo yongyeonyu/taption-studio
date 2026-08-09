@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 // MARK: - Speaker Tab & Avatar Library Controls
 extension SubtitleStylePopupView {
@@ -212,8 +213,7 @@ extension SubtitleStylePopupView {
                 )
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
-                    pendingAvatarImportSpeakerIndex = index
-                    isAvatarImporterPresented = true
+                    requestAvatarPackImport(speakerIndex: index)
                 }
                 .buttonStyle(.plain)
                 .font(.system(
@@ -1016,8 +1016,7 @@ extension SubtitleStylePopupView {
                 )
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
-                    pendingAvatarImportSpeakerIndex = speakerIndex
-                    isAvatarImporterPresented = true
+                    requestAvatarPackImport(speakerIndex: speakerIndex)
                 }
                 .buttonStyle(.plain)
                 .font(.system(
@@ -1169,6 +1168,55 @@ extension SubtitleStylePopupView {
             }.value
             if let result {
                 importedAvatarPackManifests = result.manifests
+            }
+        }
+    }
+
+    func requestAvatarPackImport(speakerIndex: Int) {
+        pendingAvatarImportSpeakerIndex = speakerIndex
+        isAvatarImportSourceChooserPresented = true
+    }
+
+    func handleAvatarPhotoSelection(_ items: [PhotosPickerItem]) {
+        guard pendingAvatarImportSpeakerIndex != nil else { return }
+        guard (1...2).contains(items.count) else {
+            avatarImportMessage = uiText(AppUIStrings.speakerAvatarImportOneOrTwoSheetsReason)
+            pendingAvatarImportSpeakerIndex = nil
+            selectedAvatarPhotoItems = []
+            return
+        }
+
+        Task {
+            let temporaryDirectory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("avatar-photo-import-\(UUID().uuidString)", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(
+                    at: temporaryDirectory,
+                    withIntermediateDirectories: true
+                )
+                defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+                var urls: [URL] = []
+                for (index, item) in items.enumerated() {
+                    guard let data = try await item.loadTransferable(type: Data.self),
+                          UIImage(data: data) != nil else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    let url = temporaryDirectory
+                        .appendingPathComponent("avatar-sheet-\(index + 1).png")
+                    try data.write(to: url, options: .atomic)
+                    urls.append(url)
+                }
+
+                await MainActor.run {
+                    selectedAvatarPhotoItems = []
+                    handleAvatarImportResult(.success(urls))
+                }
+            } catch {
+                await MainActor.run {
+                    selectedAvatarPhotoItems = []
+                    handleAvatarImportResult(.failure(error))
+                }
             }
         }
     }
