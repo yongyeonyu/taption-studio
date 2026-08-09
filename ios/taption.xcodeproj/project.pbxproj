@@ -380,7 +380,7 @@
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisKit" */,
+				C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */,
 				E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
@@ -900,9 +900,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisKit" */ = {
+		C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/TaptionCutAnalysisKit;
+			relativePath = Packages/TaptionCutAnalysisRuntime;
 		};
 		E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -960,7 +960,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		C7A55A010000000000000002 /* TaptionCutAnalysisKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisKit" */;
+			package = C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */;
 			productName = TaptionCutAnalysisKit;
 		};
 		E7A55A010000000000000002 /* TaptionThemeKit */ = {

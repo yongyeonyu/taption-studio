@@ -97,21 +97,14 @@ item when its outcome is complete. Git retains completed history.
   the selected public candidate. Account-side state does not close source or
   physical behavior gates.
 
-### PV-005 — Seal and physically validate cut analysis v1
+### PV-005 — Physically validate sealed cut analysis v1
 
-- The source-package implementation, deterministic 96-second/63-boundary
-  fixture and canonical seven-repetition Mac gate are complete on the dedicated
-  cut-analysis topic branch. Before calling v1 shipped, explicitly authorize
-  and create the source commit plus annotated `cut-analysis-v1.0.0` tag, then
-  run the non-overwriting XCFramework builder and its `--verify-existing` lane.
-- Replace the app's development source-package link with the verified binary
-  distribution from that exact tag, rebuild through the shared build lock and
-  prove all 21 levels still preserve frame-exact results through the app
-  adapter. Never generate or accept a binary from a dirty or untagged source.
-- On representative iPad and iPhone media, retain same-revision elapsed,
-  thermal, memory, cancellation, progressive-split ordering and false-positive
-  evidence. The synthetic Mac fixture closes the algorithm contract but does
-  not close physical-device or long-video performance.
+- On representative 4K iPad and iPhone media with natural camera motion,
+  angle changes and similar-but-different backgrounds, retain same-revision
+  accuracy, elapsed, thermal, memory, cancellation, progressive-split ordering
+  and false-positive evidence. The synthetic Mac fixture closes the algorithm
+  contract but does not close physical-device, real-footage or long-video
+  performance.
 
 ## Bug
 
