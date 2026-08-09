@@ -44,6 +44,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Shuttle/playhead knob | `TrackpadShuttle*.swift`, `PlayheadKnobShapePolicy.swift`, `TimelinePlayheadKnobModeStore.swift` | shuttle, audio-policy and knob-shape tests |
 | Subtitle-video export | `Core/Release/Export/`, `ContentViewModel+Export*.swift` | export renderer/encoding tests |
 | Codec route | `Core/Release/Media/*Transcod*.swift`, `Core/Codecs/`, `Packages/TaptionDav1d/`, `Packages/TaptionWebMCodecs/` | codec registration and route audits |
+| Video cut analysis | `ios/Packages/TaptionCutAnalysisKit/` owns the review source, level profiles, detector, native CLI and public API; `ios/Packages/TaptionCutAnalysisRuntime/` owns the sealed app binary distribution; `ContentViewModel+ManualMediaAnalysis.swift` remains the app composition seam; `ios/Scripts/build_cut_analysis_level_ladder_fixture.py` and `evaluate_cut_analysis_level_ladder.py` own fixture generation and scoring | `TaptionCutAnalysisKitTests`, the matching script unit tests, direct binary-consumer verification, and the 63-boundary level-ladder gate |
 | Auto Caption | `Core/Release/Speech/`, `Packages/TaptionSpeechPolicy/`, `ContentViewModel+*Recognition.swift`, `+Whisper*.swift` | speech runtime/model tests and `TaptionSpeechPolicyTests` |
 | Speaker recognition | `SpeakerDiarization*.swift`, `ContentViewModel+SpeakerDiarization.swift` | `SpeakerDiarizationTests` |
 | Monetization/Help | `Core/Common/Monetization/`, `Components/Help/`, `Language/screens/help.json` | paid-release and Help tests |

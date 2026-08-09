@@ -2,6 +2,14 @@ import XCTest
 @testable import Taption
 
 final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
+    func testPackageAdapterClampsPrecisionToTheTwentyOneLevelContract() {
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.normalizedPrecisionStep(-99), -10)
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.normalizedPrecisionStep(-10), -10)
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.normalizedPrecisionStep(0), 0)
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.normalizedPrecisionStep(10), 10)
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.normalizedPrecisionStep(99), 10)
+    }
+
     func testPolicyDetectsAbruptLumaHistogramAndEdgeCut() {
         let samples = [
             sample(frame: 0, luma: 0.12, edge: 0.08, bucket: 1),

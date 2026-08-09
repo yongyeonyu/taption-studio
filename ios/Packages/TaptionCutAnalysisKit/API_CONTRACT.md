@@ -1,0 +1,102 @@
+# TaptionCutAnalysisKit v1 contract
+
+## Ownership
+
+`TaptionCutAnalysisKit` owns frame-feature extraction, the `-10...+10` level
+ladder, candidate detection, exact-frame refinement and gradual-transition
+placement. It imports no Taption project, timeline, UI or persistence type. The
+app decides whether and how a returned boundary mutates a project.
+
+The package supports iOS 18 and macOS 15. `TaptionCutLab` is the native macOS
+benchmark executable. Third-party runtime dependencies are forbidden.
+
+## Public behavior
+
+- `CutAnalysisLevel` accepts exactly `-10...+10`.
+- A higher level cumulatively enables detector families and may lower an
+  existing detector threshold. It may not disable a lower-level detector or
+  lose a boundary already accepted at a lower level.
+- `-10` performs the least feature work and finds only the strongest hard cuts.
+  Each cold level adds real sampling or detector work. `+10` performs the most
+  work and includes hard, structural, local-change, motion-jump,
+  face-candidate and gradual-transition detection.
+- Canonical speed monotonicity is measured from exactly seven cold repetitions
+  per level in balanced order after one unrecorded warm-up. The implementation
+  must not sleep or run dummy work to manufacture timing.
+- Boundary frame zero is never returned. A hard/jump boundary is the first
+  frame of the new shot. A gradual boundary is the transition midpoint.
+- Presentation timestamps are quantized with the supplied source FPS. Duplicate
+  timestamps use the last decoded sample; missing CFR slots retain the previous
+  visual feature, so a later source frame is never renumbered by decode count.
+
+## Inputs and delivery
+
+File-backed callers use `analyze(videoURL:level:...)`. Photos and player owners
+create `CutAnalysisAssetSource` synchronously from an `AVAsset` and explicit
+`CutAnalysisSourceMetadata`, then use `analyze(source:level:...)`. The immutable
+box is the concurrency boundary; callers must not mutate an `AVMutableAsset`
+while analysis is active.
+
+`progress` is a Sendable observation callback. `boundaryResolved` is an async,
+Sendable, chronological callback. The analyzer awaits every resolved callback
+before resolving the next boundary or returning the final result. This lets an
+app apply each MainActor split progressively without a reconciliation race.
+Task cancellation and `CutAnalysisCancellationToken.cancel()` both terminate
+work with `CutAnalysisError.cancelled`.
+
+## Resource and evidence boundaries
+
+`prepare` creates a reusable all-level tuning cache. It is explicitly bounded
+by `CutAnalysisResourcePolicy`; exceeding the limit fails before allocation.
+Canonical single-level `analyze(videoURL:level:)` and `analyze(source:level:)`
+prepare only that level's feature plan. A level-specific cache cannot be reused
+at a different level.
+
+`CutAnalysisResult` separates total decode/feature time from candidate,
+refinement and verification time. Mac measurements are relative benchmark
+evidence only; iPad memory, thermal and elapsed-time claims require device
+evidence after app integration.
+
+The `taption_cut_analysis_level_ladder_v1` ground-truth schema is not imported
+or read by this library. Ground truth belongs only to the external evaluator.
+
+## Profile tuning and freeze
+
+The compiled Swift constants are the default profile so a future XCFramework
+does not depend on `Bundle.module`. The matching JSON is a tuning artifact for
+`TaptionCutLab`. After the 63-boundary ladder passes, the v1 public initializer
+is frozen to those compiled constants before XCFramework publication; custom
+profile loading remains a lab-only surface.
+
+## v1.0 XCFramework seal
+
+The first frozen distribution version is `1.0.0`, identified by the annotated
+Git tag `cut-analysis-v1.0.0`. Sealing is permitted only after the canonical
+63-boundary level ladder passes. The tag must target the current commit, and
+every compiled library source plus the canonical JSON profile must match that
+commit exactly.
+
+`ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh` builds iOS
+device, iOS simulator and macOS slices with library evolution enabled. It
+records individual source, profile and binary SHA-256 locks plus the aggregate
+source/profile identity in every framework slice. Existing artifacts are never
+overwritten, and every build typechecks a public binary-consumer fixture
+against all three slices.
+
+The default destination is the local binary distribution package
+`ios/Packages/TaptionCutAnalysisRuntime`. Its manifest exports the frozen
+`TaptionCutAnalysisKit` module while the review source package remains available
+for CLI tuning and source-level tests. The source commit and annotated tag are
+created first; the generated XCFramework and lock files are committed in a
+following binary-consumer commit because the binary embeds the tagged source
+revision. The app then changes only its local package reference from the review
+package to this binary distribution package.
+
+Run the script with `--verify-existing` to recheck the annotated tag and commit
+identity, current source and profile, lock-file membership, all hashes,
+embedded metadata, stable module interfaces and the binary consumer without
+rebuilding. Verification remains valid from a later consumer commit only while
+every frozen source, profile, manifest, contract, builder and consumer fixture
+still matches the annotated source tag. Creating the tag and generating the
+artifact remain explicit release actions after the benchmark gate; preparing
+this procedure alone does not publish or seal a candidate.

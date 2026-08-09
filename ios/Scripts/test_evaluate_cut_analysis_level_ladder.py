@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+SCRIPT = Path(__file__).with_name("evaluate_cut_analysis_level_ladder.py")
+SPEC = importlib.util.spec_from_file_location("evaluate_cut_analysis_level_ladder", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+class HarnessInputs:
+    def __init__(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.video = self.root / "taption-cut-analysis-level-ladder-v1.mp4"
+        self.video.write_bytes(b"deterministic-fixture-video")
+        self.package_root = self.root / "TaptionCutAnalysisKit"
+        (self.package_root / "Sources" / "TaptionCutAnalysisKit").mkdir(parents=True)
+        (self.package_root / "Package.swift").write_text("// package\n", encoding="utf-8")
+        (self.package_root / "Sources" / "TaptionCutAnalysisKit" / "Library.swift").write_text(
+            "public struct Library {}\n",
+            encoding="utf-8",
+        )
+        self.executable = self.root / "TaptionCutLab"
+        self.executable.write_bytes(b"release-executable")
+        self.profile_manifest = json.dumps(
+            {
+                "levels": [
+                    {"cost_units": index + 1, "level": level}
+                    for index, level in enumerate(MODULE.LEVELS)
+                ],
+                "schema": MODULE.PROFILE_SCHEMA,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    def close(self) -> None:
+        self.temporary.cleanup()
+
+    def ground_truth(self) -> dict[str, object]:
+        boundaries = [
+            {
+                "frame": (index + 1) * 45,
+                "minimum_level": -10 + index // 3,
+                "kind": "fixture",
+                "variant": f"v{index % 3}",
+            }
+            for index in range(63)
+        ]
+        return {
+            "schema": MODULE.GROUND_TRUTH_SCHEMA,
+            "video": {
+                "fps": 30.0,
+                "frame_count": 2880,
+                "duration_seconds": 96.0,
+                "sha256": hashlib.sha256(self.video.read_bytes()).hexdigest(),
+            },
+            "contract": {
+                **MODULE.canonical_contract(),
+                "timing": "median total time must be non-decreasing by level within measurement tolerance",
+            },
+            "boundaries": boundaries,
+            "expected_frames_by_level": {
+                str(level): [row["frame"] for row in boundaries if row["minimum_level"] <= level]
+                for level in MODULE.LEVELS
+            },
+        }
+
+    def results(
+        self,
+        *,
+        repetitions: int = MODULE.CANONICAL_TIMING_REPETITIONS,
+        offset_frames: int = 0,
+        flat_timing: bool = False,
+        timing_increment: float = 0.1,
+        mode: str = "cold",
+    ) -> dict[str, object]:
+        ground_truth = self.ground_truth()
+        rows: list[dict[str, object]] = []
+        run_order = 0
+        for repetition in range(1, repetitions + 1):
+            for level in MODULE.balanced_level_order(list(MODULE.LEVELS), repetition):
+                expected = [
+                    row["frame"] + offset_frames
+                    for row in ground_truth["boundaries"]
+                    if row["minimum_level"] <= level
+                ]
+                total = 1.0 if flat_timing else 1.0 + (level + 10) * timing_increment + repetition * 0.001
+                run_order += 1
+                rows.append(
+                    {
+                        "level": level,
+                        "repetition": repetition,
+                        "run_order": run_order,
+                        "cache_mode": "shared" if mode == "tune" else "cold",
+                        "cost_units": level + 11,
+                        "detected_frames": expected,
+                        "decode_seconds": total * 0.4,
+                        "feature_extraction_seconds": total * 0.3,
+                        "candidate_seconds": total * 0.2,
+                        "refinement_seconds": total * 0.1,
+                        "verification_seconds": total * 0.05,
+                        "analysis_seconds": total * 0.6,
+                        "total_seconds": total,
+                        "peak_rss_bytes": 32 * 1024 * 1024 + run_order * 1024,
+                    }
+                )
+        return {
+            "schema": MODULE.RESULTS_SCHEMA,
+            "mode": mode,
+            "source_video": str(self.video),
+            "source_video_sha256": ground_truth["video"]["sha256"],
+            "fixture_identity": MODULE.GROUND_TRUTH_SCHEMA,
+            "source_fps": 30.0,
+            "total_frames": 2880,
+            "shared_feature_cache": mode == "tune",
+            "measurement_repetitions": repetitions,
+            "unrecorded_warmup_runs": 0 if mode == "tune" else 1,
+            "run_order_strategy": MODULE.RUN_ORDER_STRATEGY,
+            "peak_rss_semantics": MODULE.PEAK_RSS_SEMANTICS,
+            "package_root": str(self.package_root),
+            "package_source_sha256": MODULE.package_source_sha256(self.package_root),
+            "executable_path": str(self.executable),
+            "executable_sha256": MODULE.sha256_file(self.executable),
+            "profile_origin": "bundled",
+            "profile_manifest": self.profile_manifest,
+            "profile_sha256": hashlib.sha256(self.profile_manifest.encode()).hexdigest(),
+            "build_configuration": "release",
+            "runs": rows,
+        }
+
+
+class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.inputs = HarnessInputs()
+
+    def tearDown(self) -> None:
+        self.inputs.close()
+
+    def test_perfect_canonical_ladder_passes_all_gates(self) -> None:
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), self.inputs.results())
+        self.assertEqual(evaluation["status"], "passed")
+        self.assertTrue(evaluation["summary"]["seal_pass"])
+        self.assertEqual(evaluation["settings"]["minimum_timing_repetitions"], 7)
+        self.assertEqual(evaluation["levels"][0]["expected"], 3)
+        self.assertEqual(evaluation["levels"][10]["expected"], 33)
+        self.assertEqual(evaluation["levels"][-1]["matched"], 63)
+
+    def test_plus_or_minus_one_frame_matches(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            run["detected_frames"] = [
+                frame + (1 if index % 2 else -1)
+                for index, frame in enumerate(run["detected_frames"])
+            ]
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        self.assertEqual(evaluation["status"], "passed")
+        self.assertEqual(evaluation["levels"][-1]["max_abs_error_frames"], 1)
+
+    def test_missed_extra_and_non_monotonic_detection_fail(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            if run["level"] == 0:
+                run["detected_frames"] = run["detected_frames"][:-1] + [2000]
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        zero = evaluation["levels"][10]
+        self.assertEqual(evaluation["status"], "failed")
+        self.assertEqual(zero["missed"], 1)
+        self.assertEqual(zero["extra"], 1)
+        self.assertFalse(evaluation["summary"]["detection_monotonic_pass"])
+
+    def test_flat_timing_fails_positive_progression(self) -> None:
+        evaluation = MODULE.evaluate(
+            self.inputs.ground_truth(),
+            self.inputs.results(flat_timing=True),
+        )
+        self.assertFalse(evaluation["summary"]["timing_pass"])
+        self.assertEqual(evaluation["timing_linearity_diagnostic"]["slope_seconds_per_level"], 0.0)
+
+    def test_large_timing_drop_fails_step_gate(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            if run["level"] == 1:
+                run["decode_seconds"] = 0.08
+                run["analysis_seconds"] = 0.12
+                run["total_seconds"] = 0.2
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        step = next(row for row in evaluation["timing_steps"] if row["to_level"] == 1)
+        self.assertFalse(step["pass"])
+        self.assertFalse(evaluation["summary"]["timing_pass"])
+
+    def test_seven_repetitions_are_required_by_default(self) -> None:
+        evaluation = MODULE.evaluate(
+            self.inputs.ground_truth(),
+            self.inputs.results(repetitions=6),
+            exploratory=True,
+        )
+        self.assertFalse(evaluation["summary"]["timing_minimum_repetitions_pass"])
+        self.assertEqual(evaluation["status"], "failed")
+
+    def test_canonical_seal_requires_exactly_seven_repetitions(self) -> None:
+        for repetitions in (6, 8):
+            with self.subTest(repetitions=repetitions):
+                with self.assertRaises(MODULE.EvaluationError):
+                    MODULE.evaluate(
+                        self.inputs.ground_truth(),
+                        self.inputs.results(repetitions=repetitions),
+                    )
+
+    def test_wrong_video_identity_is_rejected(self) -> None:
+        payload = self.inputs.results()
+        payload["source_video_sha256"] = "b" * 64
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_avfoundation_nominal_fps_rounding_is_accepted(self) -> None:
+        payload = self.inputs.results()
+        payload["source_fps"] = 29.999998092651367
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        self.assertEqual(evaluation["status"], "passed")
+
+    def test_changed_package_source_is_rejected(self) -> None:
+        payload = self.inputs.results()
+        (self.inputs.package_root / "Sources" / "TaptionCutAnalysisKit" / "Library.swift").write_text(
+            "public struct Changed {}\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_changed_executable_is_rejected(self) -> None:
+        payload = self.inputs.results()
+        self.inputs.executable.write_bytes(b"changed-executable")
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_changed_profile_manifest_is_rejected(self) -> None:
+        payload = self.inputs.results()
+        payload["profile_manifest"] += " "
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_shared_tune_runs_are_not_cold_speed_evidence(self) -> None:
+        evaluation = MODULE.evaluate(
+            self.inputs.ground_truth(),
+            self.inputs.results(mode="tune"),
+        )
+        self.assertTrue(evaluation["summary"]["accuracy_pass"])
+        self.assertFalse(evaluation["summary"]["cold_timing_evidence_pass"])
+        self.assertFalse(evaluation["summary"]["timing_pass"])
+
+    def test_step_function_timing_fails_linearity_and_ratio(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            total = 2.0 if run["level"] == 10 else 1.0
+            run["decode_seconds"] = total * 0.4
+            run["analysis_seconds"] = total * 0.6
+            run["total_seconds"] = total
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        self.assertFalse(evaluation["summary"]["timing_linearity_pass"])
+        self.assertFalse(evaluation["summary"]["timing_pass"])
+
+    def test_relaxed_settings_require_exploratory_and_cannot_seal(self) -> None:
+        payload = self.inputs.results(repetitions=1, offset_frames=10, timing_increment=0.001)
+        settings = {
+            "tolerance_frames": 10,
+            "minimum_timing_repetitions": 1,
+            "minimum_timing_r_squared": 0,
+            "minimum_endpoint_runtime_ratio": 1,
+        }
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload, **settings)
+        evaluation = MODULE.evaluate(
+            self.inputs.ground_truth(),
+            payload,
+            exploratory=True,
+            **settings,
+        )
+        self.assertEqual(evaluation["status"], "exploratory_passed")
+        self.assertTrue(evaluation["summary"]["quality_pass"])
+        self.assertFalse(evaluation["summary"]["seal_pass"])
+        self.assertFalse(evaluation["summary"]["overall_pass"])
+
+    def test_debug_or_custom_profile_cannot_canonical_seal(self) -> None:
+        debug_payload = self.inputs.results()
+        debug_payload["build_configuration"] = "debug"
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), debug_payload)
+        custom_payload = self.inputs.results()
+        custom_payload["profile_origin"] = "custom"
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), custom_payload)
+
+    def test_unbalanced_or_duplicate_run_order_is_rejected(self) -> None:
+        payload = self.inputs.results()
+        payload["runs"][0]["run_order"] = payload["runs"][1]["run_order"]
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_balanced_schedule_pairs_each_rotation_with_its_reverse(self) -> None:
+        levels = list(MODULE.LEVELS)
+        for odd_repetition in (1, 3, 5):
+            ascending = MODULE.balanced_level_order(levels, odd_repetition)
+            descending = MODULE.balanced_level_order(levels, odd_repetition + 1)
+            self.assertEqual(descending, list(reversed(ascending)))
+            for level in levels:
+                self.assertEqual(
+                    ascending.index(level) + descending.index(level),
+                    len(levels) - 1,
+                )
+        orders = [MODULE.balanced_level_order(levels, repetition) for repetition in range(1, 8)]
+        mean_positions = {
+            level: sum(order.index(level) + 1 for order in orders) / len(orders)
+            for level in levels
+        }
+        self.assertLessEqual(
+            max(abs(position - 11) for position in mean_positions.values()),
+            10 / 7 + 1e-12,
+        )
+
+    def test_lower_level_boundary_cannot_move_at_a_higher_level(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            if run["level"] == -10:
+                run["detected_frames"][0] -= 1
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        self.assertTrue(evaluation["summary"]["accuracy_pass"])
+        self.assertFalse(evaluation["summary"]["detection_monotonic_pass"])
+        self.assertEqual(evaluation["status"], "failed")
+
+    def test_cold_result_requires_one_unrecorded_warmup(self) -> None:
+        payload = self.inputs.results()
+        payload["unrecorded_warmup_runs"] = 0
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_reports_are_atomic_non_overwriting_set_with_phase_stats_and_rtf(self) -> None:
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), self.inputs.results())
+        output = self.inputs.root / "reports"
+        outputs = MODULE.write_reports(output, evaluation)
+        self.assertEqual(json.loads(outputs["json"].read_text())["status"], "passed")
+        with outputs["csv"].open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(len(rows), 21)
+        self.assertIn("p95_verification_seconds", rows[0])
+        self.assertIn("p50_rtf", rows[0])
+        markdown = outputs["markdown"].read_text()
+        self.assertIn("Package source SHA-256", markdown)
+        self.assertIn("Runtime (p50 / p95)", markdown)
+        self.assertIn("Phase timing meaning", markdown)
+        self.assertIn("Process peak RSS", markdown)
+        with self.assertRaises(FileExistsError):
+            MODULE.write_reports(output, evaluation)
+        self.assertEqual(json.loads(outputs["json"].read_text())["status"], "passed")
+
+        failed_output = self.inputs.root / "failed-reports"
+        with mock.patch.object(MODULE, "markdown_report", side_effect=RuntimeError("injected")):
+            with self.assertRaises(RuntimeError):
+                MODULE.write_reports(failed_output, evaluation)
+        self.assertFalse(failed_output.exists())
+        self.assertFalse(any(self.inputs.root.glob(".failed-reports.*")))
+
+    def test_cli_threshold_override_requires_exploratory(self) -> None:
+        args = argparse.Namespace(
+            exploratory=False,
+            tolerance_frames=10,
+            timing_relative_tolerance=None,
+            timing_absolute_tolerance_seconds=None,
+            minimum_timing_repetitions=None,
+            minimum_timing_r_squared=None,
+            minimum_endpoint_runtime_ratio=None,
+        )
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.resolved_cli_settings(args)
+        args.exploratory = True
+        self.assertEqual(MODULE.resolved_cli_settings(args)["tolerance_frames"], 10)
+
+    def test_invalid_ground_truth_contract_is_rejected(self) -> None:
+        payload = self.inputs.ground_truth()
+        payload["contract"]["boundary_match_tolerance_frames"] = 2
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(payload, self.inputs.results())
+
+    def test_invalid_ground_truth_duration_is_rejected(self) -> None:
+        payload = self.inputs.ground_truth()
+        payload["video"]["duration_seconds"] = 90.0
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(payload, self.inputs.results())
+
+    def test_zero_runtime_or_peak_rss_is_rejected(self) -> None:
+        for field in ("total_seconds", "peak_rss_bytes"):
+            with self.subTest(field=field):
+                payload = self.inputs.results()
+                payload["runs"][0][field] = 0
+                if field == "total_seconds":
+                    payload["runs"][0]["decode_seconds"] = 0
+                    payload["runs"][0]["analysis_seconds"] = 0
+                with self.assertRaises(MODULE.EvaluationError):
+                    MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+
+if __name__ == "__main__":
+    unittest.main()
