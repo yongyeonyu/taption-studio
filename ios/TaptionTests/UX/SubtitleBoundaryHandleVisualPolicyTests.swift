@@ -2,6 +2,36 @@ import Testing
 @testable import Taption
 
 struct SubtitleBoundaryHandleVisualPolicyTests {
+    @Test func everyBoundaryStateReadsItsOwnCatalogItem() {
+        for theme in EditorAccentTheme.allCases {
+            let definition = EditorThemePaletteCatalog.bundled.theme(id: theme.rawValue)
+            let onLight = theme.prefersLightAppearance
+            let colors = theme.boundaryHandleColors
+
+            #expect(colors.arrowIdle == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryArrowIdle, onLight: onLight))
+            ))
+            #expect(colors.diamondIdle == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryDiamondIdle, onLight: onLight))
+            ))
+            #expect(colors.arrowSelected == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryArrowSelected, onLight: onLight))
+            ))
+            #expect(colors.diamondSelected == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryDiamondSelected, onLight: onLight))
+            ))
+            #expect(colors.mergePreview == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryMergePreview, onLight: onLight))
+            ))
+            #expect(colors.moving == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryMoving, onLight: onLight))
+            ))
+            #expect(colors.error == Self.handle(
+                definition.rgb(Self.key(EditorThemeColorID.boundaryError, onLight: onLight))
+            ))
+        }
+    }
+
     @Test func arrowMetricsUseSquareVisibleGeometry() {
         #expect(SubtitleBoundaryArrowMetrics.visibleWidth == 24)
         #expect(SubtitleBoundaryArrowMetrics.visibleHeight == 24)
@@ -30,6 +60,7 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
 
         #expect(selectedArrow.fill == colors.arrowSelected)
         #expect(selectedDiamond.fill == colors.diamondSelected)
+        #expect(selectedArrow.fill == selectedDiamond.fill)
         #expect(selectedArrow.isHighlighted)
         #expect(selectedDiamond.isHighlighted)
         #expect(selectedArrow.accessibilityValue == "selected")
@@ -76,5 +107,17 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(movingArrow.fill == EditorAccentTheme.blue.boundaryHandleColors.moving)
         #expect(movingArrow.isHighlighted)
         #expect(movingArrow.accessibilityValue == "moving")
+    }
+
+    private static func key(_ id: String, onLight: Bool) -> String {
+        "\(id).\(onLight ? "onLight" : "onDark")"
+    }
+
+    private static func handle(_ rgb: EditorThemeRGB) -> SubtitleBoundaryHandleRGB {
+        SubtitleBoundaryHandleRGB(
+            red: Double(rgb.red) / 255,
+            green: Double(rgb.green) / 255,
+            blue: Double(rgb.blue) / 255
+        )
     }
 }

@@ -675,7 +675,7 @@ extension SubtitleEditorRowView {
             editorInterfaceSettings.palette.panelBackground
             rowBackground
             if selectionChromeRole == .selected {
-                editorInterfaceSettings.palette.rowSelectionFill
+                editorInterfaceSettings.palette.subtitleEditorSelectionFill
             }
         }
     }
@@ -1363,7 +1363,9 @@ private struct SubtitleEditorCircularAddButton: View {
                 if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
                     Circle()
                         .stroke(
-                            editorInterfaceSettings.palette.accentPrimary,
+                            isEnabled && isVisuallyActive
+                                ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
+                                : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive,
                             lineWidth: 1
                         )
                 }
@@ -1375,9 +1377,9 @@ private struct SubtitleEditorCircularAddButton: View {
                         )
                     ))
                     .foregroundStyle(
-                        isEnabled
-                            ? editorInterfaceSettings.palette.accentPrimary
-                            : editorInterfaceSettings.palette.mutedText
+                        isEnabled && isVisuallyActive
+                            ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
+                            : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
                     )
             }
             .frame(
@@ -1446,7 +1448,7 @@ private struct SubtitleEditorCircularDeleteButton: View {
                         size: SubtitleEditorDeleteControlVisualContract.symbolSize,
                         weight: .bold
                     ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .foregroundStyle(editorInterfaceSettings.palette.subtitleEditorCloseAccent)
             }
             .frame(
                 width: SubtitleEditorDeleteControlVisualContract.visualDiameter,

@@ -388,15 +388,16 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         let silenceRect = CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight)
         let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
 
-        let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
-        let canvasBackground = editorInterfaceSettings.palette.globalCanvasBackground
-        let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
-        let silenceHue = editorInterfaceSettings.palette.globalCanvasSilenceAccent
-        let subtitleHue = editorInterfaceSettings.palette.globalCanvasSubtitleAccent
-        let silenceBgColor = silenceHue.opacity(isWhiteMode ? 0.08 : 0.13)
-        let subtitleBgColor = subtitleHue.opacity(isWhiteMode ? 0.08 : 0.13)
-        let strokeColor = isWhiteMode ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
-        let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
+        let palette = editorInterfaceSettings.palette
+        let usesLightCanvas = palette.globalCanvasUsesLightAppearance
+        let canvasBackground = palette.globalCanvasBackground
+        let markerBgColor = usesLightCanvas ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
+        let silenceHue = palette.globalCanvasSilenceAccent
+        let subtitleHue = palette.globalCanvasSubtitleAccent
+        let silenceBgColor = silenceHue.opacity(usesLightCanvas ? 0.08 : 0.13)
+        let subtitleBgColor = subtitleHue.opacity(usesLightCanvas ? 0.08 : 0.13)
+        let strokeColor = usesLightCanvas ? Color.black.opacity(0.13) : Color.white.opacity(0.13)
+        let outerStrokeColor = usesLightCanvas ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
         context.fill(Path(rect), with: .color(canvasBackground))
         drawClipOverlays(
@@ -432,15 +433,15 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         drawSegments(
             snapshot.silenceSegments,
             laneRect: silenceRect,
-            fill: silenceHue.opacity(isWhiteMode ? 0.28 : 0.36),
-            stroke: silenceHue.opacity(isWhiteMode ? 0.52 : 0.62),
+            fill: silenceHue.opacity(usesLightCanvas ? 0.28 : 0.36),
+            stroke: silenceHue.opacity(usesLightCanvas ? 0.52 : 0.62),
             context: context
         )
         drawSegments(
             snapshot.subtitleSegments,
             laneRect: subtitleRect,
-            fill: subtitleHue.opacity(isWhiteMode ? 0.26 : 0.38),
-            stroke: subtitleHue.opacity(isWhiteMode ? 0.72 : 0.76),
+            fill: subtitleHue.opacity(usesLightCanvas ? 0.26 : 0.38),
+            stroke: subtitleHue.opacity(usesLightCanvas ? 0.72 : 0.76),
             context: context
         )
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)

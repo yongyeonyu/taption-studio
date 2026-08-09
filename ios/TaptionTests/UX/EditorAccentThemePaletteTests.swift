@@ -160,7 +160,7 @@ struct EditorAccentThemePaletteTests {
             #expect(palette.menuSelectionAccent == theme.accentA)
             #expect(palette.timingEditAccent == theme.accentA)
             #expect(palette.clipEmphasisAccent == theme.accentA)
-            #expect(palette.waveformAccent == theme.accentB)
+            #expect(palette.waveformAccent == theme.waveformEmphasis)
             #expect(palette.infoAccentColor == theme.accentB)
             #expect(theme.accentA != theme.accentB)
         }
@@ -321,8 +321,8 @@ struct EditorAccentThemePaletteTests {
         }
 
         #expect(Set(handleSignatures).count == EditorAccentTheme.allCases.count)
-        // Every theme owns a B value, while active/idle rendering stays
-        // identical so Canvas and Metal cannot flash across interaction state.
+        // Every theme owns one stronger waveform value, while active/idle
+        // rendering stays identical so Canvas and Metal cannot flash.
         #expect(Set(waveformSignatures).count >= 18)
     }
 

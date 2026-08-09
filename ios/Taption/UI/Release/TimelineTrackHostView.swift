@@ -3433,6 +3433,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let inactiveStrokeColor: UIColor
     let selectedStrokeColor: UIColor
     let textColor: UIColor
+    let gapTextColor: UIColor
     let warningTextColor: UIColor
     let recognizedVoiceTextColor: UIColor
     let arrowFillColor: UIColor
@@ -3470,6 +3471,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         inactiveStrokeColor: UIColor,
         selectedStrokeColor: UIColor,
         textColor: UIColor,
+        gapTextColor: UIColor? = nil,
         warningTextColor: UIColor,
         recognizedVoiceTextColor: UIColor,
         arrowFillColor: UIColor,
@@ -3505,6 +3507,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         self.inactiveStrokeColor = inactiveStrokeColor
         self.selectedStrokeColor = selectedStrokeColor
         self.textColor = textColor
+        self.gapTextColor = gapTextColor ?? textColor
         self.warningTextColor = warningTextColor
         self.recognizedVoiceTextColor = recognizedVoiceTextColor
         self.arrowFillColor = arrowFillColor
@@ -4727,7 +4730,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let foregroundColor: CGColor
             switch segment.textTone {
             case .normal:
-                foregroundColor = config.textColor.cgColor
+                foregroundColor = segment.isGap
+                    ? config.gapTextColor.cgColor
+                    : config.textColor.cgColor
             case .warning:
                 foregroundColor = config.warningTextColor.cgColor
             case .recognizedVoice:

@@ -144,8 +144,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                         accessibilityID: "button.trackpad.one_frame_scale",
                         accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                        accentColor: editorInterfaceSettings.palette.controlAccentA,
-                        borderColor: editorInterfaceSettings.palette.controlAccentA,
+                        accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
+                        borderColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                         size: buttonSize,
                         fontSize: max(6, buttonSize * 0.28)
                     ) {

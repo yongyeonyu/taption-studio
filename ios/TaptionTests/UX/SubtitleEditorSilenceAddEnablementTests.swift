@@ -181,11 +181,15 @@ struct SubtitleEditorSilenceAddEnablementTests {
         #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.symbolWeight("))
         #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.visualOpacity("))
         #expect(rowSource.contains("SubtitleEditorSilenceAddRefusalDiagnostics.shared.recordRefusedTap("))
+        #expect(rowSource.contains("palette.subtitleEditorSilenceAddActive"))
+        #expect(rowSource.contains("palette.subtitleEditorSilenceAddInactive"))
 
         let panelSource = try source("Taption/UI/Release/SubtitleEditorPanelView.swift")
         #expect(panelSource.contains("gapActionIsEnabled: SubtitleEditorSilenceAddEnablementPolicy.state("))
         #expect(panelSource.contains("gapActionIsVisuallyActive:"))
         #expect(panelSource.contains("gapActionDisabledColor:"))
+        #expect(panelSource.contains("palette.subtitleEditorSilenceAddActive"))
+        #expect(panelSource.contains("palette.subtitleEditorSilenceAddInactive"))
 
         let surfaceSource = try source(
             "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"

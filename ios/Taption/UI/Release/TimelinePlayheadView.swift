@@ -746,9 +746,7 @@ struct TimelineViewportPlayheadView: View {
                 for: effectiveVisualState,
                 whiteModeEnabled: whiteModeEnabled
             )
-            let lineColor = isPlayheadSnapped
-                ? editorInterfaceSettings.palette.destructiveAccent
-                : accent
+            let lineColor = accent
 
             ZStack(alignment: .topLeading) {
                 if showsLine {
@@ -898,7 +896,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 ),
                 style: .continuous
             )
-                .fill(editorInterfaceSettings.palette.destructiveAccent)
+                .fill(editorInterfaceSettings.palette.playheadFrontKnobAccent)
                 .frame(width: gripSize.width, height: gripSize.height)
                 .overlay(
                     RoundedRectangle(
@@ -911,7 +909,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 )
                 .position(x: xPosition, y: redKnobCenterY)
                 .allowsHitTesting(false)
-                .zIndex(2.4)
+                .zIndex(4)
                 .opacity(redKnobOpacity)
 
             if let shuttleRateText = PlayheadKnobRateLabelPolicy.text(
@@ -936,7 +934,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                     .fixedSize()
                     .position(x: xPosition + 15, y: redKnobCenterY)
                     .allowsHitTesting(false)
-                    .zIndex(2.5)
+                    .zIndex(3)
             }
 
             // "초록콩" remains visible whenever the current slice target is
@@ -977,7 +975,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                     .position(x: xPosition, y: restingSelectionBeanCenterY)
                     .allowsHitTesting(false)
                     .opacity(0.92)
-                    .zIndex(1.8)
+                    .zIndex(1.6)
             }
 
             let handleTouchWidth = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
@@ -1091,12 +1089,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var redKnobOpacity: Double {
-        let offsetY = currentSliceOffsetY
-        if offsetY != 0 {
-            let progress = min(1.0, abs(offsetY) / SubtitleSegmentSliceGesture.playheadSliceSplitThreshold)
-            return 0.3 + 0.7 * Double(progress)
-        }
-        return 0.3
+        1
     }
 
     private var isCommitAvailable: Bool {
@@ -1133,10 +1126,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var restingSelectionBeanAccent: Color {
-        Color.playheadAccent(
-            for: ovalHandleVisualState,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
+        editorInterfaceSettings.palette.playheadRearKnobAccent
     }
 
     private var effectiveOvalHandleIsPurple: Bool {

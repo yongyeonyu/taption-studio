@@ -44,7 +44,7 @@ nonisolated enum TimelineWaveformVisualStylePolicy {
         // retained Canvas and Metal scene consume this exact value, so a drag
         // cannot brighten the waveform and dim it again on release.
         _ = isPlayheadClip
-        return whiteModeEnabled ? 0.58 : 0.65
+        return whiteModeEnabled ? 0.68 : 0.75
     }
 
     /// Shader lanes are `(inactive base, inactive peak, active base, active

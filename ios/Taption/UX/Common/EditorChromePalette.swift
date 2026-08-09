@@ -187,28 +187,32 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         prefersLightAppearance
     }
 
-    private func roleColor(_ roleID: String) -> Color {
+    private func roleColor(
+        _ roleID: String,
+        onLightSurface: Bool? = nil
+    ) -> Color {
         EditorThemePaletteCatalog.bundled.roleColor(
             themeID: rawValue,
             roleID: roleID,
-            onLightSurface: resolvesUpperRolesOnLight
+            onLightSurface: onLightSurface ?? resolvesUpperRolesOnLight
+        )
+    }
+
+    private func itemColor(
+        _ colorID: String,
+        onLightSurface: Bool? = nil
+    ) -> Color {
+        EditorThemePaletteCatalog.bundled.itemColor(
+            themeID: rawValue,
+            colorID: colorID,
+            onLightSurface: onLightSurface ?? resolvesUpperRolesOnLight
         )
     }
 
     private func stateColor(_ colorID: String) -> Color {
-        // Pastel Mono is intentionally grayscale-only, including status
-        // chrome. Shape and symbol retain the destructive/warning meaning.
-        if self == .pastelMonoLight {
-            switch colorID {
-            case EditorThemeStateColorID.destructive,
-                 EditorThemeStateColorID.alert:
-                return accentA
-            default:
-                return accentB
-            }
-        }
         return EditorThemePaletteCatalog.bundled.stateColor(
-            colorID,
+            themeID: rawValue,
+            id: colorID,
             onLightSurface: resolvesUpperRolesOnLight
         )
     }
@@ -227,11 +231,14 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     }
 
     var accentB: Color {
-        roleColor(EditorThemeRoleID.timelineWaveform)
+        catalogDefinition.pairedColor(
+            EditorThemeColorID.accentB,
+            onLightSurface: resolvesUpperRolesOnLight
+        )
     }
 
-    var globalCanvasWhiteSegment: Color {
-        roleColor(EditorThemeRoleID.globalCanvasSilence)
+    var waveformEmphasis: Color {
+        itemColor(EditorThemeColorID.timelineWaveform)
     }
 
     /// Migration-safe legacy name: all primary selection chrome is A.
@@ -247,9 +254,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         roleColor(EditorThemeRoleID.secondaryAction)
     }
 
-    /// Silence, waveform and supporting motion chrome share B.
+    /// Supporting silence chrome keeps the original B family; the waveform
+    /// receives its own stronger light/dark pair below.
     var silenceLane: Color {
-        roleColor(EditorThemeRoleID.timelineWaveform)
+        roleColor(EditorThemeRoleID.secondaryAction)
     }
 
     var infoAccent: Color {
@@ -261,15 +269,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     }
 
     var destructiveAccent: Color {
-        stateColor(EditorThemeStateColorID.destructive)
+        stateColor(EditorThemeColorID.stateDestructive)
     }
 
     var alertAccent: Color {
-        stateColor(EditorThemeStateColorID.alert)
+        stateColor(EditorThemeColorID.stateAlert)
     }
 
     var warningAccent: Color {
-        stateColor(EditorThemeStateColorID.warning)
+        stateColor(EditorThemeColorID.stateWarning)
     }
 
     var subtitlePreviewAccent: Color { warningAccent }
@@ -281,7 +289,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     }
 
     var playheadRestingAccent: Color {
-        stateColor(EditorThemeStateColorID.success)
+        itemColor(EditorThemeColorID.playheadTail)
     }
 
     /// One role in one location across all palettes: no theme-specific
@@ -296,11 +304,9 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         return [surfaceDesign.app, surfaceDesign.panel, signatureAccent]
     }
 
-    var playheadMovingAccent: Color { accentB }
-
-    var selectedGapFillBase: Color { accentA }
-
-    var selectedGapStrokeBase: Color { accentA }
+    var playheadMovingAccent: Color {
+        itemColor(EditorThemeColorID.playheadTail)
+    }
 }
 /// Speaker-slot colors as they render in editor **chrome** — the subtitle-row
 /// speaker badge, the badge picker, the speaker lane.
@@ -361,7 +367,8 @@ nonisolated enum SpeakerSlotChromePalette {
 /// Owner (666 follow-up, eye strain): "지정해서 블루가 제일 적게 혹은 안 들어가게".
 ///
 /// The rule this repo enforces, so "warm" is a number and not a feeling:
-/// for every surface, ink and accent of a low-blue theme,
+/// for every surface, ink and accent of a low-blue theme except the playhead
+/// complement (the later owner contract requires an exact RGB inverse),
 ///   1. the blue channel is **strictly the smallest** of the three, and
 ///   2. `B <= 0.90 * R`.
 ///
@@ -406,6 +413,17 @@ nonisolated enum EditorAccentThemeRuntime {
 struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
     var accentTheme: EditorAccentTheme = .blue
+    private let themeCatalog: EditorThemePaletteCatalog
+
+    init(
+        isWhiteModeEnabled: Bool,
+        accentTheme: EditorAccentTheme = .blue,
+        themeCatalog: EditorThemePaletteCatalog = .bundled
+    ) {
+        self.isWhiteModeEnabled = isWhiteModeEnabled
+        self.accentTheme = accentTheme
+        self.themeCatalog = themeCatalog
+    }
 
     /// Palette resolved from `EditorAccentThemeRuntime` for the few contexts
     /// that structurally cannot read the SwiftUI environment — `ButtonStyle`
@@ -424,6 +442,17 @@ struct EditorChromePalette {
         accentTheme.surfaceDesign
     }
 
+    private func itemColor(
+        _ colorID: String,
+        onLightSurface: Bool
+    ) -> Color {
+        themeCatalog.itemColor(
+            themeID: accentTheme.rawValue,
+            colorID: colorID,
+            onLightSurface: onLightSurface
+        )
+    }
+
     /// Active dark-mode accent hue (drives primary/selection chrome + derived fills).
     private var darkAccent: Color {
         accentTheme.darkAccent
@@ -440,11 +469,11 @@ struct EditorChromePalette {
     /// step darker than the app base so they read as carved-in, never black.
     var surfaceRecessed: Color { surfaceDesign.recessed }
 
-    /// A flat midpoint replaces the former three-stop gradient. Split themes
-    /// mix their slightly-adjusted light/dark wells 50:50; solid themes retain
-    /// their recessed surface.
+    /// Split themes follow the lower touch surface: dark-lower canvases are a
+    /// slightly brighter dark gray, while light-lower canvases are a slightly
+    /// darker light gray. Solid themes retain their recessed surface.
     var globalCanvasBackground: Color {
-        EditorThemePaletteCatalog.bundled.globalCanvasColor(
+        themeCatalog.globalCanvasColor(
             themeID: accentTheme.rawValue
         )
     }
@@ -515,15 +544,23 @@ struct EditorChromePalette {
     }
 
     var globalCanvasSubtitleAccent: Color {
-        EditorThemePaletteCatalog.bundled.roleColor(
-            themeID: accentTheme.rawValue,
-            roleID: EditorThemeRoleID.globalCanvasSubtitle,
-            onLightSurface: isWhiteModeEnabled
+        itemColor(
+            EditorThemeColorID.globalCanvasSubtitleSegment,
+            onLightSurface: globalCanvasUsesLightAppearance
         )
     }
 
     var globalCanvasSilenceAccent: Color {
-        accentTheme.globalCanvasWhiteSegment
+        itemColor(
+            EditorThemeColorID.globalCanvasSilenceSegment,
+            onLightSurface: globalCanvasUsesLightAppearance
+        )
+    }
+
+    var globalCanvasUsesLightAppearance: Bool {
+        themeCatalog.globalCanvasUsesLightSurface(
+            themeID: accentTheme.rawValue
+        )
     }
 
     var accentWarning: Color {
@@ -568,20 +605,64 @@ struct EditorChromePalette {
         accentTheme.playheadMovingAccent
     }
 
-    /// Signature color for the main transport's play state.
+    var playheadTailAccent: Color {
+        itemColor(
+            EditorThemeColorID.playheadTail,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var playheadFrontKnobAccent: Color {
+        itemColor(
+            EditorThemeColorID.playheadFrontKnob,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var playheadRearKnobAccent: Color {
+        itemColor(
+            EditorThemeColorID.playheadRearKnob,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    /// Play and pause are separate authored items even though the initial
+    /// catalog intentionally gives them the same theme-adjusted red.
     var playbackPlayAccent: Color {
-        controlAccentB
+        itemColor(
+            EditorThemeColorID.timelinePlayFill,
+            onLightSurface: usesLightControlAppearance
+        )
     }
 
-    /// Palette-owned stop/pause color for the main transport.
     var playbackStopAccent: Color {
-        accentAlert
+        itemColor(
+            EditorThemeColorID.timelinePauseFill,
+            onLightSurface: usesLightControlAppearance
+        )
     }
 
-    /// Waveform is role B in every theme and stays identical across idle,
-    /// touch, drag, release and playback.
+    var playbackPlayInk: Color {
+        itemColor(
+            EditorThemeColorID.timelinePlayInk,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var playbackStopInk: Color {
+        itemColor(
+            EditorThemeColorID.timelinePauseInk,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    /// Waveform alone gets a stronger pair: darker on light surfaces, brighter
+    /// on dark surfaces. Idle, touch, drag, release and playback stay equal.
     var waveformBlueAccent: Color {
-        accentTheme.accentB
+        itemColor(
+            EditorThemeColorID.timelineWaveform,
+            onLightSurface: isWhiteModeEnabled
+        )
     }
 
     var waveformAccent: Color { waveformBlueAccent }
@@ -610,15 +691,11 @@ struct EditorChromePalette {
     }
 
     var selectedSubtitleSegmentFill: Color {
-        // One theme repaints this highlight red; the wash opacities are
-        // unchanged so the established segment layering keeps its weights.
-        let base = accentTheme.subtitleSegmentHighlightOverride
-        if let base {
-            return base.opacity(isWhiteModeEnabled ? 0.24 : 0.22)
-        }
-        return isWhiteModeEnabled
-            ? accentPrimary.opacity(0.24)
-            : darkAccent.opacity(0.22)
+        let base = itemColor(
+            EditorThemeColorID.timelineSubtitleSelectionFill,
+            onLightSurface: isWhiteModeEnabled
+        )
+        return isWhiteModeEnabled ? base.opacity(0.24) : base.opacity(0.22)
     }
 
     /// The outline that identifies a SELECTED subtitle block. Its fill sits
@@ -628,11 +705,17 @@ struct EditorChromePalette {
     /// interactive block, the resolver-driven chrome overlay and the retained
     /// vector layer) must read this one token.
     var selectedSubtitleSegmentStroke: Color {
-        accentTheme.subtitleSegmentHighlightOverride ?? accentPrimaryStroke
+        itemColor(
+            EditorThemeColorID.timelineSubtitleSelectionStroke,
+            onLightSurface: isWhiteModeEnabled
+        )
     }
 
     var selectedGapFill: Color {
-        let base = accentTheme.selectedGapFillBase
+        let base = itemColor(
+            EditorThemeColorID.timelineSilenceSelectionFill,
+            onLightSurface: isWhiteModeEnabled
+        )
         return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)
     }
 
@@ -652,8 +735,54 @@ struct EditorChromePalette {
     }
 
     var selectedGapStroke: Color {
-        let base = accentTheme.selectedGapStrokeBase
+        let base = itemColor(
+            EditorThemeColorID.timelineSilenceSelectionStroke,
+            onLightSurface: isWhiteModeEnabled
+        )
         return isWhiteModeEnabled ? base : base.opacity(0.98)
+    }
+
+    var subtitleEditorSelectionFill: Color {
+        let base = itemColor(
+            EditorThemeColorID.subtitleEditorSelectionFill,
+            onLightSurface: isWhiteModeEnabled
+        )
+        return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)
+    }
+
+    var subtitleEditorSelectionStroke: Color {
+        itemColor(
+            EditorThemeColorID.subtitleEditorSelectionStroke,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var subtitleEditorSilenceAddActive: Color {
+        itemColor(
+            EditorThemeColorID.subtitleEditorSilenceAddActive,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var subtitleEditorSilenceAddInactive: Color {
+        itemColor(
+            EditorThemeColorID.subtitleEditorSilenceAddInactive,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var timelineSilenceAddAccent: Color {
+        itemColor(
+            EditorThemeColorID.timelineSilenceAdd,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var timelineFitDurationAccent: Color {
+        itemColor(
+            EditorThemeColorID.timelineFitDuration,
+            onLightSurface: usesLightControlAppearance
+        )
     }
 
     var accentPrimaryOutline: Color {
@@ -712,7 +841,7 @@ struct EditorChromePalette {
     var controlAccentB: Color {
         EditorThemePaletteCatalog.bundled.roleColor(
             themeID: accentTheme.rawValue,
-            roleID: EditorThemeRoleID.timelineWaveform,
+            roleID: EditorThemeRoleID.secondaryAction,
             onLightSurface: usesLightControlAppearance
         )
     }
@@ -1040,19 +1169,36 @@ struct EditorChromePalette {
     /// Active/selected chips use the full semantic accent in every mode.
     var chromeChipActiveSurface: Color { accentPrimaryStrongFill }
 
-    /// Subtitle/clip boundary arrows are a white body with a black rim. On a
-    /// light lane that reads inverted, so white mode swaps the pair and keeps
-    /// the exact same weights. `DiamondGuideLineView` already flips this way.
+    /// Boundary arrows have their own authored leaves. They initially match
+    /// the shared red family but can be tuned without recoloring diamonds,
+    /// silence segments or editor controls.
     var boundaryArrowFill: Color {
-        isWhiteModeEnabled
-            ? Color.black.opacity(0.56)
-            : Color.white.opacity(0.56)
+        itemColor(
+            EditorThemeColorID.boundaryArrowSelected,
+            onLightSurface: isWhiteModeEnabled
+        )
     }
 
     var boundaryArrowStroke: Color {
-        isWhiteModeEnabled
-            ? Color.white.opacity(0.92)
-            : Color.black.opacity(0.92)
+        itemColor(
+            EditorThemeColorID.boundaryArrowStroke,
+            onLightSurface: isWhiteModeEnabled
+        )
+        .opacity(0.92)
+    }
+
+    var subtitleEditorCloseAccent: Color {
+        itemColor(
+            EditorThemeColorID.subtitleEditorClose,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var videoCanvasCloseAccent: Color {
+        itemColor(
+            EditorThemeColorID.videoCanvasClose,
+            onLightSurface: isWhiteModeEnabled
+        )
     }
 
     // MARK: - Speaker slot chrome
@@ -1078,14 +1224,20 @@ struct EditorChromePalette {
 
     // MARK: - Transport pencil ink
 
-    /// Mode colors keep the owner's marked locations consistent: normal is B,
-    /// edit is A, resolved for the lower control surface in split themes.
+    /// Both pencil states remain red. The inactive state uses the darker token;
+    /// active edit mode uses the full red token on the same lower surface.
     var pencilNormalInk: Color {
-        controlAccentB
+        itemColor(
+            EditorThemeColorID.timelineEditInactive,
+            onLightSurface: usesLightControlAppearance
+        )
     }
 
     var pencilEditInk: Color {
-        controlAccentA
+        itemColor(
+            EditorThemeColorID.timelineEditActive,
+            onLightSurface: usesLightControlAppearance
+        )
     }
 }
 
@@ -1262,6 +1414,21 @@ nonisolated enum EditorPencilInkPolicy {
         "playheadMovingAccent",
         "playbackPlayAccent",
         "playbackStopAccent",
+        "playbackPlayInk",
+        "playbackStopInk",
+        "playheadTailAccent",
+        "playheadFrontKnobAccent",
+        "playheadRearKnobAccent",
+        "subtitleEditorSilenceAddActive",
+        "subtitleEditorSilenceAddInactive",
+        "subtitleEditorSelectionFill",
+        "subtitleEditorSelectionStroke",
+        "subtitleEditorCloseAccent",
+        "videoCanvasCloseAccent",
+        "timelineSilenceAddAccent",
+        "timelineFitDurationAccent",
+        "boundaryArrowFill",
+        "boundaryArrowStroke",
         "selectedGapFill",
         "selectedGapStroke",
         "selectedSubtitleSegmentFill",
@@ -1367,8 +1534,13 @@ nonisolated enum EditorPencilInkPolicy {
             RoleColor(role: "timingEditAccent", color: palette.timingEditAccent),
             RoleColor(role: "playheadRestingAccent", color: palette.playheadRestingAccent),
             RoleColor(role: "playheadMovingAccent", color: palette.playheadMovingAccent),
+            RoleColor(role: "playheadTailAccent", color: palette.playheadTailAccent),
+            RoleColor(role: "playheadFrontKnobAccent", color: palette.playheadFrontKnobAccent),
+            RoleColor(role: "playheadRearKnobAccent", color: palette.playheadRearKnobAccent),
             RoleColor(role: "playbackPlayAccent", color: palette.playbackPlayAccent),
             RoleColor(role: "playbackStopAccent", color: palette.playbackStopAccent),
+            RoleColor(role: "playbackPlayInk", color: palette.playbackPlayInk),
+            RoleColor(role: "playbackStopInk", color: palette.playbackStopInk),
             RoleColor(role: "waveformBlueAccent", color: palette.waveformBlueAccent),
             RoleColor(role: "waveformAccent", color: palette.waveformAccent),
             RoleColor(role: "inactiveWaveformAccent", color: palette.inactiveWaveformAccent),
@@ -1387,6 +1559,24 @@ nonisolated enum EditorPencilInkPolicy {
                 color: palette.selectedSubtitleSegmentStroke
             ),
             RoleColor(role: "selectedGapFill", color: palette.selectedGapFill),
+            RoleColor(
+                role: "subtitleEditorSelectionFill",
+                color: palette.subtitleEditorSelectionFill
+            ),
+            RoleColor(
+                role: "subtitleEditorSelectionStroke",
+                color: palette.subtitleEditorSelectionStroke
+            ),
+            RoleColor(
+                role: "subtitleEditorSilenceAddActive",
+                color: palette.subtitleEditorSilenceAddActive
+            ),
+            RoleColor(
+                role: "subtitleEditorSilenceAddInactive",
+                color: palette.subtitleEditorSilenceAddInactive
+            ),
+            RoleColor(role: "timelineSilenceAddAccent", color: palette.timelineSilenceAddAccent),
+            RoleColor(role: "timelineFitDurationAccent", color: palette.timelineFitDurationAccent),
             RoleColor(role: "accentPrimaryStrongFill", color: palette.accentPrimaryStrongFill),
             RoleColor(role: "accentPrimaryBorder", color: palette.accentPrimaryBorder),
             RoleColor(role: "accentPrimaryStroke", color: palette.accentPrimaryStroke),
@@ -1426,6 +1616,10 @@ nonisolated enum EditorPencilInkPolicy {
             RoleColor(role: "cardBorder", color: palette.cardBorder),
             RoleColor(role: "decorativeDivider", color: palette.decorativeDivider),
             RoleColor(role: "selectedControlFill", color: palette.selectedControlFill),
+            RoleColor(role: "boundaryArrowFill", color: palette.boundaryArrowFill),
+            RoleColor(role: "boundaryArrowStroke", color: palette.boundaryArrowStroke),
+            RoleColor(role: "subtitleEditorCloseAccent", color: palette.subtitleEditorCloseAccent),
+            RoleColor(role: "videoCanvasCloseAccent", color: palette.videoCanvasCloseAccent),
             RoleColor(role: "markerInformationAccent", color: palette.markerInformationAccent),
             RoleColor(role: "markerUnannotatedAccent", color: palette.markerUnannotatedAccent),
             RoleColor(role: "markerChapterAccent", color: palette.markerChapterAccent),

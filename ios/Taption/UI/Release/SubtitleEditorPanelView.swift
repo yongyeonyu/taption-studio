@@ -1118,10 +1118,10 @@ struct SubtitleEditorPanelView: View {
             selectionAppearance =
                 SubtitleEditorScrubTranscriptSelectionAppearance(
                     fillColor: UIColor(
-                        editorInterfaceSettings.palette.selectedGapFill
+                        editorInterfaceSettings.palette.subtitleEditorSelectionFill
                     ),
                     strokeColor: UIColor(
-                        editorInterfaceSettings.palette.selectedGapStroke
+                        editorInterfaceSettings.palette.subtitleEditorSelectionStroke
                     ),
                     usesLeadingAccent: false
                 )
@@ -1129,10 +1129,10 @@ struct SubtitleEditorPanelView: View {
             selectionAppearance =
                 SubtitleEditorScrubTranscriptSelectionAppearance(
                     fillColor: UIColor(
-                        editorInterfaceSettings.palette.rowSelectionFill
+                        editorInterfaceSettings.palette.subtitleEditorSelectionFill
                     ),
                     strokeColor: UIColor(
-                        editorInterfaceSettings.palette.accentPrimary
+                        editorInterfaceSettings.palette.subtitleEditorSelectionStroke
                             .opacity(0.95)
                     ),
                     usesLeadingAccent: true
@@ -1249,7 +1249,7 @@ struct SubtitleEditorPanelView: View {
             gapPrimaryActionText: segment.isGap ? "+" : nil,
             gapSecondaryActionText: nil,
             gapActionTextColor: UIColor(
-                editorInterfaceSettings.palette.accentPrimary
+                editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
             ),
             // Owner 2026-08-05: one enablement truth for both editor surfaces.
             gapActionIsEnabled: SubtitleEditorSilenceAddEnablementPolicy.state(
@@ -1260,7 +1260,7 @@ struct SubtitleEditorPanelView: View {
             gapActionIsVisuallyActive:
                 segment.id == renderedSelectedSubtitleID,
             gapActionDisabledColor: UIColor(
-                editorInterfaceSettings.palette.mutedText
+                editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
             )
         )
     }
@@ -1980,7 +1980,10 @@ struct SubtitleEditorPanelView: View {
     private var closeSubtitlesButton: some View {
         if !subtitles.isEmpty {
             Button(action: onCloseSubtitles) {
-                EditorCloseIndicatorView(palette: editorInterfaceSettings.palette)
+                EditorCloseIndicatorView(
+                    palette: editorInterfaceSettings.palette,
+                    colorRole: .subtitleEditor
+                )
             }
             .buttonStyle(.plain)
             .contentShape(Circle())

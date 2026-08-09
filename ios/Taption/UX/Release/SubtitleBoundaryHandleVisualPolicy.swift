@@ -78,8 +78,8 @@ nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
 
     static let obsidianGoldDefault = SubtitleBoundaryHandleColorPalette(
         arrowIdle: .hex(0x8A8D94), diamondIdle: .hex(0xAAAEB6),
-        arrowSelected: .hex(0xC9A227), diamondSelected: .hex(0xFF5A5F),
-        mergePreview: .hex(0x42F57B), moving: .hex(0xFFD200), error: .hex(0xFF5A5F)
+        arrowSelected: .hex(0xFF626E), diamondSelected: .hex(0xFF626E),
+        mergePreview: .hex(0x42F57B), moving: .hex(0xFF626E), error: .hex(0xFF626E)
     )
 
     // Keep the old symbol as an internal compatibility alias for callers that
@@ -88,9 +88,9 @@ nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
 }
 
 extension EditorAccentTheme {
-    /// Timeline handle positions consume the same A/B/state roles as every
-    /// other theme surface. The policy remains SwiftUI-free and Sendable by
-    /// converting the catalog RGB values at this boundary.
+    /// Every boundary state owns a stable item ID. Current themes deliberately
+    /// give selected arrows, selected diamonds and moving handles the same red,
+    /// but changing one JSON leaf cannot recolor the others.
     nonisolated var boundaryHandleColors: SubtitleBoundaryHandleColorPalette {
         let catalog = EditorThemePaletteCatalog.bundled
         let theme = catalog.theme(id: rawValue)
@@ -110,26 +110,14 @@ extension EditorAccentTheme {
             )
         }
 
-        func state(_ id: String) -> SubtitleBoundaryHandleRGB {
-            if self == .pastelMonoLight {
-                return pair(
-                    id == EditorThemeStateColorID.destructive
-                        || id == EditorThemeStateColorID.alert
-                        ? EditorThemeColorID.accentA
-                        : EditorThemeColorID.accentB
-                )
-            }
-            return handle(catalog.stateRGB(id, onLightSurface: onLight))
-        }
-
         return SubtitleBoundaryHandleColorPalette(
-            arrowIdle: handle(theme.rgb(EditorThemeColorID.inkMuted)),
-            diamondIdle: handle(theme.rgb(EditorThemeColorID.inkSecondary)),
-            arrowSelected: pair(EditorThemeColorID.accentA),
-            diamondSelected: pair(EditorThemeColorID.accentB),
-            mergePreview: state(EditorThemeStateColorID.success),
-            moving: pair(EditorThemeColorID.accentB),
-            error: state(EditorThemeStateColorID.destructive)
+            arrowIdle: pair(EditorThemeColorID.boundaryArrowIdle),
+            diamondIdle: pair(EditorThemeColorID.boundaryDiamondIdle),
+            arrowSelected: pair(EditorThemeColorID.boundaryArrowSelected),
+            diamondSelected: pair(EditorThemeColorID.boundaryDiamondSelected),
+            mergePreview: pair(EditorThemeColorID.boundaryMergePreview),
+            moving: pair(EditorThemeColorID.boundaryMoving),
+            error: pair(EditorThemeColorID.boundaryError)
         )
     }
 }

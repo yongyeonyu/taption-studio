@@ -334,13 +334,13 @@ struct SubtitleEditorRowView: View, Equatable {
                         cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                         style: .continuous
                     )
-                    .fill(editorInterfaceSettings.palette.selectedGapFill)
+                    .fill(editorInterfaceSettings.palette.subtitleEditorSelectionFill)
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
                 } else {
                     Rectangle()
-                        .fill(editorInterfaceSettings.palette.rowSelectionFill)
+                        .fill(editorInterfaceSettings.palette.subtitleEditorSelectionFill)
                         .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                         .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                         .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
@@ -366,9 +366,7 @@ struct SubtitleEditorRowView: View, Equatable {
                     style: .continuous
                 )
                     .stroke(
-                        segment.isGap
-                            ? editorInterfaceSettings.palette.selectedGapStroke
-                            : editorInterfaceSettings.palette.accentPrimary.opacity(0.95),
+                        editorInterfaceSettings.palette.subtitleEditorSelectionStroke,
                         lineWidth: SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
                     )
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
@@ -376,7 +374,7 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             } else if selectionChromeRole == .selected {
                 Rectangle()
-                    .fill(editorInterfaceSettings.palette.accentPrimary)
+                    .fill(editorInterfaceSettings.palette.subtitleEditorSelectionStroke)
                     .frame(
                         width: SubtitleEditorPanelLayoutMetrics
                             .selectionLeadingAccentWidth

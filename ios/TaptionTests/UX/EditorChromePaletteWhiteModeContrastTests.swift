@@ -161,7 +161,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 ("playheadRestingAccent", palette.playheadRestingAccent, panelAndApp),
                 ("playheadMovingAccent", palette.playheadMovingAccent, panelAndApp),
                 ("playbackPlayAccent", palette.playbackPlayAccent, [palette.controlIslandBackground]),
-                ("playbackStopAccent", palette.playbackStopAccent, panelAndApp),
+                ("playbackStopAccent", palette.playbackStopAccent, [palette.controlIslandBackground]),
                 ("accentPrimaryStroke", palette.accentPrimaryStroke, panelAndApp),
                 ("accentPrimaryStrongFill", palette.accentPrimaryStrongFill, panelAndApp),
                 ("selectedGapStroke", palette.selectedGapStroke, panelAndApp),
@@ -457,7 +457,9 @@ struct EditorChromePaletteWhiteModeContrastTests {
     // MARK: - Owner: low-blue (eye strain) palettes
 
     /// The contract is a number, not a mood: blue is strictly the smallest
-    /// channel and never above 90% of red, on every token of both themes.
+    /// channel and never above 90% of red on both themes. The playhead is the
+    /// explicit exception: its newer contract is the exact RGB inverse of the
+    /// main background, which necessarily restores blue where the inverse has it.
     @Test func lowBlueThemesKeepBlueTheSmallestChannelEverywhere() {
         for theme in LowBlueChromeContract.themes {
             let palette = Self.palette(theme)
@@ -481,8 +483,6 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 ("destructiveAccent", palette.destructiveAccent),
                 ("menuSelectionAccent", palette.menuSelectionAccent),
                 ("timingEditAccent", palette.timingEditAccent),
-                ("playheadRestingAccent", palette.playheadRestingAccent),
-                ("playheadMovingAccent", palette.playheadMovingAccent),
                 ("inactiveWaveformAccent", palette.inactiveWaveformAccent)
             ]
             for (role, color) in tokens {

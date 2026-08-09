@@ -14,14 +14,12 @@ struct EditorAccentThemeRoleTests {
         #expect(blue.darkAccent == Color(red: 239.0 / 255.0, green: 215.0 / 255.0, blue: 120.0 / 255.0))
         #expect(blue.clipEmphasis == Color(red: 239.0 / 255.0, green: 215.0 / 255.0, blue: 120.0 / 255.0))
         #expect(blue.subtitleCutTint == Color(red: 200.0 / 255.0, green: 207.0 / 255.0, blue: 214.0 / 255.0))
-        #expect(blue.selectedGapFillBase == blue.accentA)
-        #expect(blue.selectedGapStrokeBase == blue.accentA)
         #expect(blue.silenceLane == blue.accentB)
         #expect(blue.infoAccent == blue.accentB)
         #expect(blue.menuSelectionAccent == blue.accentA)
         #expect(blue.subtitlePreviewAccent == Color(red: 240.0 / 255.0, green: 207.0 / 255.0, blue: 120.0 / 255.0))
         #expect(blue.clipPlayheadAccent == blue.accentA)
-        #expect(blue.playheadRestingAccent == Color(red: 167.0 / 255.0, green: 200.0 / 255.0, blue: 92.0 / 255.0))
+        #expect(blue.playheadRestingAccent == Color(red: 235.0 / 255.0, green: 234.0 / 255.0, blue: 230.0 / 255.0))
     }
 
     @Test func everyThemeUsesAForEmphasisAndBForSupport() {
@@ -32,6 +30,8 @@ struct EditorAccentThemeRoleTests {
             #expect(theme.subtitleCutTint == theme.accentB)
             #expect(theme.silenceLane == theme.accentB)
             #expect(theme.infoAccent == theme.accentB)
+            #expect(theme.playheadRestingAccent == theme.playheadMovingAccent)
+            #expect(theme.boundaryHandleColors.arrowSelected == theme.boundaryHandleColors.diamondSelected)
             #expect(theme.accentA != theme.accentB)
         }
     }
@@ -77,6 +77,7 @@ struct EditorAccentThemeRoleTests {
 
     @Test func playheadWidgetsUsePaletteRolesInsteadOfLegacyBlackAndCyan() throws {
         let source = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
+        let colorSource = try sourceText("Taption/UI/Release/PlayheadVisualColor.swift")
 
         #expect(source.contains(".foregroundStyle(settings.palette.infoAccentColor)"))
         #expect(
@@ -86,6 +87,8 @@ struct EditorAccentThemeRoleTests {
         #expect(!source.contains(".foregroundStyle(Color.cyan)"))
         #expect(!source.contains(".background(Color.black.opacity(0.72))"))
         #expect(!source.contains(".background(Color.black.opacity(0.85))"))
+        #expect(colorSource.contains("EditorThemeColorID.playheadTail"))
+        #expect(!colorSource.contains("EditorChromePalette(isWhiteModeEnabled: true)"))
     }
 
     private func sourceText(_ path: String) throws -> String {

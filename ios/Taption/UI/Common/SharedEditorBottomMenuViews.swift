@@ -2131,6 +2131,9 @@ struct FooterVideoTransportControlsView: View {
                 accentColor: isPlaying
                     ? editorInterfaceSettings.palette.playbackStopAccent
                     : editorInterfaceSettings.palette.playbackPlayAccent,
+                filledAccentInkColor: isPlaying
+                    ? editorInterfaceSettings.palette.playbackStopInk
+                    : editorInterfaceSettings.palette.playbackPlayInk,
                 showsAccent: true,
                 // Owner batch 2026-08-04 #9d: play/pause is the one
                 // accent-filled control inside the transport pill.
@@ -2150,8 +2153,8 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                // The pencil's own ink is the mode readout. Normal uses B and
-                // edit uses A at this same location for every theme.
+                // The pencil stays in the shared red family. Normal uses its
+                // darker inactive red; edit uses the full red token.
                 accentColor: editorInterfaceSettings.palette.pencilEditInk,
                 showsAccent: isEditModeActive,
                 inactiveIconColor: editorInterfaceSettings.palette.pencilNormalInk,
@@ -2478,6 +2481,7 @@ struct VideoTransportButton: View {
     var firesActionOnTouchDown = false
     var showsTabTimingIcon = false
     var accentColor: Color? = nil
+    var filledAccentInkColor: Color? = nil
     var showsAccent = false
     /// Owner batch 2026-08-04 #9d: the play/pause control is the transport's
     /// single accent-FILLED button — a full `accentPrimary` background with the
@@ -2563,7 +2567,8 @@ struct VideoTransportButton: View {
                 )
                 .fill(
                     fillsAccentBackground && isEnabled
-                        ? editorInterfaceSettings.palette.controlAccentA
+                        ? (resolvedAccentColor
+                            ?? editorInterfaceSettings.palette.playbackPlayAccent)
                         : showsAccent
                             ? editorInterfaceSettings.palette.controlIslandSelectedFill
                             : editorInterfaceSettings.palette.controlIslandSubtleFill
@@ -2753,7 +2758,8 @@ struct VideoTransportButton: View {
         // The filled accent play control needs the palette's on-accent ink for
         // a high-contrast glyph; disabled falls through to the standard path.
         if fillsAccentBackground, isEnabled {
-            return editorInterfaceSettings.palette.accentOnPrimary
+            return filledAccentInkColor
+                ?? editorInterfaceSettings.palette.playbackPlayInk
         }
         if showsAccent, let accentColor = resolvedAccentColor {
             if isEnabled {

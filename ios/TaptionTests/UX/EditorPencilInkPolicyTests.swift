@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import Taption
 
-/// The marked pencil location follows the catalog's shared pair: B in normal
-/// mode and A in edit mode. Split themes resolve both against the lower control
-/// surface, so changing theme HEX values never changes the position contract.
+/// The marked pencil location follows the catalog's shared red pair: darker
+/// red in normal mode and full red in edit mode. Split themes resolve both
+/// against the lower control surface.
 @MainActor
 struct EditorPencilInkPolicyTests {
     private static func palette(_ theme: EditorAccentTheme) -> EditorChromePalette {
@@ -14,31 +14,37 @@ struct EditorPencilInkPolicyTests {
         )
     }
 
-    @Test func everyThemeUsesBForNormalAndAForEditPencilInk() {
+    @Test func everyThemeUsesDisabledAndActiveRedForPencilInk() {
         for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
-            #expect(palette.pencilNormalInk == palette.controlAccentB)
-            #expect(palette.pencilEditInk == palette.controlAccentA)
+            let definition = EditorThemePaletteCatalog.bundled.theme(id: theme.rawValue)
+            let lowerIsLight = theme.appearanceFamily == .split
+                ? !theme.usesDarkTouchWidgetAppearance
+                : theme.prefersLightAppearance
+            #expect(palette.pencilNormalInk == definition.pairedColor(
+                EditorThemeColorID.timelineEditInactive,
+                onLightSurface: lowerIsLight
+            ))
+            #expect(palette.pencilEditInk == definition.pairedColor(
+                EditorThemeColorID.timelineEditActive,
+                onLightSurface: lowerIsLight
+            ))
             #expect(palette.pencilNormalInk != palette.pencilEditInk)
         }
     }
 
-    @Test func bothPencilModesClearTheGraphicBarOnTheControlIsland() {
+    @Test func activePencilClearsTheGraphicBarAndInactivePencilIsDarker() {
         for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
-            for (mode, ink) in [
-                ("normal", palette.pencilNormalInk),
-                ("edit", palette.pencilEditInk)
-            ] {
-                let ratio = ContrastMath.ratio(
-                    of: ink,
-                    on: palette.controlIslandBackground
-                )
-                #expect(
-                    ratio >= 3,
-                    "\(theme.rawValue) \(mode) pencil ink is \(ratio):1"
-                )
-            }
+            let ratio = ContrastMath.ratio(
+                of: palette.pencilEditInk,
+                on: palette.controlIslandBackground
+            )
+            #expect(ratio >= 3, "\(theme.rawValue) edit pencil ink is \(ratio):1")
+            #expect(
+                ContrastMath.relativeLuminance(palette.pencilNormalInk)
+                    < ContrastMath.relativeLuminance(palette.pencilEditInk)
+            )
         }
     }
 
