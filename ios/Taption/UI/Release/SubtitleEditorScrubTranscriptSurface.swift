@@ -121,6 +121,12 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     var gapActionIsEnabled = true
     /// Muted ink for the disabled glyph, resolved by the panel from the palette.
     var gapActionDisabledColor: UIColor = .gray
+    /// Transient subtitle-editor movement chrome. It never enters the document
+    /// or the ordinary row cache; the retained surface applies it only for the
+    /// active moving row and rows crossed by that movement.
+    var isRowReorderAffected = false
+    var rowReorderStrokeColor: UIColor = .systemRed
+    var isGap = false
 }
 
 /// Normal-mode timeline navigation and playback follow use a retained UIKit
@@ -139,6 +145,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     /// Mirror source: the shipping list's scroll driver. Promoted surfaces
     /// register on it so at-rest scrolling moves both surfaces in one turn.
     let scrollDriver: SubtitleEditorScrollDriver?
+    let rowReorderCoordinator: SubtitleEditorRowReorderCoordinator
     /// Owner 2026-08-05 defect #5 (build 34 "moved 뒤 안 됨" / build 35 "아예 안
     /// 됨"): the promoted surface paints the silence row's "+", so it also
     /// answers for it. Every other point still passes through to the shipping
@@ -157,6 +164,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
             panelBackground: panelBackground,
             rowPresentation: rowPresentation
         )
+        rowReorderCoordinator.register(host: view)
         view.configurePromotion(promotionState, scrollDriver: scrollDriver)
         return view
     }
@@ -180,6 +188,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
                 panelBackground: panelBackground,
                 rowPresentation: rowPresentation
             )
+            rowReorderCoordinator.register(host: view)
             view.configurePromotion(promotionState, scrollDriver: scrollDriver)
         }
     }
@@ -269,7 +278,15 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             .selectionChromeFrame(
                 in: rect
             )
-        if showsFocusChrome && presentation.drawsSelectionChrome {
+        if presentation.isRowReorderAffected {
+            UIColor.black.setFill()
+            context.fill(chromeFrame)
+            stroke(
+                chromeFrame,
+                color: presentation.rowReorderStrokeColor,
+                lineWidth: 2
+            )
+        } else if showsFocusChrome && presentation.drawsSelectionChrome {
             presentation.selectionAppearance.fillColor?.setFill()
             if presentation.selectionAppearance.fillColor != nil {
                 context.fill(chromeFrame)
@@ -460,9 +477,12 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             dividerWidth: dividerWidth
         )
         var x = pairFrame.minX + inset
+        let timeTextColor = presentation.isRowReorderAffected
+            ? UIColor.white
+            : presentation.timeTextColor
         drawCenteredText(
             labels[0],
-            color: presentation.timeTextColor,
+            color: timeTextColor,
             font: .monospacedSystemFont(
                 ofSize: max(8, presentation.fontSize - 2),
                 weight: .semibold
@@ -496,7 +516,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
         drawCenteredText(
             labels[1],
-            color: presentation.timeTextColor,
+            color: timeTextColor,
             font: .monospacedSystemFont(
                 ofSize: max(8, presentation.fontSize - 2),
                 weight: .semibold
@@ -677,16 +697,19 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 width: frame.width,
                 height: font.lineHeight
             )
+            let textColor = presentation.isRowReorderAffected
+                ? UIColor.white
+                : presentation.textColor
             var attributes: [NSAttributedString.Key: Any] = [
                 .font: font,
-                .foregroundColor: presentation.textColor,
+                .foregroundColor: textColor,
                 .paragraphStyle: paragraph
             ]
             if presentation.showsLowConfidenceUnderline {
                 attributes[.underlineStyle] =
                     NSUnderlineStyle.single.rawValue
                     | NSUnderlineStyle.patternDot.rawValue
-                attributes[.underlineColor] = presentation.textColor
+                attributes[.underlineColor] = textColor
             }
             ((line.isEmpty ? " " : line) as NSString).draw(
                 in: lineFrame,
@@ -922,7 +945,8 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
 final class SubtitleEditorScrubTranscriptHostView:
     UIView,
     UICollectionViewDataSource,
-    UICollectionViewDelegateFlowLayout {
+    UICollectionViewDelegateFlowLayout,
+    SubtitleEditorRowReorderPreviewHost {
     private static let reuseIdentifier = "SubtitleEditorScrubTranscriptCell"
 
     private let flowLayout: UICollectionViewFlowLayout
@@ -935,6 +959,15 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var rowMidpointOffsets: [CGFloat] = []
     private var rowHeightSum: CGFloat = 0
     private var indexByID: [UUID: Int] = [:]
+    private var canonicalSubtitles: [SubtitleSegment] = []
+    private var renderedSubtitles: [SubtitleSegment] = []
+    private var rowPresentationProvider:
+        SubtitleEditorScrubTranscriptRowPresentationProvider?
+    private var isRowReorderActive = false
+    private var rowReorderTargetID: UUID?
+    private var rowReorderSourceTargetIDs: [UUID] = []
+    private var rowReorderSourceTargetIDByPresentationIndex: [UUID?] = []
+    private var hasPendingCanonicalPresentationRebuild = false
     private var layoutKey: SubtitleEditorScrubTranscriptLayoutKey?
     private var activeSubtitleID: UUID?
     private var lastLaidOutSize: CGSize = .zero
@@ -957,6 +990,11 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// 240Hz budget proof (promotion tests): counts full row-packet rebuilds.
     /// A resting reconfigure with an unchanged layout key must not move it.
     private(set) var packetRebuildCount = 0
+    /// Reorder updates must patch resident row packets without synchronously
+    /// rebuilding or laying out the complete transcript.
+    private(set) var rowReorderIncrementalUpdateCount = 0
+    private(set) var rowReorderSynchronousFullLayoutCount = 0
+    private(set) var rowReorderLastChangedPresentationCount = 0
     /// Owner C-2 (remaining): the editor's static surface is this retained row
     /// packet set. Instrumentation only — no visual or layout effect.
     private static let staticSurfaceLedger = SegmentTimelineStaticSurfaceRebuildLedger.shared
@@ -1005,6 +1043,22 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     var contentOffsetYForTesting: CGFloat {
         collectionView.contentOffset.y
+    }
+
+    var rowReorderAffectedIDsForTesting: Set<UUID> {
+        Set(
+            presentations.lazy
+                .filter(\.isRowReorderAffected)
+                .map(\.id)
+        )
+    }
+
+    func renderedIndexForTesting(id: UUID) -> Int? {
+        indexByID[id]
+    }
+
+    var isRowReorderActiveForTesting: Bool {
+        isRowReorderActive
     }
 
     override init(frame: CGRect) {
@@ -1078,12 +1132,14 @@ final class SubtitleEditorScrubTranscriptHostView:
         subtitles: [SubtitleSegment],
         layoutKey: SubtitleEditorScrubTranscriptLayoutKey,
         panelBackground: UIColor,
-        rowPresentation:
+        rowPresentation: @escaping
             SubtitleEditorScrubTranscriptRowPresentationProvider
     ) {
         let sourceChanged = self.sourceName != sourceName
         let layoutChanged = self.layoutKey != layoutKey
         self.sourceName = sourceName
+        canonicalSubtitles = subtitles
+        rowPresentationProvider = rowPresentation
         backgroundColor = panelBackground
         collectionView.backgroundColor = panelBackground
 
@@ -1091,23 +1147,15 @@ final class SubtitleEditorScrubTranscriptHostView:
             pendingHandoffHide?.cancel()
             pendingHandoffHide = nil
             self.layoutKey = layoutKey
-            packetRebuildCount += 1
-            Self.staticSurfaceLedger.recordRebuild(role: "subtitle_editor")
-            presentations = subtitles.map(rowPresentation)
-            rowHeights = presentations.map { max(1, $0.rowHeight) }
-            var accumulatedHeight: CGFloat = 0
-            rowMidpointOffsets = rowHeights.map { rowHeight in
-                let midpoint = accumulatedHeight + rowHeight / 2
-                accumulatedHeight += rowHeight
-                return midpoint
+            if isRowReorderActive {
+                hasPendingCanonicalPresentationRebuild = true
+            } else {
+                installFullPresentations(
+                    subtitles: subtitles,
+                    affectedIDs: [],
+                    recordsStaticRebuild: true
+                )
             }
-            rowHeightSum = accumulatedHeight
-            indexByID = Dictionary(
-                uniqueKeysWithValues: presentations.enumerated().map {
-                    ($0.element.id, $0.offset)
-                }
-            )
-            activeSubtitleID = nil
             if sourceChanged {
                 isScrubDriveActive = false
                 isPlaybackDriveActive = false
@@ -1116,10 +1164,250 @@ final class SubtitleEditorScrubTranscriptHostView:
             // flash it out. Legacy keeps the transient alpha lifecycle.
             alpha = SubtitleEditorScrubSurfacePromotionPolicy
                 .surfaceRestsVisible(isPromoted: isPromoted) ? 1 : 0
+        }
+    }
+
+    var subtitleEditorRowReorderViewportHeight: CGFloat {
+        bounds.height
+    }
+
+    func subtitleEditorRowReorderTargetID(
+        atViewportY viewportY: CGFloat
+    ) -> UUID? {
+        guard isRowReorderActive,
+              !presentations.isEmpty,
+              bounds.height > 0 else {
+            return nil
+        }
+        let clampedY = min(
+            max(0, viewportY),
+            max(0, bounds.height - 0.5)
+        )
+        let contentY = clampedY
+            + collectionView.contentOffset.y
+            - flowLayout.sectionInset.top
+        guard let index = rowIndex(atContentY: contentY) else {
+            return nil
+        }
+        if let id = rowReorderSourceTargetID(at: index) {
+            return id
+        }
+
+        var distance = 1
+        while index - distance >= 0 || index + distance < presentations.count {
+            let upper = index - distance
+            let lower = index + distance
+            let candidates = [upper, lower].compactMap { candidate -> (UUID, CGFloat)? in
+                guard presentations.indices.contains(candidate),
+                      let id = rowReorderSourceTargetID(at: candidate) else {
+                    return nil
+                }
+                return (id, abs(rowMidpointOffsets[candidate] - contentY))
+            }
+            if let nearest = candidates.min(by: { $0.1 < $1.1 }) {
+                return nearest.0
+            }
+            distance += 1
+        }
+        return rowReorderTargetID
+    }
+
+    func presentSubtitleEditorRowReorder(
+        rows: [SubtitleSegment],
+        sourceTargetIDs: [UUID],
+        movingID: UUID,
+        targetID: UUID,
+        affectedIDs: Set<UUID>
+    ) {
+        let beginsSession = !isRowReorderActive
+        isRowReorderActive = true
+        rowReorderTargetID = targetID
+        rowReorderSourceTargetIDs = sourceTargetIDs
+        if beginsSession
+            || rowReorderSourceTargetIDByPresentationIndex.count != rows.count {
+            rowReorderSourceTargetIDByPresentationIndex =
+                SubtitleEditorRowReorderSlotProjection.sourceTargetIDs(
+                    rowIsGap: rows.map(\.isGap),
+                    sourceTargetIDs: sourceTargetIDs
+                )
+        }
+        if layer.mask != nil {
+            layer.mask = nil
+        }
+        installReorderPresentations(
+            subtitles: rows,
+            affectedIDs: affectedIDs
+        )
+    }
+
+    func endSubtitleEditorRowReorderPresentation(
+        canonicalRows: [SubtitleSegment]?
+    ) {
+        guard isRowReorderActive else { return }
+        isRowReorderActive = false
+        rowReorderTargetID = nil
+        rowReorderSourceTargetIDs = []
+        rowReorderSourceTargetIDByPresentationIndex = []
+        if let canonicalRows {
+            canonicalSubtitles = canonicalRows
+        }
+        let recordsStaticRebuild = hasPendingCanonicalPresentationRebuild
+        hasPendingCanonicalPresentationRebuild = false
+        installFullPresentations(
+            subtitles: canonicalSubtitles,
+            affectedIDs: [],
+            recordsStaticRebuild: recordsStaticRebuild
+        )
+        updateExposureMask()
+    }
+
+    private func rowReorderSourceTargetID(at index: Int) -> UUID? {
+        guard presentations.indices.contains(index),
+              !presentations[index].isGap else {
+            return nil
+        }
+        guard rowReorderSourceTargetIDByPresentationIndex.indices.contains(index) else {
+            return nil
+        }
+        return rowReorderSourceTargetIDByPresentationIndex[index]
+    }
+
+    /// Replaces only the row packets whose content, timing or movement chrome
+    /// changed. The collection view already owns the same item count, so
+    /// resident cells can be configured directly and offscreen cells consume
+    /// the patched data when they are next dequeued. No synchronous full-list
+    /// reload or layout is allowed on the input callback.
+    private func installReorderPresentations(
+        subtitles: [SubtitleSegment],
+        affectedIDs: Set<UUID>
+    ) {
+        guard let rowPresentationProvider,
+              subtitles.count == renderedSubtitles.count,
+              presentations.count == renderedSubtitles.count,
+              rowHeights.count == renderedSubtitles.count,
+              rowMidpointOffsets.count == renderedSubtitles.count else {
+            return
+        }
+
+        var changedIndices: [Int] = []
+        changedIndices.reserveCapacity(max(1, affectedIDs.count + 2))
+        for index in subtitles.indices {
+            let shouldHighlight = affectedIDs.contains(subtitles[index].id)
+            if renderedSubtitles[index] != subtitles[index]
+                || presentations[index].isRowReorderAffected != shouldHighlight {
+                changedIndices.append(index)
+            }
+        }
+        guard let lowerBound = changedIndices.first,
+              let upperBound = changedIndices.last else {
+            return
+        }
+
+        let previousRangeEnd = rowMidpointOffsets[upperBound]
+            + rowHeights[upperBound] / 2
+        // Remove every stale key before inserting replacements. A one-pass
+        // remove/insert corrupts the map when two changed rows swap IDs: the
+        // second removal can erase the key inserted for the first row.
+        for index in changedIndices {
+            indexByID.removeValue(forKey: presentations[index].id)
+        }
+        for index in changedIndices {
+            var presentation = rowPresentationProvider(subtitles[index])
+            presentation.isGap = subtitles[index].isGap
+            presentation.isRowReorderAffected = affectedIDs.contains(
+                subtitles[index].id
+            )
+            presentations[index] = presentation
+            rowHeights[index] = max(1, presentation.rowHeight)
+            indexByID[presentation.id] = index
+        }
+        renderedSubtitles = subtitles
+
+        var accumulatedHeight: CGFloat = lowerBound == 0
+            ? 0
+            : rowMidpointOffsets[lowerBound - 1]
+                + rowHeights[lowerBound - 1] / 2
+        for index in lowerBound...upperBound {
+            rowMidpointOffsets[index] = accumulatedHeight + rowHeights[index] / 2
+            accumulatedHeight += rowHeights[index]
+        }
+        let heightDelta = accumulatedHeight - previousRangeEnd
+        if abs(heightDelta) > 0.001, upperBound + 1 < rowMidpointOffsets.count {
+            for index in (upperBound + 1)..<rowMidpointOffsets.count {
+                rowMidpointOffsets[index] += heightDelta
+            }
+        }
+        rowHeightSum += heightDelta
+
+        rowReorderIncrementalUpdateCount += 1
+        rowReorderLastChangedPresentationCount = changedIndices.count
+        for index in changedIndices {
+            let indexPath = IndexPath(item: index, section: 0)
+            guard let cell = collectionView.cellForItem(at: indexPath)
+                as? SubtitleEditorScrubTranscriptCell else {
+                continue
+            }
+            cell.configure(
+                presentation: presentations[index],
+                selected: presentations[index].id == activeSubtitleID
+            )
+        }
+        flowLayout.invalidateLayout()
+        setNeedsLayout()
+    }
+
+    private func installFullPresentations(
+        subtitles: [SubtitleSegment],
+        affectedIDs: Set<UUID>,
+        recordsStaticRebuild: Bool
+    ) {
+        guard let rowPresentationProvider else { return }
+        let preservedOffset = collectionView.contentOffset.y
+        if recordsStaticRebuild {
+            packetRebuildCount += 1
+            Self.staticSurfaceLedger.recordRebuild(role: "subtitle_editor")
+        }
+        renderedSubtitles = subtitles
+        presentations = subtitles.map { subtitle in
+            var presentation = rowPresentationProvider(subtitle)
+            presentation.isGap = subtitle.isGap
+            presentation.isRowReorderAffected = affectedIDs.contains(subtitle.id)
+            return presentation
+        }
+        if !isRowReorderActive {
+            rowReorderSourceTargetIDByPresentationIndex = []
+        }
+        rowHeights = presentations.map { max(1, $0.rowHeight) }
+        var accumulatedHeight: CGFloat = 0
+        rowMidpointOffsets = rowHeights.map { rowHeight in
+            let midpoint = accumulatedHeight + rowHeight / 2
+            accumulatedHeight += rowHeight
+            return midpoint
+        }
+        rowHeightSum = accumulatedHeight
+        indexByID = Dictionary(
+            uniqueKeysWithValues: presentations.enumerated().map {
+                ($0.element.id, $0.offset)
+            }
+        )
+        activeSubtitleID = nil
+        UIView.performWithoutAnimation {
             collectionView.reloadData()
             flowLayout.invalidateLayout()
-            setNeedsLayout()
+            if isRowReorderActive {
+                rowReorderSynchronousFullLayoutCount += 1
+            }
+            collectionView.layoutIfNeeded()
+            let maximumOffset = max(
+                0,
+                collectionView.contentSize.height - collectionView.bounds.height
+            )
+            collectionView.setContentOffset(
+                CGPoint(x: 0, y: min(max(0, preservedOffset), maximumOffset)),
+                animated: false
+            )
         }
+        setNeedsLayout()
     }
 
     /// Equality-guarded promotion update: at rest this is comparisons only.
@@ -1253,6 +1541,10 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// Even-odd mask that windows the live shipping focus row (edit mode).
     /// O(1): two rects from the precomputed row offsets.
     private func updateExposureMask() {
+        guard !isRowReorderActive else {
+            if layer.mask != nil { layer.mask = nil }
+            return
+        }
         guard let windowRect = exposureWindowRect() else {
             if layer.mask != nil {
                 layer.mask = nil
@@ -1592,6 +1884,7 @@ final class SubtitleEditorScrubTranscriptHostView:
     }
 
     private func consume(_ transaction: PlaybackActiveSubtitleVisualTransaction) {
+        guard !isRowReorderActive else { return }
         guard transaction.sourceName == sourceName else {
             return
         }

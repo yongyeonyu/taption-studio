@@ -552,8 +552,8 @@
 "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. The canvas controls on the left adjust how the picture is fitted." = "비디오 플레이어 — 화면을 탭하면 재생·일시정지됩니다. 오른쪽 위에는 소스 이름과 x가 있고, x는 클립이 여러 개면 현재 클립을 삭제하고 하나뿐이면 영상을 닫습니다. 왼쪽 위 캔버스 설정으로 화면을 맞추는 방식을 조절합니다.";
 "helpVideoEditorSlide2" = "상단 메뉴 — 비디오 위의 줄에서 파일과 프로젝트 열기, 음성 인식, 영상 분석, 스타일, 내보내기를 실행합니다.";
 "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export." = "상단 메뉴 — 비디오 위의 줄에서 파일과 프로젝트 열기, 음성 인식, 영상 분석, 스타일, 내보내기를 실행합니다.";
-"helpVideoEditorSlide3" = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다.";
-"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback." = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다.";
+"helpVideoEditorSlide3" = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 행을 길게 누른 뒤 위아래로 드래그하면 순서를 바꿀 수 있습니다. 목록은 위쪽이나 아래쪽 끝에서만 스크롤됩니다. VoiceOver와 스위치 제어에서는 위로 이동 또는 아래로 이동을 사용합니다.";
+"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Long-press a row, then drag it up or down to change its order. The list scrolls only at the top or bottom edge. VoiceOver and Switch Control users can use Move Up or Move Down." = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 행을 길게 누른 뒤 위아래로 드래그하면 순서를 바꿀 수 있습니다. 목록은 위쪽이나 아래쪽 끝에서만 스크롤됩니다. VoiceOver와 스위치 제어에서는 위로 이동 또는 아래로 이동을 사용합니다.";
 "helpVideoEditorSummary" = "화면 위쪽 띠입니다. 비디오 화면, 그 위의 메뉴 줄, 그리고 자막 편집기 목록이 여기에 있습니다.";
 "The top band of the screen: the video image, the menu row above it, and the subtitle editor list." = "화면 위쪽 띠입니다. 비디오 화면, 그 위의 메뉴 줄, 그리고 자막 편집기 목록이 여기에 있습니다.";
 "helpVideoEditorTitle" = "비디오 플레이어·상단 메뉴·자막 편집기";
@@ -1823,6 +1823,8 @@
 "Subtitle row deleted." = "자막 행을 삭제했습니다.";
 "subtitleRowReorderedMessage" = "자막 순서를 변경했습니다.";
 "Subtitle row reordered." = "자막 순서를 변경했습니다.";
+"subtitleRowMovedPositionAnnouncement" = "자막을 {count}개 중 {position}번째 위치로 이동했습니다.";
+"Subtitle moved to position {position} of {count}." = "자막을 {count}개 중 {position}번째 위치로 이동했습니다.";
 "subtitleScissorsSelectedMessage" = "자막 가위를 선택했습니다.";
 "Subtitle scissors selected." = "자막 가위를 선택했습니다.";
 "subtitleSearchClearTitle" = "검색 지우기";

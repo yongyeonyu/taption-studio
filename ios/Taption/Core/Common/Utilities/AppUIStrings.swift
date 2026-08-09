@@ -424,6 +424,7 @@ enum AppUIStrings {
     static let videoCanvasAspectWidthTitle = "Aspect W"
     static let videoCanvasAspectHeightTitle = "Aspect H"
     static let videoCanvasScaleUpTitle = "Scale Up"
+    static let videoCanvasMoveUpTitle = "Move Up"
     static let videoCanvasMoveDownTitle = "Move Down"
     static let videoCanvasResetTitle = "Reset Adjust"
     static let videoCanvasUpdatedMessage = "Video canvas updated."
@@ -517,6 +518,8 @@ enum AppUIStrings {
     static let segmentBoundaryAdjustedMessage = "Segment boundary adjusted."
     static let subtitleSegmentMovedMessage = "Subtitle segment moved."
     static let subtitleRowReorderedMessage = "Subtitle row reordered."
+    static let subtitleRowMovedPositionAnnouncement =
+        "Subtitle moved to position {position} of {count}."
     static let subtitleSegmentsMergedMessage = "Subtitle segments merged."
     static let subtitleSegmentOverwriteAppliedMessage = "Covered subtitle deleted."
     static let subtitleSelectionDeletedMessage = "Selected subtitles deleted."
