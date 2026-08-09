@@ -398,8 +398,8 @@
 "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output." = "자막 패널의 내보내기 탭에서 자막만 담은 비디오나 자막을 입힌 비디오(MP4·MOV)를 렌더링해 최종 결과물을 만듭니다.";
 "help-style-export-slide-5.description" = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
-"help-style-export.summary" = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Image Sheet에는 가이드와 기본 시트가 있습니다. Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣으면 아바타가 자동 등록되고, 둘 중 하나를 삭제하면 등록이 해제됩니다.";
-"Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. Matching 1800 × 1800 PNG filenames in Talking and Expression register an avatar automatically; remove either file to unregister it." = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Image Sheet에는 가이드와 기본 시트가 있습니다. Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣으면 아바타가 자동 등록되고, 둘 중 하나를 삭제하면 등록이 해제됩니다.";
+"help-style-export.summary" = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Image Sheet에는 가이드와 기본 시트가 있습니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.";
+"Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it." = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Image Sheet에는 가이드와 기본 시트가 있습니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.";
 "help-style-export.title" = "6. 스타일과 내보내기";
 "6. Style and Export" = "6. 스타일과 내보내기";
 "help-subtitle-editing-slide-1.description" = "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다.";
@@ -795,6 +795,8 @@
 "The LumaFusion package does not contain a project archive." = "LumaFusion 패키지에 프로젝트 아카이브가 없습니다.";
 "derived_projectphotolibraryidentifierpolicy_56_56169eb4" = "{value1}.{value2}";
 "{value1}.{value2}" = "{value1}.{value2}";
+"derived_taptionfcpxmlprojectwriter_457_067fae06" = "Taption 프로젝트 저장에 실패했습니다({value1}). 롤백도 실패했습니다({value2}).";
+"Taption project save failed ({value1}); rollback also failed ({value2})." = "Taption 프로젝트 저장에 실패했습니다({value1}). 롤백도 실패했습니다({value2}).";
 "derived_taptionfcpxmlprojectwriter_510_97b14ce8" = "Taption FCPXML 에셋 매니페스트가 올바르지 않습니다.";
 "Invalid Taption FCPXML asset manifest." = "Taption FCPXML 에셋 매니페스트가 올바르지 않습니다.";
 "derived_taptionfcpxmlprojectwriter_512_e248aed6" = "Taption 프로젝트 에셋 경로가 올바르지 않습니다: {value1}";
@@ -805,6 +807,8 @@
 "Invalid Taption project state." = "Taption 프로젝트 상태가 올바르지 않습니다.";
 "derived_taptionfcpxmlprojectwriter_518_a8e39308" = "Taption 프로젝트 사용자 설정이 올바르지 않습니다.";
 "Invalid Taption project user settings." = "Taption 프로젝트 사용자 설정이 올바르지 않습니다.";
+"derived_taptionfcpxmlprojectwriter_700_35e88088" = "Taption 프로젝트 자막 메타데이터가 올바르지 않습니다.";
+"Invalid Taption project subtitle metadata." = "Taption 프로젝트 자막 메타데이터가 올바르지 않습니다.";
 "derived_taptionprojectfoldertransfererror_assets" = "Taption 프로젝트 에셋이 없습니다.";
 "This Taption project is missing its assets." = "Taption 프로젝트 에셋이 없습니다.";
 "derived_taptionprojectfoldertransfererror_invalid" = "올바르지 않은 Taption 프로젝트입니다.";

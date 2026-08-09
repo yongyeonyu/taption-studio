@@ -428,8 +428,8 @@
 "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output." = "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output.";
 "help-style-export-slide-5.description" = "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors.";
-"help-style-export.summary" = "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. Matching 1800 × 1800 PNG filenames in Talking and Expression register an avatar automatically; remove either file to unregister it.";
-"Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. Matching 1800 × 1800 PNG filenames in Talking and Expression register an avatar automatically; remove either file to unregister it." = "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. Matching 1800 × 1800 PNG filenames in Talking and Expression register an avatar automatically; remove either file to unregister it.";
+"help-style-export.summary" = "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.";
+"Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it." = "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.";
 "help-style-export.title" = "6. Style and Export";
 "6. Style and Export" = "6. Style and Export";
 "help-subtitle-editing-slide-1.description" = "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.";
@@ -923,6 +923,8 @@
 "The LumaFusion package does not contain a project archive." = "The LumaFusion package does not contain a project archive.";
 "derived_projectphotolibraryidentifierpolicy_56_56169eb4" = "{value1}.{value2}";
 "{value1}.{value2}" = "{value1}.{value2}";
+"derived_taptionfcpxmlprojectwriter_457_067fae06" = "Taption project save failed ({value1}); rollback also failed ({value2}).";
+"Taption project save failed ({value1}); rollback also failed ({value2})." = "Taption project save failed ({value1}); rollback also failed ({value2}).";
 "derived_taptionfcpxmlprojectwriter_510_97b14ce8" = "Invalid Taption FCPXML asset manifest.";
 "Invalid Taption FCPXML asset manifest." = "Invalid Taption FCPXML asset manifest.";
 "derived_taptionfcpxmlprojectwriter_512_e248aed6" = "Invalid Taption project asset path: {value1}";
@@ -933,6 +935,8 @@
 "Invalid Taption project state." = "Invalid Taption project state.";
 "derived_taptionfcpxmlprojectwriter_518_a8e39308" = "Invalid Taption project user settings.";
 "Invalid Taption project user settings." = "Invalid Taption project user settings.";
+"derived_taptionfcpxmlprojectwriter_700_35e88088" = "Invalid Taption project subtitle metadata.";
+"Invalid Taption project subtitle metadata." = "Invalid Taption project subtitle metadata.";
 "derived_taptionprojectfoldertransfererror_assets" = "This Taption project is missing its assets.";
 "This Taption project is missing its assets." = "This Taption project is missing its assets.";
 "derived_taptionprojectfoldertransfererror_invalid" = "This Taption project is invalid.";

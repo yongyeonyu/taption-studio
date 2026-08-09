@@ -37,9 +37,9 @@ struct SpeakerAvatarPerformanceTests {
         }
     }
 
-    @Test func stylePreviewTalkingSequenceIsDeterministicAndActuallyMoves() throws {
+    @Test func stylePreviewTalkingSequenceDeterministicallyCyclesThroughAllTwentyFiveTiles() throws {
         let settings = avatarSettings(mode: .automatic, seed: 0xCA7)
-        let firstPass = try (0..<120).map { frame in
+        let firstPass = try (0..<125).map { frame in
             try #require(
                 SpeakerAvatarFrameResolver.previewPresentation(
                     settings: settings,
@@ -49,7 +49,7 @@ struct SpeakerAvatarPerformanceTests {
                 )
             )
         }
-        let secondPass = try (0..<120).map { frame in
+        let secondPass = try (0..<125).map { frame in
             try #require(
                 SpeakerAvatarFrameResolver.previewPresentation(
                     settings: settings,
@@ -61,7 +61,8 @@ struct SpeakerAvatarPerformanceTests {
         }
 
         #expect(firstPass == secondPass)
-        #expect(firstPass.dropFirst().contains { $0.selection != firstPass[0].selection })
+        #expect(Set(firstPass.map(\.selection.tile)) == Set(1...25))
+        #expect(Set([1, 6, 11, 16, 21]).isSubset(of: Set(firstPass.map(\.selection.tile))))
     }
 
     @Test func staticImportedPackCannotAnimateEvenWhenStoredModeIsAutomatic() throws {

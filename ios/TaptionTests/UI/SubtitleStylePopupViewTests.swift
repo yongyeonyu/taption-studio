@@ -56,6 +56,7 @@ struct SubtitleStylePopupViewTests {
         #expect(!scrollBody.contains("speakerPreviewOutputOptionsMenu"))
         #expect(source.contains("speakerPreviewOutputOptionsMenu"))
         #expect(source.contains("subtitleStyleSRTColorTagsTitle"))
+        #expect(source.contains("value: draftSubtitleSaveFormat == .speakerColorTags"))
         #expect(source.contains("draft.usesSpeakerColorTags = isEnabled"))
         #expect(source.contains("draft.iconAlignmentMode = .longestLine"))
         #expect(source.contains("avatarTokensByLine:"))
@@ -94,6 +95,20 @@ struct SubtitleStylePopupViewTests {
         #expect(autoCaption.contains("toggle.auto_caption_menu.speaker_recognition"))
         #expect(autoCaption.contains("toggle.settings.speaker_learning_enabled"))
         #expect(autoCaption.contains("button.settings.speaker_learning.reset"))
+    }
+
+    @Test func speakerAvatarModeButtonsExposeSelectionAndMinimumTouchHeight() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SpeakerAvatarQuickPickerView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains(".frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)"))
+        #expect(source.contains(".accessibilityAddTraits(isSelected ? .isSelected : [])"))
     }
 
     @Test func speakerCardUsesTheFourApprovedSectionsAndColorOwnedBackground() throws {
@@ -141,6 +156,38 @@ struct SubtitleStylePopupViewTests {
             subtitleSaveFormat: .plain,
             draftSubtitleSaveFormat: .speakerColorTags
         ))
+
+        var legacyStyle = settings
+        legacyStyle.usesSpeakerColorTags = true
+        #expect(!SubtitleStylePopupView.hasPendingChanges(
+            settings: legacyStyle,
+            draft: legacyStyle,
+            subtitleSaveFormat: .plain,
+            draftSubtitleSaveFormat: .plain
+        ))
+        #expect(!SubtitleStylePopupView.hasPendingChanges(
+            settings: settings,
+            draft: settings,
+            subtitleSaveFormat: .speakerColorTags,
+            draftSubtitleSaveFormat: .speakerColorTags
+        ))
+    }
+
+    @Test func bothPopupSavePathsCommitTheEditorOwnedSRTFormat() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(
+            source.components(
+                separatedBy: "onSetSubtitleSaveFormat(draftSubtitleSaveFormat)"
+            ).count - 1 == 2
+        )
     }
 
     // Owner (07-25): the "Icon Alignment" row belongs to the speaker menu only.

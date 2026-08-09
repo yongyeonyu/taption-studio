@@ -251,6 +251,7 @@ struct TrackpadSpecialTouchAreaView: View {
     /// share one `controlColumnFrame` and already flip sides together). `nil`
     /// disables the feature for this instance.
     var onEnterControlColumnReposition: (() -> Void)? = nil
+    @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
 
@@ -622,6 +623,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .onDisappear {
                 cancelKeyboardPreservingPressForDisappear()
             }
+            .disabled(!enabled)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(accessibilityID)
@@ -693,6 +695,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .onDisappear {
                 cancelKeyboardPreservingPressForDisappear()
             }
+            .disabled(!enabled)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(accessibilityID)
@@ -819,6 +822,9 @@ private extension TrackpadSpecialTouchAreaView {
         let isInteractionEnabled = descriptor.action == .speakerAvatarExpression
             ? enabled && isVideoLoaded && speakerAvatarTarget?.hasExpressions == true
             : policyEnabled
+        let accessibilityLabel = descriptor.action == .speakerAvatarExpression
+            ? appUILocalization.text(descriptor.accessibilityLabel)
+            : descriptor.accessibilityLabel
         let isVerticalKeyboardTransfer: Bool = {
             switch descriptor.action {
             case .previous, .next:
@@ -868,7 +874,7 @@ private extension TrackpadSpecialTouchAreaView {
             iconColorOverride: buttonIconColor,
             backgroundFill: specialBackgroundFill,
             accessibilityID: descriptor.accessibilityID,
-            accessibilityLabel: descriptor.accessibilityLabel,
+            accessibilityLabel: accessibilityLabel,
             diagnosticsAction: descriptor.id,
             onPressBegan: onEditingNavigationTouchBegan,
             onPressEnded: onEditingNavigationTouchEnded,

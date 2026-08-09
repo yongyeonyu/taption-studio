@@ -587,6 +587,8 @@ private extension SubtitleSegment {
             end: newEnd,
             text: text,
             speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
             isGap: isGap,
             source: source
         )

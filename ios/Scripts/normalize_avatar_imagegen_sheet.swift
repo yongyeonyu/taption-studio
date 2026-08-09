@@ -229,6 +229,12 @@ private func removeChromaGreen(from image: PixelBuffer) -> PixelBuffer {
     return result
 }
 
+private func hasTransparency(_ image: PixelBuffer) -> Bool {
+    stride(from: 3, to: image.bytes.count, by: 4).contains { index in
+        image.bytes[index] < 255
+    }
+}
+
 private func pixelIsVisible(_ image: PixelBuffer, x: Int, y: Int, threshold: UInt8) -> Bool {
     image.bytes[(((y * image.width) + x) * 4) + 3] >= threshold
 }
@@ -915,7 +921,9 @@ private func run() throws {
     let outputURL = URL(fileURLWithPath: CommandLine.arguments[2])
     let previewURL = URL(fileURLWithPath: CommandLine.arguments[3])
     let decoded = try decodePNG(at: inputURL)
-    let keyed = removeChromaGreen(from: decoded)
+    // An input that already carries transparency has authoritative alpha.
+    // Chroma-keying it would erase legitimate green character artwork.
+    let keyed = hasTransparency(decoded) ? decoded : removeChromaGreen(from: decoded)
     let prepared = try prepareSheet(from: keyed)
     let normalized = normalize(prepared)
     try writePNG(normalized.image, to: outputURL)

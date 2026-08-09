@@ -192,16 +192,21 @@ extension ContentViewModel {
         // a manifest-less import, and say so. The next full save rewrites the
         // manifest, so the project heals itself.
         var assetState: TaptionFCPXMLProjectAssetState?
-        let projectUserSettings: TaptionProjectUserSettingsAsset?
+        var projectUserSettings: TaptionProjectUserSettingsAsset?
+        var subtitleMetadata: SubtitleMetadataSidecar?
         var projectAssetStateWasReset = false
         do {
             assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: url)
             projectUserSettings = assetState == nil
                 ? nil
                 : try TaptionFCPXMLProjectAssetsReader.validatedProjectUserSettings(for: url)
+            subtitleMetadata = assetState == nil
+                ? nil
+                : try TaptionFCPXMLProjectAssetsReader.validatedSubtitleMetadata(for: url)
         } catch {
             assetState = nil
             projectUserSettings = nil
+            subtitleMetadata = nil
             projectAssetStateWasReset = true
             logAutomation(
                 "fcpxml_project_asset_state_reset",
@@ -273,7 +278,28 @@ extension ContentViewModel {
             // assets SRT. FCPXML titles are an interoperability projection and
             // may be split at clip boundaries, so rebuilding the document from
             // those titles can grow or shift subtitles on every save/reopen.
-            canonicalSubtitles = SRTParser.parse(canonicalSRT)
+            let parsedCanonicalSubtitles = SRTParser.parse(canonicalSRT)
+            if let subtitleMetadata {
+                let application = subtitleMetadata.applying(to: parsedCanonicalSubtitles)
+                guard application.didApplySegmentMetadata else {
+                    statusMessage = AppUIStrings.projectLoadFailed(
+                        TaptionFCPXMLProjectAssetsError.invalidSubtitleMetadata
+                            .localizedDescription
+                    )
+                    logAutomation(
+                        "fcpxml_project_load_failed",
+                        fields: [
+                            "filename": .string(AutomationLogger.pathTail(url)),
+                            "status": .string("error"),
+                            "reason": .string("subtitle_metadata_mismatch")
+                        ]
+                    )
+                    return false
+                }
+                canonicalSubtitles = application.subtitles
+            } else {
+                canonicalSubtitles = parsedCanonicalSubtitles
+            }
 #if DEBUG
             fcpxmlOpenSRTParseInvocations += 1
 #endif

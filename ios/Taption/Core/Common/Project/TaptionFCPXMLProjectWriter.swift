@@ -56,6 +56,10 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("project-settings.json")
     }
 
+    nonisolated static func subtitleMetadataSidecarURL(for fcpxmlURL: URL) -> URL {
+        SubtitleMetadataSidecar.sidecarURL(forSRTURL: srtSidecarURL(for: fcpxmlURL))
+    }
+
     nonisolated static func manifestURL(for fcpxmlURL: URL) -> URL {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("manifest.json")
     }
@@ -78,6 +82,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         createsSubtitleBackup: Bool = true,
+        stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave? = nil,
         now: Date = Date()
     ) throws -> TaptionFCPXMLProjectSaveResult {
         let directoryURL = fcpxmlURL.deletingLastPathComponent()
@@ -88,101 +93,138 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let srtURL = Self.srtSidecarURL(for: fcpxmlURL)
         let sidecar = Self.sidecarURL(for: fcpxmlURL)
         let projectUserSettingsURL = Self.projectUserSettingsURL(for: fcpxmlURL)
+        let subtitleMetadataURL = Self.subtitleMetadataSidecarURL(for: fcpxmlURL)
         let manifestURL = Self.manifestURL(for: fcpxmlURL)
-
-        // Explicit Save preserves the previous latest subtitle as one fixed
-        // backup. Autosave skips this and updates only the latest subtitle.
-        let subtitleBackupURL = createsSubtitleBackup
-            ? backupPreviousSRTIfPresent(srtURL: srtURL)
-            : nil
-
-        // SRT uses the normalized style (matches the .aissproj / FCPXML export
-        // paths); the fcpxml references this sidecar by name.
-        let srtContents = SRTExport.contents(
-            for: subtitles,
-            speakerColorMode: .plain,
-            styleSettings: styleSettings.normalized
-        )
-        try srtContents.write(to: srtURL, atomically: true, encoding: .utf8)
-
-        // A freshly imported, unedited video has one full-length NLE clip. The
-        // multiclip exporter splits a connected title at every clip boundary;
-        // using the equivalent single-asset spine here preserves the owner's
-        // required one full-duration blank subtitle as exactly one row when the
-        // project is reopened. Trimmed or genuinely multiclip projects retain
-        // their explicit clip spine.
-        let fcpxmlClips: [FinalCutProjectExportClip]
-        if subtitles.count == 1,
-           subtitles[0].source == "video_only_project_placeholder",
-           clips.count == 1,
-           clips[0].timelineStart == 0,
-           clips[0].sourceStart == 0,
-           abs(clips[0].duration - video.duration) <= max(0.05, 1 / max(1, video.fps)) {
-            fcpxmlClips = []
-        } else {
-            fcpxmlClips = clips
-        }
-
-        let xml = try FinalCutProjectExport.makeXML(
-            video: video,
-            subtitles: subtitles,
-            srtSidecarURL: srtURL,
-            videoMode: videoMode,
-            mediaReferenceMode: .absolute,
-            styleSettings: styleSettings,
-            clips: fcpxmlClips,
-            allowsEmptySubtitles: true
-        )
-        try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
-
-        let projectState = TaptionFCPXMLProjectAssetState(
-            editEnvironment: environment,
-            subtitleStyle: styleSettings.normalized,
-            cutEvidence: cutCandidates.candidates.map {
-                TaptionFCPXMLProjectAssetState.CutEvidence(frame: $0.frame, kind: $0.kind.rawValue)
-            },
-            cutEvidenceTotalFrames: cutCandidates.totalFrames,
-            speechRanges: speechRanges,
-            videoCanvasDisplaySettings: videoCanvasDisplaySettings,
-            waveformVADSettings: waveformVADSettings,
-            waveformVADEnabled: waveformVADEnabled,
-            waveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
-            markers: markers,
-            referenceTracks: referenceTracks,
-            clips: clips.map {
-                TaptionFCPXMLProjectAssetState.ClipState(
-                    displayName: $0.displayName,
-                    timelineStart: $0.timelineStart,
-                    sourceStart: $0.sourceStart,
-                    duration: $0.duration,
-                    sourceURL: $0.fileURL?.absoluteString,
-                    // Persist the app-only lineage the FCPXML spine drops so a
-                    // reopen restores the exact per-instance identity and real
-                    // media length (rev430 atomic C).
-                    sourceInstanceID: $0.sourceInstanceID,
-                    sourceMediaFrameCount: $0.sourceMediaFrameCount
+        let rollbackSnapshots: [TaptionFCPXMLProjectFileSnapshot]
+        do {
+            rollbackSnapshots = try [
+                fcpxmlURL,
+                srtURL,
+                sidecar,
+                projectUserSettingsURL,
+                subtitleMetadataURL,
+                manifestURL,
+                Self.fixedSubtitleBackupURL(for: srtURL)
+            ].map {
+                try TaptionFCPXMLProjectFileSnapshot.capture(
+                    url: $0,
+                    fileManager: fileManager
                 )
             }
-        )
-        let projectStateData = try Self.sortedJSONEncoder.encode(projectState)
-        try projectStateData.write(to: sidecar, options: .atomic)
+        } catch {
+            if let stagedSpeakerAvatarAssets {
+                SpeakerAvatarProjectAssetStore.discard(
+                    stagedSpeakerAvatarAssets,
+                    fileManager: fileManager
+                )
+            }
+            throw error
+        }
 
-        let resolvedProjectUserSettings = projectUserSettings ?? TaptionProjectUserSettingsAsset(
-            subtitleStyle: styleSettings,
-            editorInterfaceSettings: EditorInterfaceSettings(),
-            videoCanvasDisplaySettings: videoCanvasDisplaySettings,
-            clipAnalysisPrecisionStep: 0,
-            autoCutBoundaryDuringVADEnabled: false,
-            subtitleAutoSnapToCutEnabled: true
-        )
-        try Self.sortedJSONEncoder.encode(resolvedProjectUserSettings)
-            .write(to: projectUserSettingsURL, options: .atomic)
+        do {
+            // Explicit Save preserves the previous latest subtitle as one fixed
+            // backup. Autosave skips this and updates only the latest subtitle.
+            let subtitleBackupURL = createsSubtitleBackup
+                ? backupPreviousSRTIfPresent(srtURL: srtURL)
+                : nil
 
-        let manifest = TaptionFCPXMLProjectManifest(
-            projectFilename: fcpxmlURL.lastPathComponent,
-            policyVersion: SubtitleLearningPolicyLibrary.libraryVersion,
-            policySHA256: SubtitleLearningPolicyLibrary.sourceSHA256,
-            entries: [
+            // SRT uses the normalized style (matches the .aissproj / FCPXML export
+            // paths); the fcpxml references this sidecar by name.
+            let srtContents = SRTExport.contents(
+                for: subtitles,
+                speakerColorMode: .plain,
+                styleSettings: styleSettings.normalized
+            )
+            try srtContents.write(to: srtURL, atomically: true, encoding: .utf8)
+
+            // Per-cue speaker/avatar metadata is a required project asset rather
+            // than a frame-cache-only optimization. It is hash-bound by the main
+            // manifest and reapplied to the canonical SRT on the slow open path.
+            let subtitleMetadata = Self.subtitleMetadataSnapshot(
+                subtitles: subtitles,
+                styleSettings: styleSettings,
+                savedAt: now
+            )
+            let writtenSubtitleMetadataURL = try SubtitleMetadataSidecar.sync(
+                snapshot: subtitleMetadata,
+                alongside: srtURL,
+                removeItem: { try fileManager.removeItem(at: $0) }
+            )
+
+            // A freshly imported, unedited video has one full-length NLE clip. The
+            // multiclip exporter splits a connected title at every clip boundary;
+            // using the equivalent single-asset spine here preserves the owner's
+            // required one full-duration blank subtitle as exactly one row when the
+            // project is reopened. Trimmed or genuinely multiclip projects retain
+            // their explicit clip spine.
+            let fcpxmlClips: [FinalCutProjectExportClip]
+            if subtitles.count == 1,
+               subtitles[0].source == "video_only_project_placeholder",
+               clips.count == 1,
+               clips[0].timelineStart == 0,
+               clips[0].sourceStart == 0,
+               abs(clips[0].duration - video.duration) <= max(0.05, 1 / max(1, video.fps)) {
+                fcpxmlClips = []
+            } else {
+                fcpxmlClips = clips
+            }
+
+            let xml = try FinalCutProjectExport.makeXML(
+                video: video,
+                subtitles: subtitles,
+                srtSidecarURL: srtURL,
+                videoMode: videoMode,
+                mediaReferenceMode: .absolute,
+                styleSettings: styleSettings,
+                clips: fcpxmlClips,
+                allowsEmptySubtitles: true
+            )
+            try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
+
+            let projectState = TaptionFCPXMLProjectAssetState(
+                editEnvironment: environment,
+                subtitleStyle: styleSettings.normalized,
+                cutEvidence: cutCandidates.candidates.map {
+                    TaptionFCPXMLProjectAssetState.CutEvidence(frame: $0.frame, kind: $0.kind.rawValue)
+                },
+                cutEvidenceTotalFrames: cutCandidates.totalFrames,
+                speechRanges: speechRanges,
+                videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+                waveformVADSettings: waveformVADSettings,
+                waveformVADEnabled: waveformVADEnabled,
+                waveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
+                markers: markers,
+                referenceTracks: referenceTracks,
+                clips: clips.map {
+                    TaptionFCPXMLProjectAssetState.ClipState(
+                        displayName: $0.displayName,
+                        timelineStart: $0.timelineStart,
+                        sourceStart: $0.sourceStart,
+                        duration: $0.duration,
+                        sourceURL: $0.fileURL?.absoluteString,
+                        // Persist the app-only lineage the FCPXML spine drops so a
+                        // reopen restores the exact per-instance identity and real
+                        // media length (rev430 atomic C).
+                        sourceInstanceID: $0.sourceInstanceID,
+                        sourceMediaFrameCount: $0.sourceMediaFrameCount
+                    )
+                }
+            )
+            let projectStateData = try Self.sortedJSONEncoder.encode(projectState)
+            try projectStateData.write(to: sidecar, options: .atomic)
+
+            let resolvedProjectUserSettings = projectUserSettings ?? TaptionProjectUserSettingsAsset(
+                subtitleStyle: styleSettings,
+                editorInterfaceSettings: EditorInterfaceSettings(),
+                videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+                clipAnalysisPrecisionStep: 0,
+                autoCutBoundaryDuringVADEnabled: false,
+                subtitleAutoSnapToCutEnabled: true
+            )
+            try Self.sortedJSONEncoder.encode(resolvedProjectUserSettings)
+                .write(to: projectUserSettingsURL, options: .atomic)
+
+            var manifestEntries = [
                 try Self.manifestEntry(
                     url: fcpxmlURL,
                     relativePath: "../\(fcpxmlURL.lastPathComponent)",
@@ -204,20 +246,70 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                     role: "project_user_settings"
                 )
             ]
-        )
-        try Self.sortedJSONEncoder.encode(manifest).write(to: manifestURL, options: .atomic)
+            if let writtenSubtitleMetadataURL {
+                manifestEntries.append(
+                    try Self.manifestEntry(
+                        url: writtenSubtitleMetadataURL,
+                        relativePath: writtenSubtitleMetadataURL.lastPathComponent,
+                        role: "subtitle_metadata"
+                    )
+                )
+            }
+            for stagedFile in stagedSpeakerAvatarAssets?.files ?? [] {
+                manifestEntries.append(
+                    try Self.manifestEntry(
+                        url: stagedFile.sourceURL,
+                        relativePath: stagedFile.relativePath,
+                        role: "speaker_avatar_asset"
+                    )
+                )
+            }
+            let manifest = TaptionFCPXMLProjectManifest(
+                projectFilename: fcpxmlURL.lastPathComponent,
+                policyVersion: SubtitleLearningPolicyLibrary.libraryVersion,
+                policySHA256: SubtitleLearningPolicyLibrary.sourceSHA256,
+                entries: manifestEntries
+            )
+            try Self.sortedJSONEncoder.encode(manifest).write(to: manifestURL, options: .atomic)
 
-        return TaptionFCPXMLProjectSaveResult(
-            projectURL: fcpxmlURL,
-            sidecarURL: sidecar,
-            srtSidecarURL: srtURL,
-            subtitleBackupURL: subtitleBackupURL,
-            projectUserSettingsURL: projectUserSettingsURL,
-            assetsDirectoryURL: assetsDirectoryURL,
-            manifestURL: manifestURL,
-            subtitleCount: subtitles.count,
-            clipCount: clips.count
-        )
+            let result = TaptionFCPXMLProjectSaveResult(
+                projectURL: fcpxmlURL,
+                sidecarURL: sidecar,
+                srtSidecarURL: srtURL,
+                subtitleBackupURL: subtitleBackupURL,
+                projectUserSettingsURL: projectUserSettingsURL,
+                assetsDirectoryURL: assetsDirectoryURL,
+                manifestURL: manifestURL,
+                subtitleCount: subtitles.count,
+                clipCount: clips.count
+            )
+            if let stagedSpeakerAvatarAssets {
+                try SpeakerAvatarProjectAssetStore.commit(
+                    stagedSpeakerAvatarAssets,
+                    fileManager: fileManager
+                )
+            }
+            return result
+        } catch {
+            let originalError = error
+            if let stagedSpeakerAvatarAssets {
+                SpeakerAvatarProjectAssetStore.discard(
+                    stagedSpeakerAvatarAssets,
+                    fileManager: fileManager
+                )
+            }
+            do {
+                for snapshot in rollbackSnapshots.reversed() {
+                    try snapshot.restore(fileManager: fileManager)
+                }
+            } catch {
+                throw TaptionFCPXMLProjectWriteTransactionError.rollbackFailed(
+                    original: originalError.localizedDescription,
+                    rollback: error.localizedDescription
+                )
+            }
+            throw originalError
+        }
     }
 
     /// Copies the existing `<name>.srt` to `<name>.backup.srt`. The fixed path
@@ -248,6 +340,63 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         }
     }
 
+    private nonisolated static func fixedSubtitleBackupURL(for srtURL: URL) -> URL {
+        srtURL.deletingLastPathComponent().appendingPathComponent(
+            "\(srtURL.deletingPathExtension().lastPathComponent).backup.srt"
+        )
+    }
+
+    private nonisolated static func subtitleMetadataSnapshot(
+        subtitles: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings,
+        savedAt: Date
+    ) -> SubtitleMetadataSidecar? {
+        // Match SRTFormatter's export filter exactly. Blank/gap rows are absent
+        // from the canonical SRT and therefore cannot participate in cue-index
+        // matching on reopen.
+        let exportedSubtitles = subtitles.filter { segment in
+            guard !segment.isGap else { return false }
+            let text = SRTSpeakerColorCodec.formattedLines(
+                for: segment,
+                mode: .plain
+            ).joined(separator: "\n")
+            return !text.isEmpty && text != "\u{200B}"
+        }
+        let storedSegments = exportedSubtitles.enumerated().map { offset, segment in
+            let canonicalStart = max(0, segment.start.isFinite ? segment.start : 0)
+            let canonicalEnd = max(
+                max(0, segment.end.isFinite ? segment.end : 0),
+                canonicalStart + 0.1
+            )
+            let canonicalSegment = SubtitleSegment(
+                id: segment.id,
+                index: segment.index,
+                start: canonicalStart,
+                end: canonicalEnd,
+                text: segment.text,
+                speaker: segment.speaker,
+                speakerLineAssignments: segment.speakerLineAssignments,
+                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
+                isGap: segment.isGap,
+                source: segment.source
+            )
+            return SubtitleMetadataSidecar.StoredSegmentMetadata(
+                cueIndex: offset + 1,
+                segment: canonicalSegment
+            )
+        }
+        let normalizedStyle = styleSettings.normalized
+        guard normalizedStyle.hasSpeakerAppearanceCustomization
+                || storedSegments.contains(where: \.hasSpeakerMetadata) else {
+            return nil
+        }
+        return SubtitleMetadataSidecar(
+            savedAt: savedAt,
+            styleSettings: normalizedStyle,
+            segments: storedSegments
+        )
+    }
+
     private nonisolated static var sortedJSONEncoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -266,6 +415,47 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
             byteSize: data.count
         )
+    }
+}
+
+nonisolated struct TaptionFCPXMLProjectFileSnapshot: Sendable {
+    let url: URL
+    let originalData: Data?
+
+    static func capture(
+        url: URL,
+        fileManager: FileManager
+    ) throws -> TaptionFCPXMLProjectFileSnapshot {
+        guard fileManager.fileExists(atPath: url.path) else {
+            return TaptionFCPXMLProjectFileSnapshot(url: url, originalData: nil)
+        }
+        return TaptionFCPXMLProjectFileSnapshot(
+            url: url,
+            originalData: try Data(contentsOf: url)
+        )
+    }
+
+    func restore(fileManager: FileManager) throws {
+        if let originalData {
+            try fileManager.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try originalData.write(to: url, options: .atomic)
+        } else if fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
+        }
+    }
+}
+
+enum TaptionFCPXMLProjectWriteTransactionError: LocalizedError {
+    case rollbackFailed(original: String, rollback: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .rollbackFailed(let original, let rollback):
+            return "Taption project save failed (\(original)); rollback also failed (\(rollback))."
+        }
     }
 }
 
@@ -492,6 +682,7 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
     case assetHashMismatch(String)
     case invalidProjectState
     case invalidProjectUserSettings
+    case invalidSubtitleMetadata
 
     var errorDescription: String? {
         switch self {
@@ -505,6 +696,8 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
             return "Invalid Taption project state."
         case .invalidProjectUserSettings:
             return "Invalid Taption project user settings."
+        case .invalidSubtitleMetadata:
+            return "Invalid Taption project subtitle metadata."
         }
     }
 }
@@ -585,5 +778,43 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             throw TaptionFCPXMLProjectAssetsError.invalidProjectUserSettings
         }
         return settings
+    }
+
+    static func validatedSubtitleMetadata(
+        for fcpxmlURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> SubtitleMetadataSidecar? {
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
+        guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
+        let manifest = try JSONDecoder().decode(
+            TaptionFCPXMLProjectManifest.self,
+            from: Data(contentsOf: manifestURL)
+        )
+        guard manifest.schemaVersion == TaptionFCPXMLProjectManifest.schema,
+              manifest.canonicalAuthority == "fcpxml",
+              manifest.projectFilename == fcpxmlURL.lastPathComponent else {
+            throw TaptionFCPXMLProjectAssetsError.invalidManifest
+        }
+
+        let metadataURL = TaptionFCPXMLProjectWriter.subtitleMetadataSidecarURL(for: fcpxmlURL)
+        guard let entry = manifest.entries.first(where: {
+            $0.relativePath == metadataURL.lastPathComponent && $0.role == "subtitle_metadata"
+        }) else {
+            return nil
+        }
+        let data = try Data(contentsOf: metadataURL)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard data.count == entry.byteSize, hash == entry.sha256 else {
+            throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let metadata = try decoder.decode(SubtitleMetadataSidecar.self, from: data)
+        guard metadata.format == SubtitleMetadataSidecar.formatIdentifier,
+              metadata.version >= 1,
+              metadata.version <= SubtitleMetadataSidecar.currentVersion else {
+            throw TaptionFCPXMLProjectAssetsError.invalidSubtitleMetadata
+        }
+        return metadata
     }
 }

@@ -10,11 +10,16 @@ private enum PackKind {
     case expression
 }
 
-private enum PackCharacter: CaseIterable {
+private enum PackCharacter {
     case tapti
     case ownerCat
     case ownerCatOrange
     case ownerCatBrown
+
+    // The owner-cat sheets are approved normalized masters, not procedural
+    // outputs. Keeping this list explicit prevents this tool from overwriting
+    // those bundled assets with the legacy drawing helpers below.
+    static let procedurallyGenerated: [PackCharacter] = [.tapti]
 
     var filenameStem: String {
         switch self {
@@ -480,11 +485,10 @@ private func drawFace(
 ) {
     let tile = expressionTile ?? 1
     let gazeOffset: CGFloat
-    if let talkingColumn {
-        let columnGaze: [CGFloat] = [0, -0.55, 0, 0.55, 0]
-        let rowGaze: [CGFloat] = [0, 0, -0.55, 0.55, 0]
-        let combined = columnGaze[talkingColumn] + rowGaze[talkingRow ?? 0]
-        gazeOffset = min(1.2, max(-1.2, combined))
+    if let talkingRow {
+        // Talking rows own eye/gaze state. Columns must affect only the mouth.
+        let rowGaze: [CGFloat] = [0, 0.55, -0.55, 0, 0]
+        gazeOffset = rowGaze[talkingRow]
     } else if tile == 8 {
         gazeOffset = -1.2
     } else if tile == 10 {
@@ -493,13 +497,13 @@ private func drawFace(
         gazeOffset = 0
     }
     let closedEyes = [2, 3, 17, 20, 22].contains(tile)
-    let leftWink = expressionTile != nil && tile == 6
-    let rightWink = expressionTile != nil && tile == 7
+    let closesViewerLeftEye = (expressionTile != nil && tile == 6)
+        || talkingRow == 4
+    let closesViewerRightEye = (expressionTile != nil && tile == 7)
+        || talkingRow == 3
     let angry = [10, 19].contains(tile)
     let sad = [9, 14, 15, 16].contains(tile)
-    let talkingEyeHeight: CGFloat = talkingRow.map {
-        [25, 17, 22, 27, 19][$0]
-    } ?? 25
+    let talkingEyeHeight: CGFloat = 25
 
     func drawClosedEye(xOffset: CGFloat) {
         strokePath(
@@ -513,7 +517,7 @@ private func drawFace(
         )
     }
 
-    if closedEyes || leftWink {
+    if closedEyes || closesViewerLeftEye {
         drawClosedEye(xOffset: -24)
     } else {
         fillEllipse(
@@ -527,7 +531,7 @@ private func drawFace(
             navy
         )
     }
-    if closedEyes || rightWink {
+    if closedEyes || closesViewerRightEye {
         drawClosedEye(xOffset: 24)
     } else {
         fillEllipse(
@@ -559,15 +563,13 @@ private func drawFace(
             points: [CGPoint(x: center.x - 38, y: center.y - 20), CGPoint(x: center.x - 16, y: center.y - 28)],
             width: 5
         )
-    } else if let talkingRow {
-        let lift: [CGFloat] = [0, -3, 0, 0, 3]
-        let slant: [CGFloat] = [0, 0, -2, 2, 0]
-        let y = center.y - 26 + lift[talkingRow]
+    } else if talkingRow != nil {
+        let y = center.y - 26
         catStroke(
             context,
             [
-                CGPoint(x: center.x - 38, y: y + slant[talkingRow]),
-                CGPoint(x: center.x - 14, y: y - slant[talkingRow])
+                CGPoint(x: center.x - 38, y: y),
+                CGPoint(x: center.x - 14, y: y)
             ],
             color: navy,
             width: 4
@@ -575,8 +577,8 @@ private func drawFace(
         catStroke(
             context,
             [
-                CGPoint(x: center.x + 14, y: y + slant[talkingRow]),
-                CGPoint(x: center.x + 38, y: y - slant[talkingRow])
+                CGPoint(x: center.x + 14, y: y),
+                CGPoint(x: center.x + 38, y: y)
             ],
             color: navy,
             width: 4
@@ -611,7 +613,7 @@ private func drawFace(
             fillEllipse(context, CGRect(x: mouthCenter.x - 15, y: mouthCenter.y - 9, width: 30, height: 29), navy)
             fillEllipse(context, CGRect(x: mouthCenter.x - 8, y: mouthCenter.y + 7, width: 16, height: 7), coral)
         default:
-            fillEllipse(context, CGRect(x: mouthCenter.x - 7, y: mouthCenter.y - 5, width: 14, height: 16), navy)
+            fillEllipse(context, CGRect(x: mouthCenter.x - 10, y: mouthCenter.y - 7, width: 20, height: 20), navy)
         }
         return
     }
@@ -808,7 +810,7 @@ private func drawMascot(
 ) {
     let talkingRow = (tile - 1) / gridSide
     let talkingColumn = (tile - 1) % gridSide
-    let gesture = kind == .talking ? talkingRow : ((tile - 1) % gridSide)
+    let gesture = kind == .talking ? 0 : ((tile - 1) % gridSide)
     let leftHand: CGPoint
     let rightHand: CGPoint
     switch gesture {
@@ -2140,6 +2142,9 @@ private func makeSheet(kind: PackKind, character: PackCharacter = .tapti) throws
             x: CGFloat(column * cellSide + cellSide / 2),
             y: CGFloat(row * cellSide + cellSide / 2)
         )
+        if case .talking = kind {
+            context.saveGState()
+        }
         switch character {
         case .tapti:
             drawMascot(context, center: center, tile: tile, kind: kind)
@@ -2154,6 +2159,9 @@ private func makeSheet(kind: PackKind, character: PackCharacter = .tapti) throws
                 kind: kind,
                 style: style
             )
+        }
+        if case .talking = kind {
+            context.restoreGState()
         }
     }
 
@@ -2225,7 +2233,7 @@ guard CommandLine.arguments.count == 2 else {
 
 let outputDirectory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-for character in PackCharacter.allCases {
+for character in PackCharacter.procedurallyGenerated {
     let talkingData = try makeSheet(kind: .talking, character: character)
     let expressionData = try makeSheet(kind: .expression, character: character)
     try validateSheet(talkingData)

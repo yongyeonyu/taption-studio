@@ -256,29 +256,77 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
 /// Without it, a cue's avatar PNG is read from disk and decoded once per DISTINCT
 /// cue that carries it. Because a handful of speaker avatars recur across
 /// hundreds of cues, that repeats the same disk read + decode hundreds of times.
-/// Decoding each token once and reusing the immutable `CGImage` removes the
-/// redundant work while producing byte-identical pixels. A `nil` decode is cached
-/// too, so a missing/invalid token is not retried on every cue.
+/// Reusing immutable `CGImage` values removes redundant work while producing
+/// byte-identical pixels. The cache is bounded by both count and retained bitmap
+/// cost because automatic Talking transitions can otherwise create hundreds of
+/// distinct outgoing/incoming token pairs during one long export. A `nil` decode
+/// is cached too, so a missing/invalid token is not retried on every cue.
 ///
 /// Used strictly sequentially within a single export's render pass, so no locking
 /// is required; `@unchecked Sendable` only lets the `nonisolated` render helpers
 /// capture it.
 nonisolated final class ExportAvatarImageCache: @unchecked Sendable {
-    private var storage: [String: CGImage?] = [:]
+    private struct Entry {
+        let image: CGImage?
+        let costBytes: Int
+    }
 
-    nonisolated init() {}
+    private static let defaultMaximumEntryCount = 96
+    private static let defaultMaximumCostBytes = 48 * 1_024 * 1_024
+
+    private var storage: [String: Entry] = [:]
+    private var recency: [String] = []
+    private var totalCostBytes = 0
+    private let maximumEntryCount: Int
+    private let maximumCostBytes: Int
+
+    nonisolated init(
+        maximumEntryCount: Int = ExportAvatarImageCache.defaultMaximumEntryCount,
+        maximumCostBytes: Int = ExportAvatarImageCache.defaultMaximumCostBytes
+    ) {
+        self.maximumEntryCount = max(1, maximumEntryCount)
+        self.maximumCostBytes = max(1, maximumCostBytes)
+    }
 
     nonisolated func image(for token: String, decode: (String) -> CGImage?) -> CGImage? {
         if let cached = storage[token] {
-            return cached
+            touch(token)
+            return cached.image
         }
         let decoded = decode(token)
-        storage[token] = decoded
+        let costBytes = decoded.map(Self.bitmapCostBytes) ?? 0
+        guard costBytes <= maximumCostBytes else { return decoded }
+
+        storage[token] = Entry(image: decoded, costBytes: costBytes)
+        recency.insert(token, at: 0)
+        totalCostBytes += costBytes
+        evictIfNeeded()
         return decoded
     }
 
-    /// Distinct tokens decoded so far. Exposed for tests to prove cache hits.
+    /// Distinct resident tokens. Exposed for focused cache-bound tests.
     nonisolated var decodedTokenCount: Int { storage.count }
+    nonisolated var cachedCostBytes: Int { totalCostBytes }
+
+    private nonisolated func touch(_ token: String) {
+        guard let index = recency.firstIndex(of: token), index != 0 else { return }
+        recency.remove(at: index)
+        recency.insert(token, at: 0)
+    }
+
+    private nonisolated func evictIfNeeded() {
+        while storage.count > maximumEntryCount || totalCostBytes > maximumCostBytes {
+            guard let token = recency.popLast(), let removed = storage.removeValue(forKey: token) else {
+                break
+            }
+            totalCostBytes -= removed.costBytes
+        }
+    }
+
+    private nonisolated static func bitmapCostBytes(_ image: CGImage) -> Int {
+        let (cost, overflow) = image.bytesPerRow.multipliedReportingOverflow(by: image.height)
+        return overflow ? Int.max : max(1, cost)
+    }
 }
 
 enum SubtitleVideoExportRenderer {

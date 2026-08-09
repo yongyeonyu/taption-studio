@@ -4,6 +4,7 @@ import Testing
 import UIKit
 @testable import Taption
 
+@Suite(.serialized)
 struct SpeakerAvatarLibraryStoreTests {
     @Test func verticalSlicePublishesTaptyAndThreeOwnerRequestedFaceOnlyCats() {
         #expect(
@@ -111,6 +112,21 @@ struct SpeakerAvatarLibraryStoreTests {
 
         let blankExpression = try SpeakerAvatarPackValidator.transparentExpressionSheet()
         #expect(blankExpression.occupiedTiles.isEmpty)
+    }
+
+    @Test func validatorRejectsWrongDimensionsFromMetadataBeforeRasterInspection() throws {
+        let image = try #require(solidImage(red: 0, green: 1, blue: 0))
+        let data = try #require(UIImage(cgImage: image).pngData())
+
+        #expect(
+            throws: SpeakerAvatarPackValidationError.invalidDimensions(
+                .talking,
+                width: 4,
+                height: 4
+            )
+        ) {
+            try SpeakerAvatarPackValidator.validate(data: data, kind: .talking)
+        }
     }
 
     @Test func legacyManifestWithoutTileListsDefaultsToCompletePack() throws {
@@ -459,6 +475,33 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(tile.height == 144)
     }
 
+    @Test func rasterizingAllTilesDecodesEachSheetResolutionOnce() throws {
+        let directory = temporaryDirectory(prefix: "speaker-avatar-sheet-cache")
+        defer {
+            SpeakerAvatarPackRasterizer.resetDecodedSheetCacheForTests()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = SpeakerAvatarPackStore(baseDirectoryURL: directory)
+        let manifest = try store.importPack(
+            talkingURL: builtInSheetURL(.talking),
+            expressionURL: builtInSheetURL(.expression),
+            displayName: "Cached Pack",
+            category: .character
+        )
+        SpeakerAvatarPackRasterizer.resetDecodedSheetCacheForTests()
+
+        for tile in SpeakerAvatarTileSelection.validTileRange {
+            #expect(SpeakerAvatarPackRasterizer.image(
+                character: manifest.character,
+                selection: SpeakerAvatarTileSelection(pack: .talking, tile: tile),
+                store: store,
+                targetPixelSize: 144
+            ) != nil)
+        }
+
+        #expect(SpeakerAvatarPackRasterizer.decodedSheetCountForTests == 1)
+    }
+
     @Test func talkingTileOneAloneImportsAsStaticAndBlankRequestsFallBackToRepresentative() throws {
         let root = temporaryDirectory(prefix: "speaker-avatar-static-import")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -594,12 +637,46 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(withoutExpression.manifests.count == 1)
         #expect(staticExpressionManifest.talkingTiles == Array(1...25))
         #expect(staticExpressionManifest.expressionTiles.isEmpty)
-        #expect(packStore.hasPack(for: manifest.character))
+        #expect(staticExpressionManifest.character.characterID == manifest.character.characterID)
+        #expect(staticExpressionManifest.character.versionID != manifest.character.versionID)
+        #expect(withoutExpression.removedCharacters == [manifest.character])
+        #expect(!packStore.hasPack(for: manifest.character))
+        #expect(packStore.hasPack(for: staticExpressionManifest.character))
 
         try FileManager.default.removeItem(at: talkingURL)
         let removed = try imageSheetStore.synchronizeUserPacks()
-        #expect(removed.removedCharacters == [manifest.character])
-        #expect(!packStore.hasPack(for: manifest.character))
+        #expect(removed.removedCharacters == [staticExpressionManifest.character])
+        #expect(!packStore.hasPack(for: staticExpressionManifest.character))
+    }
+
+    @Test func sameNamedImageSheetContentCreatesAnImmutableCharacterVersion() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-version")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            packStore: packStore
+        )
+        try imageSheetStore.prepareWorkspace()
+        let talkingURL = imageSheetStore.talkingDirectoryURL
+            .appendingPathComponent("Same Name.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+
+        let first = try #require(
+            imageSheetStore.synchronizeUserPacks().manifests.first
+        )
+        try sparseSheetData(tiles: [1, 2]).write(to: talkingURL, options: .atomic)
+        let secondResult = try imageSheetStore.synchronizeUserPacks()
+        let second = try #require(secondResult.manifests.first)
+
+        #expect(first.sourceIdentifier == second.sourceIdentifier)
+        #expect(first.character.characterID == second.character.characterID)
+        #expect(first.character.versionID != second.character.versionID)
+        #expect(first.sourceFingerprint != second.sourceFingerprint)
+        #expect(!packStore.hasPack(for: first.character))
+        #expect(packStore.hasPack(for: second.character))
     }
 
     @Test func importerWritesTheSameFilenamePairIntoImageSheetFolders() throws {

@@ -145,6 +145,7 @@ struct SpeakerAvatarQuickPickerView: View {
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
@@ -153,6 +154,7 @@ struct SpeakerAvatarQuickPickerView: View {
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.42)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder

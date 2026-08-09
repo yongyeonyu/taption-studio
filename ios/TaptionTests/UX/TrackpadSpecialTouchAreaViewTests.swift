@@ -127,4 +127,19 @@ struct TrackpadSpecialTouchAreaViewTests {
             preservesKeyboardOnPress: false
         ))
     }
+
+    @Test func avatarExpressionButtonLocalizesItsLabelAndExposesDisabledState() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("@Environment(\\.appUILocalization)"))
+        #expect(source.contains("? appUILocalization.text(descriptor.accessibilityLabel)"))
+        #expect(source.components(separatedBy: ".disabled(!enabled)").count - 1 == 2)
+    }
 }

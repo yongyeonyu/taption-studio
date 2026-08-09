@@ -126,9 +126,7 @@ struct SubtitleStylePopupView: View {
         self.keyboardHeight = keyboardHeight
         _draft = State(initialValue: settings.normalized)
         _draftSubtitleSaveFormat = State(
-            initialValue: settings.normalized.usesSpeakerColorTags
-                ? .speakerColorTags
-                : .plain
+            initialValue: subtitleSaveFormat
         )
         #if DEBUG
         if let forcedTab = Self.forcedInitialStyleTab() {
@@ -180,16 +178,11 @@ struct SubtitleStylePopupView: View {
     static func hasPendingChanges(
         settings: SubtitleStyleSettings,
         draft: SubtitleStyleSettings,
-        subtitleSaveFormat _: EditorInterfaceSettings.SubtitleSaveFormat,
+        subtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat,
         draftSubtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
     ) -> Bool {
-        let persistedFormat: EditorInterfaceSettings.SubtitleSaveFormat = settings
-            .normalized
-            .usesSpeakerColorTags
-            ? .speakerColorTags
-            : .plain
         return draft.normalized != settings.normalized
-            || draftSubtitleSaveFormat != persistedFormat
+            || draftSubtitleSaveFormat != subtitleSaveFormat
     }
 
     var body: some View {
@@ -327,6 +320,7 @@ struct SubtitleStylePopupView: View {
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                         Button(action: {
+                            onSetSubtitleSaveFormat(draftSubtitleSaveFormat)
                             onApply(draft.normalized)
                             isSaveConfirmationPresented = false
                         }) {
@@ -593,7 +587,7 @@ struct SubtitleStylePopupView: View {
 
             previewOptionMenu(
                 title: uiText(AppUIStrings.subtitleStyleSRTColorTagsTitle),
-                value: draft.usesSpeakerColorTags
+                value: draftSubtitleSaveFormat == .speakerColorTags
                     ? uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)
                     : uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle)
             ) {
@@ -943,6 +937,7 @@ struct SubtitleStylePopupView: View {
             Spacer()
 
             Button(uiText(AppUIStrings.subtitleStyleSaveTitle)) {
+                onSetSubtitleSaveFormat(draftSubtitleSaveFormat)
                 onApply(draft.normalized)
             }
             .buttonStyle(.plain)

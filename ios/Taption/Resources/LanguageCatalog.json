@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "ce8ee6ee9a78a889ac2c6dfe",
+  "signature": "4be3258ae144ccc63906ec0b",
   "languageFields": [
     "eng",
     "kor",
@@ -3390,9 +3390,9 @@
     },
     {
       "variable": "help-style-export.summary",
-      "source": "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. Matching 1800 × 1800 PNG filenames in Talking and Expression register an avatar automatically; remove either file to unregister it.",
-      "eng": "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. Matching 1800 × 1800 PNG filenames in Talking and Expression register an avatar automatically; remove either file to unregister it.",
-      "kor": "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Image Sheet에는 가이드와 기본 시트가 있습니다. Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣으면 아바타가 자동 등록되고, 둘 중 하나를 삭제하면 등록이 해제됩니다.",
+      "source": "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.",
+      "eng": "Style captions and speaker avatars, then export the result. Files › Taption Studio › Image Sheet contains the guide and built-in sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.",
+      "kor": "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Image Sheet에는 가이드와 기본 시트가 있습니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -7288,6 +7288,23 @@
       "screen": "projects"
     },
     {
+      "variable": "derived_taptionfcpxmlprojectwriter_457_067fae06",
+      "source": "Taption project save failed ({value1}); rollback also failed ({value2}).",
+      "eng": "Taption project save failed ({value1}); rollback also failed ({value2}).",
+      "kor": "Taption 프로젝트 저장에 실패했습니다({value1}). 롤백도 실패했습니다({value2}).",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/Core/Common/Project/TaptionFCPXMLProjectWriter.swift",
+      "sourceLine": 457,
+      "template": true,
+      "screen": "projects"
+    },
+    {
       "variable": "derived_taptionfcpxmlprojectwriter_510_97b14ce8",
       "source": "Invalid Taption FCPXML asset manifest.",
       "eng": "Invalid Taption FCPXML asset manifest.",
@@ -7367,6 +7384,22 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/Core/Common/Project/TaptionFCPXMLProjectWriter.swift",
       "sourceLine": 518,
+      "screen": "projects"
+    },
+    {
+      "variable": "derived_taptionfcpxmlprojectwriter_700_35e88088",
+      "source": "Invalid Taption project subtitle metadata.",
+      "eng": "Invalid Taption project subtitle metadata.",
+      "kor": "Taption 프로젝트 자막 메타데이터가 올바르지 않습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/Core/Common/Project/TaptionFCPXMLProjectWriter.swift",
+      "sourceLine": 700,
       "screen": "projects"
     },
     {

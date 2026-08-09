@@ -270,4 +270,140 @@ struct TaptionFCPXMLProjectWriterTests {
             try TaptionFCPXMLProjectAssetsReader.validatedState(for: result.projectURL)
         }
     }
+
+    @Test func requiredSubtitleMetadataRestoresCueAvatarPerformanceOnCanonicalSRT() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLSubtitleMetadata-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let source = URL(fileURLWithPath: "/tmp/subtitle_metadata.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: source,
+            duration: 2,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(pack: .expression, tile: 8),
+            animationSeed: 991
+        )
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Hello\nWorld",
+            speaker: "00",
+            speakerLineAssignments: ["00", "01"],
+            speakerAvatarLinePerformances: [nil, performance]
+        )
+        let result = try TaptionFCPXMLProjectWriter().write(
+            to: dir.appendingPathComponent("Metadata.fcpxml"),
+            video: video,
+            subtitles: [subtitle],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault,
+            now: Date(timeIntervalSince1970: 1_600_000_000)
+        )
+
+        let metadataURL = TaptionFCPXMLProjectWriter.subtitleMetadataSidecarURL(
+            for: result.projectURL
+        )
+        #expect(fm.fileExists(atPath: metadataURL.path))
+        let validatedMetadata = try TaptionFCPXMLProjectAssetsReader.validatedSubtitleMetadata(
+            for: result.projectURL
+        )
+        let metadata = try #require(validatedMetadata)
+        let parsed = SRTParser.parse(
+            try String(contentsOf: result.srtSidecarURL, encoding: .utf8)
+        )
+        let application = metadata.applying(to: parsed)
+
+        #expect(application.didApplySegmentMetadata)
+        #expect(application.subtitles.first?.speakerLineAssignments == ["00", "01"])
+        #expect(application.subtitles.first?.speakerAvatarLinePerformances == [nil, performance])
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: result.projectURL) != nil)
+
+        var tampered = try Data(contentsOf: metadataURL)
+        tampered.append(0x20)
+        try tampered.write(to: metadataURL, options: .atomic)
+        #expect(throws: TaptionFCPXMLProjectAssetsError.self) {
+            try TaptionFCPXMLProjectAssetsReader.validatedState(for: result.projectURL)
+        }
+    }
+
+    @Test func failedAvatarCommitRollsBackCanonicalProjectGeneration() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLAvatarRollback-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let source = URL(fileURLWithPath: "/tmp/avatar_rollback.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: source,
+            duration: 2,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let projectURL = dir.appendingPathComponent("Rollback.fcpxml")
+        let writer = TaptionFCPXMLProjectWriter()
+        _ = try writer.write(
+            to: projectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Before")],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+        let canonicalURLs = [
+            projectURL,
+            TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL),
+            TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL),
+            TaptionFCPXMLProjectWriter.projectUserSettingsURL(for: projectURL),
+            TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
+        ]
+        let previousData = try Dictionary(
+            uniqueKeysWithValues: canonicalURLs.map { ($0, try Data(contentsOf: $0)) }
+        )
+        let staged = SpeakerAvatarProjectAssetStore.StagedSave(
+            temporaryDirectoryURL: dir.appendingPathComponent("missing-avatar-stage"),
+            destinationDirectoryURL: SpeakerAvatarProjectAssetStore.directoryURL(
+                projectURL: projectURL
+            ),
+            files: []
+        )
+
+        do {
+            _ = try writer.write(
+                to: projectURL,
+                video: video,
+                subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "After")],
+                clips: [],
+                environment: .empty,
+                styleSettings: .desktopDefault,
+                stagedSpeakerAvatarAssets: staged
+            )
+            Issue.record("expected staged avatar commit failure")
+        } catch {
+            // Expected: the staged source does not exist.
+        }
+
+        for url in canonicalURLs {
+            let expectedData = try #require(previousData[url])
+            #expect(try Data(contentsOf: url) == expectedData)
+        }
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+        #expect(!fm.fileExists(
+            atPath: projectURL.deletingPathExtension()
+                .appendingPathExtension("assets")
+                .appendingPathComponent("Rollback.backup.srt")
+                .path
+        ))
+    }
 }

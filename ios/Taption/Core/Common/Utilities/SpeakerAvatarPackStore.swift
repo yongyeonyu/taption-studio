@@ -327,12 +327,36 @@ nonisolated enum SpeakerAvatarAtomicDirectoryInstall {
 }
 
 nonisolated enum SpeakerAvatarPackValidator {
+    /// A valid 1,800 x 1,800 RGBA PNG is far smaller than this even when the
+    /// pixels are difficult to compress. Reject unexpectedly large payloads
+    /// before ImageIO allocates decode buffers for untrusted imports.
+    private static let maximumEncodedByteCount = 64 * 1_024 * 1_024
+
     static func validate(
         data: Data,
         kind: SpeakerAvatarPackKind
     ) throws -> SpeakerAvatarValidatedSheet {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetCount(source) == 1,
+        guard data.count <= maximumEncodedByteCount,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) == 1 else {
+            throw SpeakerAvatarPackValidationError.unreadableSheet(kind)
+        }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+            as? [CFString: Any]
+        let declaredWidth = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue
+        let declaredHeight = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+        guard let declaredWidth, let declaredHeight else {
+            throw SpeakerAvatarPackValidationError.unreadableSheet(kind)
+        }
+        guard declaredWidth == SpeakerAvatarPackManifest.sheetPixelSize,
+              declaredHeight == SpeakerAvatarPackManifest.sheetPixelSize else {
+            throw SpeakerAvatarPackValidationError.invalidDimensions(
+                kind,
+                width: declaredWidth,
+                height: declaredHeight
+            )
+        }
+        guard
               let image = CGImageSourceCreateImageAtIndex(
                   source,
                   0,
@@ -707,6 +731,7 @@ struct SpeakerAvatarPackStore: Sendable {
             return
         }
         try fileManager.removeItem(at: destination)
+        SpeakerAvatarPackRasterizer.invalidateDecodedSheetCache()
         SpeakerAvatarPackCapabilityRegistry.shared.unregister(character)
         let characterDirectory = destination.deletingLastPathComponent()
         if (try? fileManager.contentsOfDirectory(atPath: characterDirectory.path).isEmpty) == true {
@@ -751,6 +776,7 @@ struct SpeakerAvatarPackStore: Sendable {
                 destination: destination,
                 fileManager: fileManager
             )
+            SpeakerAvatarPackRasterizer.invalidateDecodedSheetCache()
             SpeakerAvatarPackCapabilityRegistry.shared.register(manifest)
         } catch {
             try? fileManager.removeItem(at: temporary)
@@ -865,7 +891,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         let expressionFiles = try pngFiles(in: expressionDirectoryURL)
         let talkingKeys = Set(talkingFiles.keys)
         let expressionOnlyKeys = Set(expressionFiles.keys).subtracting(talkingKeys)
-        var desiredSourceIdentifiers = Set<String>()
+        var desiredCharacters = Set<SpeakerAvatarCharacterReference>()
         var rejectedNames = expressionOnlyKeys.compactMap {
             expressionFiles[$0]?.displayName
         }
@@ -875,8 +901,6 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
             let expressionFile = expressionFiles[key]
             let displayName = talkingFile.displayName
             let sourceIdentifier = Self.sourceIdentifier(for: key)
-            let character = Self.characterReference(for: sourceIdentifier)
-            desiredSourceIdentifiers.insert(sourceIdentifier)
 
             do {
                 let talkingData = try Data(contentsOf: talkingFile.url)
@@ -890,6 +914,11 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
                     talkingData: talkingData,
                     expressionData: expression.pngData
                 )
+                let character = Self.characterReference(
+                    for: sourceIdentifier,
+                    sourceFingerprint: fingerprint
+                )
+                desiredCharacters.insert(character)
                 if let existing = packStore.manifest(for: character),
                    existing.sourceIdentifier == sourceIdentifier,
                    existing.sourceFingerprint == fingerprint,
@@ -917,7 +946,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         for manifest in packStore.importedManifests() {
             guard let sourceIdentifier = manifest.sourceIdentifier,
                   sourceIdentifier.hasPrefix(Self.sourceIdentifierPrefix),
-                  !desiredSourceIdentifiers.contains(sourceIdentifier),
+                  !desiredCharacters.contains(manifest.character),
                   !preservedCharacters.contains(manifest.character) else {
                 continue
             }
@@ -930,7 +959,8 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
                   sourceIdentifier.hasPrefix(Self.sourceIdentifierPrefix) else {
                 return true
             }
-            return desiredSourceIdentifiers.contains(sourceIdentifier)
+            return desiredCharacters.contains(manifest.character)
+                || preservedCharacters.contains(manifest.character)
         }
         return SpeakerAvatarImageSheetSyncResult(
             manifests: visibleManifests,
@@ -980,15 +1010,19 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
 
         let normalizedKey = Self.normalizedFilenameKey(safeDisplayName)
         let sourceIdentifier = Self.sourceIdentifier(for: normalizedKey)
-        let character = Self.characterReference(for: sourceIdentifier)
+        let fingerprint = Self.fingerprint(
+            talkingData: talking.pngData,
+            expressionData: expression.pngData
+        )
+        let character = Self.characterReference(
+            for: sourceIdentifier,
+            sourceFingerprint: fingerprint
+        )
         return try packStore.upsertImageSheetPack(
             character: character,
             displayName: safeDisplayName,
             sourceIdentifier: sourceIdentifier,
-            sourceFingerprint: Self.fingerprint(
-                talkingData: talking.pngData,
-                expressionData: expression.pngData
-            ),
+            sourceFingerprint: fingerprint,
             talking: talking,
             expression: expression
         )
@@ -1081,11 +1115,15 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     }
 
     private static func characterReference(
-        for sourceIdentifier: String
+        for sourceIdentifier: String,
+        sourceFingerprint: String
     ) -> SpeakerAvatarCharacterReference {
         SpeakerAvatarCharacterReference(
             characterID: "image-sheet-" + stableHash([Data(sourceIdentifier.utf8)]),
-            versionID: "1",
+            // Image Sheet filenames identify a character family. The content
+            // fingerprint identifies an immutable version so reopening an old
+            // project can never resolve to a newer same-named drawing.
+            versionID: sourceFingerprint,
             isImported: true
         )
     }
@@ -1151,7 +1189,91 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     }
 }
 
+private nonisolated final class SpeakerAvatarDecodedSheet: NSObject, @unchecked Sendable {
+    let image: CGImage
+
+    init(_ image: CGImage) {
+        self.image = image
+    }
+}
+
+/// Cost-bounded, thread-safe cache for immutable decoded 5x5 sheets. Without
+/// this layer every tile token decoded the same 1,800px PNG again, which made a
+/// 25-cell picker and automatic talking animation perform redundant disk I/O
+/// and ImageIO work on the caller's actor.
+private nonisolated final class SpeakerAvatarDecodedSheetCache: @unchecked Sendable {
+    static let shared = SpeakerAvatarDecodedSheetCache()
+
+    private let cache = NSCache<NSString, SpeakerAvatarDecodedSheet>()
+    private let lock = NSLock()
+    private var decodeCount = 0
+
+    private init() {
+        cache.countLimit = 16
+        cache.totalCostLimit = 96 * 1_024 * 1_024
+    }
+
+    func image(
+        key: String,
+        decode: () -> CGImage?
+    ) -> CGImage? {
+        let cacheKey = key as NSString
+        if let cached = cache.object(forKey: cacheKey) {
+            return cached.image
+        }
+
+        // ImageIO sources are immutable for a character version. Serialize
+        // cold misses so concurrent preview/export requests do not decode the
+        // same sheet more than once before it enters NSCache.
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = cache.object(forKey: cacheKey) {
+            return cached.image
+        }
+        guard let decoded = decode() else { return nil }
+        decodeCount += 1
+        let (pixelCount, pixelOverflow) = decoded.width.multipliedReportingOverflow(
+            by: decoded.height
+        )
+        let (byteCount, byteOverflow) = pixelCount.multipliedReportingOverflow(by: 4)
+        let cost = pixelOverflow || byteOverflow ? 0 : byteCount
+        cache.setObject(SpeakerAvatarDecodedSheet(decoded), forKey: cacheKey, cost: cost)
+        return decoded
+    }
+
+    func removeAll() {
+        lock.lock()
+        cache.removeAllObjects()
+        lock.unlock()
+    }
+
+    func resetForTests() {
+        lock.lock()
+        cache.removeAllObjects()
+        decodeCount = 0
+        lock.unlock()
+    }
+
+    var decodeCountForTests: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return decodeCount
+    }
+}
+
 nonisolated enum SpeakerAvatarPackRasterizer {
+    static func invalidateDecodedSheetCache() {
+        SpeakerAvatarDecodedSheetCache.shared.removeAll()
+    }
+
+    static func resetDecodedSheetCacheForTests() {
+        SpeakerAvatarDecodedSheetCache.shared.resetForTests()
+    }
+
+    static var decodedSheetCountForTests: Int {
+        SpeakerAvatarDecodedSheetCache.shared.decodeCountForTests
+    }
+
     static func image(
         for token: String,
         targetPixelSize: Int = SpeakerAvatarPackImageQualityController.shared.targetPixelSize
@@ -1205,11 +1327,13 @@ nonisolated enum SpeakerAvatarPackRasterizer {
             max(64, targetPixelSize)
         )
         let sheetSide = tileSide * SpeakerAvatarPackManifest.gridDimension
-        let sheet: CGImage?
-        if tileSide == SpeakerAvatarPackManifest.tilePixelSize {
-            sheet = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        } else {
-            sheet = CGImageSourceCreateThumbnailAtIndex(
+        let sheet = SpeakerAvatarDecodedSheetCache.shared.image(
+            key: sheetURL.standardizedFileURL.path + "#" + String(sheetSide)
+        ) {
+            if tileSide == SpeakerAvatarPackManifest.tilePixelSize {
+                return CGImageSourceCreateImageAtIndex(source, 0, nil)
+            }
+            return CGImageSourceCreateThumbnailAtIndex(
                 source,
                 0,
                 [

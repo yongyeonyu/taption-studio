@@ -990,6 +990,45 @@ struct SubtitleVideoExportRendererTests {
         #expect(first.map { ObjectIdentifier($0) } == second.map { ObjectIdentifier($0) })
     }
 
+    @Test func avatarImageCacheEnforcesCountAndBitmapCostLRUBounds() throws {
+        let context = try #require(
+            SubtitleVideoExportRenderBuffers.bitmapContext(width: 4, height: 4)
+        )
+        let decoded = try #require(context.makeImage())
+        let bitmapCost = decoded.bytesPerRow * decoded.height
+
+        let countBounded = ExportAvatarImageCache(
+            maximumEntryCount: 2,
+            maximumCostBytes: Int.max
+        )
+        var countDecodeCalls: [String: Int] = [:]
+        func countImage(_ token: String) -> CGImage? {
+            countBounded.image(for: token) { key in
+                countDecodeCalls[key, default: 0] += 1
+                return decoded
+            }
+        }
+        _ = countImage("a")
+        _ = countImage("b")
+        _ = countImage("a")
+        _ = countImage("c")
+        _ = countImage("b")
+        #expect(countBounded.decodedTokenCount == 2)
+        #expect(countDecodeCalls["a"] == 1)
+        #expect(countDecodeCalls["b"] == 2)
+        #expect(countDecodeCalls["c"] == 1)
+
+        let costBounded = ExportAvatarImageCache(
+            maximumEntryCount: 10,
+            maximumCostBytes: bitmapCost * 2
+        )
+        for token in ["one", "two", "three"] {
+            _ = costBounded.image(for: token) { _ in decoded }
+        }
+        #expect(costBounded.decodedTokenCount == 2)
+        #expect(costBounded.cachedCostBytes <= bitmapCost * 2)
+    }
+
     @Test func makeOverlayImagesDeduplicatesIdenticalCuesAndMatchesPerCueRasterization() throws {
         let cueHello = SubtitleVideoExportRenderedCue(
             text: "Hello",

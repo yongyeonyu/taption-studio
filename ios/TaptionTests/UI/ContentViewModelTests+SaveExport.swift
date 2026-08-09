@@ -115,11 +115,10 @@ extension ContentViewModelTests {
         #expect(failureEvent.1["backup_filename"] == .string(""))
     }
 
-    @Test func projectSpeakerColorTagsPromptWhenSpeakerAssignmentsExist() async {
+    @Test func existingEditorSettingOwnsSpeakerColorTagSaveCompatibility() async {
         let model = ContentViewModel(previewMode: false)
-        var style = model.subtitleStyleSettings
-        style.usesSpeakerColorTags = true
-        model.subtitleStyleSettings = style.normalized
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingSubtitleSaveFormat(.speakerColorTags)
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
         ]

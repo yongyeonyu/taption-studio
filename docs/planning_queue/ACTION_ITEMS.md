@@ -426,43 +426,35 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-022 — Add a structured Custom AI Avatar Pack workflow
 
+- The implemented foundation owns strict 1,800-by-1,800, 5-by-5 Talking and
+  Expression sheets, 360-pixel circular-safe tiles, Talking-only registration,
+  optional Expression data, immutable content-fingerprint versions, the
+  `고정 / 말하기` modes and deterministic 1-through-25 preview/talking order.
+  `Image Sheet` import, approved built-ins, project embedding, cue-level manual
+  performance, slow FCPXML reopen and video export now share this identity.
+- Complete arbitrary-square import and normalization without assuming a fixed
+  source resolution. Add orientation correction, logical 5-by-5 splitting,
+  subject/crop/boundary diagnostics and a preview with non-destructive scale,
+  X/Y adjustment, reset and individual tile replacement.
 - Keep Avatar Generation separate from Avatar Processing and Pack Management.
-  The first release provides versioned Reference Sheets, style-specific prompt
-  generation, copy/save guidance and optional external-app links; it does not
-  call an image-generation API or require ChatGPT, Gemini or one fixed provider.
-- Define stable 5-by-5 Talking and Emotion reference contracts with exactly 25
-  semantic slots each. Talking roles cover neutral, mouth shape, gaze, gesture
-  and transition states; Emotion roles cover reaction and social gestures. The
-  slot order, reference-sheet version and prompt version must be persisted.
-- Import arbitrary square source sizes without assuming 1800-by-1800 pixels.
-  Correct orientation, calculate logical cells from source dimensions, split
-  25 cells without depending on generated grid lines, then normalize each tile
-  onto a 360-by-360 canvas. Preserve transparency where present and never use
-  generative repair to alter the character during import.
-- Validate subject presence, boundary risk, crop, duplicate subject, empty cell
-  and scale/position inconsistency. Show warnings per tile and a 5-by-5 preview
-  with non-destructive scale, X/Y position, reset and individual tile
-  replacement so one bad result does not require regenerating the whole sheet.
-- Store each pack as a versioned, atomically written `.taptionavatar` package
-  with manifest, representative thumbnail, optional reference metadata,
-  semantic role mapping and Talking/Emotion tiles. Support reusable library
-  rename, duplicate, delete, project reference, import and export without
-  silently embedding the user's original identity photograph.
-- In the editor, resolve a pack through one overlay identity with owned
-  position, size, opacity, flip and rotation. Phase 1 Talking animation uses a
-  deterministic state machine that avoids unnatural mouth-state jumps and
-  inserts gesture states at bounded intervals; random selection alone is not
-  an acceptable animation policy.
-- Add subtitle intent/emphasis selection and VAD/audio-energy mouth selection
-  only after the package/import path is proven. These later analyzers emit
-  semantic roles rather than tile filenames, keep silence neutral, allow a
-  per-subtitle user override and never mutate canonical subtitle or audio truth.
-- Before implementation, inspect the current image, overlay, speaker-avatar,
-  project persistence and export owners and establish a narrow CODEMAP
-  allowlist. Acceptance requires fixture and malformed-sheet tests, package
-  migration/reopen/export proof, representative iPad/iPhone import, memory and
-  thermal evidence, accessibility, external-provider disclosure and source/
-  prompt/reference licensing review.
+  Add versioned reference sheets, style-specific provider-neutral prompts,
+  copy/save guidance and disclosure without requiring one external provider or
+  uploading the original identity photo from Taption.
+- Define the reusable `.taptionavatar` library contract for rename, duplicate,
+  delete, import and export. Preserve immutable versions referenced by projects
+  and add migration coverage before exposing cross-device pack sharing.
+- Close the remaining power-loss window between committing the main project
+  manifest and replacing `AvatarCharacters` by moving the complete `.assets`
+  generation to one recoverable directory transaction. Synchronous failures
+  already roll back canonical project files and discard staged avatar data.
+- Add subtitle intent/emphasis and VAD/audio-energy role selection only after
+  the import/library transaction is proven. Keep semantic-role output,
+  silence-neutral behavior and per-subtitle override without changing
+  canonical subtitle or audio truth.
+- Before public release, collect representative iPad and iPhone proof for
+  import, reopen, export, memory pressure, thermal behavior, accessibility and
+  provider/source/reference licensing. Automated policy, persistence, export,
+  performance and malformed-sheet coverage does not replace those device gates.
 
 ### FEAT-023 — Build the Word Motion Composition and reusable asset layer
 

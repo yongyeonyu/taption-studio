@@ -718,13 +718,9 @@ nonisolated enum SpeakerAvatarFrameResolver {
             func selection(at frame: Int) -> SpeakerAvatarTileSelection {
                 let safeFrame = max(0, frame)
                 let step = safeFrame / framesPerStep
-                return talkingSelection(
+                return previewTalkingSelection(
                     step: step,
-                    projectFrame: step * framesPerStep,
-                    segmentStartFrame: 0,
-                    fps: safeFPS,
                     seed: behavior.animationSeed,
-                    envelope: nil,
                     capabilities: capabilities
                 )
             }
@@ -948,6 +944,24 @@ nonisolated enum SpeakerAvatarFrameResolver {
             envelope: envelope
         )
         return SpeakerAvatarTileSelection(pack: .talking, tile: tile)
+    }
+
+    /// Preview every populated Talking cell in a stable cycle. The live timeline
+    /// remains voice-aware, while the style preview doubles as a complete visual
+    /// inspection of the pack, including the five closed-mouth first-column cells.
+    private static func previewTalkingSelection(
+        step: Int,
+        seed: UInt64,
+        capabilities: SpeakerAvatarPackCapabilities
+    ) -> SpeakerAvatarTileSelection {
+        let tiles = capabilities.talkingTiles.isEmpty ? [1] : capabilities.talkingTiles
+        let offset = Int(
+            SpeakerAvatarStableHash.combine(seed, 0x50524556494557) % UInt64(tiles.count)
+        )
+        return SpeakerAvatarTileSelection(
+            pack: .talking,
+            tile: tiles[(max(0, step) + offset) % tiles.count]
+        )
     }
 
     private static func idleClosedMouthSelection(

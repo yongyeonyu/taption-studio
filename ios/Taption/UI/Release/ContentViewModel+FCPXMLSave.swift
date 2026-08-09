@@ -101,6 +101,11 @@ extension ContentViewModel {
         let createsNewProjectBundle =
             loadedAISSProjectURL?.standardizedFileURL != fcpxmlURL.standardizedFileURL
         do {
+            let stagedSpeakerAvatarAssets = try SpeakerAvatarProjectAssetStore.stage(
+                configuration: subtitleStyleSettings
+                    .speakerAvatarProjectConfiguration,
+                projectURL: fcpxmlURL
+            )
             let result = try TaptionFCPXMLProjectWriter().write(
                 to: fcpxmlURL,
                 video: video,
@@ -128,12 +133,9 @@ extension ContentViewModel {
                     )
                 },
                 videoMode: videoMode,
-                createsSubtitleBackup: !silent
+                createsSubtitleBackup: !silent,
+                stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets
             )
-            // User-created two-sheet character packs travel with the project.
-            // This runs synchronously inside the save transaction so a reported
-            // successful save never points at app-global avatar data only.
-            try saveProjectSpeakerAvatarPacks(projectURL: result.projectURL)
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
             // The Release app saves FCPXML, not the legacy DEBUG `.aissproj`

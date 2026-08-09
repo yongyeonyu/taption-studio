@@ -169,6 +169,37 @@ struct SubtitleTimelineRowsTests {
         #expect(overlapping.isEmpty)
     }
 
+    @Test func quantizationOverlapCorrectionPreservesSpeakerAndAvatarMetadata() throws {
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 8
+            ),
+            animationSeed: 991
+        )
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0.0,
+            end: 1.02,
+            text: "First\nline",
+            speaker: "00",
+            speakerLineAssignments: ["00", "01"],
+            speakerAvatarLinePerformances: [nil, performance]
+        )
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+
+        let corrected = SubtitleTimelineRows.correctingQuantizationOverlaps(
+            for: [first, second],
+            fps: 30
+        )
+        let correctedFirst = try #require(corrected.first)
+
+        #expect(correctedFirst.end == 1.0)
+        #expect(correctedFirst.speakerLineAssignments == first.speakerLineAssignments)
+        #expect(correctedFirst.speakerAvatarLinePerformances == first.speakerAvatarLinePerformances)
+    }
+
     @Test func quantizationOverlapCorrectionKeepsRealOverlapsRed() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.05, text: "First")
         let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")

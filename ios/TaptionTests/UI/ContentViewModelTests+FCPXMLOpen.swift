@@ -866,6 +866,66 @@ extension ContentViewModelTests {
         #expect(!model.restoreProjectBundledWaveformPeaksIfPossible(url: videoURL, requestID: model.waveformRequestID))
     }
 
+    @Test func fcpxmlSlowPathReappliesRequiredCueAvatarMetadata() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLSlowMetadata-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let videoURL = dir.appendingPathComponent("slow_metadata.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: videoURL.lastPathComponent,
+            duration: 2,
+            fps: 30,
+            width: 160,
+            height: 90
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: videoURL,
+                displayName: videoURL.lastPathComponent,
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: 2
+            )
+        ]
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(pack: .expression, tile: 8),
+            animationSeed: 991
+        )
+        let subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "Hello\nWorld",
+                speaker: "00",
+                speakerLineAssignments: ["00", "01"],
+                speakerAvatarLinePerformances: [nil, performance]
+            )
+        ]
+        let projectURL = dir.appendingPathComponent("SlowMetadata.fcpxml")
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: subtitles,
+            clips: clips,
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        #expect(model.loadFCPXMLProject(from: projectURL))
+
+        #expect(model.fcpxmlOpenParseInvocations == 1)
+        #expect(model.fcpxmlOpenSRTParseInvocations == 1)
+        #expect(model.subtitles.first?.speakerLineAssignments == ["00", "01"])
+        #expect(model.subtitles.first?.speakerAvatarLinePerformances == [nil, performance])
+    }
+
     // MARK: - rev430 atomic E2: pre-parse validated-frame-sidecar fast path
 
     private struct FrameSidecarOpenExpectation {
