@@ -497,7 +497,16 @@ extension SubtitleStylePopupView {
         speakerIndex: Int
     ) -> some View {
         let behavior = draft.normalized.speakerAvatarBehavior(for: speakerIndex)
-        let isSelected = behavior.mode == mode
+        let supportsAutomatic = behavior.character.map {
+                SpeakerAvatarPackCapabilityRegistry.shared
+                    .capabilities(for: $0)
+                    .supportsAutomaticTalking
+            } == true
+        let effectiveMode = behavior.mode == .automatic && !supportsAutomatic
+            ? SpeakerAvatarPlaybackMode.representative
+            : behavior.mode
+        let isSelected = effectiveMode == mode
+        let isEnabled = mode != .automatic || supportsAutomatic
         return Button(title) {
             draft.setSpeakerAvatarPlaybackMode(mode, for: speakerIndex)
         }
@@ -521,6 +530,8 @@ extension SubtitleStylePopupView {
         .taptionSoftControlChrome(
             border: editorInterfaceSettings.palette.chromeOutline(0.14)
         )
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.42)
     }
 
     func speakerColorBinding(for index: Int) -> Binding<String> {
@@ -1169,7 +1180,7 @@ extension SubtitleStylePopupView {
         switch result {
         case .success(let urls):
             guard let sheets = orderedAvatarPackURLs(urls) else {
-                avatarImportMessage = uiText(AppUIStrings.speakerAvatarImportTwoSheetsReason)
+                avatarImportMessage = uiText(AppUIStrings.speakerAvatarImportOneOrTwoSheetsReason)
                 return
             }
             do {
@@ -1191,8 +1202,15 @@ extension SubtitleStylePopupView {
 
     func orderedAvatarPackURLs(
         _ urls: [URL]
-    ) -> (talking: URL, expression: URL, displayName: String)? {
-        guard urls.count == 2 else { return nil }
+    ) -> (talking: URL, expression: URL?, displayName: String)? {
+        guard (1...2).contains(urls.count) else { return nil }
+        if let onlyURL = urls.first, urls.count == 1 {
+            return (
+                talking: onlyURL,
+                expression: nil,
+                displayName: avatarDisplayName(fromTalkingURL: onlyURL)
+            )
+        }
         let expressionHints = ["expression", "emotion", "situation", "표정", "상황"]
         let talkingHints = ["talk", "speak", "speech", "말하기", "대화"]
         let lowered = urls.map { $0.deletingPathExtension().lastPathComponent.lowercased() }
@@ -1225,8 +1243,17 @@ extension SubtitleStylePopupView {
         return (
             talking: talking,
             expression: expression,
-            displayName: displayName
+            displayName: displayName.isEmpty ? avatarDisplayName(fromTalkingURL: talking) : displayName
         )
+    }
+
+    private func avatarDisplayName(fromTalkingURL url: URL) -> String {
+        let rawName = url.deletingPathExtension().lastPathComponent
+        let displayName = rawName
+            .replacingOccurrences(of: "talking", with: "", options: [.caseInsensitive])
+            .replacingOccurrences(of: "speech", with: "", options: [.caseInsensitive])
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-_ "))
+        return displayName.isEmpty ? rawName : displayName
     }
 
     func localizedAvatarImportFailedMessage(_ reason: String) -> String {

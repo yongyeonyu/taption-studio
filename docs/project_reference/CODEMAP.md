@@ -38,6 +38,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Input callback visibility | owning input view/coordinator plus post-cache presentation owner | `EditorInputCallbackVisibilityContractTests`, nearest interaction test |
 | Keyboard/text focus | `EditorCanvasView+Keyboard*.swift`, `EditorTextInputNavigationController.swift`, `EditorInputScenePolicy.swift` | input-scene, navigation and shortcut tests |
 | Shuttle/playhead knob | `TrackpadShuttle*.swift`, `PlayheadKnobShapePolicy.swift`, `TimelinePlayheadKnobModeStore.swift` | shuttle, audio-policy and knob-shape tests |
+| Avatar/emoticon packs | `Core/Common/Utilities/SpeakerAvatarPackStore.swift`, `Core/Common/Models/SpeakerAvatarPerformance.swift`; generation procedure `.agents/skills/taption-avatar-pack/` | `SpeakerAvatarLibraryStoreTests`, `SpeakerAvatarPerformanceTests` |
 | Subtitle-video export | `Core/Release/Export/`, `ContentViewModel+Export*.swift` | export renderer/encoding tests |
 | Codec route | `Core/Release/Media/*Transcod*.swift`, `Core/Codecs/`, `Packages/TaptionDav1d/`, `Packages/TaptionWebMCodecs/` | codec registration and route audits |
 | Auto Caption | `Core/Release/Speech/`, `Packages/TaptionSpeechPolicy/`, `ContentViewModel+*Recognition.swift`, `+Whisper*.swift` | speech runtime/model tests and `TaptionSpeechPolicyTests` |

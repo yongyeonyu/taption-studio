@@ -18,6 +18,15 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
     let sourceIdentifier: String?
     let sourceFingerprint: String?
     let createdAt: Date
+    let talkingTiles: [Int]
+    let expressionTiles: [Int]
+
+    var capabilities: SpeakerAvatarPackCapabilities {
+        SpeakerAvatarPackCapabilities(
+            talkingTiles: talkingTiles,
+            expressionTiles: expressionTiles
+        )
+    }
 
     init(
         character: SpeakerAvatarCharacterReference,
@@ -27,6 +36,8 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
         expressionFilename: String = "expression.png",
         sourceIdentifier: String? = nil,
         sourceFingerprint: String? = nil,
+        talkingTiles: [Int] = Array(SpeakerAvatarTileSelection.validTileRange),
+        expressionTiles: [Int] = Array(SpeakerAvatarTileSelection.validTileRange),
         createdAt: Date = Date()
     ) {
         self.schemaVersion = Self.currentSchemaVersion
@@ -38,11 +49,88 @@ nonisolated struct SpeakerAvatarPackManifest: Codable, Equatable, Sendable {
         self.expressionFilename = expressionFilename
         self.sourceIdentifier = sourceIdentifier
         self.sourceFingerprint = sourceFingerprint
+        let capabilities = SpeakerAvatarPackCapabilities(
+            talkingTiles: talkingTiles,
+            expressionTiles: expressionTiles
+        )
+        self.talkingTiles = capabilities.talkingTiles
+        self.expressionTiles = capabilities.expressionTiles
         // JSONEncoder's ISO-8601 strategy persists whole seconds. Normalize at
         // creation so the in-memory manifest equals its project/disk round trip.
         self.createdAt = Date(
             timeIntervalSince1970: createdAt.timeIntervalSince1970.rounded(.down)
         )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case character
+        case displayName
+        case category
+        case talkingFilename
+        case expressionFilename
+        case sourceIdentifier
+        case sourceFingerprint
+        case createdAt
+        case talkingTiles
+        case expressionTiles
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        self.character = try container.decode(
+            SpeakerAvatarCharacterReference.self,
+            forKey: .character
+        )
+        self.displayName = try container.decode(String.self, forKey: .displayName)
+        self.category = try container.decode(SpeakerAvatarCategory.self, forKey: .category)
+        self.talkingFilename = try container.decode(String.self, forKey: .talkingFilename)
+        self.expressionFilename = try container.decode(String.self, forKey: .expressionFilename)
+        self.sourceIdentifier = try container.decodeIfPresent(String.self, forKey: .sourceIdentifier)
+        self.sourceFingerprint = try container.decodeIfPresent(String.self, forKey: .sourceFingerprint)
+        self.createdAt = try container.decode(Date.self, forKey: .createdAt)
+        let legacyFullTiles = Array(SpeakerAvatarTileSelection.validTileRange)
+        let capabilities = SpeakerAvatarPackCapabilities(
+            talkingTiles: try container.decodeIfPresent([Int].self, forKey: .talkingTiles)
+                ?? legacyFullTiles,
+            expressionTiles: try container.decodeIfPresent([Int].self, forKey: .expressionTiles)
+                ?? legacyFullTiles
+        )
+        self.talkingTiles = capabilities.talkingTiles
+        self.expressionTiles = capabilities.expressionTiles
+    }
+}
+
+nonisolated final class SpeakerAvatarPackCapabilityRegistry: @unchecked Sendable {
+    static let shared = SpeakerAvatarPackCapabilityRegistry()
+
+    private let lock = NSLock()
+    private var importedCapabilities: [SpeakerAvatarCharacterReference: SpeakerAvatarPackCapabilities] = [:]
+
+    private init() {}
+
+    func capabilities(
+        for character: SpeakerAvatarCharacterReference
+    ) -> SpeakerAvatarPackCapabilities {
+        guard character.isImported else { return .complete }
+        lock.lock()
+        defer { lock.unlock() }
+        return importedCapabilities[character] ?? .representativeOnly
+    }
+
+    func register(_ manifest: SpeakerAvatarPackManifest) {
+        guard manifest.character.isImported else { return }
+        lock.lock()
+        importedCapabilities[manifest.character] = manifest.capabilities
+        lock.unlock()
+    }
+
+    func unregister(_ character: SpeakerAvatarCharacterReference) {
+        guard character.isImported else { return }
+        lock.lock()
+        importedCapabilities.removeValue(forKey: character)
+        lock.unlock()
     }
 }
 
@@ -201,7 +289,7 @@ nonisolated enum SpeakerAvatarPackValidationError: Error, Equatable, Sendable {
     case unreadableSheet(SpeakerAvatarPackKind)
     case invalidDimensions(SpeakerAvatarPackKind, width: Int, height: Int)
     case missingTransparency(SpeakerAvatarPackKind)
-    case emptyTile(SpeakerAvatarPackKind, tile: Int)
+    case missingRequiredTile(SpeakerAvatarPackKind, tile: Int)
     case artworkOutsideSafeArea(SpeakerAvatarPackKind, tile: Int)
     case failedToWritePack
 }
@@ -211,6 +299,7 @@ nonisolated struct SpeakerAvatarValidatedSheet: Sendable {
     let pngData: Data
     let pixelWidth: Int
     let pixelHeight: Int
+    let occupiedTiles: [Int]
 }
 
 nonisolated enum SpeakerAvatarAtomicDirectoryInstall {
@@ -293,6 +382,7 @@ nonisolated enum SpeakerAvatarPackValidator {
         }
 
         let tileSide = SpeakerAvatarPackManifest.tilePixelSize
+        var occupiedTiles: [Int] = []
         for tileIndex in 0..<(SpeakerAvatarPackManifest.gridDimension * SpeakerAvatarPackManifest.gridDimension) {
             let column = tileIndex % SpeakerAvatarPackManifest.gridDimension
             let row = tileIndex / SpeakerAvatarPackManifest.gridDimension
@@ -317,15 +407,17 @@ nonisolated enum SpeakerAvatarPackValidator {
                 }
                 if leavesSafeArea { break }
             }
-            guard hasVisiblePixel else {
-                throw SpeakerAvatarPackValidationError.emptyTile(kind, tile: tileIndex + 1)
-            }
+            guard hasVisiblePixel else { continue }
+            occupiedTiles.append(tileIndex + 1)
             guard !leavesSafeArea else {
                 throw SpeakerAvatarPackValidationError.artworkOutsideSafeArea(
                     kind,
                     tile: tileIndex + 1
                 )
             }
+        }
+        if kind == .talking, !occupiedTiles.contains(1) {
+            throw SpeakerAvatarPackValidationError.missingRequiredTile(.talking, tile: 1)
         }
         guard let normalizedPNG = UIImage(cgImage: image).pngData() else {
             throw SpeakerAvatarPackValidationError.unreadableSheet(kind)
@@ -334,8 +426,31 @@ nonisolated enum SpeakerAvatarPackValidator {
             kind: kind,
             pngData: normalizedPNG,
             pixelWidth: width,
-            pixelHeight: height
+            pixelHeight: height,
+            occupiedTiles: occupiedTiles
         )
+    }
+
+    static func transparentExpressionSheet() throws -> SpeakerAvatarValidatedSheet {
+        let side = SpeakerAvatarPackManifest.sheetPixelSize
+        guard let context = CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else {
+            throw SpeakerAvatarPackValidationError.unreadableSheet(.expression)
+        }
+        context.clear(CGRect(x: 0, y: 0, width: side, height: side))
+        guard let image = context.makeImage(),
+              let data = UIImage(cgImage: image).pngData() else {
+            throw SpeakerAvatarPackValidationError.unreadableSheet(.expression)
+        }
+        return try validate(data: data, kind: .expression)
     }
 }
 
@@ -350,25 +465,27 @@ struct SpeakerAvatarPackStore: Sendable {
 
     func importPack(
         talkingURL: URL,
-        expressionURL: URL,
+        expressionURL: URL? = nil,
         displayName: String,
         category: SpeakerAvatarCategory
     ) throws -> SpeakerAvatarPackManifest {
         let talkingAccess = talkingURL.startAccessingSecurityScopedResource()
-        let expressionAccess = expressionURL.startAccessingSecurityScopedResource()
+        let expressionAccess = expressionURL?.startAccessingSecurityScopedResource() ?? false
         defer {
             if talkingAccess { talkingURL.stopAccessingSecurityScopedResource() }
-            if expressionAccess { expressionURL.stopAccessingSecurityScopedResource() }
+            if expressionAccess { expressionURL?.stopAccessingSecurityScopedResource() }
         }
 
         let talking = try SpeakerAvatarPackValidator.validate(
             data: Data(contentsOf: talkingURL),
             kind: .talking
         )
-        let expression = try SpeakerAvatarPackValidator.validate(
-            data: Data(contentsOf: expressionURL),
-            kind: .expression
-        )
+        let expression = try expressionURL.map {
+            try SpeakerAvatarPackValidator.validate(
+                data: Data(contentsOf: $0),
+                kind: .expression
+            )
+        } ?? SpeakerAvatarPackValidator.transparentExpressionSheet()
         let character = SpeakerAvatarCharacterReference(
             characterID: UUID().uuidString,
             versionID: "1",
@@ -377,7 +494,9 @@ struct SpeakerAvatarPackStore: Sendable {
         let manifest = SpeakerAvatarPackManifest(
             character: character,
             displayName: displayName,
-            category: category
+            category: category,
+            talkingTiles: talking.occupiedTiles,
+            expressionTiles: expression.occupiedTiles
         )
         try writePack(
             manifest: manifest,
@@ -416,6 +535,10 @@ struct SpeakerAvatarPackStore: Sendable {
             data: Data(contentsOf: directoryURL.appendingPathComponent(manifest.expressionFilename)),
             kind: .expression
         )
+        guard manifest.talkingTiles == talking.occupiedTiles,
+              manifest.expressionTiles == expression.occupiedTiles else {
+            throw SpeakerAvatarPackValidationError.failedToWritePack
+        }
         try writePack(
             manifest: manifest,
             talkingData: talking.pngData,
@@ -431,7 +554,11 @@ struct SpeakerAvatarPackStore: Sendable {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(SpeakerAvatarPackManifest.self, from: data)
+        guard let manifest = try? decoder.decode(SpeakerAvatarPackManifest.self, from: data) else {
+            return nil
+        }
+        SpeakerAvatarPackCapabilityRegistry.shared.register(manifest)
+        return manifest
     }
 
     func importedManifests() -> [SpeakerAvatarPackManifest] {
@@ -455,6 +582,7 @@ struct SpeakerAvatarPackStore: Sendable {
                 decoder.dateDecodingStrategy = .iso8601
                 if let manifest = try? decoder.decode(SpeakerAvatarPackManifest.self, from: data),
                    manifest.character.isImported {
+                    SpeakerAvatarPackCapabilityRegistry.shared.register(manifest)
                     manifests.append(manifest)
                 }
             }
@@ -560,6 +688,8 @@ struct SpeakerAvatarPackStore: Sendable {
             category: .character,
             sourceIdentifier: sourceIdentifier,
             sourceFingerprint: sourceFingerprint,
+            talkingTiles: talking.occupiedTiles,
+            expressionTiles: expression.occupiedTiles,
             createdAt: manifest(for: character)?.createdAt ?? Date()
         )
         try writePack(
@@ -575,8 +705,12 @@ struct SpeakerAvatarPackStore: Sendable {
         guard character.isImported else { return }
         let fileManager = FileManager.default
         let destination = packDirectoryURL(for: character)
-        guard fileManager.fileExists(atPath: destination.path) else { return }
+        guard fileManager.fileExists(atPath: destination.path) else {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(character)
+            return
+        }
         try fileManager.removeItem(at: destination)
+        SpeakerAvatarPackCapabilityRegistry.shared.unregister(character)
         let characterDirectory = destination.deletingLastPathComponent()
         if (try? fileManager.contentsOfDirectory(atPath: characterDirectory.path).isEmpty) == true {
             try? fileManager.removeItem(at: characterDirectory)
@@ -620,6 +754,7 @@ struct SpeakerAvatarPackStore: Sendable {
                 destination: destination,
                 fileManager: fileManager
             )
+            SpeakerAvatarPackCapabilityRegistry.shared.register(manifest)
         } catch {
             try? fileManager.removeItem(at: temporary)
             throw SpeakerAvatarPackValidationError.failedToWritePack
@@ -649,10 +784,10 @@ nonisolated enum SpeakerAvatarImageSheetStoreError: Error, Equatable, Sendable {
     case failedToCreateGuide
 }
 
-/// Files-visible source of truth for user-authored two-sheet avatar packs.
-/// `Basic` contains reference copies only; matching PNG names in `Talking`
-/// and `Expression` are validated through the same pack pipeline used by the
-/// in-app importer.
+/// Files-visible source of truth for user-authored avatar packs. `Talking`
+/// owns registration; a same-named `Expression` PNG is optional. `Basic`
+/// contains reference copies only, and every provided PNG uses the same
+/// validation pipeline as the in-app importer.
 nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     static let shared = SpeakerAvatarImageSheetStore()
 
@@ -731,16 +866,16 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
 
         let talkingFiles = try pngFiles(in: talkingDirectoryURL)
         let expressionFiles = try pngFiles(in: expressionDirectoryURL)
-        let pairedKeys = Set(talkingFiles.keys).intersection(expressionFiles.keys)
-        let unmatchedKeys = Set(talkingFiles.keys).symmetricDifference(expressionFiles.keys)
+        let talkingKeys = Set(talkingFiles.keys)
+        let expressionOnlyKeys = Set(expressionFiles.keys).subtracting(talkingKeys)
         var desiredSourceIdentifiers = Set<String>()
-        var rejectedNames = unmatchedKeys.compactMap {
-            talkingFiles[$0]?.displayName ?? expressionFiles[$0]?.displayName
+        var rejectedNames = expressionOnlyKeys.compactMap {
+            expressionFiles[$0]?.displayName
         }
 
-        for key in pairedKeys.sorted() {
-            guard let talkingFile = talkingFiles[key],
-                  let expressionFile = expressionFiles[key] else { continue }
+        for key in talkingKeys.sorted() {
+            guard let talkingFile = talkingFiles[key] else { continue }
+            let expressionFile = expressionFiles[key]
             let displayName = talkingFile.displayName
             let sourceIdentifier = Self.sourceIdentifier(for: key)
             let character = Self.characterReference(for: sourceIdentifier)
@@ -748,10 +883,15 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
 
             do {
                 let talkingData = try Data(contentsOf: talkingFile.url)
-                let expressionData = try Data(contentsOf: expressionFile.url)
+                let expression = try expressionFile.map {
+                    try SpeakerAvatarPackValidator.validate(
+                        data: Data(contentsOf: $0.url),
+                        kind: .expression
+                    )
+                } ?? SpeakerAvatarPackValidator.transparentExpressionSheet()
                 let fingerprint = Self.fingerprint(
                     talkingData: talkingData,
-                    expressionData: expressionData
+                    expressionData: expression.pngData
                 )
                 if let existing = packStore.manifest(for: character),
                    existing.sourceIdentifier == sourceIdentifier,
@@ -762,10 +902,6 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
                 let talking = try SpeakerAvatarPackValidator.validate(
                     data: talkingData,
                     kind: .talking
-                )
-                let expression = try SpeakerAvatarPackValidator.validate(
-                    data: expressionData,
-                    kind: .expression
                 )
                 _ = try packStore.upsertImageSheetPack(
                     character: character,
@@ -808,24 +944,26 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
 
     func importPack(
         talkingURL: URL,
-        expressionURL: URL,
+        expressionURL: URL? = nil,
         displayName: String
     ) throws -> SpeakerAvatarPackManifest {
         let talkingAccess = talkingURL.startAccessingSecurityScopedResource()
-        let expressionAccess = expressionURL.startAccessingSecurityScopedResource()
+        let expressionAccess = expressionURL?.startAccessingSecurityScopedResource() ?? false
         defer {
             if talkingAccess { talkingURL.stopAccessingSecurityScopedResource() }
-            if expressionAccess { expressionURL.stopAccessingSecurityScopedResource() }
+            if expressionAccess { expressionURL?.stopAccessingSecurityScopedResource() }
         }
 
         let talking = try SpeakerAvatarPackValidator.validate(
             data: Data(contentsOf: talkingURL),
             kind: .talking
         )
-        let expression = try SpeakerAvatarPackValidator.validate(
-            data: Data(contentsOf: expressionURL),
-            kind: .expression
-        )
+        let expression = try expressionURL.map {
+            try SpeakerAvatarPackValidator.validate(
+                data: Data(contentsOf: $0),
+                kind: .expression
+            )
+        } ?? SpeakerAvatarPackValidator.transparentExpressionSheet()
         let safeDisplayName = Self.fileSafeDisplayName(displayName)
         let filename = safeDisplayName + ".png"
 
@@ -835,7 +973,13 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         let publicTalkingURL = talkingDirectoryURL.appendingPathComponent(filename)
         let publicExpressionURL = expressionDirectoryURL.appendingPathComponent(filename)
         try writeIfChanged(talking.pngData, to: publicTalkingURL)
-        try writeIfChanged(expression.pngData, to: publicExpressionURL)
+        if expressionURL == nil {
+            if fileManager.fileExists(atPath: publicExpressionURL.path) {
+                try fileManager.removeItem(at: publicExpressionURL)
+            }
+        } else {
+            try writeIfChanged(expression.pngData, to: publicExpressionURL)
+        }
 
         let normalizedKey = Self.normalizedFilenameKey(safeDisplayName)
         let sourceIdentifier = Self.sourceIdentifier(for: normalizedKey)
@@ -1046,7 +1190,13 @@ nonisolated enum SpeakerAvatarPackRasterizer {
         store: SpeakerAvatarPackStore = .shared,
         targetPixelSize: Int = SpeakerAvatarPackImageQualityController.shared.targetPixelSize
     ) -> CGImage? {
-        guard let sheetURL = store.sheetURL(for: character, kind: selection.pack),
+        let capabilities = character.isImported
+            ? (store.manifest(for: character)?.capabilities ?? .representativeOnly)
+            : .complete
+        let resolvedSelection = capabilities.contains(selection)
+            ? selection
+            : SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+        guard let sheetURL = store.sheetURL(for: character, kind: resolvedSelection.pack),
               let source = CGImageSourceCreateWithURL(
                   sheetURL as CFURL,
                   [kCGImageSourceShouldCache: false] as CFDictionary
@@ -1076,7 +1226,7 @@ nonisolated enum SpeakerAvatarPackRasterizer {
         guard let sheet,
               sheet.width == sheetSide,
               sheet.height == sheetSide else { return nil }
-        let zeroBased = selection.tile - 1
+        let zeroBased = resolvedSelection.tile - 1
         let column = zeroBased % SpeakerAvatarPackManifest.gridDimension
         let row = zeroBased / SpeakerAvatarPackManifest.gridDimension
         return sheet.cropping(to: CGRect(
@@ -1165,8 +1315,26 @@ nonisolated enum SpeakerAvatarPackAvailability {
         var repaired = configuration.normalized
         var missing: [SpeakerAvatarCharacterReference] = []
         for index in repaired.speakerBehaviors.indices {
-            guard let character = repaired.speakerBehaviors[index].character,
-                  !store.hasPack(for: character) else { continue }
+            guard let character = repaired.speakerBehaviors[index].character else { continue }
+            if store.hasPack(for: character) {
+                let capabilities = character.isImported
+                    ? (store.manifest(for: character)?.capabilities ?? .representativeOnly)
+                    : .complete
+                repaired.updateBehavior(for: index) { behavior in
+                    if behavior.mode == .automatic,
+                       !capabilities.supportsAutomaticTalking {
+                        behavior.mode = .representative
+                    }
+                    if let selection = behavior.defaultSelection,
+                       !capabilities.contains(selection) {
+                        behavior.defaultSelection = nil
+                        if behavior.mode == .manual {
+                            behavior.mode = .representative
+                        }
+                    }
+                }
+                continue
+            }
             if !missing.contains(character) {
                 missing.append(character)
             }

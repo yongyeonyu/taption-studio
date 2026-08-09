@@ -696,7 +696,7 @@ enum AppUIStrings {
         default: speakerAvatarExpressionTileNameTemplate
         }
     }
-    static let speakerAvatarImportTwoSheetsReason = "Select exactly two 1800 × 1800 PNG sheets: talking and expression."
+    static let speakerAvatarImportOneOrTwoSheetsReason = "Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair."
     static let speakerAvatarReferenceTemplateFilename = "Taption Avatar 5x5 Reference Template"
     static let speakerAvatarReferenceTemplateGenerationFailedReason = "Could not create the template image."
     static let speakerAvatarPackMissingWarningTemplate = "Missing avatar packs: {count}. Tapty was used instead."

@@ -53,13 +53,15 @@ struct SpeakerAvatarQuickPickerView: View {
                         title: AppUIStrings.speakerAvatarRepresentativeTitle,
                         systemImage: "person.crop.circle",
                         choice: .representative,
-                        isSelected: resolvedMode == .representative
+                        isSelected: resolvedMode == .representative,
+                        isEnabled: true
                     )
                     modeButton(
                         title: AppUIStrings.speakerAvatarAutomaticTitle,
                         systemImage: "wand.and.stars",
                         choice: .automatic,
-                        isSelected: resolvedMode == .automatic
+                        isSelected: resolvedMode == .automatic,
+                        isEnabled: capabilities.supportsAutomaticTalking
                     )
                 }
 
@@ -71,13 +73,14 @@ struct SpeakerAvatarQuickPickerView: View {
                         .tag(SpeakerAvatarPackKind.talking)
                     Text(appUILocalization.text(AppUIStrings.speakerAvatarExpressionPackTitle))
                         .tag(SpeakerAvatarPackKind.expression)
+                        .disabled(!capabilities.hasExpressions)
                 }
                 .pickerStyle(.segmented)
             }
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 6) {
-                    ForEach(SpeakerAvatarTileSelection.validTileRange, id: \.self) { tile in
+                    ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
                         tileButton(tile: tile)
                     }
                 }
@@ -107,10 +110,19 @@ struct SpeakerAvatarQuickPickerView: View {
         behavior?.character
     }
 
+    private var capabilities: SpeakerAvatarPackCapabilities {
+        character.map {
+            SpeakerAvatarPackCapabilityRegistry.shared.capabilities(for: $0)
+        } ?? .representativeOnly
+    }
+
     private var resolvedMode: SpeakerAvatarPlaybackMode {
         let performance = segment.speakerAvatarPerformance(at: lineIndex)
         if performance?.manualSelection != nil { return .manual }
-        return performance?.modeOverride ?? behavior?.mode ?? .representative
+        let mode = performance?.modeOverride ?? behavior?.mode ?? .representative
+        return mode == .automatic && !capabilities.supportsAutomaticTalking
+            ? .representative
+            : mode
     }
 
     private var resolvedManualSelection: SpeakerAvatarTileSelection? {
@@ -123,7 +135,8 @@ struct SpeakerAvatarQuickPickerView: View {
         title: String,
         systemImage: String,
         choice: SpeakerAvatarEditChoice,
-        isSelected: Bool
+        isSelected: Bool,
+        isEnabled: Bool
     ) -> some View {
         Button {
             onChoose(choice, scope)
@@ -138,6 +151,8 @@ struct SpeakerAvatarQuickPickerView: View {
                 )
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.42)
     }
 
     @ViewBuilder

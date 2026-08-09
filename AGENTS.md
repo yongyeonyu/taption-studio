@@ -61,6 +61,7 @@ skill; combine only the skills required by the request.
 |---|---|
 | Continue interrupted or prior work | `$taption-resume-work` |
 | Timeline, subtitle, playback, drag, pinch, trim or keyboard work | `$taption-edit-timeline` |
+| Avatar or emoticon pack generation, normalization or review | `$taption-avatar-pack` |
 | STT, VAD, speaker, Voice, TTS, AI model or license work | `$taption-speech-ai` |
 | Tests, build, logs, xcresult, device proof or verdict | `$taption-validate-change` |
 | Version/build bump or release candidate | `$taption-release-version` |

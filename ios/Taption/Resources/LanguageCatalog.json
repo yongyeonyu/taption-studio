@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "ee3915d4c939d84535600312",
+  "signature": "f0749fe2cbe4fe741ce04cb7",
   "languageFields": [
     "eng",
     "kor",
@@ -13184,10 +13184,10 @@
       "screen": "subtitle_style"
     },
     {
-      "variable": "speakerAvatarImportTwoSheetsReason",
-      "source": "Select exactly two 1800 × 1800 PNG sheets: talking and expression.",
-      "eng": "Select exactly two 1800 × 1800 PNG sheets: talking and expression.",
-      "kor": "1800 × 1800 PNG 시트 2개(말하기, 표정·상황)를 정확히 선택하세요.",
+      "variable": "speakerAvatarImportOneOrTwoSheetsReason",
+      "source": "Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair.",
+      "eng": "Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair.",
+      "kor": "1800 × 1800 말하기 PNG 1개 또는 말하기+표정·상황 PNG 한 쌍을 선택하세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

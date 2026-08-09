@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import Testing
+import UIKit
 @testable import Taption
 
 struct SpeakerAvatarLibraryStoreTests {
@@ -82,6 +83,7 @@ struct SpeakerAvatarLibraryStoreTests {
                 #expect(validated.kind == kind)
                 #expect(validated.pixelWidth == 1_800)
                 #expect(validated.pixelHeight == 1_800)
+                #expect(validated.occupiedTiles == Array(1...25))
                 let source = try #require(
                     CGImageSourceCreateWithData(validated.pngData as CFData, nil)
                 )
@@ -91,6 +93,51 @@ struct SpeakerAvatarLibraryStoreTests {
                 #expect(image.alphaInfo != .noneSkipLast)
             }
         }
+    }
+
+    @Test func validatorDetectsOnlyPopulatedTilesAndRequiresTalkingTileOne() throws {
+        let partial = try SpeakerAvatarPackValidator.validate(
+            data: sparseSheetData(tiles: [1, 7, 25]),
+            kind: .talking
+        )
+        #expect(partial.occupiedTiles == [1, 7, 25])
+
+        #expect(throws: SpeakerAvatarPackValidationError.missingRequiredTile(.talking, tile: 1)) {
+            try SpeakerAvatarPackValidator.validate(
+                data: sparseSheetData(tiles: [2]),
+                kind: .talking
+            )
+        }
+
+        let blankExpression = try SpeakerAvatarPackValidator.transparentExpressionSheet()
+        #expect(blankExpression.occupiedTiles.isEmpty)
+    }
+
+    @Test func legacyManifestWithoutTileListsDefaultsToCompletePack() throws {
+        let manifest = SpeakerAvatarPackManifest(
+            character: SpeakerAvatarCharacterReference(
+                characterID: "legacy",
+                versionID: "1",
+                isImported: true
+            ),
+            displayName: "Legacy",
+            category: .character
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var json = try #require(
+            JSONSerialization.jsonObject(with: encoder.encode(manifest)) as? [String: Any]
+        )
+        json.removeValue(forKey: "talkingTiles")
+        json.removeValue(forKey: "expressionTiles")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(
+            SpeakerAvatarPackManifest.self,
+            from: JSONSerialization.data(withJSONObject: json)
+        )
+
+        #expect(decoded.capabilities == .complete)
     }
 
     @Test func ownerCatTalkingFacesAreCenteredAndUseStableScale() throws {
@@ -412,6 +459,45 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(tile.height == 144)
     }
 
+    @Test func talkingTileOneAloneImportsAsStaticAndBlankRequestsFallBackToRepresentative() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-static-import")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let talkingURL = root.appendingPathComponent("Still.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+        let store = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let manifest = try store.importPack(
+            talkingURL: talkingURL,
+            displayName: "Still",
+            category: .character
+        )
+        defer {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(manifest.character)
+        }
+
+        #expect(manifest.talkingTiles == [1])
+        #expect(manifest.expressionTiles.isEmpty)
+        #expect(!manifest.capabilities.supportsAutomaticTalking)
+        #expect(!manifest.capabilities.hasExpressions)
+        #expect(store.hasPack(for: manifest.character))
+
+        let representative = try #require(SpeakerAvatarPackRasterizer.image(
+            character: manifest.character,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1),
+            store: store,
+            targetPixelSize: 144
+        ))
+        let unsupported = try #require(SpeakerAvatarPackRasterizer.image(
+            character: manifest.character,
+            selection: SpeakerAvatarTileSelection(pack: .expression, tile: 12),
+            store: store,
+            targetPixelSize: 144
+        ))
+        #expect(try rgbaPixels(of: representative) == rgbaPixels(of: unsupported))
+    }
+
     @Test func imageSheetWorkspaceCreatesGuideAndNamedBuiltInSheets() throws {
         let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-workspace")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -465,7 +551,7 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(packStore.importedManifests().isEmpty)
     }
 
-    @Test func matchingImageSheetFilenamesRegisterAndDeletionUnregisters() throws {
+    @Test func talkingFilenameRegistersWithoutExpressionAndTalkingDeletionUnregisters() throws {
         let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-sync")
         defer { try? FileManager.default.removeItem(at: root) }
         let packStore = SpeakerAvatarPackStore(
@@ -503,12 +589,14 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(unchanged.manifests == [manifest])
 
         try FileManager.default.removeItem(at: expressionURL)
-        let preserved = try imageSheetStore.synchronizeUserPacks(
-            preserving: Set([manifest.character])
-        )
-        #expect(preserved.manifests.isEmpty)
+        let withoutExpression = try imageSheetStore.synchronizeUserPacks()
+        let staticExpressionManifest = try #require(withoutExpression.manifests.first)
+        #expect(withoutExpression.manifests.count == 1)
+        #expect(staticExpressionManifest.talkingTiles == Array(1...25))
+        #expect(staticExpressionManifest.expressionTiles.isEmpty)
         #expect(packStore.hasPack(for: manifest.character))
 
+        try FileManager.default.removeItem(at: talkingURL)
         let removed = try imageSheetStore.synchronizeUserPacks()
         #expect(removed.removedCharacters == [manifest.character])
         #expect(!packStore.hasPack(for: manifest.character))
@@ -542,6 +630,44 @@ struct SpeakerAvatarLibraryStoreTests {
             FileManager.default.fileExists(
                 atPath: imageSheetStore.expressionDirectoryURL
                     .appendingPathComponent("My - Avatar.png").path
+            )
+        )
+        #expect(try imageSheetStore.synchronizeUserPacks().manifests == [manifest])
+    }
+
+    @Test func importerAcceptsOneTalkingSheetAndDoesNotCreatePublicExpressionFile() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-one-file")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let talkingURL = root.appendingPathComponent("Solo.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            packStore: packStore
+        )
+
+        let manifest = try imageSheetStore.importPack(
+            talkingURL: talkingURL,
+            displayName: "Solo"
+        )
+        defer {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(manifest.character)
+        }
+
+        #expect(manifest.capabilities == .representativeOnly)
+        #expect(
+            FileManager.default.fileExists(
+                atPath: imageSheetStore.talkingDirectoryURL
+                    .appendingPathComponent("Solo.png").path
+            )
+        )
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: imageSheetStore.expressionDirectoryURL
+                    .appendingPathComponent("Solo.png").path
             )
         )
         #expect(try imageSheetStore.synchronizeUserPacks().manifests == [manifest])
@@ -659,6 +785,40 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(result.configuration.behavior(for: 1) == originalSecond)
     }
 
+    @Test func existingStaticPackRepairsStoredAutomaticModeWithoutChangingSeed() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-static-repair")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let talkingURL = root.appendingPathComponent("Still.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+        let store = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let manifest = try store.importPack(
+            talkingURL: talkingURL,
+            displayName: "Still",
+            category: .character
+        )
+        defer {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(manifest.character)
+        }
+        var configuration = SpeakerAvatarProjectConfiguration.empty.normalized
+        configuration.updateBehavior(for: 0) { behavior in
+            behavior.character = manifest.character
+            behavior.mode = .automatic
+            behavior.animationSeed = 99
+        }
+
+        let repaired = SpeakerAvatarPackAvailability.repairingMissingPacks(
+            in: configuration,
+            store: store
+        )
+
+        #expect(repaired.missingCharacters.isEmpty)
+        #expect(repaired.configuration.behavior(for: 0).mode == .representative)
+        #expect(repaired.configuration.behavior(for: 0).animationSeed == 99)
+    }
+
     @Test func replacingPackDirectoryNeverLeavesPartialFiles() throws {
         let root = temporaryDirectory(prefix: "speaker-avatar-atomic")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -738,6 +898,37 @@ struct SpeakerAvatarLibraryStoreTests {
         context.setFillColor(CGColor(red: red, green: green, blue: blue, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
         return context.makeImage()
+    }
+
+    private func sparseSheetData(tiles: Set<Int>) throws -> Data {
+        let side = SpeakerAvatarPackManifest.sheetPixelSize
+        let tileSide = SpeakerAvatarPackManifest.tilePixelSize
+        let context = try #require(CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ))
+        context.clear(CGRect(x: 0, y: 0, width: side, height: side))
+        context.setFillColor(CGColor(red: 0.9, green: 0.2, blue: 0.4, alpha: 1))
+        for tile in tiles where SpeakerAvatarTileSelection.validTileRange.contains(tile) {
+            let zeroBased = tile - 1
+            let column = zeroBased % SpeakerAvatarPackManifest.gridDimension
+            let row = zeroBased / SpeakerAvatarPackManifest.gridDimension
+            let quartzRow = SpeakerAvatarPackManifest.gridDimension - 1 - row
+            context.fillEllipse(in: CGRect(
+                x: column * tileSide + 140,
+                y: quartzRow * tileSide + 140,
+                width: 80,
+                height: 80
+            ))
+        }
+        let image = try #require(context.makeImage())
+        return try #require(UIImage(cgImage: image).pngData())
     }
 
     private func centerAlpha(of image: CGImage) throws -> UInt8 {

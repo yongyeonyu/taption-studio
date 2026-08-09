@@ -66,8 +66,43 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(target.segment.id == segment.id)
         #expect(target.lineIndex == 0)
         #expect(target.character == SpeakerAvatarBuiltInPacks.defaultCharacter)
+        #expect(target.hasExpressions)
         #expect(SpeakerAvatarFrameToken.parse(target.representativeToken)?.selection.tile == 1)
         #expect(SpeakerAvatarFrameToken.parse(target.representativeToken)?.selection.pack == .talking)
+    }
+
+    @Test func staticAvatarTargetDisablesExpressionPicker() throws {
+        let character = SpeakerAvatarCharacterReference(
+            characterID: "trackpad-static-\(UUID().uuidString)",
+            versionID: "1",
+            isImported: true
+        )
+        SpeakerAvatarPackCapabilityRegistry.shared.register(SpeakerAvatarPackManifest(
+            character: character,
+            displayName: "Static",
+            category: .character,
+            talkingTiles: [1],
+            expressionTiles: []
+        ))
+        defer { SpeakerAvatarPackCapabilityRegistry.shared.unregister(character) }
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.setSpeakerAvatarCharacter(character, for: 0)
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "Static avatar",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+
+        let target = try #require(TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: [segment],
+            selectedSubtitleID: segment.id,
+            settings: settings
+        ))
+
+        #expect(!target.hasExpressions)
     }
 
     @Test func keyboardNavigationCanStillPreserveEditingFocus() {

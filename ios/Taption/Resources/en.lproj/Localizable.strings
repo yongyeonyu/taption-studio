@@ -1771,8 +1771,8 @@
 "Talking pose {number}" = "Talking pose {number}";
 "speakerAvatarExpressionTileNameTemplate" = "Expression or situation {number}";
 "Expression or situation {number}" = "Expression or situation {number}";
-"speakerAvatarImportTwoSheetsReason" = "Select exactly two 1800 × 1800 PNG sheets: talking and expression.";
-"Select exactly two 1800 × 1800 PNG sheets: talking and expression." = "Select exactly two 1800 × 1800 PNG sheets: talking and expression.";
+"speakerAvatarImportOneOrTwoSheetsReason" = "Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair.";
+"Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair." = "Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair.";
 "speakerAvatarReferenceTemplateFilename" = "Taption Avatar 5x5 Reference Template";
 "Taption Avatar 5x5 Reference Template" = "Taption Avatar 5x5 Reference Template";
 "speakerAvatarReferenceTemplateGenerationFailedReason" = "Could not create the template image.";

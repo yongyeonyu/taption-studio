@@ -439,7 +439,7 @@ struct AppUIStringsTests {
             AppUIStrings.speakerAvatarExpressionPackTitle
                 == "Expression & Situation"
         )
-        #expect(AppUIStrings.speakerAvatarImportTwoSheetsReason.contains("two 1800 × 1800 PNG sheets"))
+        #expect(AppUIStrings.speakerAvatarImportOneOrTwoSheetsReason.contains("one 1800 × 1800 Talking PNG"))
         #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("2"))
         #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("Tapty"))
     }

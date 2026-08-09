@@ -64,6 +64,127 @@ struct SpeakerAvatarPerformanceTests {
         #expect(firstPass.dropFirst().contains { $0.selection != firstPass[0].selection })
     }
 
+    @Test func staticImportedPackCannotAnimateEvenWhenStoredModeIsAutomatic() throws {
+        let character = SpeakerAvatarCharacterReference(
+            characterID: "static-performance-\(UUID().uuidString)",
+            versionID: "1",
+            isImported: true
+        )
+        let manifest = SpeakerAvatarPackManifest(
+            character: character,
+            displayName: "Static",
+            category: .character,
+            talkingTiles: [1],
+            expressionTiles: []
+        )
+        SpeakerAvatarPackCapabilityRegistry.shared.register(manifest)
+        defer { SpeakerAvatarPackCapabilityRegistry.shared.unregister(character) }
+        let settings = avatarSettings(
+            mode: .automatic,
+            seed: 0x51A71C,
+            character: character
+        )
+        let segment = subtitle(start: 0, end: 4)
+
+        for frame in 0..<120 {
+            let timeline = try #require(SpeakerAvatarFrameResolver.presentation(
+                segment: segment,
+                lineIndex: 0,
+                settings: settings,
+                projectFrame: frame,
+                fps: 30
+            ))
+            let preview = try #require(SpeakerAvatarFrameResolver.previewPresentation(
+                settings: settings,
+                speakerIndex: 0,
+                previewFrame: frame,
+                fps: 30
+            ))
+            #expect(timeline.selection == talking(1))
+            #expect(timeline.outgoingSelection == nil)
+            #expect(preview.selection == talking(1))
+            #expect(preview.outgoingSelection == nil)
+        }
+    }
+
+    @Test func partialTalkingPackUsesOnlyPopulatedTilesInDeterministicOrder() throws {
+        let character = SpeakerAvatarCharacterReference(
+            characterID: "partial-performance-\(UUID().uuidString)",
+            versionID: "1",
+            isImported: true
+        )
+        let populated = Set([1, 2, 7])
+        SpeakerAvatarPackCapabilityRegistry.shared.register(SpeakerAvatarPackManifest(
+            character: character,
+            displayName: "Partial",
+            category: .character,
+            talkingTiles: Array(populated),
+            expressionTiles: []
+        ))
+        defer { SpeakerAvatarPackCapabilityRegistry.shared.unregister(character) }
+        let settings = avatarSettings(
+            mode: .automatic,
+            seed: 0xA11CE,
+            character: character
+        )
+        let segment = subtitle(start: 0, end: 8, text: "partial talking pack")
+
+        let firstPass = try (0..<240).map { frame in
+            try #require(SpeakerAvatarFrameResolver.presentation(
+                segment: segment,
+                lineIndex: 0,
+                settings: settings,
+                projectFrame: frame,
+                fps: 30
+            )).selection
+        }
+        let secondPass = try (0..<240).map { frame in
+            try #require(SpeakerAvatarFrameResolver.presentation(
+                segment: segment,
+                lineIndex: 0,
+                settings: settings,
+                projectFrame: frame,
+                fps: 30
+            )).selection
+        }
+
+        #expect(firstPass == secondPass)
+        #expect(Set(firstPass.map(\.tile)).isSubset(of: populated))
+        #expect(Set(firstPass.map(\.tile)).count > 1)
+    }
+
+    @Test func unavailableExpressionSelectionFallsBackToTalkingRepresentative() throws {
+        let character = SpeakerAvatarCharacterReference(
+            characterID: "no-expression-\(UUID().uuidString)",
+            versionID: "1",
+            isImported: true
+        )
+        SpeakerAvatarPackCapabilityRegistry.shared.register(SpeakerAvatarPackManifest(
+            character: character,
+            displayName: "No Expression",
+            category: .character,
+            talkingTiles: [1, 2],
+            expressionTiles: []
+        ))
+        defer { SpeakerAvatarPackCapabilityRegistry.shared.unregister(character) }
+        var settings = avatarSettings(
+            mode: .manual,
+            character: character
+        )
+        settings.setSpeakerAvatarDefaultSelection(expression(4), for: 0)
+
+        let resolved = try #require(SpeakerAvatarFrameResolver.presentation(
+            segment: subtitle(start: 0, end: 2),
+            lineIndex: 0,
+            settings: settings,
+            projectFrame: 10,
+            fps: 30
+        ))
+
+        #expect(resolved.selection == talking(1))
+        #expect(resolved.outgoingSelection == nil)
+    }
+
     @Test func manualCueSelectionOverridesAIAndSpeakerDefaultUntilAuto() throws {
         var settings = avatarSettings(mode: .automatic)
         settings.setSpeakerAvatarDefaultSelection(
@@ -490,11 +611,12 @@ struct SpeakerAvatarPerformanceTests {
 
     private func avatarSettings(
         mode: SpeakerAvatarPlaybackMode,
-        seed: UInt64 = 123
+        seed: UInt64 = 123,
+        character: SpeakerAvatarCharacterReference = SpeakerAvatarBuiltInPacks.defaultCharacter
     ) -> SubtitleStyleSettings {
         var settings = SubtitleStyleSettings()
         settings.setSpeakerAvatarCharacter(
-            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            character,
             for: 0
         )
         settings.setSpeakerAvatarPlaybackMode(mode, for: 0)

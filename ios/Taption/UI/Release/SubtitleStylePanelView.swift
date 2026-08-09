@@ -536,9 +536,13 @@ struct SubtitleStylePopupView: View {
         guard selectedTab == .speaker,
               isPremiumActive,
               !accessibilityReduceMotion else { return false }
-        return draft.normalized.speakerAvatarProjectConfiguration
+        let behavior = draft.normalized.speakerAvatarProjectConfiguration
             .behavior(for: selectedSpeakerIndex)
-            .mode == .automatic
+        guard behavior.mode == .automatic,
+              let character = behavior.character else { return false }
+        return SpeakerAvatarPackCapabilityRegistry.shared
+            .capabilities(for: character)
+            .supportsAutomaticTalking
     }
 
     private func previewAvatarToken(

@@ -181,6 +181,12 @@ nonisolated struct TrackpadSpeakerAvatarTarget: Sendable {
             selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
         )
     }
+
+    var hasExpressions: Bool {
+        SpeakerAvatarPackCapabilityRegistry.shared
+            .capabilities(for: character)
+            .hasExpressions
+    }
 }
 
 nonisolated enum TrackpadSpeakerAvatarTargetResolver {
@@ -291,7 +297,7 @@ struct TrackpadSpecialTouchAreaView: View {
             isPresented: $isSpeakerAvatarExpressionPickerPresented,
             arrowEdge: .trailing
         ) {
-            if let speakerAvatarTarget {
+            if let speakerAvatarTarget, speakerAvatarTarget.hasExpressions {
                 SpeakerAvatarQuickPickerView(
                     segment: speakerAvatarTarget.segment,
                     lineIndex: speakerAvatarTarget.lineIndex,
@@ -817,7 +823,7 @@ private extension TrackpadSpecialTouchAreaView {
             preservesKeyboardOnPress: shouldPreserveEditingKeyboardOnPress
         )
         let isInteractionEnabled = descriptor.action == .speakerAvatarExpression
-            ? enabled && isVideoLoaded && speakerAvatarTarget != nil
+            ? enabled && isVideoLoaded && speakerAvatarTarget?.hasExpressions == true
             : policyEnabled
         let isVerticalKeyboardTransfer: Bool = {
             switch descriptor.action {
@@ -959,7 +965,7 @@ private extension TrackpadSpecialTouchAreaView {
         case .tabTiming:
             onTabTiming()
         case .speakerAvatarExpression:
-            guard speakerAvatarTarget != nil else { return }
+            guard speakerAvatarTarget?.hasExpressions == true else { return }
             isSpeakerAvatarExpressionPickerPresented = true
         case .restart:
             onScriptRestart()

@@ -17,6 +17,45 @@ nonisolated struct SpeakerAvatarTileSelection: Equatable, Codable, Sendable {
     }
 }
 
+nonisolated struct SpeakerAvatarPackCapabilities: Equatable, Sendable {
+    static let complete = SpeakerAvatarPackCapabilities(
+        talkingTiles: Array(SpeakerAvatarTileSelection.validTileRange),
+        expressionTiles: Array(SpeakerAvatarTileSelection.validTileRange)
+    )
+    static let representativeOnly = SpeakerAvatarPackCapabilities(
+        talkingTiles: [1],
+        expressionTiles: []
+    )
+
+    let talkingTiles: [Int]
+    let expressionTiles: [Int]
+
+    init(talkingTiles: [Int], expressionTiles: [Int]) {
+        self.talkingTiles = Self.normalized(talkingTiles)
+        self.expressionTiles = Self.normalized(expressionTiles)
+    }
+
+    var supportsAutomaticTalking: Bool {
+        talkingTiles.count > 1
+    }
+
+    var hasExpressions: Bool {
+        !expressionTiles.isEmpty
+    }
+
+    func tiles(for kind: SpeakerAvatarPackKind) -> [Int] {
+        kind == .talking ? talkingTiles : expressionTiles
+    }
+
+    func contains(_ selection: SpeakerAvatarTileSelection) -> Bool {
+        tiles(for: selection.pack).contains(selection.tile)
+    }
+
+    private static func normalized(_ tiles: [Int]) -> [Int] {
+        Array(Set(tiles.filter(SpeakerAvatarTileSelection.validTileRange.contains))).sorted()
+    }
+}
+
 nonisolated enum SpeakerAvatarPlaybackMode: String, CaseIterable, Codable, Sendable {
     case representative
     case automatic
@@ -594,6 +633,9 @@ nonisolated enum SpeakerAvatarFrameResolver {
         let configuration = settings.speakerAvatarProjectConfiguration.normalized
         let behavior = configuration.behavior(for: slotIndex)
         guard let character = behavior.character else { return nil }
+        let capabilities = SpeakerAvatarPackCapabilityRegistry.shared.capabilities(
+            for: character
+        )
 
         let performance = segment.speakerAvatarPerformance(at: lineIndex)?.normalized
         let mode = performance?.manualSelection == nil
@@ -609,16 +651,26 @@ nonisolated enum SpeakerAvatarFrameResolver {
         case .manual:
             return fixed(
                 character: character,
-                selection: performance?.manualSelection
+                selection: supportedSelection(
+                    performance?.manualSelection
                     ?? behavior.defaultSelection
-                    ?? SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+                    ?? SpeakerAvatarTileSelection(pack: .talking, tile: 1),
+                    capabilities: capabilities
+                )
             )
         case .automatic:
+            guard capabilities.supportsAutomaticTalking else {
+                return fixed(
+                    character: character,
+                    selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+                )
+            }
             return automaticPresentation(
                 segment: segment,
                 performance: performance,
                 behavior: behavior,
                 character: character,
+                capabilities: capabilities,
                 subtitleText: displayLines.indices.contains(lineIndex)
                     ? displayLines[lineIndex]
                     : segment.text,
@@ -642,6 +694,9 @@ nonisolated enum SpeakerAvatarFrameResolver {
             .normalized
             .behavior(for: speakerIndex)
         guard let character = behavior.character else { return nil }
+        let capabilities = SpeakerAvatarPackCapabilityRegistry.shared.capabilities(
+            for: character
+        )
         switch behavior.mode {
         case .representative:
             return fixed(
@@ -651,10 +706,19 @@ nonisolated enum SpeakerAvatarFrameResolver {
         case .manual:
             return fixed(
                 character: character,
-                selection: behavior.defaultSelection
-                    ?? SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+                selection: supportedSelection(
+                    behavior.defaultSelection
+                        ?? SpeakerAvatarTileSelection(pack: .talking, tile: 1),
+                    capabilities: capabilities
+                )
             )
         case .automatic:
+            guard capabilities.supportsAutomaticTalking else {
+                return fixed(
+                    character: character,
+                    selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+                )
+            }
             let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
             let framesPerStep = max(
                 transitionFrameCount + 1,
@@ -669,7 +733,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
                     segmentStartFrame: 0,
                     fps: safeFPS,
                     seed: behavior.animationSeed,
-                    envelope: nil
+                    envelope: nil,
+                    capabilities: capabilities
                 )
             }
             let current = selection(at: previewFrame)
@@ -701,6 +766,7 @@ nonisolated enum SpeakerAvatarFrameResolver {
         performance: SpeakerAvatarCuePerformance?,
         behavior: SpeakerAvatarSpeakerBehavior,
         character: SpeakerAvatarCharacterReference,
+        capabilities: SpeakerAvatarPackCapabilities,
         subtitleText: String,
         projectFrame: Int,
         fps: Double
@@ -725,7 +791,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
             projectFrame: clampedFrame,
             fps: safeFPS,
             seed: seed,
-            framesPerMouthStep: framesPerMouthStep
+            framesPerMouthStep: framesPerMouthStep,
+            capabilities: capabilities
         )
         let previousFrame = clampedFrame - 1
         let previous = automaticSelection(
@@ -734,7 +801,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
             projectFrame: previousFrame,
             fps: safeFPS,
             seed: seed,
-            framesPerMouthStep: framesPerMouthStep
+            framesPerMouthStep: framesPerMouthStep,
+            capabilities: capabilities
         )
         let beforePrevious = automaticSelection(
             interval: interval,
@@ -742,7 +810,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
             projectFrame: clampedFrame - 2,
             fps: safeFPS,
             seed: seed,
-            framesPerMouthStep: framesPerMouthStep
+            framesPerMouthStep: framesPerMouthStep,
+            capabilities: capabilities
         )
         let outgoing: SpeakerAvatarTileSelection?
         let progress: Double
@@ -770,7 +839,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
         projectFrame: Int,
         fps: Double,
         seed: UInt64,
-        framesPerMouthStep: Int
+        framesPerMouthStep: Int,
+        capabilities: SpeakerAvatarPackCapabilities
     ) -> SpeakerAvatarTileSelection {
         let relativeFrame = max(0, projectFrame - interval.lowerBound)
         let voiceIsActive = performance?.voiceEnvelope?.isVoiceActive(
@@ -781,7 +851,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
             return idleClosedMouthSelection(
                 projectFrame: projectFrame,
                 fps: fps,
-                seed: seed
+                seed: seed,
+                capabilities: capabilities
             )
         }
 
@@ -791,18 +862,17 @@ nonisolated enum SpeakerAvatarFrameResolver {
         )
         if interval.count < shortCueFrameThreshold {
             let state = SpeakerAvatarStableHash.combine(seed, 0x53484F5254)
-            let row = Int(state % 5)
-            let openMouthColumn = 1 + Int((state >> 8) % 4)
-            return SpeakerAvatarTileSelection(
-                pack: .talking,
-                tile: (row * 5) + openMouthColumn + 1
-            )
+            let available = capabilities.talkingTiles.filter { $0 != 1 }
+            let tiles = available.isEmpty ? capabilities.talkingTiles : available
+            let tile = tiles[Int(state % UInt64(max(1, tiles.count)))]
+            return SpeakerAvatarTileSelection(pack: .talking, tile: tile)
         }
 
         if let expression = performance?.aiExpression,
            expression.confidence >= 0.62,
            relativeFrame >= expression.highlightStartFrameOffset,
-           relativeFrame < expression.highlightStartFrameOffset + expression.highlightDurationFrames {
+           relativeFrame < expression.highlightStartFrameOffset + expression.highlightDurationFrames,
+           capabilities.contains(expression.selection) {
             return expression.selection
         }
 
@@ -814,7 +884,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
             segmentStartFrame: interval.lowerBound,
             fps: fps,
             seed: seed,
-            envelope: performance?.voiceEnvelope
+            envelope: performance?.voiceEnvelope,
+            capabilities: capabilities
         )
     }
 
@@ -864,8 +935,19 @@ nonisolated enum SpeakerAvatarFrameResolver {
         segmentStartFrame: Int,
         fps: Double,
         seed: UInt64,
-        envelope: SpeakerAvatarVoiceEnvelope?
+        envelope: SpeakerAvatarVoiceEnvelope?,
+        capabilities: SpeakerAvatarPackCapabilities
     ) -> SpeakerAvatarTileSelection {
+        if capabilities.talkingTiles.count < SpeakerAvatarTileSelection.validTileRange.count {
+            let tiles = capabilities.talkingTiles.isEmpty ? [1] : capabilities.talkingTiles
+            let offset = Int(
+                SpeakerAvatarStableHash.combine(seed, 0x535041525345) % UInt64(tiles.count)
+            )
+            return SpeakerAvatarTileSelection(
+                pack: .talking,
+                tile: tiles[(max(0, step) + offset) % tiles.count]
+            )
+        }
         let tile = rawTalkingTile(
             step: step,
             projectFrame: projectFrame,
@@ -880,7 +962,8 @@ nonisolated enum SpeakerAvatarFrameResolver {
     private static func idleClosedMouthSelection(
         projectFrame: Int,
         fps: Double,
-        seed: UInt64
+        seed: UInt64,
+        capabilities: SpeakerAvatarPackCapabilities
     ) -> SpeakerAvatarTileSelection {
         let idleDuration = 1.5 + Double(
             SpeakerAvatarStableHash.combine(seed, 0x49444C45445552) % 1_501
@@ -892,7 +975,13 @@ nonisolated enum SpeakerAvatarFrameResolver {
         )
         // Column zero is closed-mouth on every Talking sheet. Rows are free
         // to vary eyes, ears and whiskers subtly while silence remains closed.
-        return SpeakerAvatarTileSelection(pack: .talking, tile: (row * 5) + 1)
+        let preferred = (row * 5) + 1
+        let closedMouthTiles = capabilities.talkingTiles.filter { ($0 - 1).isMultiple(of: 5) }
+        let available = closedMouthTiles.isEmpty ? [1] : closedMouthTiles
+        let tile = available.contains(preferred)
+            ? preferred
+            : available[row % available.count]
+        return SpeakerAvatarTileSelection(pack: .talking, tile: tile)
     }
 
     private static func rawTalkingTile(
@@ -951,5 +1040,14 @@ nonisolated enum SpeakerAvatarFrameResolver {
             outgoingSelection: nil,
             transitionProgress: 1
         )
+    }
+
+    private static func supportedSelection(
+        _ selection: SpeakerAvatarTileSelection,
+        capabilities: SpeakerAvatarPackCapabilities
+    ) -> SpeakerAvatarTileSelection {
+        capabilities.contains(selection)
+            ? selection
+            : SpeakerAvatarTileSelection(pack: .talking, tile: 1)
     }
 }

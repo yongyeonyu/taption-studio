@@ -25,6 +25,7 @@ REQUIRED_DOCUMENTS = (
 REQUIRED_SKILLS = (
     "taption-resume-work",
     "taption-edit-timeline",
+    "taption-avatar-pack",
     "taption-speech-ai",
     "taption-validate-change",
     "taption-release-version",
@@ -34,6 +35,7 @@ REQUIRED_SKILLS = (
 )
 
 REQUIRED_SKILL_REFERENCES = (
+    Path(".agents/skills/taption-avatar-pack/references/avatar.md"),
     Path(".agents/skills/taption-edit-timeline/references/benchmarking.md"),
     Path(".agents/skills/taption-speech-ai/references/audio-third-party-licenses.md"),
     Path(".agents/skills/taption-speech-ai/references/rnnoise-review.md"),
