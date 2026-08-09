@@ -2837,8 +2837,10 @@ final class ContentViewModel: ObservableObject {
         )
 
         clearSelectedSrtURL()
-        subtitles = speakerPreviewSegmentsIfNeeded(
-            trimmedSegmentsForAutomationIfNeeded(mergedSegments)
+        subtitles = preanalyzingSpeakerAvatarPerformances(
+            in: speakerPreviewSegmentsIfNeeded(
+                trimmedSegmentsForAutomationIfNeeded(mergedSegments)
+            )
         )
         applyFrameQuantizationOverlapCorrectionIfNeeded(context: "speech_auto_caption")
         projectReferenceTracks = []
@@ -2931,6 +2933,7 @@ final class ContentViewModel: ObservableObject {
                         text: segment.text,
                         speaker: segment.speaker,
                         speakerLineAssignments: segment.speakerLineAssignments,
+                        speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                         isGap: false,
                         source: segment.source ?? sourceLabel
                     )

@@ -4,6 +4,11 @@ import Testing
 @testable import Taption
 
 struct TimelineTrackpadSurfaceLayoutTests {
+    @Test func specialAreaUsesTwoColumnsAndThreeRows() {
+        #expect(TimelineTrackpadSurfaceLayout.specialAreaRowCount == 3)
+        #expect(TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight == 168)
+    }
+
     @Test func specialAreaSitsUnderZoomToolbarInRightControlColumn() {
         let layout = TimelineTrackpadSurfaceLayout(totalSize: CGSize(width: 360, height: 140))
         let availableSpecialAreaHeight = 140

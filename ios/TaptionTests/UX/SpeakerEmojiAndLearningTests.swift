@@ -14,43 +14,37 @@ import Testing
 struct SpeakerEmojiAndLearningTests {
     // MARK: - Emoji badges
 
-    @Test func emojiTokensAreSelectableValidatedAndNamed() {
+    @Test func legacyEmojiTokensRemainRecognizableOnlyForMigration() {
         let tokens = SpeakerAvatarCatalog.emojiTokens
         #expect(tokens.count == 12)
         #expect(Set(tokens).count == tokens.count)
-        // The picker may only offer tokens the library will accept back.
         #expect(tokens.allSatisfy { SpeakerAvatarCatalog.isBuiltInToken($0) })
         #expect(tokens.allSatisfy { SpeakerAvatarCatalog.isEmojiToken($0) })
         #expect(tokens.allSatisfy { SpeakerAvatarCatalog.displayName(for: $0)?.isEmpty == false })
-        // Emoji carry no PNG, which is what routes them to the Text render path.
         #expect(tokens.allSatisfy { SpeakerAvatarCatalog.builtInAvatar(for: $0) == nil })
         #expect(tokens.allSatisfy { SpeakerAvatarCatalog.imageURL(for: $0) == nil })
-
-        let imageToken = SpeakerAvatarCatalog.builtInToken(for: "male_01_square")
-        #expect(!SpeakerAvatarCatalog.isEmojiToken(imageToken))
-        #expect(!tokens.contains(imageToken))
+        #expect(tokens.allSatisfy { !SpeakerAvatarCatalog.isPickerSelectableBuiltInToken($0) })
     }
 
-    @Test func emojiSpeakerAssignmentSurvivesSaveAndReopen() throws {
+    @Test func legacyEmojiSpeakerAssignmentMigratesToNoAvatar() throws {
         let emoji = try #require(SpeakerAvatarCatalog.emojiTokens.first { $0 == "🦊" })
         var settings = SubtitleStyleSettings.desktopDefault
         settings.setSpeakerImage(emoji, for: 0)
         settings.setSpeakerImage("🤖", for: 2)
 
-        // Normalization must not sanitize a multi-scalar emoji away.
-        #expect(settings.normalized.speakerImage(for: 0) == emoji)
-        #expect(settings.normalized.speakerImage(for: 2) == "🤖")
+        #expect(settings.normalized.speakerImage(for: 0).isEmpty)
+        #expect(settings.normalized.speakerImage(for: 2).isEmpty)
 
         let reopened = try JSONDecoder().decode(
             SubtitleStyleSettings.self,
             from: try JSONEncoder().encode(settings)
         )
-        #expect(reopened.speakerImage(for: 0) == emoji)
+        #expect(reopened.speakerImage(for: 0) == "")
         #expect(reopened.speakerImage(for: 1) == "")
-        #expect(reopened.speakerImage(for: 2) == "🤖")
+        #expect(reopened.speakerImage(for: 2) == "")
     }
 
-    @Test func legacyEmojiTokenStaysRenderableButIsNotAddedToPixelOnlyFavorites() throws {
+    @Test func legacyEmojiTokenIsNotAddedToPackPickerFavorites() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("speaker-emoji-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }

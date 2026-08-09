@@ -386,6 +386,7 @@ extension ContentViewModel {
                 text: segment.text,
                 speaker: segment.speaker,
                 speakerLineAssignments: segment.speakerLineAssignments,
+                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                 origin: .userInserted,
                 // A row can reach the insert path still carrying a recognizer
                 // label (a recognized row re-anchored onto another source);
@@ -420,6 +421,7 @@ extension ContentViewModel {
                     text: placement.text,
                     speaker: placement.speaker,
                     speakerLineAssignments: placement.speakerLineAssignments,
+                    speakerAvatarLinePerformances: placement.speakerAvatarLinePerformances,
                     origin: .userInserted,
                     recognitionSource: placement.recognitionSource
                 )
@@ -482,6 +484,7 @@ extension ContentViewModel {
                 text: new.text,
                 speaker: new.speaker,
                 speakerLineAssignments: new.speakerLineAssignments,
+                speakerAvatarLinePerformances: new.speakerAvatarLinePerformances,
                 origin: entry.origin,
                 // A user edit changes the TEXT, not which engine produced the
                 // row, so the engine label survives editing.
@@ -610,6 +613,7 @@ extension ContentViewModel {
                     text: placement.text,
                     speaker: placement.speaker,
                     speakerLineAssignments: placement.speakerLineAssignments,
+                    speakerAvatarLinePerformances: placement.speakerAvatarLinePerformances,
                     origin: .userInserted,
                     recognitionSource: placement.recognitionSource
                 )
@@ -640,6 +644,7 @@ extension ContentViewModel {
                 text: entry.text,
                 speaker: entry.speaker,
                 speakerLineAssignments: entry.speakerLineAssignments,
+                speakerAvatarLinePerformances: entry.speakerAvatarLinePerformances,
                 origin: entry.origin,
                 recognitionSource: entry.recognitionSource
             )

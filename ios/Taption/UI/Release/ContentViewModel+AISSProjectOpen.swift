@@ -118,6 +118,9 @@ extension ContentViewModel {
             replaceSelectedSrtURL(with: result.trackURL)
             subtitles = appliedProjectMetadata.subtitles
             subtitleStyleSettings = appliedProjectMetadata.styleSettings
+            let missingSpeakerAvatarPackCount = restoreProjectSpeakerAvatarPacks(
+                projectURL: url
+            )
             dismissedSubtitleImportRepairFingerprint = nil
             subtitleImportRepairPrompt = nil
             needsPostMetadataImportedSubtitleNormalization = videoState.totalFrames == 0
@@ -145,7 +148,14 @@ extension ContentViewModel {
             resetSubtitleSaveBaseline()
             prewarmLoadedProjectEditingRuntime(source: "aiss_project_load")
             let displayTitle = mapped.title.isEmpty ? url.deletingPathExtension().lastPathComponent : mapped.title
-            statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+            statusMessage = missingSpeakerAvatarPackCount > 0
+                ? AppUIStrings.speakerAvatarPackMissingWarning(
+                    missingSpeakerAvatarPackCount
+                )
+                : AppUIStrings.projectLoadedMessage(
+                    displayTitle,
+                    subtitleCount: subtitles.count
+                )
             markProjectShellInteractiveIfNeeded(
                 projectURL: url,
                 subtitleCount: subtitles.count
@@ -157,7 +167,14 @@ extension ContentViewModel {
             let projectLoadedTraceContext = currentProjectOpenTraceContext()
             if let pendingFileProjectMediaLoadURL {
                 loadVideo(from: pendingFileProjectMediaLoadURL)
-                statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+                statusMessage = missingSpeakerAvatarPackCount > 0
+                    ? AppUIStrings.speakerAvatarPackMissingWarning(
+                        missingSpeakerAvatarPackCount
+                    )
+                    : AppUIStrings.projectLoadedMessage(
+                        displayTitle,
+                        subtitleCount: subtitles.count
+                    )
             }
             if !projectOpenRuntimeMediaWillAttach {
                 markProjectOpenNoRuntimeMediaIfNeeded(reason: projectOpenNoRuntimeMediaReason)

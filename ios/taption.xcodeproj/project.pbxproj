@@ -16,6 +16,9 @@
 		D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
+		A2A55A010000000000000003 /* TaptionAvatarPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = A2A55A010000000000000002 /* TaptionAvatarPolicy */; };
+		A2A55A010000000000000004 /* TaptionAvatarPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = A2A55A010000000000000002 /* TaptionAvatarPolicy */; };
+		A2A55A010000000000000005 /* TaptionAvatarPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = A2A55A010000000000000002 /* TaptionAvatarPolicy */; };
 		F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
 		F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
 		F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
@@ -121,6 +124,7 @@
 				E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */,
+				A2A55A010000000000000004 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */,
 				D4A1D0010000000000000004 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000004 /* TaptionWebMCodecs in Frameworks */,
@@ -136,6 +140,7 @@
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */,
+				A2A55A010000000000000003 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */,
 				D4A1D0010000000000000003 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000003 /* TaptionWebMCodecs in Frameworks */,
@@ -151,6 +156,7 @@
 				E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
+				A2A55A010000000000000005 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */,
 				D4A1D0010000000000000005 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */,
@@ -231,6 +237,7 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
+				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
@@ -262,6 +269,7 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
+				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
@@ -313,6 +321,7 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
+				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
@@ -374,6 +383,7 @@
 				E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
+				A2A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAvatarPolicy" */,
 				F1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechPolicy" */,
 				D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */,
 				D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */,
@@ -902,6 +912,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionSubtitlePolicy;
 		};
+		A2A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAvatarPolicy" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionAvatarPolicy;
+		};
 		F1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechPolicy" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionSpeechPolicy;
@@ -968,6 +982,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */;
 			productName = TaptionSubtitlePolicy;
+		};
+		A2A55A010000000000000002 /* TaptionAvatarPolicy */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A2A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAvatarPolicy" */;
+			productName = TaptionAvatarPolicy;
 		};
 		F1A55A010000000000000002 /* TaptionSpeechPolicy */ = {
 			isa = XCSwiftPackageProductDependency;

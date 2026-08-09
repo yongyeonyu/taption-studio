@@ -572,6 +572,7 @@ private extension SubtitleSegment {
         text = ""
         speaker = nil
         speakerLineAssignments = nil
+        speakerAvatarLinePerformances = nil
         isGap = true
         self.source = source
     }

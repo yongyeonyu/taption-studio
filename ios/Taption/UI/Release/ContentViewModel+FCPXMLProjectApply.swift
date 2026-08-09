@@ -88,6 +88,7 @@ extension ContentViewModel {
         // no Taption sidecar and must clear markers from the previous project.
         applyLoadedProjectMarkers(assetState?.markers ?? [])
         applyDefaultProjectUserSettingsForProjectOpen()
+        var missingSpeakerAvatarPackCount = 0
         if let assetState {
             waveformSpeechRanges = assetState.speechRanges
             if let projectUserSettings {
@@ -104,6 +105,9 @@ extension ContentViewModel {
                 subtitleStyleSettings = assetState.subtitleStyle.normalized
                 videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
             }
+            missingSpeakerAvatarPackCount = restoreProjectSpeakerAvatarPacks(
+                projectURL: plan.persistsSourceProject ? url : nil
+            )
         }
         // Home and normal mode share one active interface-settings owner. Only
         // the four merged Auto Caption feature gates are project-owned; every
@@ -373,9 +377,15 @@ extension ContentViewModel {
                 )
             ]
         )
-        statusMessage = assetState == nil && plan.projectAssetStateWasReset
-            ? AppUIStrings.projectAssetStateResetMessage
-            : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+        if missingSpeakerAvatarPackCount > 0 {
+            statusMessage = AppUIStrings.speakerAvatarPackMissingWarning(
+                missingSpeakerAvatarPackCount
+            )
+        } else {
+            statusMessage = assetState == nil && plan.projectAssetStateWasReset
+                ? AppUIStrings.projectAssetStateResetMessage
+                : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+        }
         markProjectShellInteractiveIfNeeded(
             projectURL: url,
             subtitleCount: subtitles.count

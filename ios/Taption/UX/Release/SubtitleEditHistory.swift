@@ -17,17 +17,22 @@ struct SubtitleEditHistoryRestore: Equatable {
     /// overlay revision (new-structure projects only). nil = leave overlays
     /// alone, which is every legacy entry.
     let sourceOverlays: [String: NLESourceSubtitleOverlay]?
+    /// Project presentation state to restore for avatar/default-style edits.
+    /// nil keeps legacy subtitle-only entries byte-compatible.
+    let subtitleStyle: SubtitleStyleSettings?
 
     init(
         subtitles: [SubtitleSegment],
         nleSnapshot: NLETimelineEditSnapshot?,
         markers: [TimelineMarker]?,
-        sourceOverlays: [String: NLESourceSubtitleOverlay]? = nil
+        sourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
+        subtitleStyle: SubtitleStyleSettings? = nil
     ) {
         self.subtitles = subtitles
         self.nleSnapshot = nleSnapshot
         self.markers = markers
         self.sourceOverlays = sourceOverlays
+        self.subtitleStyle = subtitleStyle
     }
 }
 
@@ -120,6 +125,8 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     // so previously persisted histories decode as nil (no overlay change).
     var beforeSourceOverlays: [String: NLESourceSubtitleOverlay]?
     var afterSourceOverlays: [String: NLESourceSubtitleOverlay]?
+    var beforeSubtitleStyle: SubtitleStyleSettings?
+    var afterSubtitleStyle: SubtitleStyleSettings?
 }
 
 struct SubtitleEditHistory: Equatable, Codable {
@@ -164,12 +171,15 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeMarkers: [TimelineMarker]? = nil,
         afterMarkers: [TimelineMarker]? = nil,
         beforeSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
-        afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil
+        afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
+        beforeSubtitleStyle: SubtitleStyleSettings? = nil,
+        afterSubtitleStyle: SubtitleStyleSettings? = nil
     ) {
         guard before != after
                 || beforeNLE != afterNLE
                 || beforeMarkers != afterMarkers
-                || beforeSourceOverlays != afterSourceOverlays else { return }
+                || beforeSourceOverlays != afterSourceOverlays
+                || beforeSubtitleStyle != afterSubtitleStyle else { return }
         registerChange(
             delta: SubtitleEditHistoryDelta.make(before: before, after: after),
             beforeNLE: beforeNLE,
@@ -177,7 +187,9 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeMarkers: beforeMarkers,
             afterMarkers: afterMarkers,
             beforeSourceOverlays: beforeSourceOverlays,
-            afterSourceOverlays: afterSourceOverlays
+            afterSourceOverlays: afterSourceOverlays,
+            beforeSubtitleStyle: beforeSubtitleStyle,
+            afterSubtitleStyle: afterSubtitleStyle
         )
     }
 
@@ -209,7 +221,9 @@ struct SubtitleEditHistory: Equatable, Codable {
                 beforeMarkers: nil,
                 afterMarkers: nil,
                 beforeSourceOverlays: nil,
-                afterSourceOverlays: nil
+                afterSourceOverlays: nil,
+                beforeSubtitleStyle: nil,
+                afterSubtitleStyle: nil
             )
             return
         }
@@ -224,7 +238,9 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeMarkers: nil,
             afterMarkers: nil,
             beforeSourceOverlays: nil,
-            afterSourceOverlays: nil
+            afterSourceOverlays: nil,
+            beforeSubtitleStyle: nil,
+            afterSubtitleStyle: nil
         )
     }
 
@@ -247,7 +263,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitles: previous,
             nleSnapshot: entry.beforeNLE,
             markers: entry.beforeMarkers,
-            sourceOverlays: entry.beforeSourceOverlays
+            sourceOverlays: entry.beforeSourceOverlays,
+            subtitleStyle: entry.beforeSubtitleStyle
         )
     }
 
@@ -270,7 +287,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitles: next,
             nleSnapshot: entry.afterNLE,
             markers: entry.afterMarkers,
-            sourceOverlays: entry.afterSourceOverlays
+            sourceOverlays: entry.afterSourceOverlays,
+            subtitleStyle: entry.afterSubtitleStyle
         )
     }
 
@@ -286,7 +304,9 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeMarkers: [TimelineMarker]? = nil,
         afterMarkers: [TimelineMarker]? = nil,
         beforeSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
-        afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil
+        afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
+        beforeSubtitleStyle: SubtitleStyleSettings? = nil,
+        afterSubtitleStyle: SubtitleStyleSettings? = nil
     ) {
         undoEntries.append(
             SubtitleEditHistoryEntry(
@@ -296,7 +316,9 @@ struct SubtitleEditHistory: Equatable, Codable {
                 beforeMarkers: beforeMarkers,
                 afterMarkers: afterMarkers,
                 beforeSourceOverlays: beforeSourceOverlays,
-                afterSourceOverlays: afterSourceOverlays
+                afterSourceOverlays: afterSourceOverlays,
+                beforeSubtitleStyle: beforeSubtitleStyle,
+                afterSubtitleStyle: afterSubtitleStyle
             )
         )
         trimUndoEntries()

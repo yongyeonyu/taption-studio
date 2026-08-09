@@ -12,6 +12,7 @@ struct StyledSubtitleTextView: View {
     var backgroundFitReferenceWidth: CGFloat? = nil
     var presentationContainerWidth: CGFloat? = nil
     var presentationContainerHeight: CGFloat? = nil
+    var avatarTokensByLine: [String?]? = nil
 
     @State private var measuredLineWidths: [Int: CGFloat] = [:]
 
@@ -37,7 +38,8 @@ struct StyledSubtitleTextView: View {
             speakerLineAssignments: speakerLineAssignments,
             fallbackSpeaker: speaker,
             settings: normalized,
-            isPremiumActive: isPremiumActive
+            isPremiumActive: isPremiumActive,
+            avatarTokensByLine: avatarTokensByLine
         )
         let horizontalPadding = normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0
         let verticalPadding = normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0
@@ -370,7 +372,7 @@ struct StyledSubtitleTextView: View {
         _ line: SpeakerDecoratedTextLine,
         settings: SubtitleStyleSettings
     ) -> some View {
-        HStack(spacing: compact ? 6 : 8) {
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 8) {
             if let avatarToken = line.avatarToken {
                 SpeakerAvatarBadgeView(
                     token: avatarToken,
@@ -378,8 +380,17 @@ struct StyledSubtitleTextView: View {
                     size: avatarSize(for: settings),
                     cropMode: line.avatarCropMode ?? .circle,
                     showsBorder: line.avatarShowsBorder ?? true,
-                    backgroundColor: line.avatarBackgroundColorHex.map { SpeakerPalette.color(hex: $0) }
+                    backgroundColor: line.avatarBackgroundColorHex.map { SpeakerPalette.color(hex: $0) },
+                    borderColor: line.avatarBorderColorHex.map { SpeakerPalette.color(hex: $0) },
+                    borderStyle: line.avatarBorderStyle ?? .default,
+                    squareCornerRadius: min(
+                        avatarSize(for: settings) / 2,
+                        backgroundCornerRadius(for: settings)
+                    )
                 )
+                .alignmentGuide(.firstTextBaseline) { dimensions in
+                    dimensions[.bottom]
+                }
             }
 
             if let prefixText = line.prefixText, !prefixText.isEmpty {
@@ -394,7 +405,7 @@ struct StyledSubtitleTextView: View {
 
             Text(line.text.isEmpty ? " " : line.text)
                 .font(subtitleFont(for: settings))
-                .foregroundStyle(SpeakerPalette.color(hex: settings.textColorHex))
+                .foregroundStyle(SpeakerPalette.color(hex: line.textColorHex))
                 .fixedSize(horizontal: true, vertical: false)
                 .subtitleTextOutline(
                     color: SpeakerPalette.color(hex: settings.borderColorHex),

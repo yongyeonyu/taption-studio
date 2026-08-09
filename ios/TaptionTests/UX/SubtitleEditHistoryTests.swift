@@ -170,4 +170,54 @@ struct SubtitleEditHistoryTests {
         #expect(undone?.markers == nil)
     }
 
+    @Test func avatarStyleAndCueChoiceUndoRedoTogether() {
+        var history = SubtitleEditHistory()
+        let beforeSubtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 2,
+                text: "A",
+                speaker: "00"
+            )
+        ]
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 20
+            ),
+            animationSeed: 71
+        )
+        let afterSubtitles = [
+            beforeSubtitles[0].updatingSpeakerAvatarPerformance(
+                performance,
+                at: 0,
+                visibleLineCount: 1
+            )
+        ]
+        let beforeStyle = SubtitleStyleSettings()
+        var afterStyle = beforeStyle
+        afterStyle.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        afterStyle.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+
+        history.registerChange(
+            before: beforeSubtitles,
+            after: afterSubtitles,
+            beforeSubtitleStyle: beforeStyle,
+            afterSubtitleStyle: afterStyle
+        )
+
+        let undone = history.undo(current: afterSubtitles, currentNLE: nil)
+        #expect(undone?.subtitles == beforeSubtitles)
+        #expect(undone?.subtitleStyle == beforeStyle)
+
+        let redone = history.redo(current: beforeSubtitles, currentNLE: nil)
+        #expect(redone?.subtitles == afterSubtitles)
+        #expect(redone?.subtitleStyle == afterStyle)
+    }
+
 }

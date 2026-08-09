@@ -309,6 +309,7 @@ enum AIReviewImportValidator {
                 text: reviewedSegment.text,
                 speaker: originalSegment.speaker,
                 speakerLineAssignments: originalSegment.speakerLineAssignments,
+                speakerAvatarLinePerformances: originalSegment.speakerAvatarLinePerformances,
                 isGap: originalSegment.isGap,
                 source: "ai_review_manual_srt"
             )

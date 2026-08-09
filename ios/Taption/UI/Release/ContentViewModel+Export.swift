@@ -260,12 +260,9 @@ extension ContentViewModel {
         }
 
         var configuredSRTSaveFormat: SRTSpeakerColorMode {
-            switch editorInterfaceSettings.subtitleSaveFormat {
-            case .plain:
-                return .plain
-            case .speakerColorTags:
-                return .speakerColorTags
-            }
+            subtitleStyleSettings.normalized.usesSpeakerColorTags
+                ? .speakerColorTags
+                : .plain
         }
 
         var hasSpeakerAssignedSubtitles: Bool {

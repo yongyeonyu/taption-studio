@@ -306,6 +306,16 @@ struct SpeakerAvatarLibraryStore: Sendable {
         SpeakerAvatarImageDecoder.boundedImage(at: fileURL(forAssetID: assetID))
     }
 
+    /// Pack schema v1 supersedes the former one-file avatar library. Removing
+    /// this directory deletes both its metadata and every imported single
+    /// image without touching the separate `AvatarPacks` store.
+    func removeDeprecatedSingleImageResources(
+        fileManager: FileManager = .default
+    ) throws {
+        guard fileManager.fileExists(atPath: baseDirectoryURL.path) else { return }
+        try fileManager.removeItem(at: baseDirectoryURL)
+    }
+
     nonisolated func fileURL(forAssetID assetID: String) -> URL {
         baseDirectoryURL.appendingPathComponent("avatar-\(assetID).png")
     }
@@ -508,7 +518,15 @@ enum SpeakerAvatarCatalog {
     }
 
     nonisolated static func isBuiltInToken(_ token: String) -> Bool {
-        builtInAvatar(for: token) != nil || legacyBuiltInTokens.contains(token)
+        if let transition = SpeakerAvatarTransitionToken.parse(token) {
+            return !transition.character.isImported
+                && SpeakerAvatarBuiltInPacks.descriptor(for: transition.character) != nil
+        }
+        if let frame = SpeakerAvatarFrameToken.parse(token) {
+            return !frame.character.isImported
+                && SpeakerAvatarBuiltInPacks.descriptor(for: frame.character) != nil
+        }
+        return builtInAvatar(for: token) != nil || legacyBuiltInTokens.contains(token)
     }
 
     nonisolated static func isPickerSelectableBuiltInToken(
@@ -546,11 +564,27 @@ enum SpeakerAvatarCatalog {
     }
 
     nonisolated static func renderStyle(for token: String) -> SpeakerAvatarRenderStyle? {
-        builtInAvatar(for: token)?.renderStyle
+        if SpeakerAvatarFrameToken.parse(token) != nil
+            || SpeakerAvatarTransitionToken.parse(token) != nil {
+            return .flat
+        }
+        return builtInAvatar(for: token)?.renderStyle
     }
 
     nonisolated static func displayName(for token: String) -> String? {
-        builtInAvatar(for: token)?.displayName ?? emojiAvatar(for: token)?.displayName
+        if let transition = SpeakerAvatarTransitionToken.parse(token) {
+            if let builtIn = SpeakerAvatarBuiltInPacks.descriptor(for: transition.character) {
+                return builtIn.displayName
+            }
+            return SpeakerAvatarPackStore.shared.manifest(for: transition.character)?.displayName
+        }
+        if let frame = SpeakerAvatarFrameToken.parse(token) {
+            if let builtIn = SpeakerAvatarBuiltInPacks.descriptor(for: frame.character) {
+                return builtIn.displayName
+            }
+            return SpeakerAvatarPackStore.shared.manifest(for: frame.character)?.displayName
+        }
+        return builtInAvatar(for: token)?.displayName ?? emojiAvatar(for: token)?.displayName
     }
 
     nonisolated static func imageURL(for token: String) -> URL? {
@@ -577,6 +611,10 @@ enum SpeakerAvatarCatalog {
     /// avatars live in one 4x4 sheet, so returning the decoded resource itself
     /// would put the whole tile atlas on screen instead of the selected avatar.
     nonisolated static func resolvedRasterCGImage(for token: String) -> CGImage? {
+        if SpeakerAvatarFrameToken.parse(token) != nil
+            || SpeakerAvatarTransitionToken.parse(token) != nil {
+            return SpeakerAvatarPackRasterizer.image(for: token)
+        }
         guard let imageURL = imageURL(for: token),
               let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
               let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -600,6 +638,9 @@ enum SpeakerAvatarCatalog {
         imageCache.totalCostLimit = 96 * 1_024 * 1_024
         AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "speaker_avatar_images") { level in
             Task { @MainActor in
+                let didChangePackResolution = SpeakerAvatarPackImageQualityController.shared.update(
+                    for: level
+                )
                 switch level {
                 case .none:
                     imageCache.countLimit = 256
@@ -608,6 +649,13 @@ enum SpeakerAvatarCatalog {
                     imageCache.countLimit = 64
                     imageCache.totalCostLimit = 48 * 1_024 * 1_024
                 case .purgeAll:
+                    imageCache.removeAllObjects()
+                }
+                if didChangePackResolution {
+                    // Existing views retain their immutable image until their
+                    // next synchronous resolve, which then installs the lower-
+                    // resolution tile in one value replacement. Selection IDs,
+                    // timing and deterministic seeds never enter this cache.
                     imageCache.removeAllObjects()
                 }
             }
@@ -630,6 +678,17 @@ enum SpeakerAvatarCatalog {
 
     @MainActor static func resolvedImage(for token: String) -> UIImage? {
         ensureImageCacheSheddingRegistration()
+        if SpeakerAvatarFrameToken.parse(token) != nil
+            || SpeakerAvatarTransitionToken.parse(token) != nil {
+            let cacheKey = NSString(string: token)
+            if let cachedImage = imageCache.object(forKey: cacheKey) {
+                return cachedImage
+            }
+            guard let raster = SpeakerAvatarPackRasterizer.image(for: token) else { return nil }
+            let image = UIImage(cgImage: raster, scale: 1, orientation: .up)
+            cacheImage(image, forKey: cacheKey)
+            return image
+        }
         if builtInAvatar(for: token) != nil {
             let cacheKey = NSString(string: token)
             if let cachedImage = imageCache.object(forKey: cacheKey) {
@@ -682,6 +741,12 @@ enum SpeakerAvatarCatalog {
     /// correctly centered SwiftUI image still look pinned to the upper-left.
     @MainActor static func resolvedCircleImage(for token: String) -> UIImage? {
         ensureImageCacheSheddingRegistration()
+        if SpeakerAvatarFrameToken.parse(token) != nil
+            || SpeakerAvatarTransitionToken.parse(token) != nil {
+            // Pack import validation already constrains every tile to the same
+            // circular safe area; recentering would break preview/export parity.
+            return resolvedImage(for: token)
+        }
         let cacheKey = NSString(string: "circle-centered:\(token)")
         if let cachedImage = imageCache.object(forKey: cacheKey) {
             return cachedImage

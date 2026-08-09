@@ -14,8 +14,8 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let controlColumnTrailingInset: CGFloat = controlColumnTopInset
     static let controlColumnSpacing: CGFloat = controlMargin
     static let specialAreaBottomInset: CGFloat = controlMargin
-    static let specialAreaRowCount = 2
-    static let compactSpecialAreaHeight: CGFloat = 112
+    static let specialAreaRowCount = 3
+    static let compactSpecialAreaHeight: CGFloat = 168
     static let minimumMainTrackpadWidth: CGFloat = 72
     static let topPlaybackBorderBottomExtension: CGFloat = 10
     static let topPlaybackTransportLiftExtension: CGFloat = 10

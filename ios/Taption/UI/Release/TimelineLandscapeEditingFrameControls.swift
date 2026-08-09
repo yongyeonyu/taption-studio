@@ -337,11 +337,29 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
             onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
             onScriptRestart: callbacks.onRestartVoiceScriptRecording,
-            onScriptRecordToggle: callbacks.onToggleVoiceScriptRecording
+            onScriptRecordToggle: callbacks.onToggleVoiceScriptRecording,
+            speakerAvatarTarget: selectedSpeakerAvatarTarget,
+            onChooseSpeakerAvatarExpression: { choice, scope in
+                guard let target = selectedSpeakerAvatarTarget else { return }
+                callbacks.onEditSpeakerAvatar(
+                    target.segment.id,
+                    target.lineIndex,
+                    choice,
+                    scope
+                )
+            }
         )
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.trackpad.special.frame")
+    }
+
+    private var selectedSpeakerAvatarTarget: TrackpadSpeakerAvatarTarget? {
+        TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: context.subtitles,
+            selectedSubtitleID: context.selectedSubtitleID,
+            settings: context.subtitleStyleSettings
+        )
     }
 
     private func logSpecialAction(_ action: String) {

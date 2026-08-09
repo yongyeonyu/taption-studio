@@ -130,6 +130,10 @@ extension ContentViewModel {
                 videoMode: videoMode,
                 createsSubtitleBackup: !silent
             )
+            // User-created two-sheet character packs travel with the project.
+            // This runs synchronously inside the save transaction so a reported
+            // successful save never points at app-global avatar data only.
+            try saveProjectSpeakerAvatarPacks(projectURL: result.projectURL)
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
             // The Release app saves FCPXML, not the legacy DEBUG `.aissproj`

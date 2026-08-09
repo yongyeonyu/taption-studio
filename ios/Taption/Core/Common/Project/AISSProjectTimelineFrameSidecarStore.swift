@@ -75,6 +75,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
         /// parse. Optional + trailing so records written before E2 (and plain
         /// unstyled subtitles) still decode and construct with `nil`.
         let speakerLineAssignments: [String?]?
+        let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
 
         init(
             id: String,
@@ -85,7 +86,8 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             speaker: String?,
             isGap: Bool,
             source: String?,
-            speakerLineAssignments: [String?]? = nil
+            speakerLineAssignments: [String?]? = nil,
+            speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]? = nil
         ) {
             self.id = id
             self.index = index
@@ -96,6 +98,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             self.isGap = isGap
             self.source = source
             self.speakerLineAssignments = speakerLineAssignments
+            self.speakerAvatarLinePerformances = speakerAvatarLinePerformances
         }
 
         enum CodingKeys: String, CodingKey {
@@ -108,6 +111,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             case isGap = "is_gap"
             case source
             case speakerLineAssignments = "speaker_line_assignments"
+            case speakerAvatarLinePerformances = "speaker_avatar_line_performances"
         }
     }
 

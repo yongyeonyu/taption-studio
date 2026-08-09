@@ -177,6 +177,107 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect(displayed.height > 0)
     }
 
+    @Test func previewAndStillExportShareFrameExactAvatarRaster() throws {
+        var settings = paritySettings
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        settings.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+        settings.speakerAvatarProjectConfiguration.updateBehavior(for: 0) {
+            $0.animationSeed = 912
+        }
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 3,
+            text: "Frame exact avatar",
+            speaker: "00"
+        )
+        let sourceSize = CGSize(width: 1280, height: 720)
+        let projectFrame = 37
+        let preview = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: subtitle.text,
+            segment: subtitle,
+            settings: settings,
+            sourceVideoSize: sourceSize,
+            projectFrame: projectFrame,
+            fps: 30
+        )
+        let still = try SubtitleVideoExportRenderer.makeOverlayImage(
+            segment: subtitle,
+            projectFrame: projectFrame,
+            fps: 30,
+            width: preview.plan.renderWidth,
+            height: preview.plan.renderHeight,
+            settings: settings,
+            referenceHeight: CGFloat(preview.plan.referenceVideoHeight)
+        )
+        let previewData = try #require(preview.image.dataProvider?.data)
+        let stillData = try #require(still.dataProvider?.data)
+
+        #expect(preview.avatarRegions.map(\.lineIndex) == [0])
+        #expect(preview.image.width == still.width)
+        #expect(preview.image.height == still.height)
+        #expect((previewData as Data) == (stillData as Data))
+    }
+
+    @Test func avatarBottomAlignsWithKoreanSubtitleBaseline() throws {
+        var settings = paritySettings
+        settings.alignment = .left
+        settings.verticalOffset = 0
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        settings.borderWidth = 0
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        settings.setSpeakerAvatarPlaybackMode(.representative, for: 0)
+        settings.setSpeakerAvatarShowsBorder(false, for: 0)
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "이거",
+            speaker: "00"
+        )
+        let frame = try SubtitleVideoExportRenderer.makeOverlayFrame(
+            cue: SubtitleVideoExportRenderer.renderedCue(
+                for: subtitle,
+                settings: settings,
+                projectFrame: 0,
+                fps: 30
+            ),
+            width: 640,
+            height: 360,
+            settings: settings
+        )
+        let avatarRegion = try #require(frame.avatarRegions.first).rect
+        let avatarBand = try #require(frame.image.cropping(to: CGRect(
+            x: floor(avatarRegion.minX),
+            y: 0,
+            width: ceil(avatarRegion.maxX) - floor(avatarRegion.minX),
+            height: CGFloat(frame.image.height)
+        )))
+        let textBandX = ceil(avatarRegion.maxX)
+        let textBand = try #require(frame.image.cropping(to: CGRect(
+            x: textBandX,
+            y: 0,
+            width: CGFloat(frame.image.width) - textBandX,
+            height: CGFloat(frame.image.height)
+        )))
+        let avatarInk = try inkProfile(of: avatarBand)
+        let textInk = try inkProfile(of: textBand)
+
+        let baselineY = avatarRegion.maxY
+        // Raster ink may extend a few pixels below its typographic baseline.
+        // Keep the avatar bottom close to that ink edge in either direction;
+        // the pure row-metrics test proves exact baseline equality.
+        #expect(abs(baselineY - textInk.bounds.maxY) <= avatarRegion.height * 0.25)
+        #expect(avatarInk.bounds.midY < textInk.bounds.midY)
+    }
+
     @MainActor
     @Test func actualAlphaMOVFrameMatchesConfiguredPlayerRaster() async throws {
         let settings = paritySettings

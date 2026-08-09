@@ -1533,6 +1533,7 @@ extension ContentViewModel {
                 text: segment.text,
                 speaker: segment.speaker,
                 speakerLineAssignments: segment.speakerLineAssignments,
+                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                 isGap: segment.isGap,
                 source: segment.source
             )

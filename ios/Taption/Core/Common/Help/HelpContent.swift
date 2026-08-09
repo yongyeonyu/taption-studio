@@ -293,7 +293,7 @@ enum HelpContent {
         topic(
             id: "help-style-export",
             title: "6. 스타일과 내보내기",
-            summary: "자막 모양을 다듬고, 완성한 결과물을 원하는 형식으로 내보냅니다.",
+            summary: "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 앱의 Taption Studio › Image Sheet에서 가이드·기본 시트를 확인하고, Talking과 Expression에 같은 파일명의 1800 × 1800 PNG를 넣어 아바타를 자동 등록할 수 있습니다.",
             slides: [
                 (
                     imageName: "help_style_text_tab",

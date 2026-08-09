@@ -603,30 +603,120 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarNoneTitle = "None"
     static let subtitleStyleSpeakerAvatarFavoritesTitle = "Favorites"
     static let subtitleStyleSpeakerAvatarMoreTitle = "More Avatars"
-    static let subtitleStyleSpeakerAvatarImportTitle = "Import Image"
+    static let subtitleStyleSpeakerAvatarImportTitle = "Import Character Pack"
+    static let subtitleStyleSpeakerAvatarTemplateTitle = "Avatar Pack Template"
+    static let subtitleStyleSpeakerAvatarTemplateDetail = "Use the 1800 × 1800 guide to draw a pack or attach it as an AI reference. The guide is never shown in avatars."
+    static let subtitleStyleSpeakerAvatarTemplateDownloadTitle = "Download Template"
+    static let subtitleStyleSpeakerAvatarTemplateExportFailedTemplate = "Template export failed: {reason}"
     static let subtitleStyleSpeakerAvatarCropTitle = "Shape"
-    static let subtitleStyleSpeakerAvatarBorderTitle = "Background"
+    static let subtitleStyleSpeakerAvatarBorderTitle = "Border Style"
+    static let subtitleStyleSpeakerAvatarBorderStyleTitle = "Avatar Border Style"
+    static let subtitleStyleSpeakerAvatarBorderLineTitle = "Line Style"
+    static let subtitleStyleSpeakerAvatarBorderColorTitle = "Avatar Border Color"
+    static let subtitleStyleSpeakerAvatarBorderWidthTitle = "Border Width"
+    static let subtitleStyleSpeakerAvatarBorderNoneTitle = "None"
+    static let subtitleStyleSpeakerAvatarBorderSolidTitle = "Solid"
+    static let subtitleStyleSpeakerAvatarBorderDashedTitle = "Dashed"
+    static let subtitleStyleSpeakerAvatarBorderDottedTitle = "Dotted"
+    static let subtitleStyleAvatarBorderWidthTemplate = "{width} px"
     static let subtitleStyleSpeakerAvatarBorderOnTitle = "On"
     static let subtitleStyleSpeakerAvatarBorderOffTitle = "No Background"
     static let subtitleStyleSpeakerAvatarBackgroundColorTitle = "Avatar Background Color"
     static let subtitleStyleSpeakerAvatarBackgroundTransparentTitle = "Transparent"
     static let subtitleStyleSpeakerAvatarCircleTitle = "Circle"
-    static let subtitleStyleSpeakerAvatarOriginalTitle = "Original"
+    static let subtitleStyleSpeakerAvatarOriginalTitle = "Square"
     static let subtitleStyleSpeakerAvatarLibraryTitle = "More Avatars"
-    static let subtitleStyleSpeakerAvatarLibraryDetail = "Pick built-in favorites or imported images for this speaker."
+    static let subtitleStyleSpeakerAvatarLibraryDetail = "Choose a built-in or imported character pack for this speaker."
     static let subtitleStyleSpeakerAvatarEmojiTitle = "Emoji"
     static let subtitleStyleSpeakerAvatarMenTitle = "Men"
     static let subtitleStyleSpeakerAvatarWomenTitle = "Women"
     static let subtitleStyleSpeakerAvatarCharactersTitle = "Characters"
     static let subtitleStyleSpeakerAvatarAnimalsTitle = "Animals"
-    static let subtitleStyleSpeakerAvatarImportedTitle = "Imported"
-    static let subtitleStyleSpeakerAvatarImportedEmptyDetail = "No imported images yet."
+    static let subtitleStyleSpeakerAvatarImportedTitle = "Imported Packs"
+    static let subtitleStyleSpeakerAvatarImportedEmptyDetail = "No imported character packs yet."
     static let subtitleStyleSpeakerAvatarDoneTitle = "Done"
     static let subtitleStyleSpeakerAvatarFavoriteTitle = "Favorite"
     static let subtitleStyleSpeakerAvatarUnfavoriteTitle = "Unfavorite"
+    static let speakerAvatarPerformanceTitle = "Avatar Performance"
+    static let speakerAvatarApplyScopeTitle = "Apply To"
+    static let speakerAvatarThisCueTitle = "This Subtitle"
+    static let speakerAvatarSameSpeakerTitle = "All for This Speaker"
+    static let speakerAvatarRepresentativeTitle = "Fixed"
+    static let speakerAvatarAutomaticTitle = "Talking"
+    static let speakerAvatarDefaultModeTitle = "Default Mode"
+    static let speakerAvatarPackTitle = "Pack"
+    static let speakerAvatarTalkingPackTitle = "Talking"
+    static let speakerAvatarExpressionPackTitle = "Expression & Situation"
+    static let speakerAvatarEditAccessibilityLabel = "Edit speaker avatar"
+    static let speakerAvatarSpecialExpressionButtonTitle = "Choose avatar expression"
+    static let speakerAvatarTalkingTileNameTemplate = "Talking pose {number}"
+    static let speakerAvatarExpressionTileNameTemplate = "Expression or situation {number}"
+    static let speakerAvatarExpressionSmileTitle = "Smile"
+    static let speakerAvatarExpressionJoyTitle = "Joy"
+    static let speakerAvatarExpressionLaughTitle = "Laugh"
+    static let speakerAvatarExpressionLoveTitle = "Love"
+    static let speakerAvatarExpressionCheerTitle = "Cheer"
+    static let speakerAvatarExpressionAgreeTitle = "Agree"
+    static let speakerAvatarExpressionThinkTitle = "Think"
+    static let speakerAvatarExpressionSurpriseTitle = "Surprise"
+    static let speakerAvatarExpressionSadTitle = "Sad"
+    static let speakerAvatarExpressionAngryTitle = "Angry"
+    static let speakerAvatarExpressionCuriousTitle = "Curious"
+    static let speakerAvatarExpressionConfusedTitle = "Confused"
+    static let speakerAvatarExpressionEmbarrassedTitle = "Embarrassed"
+    static let speakerAvatarExpressionWorriedTitle = "Worried"
+    static let speakerAvatarExpressionCryingTitle = "Crying"
+    static let speakerAvatarExpressionSorryTitle = "Sorry"
+    static let speakerAvatarExpressionSleepyTitle = "Sleepy"
+    static let speakerAvatarExpressionBoredTitle = "Bored"
+    static let speakerAvatarExpressionFrustratedTitle = "Frustrated"
+    static let speakerAvatarExpressionCelebrateTitle = "Celebrate"
+    static let speakerAvatarExpressionHeartTitle = "Heart"
+    static let speakerAvatarExpressionSatisfiedTitle = "Satisfied"
+    static let speakerAvatarExpressionHungryTitle = "Hungry"
+    static let speakerAvatarExpressionHotTitle = "Hot"
+    static let speakerAvatarExpressionColdTitle = "Cold"
+    static func speakerAvatarExpressionTitleSource(for tile: Int) -> String {
+        switch tile {
+        case 1: speakerAvatarExpressionSmileTitle
+        case 2: speakerAvatarExpressionJoyTitle
+        case 3: speakerAvatarExpressionLaughTitle
+        case 4: speakerAvatarExpressionLoveTitle
+        case 5: speakerAvatarExpressionCheerTitle
+        case 6: speakerAvatarExpressionAgreeTitle
+        case 7: speakerAvatarExpressionThinkTitle
+        case 8: speakerAvatarExpressionSurpriseTitle
+        case 9: speakerAvatarExpressionSadTitle
+        case 10: speakerAvatarExpressionAngryTitle
+        case 11: speakerAvatarExpressionCuriousTitle
+        case 12: speakerAvatarExpressionConfusedTitle
+        case 13: speakerAvatarExpressionEmbarrassedTitle
+        case 14: speakerAvatarExpressionWorriedTitle
+        case 15: speakerAvatarExpressionCryingTitle
+        case 16: speakerAvatarExpressionSorryTitle
+        case 17: speakerAvatarExpressionSleepyTitle
+        case 18: speakerAvatarExpressionBoredTitle
+        case 19: speakerAvatarExpressionFrustratedTitle
+        case 20: speakerAvatarExpressionCelebrateTitle
+        case 21: speakerAvatarExpressionHeartTitle
+        case 22: speakerAvatarExpressionSatisfiedTitle
+        case 23: speakerAvatarExpressionHungryTitle
+        case 24: speakerAvatarExpressionHotTitle
+        case 25: speakerAvatarExpressionColdTitle
+        default: speakerAvatarExpressionTileNameTemplate
+        }
+    }
+    static let speakerAvatarImportOneOrTwoSheetsReason = "Select one 1800 × 1800 Talking PNG, or select a Talking + Expression pair."
+    static let speakerAvatarReferenceTemplateFilename = "Taption Avatar 5x5 Reference Template"
+    static let speakerAvatarReferenceTemplateGenerationFailedReason = "Could not create the template image."
+    static let speakerAvatarPackMissingWarningTemplate = "Missing avatar packs: {count}. Tapty was used instead."
     static let subtitleStyleSpeakerColorMappingTitle = "SRT Color Mapping"
     static let subtitleStyleSpeakerColorMappingDetail = "Import and save speaker-tagged SRT by matching these speaker colors."
     static let subtitleStyleSpeakerColorMappingDuplicateDetail = "Two speakers share one color, so a plain SRT cannot tell them apart. On reopen the lower speaker number wins. Give each speaker its own color, or keep the metadata file next to the SRT."
+    static let subtitleStyleSpeakerInfoSectionTitle = "Speaker Info"
+    static let subtitleStyleSpeakerAvatarSectionTitle = "Character"
+    static let subtitleStyleSpeakerPlaybackSectionTitle = "Playback"
+    static let subtitleStyleSpeakerAppearanceSectionTitle = "Appearance"
     static let subtitleStyleSpeakerLearningTitle = "Speaker Voice Learning"
     static let subtitleStyleSpeakerLearningDetail = "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded."
     static let subtitleStyleSpeakerLearningOnTitle = "On"
@@ -639,7 +729,7 @@ enum AppUIStrings {
     static let subtitleStyleAlignmentTitle = "Alignment"
     static let subtitleStyleIconAlignmentTitle = "Icon Alignment"
     static let subtitleStyleIconAlignmentOffTitle = "Off"
-    static let subtitleStyleIconAlignmentLongestLineTitle = "Longest Line"
+    static let subtitleStyleIconAlignmentLongestLineTitle = "On"
     static let subtitleStyleSRTColorTagsTitle = "SRT Color Tags"
     static let subtitleStyleSRTColorTagsOffTitle = "Off"
     static let subtitleStyleSRTColorTagsOnTitle = "On"
@@ -663,11 +753,10 @@ enum AppUIStrings {
     static let subtitleStyleBackgroundWidthModeFitTitle = "Manual"
     static let subtitleStyleBackgroundWidthTitle = "Background Width"
     static let subtitleStyleBackgroundFitTitle = "Manual Width"
-    static let subtitleStyleResetTitle = "Load Defaults"
-    // Footer relabel repair (07-30): this button LOADS the saved user default
-    // (`onLoadUserDefault`), but the 345 relabel gave it the opposite text
-    // "Save as Default". The label now states the action.
-    static let subtitleStyleLoadUserDefaultTitle = "Load Saved Default"
+    static let subtitleStyleResetTitle = "Reset"
+    static let subtitleStyleMyDefaultsTitle = "My Defaults"
+    static let subtitleStyleLoadUserDefaultTitle = "Load My Defaults"
+    static let subtitleStyleSaveAsUserDefaultTitle = "Save as My Default"
     static let subtitleStyleSaveTitle = "Save"
     static let subtitleStylePresetsTitle = "Presets"
     static let subtitleStyleCancelTitle = "Cancel"
@@ -1163,6 +1252,13 @@ enum AppUIStrings {
 
     static func subtitleStyleSpeakerPrefixPlaceholder(_ speakerIndex: Int) -> String {
         "e.g. [S\(speakerIndex)] or Name:"
+    }
+
+    static func speakerAvatarPackMissingWarning(_ count: Int) -> String {
+        applyingReplacements(
+            ["{count}": String(max(0, count))],
+            to: speakerAvatarPackMissingWarningTemplate
+        )
     }
 
     static func subtitleStyleSpeakerAvatarImportFailed(_ reason: String) -> String {

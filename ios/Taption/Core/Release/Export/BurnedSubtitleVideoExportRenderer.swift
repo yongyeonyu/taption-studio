@@ -170,6 +170,7 @@ enum BurnedSubtitleVideoExportRenderer {
 
     private struct Cue: Sendable {
         let timing: BurnedSubtitleVideoCueTiming
+        let segment: SubtitleSegment
         let renderedCue: SubtitleVideoExportRenderedCue
     }
 
@@ -780,6 +781,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 guard let timing = timingsByOrdinal[rawCue.ordinal] else { return nil }
                 return Cue(
                     timing: timing,
+                    segment: subtitles[rawCue.ordinal],
                     renderedCue: rawCue.renderedCue
                 )
             }
@@ -905,6 +907,8 @@ enum BurnedSubtitleVideoExportRenderer {
 
         private let signatures: [String]
         private let renderedCues: [SubtitleVideoExportRenderedCue]
+        private let segments: [SubtitleSegment]?
+        private let settings: SubtitleStyleSettings?
         private let renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer
         // Constant transform that scales an overlay bitmap and positions it into the
         // render frame's (bottom-left origin) CoreImage space. Every overlay shares
@@ -929,6 +933,8 @@ enum BurnedSubtitleVideoExportRenderer {
             fps: Double = 0,
             signatures: [String],
             renderedCues: [SubtitleVideoExportRenderedCue],
+            segments: [SubtitleSegment]? = nil,
+            settings: SubtitleStyleSettings? = nil,
             renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer,
             placement: CGAffineTransform,
             renderSize: CGSize,
@@ -942,6 +948,8 @@ enum BurnedSubtitleVideoExportRenderer {
             self.fps = fps
             self.signatures = signatures
             self.renderedCues = renderedCues
+            self.segments = segments
+            self.settings = settings
             self.renderer = renderer
             self.placement = placement
             self.renderSize = renderSize
@@ -985,7 +993,7 @@ enum BurnedSubtitleVideoExportRenderer {
             ) else {
                 return nil
             }
-            return positionedOverlay(forCueAt: candidate)
+            return positionedOverlay(forCueAt: candidate, frame: frame)
         }
 
         /// Cues are sorted by start time and resolved to be non-overlapping, so the
@@ -1006,7 +1014,10 @@ enum BurnedSubtitleVideoExportRenderer {
                 }
             }
             guard candidate >= 0, time < endTimes[candidate] else { return nil }
-            return positionedOverlay(forCueAt: candidate)
+            let frame = fps > 0
+                ? max(0, FrameClockSync.frame(for: time, fps: fps, mode: .floor))
+                : nil
+            return positionedOverlay(forCueAt: candidate, frame: frame)
         }
 
         #if DEBUG
@@ -1021,8 +1032,23 @@ enum BurnedSubtitleVideoExportRenderer {
         /// first use. A cache hit returns immediately; a miss rasterizes OUTSIDE
         /// `lock` (so different cues can render in parallel) and then inserts under
         /// the lock, reusing whatever a racing frame may have inserted first.
-        private func positionedOverlay(forCueAt index: Int) -> CIImage? {
-            let signature = signatures[index]
+        private func positionedOverlay(forCueAt index: Int, frame: Int?) -> CIImage? {
+            let renderedCue: SubtitleVideoExportRenderedCue
+            if let frame,
+               let segments,
+               segments.indices.contains(index),
+               let settings,
+               fps > 0 {
+                renderedCue = SubtitleVideoExportRenderer.renderedCue(
+                    for: segments[index],
+                    settings: settings,
+                    projectFrame: frame,
+                    fps: fps
+                )
+            } else {
+                renderedCue = renderedCues[index]
+            }
+            let signature = renderedCue.renderSignature
             lock.lock()
             if let cached = cache[signature] {
                 touch(signature)
@@ -1031,7 +1057,7 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             lock.unlock()
 
-            let positioned: CIImage? = renderer.image(for: renderedCues[index]).map {
+            let positioned: CIImage? = renderer.image(for: renderedCue).map {
                 CIImage(cgImage: $0).transformed(by: placement)
             }
 
@@ -1172,6 +1198,8 @@ enum BurnedSubtitleVideoExportRenderer {
             fps: plan.fps,
             signatures: cues.map(\.renderedCue.renderSignature),
             renderedCues: cues.map(\.renderedCue),
+            segments: cues.map(\.segment),
+            settings: settings,
             renderer: overlayRenderer,
             placement: placement,
             renderSize: renderSize,

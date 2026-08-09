@@ -265,6 +265,7 @@ extension ContentViewModel {
                 text: item.segment.text,
                 speaker: item.segment.speaker,
                 speakerLineAssignments: item.segment.speakerLineAssignments,
+                speakerAvatarLinePerformances: item.segment.speakerAvatarLinePerformances,
                 isGap: item.segment.isGap,
                 source: item.segment.source
             )
@@ -367,6 +368,7 @@ extension ContentViewModel {
                             text: next.text,
                             speaker: next.speaker,
                             speakerLineAssignments: next.speakerLineAssignments,
+                            speakerAvatarLinePerformances: next.speakerAvatarLinePerformances,
                             isGap: next.isGap,
                             source: next.source
                         )
@@ -388,6 +390,7 @@ extension ContentViewModel {
                         text: current.text,
                         speaker: current.speaker,
                         speakerLineAssignments: current.speakerLineAssignments,
+                        speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
                         isGap: current.isGap,
                         source: current.source
                     )

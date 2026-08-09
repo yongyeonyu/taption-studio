@@ -416,12 +416,23 @@ extension ContentViewModel {
                     context: "srt_load"
                 )
                 subtitleStyleSettings = appliedImport.styleSettings
+                let missingSpeakerAvatarPackCount = restoreProjectSpeakerAvatarPacks(
+                    projectURL: nil
+                )
                 replaceImportedSubtitles(
                     appliedImport.subtitles,
                     quantizationContext: "srt_load"
                 )
+                analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
                 createPreloadedVoiceInputPlaceholderIfNeeded()
-                statusMessage = AppUIStrings.srtLoadedMessage(url.lastPathComponent, subtitleCount: subtitles.count)
+                statusMessage = missingSpeakerAvatarPackCount > 0
+                    ? AppUIStrings.speakerAvatarPackMissingWarning(
+                        missingSpeakerAvatarPackCount
+                    )
+                    : AppUIStrings.srtLoadedMessage(
+                        url.lastPathComponent,
+                        subtitleCount: subtitles.count
+                    )
                 logAutomation(
                     "srt_loaded",
                     fields: [

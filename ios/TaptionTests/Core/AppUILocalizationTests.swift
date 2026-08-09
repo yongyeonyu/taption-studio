@@ -86,6 +86,12 @@ struct AppUILocalizationTests {
                 replacements: ["{reason}": "permission denied"]
             ) == "아바타 가져오기에 실패했습니다: permission denied"
         )
+        #expect(
+            localization.text(
+                AppUIStrings.speakerAvatarPackMissingWarningTemplate,
+                replacements: ["{count}": "2"]
+            ) == "누락된 아바타 팩: 2개. 대신 Tapti를 사용했습니다."
+        )
     }
 
     @Test func templateReplacementsHandlePlaceholderCaseDrift() {

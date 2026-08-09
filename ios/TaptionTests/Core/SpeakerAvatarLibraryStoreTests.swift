@@ -1,314 +1,1171 @@
 import Foundation
+import ImageIO
 import Testing
 import UIKit
 @testable import Taption
 
-@MainActor
 struct SpeakerAvatarLibraryStoreTests {
-    @Test func snapshotDefaultsSeedFavoriteDetailedPixelAvatars() {
-        let snapshot = SpeakerAvatarLibrarySnapshot()
-        let avatarsByCategory = Dictionary(grouping: SpeakerAvatarCatalog.builtInAvatars, by: \.category)
-
-        #expect(snapshot.normalized.favoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
-        #expect(SpeakerAvatarCatalog.defaultFavoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
-        #expect(snapshot.normalized.favoriteTokens.allSatisfy { SpeakerAvatarCatalog.isBuiltInToken($0) })
-        #expect(SpeakerAvatarCatalog.builtInAvatars.count == 120)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .male).count == 46)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .female).count == 30)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .character).count == 14)
-        #expect(SpeakerAvatarCatalog.builtInAvatars(in: .animal).count == 30)
-        #expect(SpeakerAvatarCatalog.pickerBuiltInAvatars.count == 80)
+    @Test func verticalSlicePublishesTaptyAndThreeOwnerRequestedFaceOnlyCats() {
         #expect(
-            SpeakerAvatarCategory.allCases.allSatisfy {
-                switch $0 {
-                case .male: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 36
-                case .female: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 20
-                case .character: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 4
-                case .animal: return SpeakerAvatarCatalog.pickerBuiltInAvatars(in: $0).count == 20
+            SpeakerAvatarBuiltInPacks.all
+                == [
+                    SpeakerAvatarBuiltInPacks.tapti,
+                    SpeakerAvatarBuiltInPacks.ownerCat,
+                    SpeakerAvatarBuiltInPacks.ownerCatOrange,
+                    SpeakerAvatarBuiltInPacks.ownerCatBrown
+                ]
+        )
+        #expect(SpeakerAvatarBuiltInPacks.defaultCharacter.characterID == "tapti")
+        #expect(SpeakerAvatarBuiltInPacks.defaultCharacter.versionID == "1")
+        #expect(SpeakerAvatarBuiltInPacks.tapti.displayName == "Tapty")
+        #expect(SpeakerAvatarBuiltInPacks.tapti.category == .character)
+        #expect(SpeakerAvatarBuiltInPacks.ownerCat.category == .animal)
+        #expect(SpeakerAvatarBuiltInPacks.ownerCat.character.characterID == "owner-cat")
+        #expect(SpeakerAvatarBuiltInPacks.ownerCat.displayName == "Hwa-rang")
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatOrange.category == .animal)
+        #expect(
+            SpeakerAvatarBuiltInPacks.ownerCatOrange.character.characterID
+                == "owner-cat-orange"
+        )
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatOrange.displayName == "Chun-Hyang")
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatBrown.category == .animal)
+        #expect(
+            SpeakerAvatarBuiltInPacks.ownerCatBrown.character.characterID
+                == "owner-cat-brown"
+        )
+        #expect(SpeakerAvatarBuiltInPacks.ownerCatBrown.displayName == "Yun-Bok")
+    }
+
+    @Test func packGeometryContractIsExactlyFiveByFive() {
+        #expect(SpeakerAvatarPackManifest.sheetPixelSize == 1_800)
+        #expect(SpeakerAvatarPackManifest.gridDimension == 5)
+        #expect(SpeakerAvatarPackManifest.tilePixelSize == 360)
+        #expect(SpeakerAvatarTileSelection.validTileRange == 1...25)
+        #expect(
+            SpeakerAvatarPackManifest.gridDimension
+                * SpeakerAvatarPackManifest.tilePixelSize
+                == SpeakerAvatarPackManifest.sheetPixelSize
+        )
+    }
+
+    @Test func downloadableReferenceTemplateHasExactGridCirclesAndTransparency() throws {
+        let data = try #require(SpeakerAvatarReferenceTemplate.pngData())
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(image.width == 1_800)
+        #expect(image.height == 1_800)
+        #expect(image.alphaInfo != .none)
+        #expect(image.alphaInfo != .noneSkipFirst)
+        #expect(image.alphaInfo != .noneSkipLast)
+
+        let pixels = try rgbaPixels(of: image)
+        let bytesPerRow = image.width * 4
+        func alpha(x: Int, y: Int) -> UInt8 {
+            pixels[(y * bytesPerRow) + (x * 4) + 3]
+        }
+
+        #expect(alpha(x: 180, y: 180) == 0)
+        #expect((120...136).contains(alpha(x: 360, y: 90)))
+        #expect(alpha(x: 361, y: 90) == 0)
+        #expect(alpha(x: 180, y: 1) > 0)
+        #expect((120...200).contains(alpha(x: 720, y: 450)))
+    }
+
+    @Test func builtInSheetsPassExactAlphaGridAndSafeAreaValidation() throws {
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            for kind in SpeakerAvatarPackKind.allCases {
+                let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+                let validated = try SpeakerAvatarPackValidator.validate(
+                    data: data,
+                    kind: kind
+                )
+
+                #expect(validated.kind == kind)
+                #expect(validated.pixelWidth == 1_800)
+                #expect(validated.pixelHeight == 1_800)
+                #expect(validated.occupiedTiles == Array(1...25))
+                let source = try #require(
+                    CGImageSourceCreateWithData(validated.pngData as CFData, nil)
+                )
+                let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+                #expect(image.alphaInfo != .none)
+                #expect(image.alphaInfo != .noneSkipFirst)
+                #expect(image.alphaInfo != .noneSkipLast)
+            }
+        }
+    }
+
+    @Test func validatorDetectsOnlyPopulatedTilesAndRequiresTalkingTileOne() throws {
+        let partial = try SpeakerAvatarPackValidator.validate(
+            data: sparseSheetData(tiles: [1, 7, 25]),
+            kind: .talking
+        )
+        #expect(partial.occupiedTiles == [1, 7, 25])
+
+        #expect(throws: SpeakerAvatarPackValidationError.missingRequiredTile(.talking, tile: 1)) {
+            try SpeakerAvatarPackValidator.validate(
+                data: sparseSheetData(tiles: [2]),
+                kind: .talking
+            )
+        }
+
+        let blankExpression = try SpeakerAvatarPackValidator.transparentExpressionSheet()
+        #expect(blankExpression.occupiedTiles.isEmpty)
+    }
+
+    @Test func legacyManifestWithoutTileListsDefaultsToCompletePack() throws {
+        let manifest = SpeakerAvatarPackManifest(
+            character: SpeakerAvatarCharacterReference(
+                characterID: "legacy",
+                versionID: "1",
+                isImported: true
+            ),
+            displayName: "Legacy",
+            category: .character
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var json = try #require(
+            JSONSerialization.jsonObject(with: encoder.encode(manifest)) as? [String: Any]
+        )
+        json.removeValue(forKey: "talkingTiles")
+        json.removeValue(forKey: "expressionTiles")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(
+            SpeakerAvatarPackManifest.self,
+            from: JSONSerialization.data(withJSONObject: json)
+        )
+
+        #expect(decoded.capabilities == .complete)
+    }
+
+    @Test func ownerCatTalkingFacesAreCenteredAndUseStableScale() throws {
+        let ownerCats = [
+            SpeakerAvatarBuiltInPacks.ownerCat,
+            SpeakerAvatarBuiltInPacks.ownerCatOrange,
+            SpeakerAvatarBuiltInPacks.ownerCatBrown
+        ]
+
+        for descriptor in ownerCats {
+            let kind = SpeakerAvatarPackKind.talking
+            let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+            let source = try #require(
+                CGImageSourceCreateWithData(data as CFData, nil)
+            )
+            let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            var referenceMaximumDimension: Int?
+
+            for tile in 0..<25 {
+                let tileImage = try tileImage(from: sheet, tile: tile)
+                let geometry = try largestVisibleComponentGeometry(of: tileImage)
+                let maximumDimension = max(geometry.width, geometry.height)
+
+                #expect(
+                    abs(geometry.centerX - 180) <= 4,
+                    "\(descriptor.displayName) talking tile \(tile + 1) face is off center"
+                )
+                #expect(
+                    abs(geometry.centerY - 180) <= 4,
+                    "\(descriptor.displayName) talking tile \(tile + 1) face is off center"
+                )
+                #expect(
+                    (320...348).contains(maximumDimension),
+                    "\(descriptor.displayName) talking tile \(tile + 1) face is too small"
+                )
+                if let referenceMaximumDimension {
+                    #expect(
+                        abs(maximumDimension - referenceMaximumDimension) <= 5,
+                        "\(descriptor.displayName) talking tile \(tile + 1) face scale changed"
+                    )
+                } else {
+                    referenceMaximumDimension = maximumDimension
                 }
             }
-        )
-        #expect(
-            snapshot.normalized.favoriteTokens.allSatisfy {
-                SpeakerAvatarCatalog.isPickerSelectableBuiltInToken($0)
-            }
-        )
-        #expect(avatarsByCategory.values.allSatisfy { avatars in
-            avatars.filter { $0.renderStyle == .pixel }.count >= 6
-        })
-        #expect(avatarsByCategory[.male]?.filter { $0.aspectRatio == 1.0 }.count == 41)
-        #expect(avatarsByCategory[.female]?.filter { $0.aspectRatio == 1.0 }.count == 25)
-        #expect(avatarsByCategory[.character]?.filter { $0.aspectRatio == 1.0 }.count == 9)
-        #expect(avatarsByCategory[.animal]?.filter { $0.aspectRatio == 1.0 }.count == 25)
-        #expect(avatarsByCategory.values.allSatisfy { avatars in
-            avatars.filter { $0.aspectRatio == 2.0 }.count == 5
-        })
-    }
-
-    @Test func detailedPixelAvatarsResolveFromOneBoundedSpriteSheet() {
-        let detailed = SpeakerAvatarCatalog.builtInAvatars.filter {
-            $0.resourceName == "speaker_avatar_pixel_detail_sheet"
         }
-        #expect(detailed.count == 16)
-        #expect(Set(detailed.compactMap(\.spriteSheetIndex)) == Set(0..<16))
-        #expect(detailed.allSatisfy { $0.resourceName == "speaker_avatar_pixel_detail_sheet" })
-        #expect(detailed.allSatisfy { $0.renderStyle == .pixel })
     }
 
-    @Test func suppliedAndGeneratedAvatarSheetsCoverEveryPickerCategory() throws {
-        let expectedSheets = [
-            "speaker_avatar_pixel_line_people_01_sheet",
-            "speaker_avatar_pixel_line_people_02_sheet",
-            "speaker_avatar_pixel_line_women_sheet",
-            "speaker_avatar_pixel_line_animals_sheet"
+    @Test func ownerCatFaceContourStaysStableAcrossAll150Tiles() throws {
+        let ownerCats = [
+            SpeakerAvatarBuiltInPacks.ownerCat,
+            SpeakerAvatarBuiltInPacks.ownerCatOrange,
+            SpeakerAvatarBuiltInPacks.ownerCatBrown
         ]
-        for resourceName in expectedSheets {
-            let avatars = SpeakerAvatarCatalog.pickerBuiltInAvatars.filter {
-                $0.resourceName == resourceName
+        var checkedTileCount = 0
+
+        for descriptor in ownerCats {
+            var referenceContour: FaceContourSignature?
+            var characterTileCount = 0
+            for kind in SpeakerAvatarPackKind.allCases {
+                let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+                let source = try #require(
+                    CGImageSourceCreateWithData(data as CFData, nil)
+                )
+                let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+
+                for tile in 0..<25 {
+                    let column = tile % SpeakerAvatarPackManifest.gridDimension
+                    let row = tile / SpeakerAvatarPackManifest.gridDimension
+                    let tileImage = try #require(sheet.cropping(to: CGRect(
+                        x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                        y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                        width: SpeakerAvatarPackManifest.tilePixelSize,
+                        height: SpeakerAvatarPackManifest.tilePixelSize
+                    )))
+                    let contour = try lowerFaceContourSignature(of: tileImage)
+                    if let referenceContour {
+                        let relativeAreaDifference = abs(
+                            Double(contour.area - referenceContour.area)
+                        ) / Double(referenceContour.area)
+                        #expect(
+                            abs(contour.centerX - referenceContour.centerX) <= 15,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) lower face is off center"
+                        )
+                        #expect(
+                            abs(contour.meanWidth - referenceContour.meanWidth) <= 25,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) face width changed"
+                        )
+                        #expect(
+                            contour.meanEdgeDifference(from: referenceContour) <= 17,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) face contour changed"
+                        )
+                        #expect(
+                            relativeAreaDifference <= 0.20,
+                            "\(descriptor.displayName) \(kind) tile \(tile + 1) face area changed"
+                        )
+                    } else {
+                        referenceContour = contour
+                    }
+                    checkedTileCount += 1
+                    characterTileCount += 1
+                }
             }
-            #expect(avatars.count == 16)
-            #expect(Set(avatars.compactMap(\.spriteSheetIndex)) == Set(0..<16))
-            let firstToken = try #require(avatars.first?.token)
-            #expect(SpeakerAvatarCatalog.resolvedImage(for: firstToken) != nil)
-            #expect(SpeakerAvatarCatalog.resolvedRasterCGImage(for: firstToken) != nil)
+            #expect(characterTileCount == 50)
         }
+        #expect(checkedTileCount == 150)
     }
 
-    @Test func builtInAvatarResourcesRetainTransparentAlphaChannel() throws {
-        for avatar in SpeakerAvatarCatalog.builtInAvatars {
-            let image = try #require(
-                SpeakerAvatarCatalog.resolvedRasterCGImage(for: avatar.token)
+    @Test func everyTalkingPackContains25DistinctMotionCombinations() throws {
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            let data = try Data(contentsOf: builtInSheetURL(.talking, descriptor: descriptor))
+            let source = try #require(
+                CGImageSourceCreateWithData(data as CFData, nil)
             )
-            #expect(image.alphaInfo != .none)
+            let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            var uniqueTiles = Set<Data>()
+
+            for tile in 0..<25 {
+                let column = tile % SpeakerAvatarPackManifest.gridDimension
+                let row = tile / SpeakerAvatarPackManifest.gridDimension
+                let tileImage = try #require(sheet.cropping(to: CGRect(
+                    x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                    y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                    width: SpeakerAvatarPackManifest.tilePixelSize,
+                    height: SpeakerAvatarPackManifest.tilePixelSize
+                )))
+                uniqueTiles.insert(Data(try rgbaPixels(of: tileImage)))
+            }
+
+            #expect(
+                uniqueTiles.count == 25,
+                "\(descriptor.displayName) talking pack contains duplicate motion tiles"
+            )
         }
     }
 
-    @Test func detailedPixelSpriteCellsResolveAsDistinctImages() throws {
-        let firstToken = SpeakerAvatarCatalog.builtInToken(for: "pixel_detail_01")
-        let lastToken = SpeakerAvatarCatalog.builtInToken(for: "pixel_detail_16")
-        let first = try #require(SpeakerAvatarCatalog.resolvedImage(for: firstToken))
-        let last = try #require(SpeakerAvatarCatalog.resolvedImage(for: lastToken))
-        let firstCG = try #require(first.cgImage)
-        let lastCG = try #require(last.cgImage)
-        let firstPreviewCG = try #require(
-            SpeakerAvatarCatalog.resolvedRasterCGImage(for: firstToken)
-        )
-        let lastPreviewCG = try #require(
-            SpeakerAvatarCatalog.resolvedRasterCGImage(for: lastToken)
-        )
+    @Test func everyExpressionPackContains25DistinctEmotionTiles() throws {
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            let data = try Data(contentsOf: builtInSheetURL(.expression, descriptor: descriptor))
+            let source = try #require(
+                CGImageSourceCreateWithData(data as CFData, nil)
+            )
+            let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            var uniqueTiles = Set<Data>()
 
-        #expect(abs(firstCG.width - firstCG.height) <= 1)
-        #expect(abs(lastCG.width - lastCG.height) <= 1)
-        #expect(firstPreviewCG.width == firstCG.width)
-        #expect(firstPreviewCG.height == firstCG.height)
-        #expect(lastPreviewCG.width == lastCG.width)
-        #expect(lastPreviewCG.height == lastCG.height)
-        #expect(first.pngData() != last.pngData())
-        #expect(SpeakerAvatarCatalog.resolvedCircleImage(for: firstToken) != nil)
-    }
-
-    @Test func builtInAvatarTokenResolvesToBundledResourceName() throws {
-        let token = SpeakerAvatarCatalog.builtInToken(for: "male_01_square")
-        let avatar = try #require(SpeakerAvatarCatalog.builtInAvatar(for: token))
-
-        #expect(avatar.token == token)
-        #expect(avatar.resourceName == "speaker_avatar_male_01_square")
-        #expect(SpeakerAvatarCatalog.displayName(for: token) == "Male 01")
-        #expect(SpeakerAvatarCatalog.renderStyle(for: token) == .flat)
-        #expect(!SpeakerAvatarCatalog.isPickerSelectableBuiltInToken(token))
-    }
-
-    @Test func pickerListsOnlyDetailedPixelsButLegacyTokensStillRender()
-        throws {
-        let picker = SpeakerAvatarCatalog.pickerBuiltInAvatars
-        #expect(picker.count == 80)
-        #expect(picker.allSatisfy { $0.spriteSheetIndex != nil })
-        #expect(picker.allSatisfy { $0.renderStyle == .pixel })
-        #expect(
-            SpeakerAvatarCatalog.emojiTokens.allSatisfy {
-                !SpeakerAvatarCatalog.isPickerSelectableBuiltInToken($0)
+            for tile in 0..<25 {
+                let column = tile % SpeakerAvatarPackManifest.gridDimension
+                let row = tile / SpeakerAvatarPackManifest.gridDimension
+                let tileImage = try #require(sheet.cropping(to: CGRect(
+                    x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                    y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                    width: SpeakerAvatarPackManifest.tilePixelSize,
+                    height: SpeakerAvatarPackManifest.tilePixelSize
+                )))
+                uniqueTiles.insert(Data(try rgbaPixels(of: tileImage)))
             }
-        )
 
-        let legacy = SpeakerAvatarCatalog.builtInToken(
-            for: "female_01_square"
-        )
-        #expect(SpeakerAvatarCatalog.isBuiltInToken(legacy))
-        #expect(SpeakerAvatarCatalog.resolvedImage(for: legacy) != nil)
-        #expect(!SpeakerAvatarCatalog.isPickerSelectableBuiltInToken(legacy))
-
-        let pickerSource = try productSource(
-            "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"
-        )
-        #expect(pickerSource.contains("SpeakerAvatarCatalog.pickerBuiltInAvatars"))
-        #expect(!pickerSource.contains("tokens: SpeakerAvatarCatalog.emojiTokens"))
-        #expect(!pickerSource.contains("tokens: SpeakerAvatarCatalog.builtInAvatars("))
+            #expect(
+                uniqueTiles.count == 25,
+                "\(descriptor.displayName) expression pack contains duplicate emotion tiles"
+            )
+        }
     }
 
-    @Test func customAvatarTokensDoNotCollideWithBuiltIns() {
-        let assetID = "custom-avatar-id"
-        let token = SpeakerAvatarCatalog.assetToken(for: assetID)
-        let tempDirectoryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
-        let store = SpeakerAvatarLibraryStore(baseDirectoryURL: tempDirectoryURL)
+    @Test func everyBuiltInTileStaysInsideThe348PixelArtworkSafeCircle() throws {
+        let center = Double(SpeakerAvatarPackManifest.tilePixelSize) / 2
+        let safeRadiusSquared = 174.0 * 174.0
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            for kind in SpeakerAvatarPackKind.allCases {
+                let data = try Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+                let source = try #require(
+                    CGImageSourceCreateWithData(data as CFData, nil)
+                )
+                let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
 
-        #expect(SpeakerAvatarCatalog.assetID(for: token) == assetID)
-        #expect(SpeakerAvatarCatalog.isBuiltInToken(token) == false)
-        #expect(store.fileURL(forAssetID: assetID).lastPathComponent == "avatar-\(assetID).png")
+                for tile in 0..<25 {
+                    let column = tile % SpeakerAvatarPackManifest.gridDimension
+                    let row = tile / SpeakerAvatarPackManifest.gridDimension
+                    let tileImage = try #require(sheet.cropping(to: CGRect(
+                        x: column * SpeakerAvatarPackManifest.tilePixelSize,
+                        y: row * SpeakerAvatarPackManifest.tilePixelSize,
+                        width: SpeakerAvatarPackManifest.tilePixelSize,
+                        height: SpeakerAvatarPackManifest.tilePixelSize
+                    )))
+                    let pixels = try rgbaPixels(of: tileImage)
+                    let side = SpeakerAvatarPackManifest.tilePixelSize
+                    var artworkIsInsideCircle = true
+                    for y in 0..<side {
+                        for x in 0..<side {
+                            guard pixels[((y * side + x) * 4) + 3] > 4 else {
+                                continue
+                            }
+                            let dx = Double(x) + 0.5 - center
+                            let dy = Double(y) + 0.5 - center
+                            if (dx * dx) + (dy * dy) > safeRadiusSquared {
+                                artworkIsInsideCircle = false
+                                break
+                            }
+                        }
+                        if !artworkIsInsideCircle { break }
+                    }
+                    #expect(
+                        artworkIsInsideCircle,
+                        "\(descriptor.displayName) \(kind) tile \(tile + 1) leaves the safe circle"
+                    )
+                }
+            }
+        }
     }
 
-    @Test func normalizedFavoritesAreCappedAtFive() {
-        let overflowTokens = SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(7).map(\.token)
-        let snapshot = SpeakerAvatarLibrarySnapshot(
-            importedAssets: [],
-            favoriteTokens: overflowTokens + ["missing-token"]
-        )
+    @Test func legacyBundledSingleAvatarPNGsAreRemoved() throws {
+        let directory = builtInAvatarDirectoryURL()
+        let filenames = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.lowercased().hasSuffix(".png") }
+            .sorted()
 
-        #expect(snapshot.normalized.favoriteTokens == Array(overflowTokens.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)))
+        #expect(filenames == [
+            "taption_avatar_owner_cat_brown_v1_expression.png",
+            "taption_avatar_owner_cat_brown_v1_talking.png",
+            "taption_avatar_owner_cat_orange_v1_expression.png",
+            "taption_avatar_owner_cat_orange_v1_talking.png",
+            "taption_avatar_owner_cat_v1_expression.png",
+            "taption_avatar_owner_cat_v1_talking.png",
+            "taption_avatar_tapti_v1_expression.png",
+            "taption_avatar_tapti_v1_talking.png"
+        ])
+        #expect(filenames.allSatisfy { !$0.hasPrefix("speaker_avatar_") })
     }
 
-    @Test func toggleFavoriteDoesNotAddBeyondFive() {
-        let fiveTokens = Array(SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
-        let extraToken = SpeakerAvatarCatalog.pickerBuiltInAvatars[SpeakerAvatarLibrarySnapshot.maximumFavoriteCount + 1].token
-        var snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: fiveTokens)
-
-        snapshot.toggleFavorite(token: extraToken)
-
-        #expect(snapshot.normalized.favoriteTokens == fiveTokens)
-    }
-
-    @Test func favoritePickerIncludesSelectedTokenWithoutExceedingCap() {
-        let fiveTokens = Array(SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
-        let selectedToken = SpeakerAvatarCatalog.pickerBuiltInAvatars[SpeakerAvatarLibrarySnapshot.maximumFavoriteCount + 1].token
-        let snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: fiveTokens)
-        let pickerTokens = snapshot.favoriteTokensForPicker(including: selectedToken)
-
-        #expect(pickerTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount)
-        #expect(pickerTokens.first == selectedToken)
-    }
-
-    @Test func toggleFavoriteStillRemovesExistingAtCap() {
-        let fiveTokens = Array(SpeakerAvatarCatalog.pickerBuiltInAvatars.prefix(SpeakerAvatarLibrarySnapshot.maximumFavoriteCount).map(\.token))
-        var snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [], favoriteTokens: fiveTokens)
-
-        snapshot.toggleFavorite(token: fiveTokens[1])
-
-        #expect(snapshot.normalized.favoriteTokens.count == SpeakerAvatarLibrarySnapshot.maximumFavoriteCount - 1)
-        #expect(!snapshot.normalized.favoriteTokens.contains(fiveTokens[1]))
-    }
-
-    private func productSource(_ path: String) throws -> String {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(path),
-            encoding: .utf8
-        )
-    }
-
-    @Test func importAndPersistSnapshotRoundTripsImportedAsset() throws {
-        let tempDirectoryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
-        let store = SpeakerAvatarLibraryStore(baseDirectoryURL: tempDirectoryURL)
-        let sourceImageURL = tempDirectoryURL.appendingPathComponent("source.png")
-        try FileManager.default.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
-        try samplePNGData(color: .systemTeal).write(to: sourceImageURL)
-
-        let asset = try store.importImage(from: sourceImageURL)
-        var snapshot = SpeakerAvatarLibrarySnapshot(importedAssets: [asset], favoriteTokens: [asset.token])
-        snapshot = snapshot.normalized
-        try store.saveSnapshot(snapshot)
-
-        let reloadedSnapshot = try store.loadSnapshot()
-        #expect(reloadedSnapshot.importedAssets.count == 1)
-        #expect(reloadedSnapshot.importedAssets[0].id == asset.id)
-        #expect(reloadedSnapshot.favoriteTokens == [asset.token])
-        #expect(FileManager.default.fileExists(atPath: store.fileURL(forAssetID: asset.id).path))
-    }
-
-    @Test func importedAndLegacyAvatarImagesStayInsideDecodeBudget() throws {
-        let tempDirectoryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
-        let store = SpeakerAvatarLibraryStore(baseDirectoryURL: tempDirectoryURL)
-        let sourceImageURL = tempDirectoryURL.appendingPathComponent("large-source.png")
-        try FileManager.default.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
-        let largePNGData = try samplePNGData(
-            color: .systemIndigo,
-            size: CGSize(width: 1_600, height: 800)
-        )
-        try largePNGData.write(to: sourceImageURL)
-
-        let imported = try store.importImage(from: sourceImageURL)
-        #expect(imported.pixelWidth == SpeakerAvatarImagePolicy.maximumPixelDimension)
-        #expect(imported.pixelHeight == SpeakerAvatarImagePolicy.maximumPixelDimension / 2)
-
-        let legacyAssetID = "legacy-high-resolution"
-        try largePNGData.write(to: store.fileURL(forAssetID: legacyAssetID))
-        let legacyImage = try #require(store.loadImage(forAssetID: legacyAssetID))
-        let legacyCGImage = try #require(legacyImage.cgImage)
-        #expect(max(legacyCGImage.width, legacyCGImage.height) == SpeakerAvatarImagePolicy.maximumPixelDimension)
-
-        // Exercise the exact catalog + circle-centering route used when the
-        // subtitle style preview restores an avatar saved by an older build.
-        let catalogAssetID = "test-\(UUID().uuidString.lowercased())"
-        let catalogURL = SpeakerAvatarCatalog.sharedStore.fileURL(forAssetID: catalogAssetID)
+    @Test func deprecatedSingleImageLibraryCleanupDoesNotTouchPackStore() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-legacy-cleanup")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacyDirectory = root.appendingPathComponent("Avatars", isDirectory: true)
+        let packDirectory = root.appendingPathComponent("AvatarPacks", isDirectory: true)
         try FileManager.default.createDirectory(
-            at: catalogURL.deletingLastPathComponent(),
+            at: legacyDirectory,
             withIntermediateDirectories: true
         )
-        try largePNGData.write(to: catalogURL)
-        defer { try? FileManager.default.removeItem(at: catalogURL) }
-        let centered = try #require(
-            SpeakerAvatarCatalog.resolvedCircleImage(
-                for: SpeakerAvatarCatalog.assetToken(for: catalogAssetID)
+        try FileManager.default.createDirectory(
+            at: packDirectory,
+            withIntermediateDirectories: true
+        )
+        try Data("legacy".utf8).write(
+            to: legacyDirectory.appendingPathComponent("avatar-old.png")
+        )
+        try Data("pack".utf8).write(
+            to: packDirectory.appendingPathComponent("keep.txt")
+        )
+
+        try SpeakerAvatarLibraryStore(baseDirectoryURL: legacyDirectory)
+            .removeDeprecatedSingleImageResources()
+
+        #expect(!FileManager.default.fileExists(atPath: legacyDirectory.path))
+        #expect(
+            FileManager.default.fileExists(
+                atPath: packDirectory.appendingPathComponent("keep.txt").path
             )
         )
-        let centeredCGImage = try #require(centered.cgImage)
-        #expect(max(centeredCGImage.width, centeredCGImage.height) <= SpeakerAvatarImagePolicy.maximumPixelDimension)
     }
 
-    @Test func avatarAlphaScanRejectsUnboundedOrOverflowingBuffers() {
-        #expect(SpeakerAvatarImagePolicy.scanBufferByteCount(width: 1_024, height: 1_024) == 4_194_304)
-        #expect(SpeakerAvatarImagePolicy.scanBufferByteCount(width: 1_025, height: 1) == nil)
-        #expect(SpeakerAvatarImagePolicy.scanBufferByteCount(width: Int.max, height: Int.max) == nil)
+    @Test func frameAndTransitionTokensRoundTripCharacterVersionAndTiles() throws {
+        let character = SpeakerAvatarCharacterReference(
+            characterID: "Face-Male-01",
+            versionID: "V2",
+            isImported: true
+        )
+        let selection = SpeakerAvatarTileSelection(pack: .expression, tile: 17)
+        let frameToken = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: selection
+        )
+        let frame = try #require(SpeakerAvatarFrameToken.parse(frameToken))
+
+        #expect(frame.character == character)
+        #expect(frame.selection == selection)
+
+        let outgoing = SpeakerAvatarTileSelection(pack: .talking, tile: 3)
+        let transitionToken = SpeakerAvatarTransitionToken.make(
+            character: character,
+            outgoing: outgoing,
+            incoming: selection,
+            progress: 0.5
+        )
+        let transition = try #require(
+            SpeakerAvatarTransitionToken.parse(transitionToken)
+        )
+
+        #expect(transition.character == character)
+        #expect(transition.outgoing == outgoing)
+        #expect(transition.incoming == selection)
+        #expect(transition.progressStep == 1)
     }
 
-    @Test func importImageRejectsUnsupportedFileData() throws {
-        let tempDirectoryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
-        let store = SpeakerAvatarLibraryStore(baseDirectoryURL: tempDirectoryURL)
-        let sourceURL = tempDirectoryURL.appendingPathComponent("not-an-image.txt")
-        try FileManager.default.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
-        try Data("not image data".utf8).write(to: sourceURL)
+    @Test func twoValidatedSheetsImportAndRasterizeAtRequestedResolution() throws {
+        let directory = temporaryDirectory(prefix: "speaker-avatar-pack-import")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SpeakerAvatarPackStore(baseDirectoryURL: directory)
+        let manifest = try store.importPack(
+            talkingURL: builtInSheetURL(.talking),
+            expressionURL: builtInSheetURL(.expression),
+            displayName: "Face Pack",
+            category: .male
+        )
 
-        var rejectedInvalidImage = false
-        do {
-            _ = try store.importImage(from: sourceURL)
-        } catch SpeakerAvatarLibraryStoreError.invalidImageData {
-            rejectedInvalidImage = true
-        } catch {
-            rejectedInvalidImage = false
-        }
+        #expect(manifest.character.isImported)
+        #expect(manifest.displayName == "Face Pack")
+        #expect(manifest.category == .male)
+        #expect(store.hasPack(for: manifest.character))
+        #expect(store.importedManifests() == [manifest])
 
-        #expect(rejectedInvalidImage)
+        let tile = try #require(
+            SpeakerAvatarPackRasterizer.image(
+                character: manifest.character,
+                selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1),
+                store: store,
+                targetPixelSize: 144
+            )
+        )
+        #expect(tile.width == 144)
+        #expect(tile.height == 144)
     }
 
-    private func samplePNGData(
-        color: UIColor,
-        size: CGSize = CGSize(width: 24, height: 24)
-    ) throws -> Data {
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let image = renderer.image { context in
-            color.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
+    @Test func talkingTileOneAloneImportsAsStaticAndBlankRequestsFallBackToRepresentative() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-static-import")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let talkingURL = root.appendingPathComponent("Still.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+        let store = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let manifest = try store.importPack(
+            talkingURL: talkingURL,
+            displayName: "Still",
+            category: .character
+        )
+        defer {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(manifest.character)
         }
-        guard let data = image.pngData() else {
-            throw SpeakerAvatarLibraryStoreError.failedToEncodePNG
+
+        #expect(manifest.talkingTiles == [1])
+        #expect(manifest.expressionTiles.isEmpty)
+        #expect(!manifest.capabilities.supportsAutomaticTalking)
+        #expect(!manifest.capabilities.hasExpressions)
+        #expect(store.hasPack(for: manifest.character))
+
+        let representative = try #require(SpeakerAvatarPackRasterizer.image(
+            character: manifest.character,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1),
+            store: store,
+            targetPixelSize: 144
+        ))
+        let unsupported = try #require(SpeakerAvatarPackRasterizer.image(
+            character: manifest.character,
+            selection: SpeakerAvatarTileSelection(pack: .expression, tile: 12),
+            store: store,
+            targetPixelSize: 144
+        ))
+        #expect(try rgbaPixels(of: representative) == rgbaPixels(of: unsupported))
+    }
+
+    @Test func imageSheetWorkspaceCreatesGuideAndNamedBuiltInSheets() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-workspace")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            packStore: packStore
+        )
+
+        try imageSheetStore.prepareWorkspace()
+
+        let expectedDirectories = [
+            imageSheetStore.talkingDirectoryURL,
+            imageSheetStore.expressionDirectoryURL,
+            imageSheetStore.guideDirectoryURL,
+            imageSheetStore.basicDirectoryURL.appendingPathComponent("Talking"),
+            imageSheetStore.basicDirectoryURL.appendingPathComponent("Expression")
+        ]
+        for directory in expectedDirectories {
+            var isDirectory: ObjCBool = false
+            #expect(
+                FileManager.default.fileExists(
+                    atPath: directory.path,
+                    isDirectory: &isDirectory
+                )
+            )
+            #expect(isDirectory.boolValue)
         }
-        return data
+
+        let guideURL = imageSheetStore.guideDirectoryURL.appendingPathComponent(
+            SpeakerAvatarImageSheetStore.guideFilename
+        )
+        let guideData = try Data(contentsOf: guideURL)
+        #expect(guideData == SpeakerAvatarReferenceTemplate.pngData())
+
+        for descriptor in SpeakerAvatarBuiltInPacks.all {
+            for kind in SpeakerAvatarPackKind.allCases {
+                let directory = imageSheetStore.basicDirectoryURL
+                    .appendingPathComponent(kind == .talking ? "Talking" : "Expression")
+                let copiedURL = directory.appendingPathComponent(
+                    descriptor.displayName + ".png"
+                )
+                #expect(
+                    try Data(contentsOf: copiedURL)
+                        == Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
+                )
+            }
+        }
+        #expect(packStore.importedManifests().isEmpty)
+    }
+
+    @Test func talkingFilenameRegistersWithoutExpressionAndTalkingDeletionUnregisters() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-sync")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            packStore: packStore
+        )
+        try imageSheetStore.prepareWorkspace()
+
+        let talkingURL = imageSheetStore.talkingDirectoryURL
+            .appendingPathComponent("My Cat.png")
+        let expressionURL = imageSheetStore.expressionDirectoryURL
+            .appendingPathComponent("my cat.PNG")
+        try Data(contentsOf: builtInSheetURL(.talking)).write(
+            to: talkingURL,
+            options: .atomic
+        )
+        try Data(contentsOf: builtInSheetURL(.expression)).write(
+            to: expressionURL,
+            options: .atomic
+        )
+
+        let first = try imageSheetStore.synchronizeUserPacks()
+        let manifest = try #require(first.manifests.first)
+        #expect(first.manifests.count == 1)
+        #expect(first.rejectedNames.isEmpty)
+        #expect(manifest.displayName == "My Cat")
+        #expect(manifest.sourceIdentifier == "image-sheet:my cat")
+        #expect(manifest.character.isImported)
+        #expect(packStore.hasPack(for: manifest.character))
+
+        let unchanged = try imageSheetStore.synchronizeUserPacks()
+        #expect(unchanged.manifests == [manifest])
+
+        try FileManager.default.removeItem(at: expressionURL)
+        let withoutExpression = try imageSheetStore.synchronizeUserPacks()
+        let staticExpressionManifest = try #require(withoutExpression.manifests.first)
+        #expect(withoutExpression.manifests.count == 1)
+        #expect(staticExpressionManifest.talkingTiles == Array(1...25))
+        #expect(staticExpressionManifest.expressionTiles.isEmpty)
+        #expect(packStore.hasPack(for: manifest.character))
+
+        try FileManager.default.removeItem(at: talkingURL)
+        let removed = try imageSheetStore.synchronizeUserPacks()
+        #expect(removed.removedCharacters == [manifest.character])
+        #expect(!packStore.hasPack(for: manifest.character))
+    }
+
+    @Test func importerWritesTheSameFilenamePairIntoImageSheetFolders() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-import")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            packStore: packStore
+        )
+
+        let manifest = try imageSheetStore.importPack(
+            talkingURL: builtInSheetURL(.talking),
+            expressionURL: builtInSheetURL(.expression),
+            displayName: "My / Avatar"
+        )
+
+        #expect(manifest.displayName == "My - Avatar")
+        #expect(
+            FileManager.default.fileExists(
+                atPath: imageSheetStore.talkingDirectoryURL
+                    .appendingPathComponent("My - Avatar.png").path
+            )
+        )
+        #expect(
+            FileManager.default.fileExists(
+                atPath: imageSheetStore.expressionDirectoryURL
+                    .appendingPathComponent("My - Avatar.png").path
+            )
+        )
+        #expect(try imageSheetStore.synchronizeUserPacks().manifests == [manifest])
+    }
+
+    @Test func importerAcceptsOneTalkingSheetAndDoesNotCreatePublicExpressionFile() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-one-file")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let talkingURL = root.appendingPathComponent("Solo.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            packStore: packStore
+        )
+
+        let manifest = try imageSheetStore.importPack(
+            talkingURL: talkingURL,
+            displayName: "Solo"
+        )
+        defer {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(manifest.character)
+        }
+
+        #expect(manifest.capabilities == .representativeOnly)
+        #expect(
+            FileManager.default.fileExists(
+                atPath: imageSheetStore.talkingDirectoryURL
+                    .appendingPathComponent("Solo.png").path
+            )
+        )
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: imageSheetStore.expressionDirectoryURL
+                    .appendingPathComponent("Solo.png").path
+            )
+        )
+        #expect(try imageSheetStore.synchronizeUserPacks().manifests == [manifest])
+    }
+
+    @Test func transitionBlendDoesNotDipOpaqueAvatarAlpha() throws {
+        let outgoing = try #require(solidImage(red: 1, green: 0, blue: 0))
+        let incoming = try #require(solidImage(red: 0, green: 0, blue: 1))
+        let blended = try #require(
+            SpeakerAvatarPackRasterizer.blend(
+                outgoing: outgoing,
+                incoming: incoming,
+                progress: 0.5
+            )
+        )
+
+        #expect(try centerAlpha(of: blended) == 255)
+    }
+
+    @Test func projectCopyAndRestoreKeepImportedCharacterIdentity() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-project")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("source", isDirectory: true)
+        )
+        let restoredStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("restored", isDirectory: true)
+        )
+        let manifest = try sourceStore.importPack(
+            talkingURL: builtInSheetURL(.talking),
+            expressionURL: builtInSheetURL(.expression),
+            displayName: "Project Face",
+            category: .female
+        )
+        let packagedRoot = root.appendingPathComponent("packaged", isDirectory: true)
+        try sourceStore.copyPack(
+            for: manifest.character,
+            to: packagedRoot
+        )
+        let packagedDirectory = packagedRoot
+            .appendingPathComponent(manifest.character.characterID, isDirectory: true)
+            .appendingPathComponent(manifest.character.versionID, isDirectory: true)
+
+        let restored = try restoredStore.installPackFromProject(packagedDirectory)
+
+        #expect(restored == manifest)
+        #expect(restoredStore.hasPack(for: manifest.character))
+    }
+
+    @Test func projectAssetStorePackagesAndRehydratesReferencedUserPack() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-project-assets")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("source", isDirectory: true)
+        )
+        let restoredStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("restored", isDirectory: true)
+        )
+        let manifest = try sourceStore.importPack(
+            talkingURL: builtInSheetURL(.talking),
+            expressionURL: builtInSheetURL(.expression),
+            displayName: "Packaged Face",
+            category: .character
+        )
+        var configuration = SpeakerAvatarProjectConfiguration.empty.normalized
+        configuration.updateBehavior(for: 0) {
+            $0.character = manifest.character
+            $0.mode = .automatic
+        }
+        let projectURL = root.appendingPathComponent("Demo.fcpxml")
+
+        try SpeakerAvatarProjectAssetStore.save(
+            configuration: configuration,
+            projectURL: projectURL,
+            packStore: sourceStore
+        )
+        let result = SpeakerAvatarProjectAssetStore.restore(
+            configuration: configuration,
+            projectURL: projectURL,
+            packStore: restoredStore
+        )
+
+        #expect(result.missingCharacters.isEmpty)
+        #expect(result.configuration == configuration.normalized)
+        #expect(restoredStore.hasPack(for: manifest.character))
+    }
+
+    @Test func missingNewPackFallsBackWithoutChangingSeedOrOtherSlots() {
+        let missing = SpeakerAvatarCharacterReference(
+            characterID: "missing-face-pack",
+            versionID: "7",
+            isImported: true
+        )
+        var configuration = SpeakerAvatarProjectConfiguration.empty.normalized
+        configuration.updateBehavior(for: 0) { behavior in
+            behavior.character = missing
+            behavior.mode = .automatic
+            behavior.animationSeed = 42
+        }
+        let originalSecond = configuration.behavior(for: 1)
+        let result = SpeakerAvatarPackAvailability.repairingMissingPacks(
+            in: configuration,
+            store: SpeakerAvatarPackStore(
+                baseDirectoryURL: temporaryDirectory(prefix: "speaker-avatar-missing")
+            )
+        )
+
+        #expect(result.missingCharacters == [missing])
+        #expect(
+            result.configuration.behavior(for: 0).character
+                == SpeakerAvatarBuiltInPacks.defaultCharacter
+        )
+        #expect(result.configuration.behavior(for: 0).mode == .representative)
+        #expect(result.configuration.behavior(for: 0).animationSeed == 42)
+        #expect(result.configuration.behavior(for: 1) == originalSecond)
+    }
+
+    @Test func existingStaticPackRepairsStoredAutomaticModeWithoutChangingSeed() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-static-repair")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let talkingURL = root.appendingPathComponent("Still.png")
+        try sparseSheetData(tiles: [1]).write(to: talkingURL, options: .atomic)
+        let store = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let manifest = try store.importPack(
+            talkingURL: talkingURL,
+            displayName: "Still",
+            category: .character
+        )
+        defer {
+            SpeakerAvatarPackCapabilityRegistry.shared.unregister(manifest.character)
+        }
+        var configuration = SpeakerAvatarProjectConfiguration.empty.normalized
+        configuration.updateBehavior(for: 0) { behavior in
+            behavior.character = manifest.character
+            behavior.mode = .automatic
+            behavior.animationSeed = 99
+        }
+
+        let repaired = SpeakerAvatarPackAvailability.repairingMissingPacks(
+            in: configuration,
+            store: store
+        )
+
+        #expect(repaired.missingCharacters.isEmpty)
+        #expect(repaired.configuration.behavior(for: 0).mode == .representative)
+        #expect(repaired.configuration.behavior(for: 0).animationSeed == 99)
+    }
+
+    @Test func replacingPackDirectoryNeverLeavesPartialFiles() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-atomic")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("destination", isDirectory: true)
+        let temporary = root.appendingPathComponent("replacement", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: destination,
+            withIntermediateDirectories: true
+        )
+        try Data("old".utf8).write(
+            to: destination.appendingPathComponent("old.txt")
+        )
+        try FileManager.default.createDirectory(
+            at: temporary,
+            withIntermediateDirectories: true
+        )
+        try Data("new".utf8).write(
+            to: temporary.appendingPathComponent("new.txt")
+        )
+
+        try SpeakerAvatarAtomicDirectoryInstall.install(
+            temporary: temporary,
+            destination: destination
+        )
+
+        #expect(
+            FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("new.txt").path
+            )
+        )
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("old.txt").path
+            )
+        )
+        #expect(!FileManager.default.fileExists(atPath: temporary.path))
+    }
+
+    private func builtInSheetURL(
+        _ kind: SpeakerAvatarPackKind,
+        descriptor: SpeakerAvatarPackDescriptor = SpeakerAvatarBuiltInPacks.tapti
+    ) -> URL {
+        let filename = (kind == .talking
+            ? descriptor.talkingResourceName
+            : descriptor.expressionResourceName) + ".png"
+        return builtInAvatarDirectoryURL().appendingPathComponent(filename)
+    }
+
+    private func makeImageSheetStore(
+        root: URL,
+        packStore: SpeakerAvatarPackStore
+    ) -> SpeakerAvatarImageSheetStore {
+        let builtInDirectory = builtInAvatarDirectoryURL()
+        return SpeakerAvatarImageSheetStore(
+            rootDirectoryURL: root,
+            packStore: packStore,
+            bundledSheetURL: { descriptor, kind in
+                let resourceName = kind == .talking
+                    ? descriptor.talkingResourceName
+                    : descriptor.expressionResourceName
+                return builtInDirectory.appendingPathComponent(resourceName + ".png")
+            }
+        )
+    }
+
+    private func solidImage(red: CGFloat, green: CGFloat, blue: CGFloat) -> CGImage? {
+        guard let context = CGContext(
+            data: nil,
+            width: 4,
+            height: 4,
+            bitsPerComponent: 8,
+            bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else { return nil }
+        context.setFillColor(CGColor(red: red, green: green, blue: blue, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        return context.makeImage()
+    }
+
+    private func sparseSheetData(tiles: Set<Int>) throws -> Data {
+        let side = SpeakerAvatarPackManifest.sheetPixelSize
+        let tileSide = SpeakerAvatarPackManifest.tilePixelSize
+        let context = try #require(CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                | CGBitmapInfo.byteOrder32Big.rawValue
+        ))
+        context.clear(CGRect(x: 0, y: 0, width: side, height: side))
+        context.setFillColor(CGColor(red: 0.9, green: 0.2, blue: 0.4, alpha: 1))
+        for tile in tiles where SpeakerAvatarTileSelection.validTileRange.contains(tile) {
+            let zeroBased = tile - 1
+            let column = zeroBased % SpeakerAvatarPackManifest.gridDimension
+            let row = zeroBased / SpeakerAvatarPackManifest.gridDimension
+            let quartzRow = SpeakerAvatarPackManifest.gridDimension - 1 - row
+            context.fillEllipse(in: CGRect(
+                x: column * tileSide + 140,
+                y: quartzRow * tileSide + 140,
+                width: 80,
+                height: 80
+            ))
+        }
+        let image = try #require(context.makeImage())
+        return try #require(UIImage(cgImage: image).pngData())
+    }
+
+    private func centerAlpha(of image: CGImage) throws -> UInt8 {
+        let bytesPerRow = image.width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * image.height)
+        let didRender = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let address = buffer.baseAddress,
+                  let context = CGContext(
+                    data: address,
+                    width: image.width,
+                    height: image.height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: bytesPerRow,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else { return false }
+            context.draw(
+                image,
+                in: CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            )
+            return true
+        }
+        try #require(didRender)
+        let centerX = image.width / 2
+        let centerY = image.height / 2
+        return pixels[(centerY * bytesPerRow) + (centerX * 4) + 3]
+    }
+
+    private struct FaceGeometry {
+        let centerX: Double
+        let centerY: Double
+        let width: Int
+        let height: Int
+        let area: Int
+    }
+
+    private struct FaceContourSignature {
+        let rows: [Int]
+        let leftEdges: [Int]
+        let rightEdges: [Int]
+        let centerX: Double
+        let meanWidth: Double
+        let area: Int
+
+        func meanEdgeDifference(from other: FaceContourSignature) -> Double {
+            let ownEdges = Dictionary(uniqueKeysWithValues: zip(
+                rows,
+                zip(leftEdges, rightEdges).map { ($0.0, $0.1) }
+            ))
+            let otherEdges = Dictionary(uniqueKeysWithValues: zip(
+                other.rows,
+                zip(other.leftEdges, other.rightEdges).map { ($0.0, $0.1) }
+            ))
+            let commonRows = Set(rows).intersection(other.rows)
+            guard commonRows.count >= 40 else { return .infinity }
+            var difference = 0.0
+            for row in commonRows {
+                guard let own = ownEdges[row], let compared = otherEdges[row] else {
+                    continue
+                }
+                difference += abs(
+                    (Double(own.0) - centerX)
+                        - (Double(compared.0) - other.centerX)
+                )
+                difference += abs(
+                    (Double(own.1) - centerX)
+                        - (Double(compared.1) - other.centerX)
+                )
+            }
+            return difference / Double(commonRows.count * 2)
+        }
+    }
+
+    private func tileImage(from sheet: CGImage, tile: Int) throws -> CGImage {
+        let column = tile % SpeakerAvatarPackManifest.gridDimension
+        let row = tile / SpeakerAvatarPackManifest.gridDimension
+        return try #require(sheet.cropping(to: CGRect(
+            x: column * SpeakerAvatarPackManifest.tilePixelSize,
+            y: row * SpeakerAvatarPackManifest.tilePixelSize,
+            width: SpeakerAvatarPackManifest.tilePixelSize,
+            height: SpeakerAvatarPackManifest.tilePixelSize
+        )))
+    }
+
+    private func largestVisibleComponentGeometry(of image: CGImage) throws -> FaceGeometry {
+        let pixels = try rgbaPixels(of: image)
+        var visited = [Bool](repeating: false, count: image.width * image.height)
+        var largestGeometry: FaceGeometry?
+
+        func isVisible(_ pixel: Int) -> Bool {
+            pixels[(pixel * 4) + 3] > 4
+        }
+
+        for y in 0..<image.height {
+            for x in 0..<image.width {
+                let start = y * image.width + x
+                guard !visited[start], isVisible(start) else { continue }
+                visited[start] = true
+                var queue = [start]
+                var cursor = 0
+                var minX = x
+                var minY = y
+                var maxX = x
+                var maxY = y
+
+                while cursor < queue.count {
+                    let pixel = queue[cursor]
+                    cursor += 1
+                    let pixelX = pixel % image.width
+                    let pixelY = pixel / image.width
+                    minX = min(minX, pixelX)
+                    minY = min(minY, pixelY)
+                    maxX = max(maxX, pixelX)
+                    maxY = max(maxY, pixelY)
+
+                    for offsetY in -1...1 {
+                        for offsetX in -1...1 where offsetX != 0 || offsetY != 0 {
+                            let nextX = pixelX + offsetX
+                            let nextY = pixelY + offsetY
+                            guard nextX >= 0, nextX < image.width,
+                                  nextY >= 0, nextY < image.height else {
+                                continue
+                            }
+                            let next = nextY * image.width + nextX
+                            guard !visited[next], isVisible(next) else { continue }
+                            visited[next] = true
+                            queue.append(next)
+                        }
+                    }
+                }
+
+                let geometry = FaceGeometry(
+                    centerX: Double(minX + maxX + 1) / 2,
+                    centerY: Double(minY + maxY + 1) / 2,
+                    width: maxX - minX + 1,
+                    height: maxY - minY + 1,
+                    area: queue.count
+                )
+                if largestGeometry == nil || geometry.area > largestGeometry!.area {
+                    largestGeometry = geometry
+                }
+            }
+        }
+        return try #require(largestGeometry)
+    }
+
+    private func lowerFaceContourSignature(
+        of image: CGImage
+    ) throws -> FaceContourSignature {
+        let pixels = try rgbaPixels(of: image)
+        var rows: [Int] = []
+        var leftEdges: [Int] = []
+        var rightEdges: [Int] = []
+        var area = 0
+
+        // Bitmap rows are bottom-up. This fixed band covers the cheeks and
+        // chin, excluding effects plus the permitted ear/whisker movement.
+        for y in 40..<180 {
+            let center = image.width / 2
+            func isFaceBody(_ x: Int) -> Bool {
+                var visibleRows = 0
+                for offsetY in -3...3 {
+                    let candidateY = y + offsetY
+                    guard candidateY >= 0, candidateY < image.height else { continue }
+                    if pixels[((candidateY * image.width + x) * 4) + 3] > 4 {
+                        visibleRows += 1
+                    }
+                }
+                return visibleRows >= 5
+            }
+            guard isFaceBody(center) else { continue }
+            var left = center
+            var right = center
+            while left > 0, isFaceBody(left - 1) { left -= 1 }
+            while right + 1 < image.width, isFaceBody(right + 1) { right += 1 }
+            guard right - left >= 80 else { continue }
+            rows.append(y)
+            leftEdges.append(left)
+            rightEdges.append(right)
+            area += right - left + 1
+        }
+        try #require(leftEdges.count >= 40)
+
+        let centers = zip(leftEdges, rightEdges).map { pair in
+            Double(pair.0 + pair.1 + 1) / 2
+        }
+        let widths = zip(leftEdges, rightEdges).map { pair in
+            Double(pair.1 - pair.0 + 1)
+        }
+        return FaceContourSignature(
+            rows: rows,
+            leftEdges: leftEdges,
+            rightEdges: rightEdges,
+            centerX: centers.reduce(0, +) / Double(centers.count),
+            meanWidth: widths.reduce(0, +) / Double(widths.count),
+            area: area
+        )
+    }
+
+    private func rgbaPixels(of image: CGImage) throws -> [UInt8] {
+        let bytesPerRow = image.width * 4
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * image.height)
+        let didRender = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let address = buffer.baseAddress,
+                  let context = CGContext(
+                      data: address,
+                      width: image.width,
+                      height: image.height,
+                      bitsPerComponent: 8,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                          | CGBitmapInfo.byteOrder32Big.rawValue
+                  ) else { return false }
+            context.draw(
+                image,
+                in: CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            )
+            return true
+        }
+        try #require(didRender)
+        return pixels
+    }
+
+    private func builtInAvatarDirectoryURL() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Taption/Resources/BuiltInAvatars/png", isDirectory: true)
+    }
+
+    private func temporaryDirectory(prefix: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(
+            "\(prefix)-\(UUID().uuidString)",
+            isDirectory: true
+        )
     }
 }

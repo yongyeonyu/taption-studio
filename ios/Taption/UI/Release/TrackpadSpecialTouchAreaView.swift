@@ -168,6 +168,58 @@ struct SegmentTextToolButton: View {
     }
 }
 
+nonisolated struct TrackpadSpeakerAvatarTarget: Sendable {
+    let segment: SubtitleSegment
+    let lineIndex: Int
+    let speakerSlotIndex: Int
+    let character: SpeakerAvatarCharacterReference
+    let settings: SubtitleStyleSettings
+
+    var representativeToken: String {
+        SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+        )
+    }
+
+    var hasExpressions: Bool {
+        SpeakerAvatarPackCapabilityRegistry.shared
+            .capabilities(for: character)
+            .hasExpressions
+    }
+}
+
+nonisolated enum TrackpadSpeakerAvatarTargetResolver {
+    static func resolve(
+        subtitles: [SubtitleSegment],
+        selectedSubtitleID: UUID?,
+        settings: SubtitleStyleSettings
+    ) -> TrackpadSpeakerAvatarTarget? {
+        guard let selectedSubtitleID,
+              let segment = subtitles.first(where: { $0.id == selectedSubtitleID }),
+              !segment.isGap else { return nil }
+        let normalizedSettings = settings.normalized
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(for: segment.text)
+        let lineCount = max(1, displayLines.count)
+        let assignments = segment.resolvedSpeakerLineAssignments(lineCount: lineCount)
+        for lineIndex in assignments.indices {
+            guard let slotIndex = SubtitleStyleSettings.slotIndex(
+                forSpeakerID: assignments[lineIndex]
+            ) else { continue }
+            let behavior = normalizedSettings.speakerAvatarBehavior(for: slotIndex)
+            guard let character = behavior.character else { continue }
+            return TrackpadSpeakerAvatarTarget(
+                segment: segment,
+                lineIndex: lineIndex,
+                speakerSlotIndex: slotIndex,
+                character: character,
+                settings: normalizedSettings
+            )
+        }
+        return nil
+    }
+}
+
 struct TrackpadSpecialTouchAreaView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -189,12 +241,18 @@ struct TrackpadSpecialTouchAreaView: View {
     let onEditingNavigationTouchEnded: () -> Void
     let onScriptRestart: () -> Void
     let onScriptRecordToggle: () -> Void
+    var speakerAvatarTarget: TrackpadSpeakerAvatarTarget? = nil
+    var onChooseSpeakerAvatarExpression: (
+        SpeakerAvatarEditChoice,
+        SpeakerAvatarEditScope
+    ) -> Void = { _, _ in }
     /// Owner 07-29: a 1s hold on THIS area's play button arms reposition mode for
     /// the whole control column (zoom toolbar + special buttons, which already
     /// share one `controlColumnFrame` and already flip sides together). `nil`
     /// disables the feature for this instance.
     var onEnterControlColumnReposition: (() -> Void)? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var isSpeakerAvatarExpressionPickerPresented = false
 
     private var accentColor: Color {
         editorInterfaceSettings.palette.controlAccentB
@@ -231,6 +289,29 @@ struct TrackpadSpecialTouchAreaView: View {
         )
         .overlay {
             EmptyView()
+        }
+        .popover(
+            isPresented: $isSpeakerAvatarExpressionPickerPresented,
+            arrowEdge: .trailing
+        ) {
+            if let speakerAvatarTarget, speakerAvatarTarget.hasExpressions {
+                SpeakerAvatarQuickPickerView(
+                    segment: speakerAvatarTarget.segment,
+                    lineIndex: speakerAvatarTarget.lineIndex,
+                    settings: speakerAvatarTarget.settings,
+                    expressionOnly: true
+                ) { choice, scope in
+                    onChooseSpeakerAvatarExpression(choice, scope)
+                    isSpeakerAvatarExpressionPickerPresented = false
+                }
+                .presentationCompactAdaptation(.sheet)
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .onChange(of: speakerAvatarTarget?.segment.id) { previousID, selectedID in
+            if previousID != selectedID {
+                isSpeakerAvatarExpressionPickerPresented = false
+            }
         }
     }
 
@@ -291,7 +372,8 @@ struct TrackpadSpecialTouchAreaView: View {
                         accessibilityLabel: AppUIStrings.keyboardNavigationRightTitle,
                         action: .cursorRight
                     )
-                ]
+                ],
+                supplementalKeyRow
             ]
         }
 
@@ -327,7 +409,27 @@ struct TrackpadSpecialTouchAreaView: View {
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
                     action: .repeatPlayback
                 )
-            ]
+            ],
+            supplementalKeyRow
+        ]
+    }
+
+    private var supplementalKeyRow: [TrackpadScriptKeyDescriptor] {
+        [
+            TrackpadScriptKeyDescriptor(
+                id: "tab_timing",
+                systemName: "arrow.left.and.right",
+                accessibilityID: "button.trackpad.special.tab_timing",
+                accessibilityLabel: AppUIStrings.timelineTrackpadSpecialTabTimingTitle,
+                action: .tabTiming
+            ),
+            TrackpadScriptKeyDescriptor(
+                id: "speaker_avatar_expression",
+                systemName: "face.smiling",
+                accessibilityID: "button.trackpad.special.speaker_avatar_expression",
+                accessibilityLabel: AppUIStrings.speakerAvatarSpecialExpressionButtonTitle,
+                action: .speakerAvatarExpression
+            )
         ]
     }
 }
@@ -693,7 +795,8 @@ private extension TrackpadSpecialTouchAreaView {
         let _ = logKeyboardLifecycleFunction()
         let shouldPreserveEditingKeyboardOnPress = isEditingText && {
             switch descriptor.action {
-            case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space:
+            case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space,
+                 .speakerAvatarExpression:
                 return true
             case .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
                 return false
@@ -708,16 +811,20 @@ private extension TrackpadSpecialTouchAreaView {
             }
             return nil
         }()
-        let isInteractionEnabled = descriptor.action.isInteractionEnabled(
+        let policyEnabled = descriptor.action.isInteractionEnabled(
             baseEnabled: enabled,
             isVideoLoaded: isVideoLoaded,
             preservesKeyboardOnPress: shouldPreserveEditingKeyboardOnPress
         )
+        let isInteractionEnabled = descriptor.action == .speakerAvatarExpression
+            ? enabled && isVideoLoaded && speakerAvatarTarget?.hasExpressions == true
+            : policyEnabled
         let isVerticalKeyboardTransfer: Bool = {
             switch descriptor.action {
             case .previous, .next:
                 return true
-            case .cursorLeft, .cursorRight, .backspace, .space, .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
+            case .cursorLeft, .cursorRight, .backspace, .space, .playback, .repeatPlayback,
+                 .tabTiming, .restart, .recordToggle, .speakerAvatarExpression:
                 return false
             }
         }()
@@ -745,7 +852,8 @@ private extension TrackpadSpecialTouchAreaView {
             switch descriptor.action {
             case .previous, .next, .cursorLeft, .cursorRight:
                 return true
-            case .backspace, .space, .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
+            case .backspace, .space, .playback, .repeatPlayback, .tabTiming, .restart,
+                 .recordToggle, .speakerAvatarExpression:
                 return false
             }
         }()
@@ -780,7 +888,37 @@ private extension TrackpadSpecialTouchAreaView {
     @ViewBuilder
     private func scriptButtonLabel(for descriptor: TrackpadScriptKeyDescriptor) -> some View {
         Group {
-            if descriptor.id == "space", let text = descriptor.text {
+            if descriptor.action == .speakerAvatarExpression,
+               let target = speakerAvatarTarget {
+                let backgroundHex = target.settings.speakerAvatarBackgroundColorHex(
+                    for: target.speakerSlotIndex
+                )
+                let borderStyle = target.settings.speakerAvatarBorderStyle(
+                    for: target.speakerSlotIndex
+                )
+                SpeakerAvatarBadgeView(
+                    token: target.representativeToken,
+                    accentColor: SpeakerPalette.color(
+                        hex: target.settings.speakerColorHex(for: target.speakerSlotIndex)
+                    ),
+                    size: 32,
+                    cropMode: target.settings.speakerAvatarProjectConfiguration.shape.cropMode,
+                    showsBorder: borderStyle.isVisible,
+                    backgroundColor: backgroundHex.isEmpty
+                        ? nil
+                        : SpeakerPalette.color(hex: backgroundHex),
+                    borderColor: SpeakerPalette.color(
+                        hex: target.settings.speakerAvatarBorderColorHex(
+                            for: target.speakerSlotIndex
+                        )
+                    ),
+                    borderStyle: borderStyle,
+                    squareCornerRadius: min(
+                        16,
+                        CGFloat(target.settings.backgroundCornerRadius) * 32 / 44
+                    )
+                )
+            } else if descriptor.id == "space", let text = descriptor.text {
                 Text(text)
                     .font(.system(size: 17, weight: .black, design: .monospaced))
                     .rotationEffect(.degrees(-90))
@@ -823,6 +961,9 @@ private extension TrackpadSpecialTouchAreaView {
             onToggleSelectedSubtitleLoopPlayback()
         case .tabTiming:
             onTabTiming()
+        case .speakerAvatarExpression:
+            guard speakerAvatarTarget?.hasExpressions == true else { return }
+            isSpeakerAvatarExpressionPickerPresented = true
         case .restart:
             onScriptRestart()
         case .recordToggle:
@@ -841,6 +982,7 @@ enum TrackpadScriptAction: Equatable {
     case playback
     case repeatPlayback
     case tabTiming
+    case speakerAvatarExpression
     case restart
     case recordToggle
 }
@@ -848,9 +990,10 @@ enum TrackpadScriptAction: Equatable {
 extension TrackpadScriptAction {
     var requiresLoadedVideo: Bool {
         switch self {
-        case .playback, .repeatPlayback, .tabTiming:
+        case .playback, .repeatPlayback, .tabTiming, .speakerAvatarExpression:
             return true
-        case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space, .restart, .recordToggle:
+        case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space,
+             .restart, .recordToggle:
             return false
         }
     }

@@ -360,6 +360,21 @@
       "sourceLine": 72
     },
     {
+      "variable": "derived_subtitleeditlogdisplaypolicy_75_434eb26f",
+      "source": "Imported",
+      "eng": "Imported",
+      "kor": "가져옴",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 75
+    },
+    {
       "variable": "derived_subtitleeditlogdisplaypolicy_86_5361e3f7",
       "source": "Whisper gap",
       "eng": "Whisper gap",

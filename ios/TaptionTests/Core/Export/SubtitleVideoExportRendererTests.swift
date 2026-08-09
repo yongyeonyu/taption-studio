@@ -253,13 +253,45 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.referenceVideoHeight == 1080)
     }
 
+    @Test func avatarBottomAndTextFirstBaselineResolveToTheSameRowCoordinate() {
+        for input in [
+            (textHeight: CGFloat(52), baseline: CGFloat(40), avatar: CGFloat(44)),
+            (textHeight: CGFloat(36), baseline: CGFloat(28), avatar: CGFloat(52)),
+            (textHeight: CGFloat(64), baseline: CGFloat(48), avatar: CGFloat(30))
+        ] {
+            let metrics = SubtitleVideoExportBaselineRowMetrics.resolve(
+                textHeight: input.textHeight,
+                firstBaselineFromTop: input.baseline,
+                avatarSize: input.avatar
+            )
+            let textBaselineY = metrics.textTopOffset + input.baseline
+            let avatarBottomY = metrics.avatarTopOffset + input.avatar
+
+            #expect(textBaselineY == avatarBottomY)
+            #expect(metrics.rowHeight >= input.textHeight)
+            #expect(metrics.rowHeight >= metrics.avatarTopOffset + input.avatar)
+        }
+    }
+
     @Test func renderedCueIncludesSpeakerAvatarPresetForExport() {
-        let avatarToken = SpeakerAvatarCatalog.builtInToken(for: "female_06_wide")
+        let character = SpeakerAvatarBuiltInPacks.defaultCharacter
+        let avatarToken = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+        )
         var settings = SubtitleStyleSettings.desktopDefault
+        settings.usesSpeakerColorTags = true
         settings.speakerS2Prefix = "Guest"
-        settings.speakerS2Image = avatarToken
-        settings.speakerS2AvatarCropMode = .original
-        settings.speakerS2AvatarShowsBorder = false
+        settings.setSpeakerAvatarCharacter(character, for: 1)
+        settings.setSpeakerAvatarCropMode(.original, for: 1)
+        settings.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dashed,
+                colorHex: "#ABCDEF",
+                width: 5
+            ),
+            for: 1
+        )
 
         let segment = SubtitleSegment(
             index: 3,
@@ -273,27 +305,53 @@ struct SubtitleVideoExportRendererTests {
         #expect(cue.text == "Guest Hello")
         #expect(cue.avatarToken == avatarToken)
         #expect(cue.avatarCropMode == .original)
-        #expect(cue.avatarShowsBorder == false)
+        #expect(cue.avatarShowsBorder == true)
+        #expect(cue.avatarBorderStyle.lineStyle == .dashed)
+        #expect(cue.avatarBorderStyle.width == 5)
+        #expect(cue.avatarBorderColorHex == "#ABCDEF")
         #expect(cue.speakerColorHex == "#75C76B")
+        #expect(cue.textColorHex == "#75C76B")
         #expect(cue.renderSignature.contains(avatarToken))
     }
 
     @Test func renderedCuePreservesLineSpeakerDecorationsForExportAlignment() {
-        let firstAvatar = SpeakerAvatarCatalog.builtInToken(for: "male_01_square")
-        let secondAvatar = SpeakerAvatarCatalog.builtInToken(for: "female_01_square")
+        let character = SpeakerAvatarBuiltInPacks.defaultCharacter
+        let firstSelection = SpeakerAvatarTileSelection(pack: .talking, tile: 3)
+        let secondSelection = SpeakerAvatarTileSelection(pack: .expression, tile: 8)
+        let firstAvatar = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: firstSelection
+        )
+        let secondAvatar = SpeakerAvatarFrameToken.make(
+            character: character,
+            selection: secondSelection
+        )
         var settings = SubtitleStyleSettings.desktopDefault
         settings.iconAlignmentMode = .longestLine
+        settings.usesSpeakerColorTags = true
         settings.speakerS1Prefix = "A:"
         settings.speakerS2Prefix = "B:"
-        settings.speakerS1Image = firstAvatar
-        settings.speakerS2Image = secondAvatar
+        settings.setSpeakerAvatarCharacter(character, for: 0)
+        settings.setSpeakerAvatarCharacter(character, for: 1)
         let segment = SubtitleSegment(
             index: 4,
             start: 0,
             end: 1,
             text: "Short\nA much longer subtitle line",
             speaker: "00",
-            speakerLineAssignments: ["00", "01"]
+            speakerLineAssignments: ["00", "01"],
+            speakerAvatarLinePerformances: [
+                SpeakerAvatarCuePerformance(
+                    modeOverride: .manual,
+                    manualSelection: firstSelection,
+                    animationSeed: 1
+                ),
+                SpeakerAvatarCuePerformance(
+                    modeOverride: .manual,
+                    manualSelection: secondSelection,
+                    animationSeed: 2
+                )
+            ]
         )
 
         let cue = SubtitleVideoExportRenderer.renderedCue(for: segment, settings: settings)
@@ -302,8 +360,10 @@ struct SubtitleVideoExportRendererTests {
         #expect(cue.lines.count == 2)
         #expect(cue.lines[0].avatarToken == firstAvatar)
         #expect(cue.lines[0].speakerColorHex == "#579DFF")
+        #expect(cue.lines[0].textColorHex == "#579DFF")
         #expect(cue.lines[1].avatarToken == secondAvatar)
         #expect(cue.lines[1].speakerColorHex == "#75C76B")
+        #expect(cue.lines[1].textColorHex == "#75C76B")
         #expect(cue.renderSignature.contains("longer subtitle line"))
     }
 

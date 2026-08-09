@@ -513,9 +513,24 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
         defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
 
         let fps = 60_000.0 / 1_001.0
+        let avatarPerformance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 5
+            ),
+            animationSeed: 314
+        )
         let segments = [
             SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "one", source: "stt"),
-            SubtitleSegment(index: 2, start: 1.5, end: 2.25, text: "two", speaker: "A"),
+            SubtitleSegment(
+                index: 2,
+                start: 1.5,
+                end: 2.25,
+                text: "two",
+                speaker: "00",
+                speakerAvatarLinePerformances: [avatarPerformance]
+            ),
             SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "three", isGap: true)
         ]
         let clips = (0..<2).map { i in
@@ -538,6 +553,10 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
         #expect(subtitleRecords[0].startFrame == FrameClockSync.frame(for: 0.0, fps: fps, mode: .nearest))
         #expect(subtitleRecords[1].startFrame == FrameClockSync.frame(for: 1.5, fps: fps, mode: .nearest))
         #expect(subtitleRecords.map(\.text) == ["one", "two", "three"])
+        #expect(
+            subtitleRecords[1].speakerAvatarLinePerformances?.first
+                == avatarPerformance.normalized
+        )
         #expect(clipRecords[1].timelineStartFrame == 60)
         #expect(clipRecords[0].sourceFPS == Self.ntscRate)
 
@@ -559,6 +578,14 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
         let clipIndex = TimelineFrameSidecarIndexBuilder.clipIndex(from: hydrated.clips)
         #expect(clipIndex.clipCount == 2)
         #expect(clipIndex.syncedClipID(at: 70) == "clip_1")
+        let restoredSubtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: hydrated.subtitles,
+            fps: fps
+        )
+        #expect(
+            restoredSubtitles[1].speakerAvatarPerformance(at: 0)
+                == avatarPerformance.normalized
+        )
     }
 
     @Test func canonicalLineUpGuardRejectsCountAndFrameMismatch() {

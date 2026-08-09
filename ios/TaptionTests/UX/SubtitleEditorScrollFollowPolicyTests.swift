@@ -366,10 +366,10 @@ struct SubtitleEditorScrollFollowPolicyTests {
             interfaceSettings: EditorInterfaceSettings(),
             showsSpeakerIcon: true
         )
-        let avatarStyle = SubtitleStyleSettings(
-            speakerS1Image: SpeakerAvatarCatalog.builtInToken(
-                for: "male_01_square"
-            )
+        var avatarStyle = SubtitleStyleSettings()
+        avatarStyle.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
         )
         let avatar = SubtitleEditorScrubTranscriptVisualStateKey(
             overlappingSubtitleIDs: [],

@@ -1177,6 +1177,14 @@ struct ContentView: View {
             onCloseVideo: { model.closeCurrentVideo() },
             onDeleteNLEClipFromVideoPlayer: { model.deleteFocusedNLEClipFromVideoPlayer() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
+            onEditSpeakerAvatar: { segmentID, lineIndex, choice, scope in
+                _ = model.applySpeakerAvatarEdit(
+                    segmentID: segmentID,
+                    lineIndex: lineIndex,
+                    choice: choice,
+                    scope: scope
+                )
+            },
             onPrepareTimelineNavigationMemorySnapshot: {
                 model.prepareTimelineNavigationMemorySnapshot()
             },

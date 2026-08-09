@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Avatar Packs"
+  short_description: "Create validated Taption avatar image sheets"
+  default_prompt: "Use $taption-avatar-pack to create an app-ready Talking and Expression avatar pack from this reference."

@@ -260,6 +260,12 @@ struct EditorCanvasView: View {
     let onCloseVideo: () -> Void
     let onDeleteNLEClipFromVideoPlayer: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
+    var onEditSpeakerAvatar: (
+        _ segmentID: UUID,
+        _ lineIndex: Int,
+        _ choice: SpeakerAvatarEditChoice,
+        _ scope: SpeakerAvatarEditScope
+    ) -> Void = { _, _, _, _ in }
     let onPrepareTimelineNavigationMemorySnapshot: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void

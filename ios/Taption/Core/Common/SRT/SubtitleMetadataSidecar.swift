@@ -14,6 +14,7 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
         let normalizedText: String
         let speaker: String?
         let speakerLineAssignments: [String?]?
+        let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
 
         nonisolated init(cueIndex: Int, segment: SubtitleSegment) {
             self.cueIndex = cueIndex
@@ -22,6 +23,7 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
             self.normalizedText = SubtitleTextPolicy.normalizeImportedText(segment.text)
             self.speaker = segment.speaker
             self.speakerLineAssignments = segment.speakerLineAssignments
+            self.speakerAvatarLinePerformances = segment.speakerAvatarLinePerformances
         }
 
         nonisolated var hasSpeakerMetadata: Bool {
@@ -29,6 +31,7 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
                 return true
             }
             return speakerLineAssignments?.contains(where: { $0 != nil }) == true
+                || speakerAvatarLinePerformances?.contains(where: { $0 != nil }) == true
         }
 
         nonisolated func matches(_ segment: SubtitleSegment, cueIndex: Int) -> Bool {
@@ -47,6 +50,7 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
                 text: segment.text,
                 speaker: speaker,
                 speakerLineAssignments: speakerLineAssignments,
+                speakerAvatarLinePerformances: speakerAvatarLinePerformances,
                 isGap: segment.isGap,
                 source: segment.source
             )
@@ -58,7 +62,7 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
     }
 
     static let formatIdentifier = "taption.subtitle.metadata"
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     let format: String
     let version: Int

@@ -550,6 +550,7 @@ extension ContentViewModel {
                     text: segment.text,
                     speaker: segment.speaker,
                     speakerLineAssignments: segment.speakerLineAssignments,
+                    speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                     origin: .automaticRecognition,
                     // The engine label the recognition path stamped on the
                     // segment ("Apple Speech (ko-KR)", "WhisperKit Progressive

@@ -32,11 +32,13 @@ struct SpeakerDecoratedTextLayoutTests {
             text: "First line\nSecond line",
             speaker: "00"
         )
-        let settings = SubtitleStyleSettings(
-            speakerS1Prefix: "Alice:",
-            speakerS1Image: "person.fill",
-            speakerS1AvatarCropMode: .original
+        var settings = SubtitleStyleSettings(speakerS1Prefix: "Alice:")
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
         )
+        settings.setSpeakerAvatarCropMode(.original, for: 0)
+        let avatarToken = settings.speakerImage(for: 0)
 
         let lines = SpeakerDecoratedTextLayout.lines(
             for: segment,
@@ -46,9 +48,12 @@ struct SpeakerDecoratedTextLayoutTests {
 
         #expect(lines.count == 2)
         #expect(lines[0].prefixText == "Alice:")
-        #expect(lines[0].avatarToken == "person.fill")
+        #expect(lines[0].avatarToken == avatarToken)
         #expect(lines[0].avatarCropMode == .original)
         #expect(lines[0].avatarShowsBorder == true)
+        #expect(lines[0].avatarBorderStyle == .default)
+        #expect(lines[0].avatarBorderColorHex == "#579DFF")
+        #expect(lines[0].textColorHex == settings.textColorHex)
         #expect(lines[1].prefixText == nil)
         #expect(lines[1].avatarToken == nil)
         #expect(lines[1].avatarCropMode == nil)
@@ -64,13 +69,30 @@ struct SpeakerDecoratedTextLayoutTests {
             speaker: "00",
             speakerLineAssignments: ["00", "01"]
         )
-        let settings = SubtitleStyleSettings(
+        var settings = SubtitleStyleSettings(
+            usesSpeakerColorTags: true,
             speakerS1Prefix: "Alice:",
-            speakerS2Prefix: "Bob:",
-            speakerS1Image: "person.fill",
-            speakerS2Image: "mic.fill",
-            speakerS1AvatarCropMode: .circle,
-            speakerS2AvatarCropMode: .original
+            speakerS2Prefix: "Bob:"
+        )
+        let firstCharacter = SpeakerAvatarCharacterReference(
+            characterID: "face-man-01",
+            versionID: "1",
+            isImported: true
+        )
+        let secondCharacter = SpeakerAvatarCharacterReference(
+            characterID: "face-woman-01",
+            versionID: "1",
+            isImported: true
+        )
+        settings.setSpeakerAvatarCharacter(firstCharacter, for: 0)
+        settings.setSpeakerAvatarCharacter(secondCharacter, for: 1)
+        settings.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dotted,
+                colorHex: "#123456",
+                width: 4
+            ),
+            for: 1
         )
 
         let lines = SpeakerDecoratedTextLayout.lines(
@@ -80,13 +102,24 @@ struct SpeakerDecoratedTextLayoutTests {
         )
 
         #expect(lines[0].prefixText == "Alice:")
-        #expect(lines[0].avatarToken == "person.fill")
+        #expect(
+            SpeakerAvatarFrameToken.parse(lines[0].avatarToken ?? "")?.character
+                == firstCharacter
+        )
         #expect(lines[0].avatarCropMode == .circle)
         #expect(lines[0].avatarShowsBorder == true)
+        #expect(lines[0].textColorHex == "#579DFF")
         #expect(lines[1].prefixText == "Bob:")
-        #expect(lines[1].avatarToken == "mic.fill")
-        #expect(lines[1].avatarCropMode == .original)
+        #expect(
+            SpeakerAvatarFrameToken.parse(lines[1].avatarToken ?? "")?.character
+                == secondCharacter
+        )
+        #expect(lines[1].avatarCropMode == .circle)
         #expect(lines[1].avatarShowsBorder == true)
+        #expect(lines[1].avatarBorderStyle?.lineStyle == .dotted)
+        #expect(lines[1].avatarBorderStyle?.width == 4)
+        #expect(lines[1].avatarBorderColorHex == "#123456")
+        #expect(lines[1].textColorHex == "#75C76B")
     }
 
     @Test func subtitleEditorSpeakerLaneKeepsTextStartStableForSpeakerCounts() {

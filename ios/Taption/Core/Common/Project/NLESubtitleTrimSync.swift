@@ -178,6 +178,7 @@ nonisolated enum NLESubtitleTrimSync {
                         text: segment.text,
                         speaker: segment.speaker,
                         speakerLineAssignments: segment.speakerLineAssignments,
+                        speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
                         isGap: segment.isGap,
                         source: segment.source
                     )
@@ -355,6 +356,7 @@ nonisolated enum NLESubtitleTrimSync {
                 text: subtitle.text,
                 speaker: subtitle.speaker,
                 speakerLineAssignments: subtitle.speakerLineAssignments,
+                speakerAvatarLinePerformances: subtitle.speakerAvatarLinePerformances,
                 isGap: subtitle.isGap,
                 source: subtitle.source
             )

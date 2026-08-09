@@ -16,6 +16,7 @@ struct TimelinePresentationContextEquatableTests {
         SubtitleTimelineCommittedPresentationCoordinator()
 
     private func makeContext(
+        subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         subtitlesRevision: Int = 7,
         currentFrame: Int = 120,
         currentTime: TimeInterval = 4,
@@ -38,6 +39,7 @@ struct TimelinePresentationContextEquatableTests {
         videoState.currentTime = currentTime
         return TimelinePresentationContext(
             subtitles: [],
+            subtitleStyleSettings: subtitleStyleSettings,
             subtitlesRevision: subtitlesRevision,
             videoState: videoState,
             playTimePublisher: resolvedPlayTimePublisher,
@@ -131,6 +133,15 @@ struct TimelinePresentationContextEquatableTests {
 
     @Test func subtitleRevisionAdvanceIsUnequal() {
         #expect(makeContext(subtitlesRevision: 7) != makeContext(subtitlesRevision: 8))
+    }
+
+    @Test func avatarConfigurationChangeIsUnequal() {
+        var changed = SubtitleStyleSettings.desktopDefault
+        changed.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        #expect(makeContext() != makeContext(subtitleStyleSettings: changed))
     }
 
     @Test func selectionChangeIsUnequal() {

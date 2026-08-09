@@ -31,6 +31,7 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
                 text: record.text,
                 speaker: record.speaker,
                 speakerLineAssignments: record.speakerLineAssignments,
+                speakerAvatarLinePerformances: record.speakerAvatarLinePerformances,
                 isGap: record.isGap,
                 source: record.source
             )
@@ -117,7 +118,8 @@ extension ContentViewModel {
                 speaker: segment.speaker,
                 isGap: segment.isGap,
                 source: segment.source,
-                speakerLineAssignments: segment.speakerLineAssignments
+                speakerLineAssignments: segment.speakerLineAssignments,
+                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances
             )
         }
     }

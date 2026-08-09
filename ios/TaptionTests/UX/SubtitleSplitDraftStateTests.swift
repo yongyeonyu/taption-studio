@@ -89,4 +89,39 @@ struct SubtitleSplitDraftStateTests {
         #expect(draft.preview.rightText == draft.textParts.right)
         #expect(draft.splitFrame == 60)
     }
+
+    @Test func splitPreviewKeepsAvatarChoiceOnBothTemporaryHalves() throws {
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .talking,
+                tile: 7
+            ),
+            animationSeed: 99
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 4,
+            text: "Left and right",
+            speaker: "00",
+            speakerAvatarLinePerformances: [performance]
+        )
+        let preview = SubtitleSegmentSplitPreview(
+            segmentID: segment.id,
+            previewRightSegmentID: UUID(),
+            splitFrame: 60,
+            leftText: "Left",
+            rightText: "and right"
+        )
+        let rows = SubtitleSegmentSplitPreview.rows(
+            from: [segment],
+            preview: preview,
+            fps: 30
+        )
+
+        #expect(rows.count == 2)
+        #expect(rows[0].speakerAvatarPerformance(at: 0) == performance.normalized)
+        #expect(rows[1].speakerAvatarPerformance(at: 0) == performance.normalized)
+    }
 }

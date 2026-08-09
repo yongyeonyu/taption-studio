@@ -231,6 +231,7 @@ struct AppUIStringsTests {
             AppUIStrings.exportCurrentFileFallback,
             AppUIStrings.subtitleStyleSpeakerAvatarImportFailed("permission denied"),
             AppUIStrings.subtitleStyleSpeakerAvatarSaveFailed("disk full"),
+            AppUIStrings.speakerAvatarPackMissingWarning(2),
             AppUIStrings.subtitleStyleFontImportSuccess("Demo Regular"),
             AppUIStrings.subtitleStyleFontImportFailed("invalid font")
         ]
@@ -404,10 +405,43 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.voiceInputVADSegmentsAppliedMessage(2) == "2 voice subtitles added.")
     }
 
-    @Test func speakerAvatarBackgroundStringsExposeNoBackgroundOption() {
-        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle == "Background")
-        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOnTitle == "On")
-        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderOffTitle == "No Background")
+    @Test func speakerAvatarAppearanceStringsDescribeBorderStyles() {
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle == "Border Style")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderNoneTitle == "None")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderSolidTitle == "Solid")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderDashedTitle == "Dashed")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBorderDottedTitle == "Dotted")
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle == "Avatar Background Color")
+    }
+
+    @Test func speakerAvatarPackStringsStayEnglishAndDescribeTwoSheets() {
+        #expect(
+            AppUIStrings.subtitleStyleSpeakerAvatarImportTitle
+                == "Import Character Pack"
+        )
+        #expect(
+            AppUIStrings.subtitleStyleSpeakerAvatarTemplateDownloadTitle
+                == "Download Template"
+        )
+        #expect(
+            AppUIStrings.subtitleStyleSpeakerAvatarTemplateDetail
+                .contains("AI reference")
+        )
+        #expect(
+            AppUIStrings.speakerAvatarReferenceTemplateFilename
+                == "Taption Avatar 5x5 Reference Template"
+        )
+        #expect(AppUIStrings.subtitleStyleSpeakerAvatarOriginalTitle == "Square")
+        #expect(AppUIStrings.speakerAvatarRepresentativeTitle == "Fixed")
+        #expect(AppUIStrings.speakerAvatarAutomaticTitle == "Talking")
+        #expect(AppUIStrings.speakerAvatarTalkingPackTitle == "Talking")
+        #expect(
+            AppUIStrings.speakerAvatarExpressionPackTitle
+                == "Expression & Situation"
+        )
+        #expect(AppUIStrings.speakerAvatarImportOneOrTwoSheetsReason.contains("one 1800 × 1800 Talking PNG"))
+        #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("2"))
+        #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("Tapty"))
     }
 
     /// Owner (build 39): the per-speaker style editor is "Icon Style", and its
@@ -422,8 +456,10 @@ struct AppUIStringsTests {
     @Test func subtitleStyleIconAlignmentStringsStayEnglish() {
         #expect(AppUIStrings.subtitleStyleIconAlignmentTitle == "Icon Alignment")
         #expect(AppUIStrings.subtitleStyleIconAlignmentOffTitle == "Off")
-        #expect(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle == "Longest Line")
+        #expect(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle == "On")
         #expect(AppUIStrings.subtitleStyleSaveTitle == "Save")
+        #expect(AppUIStrings.subtitleStyleResetTitle == "Reset")
+        #expect(AppUIStrings.subtitleStyleMyDefaultsTitle == "My Defaults")
         #expect(AppUIStrings.subtitleStyleFontAddTitle == "Add")
         #expect(AppUIStrings.subtitleStyleSavedMessage == "Subtitle style saved.")
         #expect(AppUIStrings.subtitleStyleSaveFailed("disk full").contains("disk full"))
