@@ -440,7 +440,11 @@ struct EditorChromePalette {
     }
 
     private var surfaceDesign: EditorThemeSurfaceDesign {
-        accentTheme.surfaceDesign
+        EditorThemeSurfaceDesign(theme: themeDefinition)
+    }
+
+    private var themeDefinition: EditorThemePaletteDefinition {
+        themeCatalog.theme(id: accentTheme.rawValue)
     }
 
     private func itemColor(
@@ -454,9 +458,34 @@ struct EditorChromePalette {
         )
     }
 
+    private func roleColor(
+        _ roleID: String,
+        onLightSurface: Bool
+    ) -> Color {
+        themeCatalog.roleColor(
+            themeID: accentTheme.rawValue,
+            roleID: roleID,
+            onLightSurface: onLightSurface
+        )
+    }
+
+    private func stateColor(
+        _ colorID: String,
+        onLightSurface: Bool
+    ) -> Color {
+        themeCatalog.stateColor(
+            themeID: accentTheme.rawValue,
+            id: colorID,
+            onLightSurface: onLightSurface
+        )
+    }
+
     /// Active dark-mode accent hue (drives primary/selection chrome + derived fills).
     private var darkAccent: Color {
-        accentTheme.darkAccent
+        roleColor(
+            EditorThemeRoleID.selection,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var appBackground: Color { surfaceDesign.app }
@@ -541,7 +570,10 @@ struct EditorChromePalette {
     }
 
     var accentSecondary: Color {
-        accentTheme.silenceLane
+        roleColor(
+            EditorThemeRoleID.secondaryAction,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var globalCanvasSubtitleAccent: Color {
@@ -565,45 +597,72 @@ struct EditorChromePalette {
     }
 
     var accentWarning: Color {
-        accentTheme.warningAccent
+        stateColor(
+            EditorThemeColorID.stateWarning,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var recognizedVoiceInputTextAccent: Color {
-        accentTheme.infoAccent
+        infoAccentColor
     }
 
     /// Theme-following info hue for chrome badges (zoom readout etc.).
     var infoAccentColor: Color {
-        accentTheme.infoAccent
+        roleColor(
+            EditorThemeRoleID.information,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     /// Theme-following old-yellow family for env-capable call sites.
     var clipEmphasisAccent: Color {
-        accentTheme.clipEmphasis
+        roleColor(
+            EditorThemeRoleID.timelineEmphasis,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var accentAlert: Color {
-        accentTheme.alertAccent
+        stateColor(
+            EditorThemeColorID.stateAlert,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var destructiveAccent: Color {
-        accentTheme.destructiveAccent
+        stateColor(
+            EditorThemeColorID.stateDestructive,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var menuSelectionAccent: Color {
-        accentTheme.menuSelectionAccent
+        roleColor(
+            EditorThemeRoleID.selection,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var timingEditAccent: Color {
-        accentTheme.timingEditAccent
+        roleColor(
+            EditorThemeRoleID.timelineEdit,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var playheadRestingAccent: Color {
-        accentTheme.playheadRestingAccent
+        itemColor(
+            EditorThemeColorID.playheadTail,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var playheadMovingAccent: Color {
-        accentTheme.playheadMovingAccent
+        itemColor(
+            EditorThemeColorID.playheadTail,
+            onLightSurface: accentTheme.prefersLightAppearance
+        )
     }
 
     var playheadTailAccent: Color {
@@ -676,11 +735,8 @@ struct EditorChromePalette {
 
     var accentOnPrimary: Color {
         if accentTheme == .pastelMonoLight { return Color(white: 0.94) }
-        let definition = EditorThemePaletteCatalog.bundled.theme(
-            id: accentTheme.rawValue
-        )
         let key = "\(EditorThemeColorID.accentA).\(accentTheme.prefersLightAppearance ? "onLight" : "onDark")"
-        return definition.rgb(key).relativeLuminance > 0.179
+        return themeDefinition.rgb(key).relativeLuminance > 0.179
             ? Color.black
             : Color.white
     }
@@ -832,17 +888,15 @@ struct EditorChromePalette {
     /// the same HEX as their upper editor, while split themes use the catalog's
     /// matching on-light/on-dark variant.
     var controlAccentA: Color {
-        EditorThemePaletteCatalog.bundled.roleColor(
-            themeID: accentTheme.rawValue,
-            roleID: EditorThemeRoleID.selection,
+        roleColor(
+            EditorThemeRoleID.selection,
             onLightSurface: usesLightControlAppearance
         )
     }
 
     var controlAccentB: Color {
-        EditorThemePaletteCatalog.bundled.roleColor(
-            themeID: accentTheme.rawValue,
-            roleID: EditorThemeRoleID.secondaryAction,
+        roleColor(
+            EditorThemeRoleID.secondaryAction,
             onLightSurface: usesLightControlAppearance
         )
     }

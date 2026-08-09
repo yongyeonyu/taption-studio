@@ -213,6 +213,59 @@ struct EditorThemePaletteCatalogTests {
         #expect(after.timelineSilenceAddAccent == before.timelineSilenceAddAccent)
     }
 
+    @Test func injectedCatalogDrivesEveryPaletteColorPath() throws {
+        let data = try Data(contentsOf: Self.sourceFileURL(
+            "Packages/TaptionThemeKit/Sources/TaptionThemeKit/Resources/editor-theme-palettes.json"
+        ))
+        let root = try #require(
+            try JSONSerialization.jsonObject(
+                with: data,
+                options: [.mutableContainers]
+            ) as? NSMutableDictionary
+        )
+        let themes = try #require(root["themes"] as? NSMutableArray)
+        let blue = try #require(themes.firstObject as? NSMutableDictionary)
+        let groups = try #require(blue["colorGroups"] as? NSMutableDictionary)
+
+        let surface = try #require(groups["surface"] as? NSMutableDictionary)
+        surface["panel"] = "#010203"
+
+        let accent = try #require(groups["accent"] as? NSMutableDictionary)
+        let accentA = try #require(accent["a"] as? NSMutableDictionary)
+        accentA["onDark"] = "#123456"
+
+        let state = try #require(groups["state"] as? NSMutableDictionary)
+        let warning = try #require(state["warning"] as? NSMutableDictionary)
+        warning["onDark"] = "#22C55E"
+
+        let playhead = try #require(groups["playhead"] as? NSMutableDictionary)
+        let tail = try #require(playhead["tail"] as? NSMutableDictionary)
+        tail["onDark"] = "#06B6D4"
+
+        let mutated = try EditorThemePaletteCatalog.decode(
+            JSONSerialization.data(withJSONObject: root)
+        )
+        let before = Self.palette(.blue)
+        let after = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .blue,
+            themeCatalog: mutated
+        )
+
+        #expect(after.panelBackground != before.panelBackground)
+        #expect(after.accentPrimary != before.accentPrimary)
+        #expect(after.accentSecondary == before.accentSecondary)
+        #expect(after.clipEmphasisAccent != before.clipEmphasisAccent)
+        #expect(after.menuSelectionAccent != before.menuSelectionAccent)
+        #expect(after.timingEditAccent != before.timingEditAccent)
+        #expect(after.controlAccentA != before.controlAccentA)
+        #expect(after.controlAccentB == before.controlAccentB)
+        #expect(after.accentWarning != before.accentWarning)
+        #expect(after.playheadRestingAccent != before.playheadRestingAccent)
+        #expect(after.playheadMovingAccent != before.playheadMovingAccent)
+        #expect(after.accentOnPrimary != before.accentOnPrimary)
+    }
+
     @Test func newThemeContractsStayExact() throws {
         let blueprint = Self.catalog.theme(id: "blueprint-dark")
         #expect(blueprint.colors[EditorThemeColorID.surfaceApp] == "#0D1826")

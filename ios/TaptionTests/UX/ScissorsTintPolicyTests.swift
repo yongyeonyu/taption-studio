@@ -15,9 +15,10 @@ struct ScissorsTintPolicyTests {
     }
 
     @Test @MainActor func resolvedColorsFollowTheEditorConvention() {
-        #expect(ScissorsTintPolicy.color(for: .subtitle) == Color.blue)
-        // Clip yellow is the canonical clip-selection stroke color.
+        let theme = EditorAccentThemeRuntime.currentTheme
+        #expect(ScissorsTintPolicy.color(for: .subtitle) == theme.subtitleCutTint)
+        // Clip emphasis follows the active theme's canonical selection role.
         #expect(ScissorsTintPolicy.color(for: .clip) == NLEClipStripVisualStyle.selectedClipBoxStroke)
-        #expect(ScissorsTintPolicy.color(for: .clip) == Color.yellow)
+        #expect(ScissorsTintPolicy.color(for: .clip) == theme.clipEmphasis)
     }
 }

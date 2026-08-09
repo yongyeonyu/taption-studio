@@ -69,7 +69,7 @@ struct EditorAccentCyanSweepSourceTests {
 
     @Test func themedSurfacesReadTheAccentFromThePalette() throws {
         let zoomBadge = try fileText(appSource("UI/Release/VideoTimelinePanels.swift"))
-        #expect(zoomBadge.contains("editorInterfaceSettings.palette.infoAccentColor"))
+        #expect(zoomBadge.contains("editorInterfaceSettings.palette.controlAccentB"))
 
         let scrollbar = try fileText(
             appSource("UI/Release/SubtitleEditorViewportAndScrollSupport.swift")
@@ -86,10 +86,11 @@ struct EditorAccentCyanSweepSourceTests {
         #expect(splitPopup.contains("editorInterfaceSettings.palette.accentOnPrimary"))
         #expect(splitPopup.contains(".taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)"))
 
-        // `accentPrimaryBorder` still ships; keep a live pin on it so the token
-        // cannot rot into a hardcoded stroke where it survives.
+        // Help badges use the upper info role except on the split lower
+        // trackpad surface, where the direct-control B role owns the accent.
         let helpPopup = try fileText(appSource("UI/Release/Components/Help/ContextHelpPopupView.swift"))
-        #expect(helpPopup.contains("Circle().stroke(palette.accentPrimaryBorder, lineWidth: 1)"))
+        #expect(helpPopup.contains("surface == .trackpad ? palette.controlAccentB : palette.infoAccentColor"))
+        #expect(helpPopup.contains("Circle().stroke(badgeAccent, lineWidth: 1)"))
     }
 
     @Test func themeChangesInvalidateEquatableEditorSurfaces() throws {
