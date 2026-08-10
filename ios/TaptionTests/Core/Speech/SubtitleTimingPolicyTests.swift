@@ -448,6 +448,59 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.boundaryEvidence == "30/45/37/7/midpoint_50_50/not_run")
     }
 
+    @Test func packagedCueBoundaryAssociatesWithNearbyAuthoritativeVADSilence() throws {
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.7, text: "앞"),
+                SubtitleSegment(index: 2, start: 1.7, end: 2.8, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.1),
+                RecognitionTimeRange(start: 1.4, end: 2.8)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 37)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.leftEndFrameBeforeResolution == 33)
+        #expect(decision.rightStartFrameBeforeResolution == 42)
+        #expect(decision.resolvedBoundaryFrame == 37)
+        #expect(result.metrics.boundaryEvidence == "33/42/37/4/midpoint_50_50/not_run")
+    }
+
+    @Test func distantAuthoritativeVADSilenceCannotMovePackagedCueBoundary() {
+        let input = [
+            SubtitleSegment(index: 1, start: 0.2, end: 2.4, text: "앞"),
+            SubtitleSegment(index: 2, start: 2.4, end: 3.4, text: "뒤")
+        ]
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.1),
+                RecognitionTimeRange(start: 1.4, end: 3.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(result.segments == input)
+        #expect(result.boundaryDecisions.isEmpty)
+        #expect(result.metrics.boundaryCandidateGapCount == 0)
+    }
+
     @Test func nonAuthoritativeVADStatusCannotResolveFinalBoundary() {
         let input = [
             SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),

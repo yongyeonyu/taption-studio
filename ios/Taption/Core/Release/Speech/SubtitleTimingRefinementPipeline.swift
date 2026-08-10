@@ -1411,13 +1411,36 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                 let right = gapResolvedSegments[rightOffset]
                 let leftRange = FrameClockSync.segmentFrameRange(for: left, fps: fps)
                 let rightRange = FrameClockSync.segmentFrameRange(for: right, fps: fps)
+                let cueBoundaryFrame = leftRange.upperBound
+                    + ((rightRange.lowerBound - leftRange.upperBound) / 2)
+                let vadGapIndex = vadEvidence.gaps.indices
+                    .filter { !claimedVADGapIndices.contains($0) }
+                    .compactMap { index -> (index: Int, distance: Int)? in
+                        let gap = vadEvidence.gaps[index]
+                        guard gap.duration <= maximumShortGapFrames,
+                              gap.start > leftRange.lowerBound,
+                              gap.end < rightRange.upperBound else {
+                            return nil
+                        }
+                        let distance: Int
+                        if cueBoundaryFrame < gap.start {
+                            distance = gap.start - cueBoundaryFrame
+                        } else if cueBoundaryFrame > gap.end {
+                            distance = cueBoundaryFrame - gap.end
+                        } else {
+                            distance = 0
+                        }
+                        guard distance <= maximumShortGapFrames else { return nil }
+                        return (index, distance)
+                    }
+                    .min { lhs, rhs in
+                        if lhs.distance != rhs.distance {
+                            return lhs.distance < rhs.distance
+                        }
+                        return lhs.index < rhs.index
+                    }?.index
                 guard leftRange.upperBound <= rightRange.lowerBound,
-                      let vadGapIndex = vadEvidence.gaps.firstIndex(where: { gap in
-                          gap.start <= leftRange.upperBound
-                              && rightRange.lowerBound <= gap.end
-                              && gap.duration <= maximumShortGapFrames
-                      }),
-                      !claimedVADGapIndices.contains(vadGapIndex) else {
+                      let vadGapIndex else {
                     continue
                 }
                 let vadGap = vadEvidence.gaps[vadGapIndex]
