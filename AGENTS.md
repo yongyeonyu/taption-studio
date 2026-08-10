@@ -123,6 +123,9 @@ product documents or skills.
   requests them.
 - Staging, commit, push, merge, branch deletion and worktree cleanup require
   the user's explicit request.
+- TestFlight or App Store Connect upload is an external write and requires an
+  explicit owner request. Archive or export approval alone does not authorize
+  upload.
 - Serialize every Xcode build through `ios/Scripts/build_lock.sh`; never use a
   bare `mkdir` lock. Clean only build output created by the current run.
 - Use parallel work only for independent tasks with disjoint file ownership.
@@ -154,6 +157,8 @@ product documents or skills.
 
 - Keep source/build, install, readback, named-test execution, physical
   observation and App Store state as separate facts.
+- Keep upload acceptance, App Store Connect processing validity, tester
+  visibility, device installation and physical verification as separate facts.
 - Generated evidence belongs under `ios/Reports/` or the active `handoff/`
   cycle.
 - `docs/` contains current contracts, unfinished work and exactly one active
