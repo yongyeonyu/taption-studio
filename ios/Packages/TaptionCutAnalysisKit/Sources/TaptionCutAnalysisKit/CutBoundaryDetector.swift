@@ -133,6 +133,11 @@ enum CutBoundaryDetector {
     // owner window. Wider patterns are not treated as one continuous cadence.
     private static let maximumTrajectoryCadencePeriod = 9
     private static let trajectorySignatureSimilarity = 0.65
+    private static let maximumTrackedMotionBurstSpan = 20
+    private static let maximumTrackedMotionBurstAdjacentGap = 4
+    private static let minimumTrackedMotionBurstEvents = 3
+    private static let minimumBroadRegionalTrackCoverage = 0.75
+    private static let minimumPersistentRegionalWarpFailure = 0.75
     private static let minimumTopologyCandidateScore = 1.50
     private static let minimumTopologyScoreWithoutPost = 2.00
     private static let topologyPostCollapseDelta = 0.25
@@ -481,9 +486,6 @@ enum CutBoundaryDetector {
             }
             let previous = frames[frameIndex - 1]
             let current = frames[frameIndex]
-            let lumaHistogram = histogramDistance(previous.lumaHistogram, current.lumaHistogram) * 0.5
-            let chromaHistogram = histogramDistance(previous.chromaHistogram, current.chromaHistogram) * 0.25
-            let spatial = meanAbsoluteDifference(previous.spatialLuma, current.spatialLuma)
             let photometricEvidence = translatedPhotometricSpatialEvidence(
                 previous.spatialLuma,
                 current.spatialLuma
@@ -511,8 +513,6 @@ enum CutBoundaryDetector {
                 pairResiduals: facePairResiduals,
                 boundaryIndex: frameIndex
             )
-            let luma = Double(abs(previous.meanLuma - current.meanLuma))
-            let edge = Double(abs(previous.edgeEnergy - current.edgeEnergy))
             let skin = Double(abs(previous.centralSkinRatio - current.centralSkinRatio))
             let denseFlow = if let edgeFlowEvidence,
                                edgeFlowEvidence.indices.contains(frameIndex - 1) {
@@ -521,14 +521,10 @@ enum CutBoundaryDetector {
                 DenseEdgeFlowEvidence.zero
             }
 
-            let canonicalHard = clamp(
-                spatial * 0.34 + lumaHistogram * 0.28 + chromaHistogram * 0.20
-                    + luma * 0.12 + edge * 0.06
-            )
             // Level-scaled verification features deliberately do not alter
             // classification. They consume additional cold work, while the
             // canonical fixed lattice keeps every lower-level result stable.
-            let hard = canonicalHard
+            let hard = canonicalHardScore(previous: previous, current: current)
             // Structural cuts are evaluated after a robust global translation
             // and gain/offset fit. A flash or exposure ramp is therefore cheap
             // to explain, while layout and viewpoint changes retain residual
@@ -706,10 +702,20 @@ enum CutBoundaryDetector {
             topologyVerdicts: edgeFlowDiscontinuities,
             cancellationToken: cancellationToken
         )
+        let trajectoryTrackedMotionBurstFits = try trajectoryTrackedMotionBurstFits(
+            baseFits: baseTrajectoryPeriodicMotionFits,
+            evidence: rawEdgeFlowTrajectories,
+            metrics: original,
+            topologyVerdicts: edgeFlowDiscontinuities,
+            cancellationToken: cancellationToken
+        )
         let trajectoryPeriodicMotionFits = rawEdgeFlowTrajectories.indices.map {
             max(
                 baseTrajectoryPeriodicMotionFits[$0],
-                trajectoryCadenceExtensionFits[$0]
+                max(
+                    trajectoryCadenceExtensionFits[$0],
+                    trajectoryTrackedMotionBurstFits[$0]
+                )
             )
         }
         for index in metrics.indices {
@@ -1419,6 +1425,87 @@ enum CutBoundaryDetector {
         return fits
     }
 
+    /// Rejects an irregular burst of trackable motion without requiring a
+    /// perfectly periodic cadence. If dense flow continues to explain the
+    /// regional edges and at least three trajectory impulses occur inside a
+    /// short physical window, they describe one continuing camera/object
+    /// track rather than three edits. A topology or persistent appearance
+    /// break is independent cut evidence and is never removed here.
+    static func trajectoryTrackedMotionBurstFits(
+        baseFits: [Double],
+        evidence: [FlowTrajectoryImpulseEvidence],
+        metrics: [CutTransitionMetric],
+        topologyVerdicts: [Double],
+        cancellationToken: CutAnalysisCancellationToken?
+    ) throws -> [Double] {
+        guard baseFits.count == evidence.count,
+              evidence.count == metrics.count,
+              evidence.count == topologyVerdicts.count else {
+            return Array(repeating: 0, count: evidence.count)
+        }
+        var fits = Array(repeating: 0.0, count: evidence.count)
+
+        func isTrackableMotion(_ candidate: Int, ownerBand: Int) -> Bool {
+            evidence.indices.contains(candidate)
+                && metrics[candidate].edgeFlowTrajectoryContextMinimumLevel
+                    <= ownerBand
+                && baseFits[candidate] == 0
+                && evidence[candidate].score >= trajectoryThresholdAtPlusTen
+                && signatureNorm(evidence[candidate].motionSignature) > 1e-9
+                && topologyVerdicts[candidate] < 1
+                && metrics[candidate].edgeFlowRegionalWarpFailure
+                    < Double(DenseEdgeFlowAnalyzer.regionalTopologyFailureThreshold)
+                && !hasIndependentTrajectoryCutCorroboration(
+                    metric: metrics[candidate],
+                    topologyVerdict: topologyVerdicts[candidate]
+                )
+        }
+
+        for index in evidence.indices {
+            if index.isMultiple(of: 120) {
+                try cancellationToken?.throwIfCancelled()
+            }
+            guard metrics[index].edgeFlowWasIndependentlyNominated else { continue }
+            let ownerBand = metrics[index].edgeFlowNominationMinimumLevel
+            guard isTrackableMotion(index, ownerBand: ownerBand) else { continue }
+
+            let lowerBound = max(0, index - maximumTrackedMotionBurstSpan)
+            let upperBound = min(
+                evidence.count - 1,
+                index + maximumTrackedMotionBurstSpan
+            )
+            let events = (lowerBound ... upperBound).filter {
+                isTrackableMotion($0, ownerBand: ownerBand)
+            }
+            for start in events.indices {
+                var end = start
+                while end + 1 < events.count,
+                      events[end + 1] - events[start]
+                        <= maximumTrackedMotionBurstSpan {
+                    end += 1
+                }
+                guard end - start + 1 >= minimumTrackedMotionBurstEvents,
+                      events[start ... end].contains(index) else {
+                    continue
+                }
+                let trackedRun = Array(events[start ... end])
+                let hasRapidAdjacentImpulse = zip(
+                    trackedRun,
+                    trackedRun.dropFirst()
+                ).contains {
+                    $1 - $0 <= maximumTrackedMotionBurstAdjacentGap
+                }
+                guard hasRapidAdjacentImpulse else { continue }
+                fits[index] = min(
+                    1,
+                    evidence[index].score / trajectoryThresholdAtPlusTen
+                )
+                break
+            }
+        }
+        return fits
+    }
+
     private static func hasIndependentTrajectoryCutCorroboration(
         metric: CutTransitionMetric,
         topologyVerdict: Double
@@ -1992,7 +2079,9 @@ enum CutBoundaryDetector {
             return metric.structuralPersistence
 
         case (.localChange, -1):
-            guard metric.detailBoundaryAgreement >= 0.80,
+            guard metric.edgeFlowRegionalTopologyCoverage
+                    >= minimumBroadRegionalTrackCoverage,
+                  metric.detailBoundaryAgreement >= 0.80,
                   metric.detailChangedArea >= 0.015 else {
                 return nil
             }
@@ -2002,11 +2091,21 @@ enum CutBoundaryDetector {
             // A person disappearance is a persistent state change with a
             // concentrated pairwise discontinuity. Smooth zoom and shake may
             // have a high long-window score, but not this innovation peak.
-            guard metric.hard < 0.01,
-                  metric.structural < 0.003,
-                  metric.subjectGeometry < 0.015,
-                  metric.persistentChange >= 0.02,
-                  metric.detailBoundaryAgreement >= 0.55 else {
+            let compactPersistentChange = metric.hard < 0.01
+                && metric.structural < 0.003
+                && metric.subjectGeometry < 0.015
+                && metric.persistentChange >= 0.02
+                && metric.detailBoundaryAgreement >= 0.55
+            let trackedRegionalStateBreak = highConfidenceRegionalStateBreak(
+                regionalCoverage: metric.edgeFlowRegionalTopologyCoverage,
+                regionalWarpFailure: metric.edgeFlowRegionalWarpFailure,
+                hard: metric.hard,
+                structural: metric.structural,
+                persistentChange: metric.persistentChange,
+                detailBoundaryAgreement: metric.detailBoundaryAgreement,
+                detailChangedArea: metric.detailChangedArea
+            )
+            guard compactPersistentChange || trackedRegionalStateBreak else {
                 return nil
             }
             return metric.detailInnovation
@@ -2123,7 +2222,7 @@ enum CutBoundaryDetector {
         }
     }
 
-    private static func primaryEdgeFlowPasses(
+    static func primaryEdgeFlowPasses(
         metric: CutTransitionMetric,
         detector: CutDetectorKind,
         level: CutAnalysisLevel
@@ -2134,8 +2233,15 @@ enum CutBoundaryDetector {
             // their fixed physical minimum level. Appearance cannot resurrect
             // topology or trajectory evidence that is below those bands.
             false
-        case .localChange where level.rawValue == -1 || level.rawValue == 0
-                || level.rawValue == 2:
+        case .localChange where level.rawValue == -1 || level.rawValue == 0:
+            metric.edgeFlowRegionalDiscontinuity >= 1
+                && metric.edgeFlowRegionalTopologySupport
+                    >= Double(DenseEdgeFlowAnalyzer.minimumRegionalEdgeSupport)
+                && metric.edgeFlowRegionalTopologyCoverage
+                    >= minimumBroadRegionalTrackCoverage
+                && metric.edgeFlowRegionalWarpFailure
+                    >= Double(DenseEdgeFlowAnalyzer.regionalTopologyFailureThreshold)
+        case .localChange where level.rawValue == 2:
             metric.edgeFlowRegionalDiscontinuity >= 1
                 && metric.edgeFlowRegionalTopologySupport
                     >= Double(DenseEdgeFlowAnalyzer.minimumRegionalEdgeSupport)
@@ -2148,6 +2254,28 @@ enum CutBoundaryDetector {
         case .gradualTransition:
             true
         }
+    }
+
+    /// A tracked subject/object may disappear while the global scene remains
+    /// nearly unchanged. Dense regional topology nominates the event; global
+    /// luma/chroma histograms and spatial residuals veto a scene-wide cut;
+    /// persistent detail pixels prove that the new state survives afterward.
+    static func highConfidenceRegionalStateBreak(
+        regionalCoverage: Double,
+        regionalWarpFailure: Double,
+        hard: Double,
+        structural: Double,
+        persistentChange: Double,
+        detailBoundaryAgreement: Double,
+        detailChangedArea: Double
+    ) -> Bool {
+        regionalCoverage >= minimumBroadRegionalTrackCoverage
+            && regionalWarpFailure >= minimumPersistentRegionalWarpFailure
+            && hard < 0.02
+            && structural < 0.006
+            && persistentChange >= 0.02
+            && detailBoundaryAgreement >= 0.55
+            && detailChangedArea >= 0.02
     }
 
     private static func minimumLevel(
@@ -2333,6 +2461,33 @@ enum CutBoundaryDetector {
         zip(lhs, rhs).reduce(0) { partial, pair in
             partial + Double(abs(pair.0 - pair.1))
         }
+    }
+
+    /// Fixed-lattice global appearance evidence shared with gradual interval
+    /// alignment. It deliberately excludes level-scaled verification features
+    /// so a more sensitive cache cannot move a lower-level boundary.
+    static func canonicalHardScore(
+        previous: CutFrameFeature,
+        current: CutFrameFeature
+    ) -> Double {
+        let spatial = meanAbsoluteDifference(
+            previous.spatialLuma,
+            current.spatialLuma
+        )
+        let lumaHistogram = histogramDistance(
+            previous.lumaHistogram,
+            current.lumaHistogram
+        ) * 0.5
+        let chromaHistogram = histogramDistance(
+            previous.chromaHistogram,
+            current.chromaHistogram
+        ) * 0.25
+        let luma = Double(abs(previous.meanLuma - current.meanLuma))
+        let edge = Double(abs(previous.edgeEnergy - current.edgeEnergy))
+        return clamp(
+            spatial * 0.34 + lumaHistogram * 0.28 + chromaHistogram * 0.20
+                + luma * 0.12 + edge * 0.06
+        )
     }
 
     private static func meanAbsoluteDifference(_ lhs: [Float], _ rhs: [Float]) -> Double {

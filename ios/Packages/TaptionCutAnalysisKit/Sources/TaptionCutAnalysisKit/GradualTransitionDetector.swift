@@ -30,7 +30,10 @@ enum GradualTransitionDetector {
 
         init(
             minimumTransitionFrames: Int = 6,
-            maximumTransitionFrames: Int = 24,
+            // Common 59.94/60 fps edits use a roughly half-second, 29-30
+            // frame cross-fade. Keep a small fixed upper bound so the full
+            // interval search remains predictable on long projects.
+            maximumTransitionFrames: Int = 36,
             plateauFrames: Int = 3,
             minimumEndpointDistance: Double = 0.14,
             minimumMonotonicity: Double = 0.82,
@@ -83,7 +86,9 @@ enum GradualTransitionDetector {
             minimumTurnoverEntropy: Double = 0.75,
             maximumSingleStepShare: Double = 0.35,
             minimumBirthDeathBalance: Double = 0.50,
-            minimumSpatialCoverage: Double = 0.05,
+            // A dissolve replaces edges across the scene. Narrow subtitle,
+            // badge and moving-object fades must not become a scene boundary.
+            minimumSpatialCoverage: Double = 0.16,
             minimumEdgeSupport: Double = 0.025,
             maximumPlateauBaseline: Double = 0.015,
             minimumPlateauContrast: Double = 1.50
@@ -122,10 +127,30 @@ enum GradualTransitionDetector {
         edgeFlowConfiguration: EdgeFlowConfiguration = EdgeFlowConfiguration()
     ) -> [GradualTransitionInterval] {
         guard edgeFlowEvidence.count == max(0, frames.count - 1) else { return [] }
+        let maximumSpan = max(
+            configuration.minimumTransitionFrames,
+            configuration.maximumTransitionFrames
+        )
         let validated = photometricCandidates(in: frames, configuration: configuration)
             .compactMap { candidate in
-                validate(
+                let appearanceExpanded = expandAcrossSustainedAppearanceChange(
                     candidate,
+                    frames: frames,
+                    maximumSpan: maximumSpan
+                )
+                let expanded = if appearanceExpanded.upperIndex
+                    - appearanceExpanded.lowerIndex >= 25 {
+                    appearanceExpanded
+                } else {
+                    expandAcrossDistributedEdgeTurnover(
+                        appearanceExpanded,
+                        edgeFlowEvidence: edgeFlowEvidence,
+                        maximumSpan: maximumSpan,
+                        configuration: edgeFlowConfiguration
+                    )
+                }
+                return validate(
+                    expanded,
                     edgeFlowEvidence: edgeFlowEvidence,
                     plateauCount: max(2, configuration.plateauFrames),
                     configuration: edgeFlowConfiguration
@@ -135,6 +160,86 @@ enum GradualTransitionDetector {
             validated,
             frames: frames,
             mergeGapFrames: configuration.mergeGapFrames
+        )
+    }
+
+    /// Aligns a normalized photometric seed to the complete run of global
+    /// luma/chroma/spatial change. This corrects the late center produced when
+    /// a nonlinear 60 fps dissolve has a visually stronger second half.
+    private static func expandAcrossSustainedAppearanceChange(
+        _ candidate: Candidate,
+        frames: [CutFrameFeature],
+        maximumSpan: Int
+    ) -> Candidate {
+        guard frames.count >= 2 else { return candidate }
+        let changes = (1 ..< frames.count).map { index in
+            CutBoundaryDetector.canonicalHardScore(
+                previous: frames[index - 1],
+                current: frames[index]
+            )
+        }
+        let seedRange = candidate.lowerIndex ..< candidate.upperIndex
+        guard !seedRange.isEmpty,
+              seedRange.lowerBound >= 0,
+              seedRange.upperBound <= changes.count else {
+            return candidate
+        }
+        let seedMedian = median(seedRange.map { changes[$0] })
+        let continuationThreshold = max(0.008, seedMedian * 0.20)
+        var lowerIndex = candidate.lowerIndex
+        var upperIndex = candidate.upperIndex
+        let boundedMaximumSpan = max(upperIndex - lowerIndex, maximumSpan)
+        while lowerIndex > 0,
+              upperIndex - lowerIndex < boundedMaximumSpan,
+              changes[lowerIndex - 1] >= continuationThreshold {
+            lowerIndex -= 1
+        }
+        while upperIndex < changes.count,
+              upperIndex - lowerIndex < boundedMaximumSpan,
+              changes[upperIndex] >= continuationThreshold {
+            upperIndex += 1
+        }
+        return Candidate(
+            lowerIndex: lowerIndex,
+            upperIndex: upperIndex,
+            midpointIndex: (lowerIndex + upperIndex + 1) / 2,
+            score: candidate.score
+        )
+    }
+
+    /// Photometric normalization often nominates only the strongest center of
+    /// a long cross-fade. Extend that seed while adjacent edge birth/death is
+    /// still above the stable-plateau ceiling; otherwise the true dissolve
+    /// shoulders would be misread as pre/post motion. The configured maximum
+    /// span keeps this bounded and prevents continuous scene motion from
+    /// growing without limit.
+    private static func expandAcrossDistributedEdgeTurnover(
+        _ candidate: Candidate,
+        edgeFlowEvidence: [DenseEdgeFlowEvidence],
+        maximumSpan: Int,
+        configuration: EdgeFlowConfiguration
+    ) -> Candidate {
+        var lowerIndex = candidate.lowerIndex
+        var upperIndex = candidate.upperIndex
+        let boundedMaximumSpan = max(upperIndex - lowerIndex, maximumSpan)
+
+        while lowerIndex > 0,
+              upperIndex - lowerIndex < boundedMaximumSpan,
+              edgeFlowStep(edgeFlowEvidence[lowerIndex - 1]).turnover
+                > configuration.maximumPlateauBaseline {
+            lowerIndex -= 1
+        }
+        while upperIndex < edgeFlowEvidence.count,
+              upperIndex - lowerIndex < boundedMaximumSpan,
+              edgeFlowStep(edgeFlowEvidence[upperIndex]).turnover
+                > configuration.maximumPlateauBaseline {
+            upperIndex += 1
+        }
+        return Candidate(
+            lowerIndex: lowerIndex,
+            upperIndex: upperIndex,
+            midpointIndex: (lowerIndex + upperIndex) / 2,
+            score: candidate.score
         )
     }
 
@@ -215,6 +320,13 @@ enum GradualTransitionDetector {
         let transition = transitionRange.map { edgeFlowStep(edgeFlowEvidence[$0]) }
         let prePlateau = preRange.map { edgeFlowStep(edgeFlowEvidence[$0]) }
         let postPlateau = postRange.map { edgeFlowStep(edgeFlowEvidence[$0]) }
+        if let movingDissolve = validateMovingDissolve(
+            candidate,
+            transition: transition,
+            configuration: configuration
+        ) {
+            return movingDissolve
+        }
         // Three-frame plateaus are deliberately short. Their maximum is too
         // sensitive to one decode/flow spike, so compare the two robust
         // plateau medians and still enforce an absolute baseline ceiling.
@@ -303,6 +415,63 @@ enum GradualTransitionDetector {
             upperIndex: candidate.upperIndex,
             midpointIndex: candidate.midpointIndex,
             score: clamp(0.80 * edgeFlowScore + 0.20 * candidate.score)
+        )
+    }
+
+    /// Moving shots can have a higher edge-turnover baseline than the
+    /// cross-fade itself. For a long, strong photometric path, validate the raw
+    /// dense-flow interval instead: broad, balanced edge birth/death must be
+    /// distributed over most of the interval with no hard-cut concentration.
+    private static func validateMovingDissolve(
+        _ candidate: Candidate,
+        transition: [EdgeFlowStep],
+        configuration: EdgeFlowConfiguration
+    ) -> Candidate? {
+        guard transition.count >= 25,
+              candidate.score >= 0.65 else {
+            return nil
+        }
+        let turnover = transition.map(\.turnover)
+        let turnoverMass = turnover.reduce(0, +)
+        guard turnoverMass >= configuration.minimumTurnoverMass * 3 else {
+            return nil
+        }
+        let temporalCoverage = Double(
+            turnover.filter { $0 >= configuration.minimumMeaningfulStep }.count
+        ) / Double(transition.count)
+        guard temporalCoverage >= 0.65 else { return nil }
+
+        let probabilities = turnover.map { $0 / max(turnoverMass, 1e-12) }
+        let entropy = normalizedEntropy(probabilities)
+        guard entropy >= 0.85 else { return nil }
+        let singleStepShare = (turnover.max() ?? 0) / max(turnoverMass, 1e-12)
+        guard singleStepShare <= 0.15 else { return nil }
+
+        let birthMass = transition.map(\.birth).reduce(0, +)
+        let deathMass = transition.map(\.death).reduce(0, +)
+        let balance = min(birthMass, deathMass)
+            / max(1e-12, max(birthMass, deathMass))
+        guard balance >= configuration.minimumBirthDeathBalance else { return nil }
+
+        let spatialCoverage = zip(transition, turnover).reduce(0.0) {
+            $0 + $1.0.coverage * $1.1
+        } / max(turnoverMass, 1e-12)
+        guard spatialCoverage >= 0.24 else { return nil }
+        let edgeSupport = median(transition.map(\.support))
+        guard edgeSupport >= 0.10 else { return nil }
+
+        let score = clamp(
+            0.50 * candidate.score
+                + 0.15 * entropy
+                + 0.15 * min(1, spatialCoverage)
+                + 0.10 * balance
+                + 0.10 * temporalCoverage
+        )
+        return Candidate(
+            lowerIndex: candidate.lowerIndex,
+            upperIndex: candidate.upperIndex,
+            midpointIndex: candidate.midpointIndex,
+            score: score
         )
     }
 

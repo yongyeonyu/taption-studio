@@ -40,6 +40,76 @@ final class GradualTransitionDetectorTests: XCTestCase {
         XCTAssertTrue(results.allSatisfy { $0.score > 0.35 })
     }
 
+    func testFindsHalfSecondSixtyFPSDissolveAtItsMidpoint() {
+        let sceneA = pattern(seed: 67)
+        let sceneB = pattern(seed: 83)
+        var grids = Array(repeating: sceneA, count: 7)
+        let start = grids.count - 1
+        grids.append(contentsOf: linearPath(from: sceneA, to: sceneB, steps: 30))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 7))
+
+        let frameFeatures = features(
+            grids,
+            fps: 60,
+            includesGlobalAppearance: true
+        )
+        let photometricCandidates = GradualTransitionDetector.detect(in: frameFeatures)
+        let results = GradualTransitionDetector.detect(
+            in: frameFeatures,
+            edgeFlowEvidence: flowEvidence(
+                frameCount: grids.count,
+                spans: [
+                    FlowSpan(
+                        range: start ..< end,
+                        birth: 0.050,
+                        death: 0.044,
+                        coverage: 0.24
+                    ),
+                ]
+            )
+        )
+
+        XCTAssertEqual(photometricCandidates.count, 1)
+        XCTAssertEqual(results.count, 1, "candidates: \(photometricCandidates)")
+        XCTAssertEqual(results.first?.midpointFrame, (start + end) / 2)
+    }
+
+    func testMovingShotDissolveUsesDistributedRawEdgeTurnover() {
+        let sceneA = pattern(seed: 71)
+        let sceneB = pattern(seed: 97)
+        var grids = Array(repeating: sceneA, count: 7)
+        let start = grids.count - 1
+        grids.append(contentsOf: linearPath(from: sceneA, to: sceneB, steps: 30))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 7))
+
+        let results = GradualTransitionDetector.detect(
+            in: features(
+                grids,
+                fps: 60,
+                includesGlobalAppearance: true
+            ),
+            edgeFlowEvidence: flowEvidence(
+                frameCount: grids.count,
+                baselineBirth: 0.050,
+                baselineDeath: 0.040,
+                baselineCoverage: 0.18,
+                spans: [
+                    FlowSpan(
+                        range: start ..< end,
+                        birth: 0.065,
+                        death: 0.040,
+                        coverage: 0.26
+                    ),
+                ]
+            )
+        )
+
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.midpointFrame, (start + end) / 2)
+    }
+
     func testPhotometricGainAndOffsetDoNotHideDissolve() {
         let sceneA = pattern(seed: 5)
         let sceneB = pattern(seed: 41)
@@ -234,7 +304,7 @@ final class GradualTransitionDetectorTests: XCTestCase {
         )
         let localOnly = flowEvidence(
             frameCount: grids.count,
-            spans: [FlowSpan(range: start ..< end, birth: 0.12, death: 0.11, coverage: 0.04)]
+            spans: [FlowSpan(range: start ..< end, birth: 0.12, death: 0.11, coverage: 0.14)]
         )
         let unsupported = flowEvidence(
             frameCount: grids.count,
@@ -425,16 +495,37 @@ final class GradualTransitionDetectorTests: XCTestCase {
         )
     }
 
-    private func features(_ grids: [[UInt8]]) -> [CutFrameFeature] {
+    private func features(
+        _ grids: [[UInt8]],
+        fps: Double = 30,
+        includesGlobalAppearance: Bool = false
+    ) -> [CutFrameFeature] {
         grids.enumerated().map { frame, grid in
-            CutFrameFeature(
+            var histogram = Array(repeating: Float.zero, count: 16)
+            if includesGlobalAppearance {
+                for sample in grid {
+                    histogram[min(15, Int(sample) * 16 / 256)] += 1
+                }
+                let divisor = Float(max(1, grid.count))
+                histogram = histogram.map { $0 / divisor }
+            }
+            let spatialLuma: [Float] = if includesGlobalAppearance {
+                (0 ..< 64).map { index in
+                    let x = (index % 8) * (width - 1) / 7
+                    let y = (index / 8) * (height - 1) / 7
+                    return Float(grid[y * width + x]) / 255
+                }
+            } else {
+                Array(repeating: 0, count: 64)
+            }
+            return CutFrameFeature(
                 frame: frame,
-                presentationSeconds: Double(frame) / 30,
+                presentationSeconds: Double(frame) / fps,
                 meanLuma: Float(grid.reduce(0) { $0 + Int($1) }) / Float(max(1, grid.count * 255)),
                 edgeEnergy: 0,
-                lumaHistogram: Array(repeating: 0, count: 16),
-                chromaHistogram: Array(repeating: 0, count: 16),
-                spatialLuma: Array(repeating: 0, count: 64),
+                lumaHistogram: histogram,
+                chromaHistogram: histogram,
+                spatialLuma: spatialLuma,
                 detailLuma: grid,
                 faceLuma: Array(repeating: 0, count: 1_728),
                 verificationLumaHistogram: Array(repeating: 0, count: 16),

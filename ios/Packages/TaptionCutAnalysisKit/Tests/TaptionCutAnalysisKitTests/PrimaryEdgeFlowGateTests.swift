@@ -1055,6 +1055,176 @@ final class PrimaryEdgeFlowGateTests: XCTestCase {
         XCTAssertEqual(metrics[4].edgeFlowTrajectoryImpulseScore, 0, accuracy: 1e-12)
     }
 
+    func testIrregularTrackableMotionBurstIsRejectedAsOneContinuousTrack() {
+        var evidence = (0 ..< 28).map { _ in
+            trajectoryEvidence(vectorX: 0, nominationMinimumLevel: 10)
+        }
+        let events = [5, 16, 20]
+        evidence[events[0]] = trajectoryEvidence(
+            vectorX: 0.36,
+            nominationMinimumLevel: 10
+        )
+        evidence[events[1]] = trajectoryEvidence(
+            vectorX: 0,
+            vectorY: 0.44,
+            nominationMinimumLevel: 10
+        )
+        evidence[events[2]] = trajectoryEvidence(
+            vectorX: -0.33,
+            nominationMinimumLevel: 10
+        )
+
+        let metrics = makeMetrics(evidence)
+
+        for event in events {
+            XCTAssertGreaterThan(metrics[event].edgeFlowTrajectoryImpulseScore, 0.27)
+            XCTAssertGreaterThan(
+                metrics[event].edgeFlowTrajectoryPeriodicMotionFit,
+                0
+            )
+            XCTAssertEqual(
+                metrics[event].edgeFlowEffectiveTrajectoryImpulseScore,
+                0
+            )
+        }
+    }
+
+    func testTwoNearbyTrajectoryEditsAreNotSuppressedAsTrackedMotion() {
+        var evidence = (0 ..< 28).map { _ in
+            trajectoryEvidence(vectorX: 0, nominationMinimumLevel: 10)
+        }
+        evidence[5] = trajectoryEvidence(
+            vectorX: 0.36,
+            nominationMinimumLevel: 10
+        )
+        evidence[20] = trajectoryEvidence(
+            vectorX: -0.33,
+            nominationMinimumLevel: 10
+        )
+
+        let metrics = makeMetrics(evidence)
+
+        XCTAssertGreaterThan(metrics[5].edgeFlowEffectiveTrajectoryImpulseScore, 0.27)
+        XCTAssertGreaterThan(metrics[20].edgeFlowEffectiveTrajectoryImpulseScore, 0.27)
+    }
+
+    func testTopologyCorroboratedBurstRemainsThreeRealCuts() {
+        var evidence = (0 ..< 28).map { _ in
+            trajectoryEvidence(vectorX: 0, nominationMinimumLevel: 10)
+        }
+        let events = [5, 16, 20]
+        evidence[events[0]] = trajectoryEvidence(
+            vectorX: 0.36,
+            nominationMinimumLevel: 10,
+            topologyScore: 2.1
+        )
+        evidence[events[1]] = trajectoryEvidence(
+            vectorX: 0,
+            vectorY: 0.44,
+            nominationMinimumLevel: 10,
+            topologyScore: 2.1
+        )
+        evidence[events[2]] = trajectoryEvidence(
+            vectorX: -0.33,
+            nominationMinimumLevel: 10,
+            topologyScore: 2.1
+        )
+
+        let metrics = makeMetrics(evidence)
+
+        for event in events {
+            XCTAssertEqual(metrics[event].edgeFlowDiscontinuity, 1)
+            XCTAssertEqual(metrics[event].edgeFlowTrajectoryPeriodicMotionFit, 0)
+            XCTAssertGreaterThan(
+                metrics[event].edgeFlowEffectiveTrajectoryImpulseScore,
+                0.27
+            )
+        }
+    }
+
+    func testPersonDisappearanceRequiresBroadRegionalTrackBreak() throws {
+        func metric(coverage: Float) -> CutTransitionMetric {
+            var evidence = zeros()
+            evidence[5] = DenseEdgeFlowEvidence(
+                edgeWarpFailure: 0.10,
+                badTileFraction: 0.02,
+                flowTemporalInnovationSupport: 0.05,
+                globalVectorDelta: 0.05,
+                edgeSupport: 0.10,
+                regionalEdgeWarpFailure: 0.82,
+                regionalFlowTemporalInnovationSupport: 0.05,
+                regionalEdgeSupport: 0.40,
+                regionalCoverage: coverage,
+                regionalTopologyEdgeSupport: 0.40,
+                regionalTopologyCoverage: coverage
+            )
+            return makeMetrics(evidence)[5]
+        }
+        let levelZero = try XCTUnwrap(CutAnalysisLevel(rawValue: 0))
+        let levelTwo = try XCTUnwrap(CutAnalysisLevel(rawValue: 2))
+
+        XCTAssertFalse(
+            CutBoundaryDetector.primaryEdgeFlowPasses(
+                metric: metric(coverage: 0.50),
+                detector: .localChange,
+                level: levelZero
+            )
+        )
+        XCTAssertTrue(
+            CutBoundaryDetector.primaryEdgeFlowPasses(
+                metric: metric(coverage: 0.80),
+                detector: .localChange,
+                level: levelZero
+            )
+        )
+        XCTAssertTrue(
+            CutBoundaryDetector.primaryEdgeFlowPasses(
+                metric: metric(coverage: 0.50),
+                detector: .localChange,
+                level: levelTwo
+            ),
+            "tiny-object level keeps its narrower regional path"
+        )
+    }
+
+    func testPersistentRegionalStateBreakUsesAppearanceAsSecondaryEvidence() {
+        XCTAssertTrue(
+            CutBoundaryDetector.highConfidenceRegionalStateBreak(
+                regionalCoverage: 1,
+                regionalWarpFailure: 0.808,
+                hard: 0.0125,
+                structural: 0.0041,
+                persistentChange: 0.047,
+                detailBoundaryAgreement: 0.697,
+                detailChangedArea: 0.048
+            )
+        )
+        XCTAssertFalse(
+            CutBoundaryDetector.highConfidenceRegionalStateBreak(
+                regionalCoverage: 0.50,
+                regionalWarpFailure: 0.808,
+                hard: 0.0125,
+                structural: 0.0041,
+                persistentChange: 0.047,
+                detailBoundaryAgreement: 0.697,
+                detailChangedArea: 0.048
+            ),
+            "a narrow subtitle/object fade is not a subject disappearance"
+        )
+        XCTAssertFalse(
+            CutBoundaryDetector.highConfidenceRegionalStateBreak(
+                regionalCoverage: 1,
+                regionalWarpFailure: 0.808,
+                hard: 0.08,
+                structural: 0.04,
+                persistentChange: 0.047,
+                detailBoundaryAgreement: 0.697,
+                detailChangedArea: 0.048
+            ),
+            "scene-wide histogram and spatial changes use the global cut path"
+        )
+    }
+
     func testConstantAndSmoothZoomRotationHaveNoAffineOutlier() {
         let constantZoom = makeMetrics(
             Array(repeating: affineGrid(scale: 4), count: 7).map {
