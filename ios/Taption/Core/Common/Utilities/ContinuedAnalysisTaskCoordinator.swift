@@ -79,6 +79,11 @@ final class ContinuedAnalysisTaskCoordinator {
     func begin(components: Set<ContinuedAnalysisComponent>) {
         let normalized = components.isEmpty ? Set([ContinuedAnalysisComponent.autoCaption]) : components
         if isActive {
+            let restartedComponents = normalized.subtracting(pendingComponents)
+            for component in restartedComponents {
+                progressByComponent[component] = 0
+                componentFailures.remove(component)
+            }
             pendingComponents.formUnion(normalized)
             for component in normalized where progressByComponent[component] == nil {
                 progressByComponent[component] = 0

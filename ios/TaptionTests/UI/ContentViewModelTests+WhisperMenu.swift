@@ -861,7 +861,12 @@ extension ContentViewModelTests {
                             speechRanges: speechRanges,
                             duration: 3,
                             detectorLabel: "WebRTC VAD (BSD)",
-                            detectorSource: "webrtc_vad_bsd"
+                            detectorSource: "webrtc_vad_bsd",
+                            provenance: AudioSpeechRegionExtractor.provenance(
+                                sensitivitySettings: .default,
+                                noiseSuppressionEnabled: false,
+                                sourceFPS: 30
+                            )
                         ),
                         elapsedMilliseconds: 5,
                         isCancelled: false
@@ -930,6 +935,13 @@ extension ContentViewModelTests {
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 1.5, end: 2.0),
         ]
+        model.speechAnalysisProvenances = [
+            AudioSpeechRegionExtractor.provenance(
+                sensitivitySettings: .default,
+                noiseSuppressionEnabled: false,
+                sourceFPS: 30
+            )
+        ]
         let sharedClipAudioCache = WhisperRecognitionSharedClipAudioCache(
             audioResult: WhisperRecognitionAudioExtractionResult(
                 sourceMediaURL: mediaURL,
@@ -973,6 +985,203 @@ extension ContentViewModelTests {
             RecognitionTimeRange(start: 0.5, end: 1.0),
             RecognitionTimeRange(start: 1.5, end: 2.0),
         ])
+    }
+
+    @Test func whisperVADPlanRerunsLegacyRangesWithoutProvenance() async {
+        let loadedRanges = [WaveformSpeechRange(start: 0.75, end: 1.25)]
+        let model = ContentViewModel(
+            previewMode: false,
+            speechRegionLoader: { request in
+                Task {
+                    WaveformSpeechRegionLoadResult(
+                        requestID: request.requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: loadedRanges,
+                            duration: 3,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd",
+                            provenance: AudioSpeechRegionExtractor.provenance(
+                                sensitivitySettings: .default,
+                                noiseSuppressionEnabled: false,
+                                sourceFPS: 30
+                            )
+                        ),
+                        elapsedMilliseconds: 4,
+                        isCancelled: false
+                    )
+                }
+            }
+        )
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.1, end: 0.2)]
+        model.speechAnalysisProvenances = []
+
+        let plan = await model.prepareWhisperRecognitionVADWindowPlan(
+            mediaURL: URL(fileURLWithPath: "/tmp/legacy-vad.mov"),
+            duration: 3
+        )
+
+        #expect(plan.source == "speech_region_loader")
+        #expect(plan.runtimeStatus == "complete")
+        #expect(plan.speechRanges == [RecognitionTimeRange(start: 0.75, end: 1.25)])
+        #expect(plan.provenance?.purpose == "vad_silence_boundaries")
+    }
+
+    @Test func whisperVADPlanKeepsDetectorFailureUnavailable() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            speechRegionLoader: { request in
+                Task {
+                    WaveformSpeechRegionLoadResult(
+                        requestID: request.requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [],
+                            duration: 3,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd",
+                            failureDescription: "vad_detector_failed"
+                        ),
+                        elapsedMilliseconds: 4,
+                        isCancelled: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        let plan = await model.prepareWhisperRecognitionVADWindowPlan(
+            mediaURL: URL(fileURLWithPath: "/tmp/failed-vad.mov"),
+            duration: 3
+        )
+
+        #expect(plan.runtimeStatus == "unavailable")
+        #expect(plan.speechRanges.isEmpty)
+        #expect(plan.provenance == nil)
+        #expect(plan.failureCategory == "vad_detector_failed")
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus(plan.runtimeStatus) == .failed)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_vad_failed"
+                && fields["vad_failure_category"] == .string("vad_detector_failed")
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "whisper_menu_vad_completed"
+        })
+    }
+
+    @Test func waveformSpeechRegionFailureIsNotPublishedAsAuthoritativeEmptyVAD() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let requestID = model.waveformSpeechRegionSession.beginRequest()
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.2, end: 0.8)]
+        model.waveformVADProjectAssetResolvedCacheKey = "previous-vad"
+        model.speechAnalysisProvenances = [
+            AudioSpeechRegionExtractor.provenance(
+                sensitivitySettings: .default,
+                noiseSuppressionEnabled: false,
+                sourceFPS: 30
+            )
+        ]
+        model.speechTimelineAnalysis = SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(),
+            wordTimings: [],
+            vadSpeechRanges: [RecognitionTimeRange(start: 0.2, end: 0.8)],
+            vadStatus: "complete",
+            subtitleCues: [],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 90,
+            sourceFrameMaps: [],
+            provenances: model.speechAnalysisProvenances
+        )
+
+        model.applyWaveformSpeechRegionLoadResult(
+            WaveformSpeechRegionLoadResult(
+                requestID: requestID,
+                extraction: AudioSpeechRegionExtractionResult(
+                    speechRanges: [],
+                    duration: 3,
+                    detectorLabel: "WebRTC VAD (BSD)",
+                    detectorSource: "webrtc_vad_bsd",
+                    failureDescription: "vad_detector_failed"
+                ),
+                elapsedMilliseconds: 4,
+                isCancelled: false
+            ),
+            filename: "failed-vad.mov"
+        )
+
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(model.waveformVADProjectAssetResolvedCacheKey == nil)
+        #expect(!model.speechAnalysisProvenances.contains { $0.purpose == "vad_silence_boundaries" })
+        #expect(model.speechTimelineAnalysis == nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "waveform_speech_region_load_failed"
+                && fields["failure_category"] == .string("vad_detector_failed")
+                && fields["status"] == .string("failed")
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "waveform_speech_region_loaded"
+        })
+    }
+
+    @Test func whisperRuntimeStatusMapsToTruthfulEnsembleLaneStatus() {
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("complete") == .complete)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("empty") == .complete)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("running") == .running)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("cancelled") == .failed)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("failed") == .failed)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("unavailable") == .failed)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("disabled") == .off)
+        #expect(ContentViewModel.whisperRecognitionVADLaneStatus("unexpected") == .blocked)
+    }
+
+    @Test func staleRecognitionAndDownloadFinishesDoNotClearCurrentOwners() {
+        let model = ContentViewModel(previewMode: false)
+
+        let oldRecognitionID = model.beginWhisperRecognitionRequest()
+        let oldRecognitionTask = Task<Void, Never> {}
+        model.whisperUserRecognitionTask = oldRecognitionTask
+        let currentRecognitionID = model.beginWhisperRecognitionRequest()
+        let currentRecognitionTask = Task<Void, Never> {}
+        model.whisperUserRecognitionTask = currentRecognitionTask
+
+        model.finishWhisperRecognitionRequest(oldRecognitionID)
+        #expect(model.whisperRecognitionRequestID == currentRecognitionID)
+        #expect(model.whisperUserRecognitionTask != nil)
+        model.finishWhisperRecognitionRequest(currentRecognitionID)
+        #expect(model.whisperRecognitionRequestID == nil)
+        #expect(model.whisperUserRecognitionTask == nil)
+
+        let oldDownloadID = model.beginWhisperModelDownloadRequest()
+        let oldDownloadTask = Task<Void, Never> {}
+        model.whisperModelDownloadTask = oldDownloadTask
+        let currentDownloadID = model.beginWhisperModelDownloadRequest()
+        let currentDownloadTask = Task<Void, Never> {}
+        model.whisperModelDownloadTask = currentDownloadTask
+
+        model.finishWhisperModelDownloadRequest(oldDownloadID)
+        #expect(model.whisperModelDownloadRequestID == currentDownloadID)
+        #expect(model.whisperModelDownloadTask != nil)
+        model.finishWhisperModelDownloadRequest(currentDownloadID)
+        #expect(model.whisperModelDownloadRequestID == nil)
+        #expect(model.whisperModelDownloadTask == nil)
+    }
+
+    @Test func stoppingWithoutARecognitionOwnerDoesNotCancelManualDownloadProgress() {
+        let model = ContentViewModel(previewMode: false)
+        let progressTask = Task<Void, Never> {}
+        model.whisperModelDownloadProgressTask = progressTask
+        model.whisperModelDownloadProgressRequestID = nil
+
+        model.stopWhisperRecognition()
+
+        #expect(model.whisperModelDownloadProgressTask != nil)
+        model.whisperModelDownloadProgressTask?.cancel()
+        model.whisperModelDownloadProgressTask = nil
     }
 
     @Test func photoLibraryAutoCaptionStartUsesPlayerAssetWhenSelectedVideoURLNil() {

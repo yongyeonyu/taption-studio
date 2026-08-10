@@ -72,6 +72,7 @@ extension ContentViewModel {
                 reason: "media_open_started",
                 restoresProgressivePlayback: false
             )
+            clearSpeechAnalysisProjectState()
             // A direct media attach starts a new unsaved project. Its four
             // merged Auto Caption gates therefore start from the owner-selected
             // all-ON defaults instead of inheriting the previous project.

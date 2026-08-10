@@ -588,6 +588,13 @@ final class ContentViewModel: ObservableObject {
     /// captured so a project save can export the analysis as a project asset
     /// (`AISSProjectVADAssetStore`). Plain var — not render state.
     var waveformVADProjectAssetResolvedCacheKey: String?
+    /// Reopen-safe audit metadata for the current project's speech/silence and
+    /// word-boundary results. Plain metadata; never contains media or subtitle
+    /// text and does not trigger editor rendering.
+    var speechAnalysisProvenances: [SpeechAnalysisProvenance] = []
+    /// Immutable word/grapheme/silence evidence from the last completed Auto
+    /// Caption pass. Plain project state; UI surfaces consume snapshots later.
+    var speechTimelineAnalysis: SpeechTimelineAnalysis?
     var waveformPeaks: [Float] {
         get { waveformPresentationStore.state.peaks }
         set {
@@ -1324,9 +1331,12 @@ final class ContentViewModel: ObservableObject {
     )?
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
+    var whisperRecognitionRequestID: UUID?
     var whisperModelDownloadTask: Task<Void, Never>?
     var whisperModelDownloadModelID: WhisperRecognitionModelID?
+    var whisperModelDownloadRequestID: UUID?
     var whisperModelDownloadProgressTask: Task<Void, Never>?
+    var whisperModelDownloadProgressRequestID: UUID?
     var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?

@@ -1552,7 +1552,7 @@ extension ContentViewModelTests {
                 state: .stableDraft,
                 sourceWindowID: UUID()
             )
-        ], sequence: 2))
+        ], sequence: 2, isFinal: true))
 
         let generated = try #require(model.subtitles.first { $0.id == generatedID })
         let protected = try #require(model.subtitles.first { $0.id == protectedID })
@@ -1597,7 +1597,7 @@ extension ContentViewModelTests {
                 state: .stableDraft,
                 sourceWindowID: UUID()
             )
-        ]))
+        ], isFinal: true))
 
         let generated = try #require(model.subtitles.first { $0.id == generatedID })
         #expect(generated.start == FrameClockSync.time(for: 120, fps: fps))
@@ -1637,6 +1637,7 @@ extension ContentViewModelTests {
                     sourceWindowID: UUID()
                 )
             ],
+            isFinal: true,
             dlTimingProfile: learned
         ))
 
@@ -1653,7 +1654,7 @@ extension ContentViewModelTests {
         )
     }
 
-    @Test func whisperProgressiveFinalDLConsumesTheJobScopedVADSilenceGap() throws {
+    @Test func whisperProgressiveFinalBoundaryUsesAuthoritativeVADMidpoint() throws {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "whisper_progressive_review_snapshot" {
@@ -1691,20 +1692,25 @@ extension ContentViewModelTests {
                     sourceWindowID: UUID()
                 )
             ],
+            isFinal: true,
             dlTimingProfile: SubtitleDLTimingProfile.forLanguageTag("ko-KR"),
             vadSpeechRanges: [
                 RecognitionTimeRange(start: 0.2, end: 1.0),
                 RecognitionTimeRange(start: 1.5, end: 2.4)
-            ]
+            ],
+            vadAnalysisStatus: "complete"
         ))
 
         let first = try #require(model.subtitles.first { $0.id == firstID })
         let second = try #require(model.subtitles.first { $0.id == secondID })
-        #expect(first.end == 1.4)
-        #expect(second.start == 1.4)
+        let midpoint = FrameClockSync.time(for: 37, fps: 30)
+        #expect(first.end == midpoint)
+        #expect(second.start == midpoint)
         #expect(reviewFields.last?["dl_final_vad_speech_range_count"] == .int(2))
         #expect(reviewFields.last?["dl_final_vad_silence_gap_count"] == .int(1))
-        #expect(reviewFields.last?["dl_final_vad_silence_gap_adjustment_count"] == .int(1))
+        #expect(reviewFields.last?["dl_final_vad_silence_gap_adjustment_count"] == .int(0))
+        #expect(reviewFields.last?["dl_final_boundary_candidate_gap_count"] == .int(1))
+        #expect(reviewFields.last?["dl_final_midpoint_fallback_gap_count"] == .int(1))
     }
 
     @Test func whisperProgressiveCutBoundaryMagnetOffLeavesDLEdgesUnsnapped() throws {
@@ -1808,12 +1814,17 @@ extension ContentViewModelTests {
         #expect(source.contains("nonisolated private struct WhisperProgressiveSnapshotRowStats"))
         #expect(source.contains("nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats"))
         #expect(planSource.contains("let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)"))
-        #expect(planSource.contains("let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized("))
-        #expect(planSource.contains("let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet"))
-        #expect(planSource.contains("snapWhisperGeneratedSubtitleEdgesToCutBoundaries("))
-        #expect(planSource.contains("let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments"))
+        #expect(planSource.contains("let finalTiming = packet.isFinal"))
+        #expect(planSource.contains("? SubtitleAutoCaptionFinalTimingPipeline.finalized("))
+        #expect(planSource.contains(": SubtitleAutoCaptionFinalTimingResult("))
+        #expect(planSource.contains("boundaryDLDecisions: packet.boundaryDLDecisions"))
+        #expect(planSource.contains("exactCutFrames: appliesCutBoundaryMagnet"))
+        #expect(planSource.contains("let visibleGeneratedSegments = finalTiming.segments"))
         #expect(planSource.contains("let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce"))
-        #expect(planSource.contains("snappedEdgeCountsByID[segment.id]"))
+        #expect(planSource.contains("finalTiming.cutSnappedEdgeCountsByID[segment.id]"))
+        #expect(planSource.contains("provenances: speechAnalysisProvenances + finalTiming.boundaryProvenances"))
+        #expect(planSource.contains("boundaryDecisions: finalTiming.boundaryDecisions"))
+        #expect(source.contains("if packet.isFinal {\n            speechTimelineAnalysis = plan.speechTimelineAnalysis"))
         #expect(planSource.contains("let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)"))
         #expect(planSource.contains("let stableDraftRowCount = rowStats.stableDraftRowCount"))
         #expect(planSource.contains("let recognizingDraftRowCount = rowStats.recognizingDraftRowCount"))
@@ -1825,23 +1836,49 @@ extension ContentViewModelTests {
         #expect(!planSource.contains("shortDurationRowCount(in: generatedSegments)"))
         #expect(!planSource.contains("longDurationRowCount(in: generatedSegments)"))
         #expect(!planSource.contains("Set(packet.snapshot.rows.compactMap"))
-        let dlFinalRange = try #require(
-            planSource.range(of: "let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized(")
-        )
-        let cutMagnetRange = try #require(
-            planSource.range(of: "let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet")
+        let finalTimingRange = try #require(
+            planSource.range(of: "let finalTiming = packet.isFinal")
         )
         let publishInputRange = try #require(
-            planSource.range(of: "let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments")
+            planSource.range(of: "let visibleGeneratedSegments = finalTiming.segments")
         )
-        #expect(dlFinalRange.lowerBound < cutMagnetRange.lowerBound)
-        #expect(cutMagnetRange.lowerBound < publishInputRange.lowerBound)
+        #expect(finalTimingRange.lowerBound < publishInputRange.lowerBound)
+        #expect(!planSource.contains("snapWhisperGeneratedSubtitleEdgesToCutBoundaries("))
         #expect(!subtitleMappingSource.contains("WhisperSubtitlePackagingPolicy"))
         #expect(subtitleMappingSource.contains("return SubtitleSegment("))
         #expect(rowStatsSource.contains("for row in snapshot.rows"))
         #expect(rowStatsSource.contains("recognizingRowIDs.insert(row.id)"))
         #expect(overlapSource.contains("if range.end <= segment.start { continue }"))
         #expect(overlapSource.contains("if range.start >= segment.end { return false }"))
+    }
+
+    @Test func stt2FinalPacketIsPublishedExactlyOnceByMenuOwner() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        let menuOwner = try sourceSlice(
+            in: source,
+            from: "let stt1Result = try await consumeWhisperMenuSTT1ProgressiveStream(",
+            to: "if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition"
+        )
+        let stt1Stream = try sourceSlice(
+            in: source,
+            from: "private func consumeWhisperMenuSTT1ProgressiveStream(",
+            to: "private nonisolated static func whisperPacket("
+        )
+        let stt2Postpass = try sourceSlice(
+            in: source,
+            from: "private func performWhisperMenuSTT2Postpass(",
+            to: "private func performAppleSpeechTranscriberSTT2Postpass("
+        )
+
+        #expect(stt1Stream.contains("let publishedPacket = packet.isFinal"))
+        #expect(stt1Stream.contains("isFinal: false"))
+        #expect(stt1Stream.contains("if !defersFinalPublication, let finalPacket = lastPacket"))
+        #expect(menuOwner.contains("let finalPacket = stt2Postpass.finalPacket ?? lastPacket"))
+        #expect(menuOwner.components(separatedBy: "await applyWhisperProgressiveSnapshotPreparingOffMain(").count - 1 == 1)
+        #expect(stt2Postpass.contains("isFinal: true"))
+        #expect(!stt2Postpass.contains("applyWhisperProgressiveSnapshotPreparingOffMain("))
     }
 
     @Test func autoCaptionPrepublishPackagingDoesNotConsumeTheFinalDLPayload() throws {
@@ -1871,6 +1908,16 @@ extension ContentViewModelTests {
         #expect(stt2TimingContext.contains("dlTimingProfile: nil"))
         #expect(appleTimingContext.contains("dlTimingProfile: nil"))
         #expect(runtime.contains("dlTimingProfile: finalDLTimingProfile"))
+        #expect(
+            runtime.components(
+                separatedBy: "bridgesShortGapsBeforeFinalization: false"
+            ).count - 1 == 4
+        )
+        #expect(
+            apple.components(
+                separatedBy: "bridgesShortGapsBeforeFinalization: false"
+            ).count - 1 == 1
+        )
     }
 
     private func sourceText(_ path: String) throws -> String {

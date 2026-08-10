@@ -153,6 +153,39 @@ import Testing
         #expect(withCut.map(\.text) == rows.map(\.text))
     }
 
+    @Test func autoCaptionPackagingPreservesTheAcousticGapForFinalBoundaryOwner() {
+        let jobID = UUID()
+        let windowID = UUID()
+        let rows = [
+            RecognitionDraftSubtitlePacket(
+                id: UUID(), jobID: jobID, windowID: windowID,
+                start: 0.2, end: 1.0, text: "앞 문장?", isStable: true, sequence: 1
+            ),
+            RecognitionDraftSubtitlePacket(
+                id: UUID(), jobID: jobID, windowID: windowID,
+                start: 1.01, end: 2.4, text: "뒤 문장", isStable: true, sequence: 2
+            )
+        ]
+
+        let legacy = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: rows,
+            extendsForReadability: false
+        ).packets
+        let autoCaption = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: rows,
+            extendsForReadability: false,
+            bridgesShortGapsBeforeFinalization: false
+        ).packets
+
+        #expect(legacy.count == 2)
+        #expect(autoCaption.count == 2)
+        #expect(legacy[0].end == legacy[1].start)
+        #expect(autoCaption[0].end == 1.0)
+        #expect(autoCaption[1].start == 1.01)
+        #expect(autoCaption.map(\.text) == legacy.map(\.text))
+        #expect(autoCaption.map(\.id) == legacy.map(\.id))
+    }
+
     @Test func swiftLineBreakSplitAndMergeMatchSharedJSONFixture() throws {
         let url = try #require(fixtureURL(named: "packaging_cases"))
         let fixture = try JSONDecoder().decode(PackagingFixture.self, from: Data(contentsOf: url))

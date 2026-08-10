@@ -440,6 +440,7 @@ enum SpeechAutoCaptionSegmentMapper {
                 usesLoRA: usesLanguagePackagingPolicy
             ),
             extendsForReadability: false,
+            bridgesShortGapsBeforeFinalization: false,
             timing: timing
         )
         if recordsProbe {

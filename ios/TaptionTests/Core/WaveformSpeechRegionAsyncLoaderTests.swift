@@ -51,6 +51,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
 
     func testCancelledLoaderReturnsCancelledEmptySpeechExtraction() async {
         let ignoredRange = WaveformSpeechRange(start: 0, end: 1)
+        let startedAt = ProcessInfo.processInfo.systemUptime
         let request = WaveformSpeechRegionLoadRequest(
             requestID: UUID(),
             url: URL(fileURLWithPath: "/tmp/cancel-speech.mov"),
@@ -69,11 +70,20 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         }
         task.cancel()
         let result = await task.value
+        let cancellationLatency = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - startedAt
+        )
 
         XCTAssertTrue(result.isCancelled)
         XCTAssertEqual(result.requestID, request.requestID)
         XCTAssertTrue(result.extraction.speechRanges.isEmpty)
         XCTAssertEqual(result.extraction.duration, 10, accuracy: 0.0001)
+        XCTAssertLessThan(cancellationLatency, 0.25)
+        print(
+            "BENCHMARK vad_cancellation_synthetic latency_ms="
+                + "\(cancellationLatency * 1_000) active_result_ranges=0"
+        )
     }
 
     func testDetachedLoaderReusesMemoizedSpeechRegionsForSameFile() async throws {
@@ -133,6 +143,12 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
 
     func testDetachedLoaderReusesPersistedSpeechRegionsAfterMemoryCacheReset() async throws {
         let expectedRange = WaveformSpeechRange(start: 0.2, end: 0.9)
+        let expectedProvenance = AudioSpeechRegionExtractor.provenance(
+            sensitivitySettings: .default,
+            noiseSuppressionEnabled: false,
+            fusionStrategy: .adaptiveHysteresisZCRV1,
+            sourceFPS: 60_000.0 / 1_001.0
+        )
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("mp4")
@@ -146,13 +162,17 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
             requestID: UUID(),
             url: tempURL,
             sourceID: tempURL.lastPathComponent,
-            durationHint: 4
+            durationHint: 4,
+            fps: 60_000.0 / 1_001.0,
+            fusionStrategy: .adaptiveHysteresisZCRV1
         )
         let secondRequest = WaveformSpeechRegionLoadRequest(
             requestID: UUID(),
             url: tempURL,
             sourceID: tempURL.lastPathComponent,
-            durationHint: 4
+            durationHint: 4,
+            fps: 60_000.0 / 1_001.0,
+            fusionStrategy: .adaptiveHysteresisZCRV1
         )
 
         let first = await WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
@@ -161,7 +181,8 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
                 speechRanges: [expectedRange],
                 duration: 4,
                 detectorLabel: "WebRTC VAD",
-                detectorSource: "libfvad"
+                detectorSource: "libfvad",
+                provenance: expectedProvenance
             )
         }.value
         await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting(includeDisk: false)
@@ -171,7 +192,8 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
                 speechRanges: [WaveformSpeechRange(start: 8, end: 9)],
                 duration: 4,
                 detectorLabel: "WebRTC VAD",
-                detectorSource: "libfvad"
+                detectorSource: "libfvad",
+                provenance: expectedProvenance
             )
         }.value
 
@@ -181,6 +203,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         XCTAssertFalse(first.cacheHit)
         XCTAssertEqual(first.cacheSource, "extracted")
         XCTAssertEqual(second.extraction.speechRanges, [expectedRange])
+        XCTAssertEqual(second.extraction.provenance, expectedProvenance)
         XCTAssertTrue(second.cacheHit)
         XCTAssertEqual(second.cacheSource, "disk")
     }
@@ -370,6 +393,61 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(invocationCount, 2)
         XCTAssertEqual(first.extraction.speechRanges, [firstRange])
         XCTAssertFalse(first.cacheHit)
+        XCTAssertEqual(second.extraction.speechRanges, [secondRange])
+        XCTAssertFalse(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "extracted")
+    }
+
+    func testDetachedLoaderInvalidatesFrameNormalizedSpeechRegionsForSourceFPSChanges() async throws {
+        let firstRange = WaveformSpeechRange(start: 0.20, end: 0.92)
+        let secondRange = WaveformSpeechRange(start: 0.20, end: 0.90)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("speech-region-source-fps-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        let firstRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 24
+        )
+        let secondRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 60
+        )
+
+        let first = await WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [firstRange],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+        await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting(includeDisk: false)
+        let second = await WaveformSpeechRegionAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [secondRange],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 2)
+        XCTAssertEqual(first.extraction.speechRanges, [firstRange])
         XCTAssertEqual(second.extraction.speechRanges, [secondRange])
         XCTAssertFalse(second.cacheHit)
         XCTAssertEqual(second.cacheSource, "extracted")

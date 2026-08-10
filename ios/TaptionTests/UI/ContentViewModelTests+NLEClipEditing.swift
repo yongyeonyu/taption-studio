@@ -748,6 +748,47 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func staleCombinedWaveformSpeechRegionResultDoesNotClearCurrentTask() {
+        let model = ContentViewModel(previewMode: false)
+        model.waveformRequestID = UUID()
+        _ = model.waveformSpeechRegionSession.beginRequest()
+        let staleWaveformID = UUID()
+        let staleSpeechID = UUID()
+        let staleResult = WaveformSpeechRegionCombinedLoadResult(
+            waveform: WaveformAsyncLoader.makeResult(
+                requestID: staleWaveformID,
+                sourceID: "stale",
+                durationHint: 1,
+                fps: 30,
+                waveform: WaveformPeakResult(waveform: [0.5], duration: 1),
+                elapsedMilliseconds: 1
+            ),
+            speechRegion: WaveformSpeechRegionLoadResult(
+                requestID: staleSpeechID,
+                extraction: AudioSpeechRegionExtractionResult(
+                    speechRanges: [],
+                    duration: 1,
+                    detectorLabel: "stale",
+                    detectorSource: "stale"
+                ),
+                elapsedMilliseconds: 1,
+                isCancelled: false
+            ),
+            usedCombinedReader: true,
+            cacheHit: false
+        )
+        let currentTask = Task<WaveformSpeechRegionCombinedLoadResult, Never> {
+            staleResult
+        }
+        model.waveformSpeechRegionCombinedLoadTask = currentTask
+
+        model.applyCombinedWaveformSpeechRegionLoadResult(staleResult, filename: "stale.mov")
+
+        #expect(model.waveformSpeechRegionCombinedLoadTask != nil)
+        model.waveformSpeechRegionCombinedLoadTask?.cancel()
+        model.waveformSpeechRegionCombinedLoadTask = nil
+    }
+
     @Test func selectedNLEClipMoveReordersAdjacentClipAndLogsLatency() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

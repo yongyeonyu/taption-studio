@@ -77,6 +77,38 @@ struct SubtitleTimingPolicyTests {
         )
     }
 
+    private func boundaryDLProvenance(
+        strategyID: String = "fixture.boundary_dl",
+        artifactSHA256: String = String(repeating: "b", count: 64),
+        codeLicense: String = "MIT",
+        modelLicense: String = "MIT"
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary_dl",
+            strategyID: strategyID,
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture",
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: 30,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "subtitle_boundary_model",
+                    engineID: "fixture.local_coreml",
+                    engineVersion: "1",
+                    modelID: "fixture-boundary",
+                    modelVersion: "1",
+                    artifactSHA256: artifactSHA256,
+                    codeLicense: codeLicense,
+                    modelLicense: modelLicense,
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(key: "offline", value: "true")
+            ]
+        )
+    }
+
     // MARK: Kill switch
 
     @Test func killSwitchShipsEnabledAndOnlyExplicitOffValuesDisableTheStage() {
@@ -295,6 +327,384 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.vadSilenceGapAdjustmentCount == 0)
     }
 
+    // MARK: Final Auto Caption boundary owner
+
+    @Test func finalBoundaryUsesExact5050MidpointWhenNoVerifiedDLValueExists() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let input = [
+            SubtitleSegment(
+                id: leftID, index: 1, start: 0.2, end: 1.0,
+                text: "앞 자막", speaker: "speaker-a"
+            ),
+            SubtitleSegment(
+                id: rightID, index: 2, start: 1.4, end: 2.4,
+                text: "뒤 자막", speaker: "speaker-b"
+            )
+        ]
+
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 0.8),
+                RecognitionTimeRange(start: 1.4, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 33)
+        #expect(result.segments.map(\.id) == input.map(\.id))
+        #expect(result.segments.map(\.text) == input.map(\.text))
+        #expect(result.segments.map(\.speaker) == input.map(\.speaker))
+        #expect(result.metrics.boundaryCandidateGapCount == 1)
+        #expect(result.metrics.boundaryDLAlignedGapCount == 0)
+        #expect(result.metrics.boundaryDLFallbackGapCount == 1)
+        #expect(result.metrics.midpointFallbackGapCount == 1)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .midpointFallback)
+        #expect(decision.boundaryDLStatus == .notRun)
+        #expect(decision.leftEndFrameBeforeResolution == 24)
+        #expect(decision.rightStartFrameBeforeResolution == 42)
+        #expect(decision.resolvedBoundaryFrame == 33)
+    }
+
+    @Test func invalidLearnedProfileCannotDisableTheMidpointFallback() throws {
+        let invalidProfile = SubtitleDLTimingProfile(
+            profileID: "invalid",
+            policyVersion: "test",
+            sourceSHA256: String(repeating: "a", count: 64),
+            hardMaxDurationMinSec: 2.8,
+            hardMaxDurationSec: 3.2,
+            minDurationSec: 0.3,
+            maxCPS: 10,
+            wordGapBreakSec: .nan,
+            maximumGapBridgeSec: 5,
+            gapBridgeDirection: .extendPreviousEnd,
+            allowsSubtitleStartAdjustment: true,
+            allowsSubtitleEndAdjustment: true,
+            allowsSubtitleSpacingAdjustment: true,
+            immutableCutAlignedEdges: true
+        )
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: invalidProfile,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.4, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(try #require(result.boundaryDecisions.first).resolvedBoundaryFrame == 36)
+        #expect(result.metrics.profileApplied == false)
+    }
+
+    @Test func nonAuthoritativeVADStatusCannotResolveFinalBoundary() {
+        let input = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+            SubtitleSegment(index: 2, start: 1.4, end: 2.4, text: "뒤")
+        ]
+        for status in ["unavailable", "failed", "cancelled", "empty"] {
+            let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+                input,
+                profile: nil,
+                boundaryDLDecisions: [],
+                framesPerSecond: 30,
+                exactCutFrames: [],
+                cutSnapThresholdFrames: 6,
+                vadSpeechRanges: [
+                    RecognitionTimeRange(start: 0.2, end: 1.0),
+                    RecognitionTimeRange(start: 1.4, end: 2.4)
+                ],
+                vadAnalysisStatus: status,
+                totalFrames: 300
+            )
+            #expect(result.segments == input)
+            #expect(result.boundaryDecisions.isEmpty)
+            #expect(result.metrics.boundaryCandidateGapCount == 0)
+        }
+    }
+
+    @Test func finalBoundaryUsesVerifiedLocalDLFrameInsteadOfMidpoint() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let provenance = boundaryDLProvenance()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 39,
+                    confidence: 0.91,
+                    provenance: provenance
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.4, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 39)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 39)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .boundaryDL)
+        #expect(decision.boundaryDLStatus == .value)
+        #expect(decision.boundaryDLStrategyID == provenance.strategyID)
+        #expect(decision.confidence == 0.91)
+        #expect(result.metrics.boundaryDLAlignedGapCount == 1)
+        #expect(result.metrics.midpointFallbackGapCount == 0)
+    }
+
+    @Test func restrictedOrUnapprovedBoundaryLicensesFailClosedToMidpoint() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        for (codeLicense, modelLicense) in [
+            ("AGPL-3.0", "MIT"),
+            ("MIT", "GPL-3.0"),
+            ("MIT", "CC-BY-NC-4.0"),
+            ("custom-commercial-approval-pending", "MIT")
+        ] {
+            let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+                [
+                    SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                    SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+                ],
+                profile: nil,
+                boundaryDLDecisions: [
+                    SubtitleBoundaryDLDecision(
+                        leftSegmentID: leftID,
+                        rightSegmentID: rightID,
+                        status: .value,
+                        boundaryFrame: 39,
+                        confidence: 0.99,
+                        provenance: boundaryDLProvenance(
+                            codeLicense: codeLicense,
+                            modelLicense: modelLicense
+                        )
+                    )
+                ],
+                framesPerSecond: 30,
+                exactCutFrames: [],
+                cutSnapThresholdFrames: 6,
+                vadSpeechRanges: [
+                    RecognitionTimeRange(start: 0.2, end: 1.0),
+                    RecognitionTimeRange(start: 1.4, end: 2.4)
+                ],
+                vadAnalysisStatus: "complete",
+                totalFrames: 300
+            )
+
+            #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+            let decision = try #require(result.boundaryDecisions.first)
+            #expect(decision.source == .midpointFallback)
+            #expect(decision.boundaryDLStatus == .invalid)
+        }
+    }
+
+    @Test func unverifiedBoundaryArtifactFailsClosedToMidpoint() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 39,
+                    confidence: 0.99,
+                    provenance: boundaryDLProvenance(artifactSHA256: "unverified")
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.4, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .midpointFallback)
+        #expect(decision.boundaryDLStatus == .invalid)
+    }
+
+    @Test func exactCutFinalizerOverridesDLAndIsTheLastTimingMutation() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "컷 전"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.6, end: 2.4, text: "컷 후")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 36,
+                    confidence: 0.95,
+                    provenance: boundaryDLProvenance()
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [46],
+            cutSnapThresholdFrames: 1,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.6, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        // The cut is well outside the ordinary one-frame magnet threshold but
+        // remains inside this eligible short gap, so final cut sovereignty wins.
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 46)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 46)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .exactCut)
+        #expect(decision.resolvedBoundaryFrame == 46)
+        #expect(decision.boundaryDLStatus == .value)
+        #expect(decision.flags.contains("exact_cut_final_override"))
+        #expect(result.metrics.exactCutOverrideGapCount == 1)
+    }
+
+    @Test func oddFrameGapMidpointIsDeterministicAndLongSilenceRemainsVisible() throws {
+        let short = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(index: 2, start: 41.0 / 30.0, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 41.0 / 30.0, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+        #expect(try #require(short.boundaryDecisions.first).resolvedBoundaryFrame == 35)
+
+        let longInput = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+            SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "뒤")
+        ]
+        let long = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            longInput,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 2.0, end: 3.0)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+        #expect(long.segments == longInput)
+        #expect(long.boundaryDecisions.isEmpty)
+    }
+
+    @Test func finalBoundaryDecisionAndProvenanceRoundTripWithSpeechTimeline() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let timing = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.4, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+        let analysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.4, end: 2.4)
+            ],
+            vadStatus: "complete",
+            subtitleCues: timing.segments,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 300,
+            sourceFrameMaps: [],
+            provenances: timing.boundaryProvenances + [
+                AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: .default,
+                    noiseSuppressionEnabled: false,
+                    sourceFPS: 30
+                )
+            ],
+            boundaryDecisions: timing.boundaryDecisions
+        ))
+
+        #expect(analysis.boundaryDecisions == timing.boundaryDecisions)
+        let encoded = try JSONEncoder().encode(analysis)
+        #expect(try JSONDecoder().decode(SpeechTimelineAnalysis.self, from: encoded) == analysis)
+
+        var legacyJSON = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        legacyJSON.removeValue(forKey: "boundaryDecisions")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyJSON)
+        #expect(try JSONDecoder().decode(
+            SpeechTimelineAnalysis.self,
+            from: legacyData
+        ).boundaryDecisions == nil)
+    }
+
     // MARK: S2 ① word-boundary snapping
 
     @Test func cueEdgesSnapOntoDecoderWordBoundaries() {
@@ -328,6 +738,240 @@ struct SubtitleTimingPolicyTests {
         )
         #expect(table.starts == [1.52])
         #expect(table.ends == [2.08])
+    }
+
+    @Test func decoderWordEvidencePreservesExactTextTokensAndTimelineOffset() {
+        let source = SubtitleWordTiming(
+            text: " 한",
+            tokenIDs: [101, 202],
+            provenanceStrategyID: "fixture_word_strategy",
+            start: 0.25,
+            end: 0.75,
+            probability: 0.84
+        )
+        let mapped = WhisperKitRecognitionRuntime.subtitleWordTimings(
+            fromDecodedSegments: [
+                WhisperRecognitionDecodedSegment(
+                    start: 0,
+                    end: 1,
+                    text: " 한",
+                    wordTimings: [source],
+                    wordTokenCount: 2
+                )
+            ],
+            timeOffset: 3
+        )
+
+        #expect(mapped.count == 1)
+        #expect(mapped[0].text == " 한")
+        #expect(mapped[0].tokenIDs == [101, 202])
+        #expect(mapped[0].provenanceStrategyID == "fixture_word_strategy")
+        #expect(mapped[0].start == 3.25)
+        #expect(mapped[0].end == 3.75)
+        #expect(mapped[0].probability == 0.84)
+    }
+
+    @Test func timingContextAttributesWordsToTheirProducingStrategy() {
+        let provenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fixture_whisper_attention",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            components: [],
+            parameters: []
+        )
+        let attributed = SubtitleTimingRefinementContext(
+            policy: .shippingDefault,
+            languageTag: "ko-KR",
+            wordBoundaryProvenance: provenance
+        ).withWordTimings(
+            [SubtitleWordTiming(start: 1, end: 2, probability: 0.8)],
+            elapsed: 0.1,
+            alignmentRuns: 1,
+            supported: true
+        )
+
+        #expect(attributed.wordTimings.first?.provenanceStrategyID == provenance.strategyID)
+    }
+
+    @Test func speechTimelineSourceFrameMapUsesRetimeSpanInsteadOfFPSRatio() {
+        let fast = SpeechTimelineSourceFrameMap(
+            clipID: "fast",
+            sourceID: "source-fast",
+            canonicalFrameRate: SpeechTimelineFrameRate(fps: 30),
+            canonicalFrameRange: SpeechTimelineFrameRange(start: 90, end: 120),
+            sourceFrameRate: SpeechTimelineFrameRate(fps: 30),
+            sourceFrameRange: SpeechTimelineFrameRange(start: 1_000, end: 1_060)
+        )
+        #expect(fast.sourceFrame(forCanonicalFrame: 80) == 1_000)
+        #expect(fast.sourceFrame(forCanonicalFrame: 90) == 1_000)
+        #expect(fast.sourceFrame(forCanonicalFrame: 105) == 1_030)
+        #expect(fast.sourceFrame(forCanonicalFrame: 120) == 1_060)
+        #expect(fast.sourceFrame(forCanonicalFrame: 130) == 1_060)
+
+        let slow = SpeechTimelineSourceFrameMap(
+            clipID: "slow",
+            sourceID: "source-slow",
+            canonicalFrameRate: SpeechTimelineFrameRate(fps: 30),
+            canonicalFrameRange: SpeechTimelineFrameRange(start: 0, end: 60),
+            sourceFrameRate: SpeechTimelineFrameRate(fps: 30),
+            sourceFrameRange: SpeechTimelineFrameRange(start: 200, end: 230)
+        )
+        #expect(slow.sourceFrame(forCanonicalFrame: 0) == 200)
+        #expect(slow.sourceFrame(forCanonicalFrame: 30) == 215)
+        #expect(slow.sourceFrame(forCanonicalFrame: 60) == 230)
+    }
+
+    @Test func speechTimelineBuildsWordsUnicodeGraphemesSilenceAndSourceFrames() throws {
+        let decomposedHan = " \u{1112}\u{1161}\u{11AB}"
+        let wordProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fixture_whisper_attention",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [],
+            parameters: []
+        )
+        let vadProvenance = SpeechAnalysisProvenance(
+            purpose: "vad_silence_boundaries",
+            strategyID: "fixture_libfvad",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [],
+            parameters: []
+        )
+        let competingWordProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "competing_stt2_segment_boundary",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [],
+            parameters: [
+                SpeechAnalysisParameter(key: "word_boundary_available", value: "false")
+            ]
+        )
+        let analysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [
+                SubtitleWordTiming(
+                    text: decomposedHan,
+                    tokenIDs: [11],
+                    provenanceStrategyID: wordProvenance.strategyID,
+                    start: 1,
+                    end: 1.5,
+                    probability: 0.9
+                ),
+                SubtitleWordTiming(
+                    text: "글!",
+                    tokenIDs: [12, 13],
+                    provenanceStrategyID: wordProvenance.strategyID,
+                    start: 2,
+                    end: 3,
+                    probability: 0.8
+                )
+            ],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 1, end: 1.5),
+                RecognitionTimeRange(start: 2, end: 3)
+            ],
+            vadStatus: "complete",
+            subtitleCues: [
+                SubtitleSegment(index: 1, start: 1, end: 3, text: "한글!")
+            ],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 300,
+            sourceFrameMaps: [
+                SpeechTimelineSourceFrameMap(
+                    clipID: "clip-1",
+                    sourceID: "source-1",
+                    canonicalFrameRate: SpeechTimelineFrameRate(fps: 30),
+                    canonicalFrameRange: SpeechTimelineFrameRange(start: 0, end: 300),
+                    sourceFrameRate: SpeechTimelineFrameRate(fps: 60),
+                    sourceFrameRange: SpeechTimelineFrameRange(start: 120, end: 720)
+                )
+            ],
+            provenances: [competingWordProvenance, wordProvenance, vadProvenance]
+        ))
+
+        #expect(analysis.schema == SpeechTimelineAnalysis.currentSchema)
+        #expect(analysis.wordCount == 2)
+        #expect(analysis.graphemeCount == 3)
+        #expect(analysis.silenceCount == 3)
+        #expect(analysis.unknownCount == 0)
+        #expect(analysis.subtitleCues.map(\.text) == ["한글!"])
+        #expect(analysis.recognizedWordText == decomposedHan + "글!")
+        #expect(analysis.provenanceTable.map(\.provenance.purpose) == [
+            "grapheme_boundary", "vad_silence_boundaries", "word_boundary", "word_boundary"
+        ])
+
+        let words = analysis.units.filter { $0.kind == .word }
+        #expect(words[0].text == decomposedHan)
+        #expect(words[0].tokenIDs == [11])
+        #expect(words[0].canonicalFrameRange == SpeechTimelineFrameRange(start: 30, end: 45))
+        #expect(words[0].sourceFrameSpans.first?.sourceFrameRange == SpeechTimelineFrameRange(start: 180, end: 210))
+        #expect(words.allSatisfy { $0.timingQuality == .alignedAcoustic })
+        #expect(words.allSatisfy { word in
+            analysis.provenanceTable.first { $0.id == word.provenanceID }?
+                .provenance.strategyID == wordProvenance.strategyID
+        })
+
+        let graphemes = analysis.units.filter { $0.kind == .grapheme }
+        #expect(graphemes[0].text == String(decomposedHan.dropFirst()))
+        #expect(graphemes.allSatisfy { $0.timingQuality == .estimatedProportional })
+        #expect(graphemes.allSatisfy { $0.flags.contains("not_acoustically_recognized") })
+        #expect(graphemes.allSatisfy { grapheme in
+            analysis.provenanceTable.first { $0.id == grapheme.provenanceID }?
+                .provenance.parameters.contains {
+                    $0.key == "parent_word_strategy_id"
+                        && $0.value == wordProvenance.strategyID
+                } == true
+        })
+
+        let silences = analysis.units.filter { $0.kind == .silence }
+        #expect(silences.map(\.canonicalFrameRange) == [
+            SpeechTimelineFrameRange(start: 0, end: 30),
+            SpeechTimelineFrameRange(start: 45, end: 60),
+            SpeechTimelineFrameRange(start: 90, end: 300)
+        ])
+
+        let encoded = try JSONEncoder().encode(analysis)
+        #expect(try JSONDecoder().decode(SpeechTimelineAnalysis.self, from: encoded) == analysis)
+    }
+
+    @Test func speechTimelineDistinguishesPureSilenceFromUnanalysedAudio() throws {
+        let pureSilence = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "empty",
+            subtitleCues: [],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 90,
+            sourceFrameMaps: [],
+            provenances: []
+        ))
+        let unavailable = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: [],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 90,
+            sourceFrameMaps: [],
+            provenances: []
+        ))
+
+        #expect(pureSilence.silenceCount == 1)
+        #expect(pureSilence.unknownCount == 0)
+        #expect(pureSilence.units[0].canonicalFrameRange == SpeechTimelineFrameRange(start: 0, end: 90))
+        #expect(pureSilence.units[0].flags.contains("whole_media_silence"))
+        #expect(unavailable.silenceCount == 0)
+        #expect(unavailable.unknownCount == 1)
+        #expect(unavailable.units[0].flags.contains("not_classified_as_silence"))
     }
 
     @Test func aWordBoundaryFartherAwayThanTheSnapWindowIsIgnored() {
@@ -370,6 +1014,45 @@ struct SubtitleTimingPolicyTests {
         #expect(abs(result.packets[0].end - 2.08) < 1e-9)
         #expect(result.metrics.wordBoundarySnapCount == 2)
         #expect(result.metrics.speechEdgeSnapCount == 0)
+    }
+
+    @Test func deterministicWordBoundaryFixtureReportsMAEWithoutChangingText() {
+        let expectedStart = 0.92
+        let expectedEnd = 2.08
+        // Keep this fixture below the CPS repair threshold so it measures only
+        // decoder-boundary snapping rather than the independent readability rail.
+        let original = packet(1.00, 2.00, "Text stays")
+        let result = SubtitleTimingRefinementPipeline.refined(
+            [original],
+            profile: .genericInitial,
+            context: context(
+                words: [
+                    SubtitleWordTiming(
+                        start: expectedStart,
+                        end: expectedEnd,
+                        probability: 0.9
+                    )
+                ],
+                fps: 25
+            )
+        )
+        let refined = result.packets[0]
+        let baselineMAE = (
+            abs(original.start - expectedStart) + abs(original.end - expectedEnd)
+        ) / 2
+        let refinedMAE = (
+            abs(refined.start - expectedStart) + abs(refined.end - expectedEnd)
+        ) / 2
+
+        #expect(refined.text == original.text)
+        #expect(refinedMAE < baselineMAE)
+        #expect(refinedMAE < 1e-9)
+        print(
+            "BENCHMARK word_boundary_synthetic fps=25 "
+                + "baseline_mae_sec=\(baselineMAE) refined_mae_sec=\(refinedMAE) "
+                + "baseline_mae_frames=\(baselineMAE * 25) "
+                + "refined_mae_frames=\(refinedMAE * 25) text_unchanged=true"
+        )
     }
 
     @Test func anEdgeIsNeverMovedFartherThanTheMaximumShiftRail() {

@@ -42,6 +42,8 @@ struct EditorCloseRestorePoint {
         var waveformCache: WaveformLowResolutionCache
         var waveformLoadState: WaveformLoadState
         var waveformVADProjectAssetResolvedCacheKey: String?
+        var speechAnalysisProvenances: [SpeechAnalysisProvenance]
+        var speechTimelineAnalysis: SpeechTimelineAnalysis?
         var timelineMarkers: TimelineMarkerStore
         var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
         var nleTimelineClips: [AISSProjectMappedClip]
@@ -68,6 +70,9 @@ struct EditorCloseRestorePoint {
         var sourceSubtitleOverlays: [String: NLESourceSubtitleOverlay]
         var projectSourceSubtitleStructureEnabled: Bool
         var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange]
+        var waveformVADProjectAssetResolvedCacheKey: String?
+        var speechAnalysisProvenances: [SpeechAnalysisProvenance]
+        var speechTimelineAnalysis: SpeechTimelineAnalysis?
         /// The whole per-edit undo stack, which the close wipes.
         var subtitleEditHistory: SubtitleEditHistory
         var savedSubtitleBaseline: SubtitleSavedChangeBaseline
@@ -96,6 +101,8 @@ struct EditorCloseRestorePoint {
             counts["markers"] = video.timelineMarkers.markers.count
             counts["nle_runtime_assets"] = video.nleRuntimeAssetByClipID.count
             counts["retained_source_leases"] = video.retainedNLESecurityScopedSourceURLByKey.count
+            counts["speech_provenances"] = video.speechAnalysisProvenances.count
+            counts["speech_timeline_analysis"] = video.speechTimelineAnalysis == nil ? 0 : 1
         }
         if let subtitle {
             counts["subtitles"] = subtitle.subtitles.count
@@ -104,6 +111,9 @@ struct EditorCloseRestorePoint {
             counts["source_subtitle_overlays"] = subtitle.sourceSubtitleOverlays.count
             counts["undo_entries"] = subtitle.subtitleEditHistory.undoCount
             counts["redo_entries"] = subtitle.subtitleEditHistory.redoCount
+            counts["vad_cache_key"] = subtitle.waveformVADProjectAssetResolvedCacheKey == nil ? 0 : 1
+            counts["speech_provenances"] = subtitle.speechAnalysisProvenances.count
+            counts["speech_timeline_analysis"] = subtitle.speechTimelineAnalysis == nil ? 0 : 1
         }
         return counts
     }

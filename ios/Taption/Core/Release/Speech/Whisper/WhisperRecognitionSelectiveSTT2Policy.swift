@@ -356,6 +356,7 @@ nonisolated enum WhisperRecognitionSelectiveSTT2Planner {
 
 nonisolated struct WhisperRecognitionSelectiveSTT2AssemblyResult: Equatable, Sendable {
     let finalRows: [WhisperRecognitionDraftRow]
+    let stt2SelectedRowIDs: Set<UUID>
     let replacedRowCount: Int
     let insertedRowCount: Int
     let candidateRowCount: Int
@@ -377,6 +378,7 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
         guard mode == .selective else {
             return .init(
                 finalRows: stt1Rows,
+                stt2SelectedRowIDs: [],
                 replacedRowCount: 0,
                 insertedRowCount: 0,
                 candidateRowCount: stt2Rows.count
@@ -384,6 +386,7 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
         }
         let orderedCandidates = stt2Rows.sorted(by: rowOrder)
         var consumedCandidateIDs: Set<UUID> = []
+        var stt2SelectedRowIDs: Set<UUID> = []
         var replacedCount = 0
         var finalRows = stt1Rows.map { row -> WhisperRecognitionDraftRow in
             guard row.state != .userEdited,
@@ -396,6 +399,7 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
                 return row
             }
             consumedCandidateIDs.insert(candidate.id)
+            stt2SelectedRowIDs.insert(row.id)
             replacedCount += 1
             return WhisperRecognitionDraftRow(
                 id: row.id,
@@ -433,15 +437,58 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
                     sourceWindowID: candidate.sourceWindowID
                 )
             )
+            stt2SelectedRowIDs.insert(candidate.id)
             insertedCount += 1
         }
         finalRows.sort(by: rowOrder)
         return .init(
             finalRows: finalRows,
+            stt2SelectedRowIDs: stt2SelectedRowIDs,
             replacedRowCount: replacedCount,
             insertedRowCount: insertedCount,
             candidateRowCount: stt2Rows.count
         )
+    }
+
+    static func assembledWordTimings(
+        stt1WordTimings: [SubtitleWordTiming],
+        stt2WordTimings: [SubtitleWordTiming],
+        finalRows: [WhisperRecognitionDraftRow],
+        stt2SelectedRowIDs: Set<UUID>
+    ) -> [SubtitleWordTiming] {
+        let stt2Rows = finalRows
+            .filter { stt2SelectedRowIDs.contains($0.id) }
+            .sorted(by: rowOrder)
+        func isOwnedBySelectedSTT2Row(_ timing: SubtitleWordTiming) -> Bool {
+            let midpoint = timing.start + ((timing.end - timing.start) / 2)
+            return stt2Rows.contains { row in
+                midpoint >= row.start && midpoint < row.end
+            }
+        }
+        // Preserve raw STT1 decoder evidence outside replaced/inserted STT2
+        // ownership. Midpoint ownership makes a word crossing the replacement
+        // edge belong to exactly one lane instead of duplicating both sources.
+        let selected = stt1WordTimings.filter { !isOwnedBySelectedSTT2Row($0) }
+            + stt2WordTimings.filter(isOwnedBySelectedSTT2Row)
+        var seen: Set<String> = []
+        return selected
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                if lhs.provenanceStrategyID != rhs.provenanceStrategyID {
+                    return (lhs.provenanceStrategyID ?? "") < (rhs.provenanceStrategyID ?? "")
+                }
+                return lhs.text < rhs.text
+            }
+            .filter { timing in
+                seen.insert([
+                    String(timing.start.bitPattern),
+                    String(timing.end.bitPattern),
+                    timing.provenanceStrategyID ?? "",
+                    timing.text,
+                    timing.tokenIDs.map(String.init).joined(separator: ",")
+                ].joined(separator: "|" )).inserted
+            }
     }
 
     private static func bestCandidate(

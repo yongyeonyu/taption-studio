@@ -256,6 +256,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
                 duration: result.duration,
                 detectorLabel: result.detectorLabel,
                 detectorSource: result.detectorSource,
+                provenance: result.provenance,
                 failureDescription: result.failureDescription
             )
         }
@@ -274,6 +275,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             duration: videoDuration,
             detectorLabel: result.detectorLabel,
             detectorSource: result.detectorSource,
+            provenance: result.provenance,
             failureDescription: result.failureDescription
         )
     }

@@ -249,7 +249,7 @@ struct AppleSpeechAutoCaptionPlanTests {
         #expect(chunks.map(\.text) == ["First", "Second"])
     }
 
-    @Test func finalPacketCarriesAppleSegmentsIntoExistingSubtitlePublishPipeline() {
+    @Test func finalPacketCarriesAppleSegmentsIntoExistingSubtitlePublishPipeline() throws {
         let segments = SpeechAutoCaptionSegmentMapper.subtitleSegments(
             from: [
                 AppleSpeechTranscriptionChunk(
@@ -265,7 +265,8 @@ struct AppleSpeechAutoCaptionPlanTests {
             segments: segments,
             duration: 10,
             resolvedLocaleIdentifier: "en-US",
-            audioPreprocessingMetrics: nil
+            audioPreprocessingMetrics: nil,
+            timelineFramesPerSecond: 29.97
         )
 
         #expect(packet.isFinal)
@@ -275,5 +276,15 @@ struct AppleSpeechAutoCaptionPlanTests {
         #expect(packet.snapshot.rows.map(\.text) == ["Apple row"])
         #expect(packet.snapshot.rows.allSatisfy { $0.state == .stableDraft })
         #expect(packet.windowRange == RecognitionTimeRange(start: 0, end: 10))
+        let provenance = try #require(packet.speechAnalysisProvenances.first)
+        #expect(provenance.purpose == "word_boundary")
+        #expect(provenance.strategyID == "apple_speechtranscriber_system_segmentation")
+        #expect(provenance.sourceFPS == 29.97)
+        #expect(provenance.components.first?.artifactSHA256 == "unavailable_system_managed")
+        #expect(
+            provenance.parameters.contains {
+                $0.key == "word_boundary_available" && $0.value == "false"
+            }
+        )
     }
 }

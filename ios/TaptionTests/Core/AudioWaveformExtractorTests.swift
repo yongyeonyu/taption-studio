@@ -644,7 +644,7 @@ final class AudioWaveformExtractorTests: XCTestCase {
             sampleRate: 16_000,
             durationLimit: 3.25,
             sensitivitySettings: .default,
-            detectSpeechRanges: { _, _, _, _ in
+            detectSpeechRanges: { _, _, _, _, _, _ in
                 throw VoiceInputWebRTCVADStreamError.invalidFrame
             }
         )
@@ -653,6 +653,49 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(result.duration, 3.25, accuracy: 0.0001)
         XCTAssertEqual(result.detectorLabel, VoiceInputWebRTCVADBackend.defaultDetectorLabel)
         XCTAssertEqual(result.detectorSource, VoiceInputWebRTCVADBackend.detectorSource)
+        XCTAssertEqual(result.failureDescription, "vad_detector_failed")
+    }
+
+    func testCombinedWaveformPassesOriginalPCMAndOneNoiseSuppressionRequestToDetector() {
+        let samples: [Int16] = [101, -202, 303]
+        var capturedSamples: [Int16] = []
+        var capturedNoiseSuppression = false
+        var capturedStrategy: AudioSpeechRegionFusionStrategy?
+
+        let result = AudioWaveformSpeechExtractor.speechResultForCombinedWaveform(
+            fromMonoPCMInt16: samples,
+            sampleRate: 16_000,
+            durationLimit: 1,
+            sensitivitySettings: .default,
+            noiseSuppressionEnabled: true,
+            fusionStrategy: .adaptiveHysteresisZCRV1,
+            detectSpeechRanges: { samples, _, duration, settings, noiseSuppressionEnabled, strategy in
+                capturedSamples = samples
+                capturedNoiseSuppression = noiseSuppressionEnabled
+                capturedStrategy = strategy
+                return AudioSpeechRegionExtractionResult(
+                    speechRanges: [],
+                    duration: duration,
+                    detectorLabel: AudioSpeechRegionExtractor.detectorLabel(
+                        noiseSuppressionEnabled: noiseSuppressionEnabled
+                    ),
+                    detectorSource: AudioSpeechRegionExtractor.detectorSource(
+                        noiseSuppressionEnabled: noiseSuppressionEnabled
+                    ),
+                    provenance: AudioSpeechRegionExtractor.provenance(
+                        sensitivitySettings: settings,
+                        noiseSuppressionEnabled: noiseSuppressionEnabled,
+                        fusionStrategy: strategy
+                    )
+                )
+            }
+        )
+
+        XCTAssertEqual(capturedSamples, samples)
+        XCTAssertTrue(capturedNoiseSuppression)
+        XCTAssertEqual(capturedStrategy, .adaptiveHysteresisZCRV1)
+        XCTAssertEqual(result.provenance.strategyID, "webrtc_adaptive_dsp_conservative")
+        XCTAssertTrue(result.provenance.components.contains { $0.engineID == "webrtc-audio-processing" })
     }
 
     private func makeToneAudio(

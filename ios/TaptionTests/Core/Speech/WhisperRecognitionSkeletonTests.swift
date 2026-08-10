@@ -218,6 +218,47 @@ struct WhisperRecognitionSkeletonTests {
         #expect(SpeakerPresentation.slotIfKnown(for: segments[1].speaker)?.colorHex == "#75C76B")
     }
 
+    @Test func progressiveSnapshotsCarryCumulativeWordAndTokenEvidence() {
+        let jobID = UUID()
+        let first = WhisperRecognitionProgressiveWindow(
+            id: UUID(),
+            timeRange: RecognitionTimeRange(start: 0, end: 2),
+            sequence: 1
+        )
+        let second = WhisperRecognitionProgressiveWindow(
+            id: UUID(),
+            timeRange: RecognitionTimeRange(start: 2, end: 4),
+            sequence: 2
+        )
+        var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
+        _ = coordinator.startWindow(first, jobID: jobID)
+        coordinator.applyWordTimings([
+            SubtitleWordTiming(
+                text: " 첫",
+                tokenIDs: [10],
+                start: 0.5,
+                end: 1,
+                probability: 0.9
+            )
+        ])
+        let firstSnapshot = coordinator.completeWindow(first, jobID: jobID)
+        _ = coordinator.startWindow(second, jobID: jobID)
+        coordinator.applyWordTimings([
+            SubtitleWordTiming(
+                text: " 번째",
+                tokenIDs: [20, 21],
+                start: 2.5,
+                end: 3,
+                probability: 0.8
+            )
+        ])
+        let finalSnapshot = coordinator.completeWindow(second, jobID: jobID)
+
+        #expect(firstSnapshot.wordTimings.map(\.text) == [" 첫"])
+        #expect(finalSnapshot.wordTimings.map(\.text) == [" 첫", " 번째"])
+        #expect(finalSnapshot.wordTimings.map(\.tokenIDs) == [[10], [20, 21]])
+    }
+
     @Test func subtitlePackagingPreservesRecognitionSpeakerIDAcrossSplitRows() {
         let packet = RecognitionDraftSubtitlePacket(
             id: UUID(),

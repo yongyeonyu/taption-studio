@@ -27,7 +27,24 @@ struct TaptionFCPXMLProjectWriterTests {
             FinalCutProjectExportClip(fileURL: src, displayName: "B",
                                       timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
         ]
-        let subtitles = [SubtitleSegment(index: 1, start: atFrame(10), end: atFrame(30), text: "cap")]
+        let leftSubtitleID = UUID(uuidString: "AAAAAAAA-1111-2222-3333-BBBBBBBBBBBB")!
+        let rightSubtitleID = UUID(uuidString: "CCCCCCCC-1111-2222-3333-DDDDDDDDDDDD")!
+        let subtitles = [
+            SubtitleSegment(
+                id: leftSubtitleID,
+                index: 1,
+                start: atFrame(10),
+                end: atFrame(35),
+                text: "cap"
+            ),
+            SubtitleSegment(
+                id: rightSubtitleID,
+                index: 2,
+                start: atFrame(35),
+                end: atFrame(60),
+                text: "next"
+            )
+        ]
         let markers = [
             AISSProjectMarker(
                 id: "marker-review",
@@ -44,7 +61,7 @@ struct TaptionFCPXMLProjectWriterTests {
                 selectedNLEClipID: "fcpxml_clip_1",
                 subtitleStorage: "external_srt",
                 subtitleSRTPath: "MyProject.srt",
-                subtitleSegmentCount: 1,
+                subtitleSegmentCount: 2,
                 canvasDisplay: nil
             ),
             media: TaptionEditEnvironment.MediaIdentity(
@@ -57,6 +74,74 @@ struct TaptionFCPXMLProjectWriterTests {
         )
 
         let fcpxmlURL = dir.appendingPathComponent("MyProject.fcpxml")
+        let wordBoundaryProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fixture_alignment",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "word_boundary_alignment",
+                    engineID: "fixture-engine",
+                    engineVersion: "1",
+                    modelID: "fixture-model",
+                    modelVersion: "1",
+                    artifactSHA256: String(repeating: "a", count: 64),
+                    codeLicense: "MIT",
+                    modelLicense: "MIT",
+                    source: "fixture"
+                )
+            ],
+            parameters: [SpeechAnalysisParameter(key: "word_timestamps", value: "true")]
+        )
+        let boundaryProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryMidpointFallback(
+            sourceFPS: 30,
+            boundaryDLStatus: SubtitleBoundaryDLDecisionStatus.notRun.rawValue
+        )
+        let resolvedBoundaryFrame = FrameClockSync.frame(
+            for: subtitles[0].end,
+            fps: 30
+        )
+        let boundaryDecision = SubtitleFinalBoundaryDecision(
+            leftSegmentID: leftSubtitleID,
+            rightSegmentID: rightSubtitleID,
+            leftEndFrameBeforeResolution: resolvedBoundaryFrame - 5,
+            rightStartFrameBeforeResolution: resolvedBoundaryFrame + 5,
+            resolvedBoundaryFrame: resolvedBoundaryFrame,
+            source: .midpointFallback,
+            boundaryDLStatus: .notRun,
+            boundaryDLStrategyID: nil,
+            confidence: nil,
+            provenanceStrategyID: boundaryProvenance.strategyID,
+            flags: ["deterministic_integer_frame_midpoint"]
+        )
+        let expectedProvenances = SpeechAnalysisProvenance.normalized([
+            wordBoundaryProvenance,
+            boundaryProvenance
+        ])
+        let speechTimelineAnalysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(uuidString: "12345678-1234-1234-1234-1234567890AB")!,
+            wordTimings: [
+                SubtitleWordTiming(
+                    text: " cap",
+                    tokenIDs: [7, 8],
+                    start: atFrame(10),
+                    end: atFrame(30),
+                    probability: 0.91
+                )
+            ],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: atFrame(10), end: atFrame(30))
+            ],
+            vadStatus: "complete",
+            subtitleCues: subtitles,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 200,
+            sourceFrameMaps: [],
+            provenances: expectedProvenances,
+            boundaryDecisions: [boundaryDecision]
+        ))
         let result = try TaptionFCPXMLProjectWriter().write(
             to: fcpxmlURL,
             video: video,
@@ -64,7 +149,9 @@ struct TaptionFCPXMLProjectWriterTests {
             clips: clips,
             environment: env,
             styleSettings: SubtitleStyleSettings(),
-            markers: markers
+            markers: markers,
+            speechAnalysisProvenances: expectedProvenances,
+            speechTimelineAnalysis: speechTimelineAnalysis
         )
 
         // Canonical FCPXML and all required assets exist with the expected names.
@@ -72,6 +159,7 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(fm.fileExists(atPath: result.sidecarURL.path))
         #expect(fm.fileExists(atPath: result.srtSidecarURL.path))
         #expect(fm.fileExists(atPath: result.manifestURL.path))
+        #expect(fm.fileExists(atPath: TaptionFCPXMLProjectWriter.speechTimelineAnalysisURL(for: fcpxmlURL).path))
         #expect(result.assetsDirectoryURL.lastPathComponent == "MyProject.assets")
         #expect(result.sidecarURL.lastPathComponent == "taption-project.json")
         #expect(result.srtSidecarURL.lastPathComponent == "MyProject.srt")
@@ -86,7 +174,7 @@ struct TaptionFCPXMLProjectWriterTests {
         let recon = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
         #expect(recon.clips.count == 2)
         #expect(recon.clips[1].timelineStartFrame == 100)
-        #expect(recon.subtitles.count == 1)
+        #expect(recon.subtitles.count == 2)
         #expect(recon.subtitles.first?.text == "cap")
 
         // Manifest hashes validate before app-only state is accepted.
@@ -99,6 +187,13 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.editor?.subtitleStorage == "external_srt")
         #expect(decoded.media?.mediaSource == "file")
         #expect(state.markers == markers)
+        #expect(state.speechAnalysisProvenances == expectedProvenances)
+        #expect(
+            try TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(
+                for: fcpxmlURL
+            ) == speechTimelineAnalysis
+        )
+        #expect(speechTimelineAnalysis.boundaryDecisions == [boundaryDecision])
     }
 
     @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {

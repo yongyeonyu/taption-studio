@@ -5,6 +5,17 @@ import UIKit
 nonisolated struct WhisperMenuSTT2PostpassResult: Sendable {
     let laneStatus: WhisperRecognitionEnsembleLaneStatus
     let fields: [String: AutomationLogValue]
+    let finalPacket: WhisperRecognitionProgressiveSnapshotPacket?
+
+    init(
+        laneStatus: WhisperRecognitionEnsembleLaneStatus,
+        fields: [String: AutomationLogValue],
+        finalPacket: WhisperRecognitionProgressiveSnapshotPacket? = nil
+    ) {
+        self.laneStatus = laneStatus
+        self.fields = fields
+        self.finalPacket = finalPacket
+    }
 }
 
 nonisolated struct WhisperMenuBatterySnapshot: Sendable {
@@ -616,10 +627,11 @@ extension ContentViewModel {
         )
         logAutomation("whisper_menu_model_download_started", fields: fields)
 
-        startWhisperModelDownloadProgressTicker(modelID: modelID)
+        let requestID = beginWhisperModelDownloadRequest()
+        startWhisperModelDownloadProgressTicker(modelID: modelID, requestID: requestID)
         whisperModelDownloadModelID = modelID
         whisperModelDownloadTask = Task { @MainActor [weak self] in
-            await self?.performWhisperMenuModelDownload(modelID: modelID)
+            await self?.performWhisperMenuModelDownload(modelID: modelID, requestID: requestID)
         }
     }
 
@@ -661,9 +673,11 @@ extension ContentViewModel {
                 "status": .string("started")
             ]
         )
-        startWhisperModelDownloadProgressTicker(modelID: modelID)
+        let requestID = beginWhisperModelDownloadRequest()
+        startWhisperModelDownloadProgressTicker(modelID: modelID, requestID: requestID)
+        whisperModelDownloadModelID = modelID
         whisperModelDownloadTask = Task { @MainActor [weak self] in
-            await self?.performWhisperMenuModelDownload(modelID: modelID)
+            await self?.performWhisperMenuModelDownload(modelID: modelID, requestID: requestID)
         }
     }
 
@@ -681,11 +695,17 @@ extension ContentViewModel {
             )
             return
         }
+        let requestID = whisperModelDownloadRequestID
+        whisperModelDownloadRequestID = nil
         task.cancel()
         whisperModelDownloadTask = nil
         whisperModelDownloadModelID = nil
-        whisperModelDownloadProgressTask?.cancel()
-        whisperModelDownloadProgressTask = nil
+        if let requestID,
+           whisperModelDownloadProgressRequestID == requestID {
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+            whisperModelDownloadProgressRequestID = nil
+        }
         cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "download_cancelled")
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
@@ -948,8 +968,12 @@ extension ContentViewModel {
 
     func prepareWhisperMenuModelForRecognition(
         modelID: WhisperRecognitionModelID,
-        modelURL: URL
+        modelURL: URL,
+        requestID: UUID? = nil
     ) async throws -> WhisperKitRecognitionPreparationResult {
+        if let requestID {
+            try checkWhisperRecognitionRequest(requestID)
+        }
         let modelPath = modelURL.standardizedFileURL.path
         ContinuedAnalysisTaskCoordinator.shared.update(
             .autoCaption,
@@ -983,6 +1007,9 @@ extension ContentViewModel {
                 )
                 let recognitionPrepareAwaitStarted = ProcessInfo.processInfo.systemUptime
                 let prewarmResult = await prewarmTask.value
+                if let requestID {
+                    try checkWhisperRecognitionRequest(requestID)
+                }
                 let recognitionPrepareWaitElapsed = max(
                     0,
                     ProcessInfo.processInfo.systemUptime - recognitionPrepareAwaitStarted
@@ -995,6 +1022,9 @@ extension ContentViewModel {
                 }
                 if let prewarmResult {
                     let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+                    if let requestID {
+                        try checkWhisperRecognitionRequest(requestID)
+                    }
                     let installChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
                         modelID: modelID,
                         modelURL: modelURL,
@@ -1055,11 +1085,17 @@ extension ContentViewModel {
             ]
         )
         let result = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+        if let requestID {
+            try checkWhisperRecognitionRequest(requestID)
+        }
         let recognitionPrepareWaitElapsed = max(
             0,
             ProcessInfo.processInfo.systemUptime - recognitionPrepareStarted
         )
         let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+        if let requestID {
+            try checkWhisperRecognitionRequest(requestID)
+        }
         let installChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
             modelID: modelID,
             modelURL: modelURL,
@@ -1173,16 +1209,43 @@ extension ContentViewModel {
         )
     }
 
-    private func performWhisperMenuModelDownload(modelID: WhisperRecognitionModelID) async {
+    @discardableResult
+    func beginWhisperModelDownloadRequest() -> UUID {
+        let requestID = UUID()
+        whisperModelDownloadRequestID = requestID
+        return requestID
+    }
+
+    func isCurrentWhisperModelDownloadRequest(_ requestID: UUID) -> Bool {
+        whisperModelDownloadRequestID == requestID
+    }
+
+    func finishWhisperModelDownloadRequest(_ requestID: UUID) {
+        guard isCurrentWhisperModelDownloadRequest(requestID) else { return }
+        whisperModelDownloadRequestID = nil
+        whisperModelDownloadTask = nil
+        whisperModelDownloadModelID = nil
+    }
+
+    private func performWhisperMenuModelDownload(
+        modelID: WhisperRecognitionModelID,
+        requestID: UUID
+    ) async {
+        let ownedProgressTask = whisperModelDownloadProgressRequestID == requestID
+            ? whisperModelDownloadProgressTask
+            : nil
         defer {
-            whisperModelDownloadTask = nil
-            whisperModelDownloadModelID = nil
-            whisperModelDownloadProgressTask?.cancel()
-            whisperModelDownloadProgressTask = nil
+            ownedProgressTask?.cancel()
+            if whisperModelDownloadProgressRequestID == requestID {
+                whisperModelDownloadProgressTask = nil
+                whisperModelDownloadProgressRequestID = nil
+            }
+            finishWhisperModelDownloadRequest(requestID)
         }
         do {
             let record = try await downloadWhisperMenuModel(modelID)
             try Task.checkCancellation()
+            guard isCurrentWhisperModelDownloadRequest(requestID) else { return }
             guard let modelURL = record.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
@@ -1204,10 +1267,12 @@ extension ContentViewModel {
             )
             let whisperKitPrepare = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
             try Task.checkCancellation()
+            guard isCurrentWhisperModelDownloadRequest(requestID) else { return }
             let computedChecksum = await Self.whisperMenuModelArtifactChecksum(
                 for: modelURL,
                 fallbackChecksum: record.checksum ?? ""
             )
+            guard isCurrentWhisperModelDownloadRequest(requestID) else { return }
             let preparedChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
                 modelID: modelID,
                 modelURL: modelURL,
@@ -1243,6 +1308,7 @@ extension ContentViewModel {
                 ]
             )
         } catch is CancellationError {
+            guard isCurrentWhisperModelDownloadRequest(requestID) else { return }
             cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "download_cancelled")
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
@@ -1257,6 +1323,7 @@ extension ContentViewModel {
                 ]
             )
         } catch {
+            guard isCurrentWhisperModelDownloadRequest(requestID) else { return }
             rollbackWhisperMenuModelDownloadFailure(modelID: modelID)
             updateWhisperRecognitionMenuState(
                 phase: .failed,
@@ -1295,13 +1362,22 @@ extension ContentViewModel {
         return removedCount
     }
 
-    private func startWhisperModelDownloadProgressTicker(modelID: WhisperRecognitionModelID) {
+    @discardableResult
+    private func startWhisperModelDownloadProgressTicker(
+        modelID: WhisperRecognitionModelID,
+        requestID: UUID? = nil
+    ) -> Task<Void, Never> {
         whisperModelDownloadProgressTask?.cancel()
-        whisperModelDownloadProgressTask = Task { @MainActor [weak self] in
+        whisperModelDownloadProgressRequestID = requestID
+        let task = Task { @MainActor [weak self] in
             var progress = 0.08
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard let self else { return }
+                if let requestID,
+                   self.whisperModelDownloadProgressRequestID != requestID {
+                    return
+                }
                 // Any catalog model can be fetched from the unified list, so the
                 // in-flight download is tracked explicitly instead of being
                 // inferred from the STT1 pick.
@@ -1332,6 +1408,8 @@ extension ContentViewModel {
                 )
             }
         }
+        whisperModelDownloadProgressTask = task
+        return task
     }
 
     @discardableResult
@@ -1572,8 +1650,10 @@ extension ContentViewModel {
     }
 
     func ensureWhisperMenuModelDownloaded(
-        _ modelID: WhisperRecognitionModelID
+        _ modelID: WhisperRecognitionModelID,
+        requestID: UUID
     ) async throws -> WhisperRecognitionModelRecord {
+        try checkWhisperRecognitionRequest(requestID)
         if let modelURL = whisperMenuModelURLsByID[modelID],
            let installInfo = Self.verifiedWhisperMenuModelInstallInfo(
             for: modelID,
@@ -1626,12 +1706,19 @@ extension ContentViewModel {
             progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Downloading \(whisperMenuModelDisplayName(modelID))"
         )
-        startWhisperModelDownloadProgressTicker(modelID: modelID)
+        let progressTask = startWhisperModelDownloadProgressTicker(
+            modelID: modelID,
+            requestID: requestID
+        )
         defer {
-            whisperModelDownloadProgressTask?.cancel()
-            whisperModelDownloadProgressTask = nil
+            progressTask.cancel()
+            if whisperModelDownloadProgressRequestID == requestID {
+                whisperModelDownloadProgressTask = nil
+                whisperModelDownloadProgressRequestID = nil
+            }
         }
         let record = try await downloadWhisperMenuModel(modelID)
+        try checkWhisperRecognitionRequest(requestID)
         if let modelURL = record.localURL,
            Self.isCompleteWhisperMenuModelDirectory(modelURL, fileManager: .default) {
             let installInfo = Self.whisperMenuModelInstallInfo(
@@ -1828,8 +1915,13 @@ extension ContentViewModel {
 
     @discardableResult
     func refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(
-        modelID: WhisperRecognitionModelID
+        modelID: WhisperRecognitionModelID,
+        requestID: UUID? = nil
     ) async -> WhisperMenuInstallChecksumRefreshResult {
+        if let requestID,
+           !isCurrentWhisperRecognitionRequest(requestID) {
+            return WhisperMenuInstallChecksumRefreshResult(checksum: "", source: "stale_request")
+        }
         guard let modelURL = whisperMenuModelURLsByID[modelID] else {
             return WhisperMenuInstallChecksumRefreshResult(checksum: "", source: "missing_model_url")
         }
@@ -1837,6 +1929,10 @@ extension ContentViewModel {
             modelID: modelID,
             modelURL: modelURL
         )
+        if let requestID,
+           !isCurrentWhisperRecognitionRequest(requestID) {
+            return WhisperMenuInstallChecksumRefreshResult(checksum: "", source: "stale_request")
+        }
         let appliedChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
             modelID: modelID,
             modelURL: modelURL,

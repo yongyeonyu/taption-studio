@@ -121,6 +121,8 @@ extension ContentViewModel {
                 waveformVADSettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 waveformVADEnabled: editorInterfaceSettings.waveformVADEnabled,
                 waveformVADNoiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
+                speechAnalysisProvenances: speechAnalysisProvenances,
+                speechTimelineAnalysis: speechTimelineAnalysis,
                 referenceTracks: projectReferenceTracks.map {
                     TaptionFCPXMLProjectAssetState.ReferenceTrackState(
                         key: $0.track.key,

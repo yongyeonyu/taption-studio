@@ -22,8 +22,10 @@ private struct WhisperRecognitionSTT2PreparedRangeAudio {
 
 nonisolated struct WhisperRecognitionSTT2TranscriptionOutput: Equatable, Sendable {
     let rows: [WhisperRecognitionDraftRow]
+    let wordTimings: [SubtitleWordTiming]
     let elapsed: TimeInterval
     let preparedRangeCount: Int
+    let speechAnalysisProvenances: [SpeechAnalysisProvenance]
 }
 
 nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
@@ -362,6 +364,8 @@ actor WhisperKitRecognitionRuntime {
         windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy,
         preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
         vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadAnalysisStatus: String = "unknown",
+        vadAnalysisProvenance: SpeechAnalysisProvenance? = nil,
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault,
         vadElapsed: TimeInterval = 0,
         cachedClipAudioResult: WhisperRecognitionAudioExtractionResult? = nil,
@@ -412,6 +416,21 @@ actor WhisperKitRecognitionRuntime {
                         policy: timingPolicy,
                         decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
                     )
+                    let wordBoundaryProvenance = WhisperRecognitionModelCatalog
+                        .descriptor(for: modelID)
+                        .map { descriptor in
+                            SpeechAnalysisKnownArtifacts.whisperWordBoundaries(
+                                descriptor: descriptor,
+                                installInfo: Self.reusableInstallInfo(
+                                    descriptor: descriptor,
+                                    modelFolder: modelFolder
+                                ),
+                                languageTag: localeIdentifier,
+                                sourceFPS: timelineFramesPerSecond,
+                                wordTimestampsEnabled: usesWordTimestamps,
+                                alignmentHeadsAvailable: decoderSupportsWordTimestamps
+                            )
+                        }
                     let baseTimingContext = SubtitleTimingRefinementContext(
                         policy: timingPolicy,
                         languageTag: localeIdentifier,
@@ -422,7 +441,16 @@ actor WhisperKitRecognitionRuntime {
                         speechEdges: SubtitleSpeechEdgeTable(speechRanges: vadSpeechRanges),
                         framesPerSecond: timelineFramesPerSecond,
                         jobID: jobID,
-                        wordTimestampsSupported: decoderSupportsWordTimestamps
+                        wordTimestampsSupported: decoderSupportsWordTimestamps,
+                        wordBoundaryProvenance: usesWordTimestamps
+                            ? wordBoundaryProvenance
+                            : nil
+                    )
+                    let baseSpeechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+                        [
+                            usesWordTimestamps ? wordBoundaryProvenance : nil,
+                            vadAnalysisProvenance
+                        ].compactMap { $0 }
                     )
                     let clipAudioResult: WhisperRecognitionAudioExtractionResult
                     let clipAudioCacheElapsed: TimeInterval
@@ -470,6 +498,8 @@ actor WhisperKitRecognitionRuntime {
                             usesWordTimestamps: usesWordTimestamps,
                             vocabularyPromptTokens: vocabularyPromptTokens,
                             vadSpeechRanges: vadSpeechRanges,
+                            vadAnalysisStatus: vadAnalysisStatus,
+                            speechAnalysisProvenances: baseSpeechAnalysisProvenances,
                             modelID: modelID,
                             performanceProfile: performanceProfile,
                             clipAudioCacheElapsed: clipAudioCacheElapsed,
@@ -588,12 +618,14 @@ actor WhisperKitRecognitionRuntime {
                                 let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
                                     from: packets,
                                     profile: packagingProfile,
+                                    bridgesShortGapsBeforeFinalization: false,
                                     timing: windowTiming
                                 )
                                 SubtitleTimingPolicyProbe.record(
                                     metrics: packagedWindow.metrics,
                                     context: windowTiming
                                 )
+                                coordinator.applyWordTimings(windowTiming.wordTimings)
                                 for packet in packagedWindow.packets {
                                     _ = coordinator.applyDraftPacket(packet)
                                 }
@@ -621,6 +653,8 @@ actor WhisperKitRecognitionRuntime {
                                     resolvedLocaleIdentifier: localeIdentifier,
                                     dlTimingProfile: dlTimingProfile,
                                     vadSpeechRanges: vadSpeechRanges,
+                                    vadAnalysisStatus: vadAnalysisStatus,
+                                    speechAnalysisProvenances: baseSpeechAnalysisProvenances,
                                     audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                         audioExtractionElapsed: item.extractionElapsed,
@@ -736,12 +770,14 @@ actor WhisperKitRecognitionRuntime {
                         let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
                             from: packets,
                             profile: packagingProfile,
+                            bridgesShortGapsBeforeFinalization: false,
                             timing: windowTiming
                         )
                         SubtitleTimingPolicyProbe.record(
                             metrics: packagedWindow.metrics,
                             context: windowTiming
                         )
+                        coordinator.applyWordTimings(windowTiming.wordTimings)
                         for packet in packagedWindow.packets {
                             _ = coordinator.applyDraftPacket(packet)
                         }
@@ -770,6 +806,8 @@ actor WhisperKitRecognitionRuntime {
                             resolvedLocaleIdentifier: localeIdentifier,
                             dlTimingProfile: dlTimingProfile,
                             vadSpeechRanges: vadSpeechRanges,
+                            vadAnalysisStatus: vadAnalysisStatus,
+                            speechAnalysisProvenances: baseSpeechAnalysisProvenances,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                 audioExtractionElapsed: extractionElapsed,
@@ -861,6 +899,8 @@ actor WhisperKitRecognitionRuntime {
         usesWordTimestamps: Bool,
         vocabularyPromptTokens: [Int]?,
         vadSpeechRanges: [RecognitionTimeRange],
+        vadAnalysisStatus: String,
+        speechAnalysisProvenances: [SpeechAnalysisProvenance],
         modelID: WhisperRecognitionModelID,
         performanceProfile: WhisperRecognitionPerformanceProfile,
         clipAudioCacheElapsed: TimeInterval,
@@ -876,6 +916,8 @@ actor WhisperKitRecognitionRuntime {
             baseTimingContext: baseTimingContext,
             finalDLTimingProfile: finalDLTimingProfile,
             vadSpeechRanges: vadSpeechRanges,
+            vadAnalysisStatus: vadAnalysisStatus,
+            speechAnalysisProvenances: speechAnalysisProvenances,
             localeIdentifier: localeIdentifier,
             mediaDuration: duration,
             clipAudioCacheElapsed: clipAudioCacheElapsed,
@@ -1057,14 +1099,18 @@ actor WhisperKitRecognitionRuntime {
         ranges: [WhisperRecognitionSTT2RecheckRange],
         localeIdentifier: String,
         performanceProfile: WhisperRecognitionPerformanceProfile,
+        modelID: WhisperRecognitionModelID = .largeV3TurboSTT2,
+        timelineFramesPerSecond: Double? = nil,
         usesLanguagePackagingPolicy: Bool = true,
         usesTimingRefinement: Bool = true
     ) async throws -> WhisperRecognitionSTT2TranscriptionOutput {
         guard !ranges.isEmpty else {
             return WhisperRecognitionSTT2TranscriptionOutput(
                 rows: [],
+                wordTimings: [],
                 elapsed: 0,
-                preparedRangeCount: 0
+                preparedRangeCount: 0,
+                speechAnalysisProvenances: []
             )
         }
         let started = ProcessInfo.processInfo.systemUptime
@@ -1113,13 +1159,29 @@ actor WhisperKitRecognitionRuntime {
             usesLoRA: usesLanguagePackagingPolicy
         )
         let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
+        let usesWordTimestamps = Self.wordTimestampsEnabled(
+            policy: timingPolicy,
+            decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
+        )
+        let wordBoundaryProvenance = WhisperRecognitionModelCatalog
+            .descriptor(for: modelID)
+            .map { descriptor in
+                SpeechAnalysisKnownArtifacts.whisperWordBoundaries(
+                    descriptor: descriptor,
+                    installInfo: Self.reusableInstallInfo(
+                        descriptor: descriptor,
+                        modelFolder: modelFolder
+                    ),
+                    languageTag: localeIdentifier,
+                    sourceFPS: timelineFramesPerSecond,
+                    wordTimestampsEnabled: usesWordTimestamps,
+                    alignmentHeadsAvailable: decoderSupportsWordTimestamps
+                )
+            }
         let options = Self.progressiveDecodingOptions(
             languageCode: languageCode,
             workerCount: min(2, performanceProfile.transcriptionWorkerCount),
-            wordTimestamps: Self.wordTimestampsEnabled(
-                policy: timingPolicy,
-                decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
-            )
+            wordTimestamps: usesWordTimestamps
         )
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         let results = await whisperKit.transcribeWithResults(
@@ -1128,6 +1190,7 @@ actor WhisperKitRecognitionRuntime {
         )
         try Task.checkCancellation()
         var rows: [WhisperRecognitionDraftRow] = []
+        var wordTimings: [SubtitleWordTiming] = []
         for (preparedRange, result) in zip(prepared, results) {
             let transcriptionResults = try result.get()
             let rawPackets = makeDraftPackets(
@@ -1144,13 +1207,17 @@ actor WhisperKitRecognitionRuntime {
                 // Selective STT2 rows receive the learned payload only after
                 // STT1/STT2 assembly, in the common final publish pipeline.
                 dlTimingProfile: nil,
+                framesPerSecond: timelineFramesPerSecond,
                 jobID: jobID,
                 windowID: preparedRange.windowID,
                 windowRange: RecognitionTimeRange(
                     start: preparedRange.range.start,
                     end: preparedRange.range.end
                 ),
-                wordTimestampsSupported: decoderSupportsWordTimestamps
+                wordTimestampsSupported: decoderSupportsWordTimestamps,
+                wordBoundaryProvenance: usesWordTimestamps
+                    ? wordBoundaryProvenance
+                    : nil
             )
             .withWordTimings(
                 Self.subtitleWordTimings(
@@ -1167,12 +1234,14 @@ actor WhisperKitRecognitionRuntime {
                 from: rawPackets,
                 profile: packagingProfile,
                 extendsForReadability: false,
+                bridgesShortGapsBeforeFinalization: false,
                 timing: rangeTiming
             )
             SubtitleTimingPolicyProbe.record(
                 metrics: packagedRange.metrics,
                 context: rangeTiming
             )
+            wordTimings.append(contentsOf: rangeTiming.wordTimings)
             rows.append(contentsOf: packagedRange.packets.map { packet in
                 WhisperRecognitionDraftRow(
                     id: packet.id,
@@ -1193,8 +1262,16 @@ actor WhisperKitRecognitionRuntime {
         }
         return WhisperRecognitionSTT2TranscriptionOutput(
             rows: rows,
+            wordTimings: wordTimings.sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.text < rhs.text
+            },
             elapsed: max(0, ProcessInfo.processInfo.systemUptime - started),
-            preparedRangeCount: prepared.count
+            preparedRangeCount: prepared.count,
+            speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
+                [usesWordTimestamps ? wordBoundaryProvenance : nil].compactMap { $0 }
+            )
         )
     }
 
@@ -1295,6 +1372,9 @@ actor WhisperKitRecognitionRuntime {
         segments.flatMap { segment in
             segment.wordTimings.map { word in
                 SubtitleWordTiming(
+                    text: word.text,
+                    tokenIDs: word.tokenIDs,
+                    provenanceStrategyID: word.provenanceStrategyID,
                     start: timeOffset + word.start,
                     end: timeOffset + word.end,
                     probability: word.probability
@@ -1325,6 +1405,8 @@ actor WhisperKitRecognitionRuntime {
                 noSpeechProbability: Double(segment.noSpeechProb),
                 wordTimings: (segment.words ?? []).map { word in
                     SubtitleWordTiming(
+                        text: word.word,
+                        tokenIDs: word.tokens,
                         start: TimeInterval(word.start),
                         end: TimeInterval(word.end),
                         probability: Double(word.probability)
@@ -1680,6 +1762,8 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
     private let baseTimingContext: SubtitleTimingRefinementContext
     private let finalDLTimingProfile: SubtitleDLTimingProfile?
     private let vadSpeechRanges: [RecognitionTimeRange]
+    private let vadAnalysisStatus: String
+    private let speechAnalysisProvenances: [SpeechAnalysisProvenance]
     private let localeIdentifier: String
     private let mediaDuration: TimeInterval
     private let clipAudioCacheElapsed: TimeInterval
@@ -1701,6 +1785,8 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         baseTimingContext: SubtitleTimingRefinementContext = .inactive,
         finalDLTimingProfile: SubtitleDLTimingProfile? = nil,
         vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadAnalysisStatus: String = "unknown",
+        speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         localeIdentifier: String,
         mediaDuration: TimeInterval,
         clipAudioCacheElapsed: TimeInterval,
@@ -1714,6 +1800,10 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         self.baseTimingContext = baseTimingContext
         self.finalDLTimingProfile = finalDLTimingProfile
         self.vadSpeechRanges = vadSpeechRanges
+        self.vadAnalysisStatus = vadAnalysisStatus
+        self.speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+            speechAnalysisProvenances
+        )
         self.localeIdentifier = localeIdentifier
         self.mediaDuration = mediaDuration
         self.clipAudioCacheElapsed = clipAudioCacheElapsed
@@ -1927,11 +2017,19 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         let packagedBatch = WhisperSubtitlePackagingPolicy.packagedDrafts(
             from: ownership.owned,
             profile: packagingProfile,
+            bridgesShortGapsBeforeFinalization: false,
             timing: batchTiming
         )
         SubtitleTimingPolicyProbe.record(
             metrics: packagedBatch.metrics,
             context: batchTiming
+        )
+        coordinator.applyWordTimings(
+            batchTiming.wordTimings.filter {
+                let midpoint = ($0.start + $0.end) / 2
+                return context.decodeWindow.publishRange.start <= midpoint
+                    && midpoint < context.decodeWindow.publishRange.end
+            }
         )
         for packet in packagedBatch.packets {
             _ = coordinator.applyDraftPacket(packet)
@@ -2037,6 +2135,8 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
                     resolvedLocaleIdentifier: localeIdentifier,
                     dlTimingProfile: finalDLTimingProfile,
                     vadSpeechRanges: vadSpeechRanges,
+                    vadAnalysisStatus: vadAnalysisStatus,
+                    speechAnalysisProvenances: speechAnalysisProvenances,
                     audioPreprocessingMetrics: audioPreprocessingMetrics,
                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                         audioExtractionElapsed: context.extractionElapsed,

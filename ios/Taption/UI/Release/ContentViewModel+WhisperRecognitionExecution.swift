@@ -4,6 +4,7 @@ import UIKit
 
 nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
     let rows: [WhisperRecognitionDraftRow]
+    let wordTimings: [SubtitleWordTiming]
     let elapsed: TimeInterval
     let preparedRangeCount: Int
     let transcriptionChunkCount: Int
@@ -14,6 +15,34 @@ nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
 }
 
 extension ContentViewModel {
+    @discardableResult
+    func beginWhisperRecognitionRequest() -> UUID {
+        let requestID = UUID()
+        whisperRecognitionRequestID = requestID
+        return requestID
+    }
+
+    func isCurrentWhisperRecognitionRequest(_ requestID: UUID) -> Bool {
+        whisperRecognitionRequestID == requestID
+    }
+
+    func checkWhisperRecognitionRequest(_ requestID: UUID) throws {
+        try Task.checkCancellation()
+        guard isCurrentWhisperRecognitionRequest(requestID) else {
+            throw CancellationError()
+        }
+    }
+
+    func invalidateWhisperRecognitionRequest() {
+        whisperRecognitionRequestID = nil
+    }
+
+    func finishWhisperRecognitionRequest(_ requestID: UUID) {
+        guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+        whisperRecognitionRequestID = nil
+        whisperUserRecognitionTask = nil
+    }
+
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
         // Owner 2026-08-05: the run starts on the engine the menu resolved, so
@@ -215,6 +244,7 @@ extension ContentViewModel {
             startedUptime: recognitionStartedUptime
         )
 
+        let requestID = beginWhisperRecognitionRequest()
         whisperUserRecognitionTask = Task(priority: .userInitiated) { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
                 recognitionSource: recognitionSource,
@@ -223,7 +253,8 @@ extension ContentViewModel {
                 performanceProfile: performanceProfile,
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
-                fallbackDepth: 0
+                fallbackDepth: 0,
+                requestID: requestID
             )
         }
     }
@@ -451,6 +482,16 @@ extension ContentViewModel {
         sourceSubtitleRecognitionTask?.cancel()
         sourceSubtitleRecognitionTask = nil
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
+        let stoppedRequestID = whisperRecognitionRequestID
+        invalidateWhisperRecognitionRequest()
+        if let stoppedRequestID,
+           whisperModelDownloadProgressRequestID == stoppedRequestID {
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+            whisperModelDownloadProgressRequestID = nil
+        }
+        ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
+        ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
         let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "stop")
         pendingSpeechAutoCaptionReplacement = nil
         guard let task = whisperUserRecognitionTask else {
@@ -499,28 +540,37 @@ extension ContentViewModel {
         performanceProfile: WhisperRecognitionPerformanceProfile,
         usesLoRA: Bool,
         usesDL: Bool,
-        fallbackDepth: Int
+        fallbackDepth: Int,
+        requestID: UUID
     ) async {
         let mediaURL = recognitionSource.mediaURL
-        defer { whisperUserRecognitionTask = nil }
+        guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+        defer { finishWhisperRecognitionRequest(requestID) }
         // Consume-or-clear: a completed pass already consumed the arm on its way
         // through `startSpeakerRecognitionIfArmedByCombinedRun()`, so this only
         // fires on cancellation, failure, permission refusal or abandonment. The
         // model-runtime fallback below recurses and returns, and the inner call
         // settles the arm first, so this stays a no-op for a retried run.
         defer {
-            disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
-                reason: "recognition_teardown"
-            )
+            if isCurrentWhisperRecognitionRequest(requestID) {
+                disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
+                    reason: "recognition_teardown"
+                )
+            }
         }
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?
         if stt2CandidateEnabled {
             await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: nil)
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         }
         do {
-            let record = try await ensureWhisperMenuModelDownloaded(modelID)
+            let record = try await ensureWhisperMenuModelDownloaded(
+                modelID,
+                requestID: requestID
+            )
+            try checkWhisperRecognitionRequest(requestID)
             guard let modelURL = record.localURL ?? whisperMenuModelURLsByID[modelID] else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
@@ -547,6 +597,7 @@ extension ContentViewModel {
                 while !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 700_000_000)
                     guard !Task.isCancelled, let self,
+                          self.isCurrentWhisperRecognitionRequest(requestID),
                           self.whisperRecognitionMenuState.phase == .recognizing else {
                         return
                     }
@@ -577,6 +628,7 @@ extension ContentViewModel {
                 try await Task.sleep(
                     nanoseconds: UInt64(boundedHoldSeconds * 1_000_000_000)
                 )
+                try checkWhisperRecognitionRequest(requestID)
             }
 #endif
 
@@ -640,32 +692,40 @@ extension ContentViewModel {
                         sharedClipAudioCacheElapsed: 0
                     )
                 }
-                return await self?.prepareWhisperRecognitionVADWindowPlan(
+                guard let self,
+                      self.isCurrentWhisperRecognitionRequest(requestID) else {
+                    return WhisperRecognitionVADWindowPlan(
+                        runtimeStatus: "unavailable",
+                        source: "stale_recognition_request",
+                        vadWindowPolicy: .productionDefault,
+                        speechRanges: [],
+                        rawRangeCount: 0,
+                        rangeCount: 0,
+                        coverage: 0,
+                        duration: duration,
+                        elapsed: 0,
+                        detectorLabel: "",
+                        detectorSource: "",
+                        usesSharedClipAudioCache: false,
+                        sharedClipAudioCacheElapsed: 0
+                    )
+                }
+                return await self.prepareWhisperRecognitionVADWindowPlan(
                     mediaURL: mediaURL,
                     duration: duration,
-                    sharedClipAudioCache: sharedClipAudioLease.cache
-                ) ?? WhisperRecognitionVADWindowPlan(
-                    runtimeStatus: "unavailable",
-                    source: "view_model_released",
-                    vadWindowPolicy: .productionDefault,
-                    speechRanges: [],
-                    rawRangeCount: 0,
-                    rangeCount: 0,
-                    coverage: 0,
-                    duration: duration,
-                    elapsed: 0,
-                    detectorLabel: "",
-                    detectorSource: "",
-                    usesSharedClipAudioCache: false,
-                    sharedClipAudioCacheElapsed: 0
+                    sharedClipAudioCache: sharedClipAudioLease.cache,
+                    requestID: requestID
                 )
             }
             defer { vadTask.cancel() }
             let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
                 modelID: modelID,
-                modelURL: modelURL
+                modelURL: modelURL,
+                requestID: requestID
             )
+            try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioLease = try await sharedClipAudioTask.value
+            try checkWhisperRecognitionRequest(requestID)
             ContinuedAnalysisTaskCoordinator.shared.update(
                 .autoCaption,
                 progress: WhisperMenuContinuedPreparationStage.audioPrepared.autoCaptionProgress
@@ -676,7 +736,9 @@ extension ContentViewModel {
                         sharedClipAudioLease,
                         ttl: Self.whisperSharedClipAudioCacheTTL
                     )
-                    self?.logAutomation(
+                    guard let self,
+                          self.isCurrentWhisperRecognitionRequest(requestID) else { return }
+                    self.logAutomation(
                         "whisper_shared_clip_audio_cache_released",
                         fields: [
                             "key_length": .int(release.key.count),
@@ -690,11 +752,13 @@ extension ContentViewModel {
             }
             let sharedClipAudioCache = sharedClipAudioLease.cache
             let vadPlan = await vadTask.value
+            try checkWhisperRecognitionRequest(requestID)
             ContinuedAnalysisTaskCoordinator.shared.finish(
                 .vad,
-                success: vadPlan.runtimeStatus != "unavailable"
+                success: vadPlan.runtimeStatus == "complete"
+                    || vadPlan.runtimeStatus == "empty"
             )
-            try Task.checkCancellation()
+            try checkWhisperRecognitionRequest(requestID)
             preparationProgressTask.cancel()
             ContinuedAnalysisTaskCoordinator.shared.update(
                 .autoCaption,
@@ -713,7 +777,9 @@ extension ContentViewModel {
                 sharedClipAudioCache: sharedClipAudioCache,
                 vadPlan: vadPlan,
                 usesLoRA: usesLoRA,
-                usesDL: usesDL
+                usesDL: usesDL,
+                defersFinalPublication: stt2CandidateEnabled,
+                requestID: requestID
             )
             let snapshotCount = stt1Result.snapshotCount
             let lastAudioPreprocessingMetrics = stt1Result.lastAudioPreprocessingMetrics
@@ -728,13 +794,25 @@ extension ContentViewModel {
                 vadPlan: vadPlan,
                 stt1FinalPacket: lastPacket,
                 usesLoRA: usesLoRA,
-                usesDL: usesDL
+                usesDL: usesDL,
+                requestID: requestID
             )
+            if stt2CandidateEnabled,
+               let finalPacket = stt2Postpass.finalPacket ?? lastPacket {
+                try checkWhisperRecognitionRequest(requestID)
+                await applyWhisperProgressiveSnapshotPreparingOffMain(
+                    finalPacket,
+                    bypassPlaybackCoalescing: true,
+                    recognitionRequestID: requestID
+                )
+                try checkWhisperRecognitionRequest(requestID)
+            }
             if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition {
                 let correctionLanguage = SubtitleLearningRuntime.languageKey(
                     for: editorInterfaceSettings.voiceInputLocaleIdentifier
                 )
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
+                try checkWhisperRecognitionRequest(requestID)
             }
             // The final progressive packet already ran DL -> cut magnet ->
             // publish. Consume the run-scoped arm without mutating timing again.
@@ -750,22 +828,12 @@ extension ContentViewModel {
                 modelID: modelID,
                 modelURL: modelURL
             )
+            try checkWhisperRecognitionRequest(requestID)
             let finalInstallChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
                 modelID: modelID,
                 modelURL: modelURL,
                 checksum: checksumRefresh.checksum
             )
-            updateWhisperRecognitionMenuState(
-                phase: .installed,
-                progressFraction: 1,
-                detailText: "Auto Caption complete",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
-                    stt1: .complete,
-                    stt2: stt2Postpass.laneStatus,
-                    vad: .complete
-                )
-            )
-            statusMessage = AppUIStrings.autoCaptionComplete(rowCount: subtitles.count)
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "snapshot_count": .int(snapshotCount),
@@ -789,7 +857,7 @@ extension ContentViewModel {
                 Self.whisperMenuEnsembleFields(
                     stt1: .complete,
                     stt2: stt2Postpass.laneStatus,
-                    vad: .complete
+                    vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
                 ),
                 uniquingKeysWith: { _, new in new }
             )
@@ -835,6 +903,7 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            try checkWhisperRecognitionRequest(requestID)
             fields.merge(
                 Self.whisperProgressiveCompletionRuntimeFields(
                     lastPacket?.runtimeMetrics,
@@ -842,10 +911,25 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: true)
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .vad,
+                success: vadPlan.runtimeStatus == "complete"
+                    || vadPlan.runtimeStatus == "empty"
+            )
+            updateWhisperRecognitionMenuState(
+                phase: .installed,
+                progressFraction: 1,
+                detailText: "Auto Caption complete",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                    stt1: .complete,
+                    stt2: stt2Postpass.laneStatus,
+                    vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
+                )
+            )
+            statusMessage = AppUIStrings.autoCaptionComplete(rowCount: subtitles.count)
             refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
             logAutomation("whisper_menu_recognition_completed", fields: fields)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: true)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
             // Source-subtitle structure (gated no-ops on legacy projects):
             // promote the completed pass into the raw source domain under the
             // file-priority merge, then keep transcribing whatever source
@@ -856,15 +940,14 @@ extension ContentViewModel {
             )
             startSourceSubtitleRecognitionIfPossible(reason: "auto_caption_remainder")
         } catch is CancellationError {
-            let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+            let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(
+                modelID: modelID,
+                requestID: requestID
+            )
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "cancelled")
-            updateWhisperRecognitionMenuState(
-                phase: .cancelled,
-                progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Auto Caption stopped",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
-            )
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "checksum": .string(cancelInstallChecksum.checksum),
@@ -894,19 +977,31 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            updateWhisperRecognitionMenuState(
+                phase: .cancelled,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Auto Caption stopped",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .failed)
+            )
             logAutomation(
                 "whisper_menu_recognition_cancelled",
                 fields: fields
             )
-            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
         } catch {
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             if let fallbackModelID = fallbackWhisperRecognitionModelID(
                 after: error,
                 failedModelID: modelID,
                 fallbackDepth: fallbackDepth
             ) {
-                let failedInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
+                let failedInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(
+                    modelID: modelID,
+                    requestID: requestID
+                )
+                guard isCurrentWhisperRecognitionRequest(requestID) else { return }
                 let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "model_runtime_fallback")
                 pendingWhisperProgressiveSnapshot = nil
                 latestWhisperProgressiveSnapshot = nil
@@ -964,6 +1059,7 @@ extension ContentViewModel {
                     ),
                     uniquingKeysWith: { _, new in new }
                 )
+                guard isCurrentWhisperRecognitionRequest(requestID) else { return }
                 logAutomation("whisper_menu_recognition_model_runtime_fallback", fields: fields)
                 await performWhisperMenuRecognition(
                     recognitionSource: recognitionSource,
@@ -972,19 +1068,17 @@ extension ContentViewModel {
                     performanceProfile: fallbackProfile,
                     usesLoRA: usesLoRA,
                     usesDL: usesDL,
-                    fallbackDepth: fallbackDepth + 1
+                    fallbackDepth: fallbackDepth + 1,
+                    requestID: requestID
                 )
                 return
             }
-            let failureInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
-            let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
-            updateWhisperRecognitionMenuState(
-                phase: .failed,
-                progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Auto Caption failed",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed, stt2: stt2Status, vad: .on)
+            let failureInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(
+                modelID: modelID,
+                requestID: requestID
             )
-            statusMessage = AppUIStrings.autoCaptionFailedMessage
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+            let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "checksum": .string(failureInstallChecksum.checksum),
@@ -1015,9 +1109,17 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
-            logAutomation("whisper_menu_recognition_failed", fields: fields)
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
             ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            updateWhisperRecognitionMenuState(
+                phase: .failed,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Auto Caption failed",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed, stt2: stt2Status, vad: .failed)
+            )
+            statusMessage = AppUIStrings.autoCaptionFailedMessage
+            logAutomation("whisper_menu_recognition_failed", fields: fields)
         }
     }
 
@@ -1041,8 +1143,11 @@ extension ContentViewModel {
         sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache,
         vadPlan: WhisperRecognitionVADWindowPlan,
         usesLoRA: Bool,
-        usesDL: Bool
+        usesDL: Bool,
+        defersFinalPublication: Bool,
+        requestID: UUID
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
+        try checkWhisperRecognitionRequest(requestID)
         let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
             mediaURL: mediaURL,
             modelFolder: modelURL,
@@ -1061,6 +1166,8 @@ extension ContentViewModel {
             // to one decode per publish window.
             windowStrategy: .productionStrategy,
             vadSpeechRanges: vadPlan.speechRanges,
+            vadAnalysisStatus: vadPlan.runtimeStatus,
+            vadAnalysisProvenance: vadPlan.provenance,
             vadWindowPolicy: vadPlan.vadWindowPolicy,
             vadElapsed: vadPlan.elapsed,
             cachedClipAudioResult: sharedClipAudioCache.audioResult,
@@ -1077,11 +1184,22 @@ extension ContentViewModel {
         var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
         var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
         for try await packet in stream {
-            try Task.checkCancellation()
+            try checkWhisperRecognitionRequest(requestID)
             snapshotCount += 1
             lastPacket = packet
             lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
-            await applyWhisperProgressiveSnapshotPreparingOffMain(packet)
+            let publishedPacket = packet.isFinal
+                ? Self.whisperPacket(
+                    packet,
+                    replacingRows: packet.snapshot.rows,
+                    isFinal: false
+                )
+                : packet
+            await applyWhisperProgressiveSnapshotPreparingOffMain(
+                publishedPacket,
+                recognitionRequestID: requestID
+            )
+            try checkWhisperRecognitionRequest(requestID)
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
                 progressFraction: Self.whisperMenuRecognitionDisplayProgress(
@@ -1110,7 +1228,16 @@ extension ContentViewModel {
             if filtered.didDropAny {
                 let correctedPacket = Self.whisperPacket(finalPacket, replacingRows: filtered.keptRows)
                 lastPacket = correctedPacket
-                await applyWhisperProgressiveSnapshotPreparingOffMain(correctedPacket)
+                let publishedPacket = Self.whisperPacket(
+                    correctedPacket,
+                    replacingRows: correctedPacket.snapshot.rows,
+                    isFinal: false
+                )
+                await applyWhisperProgressiveSnapshotPreparingOffMain(
+                    publishedPacket,
+                    recognitionRequestID: requestID
+                )
+                try checkWhisperRecognitionRequest(requestID)
                 // Attribute the removed phantom rows back to the windows that
                 // produced them, so `stt_window_accuracy_probe` reports the
                 // final truth per window instead of the pre-filter counts.
@@ -1137,6 +1264,14 @@ extension ContentViewModel {
             }
             STTWindowAccuracyProbe.shared.finish(jobID: finalPacket.jobID)
         }
+        if !defersFinalPublication, let finalPacket = lastPacket {
+            await applyWhisperProgressiveSnapshotPreparingOffMain(
+                finalPacket,
+                bypassPlaybackCoalescing: true,
+                recognitionRequestID: requestID
+            )
+            try checkWhisperRecognitionRequest(requestID)
+        }
         return WhisperMenuSTT1ProgressiveResult(
             snapshotCount: snapshotCount,
             lastAudioPreprocessingMetrics: lastAudioPreprocessingMetrics,
@@ -1149,7 +1284,8 @@ extension ContentViewModel {
     /// republish a final packet with the silence hallucinations removed.
     private nonisolated static func whisperPacket(
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
-        replacingRows rows: [WhisperRecognitionDraftRow]
+        replacingRows rows: [WhisperRecognitionDraftRow],
+        isFinal: Bool? = nil
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         WhisperRecognitionProgressiveSnapshotPacket(
             jobID: packet.jobID,
@@ -1158,11 +1294,12 @@ extension ContentViewModel {
             snapshot: WhisperRecognitionDraftTimelineSnapshot(
                 rows: rows,
                 dirtyRanges: packet.snapshot.dirtyRanges,
-                generatedThrough: packet.snapshot.generatedThrough
+                generatedThrough: packet.snapshot.generatedThrough,
+                wordTimings: packet.snapshot.wordTimings
             ),
             progress: packet.progress,
             sequence: packet.sequence,
-            isFinal: packet.isFinal,
+            isFinal: isFinal ?? packet.isFinal,
             windowStrategyID: packet.windowStrategyID,
             vadWindowPolicy: packet.vadWindowPolicy,
             plannedWindowCount: packet.plannedWindowCount,
@@ -1170,6 +1307,9 @@ extension ContentViewModel {
             resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
             dlTimingProfile: packet.dlTimingProfile,
             vadSpeechRanges: packet.vadSpeechRanges,
+            vadAnalysisStatus: packet.vadAnalysisStatus,
+            boundaryDLDecisions: packet.boundaryDLDecisions,
+            speechAnalysisProvenances: packet.speechAnalysisProvenances,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
         )
@@ -1185,8 +1325,10 @@ extension ContentViewModel {
         vadPlan: WhisperRecognitionVADWindowPlan,
         stt1FinalPacket: WhisperRecognitionProgressiveSnapshotPacket?,
         usesLoRA: Bool,
-        usesDL: Bool
+        usesDL: Bool,
+        requestID: UUID
     ) async throws -> WhisperMenuSTT2PostpassResult {
+        try checkWhisperRecognitionRequest(requestID)
         let profile = DeviceResourceManager.currentProfile()
         let battery = Self.whisperMenuBatterySnapshot()
         let candidate = WhisperRecognitionSTT2Candidate.fixed
@@ -1215,6 +1357,7 @@ extension ContentViewModel {
             // otherwise a transient warning caused by the still-resident STT1
             // model blocks the very lane handoff that would release it.
             await whisperRecognitionRuntime.clearCachedModel(at: primaryModelURL)
+            try checkWhisperRecognitionRequest(requestID)
         }
         let initialMemoryPressure = PlaybackResourceSampler.memoryOnlySample().pressureStage
         var memoryPressure = initialMemoryPressure
@@ -1227,6 +1370,7 @@ extension ContentViewModel {
             try await Task.sleep(
                 nanoseconds: WhisperRecognitionSTT2LaneHandoffPolicy.recoveryPollNanoseconds
             )
+            try checkWhisperRecognitionRequest(requestID)
             recoveryPolls += 1
             memoryPressure = PlaybackResourceSampler.memoryOnlySample().pressureStage
         }
@@ -1329,7 +1473,7 @@ extension ContentViewModel {
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                 stt1: .complete,
                 stt2: .running,
-                vad: .complete
+                vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
             )
         )
         logAutomation("whisper_menu_stt2_postpass_started", fields: fields)
@@ -1338,6 +1482,8 @@ extension ContentViewModel {
             let stt2Rows: [WhisperRecognitionDraftRow]
             let recheckPlan: WhisperRecognitionSTT2RecheckPlan
             let elapsed: TimeInterval
+            let stt2Provenances: [SpeechAnalysisProvenance]
+            let stt2WordTimings: [SubtitleWordTiming]
             if isAppleSpeechSTT2 {
                 if decision.mode == .fullComparison {
                     recheckPlan = WhisperRecognitionSTT2RecheckPlan(
@@ -1372,8 +1518,16 @@ extension ContentViewModel {
                     usesLoRA: usesLoRA,
                     usesDL: usesDL
                 )
+                try checkWhisperRecognitionRequest(requestID)
                 stt2Rows = output.rows
+                stt2WordTimings = output.wordTimings
                 elapsed = output.elapsed
+                stt2Provenances = [
+                    SpeechAnalysisKnownArtifacts.appleSpeechWordBoundaries(
+                        languageTag: whisperRecognitionResolvedLocaleIdentifier(),
+                        sourceFPS: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil
+                    )
+                ]
                 fields["stt2_prepared_range_count"] = .int(output.preparedRangeCount)
                 fields["stt2_transcription_chunk_count"] = .int(output.transcriptionChunkCount)
                 fields["stt2_produced_chunk_count"] = .int(output.producedChunkCount)
@@ -1421,16 +1575,21 @@ extension ContentViewModel {
                     cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                     usesLanguagePackagingPolicy: usesLoRA,
                     usesTimingRefinement: usesDL,
+                    timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
+                        ? nleTimelinePrimaryFPS
+                        : nil,
                     resourceGovernorStateProvider: { [weak self] in
                         self?.whisperRecognitionResourceGovernorState() ?? .idle
                     }
                 )
                 var lastSTT2Packet: WhisperRecognitionProgressiveSnapshotPacket?
                 for try await packet in stream {
-                    try Task.checkCancellation()
+                    try checkWhisperRecognitionRequest(requestID)
                     lastSTT2Packet = packet
                 }
                 stt2Rows = lastSTT2Packet?.snapshot.rows ?? []
+                stt2WordTimings = lastSTT2Packet?.snapshot.wordTimings ?? []
+                stt2Provenances = lastSTT2Packet?.speechAnalysisProvenances ?? []
                 elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
             } else {
                 guard let stt2ModelURL else {
@@ -1447,6 +1606,7 @@ extension ContentViewModel {
                 fields["stt2_range_audio_sec"] = .double(recheckPlan.totalAudioDuration)
                 guard !recheckPlan.ranges.isEmpty else {
                     await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+                    try checkWhisperRecognitionRequest(requestID)
                     fields["stt2_runtime_status"] = .string("no_ranges")
                     logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
                     return WhisperMenuSTT2PostpassResult(
@@ -1461,24 +1621,39 @@ extension ContentViewModel {
                     ranges: recheckPlan.ranges,
                     localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
                     performanceProfile: performanceProfile,
+                    modelID: stt2ModelID,
+                    timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
+                        ? nleTimelinePrimaryFPS
+                        : nil,
                     usesLanguagePackagingPolicy: usesLoRA,
                     usesTimingRefinement: usesDL
                 )
+                try checkWhisperRecognitionRequest(requestID)
                 stt2Rows = output.rows
+                stt2WordTimings = output.wordTimings
+                stt2Provenances = output.speechAnalysisProvenances
                 elapsed = output.elapsed
                 fields["stt2_prepared_range_count"] = .int(output.preparedRangeCount)
             }
 
-            try Task.checkCancellation()
+            try checkWhisperRecognitionRequest(requestID)
             let assembly = WhisperRecognitionSelectiveSTT2AssemblyPolicy.assemble(
                 stt1Rows: stt1FinalPacket.snapshot.rows,
                 stt2Rows: stt2Rows,
                 recheckPlan: recheckPlan,
                 mode: decision.mode
             )
+            let assembledWordTimings = WhisperRecognitionSelectiveSTT2AssemblyPolicy
+                .assembledWordTimings(
+                    stt1WordTimings: stt1FinalPacket.snapshot.wordTimings,
+                    stt2WordTimings: stt2WordTimings,
+                    finalRows: assembly.finalRows,
+                    stt2SelectedRowIDs: assembly.stt2SelectedRowIDs
+                )
+            var assembledFinalPacket: WhisperRecognitionProgressiveSnapshotPacket?
             if decision.mode == .selective,
                assembly.replacedRowCount > 0 || assembly.insertedRowCount > 0 {
-                let finalPacket = WhisperRecognitionProgressiveSnapshotPacket(
+                assembledFinalPacket = WhisperRecognitionProgressiveSnapshotPacket(
                     jobID: stt1FinalPacket.jobID,
                     windowID: stt1FinalPacket.windowID,
                     windowRange: stt1FinalPacket.windowRange,
@@ -1487,7 +1662,8 @@ extension ContentViewModel {
                         dirtyRanges: recheckPlan.ranges.map {
                             WhisperRecognitionDirtyRange(start: $0.start, end: $0.end)
                         },
-                        generatedThrough: stt1FinalPacket.snapshot.generatedThrough
+                        generatedThrough: stt1FinalPacket.snapshot.generatedThrough,
+                        wordTimings: assembledWordTimings
                     ),
                     progress: stt1FinalPacket.progress,
                     sequence: stt1FinalPacket.sequence,
@@ -1503,10 +1679,14 @@ extension ContentViewModel {
                         )
                         : nil,
                     vadSpeechRanges: stt1FinalPacket.vadSpeechRanges,
+                    vadAnalysisStatus: stt1FinalPacket.vadAnalysisStatus,
+                    boundaryDLDecisions: stt1FinalPacket.boundaryDLDecisions,
+                    speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
+                        stt1FinalPacket.speechAnalysisProvenances + stt2Provenances
+                    ),
                     audioPreprocessingMetrics: stt1FinalPacket.audioPreprocessingMetrics,
                     runtimeMetrics: stt1FinalPacket.runtimeMetrics
                 )
-                await applyWhisperProgressiveSnapshotPreparingOffMain(finalPacket)
             }
             fields["stt2_runtime_status"] = .string("completed")
             fields["stt2_latency_sec"] = .double(elapsed)
@@ -1518,21 +1698,27 @@ extension ContentViewModel {
             )
             if let stt2ModelURL {
                 await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+                try checkWhisperRecognitionRequest(requestID)
             }
             fields["stt2_runtime_cache_released"] = .bool(stt2ModelURL != nil)
             logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .complete,
-                fields: fields
+                fields: fields,
+                finalPacket: assembledFinalPacket
             )
         } catch is CancellationError {
-            if let stt2ModelURL {
+            if isCurrentWhisperRecognitionRequest(requestID), let stt2ModelURL {
                 await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
             }
             throw CancellationError()
         } catch {
+            guard isCurrentWhisperRecognitionRequest(requestID) else {
+                throw CancellationError()
+            }
             if let stt2ModelURL {
                 await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+                try checkWhisperRecognitionRequest(requestID)
             }
             fields["stt2_runtime_status"] = .string("failed")
             fields["stt2_runtime_cache_released"] = .bool(stt2ModelURL != nil)
@@ -1653,6 +1839,7 @@ extension ContentViewModel {
         )
         return AppleSpeechTranscriberSTT2PostpassOutput(
             rows: rows,
+            wordTimings: [],
             elapsed: max(0, ProcessInfo.processInfo.systemUptime - started),
             preparedRangeCount: requestedRanges.count,
             transcriptionChunkCount: collectedChunks.count,

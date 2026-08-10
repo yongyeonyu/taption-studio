@@ -64,21 +64,24 @@ item when its outcome is complete. Git retains completed history.
   presentation updates per input sample and one document/undo/save commit on
   release.
 
-### PV-002 — VAD-to-final-DL timing quality
+### PV-002 — VAD-to-final-boundary timing quality
 
 - Run Auto Caption on representative real speech on the candidate SHA/build and
   retain the device log plus the generated subtitle artifact.
 - Confirm the processing record is exactly `VAD -> Whisper using VAD
-  boundaries -> LoRA once -> final DL once -> cut-boundary magnet once ->
-  publish`; there must be no second DL or snap pass hidden in a post-publish
+  boundaries -> LoRA once -> word/speech-edge refinement -> learned readability
+  timing -> short-gap resolution (verified local boundary model, otherwise
+  exact 50:50 integer-frame midpoint) -> exact-cut finalizer once -> publish`;
+  there must be no second model, timing or snap pass hidden in a post-publish
   callback.
 - For each selected utterance, compare the previous speech end and next speech
-  start from VAD with the final subtitle frames. Prove that the intervening
-  silence is applied to the following boundary as intended, while short silence
-  is adjusted and long silence is preserved.
+  start from VAD with the final subtitle frames. Prove that short silence uses
+  the verified model frame or the exact 50:50 fallback, without a 3:7 or
+  following-cue-only default, while long silence is preserved.
 - Check exact-cut sovereignty, final frame boundaries and visible subtitle
-  timing. Record the model/VAD/LoRA/DL identifiers, candidate SHA/build and
-  representative media so a later run can be compared rather than inferred.
+  timing. Record each boundary source/status plus the model/VAD/LoRA identifiers,
+  candidate SHA/build and representative media so a later run can be compared
+  rather than inferred.
 
 ### PV-003 — Export and professional-editor handoff
 

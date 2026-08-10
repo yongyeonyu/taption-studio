@@ -104,6 +104,8 @@ extension ContentViewModel {
             waveformCache: waveformCache,
             waveformLoadState: waveformLoadState,
             waveformVADProjectAssetResolvedCacheKey: waveformVADProjectAssetResolvedCacheKey,
+            speechAnalysisProvenances: speechAnalysisProvenances,
+            speechTimelineAnalysis: speechTimelineAnalysis,
             timelineMarkers: timelineMarkers,
             timelineCutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
@@ -139,6 +141,9 @@ extension ContentViewModel {
             sourceSubtitleOverlays: nleSourceSubtitleStore.overlays,
             projectSourceSubtitleStructureEnabled: projectSourceSubtitleStructureEnabled,
             whisperProgressiveProtectedRanges: whisperProgressiveProtectedRanges,
+            waveformVADProjectAssetResolvedCacheKey: waveformVADProjectAssetResolvedCacheKey,
+            speechAnalysisProvenances: speechAnalysisProvenances,
+            speechTimelineAnalysis: speechTimelineAnalysis,
             subtitleEditHistory: subtitleEditHistory,
             savedSubtitleBaseline: savedSubtitleBaseline,
             savedSubtitleStyleBaseline: savedSubtitleStyleBaseline,
@@ -255,6 +260,8 @@ extension ContentViewModel {
         )
         waveformSpeechRanges = payload.waveformSpeechRanges
         waveformVADProjectAssetResolvedCacheKey = payload.waveformVADProjectAssetResolvedCacheKey
+        speechAnalysisProvenances = payload.speechAnalysisProvenances
+        speechTimelineAnalysis = payload.speechTimelineAnalysis
         timelineMarkers = payload.timelineMarkers
         timelineCutBoundaryCandidates = payload.timelineCutBoundaryCandidates
         // Reusing the retained asset is what keeps the restore free of a
@@ -282,6 +289,9 @@ extension ContentViewModel {
         subtitles = payload.subtitles
         selectedSubtitleID = payload.selectedSubtitleID
         whisperProgressiveProtectedRanges = payload.whisperProgressiveProtectedRanges
+        waveformVADProjectAssetResolvedCacheKey = payload.waveformVADProjectAssetResolvedCacheKey
+        speechAnalysisProvenances = payload.speechAnalysisProvenances
+        speechTimelineAnalysis = payload.speechTimelineAnalysis
         subtitleEditHistory = payload.subtitleEditHistory
         subtitleEditHistoryFocusTarget = nil
         // The dirty state at close time is part of the session: re-baselining

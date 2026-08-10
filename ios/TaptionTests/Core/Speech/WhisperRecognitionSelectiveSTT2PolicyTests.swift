@@ -197,8 +197,46 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         #expect(replaced?.end == primary.end)
         #expect(selective.replacedRowCount == 1)
         #expect(selective.insertedRowCount == 1)
+        #expect(selective.stt2SelectedRowIDs == [primaryID, missing.id])
         #expect(full.finalRows == [primary])
         #expect(full.replacedRowCount == 0)
+    }
+
+    @Test func selectiveAssemblySplicesRawWordEvidenceByExclusiveSTT2Ownership() {
+        let retained = row(start: 0, end: 1, text: "retained", confidence: 0.9)
+        let replaced = row(start: 1, end: 3, text: "replacement", confidence: 0.9)
+        let inserted = row(start: 4, end: 5, text: "inserted", confidence: 0.9)
+        let finalRows = [retained, replaced, inserted]
+        let stt1Words = [
+            word("stt1-retained", start: 0.2, end: 1.1, strategy: "stt1"),
+            word("stt1-crossing", start: 0.8, end: 1.4, strategy: "stt1"),
+            word("stt1-replaced", start: 1.5, end: 2.0, strategy: "stt1"),
+            word("stt1-raw-outside-cues", start: 6.0, end: 6.5, strategy: "stt1")
+        ]
+        let duplicate = word("stt2-replaced", start: 1.5, end: 2.0, strategy: "stt2")
+        let stt2Words = [
+            word("stt2-crossing", start: 0.7, end: 1.3, strategy: "stt2"),
+            duplicate,
+            duplicate,
+            word("stt2-inserted", start: 4.2, end: 4.6, strategy: "stt2"),
+            word("stt2-outside", start: 5.5, end: 5.9, strategy: "stt2")
+        ]
+
+        let assembled = WhisperRecognitionSelectiveSTT2AssemblyPolicy.assembledWordTimings(
+            stt1WordTimings: stt1Words,
+            stt2WordTimings: stt2Words,
+            finalRows: finalRows,
+            stt2SelectedRowIDs: [replaced.id, inserted.id]
+        )
+
+        #expect(assembled.map(\.text) == [
+            "stt1-retained",
+            "stt2-crossing",
+            "stt2-replaced",
+            "stt2-inserted",
+            "stt1-raw-outside-cues"
+        ])
+        #expect(assembled.map(\.provenanceStrategyID) == ["stt1", "stt2", "stt2", "stt2", "stt1"])
     }
 
     private func profile(
@@ -233,6 +271,22 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             confidence: confidence,
             state: .stableDraft,
             sourceWindowID: UUID()
+        )
+    }
+
+    private func word(
+        _ text: String,
+        start: TimeInterval,
+        end: TimeInterval,
+        strategy: String
+    ) -> SubtitleWordTiming {
+        SubtitleWordTiming(
+            text: text,
+            tokenIDs: [],
+            provenanceStrategyID: strategy,
+            start: start,
+            end: end,
+            probability: 0.9
         )
     }
 }

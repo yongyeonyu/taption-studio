@@ -49,6 +49,19 @@ struct ContentViewModelCloseRestoreTests {
             WaveformSpeechRange(start: 1, end: 2),
             WaveformSpeechRange(start: 5, end: 7)
         ]
+        model.waveformVADProjectAssetResolvedCacheKey = "vad:video-close-restore"
+        model.speechAnalysisProvenances = [.legacyUnknown]
+        model.speechTimelineAnalysis = SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(),
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: [],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 600,
+            sourceFrameMaps: [],
+            provenances: [.legacyUnknown]
+        )
         model.timelineMarkers = TimelineMarkerStore(
             markers: [
                 TimelineMarker(id: "marker-a", frame: 60, label: "chapter one"),
@@ -85,6 +98,19 @@ struct ContentViewModelCloseRestoreTests {
         model.selectedSrtURL = URL(fileURLWithPath: "/tmp/close-restore.srt")
         model.loadedAISSProjectURL = URL(fileURLWithPath: "/tmp/close-restore.aissproj")
         model.projectEditableFinalTrackURL = URL(fileURLWithPath: "/tmp/close-restore-final.srt")
+        model.waveformVADProjectAssetResolvedCacheKey = "vad:subtitle-close-restore"
+        model.speechAnalysisProvenances = [.legacyUnknown]
+        model.speechTimelineAnalysis = SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(),
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: model.subtitles,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 300,
+            sourceFrameMaps: [],
+            provenances: [.legacyUnknown]
+        )
         return model
     }
 
@@ -124,10 +150,16 @@ struct ContentViewModelCloseRestoreTests {
         let runtimeAssets = model.nleRuntimeAssetByClipID
         let clipSourceKeys = model.nleClipSourceKeyByID
         let resolvedSourceURLs = model.nleResolvedSourceURLByKey
+        let vadCacheKey = model.waveformVADProjectAssetResolvedCacheKey
+        let speechProvenances = model.speechAnalysisProvenances
+        let speechTimelineAnalysis = model.speechTimelineAnalysis
 
         model.closeCurrentVideo()
         #expect(model.waveformPeaks.isEmpty)
         #expect(model.videoState == .empty)
+        #expect(model.waveformVADProjectAssetResolvedCacheKey == nil)
+        #expect(model.speechAnalysisProvenances.isEmpty)
+        #expect(model.speechTimelineAnalysis == nil)
 
         let restored = model.undoSubtitleEdit()
 
@@ -149,6 +181,9 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.nleRuntimeAssetByClipID.keys.sorted() == runtimeAssets.keys.sorted())
         #expect(model.nleClipSourceKeyByID == clipSourceKeys)
         #expect(model.nleResolvedSourceURLByKey == resolvedSourceURLs)
+        #expect(model.waveformVADProjectAssetResolvedCacheKey == vadCacheKey)
+        #expect(model.speechAnalysisProvenances == speechProvenances)
+        #expect(model.speechTimelineAnalysis == speechTimelineAnalysis)
         #expect(model.statusMessage == AppUIStrings.videoCloseUndoneMessage)
         #expect(model.canRestoreClosedEditorSession == false)
         #expect(recorder.events.contains { event, fields in
@@ -169,6 +204,9 @@ struct ContentViewModelCloseRestoreTests {
         let srtURL = model.selectedSrtURL
         let projectURL = model.loadedAISSProjectURL
         let finalTrackURL = model.projectEditableFinalTrackURL
+        let vadCacheKey = model.waveformVADProjectAssetResolvedCacheKey
+        let speechProvenances = model.speechAnalysisProvenances
+        let speechTimelineAnalysis = model.speechTimelineAnalysis
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/close-restore-source.mov")
 
         model.closeCurrentSubtitlesForRegeneration()
@@ -176,6 +214,9 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.selectedSrtURL == nil)
         #expect(model.loadedAISSProjectURL == projectURL)
         #expect(model.projectEditableFinalTrackURL == finalTrackURL)
+        #expect(model.waveformVADProjectAssetResolvedCacheKey == nil)
+        #expect(model.speechAnalysisProvenances.isEmpty)
+        #expect(model.speechTimelineAnalysis == nil)
         #expect(ContentViewModel.editorHomeExitSaveDecision(
             isVideoLoaded: model.isVideoLoaded,
             hasSavedProject: model.loadedAISSProjectURL != nil
@@ -191,6 +232,9 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.selectedSrtURL == srtURL)
         #expect(model.loadedAISSProjectURL == projectURL)
         #expect(model.projectEditableFinalTrackURL == finalTrackURL)
+        #expect(model.waveformVADProjectAssetResolvedCacheKey == vadCacheKey)
+        #expect(model.speechAnalysisProvenances == speechProvenances)
+        #expect(model.speechTimelineAnalysis == speechTimelineAnalysis)
         #expect(model.statusMessage == AppUIStrings.subtitleCloseUndoneMessage)
         #expect(model.canRestoreClosedEditorSession == false)
         #expect(recorder.events.contains { event, fields in

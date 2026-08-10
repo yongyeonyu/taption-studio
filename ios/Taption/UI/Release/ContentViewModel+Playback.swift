@@ -338,6 +338,7 @@ extension ContentViewModel {
         disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "exit_editor_session")
         clearPreparedSubtitleVideoExport(removeFile: true)
         clearPreparedTaptionProjectExport(removeFiles: true)
+        clearSpeechAnalysisProjectState()
         if let lumaPreparedDirectoryURL {
             try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)
         }
@@ -429,6 +430,7 @@ extension ContentViewModel {
         // the subtitle-file security scope, which is why `clearSelectedSrtURL()`
         // is bypassed when a snapshot exists.
         let restorePoint = captureSubtitleCloseRestorePoint()
+        clearSpeechAnalysisProjectState()
 
         clearCombinedAutoCaptionMenuRunSummary(reason: source)
         if whisperUserRecognitionTask != nil {
@@ -500,6 +502,7 @@ extension ContentViewModel {
         // never has to re-acquire access (re-acquisition can fail, which would
         // turn the restore into a partial restore).
         let restorePoint = captureVideoCloseRestorePoint()
+        clearSpeechAnalysisProjectState()
 
         clearCombinedAutoCaptionMenuRunSummary(reason: source)
         if whisperUserRecognitionTask != nil {

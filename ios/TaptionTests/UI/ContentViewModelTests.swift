@@ -449,8 +449,10 @@ struct ContentViewModelTests {
     func makeWhisperProgressiveSnapshotPacket(
         rows: [WhisperRecognitionDraftRow],
         sequence: Int = 1,
+        isFinal: Bool = false,
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
-        vadSpeechRanges: [RecognitionTimeRange] = []
+        vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadAnalysisStatus: String = "unknown"
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let windowID = UUID()
         return WhisperRecognitionProgressiveSnapshotPacket(
@@ -468,9 +470,10 @@ struct ContentViewModelTests {
                 isComplete: false
             ),
             sequence: sequence,
-            isFinal: false,
+            isFinal: isFinal,
             dlTimingProfile: dlTimingProfile,
-            vadSpeechRanges: vadSpeechRanges
+            vadSpeechRanges: vadSpeechRanges,
+            vadAnalysisStatus: vadAnalysisStatus
         )
     }
 }

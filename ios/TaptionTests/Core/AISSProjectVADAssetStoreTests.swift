@@ -70,7 +70,13 @@ struct AISSProjectVADAssetStoreTests {
                 speechRanges: [WaveformSpeechRange(start: 0.5, end: 2.25)],
                 duration: 3,
                 detectorLabel: "test-detector",
-                detectorSource: "test-source"
+                detectorSource: "test-source",
+                provenance: AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: .preset(level: 14),
+                    noiseSuppressionEnabled: true,
+                    fusionStrategy: .adaptiveHysteresisZCRV1,
+                    sourceFPS: 30
+                )
             )
         )
         defer {

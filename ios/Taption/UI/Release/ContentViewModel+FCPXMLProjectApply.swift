@@ -10,6 +10,7 @@ extension ContentViewModel {
     /// sidecar already stores the final, clean, stable-id arrays.
     func applyOpenedFCPXMLProject(_ plan: FCPXMLProjectOpenPlan) {
         clearCombinedAutoCaptionMenuRunSummary(reason: "project_open")
+        clearSpeechAnalysisProjectState()
         let applyStartedUptime = ProcessInfo.processInfo.systemUptime
         let projectOpenTraceContext = currentProjectOpenTraceContext()
         var phaseStartedUptime = applyStartedUptime
@@ -87,6 +88,12 @@ extension ContentViewModel {
         // Marker state belongs to the opened project. A standalone FCPXML has
         // no Taption sidecar and must clear markers from the previous project.
         applyLoadedProjectMarkers(assetState?.markers ?? [])
+        speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+            assetState?.speechAnalysisProvenances ?? []
+        )
+        speechTimelineAnalysis = plan.persistsSourceProject && !plan.projectAssetStateWasReset
+            ? try? TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(for: url)
+            : nil
         applyDefaultProjectUserSettingsForProjectOpen()
         var missingSpeakerAvatarPackCount = 0
         if let assetState {

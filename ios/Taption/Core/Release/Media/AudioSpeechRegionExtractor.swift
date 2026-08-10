@@ -7,6 +7,7 @@ nonisolated struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
     let duration: TimeInterval
     let detectorLabel: String
     let detectorSource: String
+    let provenance: SpeechAnalysisProvenance
     let failureDescription: String?
 
     init(
@@ -14,14 +15,118 @@ nonisolated struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
         duration: TimeInterval,
         detectorLabel: String,
         detectorSource: String,
+        provenance: SpeechAnalysisProvenance = .legacyUnknown,
         failureDescription: String? = nil
     ) {
         self.speechRanges = speechRanges
         self.duration = duration
         self.detectorLabel = detectorLabel
         self.detectorSource = detectorSource
+        self.provenance = provenance
         self.failureDescription = failureDescription
     }
+
+    func withProvenance(_ provenance: SpeechAnalysisProvenance) -> Self {
+        AudioSpeechRegionExtractionResult(
+            speechRanges: speechRanges,
+            duration: duration,
+            detectorLabel: detectorLabel,
+            detectorSource: detectorSource,
+            provenance: provenance,
+            failureDescription: failureDescription
+        )
+    }
+}
+
+nonisolated protocol AudioSpeechRegionRangeFusionStrategy: Sendable {
+    var id: String { get }
+    var version: String { get }
+
+    func fuse(
+        vadRanges: [WaveformSpeechRange],
+        energyRanges: [WaveformSpeechRange],
+        durationLimit: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings
+    ) -> [WaveformSpeechRange]
+}
+
+private nonisolated struct LegacyWebRTCEnergyRangeFusion: AudioSpeechRegionRangeFusionStrategy {
+    let id = "webrtc_energy_intersection_fallback"
+    let version = "1"
+
+    func fuse(
+        vadRanges: [WaveformSpeechRange],
+        energyRanges: [WaveformSpeechRange],
+        durationLimit _: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings
+    ) -> [WaveformSpeechRange] {
+        guard !vadRanges.isEmpty else { return [] }
+        guard !energyRanges.isEmpty else { return vadRanges }
+        let intersections = AudioSpeechRegionExtractor.intersectSpeechRanges(
+            vadRanges,
+            with: energyRanges,
+            minimumIntersectionDuration: sensitivitySettings.minimumIntersectionDuration
+        )
+        return intersections.isEmpty ? energyRanges : intersections
+    }
+}
+
+private nonisolated struct ConservativeWebRTCDSPRangeFusion: AudioSpeechRegionRangeFusionStrategy {
+    let id = "webrtc_adaptive_dsp_conservative"
+    let version = "1"
+
+    func fuse(
+        vadRanges: [WaveformSpeechRange],
+        energyRanges: [WaveformSpeechRange],
+        durationLimit _: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings
+    ) -> [WaveformSpeechRange] {
+        guard !vadRanges.isEmpty else { return [] }
+        guard !energyRanges.isEmpty else { return vadRanges }
+        let intersections = AudioSpeechRegionExtractor.intersectSpeechRanges(
+            vadRanges,
+            with: energyRanges,
+            minimumIntersectionDuration: sensitivitySettings.minimumIntersectionDuration
+        )
+        // Energy/ZCR is supporting evidence only. If it disagrees completely,
+        // preserve the semantic WebRTC decision instead of publishing an
+        // unrelated energy-only range.
+        return intersections.isEmpty ? vadRanges : intersections
+    }
+}
+
+nonisolated enum AudioSpeechRegionFusionStrategy: String, Codable, Sendable {
+    case legacyBaselineV1 = "legacy_baseline_v1"
+    case adaptiveHysteresisZCRV1 = "adaptive_hysteresis_zcr_v1"
+
+    /// Promotion changes only after the same-fixture iPad gate passes.
+    static let productionDefault = AudioSpeechRegionFusionStrategy.legacyBaselineV1
+
+    var implementation: any AudioSpeechRegionRangeFusionStrategy {
+        switch self {
+        case .legacyBaselineV1:
+            return LegacyWebRTCEnergyRangeFusion()
+        case .adaptiveHysteresisZCRV1:
+            return ConservativeWebRTCDSPRangeFusion()
+        }
+    }
+
+    var energyReleaseThresholdFactor: Float {
+        switch self {
+        case .legacyBaselineV1: return 1
+        case .adaptiveHysteresisZCRV1: return 0.65
+        }
+    }
+
+    var leadingZCRSupportMaximumDuration: TimeInterval {
+        switch self {
+        case .legacyBaselineV1: return 0
+        case .adaptiveHysteresisZCRV1: return 0.06
+        }
+    }
+
+    var zcrSupportMinimum: Float { 0.08 }
+    var zcrSupportMaximum: Float { 0.55 }
 }
 
 enum AudioSpeechRegionExtractor {
@@ -42,8 +147,48 @@ enum AudioSpeechRegionExtractor {
             : VoiceInputWebRTCVADBackend.detectorSource
     }
 
+    nonisolated static func provenance(
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
+        sourceFPS: Double? = nil
+    ) -> SpeechAnalysisProvenance {
+        let settings = sensitivitySettings.normalized
+        let fusion = fusionStrategy.implementation
+        var components = [
+            SpeechAnalysisKnownArtifacts.libfvad,
+            SpeechAnalysisKnownArtifacts.firstPartyDSP
+        ]
+        if noiseSuppressionEnabled {
+            components.append(SpeechAnalysisKnownArtifacts.webRTCAPMNoiseSuppression)
+        }
+        return SpeechAnalysisProvenance(
+            purpose: "vad_silence_boundaries",
+            strategyID: fusion.id,
+            strategyVersion: fusion.version,
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            sourceFPS: sourceFPS,
+            components: components,
+            parameters: [
+                SpeechAnalysisParameter(key: "apm_noise_suppression", value: noiseSuppressionEnabled ? "on" : "off"),
+                SpeechAnalysisParameter(key: "energy_release_threshold_factor", value: format(fusionStrategy.energyReleaseThresholdFactor)),
+                SpeechAnalysisParameter(key: "frame_duration_ms", value: String(settings.frameDurationMilliseconds)),
+                SpeechAnalysisParameter(key: "leading_zcr_support_max_sec", value: format(fusionStrategy.leadingZCRSupportMaximumDuration)),
+                SpeechAnalysisParameter(key: "settings_blob", value: settings.cacheKeyComponent),
+                SpeechAnalysisParameter(key: "vad_mode", value: String(settings.mode)),
+                SpeechAnalysisParameter(key: "zcr_support_max", value: format(fusionStrategy.zcrSupportMaximum)),
+                SpeechAnalysisParameter(key: "zcr_support_min", value: format(fusionStrategy.zcrSupportMinimum))
+            ]
+        )
+    }
+
+    private nonisolated static func format<T: BinaryFloatingPoint>(_ value: T) -> String {
+        String(Double(value))
+    }
+
     private struct EnergyFrameAmplitudeSummary {
         let amplitudes: [Float]
+        let zeroCrossingRates: [Float]
         let frameSampleCounts: [UInt16]
         let totalSampleCount: Int
     }
@@ -51,6 +196,7 @@ enum AudioSpeechRegionExtractor {
     private struct EnergyFrameAmplitudeAccumulator {
         let frameSampleCount: Int
         var amplitudes: [Float] = []
+        var zeroCrossingRates: [Float] = []
         var frameSampleCounts: [UInt16] = []
         var partialSamples: [Int16] = []
         var totalSampleCount = 0
@@ -60,6 +206,7 @@ enum AudioSpeechRegionExtractor {
             let resolvedCapacity = max(0, expectedFrameCapacity)
             if resolvedCapacity > 0 {
                 amplitudes.reserveCapacity(resolvedCapacity)
+                zeroCrossingRates.reserveCapacity(resolvedCapacity)
                 frameSampleCounts.reserveCapacity(resolvedCapacity)
             }
             partialSamples.reserveCapacity(frameSampleCount)
@@ -98,6 +245,7 @@ enum AudioSpeechRegionExtractor {
             }
             return EnergyFrameAmplitudeSummary(
                 amplitudes: amplitudes,
+                zeroCrossingRates: zeroCrossingRates,
                 frameSampleCounts: frameSampleCounts,
                 totalSampleCount: totalSampleCount
             )
@@ -111,6 +259,7 @@ enum AudioSpeechRegionExtractor {
         private mutating func appendFrame(_ frame: ArraySlice<Int16>, sampleCount: Int) {
             guard sampleCount > 0 else { return }
             amplitudes.append(AudioSpeechRegionExtractor.rootMeanSquareAmplitude(frame))
+            zeroCrossingRates.append(AudioSpeechRegionExtractor.zeroCrossingRate(frame))
             frameSampleCounts.append(UInt16(clamping: sampleCount))
             totalSampleCount += sampleCount
         }
@@ -121,6 +270,7 @@ enum AudioSpeechRegionExtractor {
         framesPerSecondHint: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
         noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
         let asset = AVURLAsset(
@@ -132,6 +282,7 @@ enum AudioSpeechRegionExtractor {
             framesPerSecondHint: framesPerSecondHint,
             sensitivitySettings: sensitivitySettings,
             noiseSuppressionEnabled: noiseSuppressionEnabled,
+            fusionStrategy: fusionStrategy,
             onProgress: onProgress
         )
     }
@@ -141,13 +292,20 @@ enum AudioSpeechRegionExtractor {
         framesPerSecondHint: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
         noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
         let fallback = AudioSpeechRegionExtractionResult(
             speechRanges: [],
             duration: 0,
             detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
-            detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
+            detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+            provenance: provenance(
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy,
+                sourceFPS: framesPerSecondHint
+            )
         )
 
         var resolvedDuration: TimeInterval = 0
@@ -162,13 +320,25 @@ enum AudioSpeechRegionExtractor {
                 reason: "speech_region"
             ).duration
             resolvedDuration = duration
-            let tracks = try await asset.loadTracks(withMediaType: .audio)
-            guard let track = tracks.first, duration > 0 else {
+            guard duration > 0 else {
                 return AudioSpeechRegionExtractionResult(
                     speechRanges: [],
                     duration: duration,
                     detectorLabel: fallback.detectorLabel,
-                    detectorSource: fallback.detectorSource
+                    detectorSource: fallback.detectorSource,
+                    provenance: fallback.provenance,
+                    failureDescription: "invalid_media_duration"
+                )
+            }
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            guard let track = tracks.first else {
+                return AudioSpeechRegionExtractionResult(
+                    speechRanges: [],
+                    duration: duration,
+                    detectorLabel: fallback.detectorLabel,
+                    detectorSource: fallback.detectorSource,
+                    provenance: fallback.provenance,
+                    failureDescription: "missing_audio_track"
                 )
             }
             let timelineMapper = await AudioVideoAbsoluteFrameMapper.resolve(
@@ -183,16 +353,25 @@ enum AudioSpeechRegionExtractor {
                 duration: duration,
                 sensitivitySettings: sensitivitySettings.normalized,
                 noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy,
                 onProgress: onProgress
             )
-            return timelineMapper.normalizing(result)
+            let resolvedSourceFPS = timelineMapper.isFrameGridResolved
+                ? timelineMapper.framesPerSecond
+                : nil
+            return timelineMapper.normalizing(
+                result.withProvenance(result.provenance.withSourceFPS(resolvedSourceFPS))
+            )
         } catch {
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: resolvedDuration,
                 detectorLabel: fallback.detectorLabel,
                 detectorSource: fallback.detectorSource,
-                failureDescription: String(reflecting: error)
+                provenance: fallback.provenance,
+                failureDescription: Task.isCancelled
+                    ? "cancelled"
+                    : "speech_region_extraction_failed"
             )
         }
     }
@@ -202,7 +381,8 @@ enum AudioSpeechRegionExtractor {
         sampleRate: Int,
         durationLimit: TimeInterval? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
-        noiseSuppressionEnabled: Bool = false
+        noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) throws -> AudioSpeechRegionExtractionResult {
         let resolvedSettings = sensitivitySettings.normalized
         let preferredSampleRate = OfflineVADTuning.preferredSampleRate
@@ -252,18 +432,25 @@ enum AudioSpeechRegionExtractor {
                 )
             ),
             sampleRate: preferredSampleRate,
-            sensitivitySettings: resolvedSettings
+            sensitivitySettings: resolvedSettings,
+            fusionStrategy: fusionStrategy
         )
         return AudioSpeechRegionExtractionResult(
             speechRanges: refineSpeechRanges(
                 vadRanges: vadRanges,
                 energyRanges: energyRanges,
                 durationLimit: duration,
-                sensitivitySettings: resolvedSettings
+                sensitivitySettings: resolvedSettings,
+                fusionStrategy: fusionStrategy
             ),
             duration: duration,
             detectorLabel: detector.detectorLabel,
-            detectorSource: detector.detectorSource
+            detectorSource: detector.detectorSource,
+            provenance: provenance(
+                sensitivitySettings: resolvedSettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         )
     }
 
@@ -377,8 +564,14 @@ enum AudioSpeechRegionExtractor {
         duration: TimeInterval,
         sensitivitySettings: WaveformVADSensitivitySettings,
         noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> AudioSpeechRegionExtractionResult {
+        let analysisProvenance = provenance(
+            sensitivitySettings: sensitivitySettings,
+            noiseSuppressionEnabled: noiseSuppressionEnabled,
+            fusionStrategy: fusionStrategy
+        )
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
@@ -390,7 +583,9 @@ enum AudioSpeechRegionExtractor {
                 speechRanges: [],
                 duration: duration,
                 detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
-                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                provenance: analysisProvenance,
+                failureDescription: "asset_reader_output_unavailable"
             )
         }
         output.alwaysCopiesSampleData = false
@@ -399,7 +594,9 @@ enum AudioSpeechRegionExtractor {
                 speechRanges: [],
                 duration: duration,
                 detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
-                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                provenance: analysisProvenance,
+                failureDescription: "asset_reader_output_rejected"
             )
         }
 
@@ -409,7 +606,9 @@ enum AudioSpeechRegionExtractor {
                 speechRanges: [],
                 duration: duration,
                 detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
-                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                provenance: analysisProvenance,
+                failureDescription: "asset_reader_start_failed"
             )
         }
 
@@ -476,7 +675,20 @@ enum AudioSpeechRegionExtractor {
                 speechRanges: [],
                 duration: duration,
                 detectorLabel: detector?.detectorLabel ?? detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
-                detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
+                detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                provenance: analysisProvenance,
+                failureDescription: "cancelled"
+            )
+        }
+
+        guard reader.status != .failed else {
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: duration,
+                detectorLabel: detector?.detectorLabel ?? detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                provenance: analysisProvenance,
+                failureDescription: "asset_reader_failed"
             )
         }
 
@@ -502,7 +714,8 @@ enum AudioSpeechRegionExtractor {
             energyRanges = detectEnergySpeechRanges(
                 from: energyFrameSummary,
                 sampleRate: detectorSampleRate,
-                sensitivitySettings: sensitivitySettings
+                sensitivitySettings: sensitivitySettings,
+                fusionStrategy: fusionStrategy
             )
         } else {
             energyRanges = []
@@ -513,11 +726,13 @@ enum AudioSpeechRegionExtractor {
                 vadRanges: vadRanges,
                 energyRanges: energyRanges,
                 durationLimit: duration,
-                sensitivitySettings: sensitivitySettings
+                sensitivitySettings: sensitivitySettings,
+                fusionStrategy: fusionStrategy
             ),
             duration: duration,
             detectorLabel: detector?.detectorLabel ?? detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
-            detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
+            detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
+            provenance: analysisProvenance
         )
     }
 
@@ -565,22 +780,22 @@ enum AudioSpeechRegionExtractor {
         vadRanges: [WaveformSpeechRange],
         energyRanges: [WaveformSpeechRange],
         durationLimit: TimeInterval,
-        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) -> [WaveformSpeechRange] {
-        guard !vadRanges.isEmpty else { return [] }
-        guard !energyRanges.isEmpty else { return vadRanges }
-        let intersections = intersectSpeechRanges(
-            vadRanges,
-            with: energyRanges,
-            minimumIntersectionDuration: sensitivitySettings.minimumIntersectionDuration
+        fusionStrategy.implementation.fuse(
+            vadRanges: vadRanges,
+            energyRanges: energyRanges,
+            durationLimit: durationLimit,
+            sensitivitySettings: sensitivitySettings.normalized
         )
-        return intersections.isEmpty ? energyRanges : intersections
     }
 
     static func detectEnergySpeechRanges(
         fromMonoPCMInt16 samples: [Int16],
         sampleRate: Int,
-        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) -> [WaveformSpeechRange] {
         guard !samples.isEmpty, sampleRate > 0 else { return [] }
         let resolvedSettings = sensitivitySettings.normalized
@@ -588,39 +803,52 @@ enum AudioSpeechRegionExtractor {
         return detectEnergySpeechRanges(
             from: collectFrameAmplitudeSummary(samples, frameSampleCount: frameSampleCount),
             sampleRate: sampleRate,
-            sensitivitySettings: resolvedSettings
+            sensitivitySettings: resolvedSettings,
+            fusionStrategy: fusionStrategy
         )
     }
 
     private static func detectEnergySpeechRanges(
         from summary: EnergyFrameAmplitudeSummary,
         sampleRate: Int,
-        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) -> [WaveformSpeechRange] {
         guard !summary.amplitudes.isEmpty,
+              summary.amplitudes.count == summary.zeroCrossingRates.count,
               summary.amplitudes.count == summary.frameSampleCounts.count,
               summary.totalSampleCount > 0,
               sampleRate > 0 else {
             return []
         }
         let resolvedSettings = sensitivitySettings.normalized
+        let onsetThreshold = adaptiveEnergyThreshold(
+            summary.amplitudes,
+            sensitivitySettings: resolvedSettings
+        )
         var gate = VoiceInputEnergyVADGate(
-            threshold: adaptiveEnergyThreshold(summary.amplitudes, sensitivitySettings: resolvedSettings),
+            threshold: onsetThreshold,
+            releaseThreshold: onsetThreshold * fusionStrategy.energyReleaseThresholdFactor,
             minimumSpeechDuration: resolvedSettings.energyMinimumSpeechDuration,
             silenceHoldDuration: resolvedSettings.energySilenceHoldDuration,
             leadingPadding: resolvedSettings.energyLeadingPadding,
-            trailingPadding: resolvedSettings.energyTrailingPadding
+            trailingPadding: resolvedSettings.energyTrailingPadding,
+            leadingSupportMaximumDuration: fusionStrategy.leadingZCRSupportMaximumDuration
         )
         var segments: [VoiceInputVADSegment] = []
         segments.reserveCapacity(summary.amplitudes.count)
         var processedSamples = 0
 
-        for (amplitude, frameSampleCount) in zip(summary.amplitudes, summary.frameSampleCounts) {
-            let currentFrameCount = Int(frameSampleCount)
+        for index in summary.amplitudes.indices {
+            let amplitude = summary.amplitudes[index]
+            let zeroCrossingRate = summary.zeroCrossingRates[index]
+            let currentFrameCount = Int(summary.frameSampleCounts[index])
             let startTime = Double(processedSamples) / Double(sampleRate)
             let endTime = Double(processedSamples + currentFrameCount) / Double(sampleRate)
             if let segment = gate.consume(
                 amplitude: amplitude,
+                supportDetected: zeroCrossingRate >= fusionStrategy.zcrSupportMinimum
+                    && zeroCrossingRate <= fusionStrategy.zcrSupportMaximum,
                 bufferStartTime: startTime,
                 bufferEndTime: endTime,
                 detectorSource: "energy_gate"
@@ -654,6 +882,19 @@ enum AudioSpeechRegionExtractor {
         return Float((sumSquares / Double(samples.count)).squareRoot())
     }
 
+    private static func zeroCrossingRate(_ samples: ArraySlice<Int16>) -> Float {
+        guard samples.count > 1 else { return 0 }
+        var crossings = 0
+        var previous = samples[samples.startIndex]
+        for sample in samples.dropFirst() {
+            if (previous < 0 && sample >= 0) || (previous >= 0 && sample < 0) {
+                crossings += 1
+            }
+            previous = sample
+        }
+        return Float(crossings) / Float(samples.count - 1)
+    }
+
     private static func collectFrameAmplitudeSummary(
         _ samples: [Int16],
         frameSampleCount: Int
@@ -661,6 +902,7 @@ enum AudioSpeechRegionExtractor {
         guard !samples.isEmpty, frameSampleCount > 0 else {
             return EnergyFrameAmplitudeSummary(
                 amplitudes: [],
+                zeroCrossingRates: [],
                 frameSampleCounts: [],
                 totalSampleCount: 0
             )
@@ -692,7 +934,7 @@ enum AudioSpeechRegionExtractor {
         return sortedValues[index]
     }
 
-    static func intersectSpeechRanges(
+    nonisolated static func intersectSpeechRanges(
         _ lhs: [WaveformSpeechRange],
         with rhs: [WaveformSpeechRange],
         minimumIntersectionDuration: TimeInterval

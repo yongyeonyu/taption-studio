@@ -123,6 +123,7 @@ extension ContentViewModel {
         )
         logAutomation("apple_speechtranscriber_recognition_started", fields: fields)
 
+        let requestID = beginWhisperRecognitionRequest()
         whisperUserRecognitionTask = Task(
             priority: .userInitiated
         ) { @MainActor [weak self] in
@@ -130,7 +131,8 @@ extension ContentViewModel {
                 recognitionSource: recognitionSource,
                 duration: duration,
                 usesLoRA: usesLoRA,
-                usesDL: usesDL
+                usesDL: usesDL,
+                requestID: requestID
             )
         }
     }
@@ -139,17 +141,21 @@ extension ContentViewModel {
         recognitionSource: WhisperMenuRecognitionMediaSource,
         duration: TimeInterval,
         usesLoRA: Bool,
-        usesDL: Bool
+        usesDL: Bool,
+        requestID: UUID
     ) async {
-        defer { whisperUserRecognitionTask = nil }
+        guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+        defer { finishWhisperRecognitionRequest(requestID) }
         // Consume-or-clear, same contract as the WhisperKit lane: a completed
         // pass consumed the arm through
         // `startSpeakerRecognitionIfArmedByCombinedRun()`, so this only fires on
         // cancellation, failure or a refused speech permission.
         defer {
-            disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
-                reason: "recognition_teardown"
-            )
+            if isCurrentWhisperRecognitionRequest(requestID) {
+                disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
+                    reason: "recognition_teardown"
+                )
+            }
         }
         var temporaryAudioURLs: [URL] = []
         defer {
@@ -169,7 +175,7 @@ extension ContentViewModel {
             guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
                 throw AppleSpeechTranscriberRecognitionError.permissionDenied
             }
-            try Task.checkCancellation()
+            try checkWhisperRecognitionRequest(requestID)
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
                 progressFraction: 0.12,
@@ -214,7 +220,7 @@ extension ContentViewModel {
                 )
             }
             temporaryAudioURLs = extractionResult.temporaryAudioURLs
-            try Task.checkCancellation()
+            try checkWhisperRecognitionRequest(requestID)
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
                 progressFraction: 0.2,
@@ -232,7 +238,7 @@ extension ContentViewModel {
                 jobID: probeJobID,
                 mediaDurationSeconds: duration
             )
-            try Task.checkCancellation()
+            try checkWhisperRecognitionRequest(requestID)
 
             let segments = SpeechAutoCaptionSegmentMapper.refinedSubtitleSegments(
                 from: output.chunks,
@@ -252,19 +258,25 @@ extension ContentViewModel {
                 duration: duration,
                 resolvedLocaleIdentifier: output.resolvedLocaleIdentifier,
                 audioPreprocessingMetrics: extractionResult.preprocessingMetrics,
+                timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
+                    ? nleTimelinePrimaryFPS
+                    : nil,
                 usesDL: usesDL
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
                 sourceLabel: AppleSpeechAutoCaptionBackend.speechTranscriber.sourceLabel,
-                bypassPlaybackCoalescing: true
+                bypassPlaybackCoalescing: true,
+                recognitionRequestID: requestID
             )
+            try checkWhisperRecognitionRequest(requestID)
 
             if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition {
                 let correctionLanguage = SubtitleLearningRuntime.languageKey(
                     for: editorInterfaceSettings.voiceInputLocaleIdentifier
                 )
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
+                try checkWhisperRecognitionRequest(requestID)
             }
             // The common final packet path already ran DL -> cut magnet ->
             // publish. Consume the arm without a second timing mutation.
@@ -341,6 +353,7 @@ extension ContentViewModel {
                 reason: "apple_speechtranscriber_auto_caption_completed"
             )
         } catch is CancellationError {
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
                 reason: "apple_speechtranscriber_cancelled"
             )
@@ -366,6 +379,7 @@ extension ContentViewModel {
                 success: false
             )
         } catch {
+            guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
                 reason: "apple_speechtranscriber_failed"
             )
@@ -403,6 +417,7 @@ extension ContentViewModel {
         duration: TimeInterval,
         resolvedLocaleIdentifier: String,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
+        timelineFramesPerSecond: Double? = nil,
         usesDL: Bool = true
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let jobID = UUID()
@@ -459,6 +474,12 @@ extension ContentViewModel {
             dlTimingProfile: usesDL
                 ? SubtitleDLTimingProfile.forLanguageTag(resolvedLocaleIdentifier)
                 : nil,
+            speechAnalysisProvenances: [
+                SpeechAnalysisKnownArtifacts.appleSpeechWordBoundaries(
+                    languageTag: resolvedLocaleIdentifier,
+                    sourceFPS: timelineFramesPerSecond
+                )
+            ],
             audioPreprocessingMetrics: audioPreprocessingMetrics
         )
     }

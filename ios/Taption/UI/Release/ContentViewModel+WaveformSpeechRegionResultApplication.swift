@@ -2,6 +2,28 @@ import Foundation
 
 extension ContentViewModel {
 
+        /// Speech-analysis evidence is project-owned. A new media or project
+        /// session must never inherit transcript/provenance state or the cache
+        /// identity from the previously open project.
+        func clearSpeechAnalysisProjectState() {
+            speechAnalysisProvenances = []
+            speechTimelineAnalysis = nil
+            waveformVADProjectAssetResolvedCacheKey = nil
+        }
+
+        /// Replaces only the purposes represented by `values`, preserving VAD
+        /// evidence while a final transcript installs word-boundary evidence
+        /// (and vice versa). Empty input is intentionally a no-op.
+        func registerSpeechAnalysisProvenances(_ values: [SpeechAnalysisProvenance]) {
+            let normalized = SpeechAnalysisProvenance.normalized(values)
+            guard !normalized.isEmpty else { return }
+            let purposes = Set(normalized.map(\.purpose))
+            speechAnalysisProvenances.removeAll { purposes.contains($0.purpose) }
+            speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+                speechAnalysisProvenances + normalized
+            )
+        }
+
         func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
             // Same 660 attribution reason as the waveform apply: this path
             // writes a ROOT `@Published` (`waveformSpeechRanges`), so when it
@@ -28,8 +50,30 @@ extension ContentViewModel {
                 ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
                 return
             }
+            if let failureCategory = result.extraction.failureDescription {
+                waveformSpeechRanges = []
+                waveformSpeechRegionLoadState = .idle
+                waveformVADProjectAssetResolvedCacheKey = nil
+                speechAnalysisProvenances.removeAll { $0.purpose == "vad_silence_boundaries" }
+                speechTimelineAnalysis = nil
+                resetWaveformSpeechRegionDisplayProgress()
+                logAutomation(
+                    "waveform_speech_region_load_failed",
+                    fields: [
+                        "filename": .string(filename),
+                        "elapsed_ms": .int(result.elapsedMilliseconds),
+                        "detector_source": .string(result.extraction.detectorSource),
+                        "failure_category": .string(failureCategory),
+                        "status": .string("failed")
+                    ]
+                )
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                return
+            }
 
             let rawRanges = result.extraction.speechRanges
+            speechTimelineAnalysis = nil
+            registerSpeechAnalysisProvenances([result.extraction.provenance])
             waveformSpeechRanges = snapAndMergeSpeechRanges(from: rawRanges, fps: videoState.normalizedFPS)
             waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
                 ? .empty(requestID: result.requestID, detectorLabel: result.extraction.detectorLabel)
@@ -53,22 +97,23 @@ extension ContentViewModel {
                 fps: videoState.normalizedFPS,
                 speechRanges: waveformSpeechRanges
             )
-            logAutomation(
-                "waveform_speech_region_loaded",
-                fields: [
+            var fields: [String: AutomationLogValue] = [
                     "filename": .string(filename),
                     "range_count": .int(waveformSpeechRanges.count),
                     "duration": .double(result.extraction.duration),
                     "elapsed_ms": .int(result.elapsedMilliseconds),
                     "detector_label": .string(result.extraction.detectorLabel),
                     "detector_source": .string(result.extraction.detectorSource),
-                    "failure": .string(result.extraction.failureDescription ?? ""),
                     "cache_hit": .bool(result.cacheHit),
                     "cache_source": .string(result.cacheSource),
                     "state": .string(waveformSpeechRegionLoadState.accessibilityValue),
                     "status": .string(waveformSpeechRanges.isEmpty ? "empty" : "ok")
                 ]
+            fields.merge(
+                result.extraction.provenance.automationFields(prefix: "vad"),
+                uniquingKeysWith: { _, new in new }
             )
+            logAutomation("waveform_speech_region_loaded", fields: fields)
             ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
         }
 
@@ -79,7 +124,6 @@ extension ContentViewModel {
             let currentWaveform = waveformRequestID == result.waveform.requestID
             let currentSpeechRegion = waveformSpeechRegionSession.matches(result.speechRegion.requestID)
             guard currentWaveform || currentSpeechRegion else {
-                waveformSpeechRegionCombinedLoadTask = nil
                 return
             }
             waveformSpeechRegionCombinedLoadTask = nil
@@ -111,7 +155,16 @@ extension ContentViewModel {
                     "used_combined_reader": .bool(result.usedCombinedReader),
                     "cancelled_waveform": .bool(result.waveform.isCancelled),
                     "cancelled_speech_region": .bool(result.speechRegion.isCancelled),
-                    "status": .string(result.waveform.isCancelled || result.speechRegion.isCancelled ? "cancelled" : "ok")
+                    "failure_category": .string(
+                        result.speechRegion.extraction.failureDescription ?? ""
+                    ),
+                    "status": .string(
+                        result.waveform.isCancelled || result.speechRegion.isCancelled
+                            ? "cancelled"
+                            : (result.speechRegion.extraction.failureDescription == nil
+                                ? "ok"
+                                : "failed")
+                    )
                 ]
             )
         }

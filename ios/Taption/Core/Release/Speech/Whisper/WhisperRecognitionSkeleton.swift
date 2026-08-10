@@ -741,6 +741,20 @@ nonisolated struct WhisperRecognitionDraftTimelineSnapshot: Equatable, Sendable 
     let rows: [WhisperRecognitionDraftRow]
     let dirtyRanges: [WhisperRecognitionDirtyRange]
     let generatedThrough: TimeInterval?
+    /// Cumulative raw decoder word evidence through `generatedThrough`.
+    let wordTimings: [SubtitleWordTiming]
+
+    init(
+        rows: [WhisperRecognitionDraftRow],
+        dirtyRanges: [WhisperRecognitionDirtyRange],
+        generatedThrough: TimeInterval?,
+        wordTimings: [SubtitleWordTiming] = []
+    ) {
+        self.rows = rows
+        self.dirtyRanges = dirtyRanges
+        self.generatedThrough = generatedThrough
+        self.wordTimings = wordTimings
+    }
 }
 
 nonisolated struct WhisperRecognitionProgressiveWindow: Identifiable, Equatable, Sendable {
@@ -1033,9 +1047,19 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     /// running cannot change which learned timing values finalize its output.
     let dlTimingProfile: SubtitleDLTimingProfile?
     /// Job-scoped VAD evidence captured beside the learned timing profile. The
-    /// final DL pass uses consecutive ranges as paired silence boundaries; it
-    /// must not read mutable waveform/UI state while a progressive job runs.
+    /// final timing owner uses consecutive ranges as paired silence evidence;
+    /// it must not read mutable waveform/UI state while a progressive job runs.
     let vadSpeechRanges: [RecognitionTimeRange]
+    /// `complete` and `empty` are authoritative. Disabled, cancelled,
+    /// unavailable and legacy packets materialize `unknown`, never silence.
+    let vadAnalysisStatus: String
+    /// Optional output from a replaceable, locally executed boundary model.
+    /// An empty collection means no verified model result was available; the
+    /// final boundary owner must use its deterministic midpoint fallback.
+    let boundaryDLDecisions: [SubtitleBoundaryDLDecision]
+    /// Reopen-safe engine/model evidence produced by this recognition lane.
+    /// This is metadata only; recognized text never enters provenance storage.
+    let speechAnalysisProvenances: [SpeechAnalysisProvenance]
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
     let runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?
 
@@ -1054,6 +1078,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         resolvedLocaleIdentifier: String = "ko-KR",
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
         vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadAnalysisStatus: String = "unknown",
+        boundaryDLDecisions: [SubtitleBoundaryDLDecision] = [],
+        speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
     ) {
@@ -1071,6 +1098,11 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
         self.dlTimingProfile = dlTimingProfile
         self.vadSpeechRanges = vadSpeechRanges
+        self.vadAnalysisStatus = vadAnalysisStatus
+        self.boundaryDLDecisions = boundaryDLDecisions
+        self.speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+            speechAnalysisProvenances + boundaryDLDecisions.map(\.provenance)
+        )
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.runtimeMetrics = runtimeMetrics
     }
@@ -2102,6 +2134,7 @@ nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
     private(set) var timeline = WhisperRecognitionDraftTimelineController()
     private(set) var activeWindowID: UUID?
     private(set) var completedWindowIDs: Set<UUID> = []
+    private var cumulativeWordTimings: [SubtitleWordTiming] = []
 
     mutating func startWindow(_ window: WhisperRecognitionProgressiveWindow, jobID: UUID) -> RecognitionWindowPacket {
         activeWindowID = window.id
@@ -2118,6 +2151,12 @@ nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
         timeline.applyDraftPacket(packet)
     }
 
+    mutating func applyWordTimings(_ timings: [SubtitleWordTiming]) {
+        guard !timings.isEmpty else { return }
+        cumulativeWordTimings.append(contentsOf: timings)
+        cumulativeWordTimings = Self.normalizedWordTimings(cumulativeWordTimings)
+    }
+
     mutating func markUserEdited(rowID: UUID, text: String) {
         timeline.markUserEdited(rowID: rowID, text: text)
     }
@@ -2130,16 +2169,42 @@ nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
         if activeWindowID == window.id {
             activeWindowID = nil
         }
-        return timeline.applyStableRange(RecognitionStableRangePacket(
+        let snapshot = timeline.applyStableRange(RecognitionStableRangePacket(
             jobID: jobID,
             timeRange: window.timeRange,
             generatedThrough: window.timeRange.end,
             sequence: window.sequence
         ))
+        return WhisperRecognitionDraftTimelineSnapshot(
+            rows: snapshot.rows,
+            dirtyRanges: snapshot.dirtyRanges,
+            generatedThrough: snapshot.generatedThrough,
+            wordTimings: cumulativeWordTimings
+        )
     }
 
     func finalizedSegments(sourceLabel: String) -> [SubtitleSegment] {
         timeline.finalizedSegments(sourceLabel: sourceLabel)
+    }
+
+    private static func normalizedWordTimings(
+        _ timings: [SubtitleWordTiming]
+    ) -> [SubtitleWordTiming] {
+        var result: [SubtitleWordTiming] = []
+        for timing in timings.sorted(by: wordTimingPrecedes) where result.last != timing {
+            result.append(timing)
+        }
+        return result
+    }
+
+    private static func wordTimingPrecedes(
+        _ lhs: SubtitleWordTiming,
+        _ rhs: SubtitleWordTiming
+    ) -> Bool {
+        if lhs.start != rhs.start { return lhs.start < rhs.start }
+        if lhs.end != rhs.end { return lhs.end < rhs.end }
+        if lhs.text != rhs.text { return lhs.text < rhs.text }
+        return lhs.tokenIDs.lexicographicallyPrecedes(rhs.tokenIDs)
     }
 }
 
@@ -2524,6 +2589,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial,
         extendsForReadability: Bool = true,
+        bridgesShortGapsBeforeFinalization: Bool = true,
         exactCutTimes: [TimeInterval] = [],
         timing: SubtitleTimingRefinementContext = .inactive
     ) -> [RecognitionDraftSubtitlePacket] {
@@ -2531,6 +2597,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             from: packets,
             profile: profile,
             extendsForReadability: extendsForReadability,
+            bridgesShortGapsBeforeFinalization: bridgesShortGapsBeforeFinalization,
             exactCutTimes: exactCutTimes,
             timing: timing
         ).packets
@@ -2547,6 +2614,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial,
         extendsForReadability: Bool = true,
+        bridgesShortGapsBeforeFinalization: Bool = true,
         exactCutTimes: [TimeInterval] = [],
         timing: SubtitleTimingRefinementContext = .inactive
     ) -> SubtitleTimingRefinementResult {
@@ -2643,11 +2711,17 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             }
         }
 
-        let bridged = WhisperSubtitleGapBridgePolicy.bridgedDrafts(
-            packaged,
-            exactCutTimes: exactCutTimes,
-            profile: profile
-        )
+        // Auto Caption keeps the real decoder/word-aligned gap until the one
+        // final boundary owner can apply boundary DL, deterministic midpoint
+        // fallback, and the highest-priority exact-cut finalizer. Legacy and
+        // standalone packaging callers retain the former bridge by default.
+        let bridged = bridgesShortGapsBeforeFinalization
+            ? WhisperSubtitleGapBridgePolicy.bridgedDrafts(
+                packaged,
+                exactCutTimes: exactCutTimes,
+                profile: profile
+            )
+            : packaged
         return SubtitleTimingRefinementPipeline.refined(
             bridged,
             profile: profile,

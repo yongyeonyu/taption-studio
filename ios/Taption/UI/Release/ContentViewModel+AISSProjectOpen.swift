@@ -22,6 +22,7 @@ extension ContentViewModel {
         do {
             let result = try preloadedResult ?? projectEditableTrackLoader(url)
             let mapped = result.mappedFields
+            clearSpeechAnalysisProjectState()
             let finalSubtitles = normalizedImportedSubtitles(
                 result.subtitles,
                 fps: currentImportedSubtitleNormalizationFPS
