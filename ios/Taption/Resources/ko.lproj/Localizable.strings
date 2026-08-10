@@ -1452,6 +1452,10 @@
 "Zoom Window Duration" = "줌 구간 길이";
 "temporaryStorageClearedTemplate" = "임시 파일과 최근 프로젝트를 지웠습니다. 파일 {count}개, {bytes}.";
 "Temporary files and recent projects cleared: {bytes} across {count} files." = "임시 파일과 최근 프로젝트를 지웠습니다. 파일 {count}개, {bytes}.";
+"temporaryStoragePartiallyClearedTemplate" = "최근 프로젝트와 임시 파일 {count}개({bytes})를 지웠습니다. 사용 중이거나 삭제하지 못한 캐시 {remaining}가 남아 있습니다.";
+"Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed." = "최근 프로젝트와 임시 파일 {count}개({bytes})를 지웠습니다. 사용 중이거나 삭제하지 못한 캐시 {remaining}가 남아 있습니다.";
+"temporaryStorageStoppingModelPreparation" = "임시 저장공간을 비우기 전에 백그라운드 모델 준비를 중지하는 중입니다...";
+"Stopping background model preparation before clearing temporary storage..." = "임시 저장공간을 비우기 전에 백그라운드 모델 준비를 중지하는 중입니다...";
 
 /* Screen: subtitle_style */
 "styleMenuTitle" = "자막";

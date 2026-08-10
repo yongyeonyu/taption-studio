@@ -351,7 +351,7 @@ import Testing
 
 @MainActor
 struct ContentViewModelClearCacheTests {
-    @Test func clearTemporaryWorkspaceAlsoClearsRecentProjects() throws {
+    @Test func clearTemporaryWorkspaceAlsoClearsRecentProjects() async throws {
         let suiteName = "ContentViewModelClearCacheTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -374,13 +374,47 @@ struct ContentViewModelClearCacheTests {
 
         #expect(model.recentProjects.isEmpty == false)
 
-        model.clearTemporaryWorkspace()
+        await model.clearTemporaryWorkspace()
 
         #expect(model.recentProjects.isEmpty)
         #expect(recentStore.load().isEmpty)
         #expect(model.statusMessage.contains("recent projects cleared"))
         #expect(clearEventFields["recent_projects_cleared"] == .bool(true))
         #expect(clearEventFields["recent_project_count"] == .int(0))
+    }
+
+    @Test func clearTemporaryWorkspaceCancelsAndWaitsForModelPrewarm() async throws {
+        let suiteName = "ContentViewModelClearCacheTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        var clearEventFields: [String: AutomationLogValue] = [:]
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults),
+            automationLogger: { event, fields in
+                if event == "temporary_workspace_cleared" {
+                    clearEventFields = fields
+                }
+            }
+        )
+        model.whisperModelPrewarmModelID = .smallMultilingual
+        model.whisperModelPrewarmModelPath = "/tmp/whisper-small"
+        model.whisperModelPrewarmTask = Task<WhisperKitRecognitionPreparationResult?, Never> {
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                return nil
+            }
+            return nil
+        }
+
+        await model.clearTemporaryWorkspace()
+
+        #expect(model.whisperModelPrewarmTask == nil)
+        #expect(model.whisperModelPrewarmModelID == nil)
+        #expect(model.whisperModelPrewarmModelPath == nil)
+        #expect(clearEventFields["prewarm_cancelled_for_clear"] == .bool(true))
+        #expect(clearEventFields["e5rt_cache_reclaim_safe"] == .bool(true))
     }
 }
 

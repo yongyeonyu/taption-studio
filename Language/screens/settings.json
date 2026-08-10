@@ -2370,6 +2370,32 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "temporaryStoragePartiallyClearedTemplate",
+      "source": "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed.",
+      "eng": "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed.",
+      "kor": "최근 프로젝트와 임시 파일 {count}개({bytes})를 지웠습니다. 사용 중이거나 삭제하지 못한 캐시 {remaining}가 남아 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "temporaryStorageStoppingModelPreparation",
+      "source": "Stopping background model preparation before clearing temporary storage...",
+      "eng": "Stopping background model preparation before clearing temporary storage...",
+      "kor": "임시 저장공간을 비우기 전에 백그라운드 모델 준비를 중지하는 중입니다...",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

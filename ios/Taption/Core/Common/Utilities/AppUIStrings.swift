@@ -859,6 +859,8 @@ enum AppUIStrings {
     static let srtExportRequestedMessage = "Preparing subtitle save."
     static let srtExportCancelledMessage = "Subtitle save cancelled."
     static let temporaryStorageClearedTemplate = "Temporary files and recent projects cleared: {bytes} across {count} files."
+    static let temporaryStoragePartiallyClearedTemplate = "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed."
+    static let temporaryStorageStoppingModelPreparation = "Stopping background model preparation before clearing temporary storage..."
     static let speechModelDownloadNeedsFreeSpaceTemplate = "{model} needs {required} of free space. Only {available} is available. Free up space and try again."
     static let speechModelDownloadOutOfSpaceTemplate = "{model} download stopped: the device ran out of space. Free up space and tap Download to resume."
     static let speechModelDownloadInterruptedTemplate = "{model} download was interrupted. Tap Download to resume where it stopped."
@@ -1327,6 +1329,21 @@ enum AppUIStrings {
                 "{count}": "\(fileCount)"
             ],
             to: temporaryStorageClearedTemplate
+        )
+    }
+
+    static func temporaryStoragePartiallyClearedMessage(
+        bytes: String,
+        fileCount: Int,
+        remainingBytes: String
+    ) -> String {
+        applyingReplacements(
+            [
+                "{bytes}": bytes,
+                "{count}": "\(fileCount)",
+                "{remaining}": remainingBytes
+            ],
+            to: temporaryStoragePartiallyClearedTemplate
         )
     }
 

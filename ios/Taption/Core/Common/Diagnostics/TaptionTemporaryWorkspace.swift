@@ -27,6 +27,8 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static let e5rtCacheFolderName = "com.apple.e5rt.e5bundlecache"
     nonisolated static let encodedMediaCacheFolderName = "TaptionEncodedMedia"
     nonisolated static let previewProxyCacheFolderName = "TaptionPreviewProxies"
+    nonisolated static let developerCoverageProfileExtension = "profraw"
+    nonisolated static let developerCoverageProfileStaleAge: TimeInterval = 3_600
 
     nonisolated static func betaDeviceTestDirectory(
         fileManager: FileManager = .default,
@@ -77,7 +79,9 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static func usage(
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
-        documentsDirectoryURL: URL? = nil
+        documentsDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil,
+        now: Date = Date()
     ) -> TaptionTemporaryWorkspaceUsage {
         var total = directoryUsage(
             betaDeviceTestDirectory(
@@ -116,6 +120,13 @@ enum TaptionManagedCacheWorkspace {
         ) {
             total = total.adding(directoryUsage(directory, fileManager: fileManager))
         }
+        for directory in staleDeveloperCoverageProfileDirectories(
+            fileManager: fileManager,
+            temporaryDirectoryURL: temporaryDirectoryURL,
+            now: now
+        ) {
+            total = total.adding(directoryUsage(directory, fileManager: fileManager))
+        }
         return total
     }
 
@@ -126,7 +137,9 @@ enum TaptionManagedCacheWorkspace {
         preservingPreviewProxyURL: URL? = nil,
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
-        documentsDirectoryURL: URL? = nil
+        documentsDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil,
+        now: Date = Date()
     ) throws -> TaptionTemporaryWorkspaceUsage {
         let directories = [
             betaDeviceTestDirectory(
@@ -141,7 +154,11 @@ enum TaptionManagedCacheWorkspace {
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
-        ] : [])
+        ] : []) + staleDeveloperCoverageProfileDirectories(
+            fileManager: fileManager,
+            temporaryDirectoryURL: temporaryDirectoryURL,
+            now: now
+        )
         var removed = TaptionTemporaryWorkspaceUsage.empty
         for directory in directories where fileManager.fileExists(atPath: directory.path) {
             removed = removed.adding(directoryUsage(directory, fileManager: fileManager))
@@ -165,6 +182,89 @@ enum TaptionManagedCacheWorkspace {
             )
         )
         return removed
+    }
+
+    /// Xcode device test and coverage launches place raw LLVM profiles in
+    /// UUID-named folders directly under the app container's system temp root.
+    /// They are not part of `TaptionTemporaryWorkspace`, so without this narrow
+    /// sweep they survive every explicit cache clear. Only old directories that
+    /// contain regular `.profraw` files and nothing else are eligible.
+    nonisolated static func staleDeveloperCoverageProfileDirectories(
+        fileManager: FileManager = .default,
+        temporaryDirectoryURL: URL? = nil,
+        now: Date = Date(),
+        maxAge: TimeInterval = developerCoverageProfileStaleAge
+    ) -> [URL] {
+        let root = temporaryDirectoryURL ?? fileManager.temporaryDirectory
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return entries.filter { entry in
+            guard UUID(uuidString: entry.lastPathComponent) != nil,
+                  let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isDirectory == true,
+                  values.isSymbolicLink != true else {
+                return false
+            }
+            return isStaleDeveloperCoverageProfileDirectory(
+                entry,
+                fileManager: fileManager,
+                now: now,
+                maxAge: maxAge
+            )
+        }
+    }
+
+    private nonisolated static func isStaleDeveloperCoverageProfileDirectory(
+        _ directory: URL,
+        fileManager: FileManager,
+        now: Date,
+        maxAge: TimeInterval
+    ) -> Bool {
+        var enumerationFailed = false
+        guard let enumerator = fileManager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [
+                .isDirectoryKey,
+                .isRegularFileKey,
+                .isSymbolicLinkKey,
+                .contentModificationDateKey
+            ],
+            options: [.skipsHiddenFiles],
+            errorHandler: { _, _ in
+                enumerationFailed = true
+                return false
+            }
+        ) else {
+            return false
+        }
+        var newestProfileModificationDate: Date?
+        for case let entry as URL in enumerator {
+            guard let values = try? entry.resourceValues(forKeys: [
+                .isDirectoryKey,
+                .isRegularFileKey,
+                .isSymbolicLinkKey,
+                .contentModificationDateKey
+            ]), values.isSymbolicLink != true else {
+                return false
+            }
+            if values.isDirectory == true { continue }
+            guard values.isRegularFile == true,
+                  entry.pathExtension.lowercased() == developerCoverageProfileExtension,
+                  let modifiedAt = values.contentModificationDate else {
+                return false
+            }
+            newestProfileModificationDate = max(newestProfileModificationDate ?? modifiedAt, modifiedAt)
+        }
+        guard !enumerationFailed,
+              let newestProfileModificationDate else {
+            return false
+        }
+        return now.timeIntervalSince(newestProfileModificationDate) >= max(0, maxAge)
     }
 
     /// Automatic Home/launch cleanup. Unlike the explicit Settings cleanup,

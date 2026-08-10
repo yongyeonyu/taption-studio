@@ -785,6 +785,7 @@ extension ContentViewModel {
         _ modelID: WhisperRecognitionModelID,
         reason: String
     ) {
+        var predecessorTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
         guard modelID != .appleSpeechTranscriber else {
             logWhisperMenuModelPrewarmSkipped(
                 modelID: modelID,
@@ -795,7 +796,9 @@ extension ContentViewModel {
         }
         if let prewarmModelID = whisperModelPrewarmModelID,
            prewarmModelID != modelID {
-            requestCancelWhisperMenuModelPrewarm(reason: "selected_model_changed")
+            predecessorTask = requestCancelWhisperMenuModelPrewarm(
+                reason: "selected_model_changed"
+            )
         }
         guard whisperMenuModelIsReadyForRecognition(modelID) || whisperMenuModelCanDownload(modelID) else {
             logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "model_gate", trigger: reason)
@@ -828,7 +831,9 @@ extension ContentViewModel {
             return
         }
         if whisperModelPrewarmTask != nil {
-            requestCancelWhisperMenuModelPrewarm(reason: "model_path_changed")
+            predecessorTask = requestCancelWhisperMenuModelPrewarm(
+                reason: "model_path_changed"
+            )
         }
 
         whisperMenuModelURLsByID[modelID] = modelURL
@@ -847,6 +852,7 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "model_folder": .string(modelURL.lastPathComponent),
                 "trigger": .string(reason),
+                "queued_after_cancelled_prewarm": .bool(predecessorTask != nil),
                 "status": .string("started")
             ]
         )
@@ -856,6 +862,10 @@ extension ContentViewModel {
         whisperModelPrewarmModelPath = modelPath
         whisperModelPrewarmTask = Task(priority: .utility) { [weak self] in
             do {
+                if let predecessorTask {
+                    _ = await predecessorTask.value
+                    try Task.checkCancellation()
+                }
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
                 let installChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)

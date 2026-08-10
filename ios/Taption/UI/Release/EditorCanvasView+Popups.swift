@@ -1379,7 +1379,6 @@ extension EditorCanvasView {
                     isPremiumActive: isPremiumActive,
                     showsVoiceSettings: featureAccessSnapshot.voiceTools.isVisible,
                     showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
-                    internalBuildConfiguration: internalBuildConfiguration,
                     showsDiagnosticsLogExport: true,
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     whisperModelStorageSummary: whisperModelStorageSummary,

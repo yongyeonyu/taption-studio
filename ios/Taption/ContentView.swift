@@ -1288,7 +1288,9 @@ struct ContentView: View {
                 model.refreshTemporaryWorkspaceUsage()
             },
             onClearTemporaryWorkspace: {
-                model.clearTemporaryWorkspace()
+                Task { @MainActor in
+                    await model.clearTemporaryWorkspace()
+                }
             },
             onPrepareDiagnosticsLogPackage: {
                 try await model.exportDiagnosticsLogPackageToICloud().destinationURL

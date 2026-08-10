@@ -374,27 +374,21 @@ struct TestConsoleModelTests {
         #expect(ContentViewModel.betaDeviceTestConsoleStatus(from: .aborted) == .aborted)
     }
 
-    // MARK: - Option 1 internal-entry gating (KPD-151)
+    @Test func settingsDoesNotExposeTestConsoleEntry() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSourceURL = iosRoot.appendingPathComponent(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        )
+        let settingsSource = try String(contentsOf: settingsSourceURL, encoding: .utf8)
 
-    /// The main-app "Test Console" entry (KPD-151 Option 1) must appear under the
-    /// SAME runtime condition the beta-device-test runner admits a run:
-    /// `channel == .internalBuild`. Anything else (release) must hide it. This is
-    /// the runtime half of the entry's gate; the other half is the compile-time
-    /// `#if DEBUG` shared with the runner (and enforced by the fact that
-    /// `TestConsoleRootView` only exists in DEBUG).
-    @Test func testConsoleEntryShownOnlyOnInternalChannel() {
-        #expect(EditorSettingsPopupView.shouldShowTestConsoleEntry(channel: .internalBuild))
-        #expect(EditorSettingsPopupView.shouldShowTestConsoleEntry(channel: .release) == false)
-    }
-
-    /// The exact predicate must match the runner's runtime gate: it admits iff
-    /// the channel is internal, for every channel value. Guards against the
-    /// predicate ever drifting to a broader (leaky) or narrower condition.
-    @Test func testConsoleEntryPredicateMatchesRunnerChannelGate() {
-        for channel in [AppChannel.release, AppChannel.internalBuild] {
-            let runnerAdmits = channel == .internalBuild
-            #expect(EditorSettingsPopupView.shouldShowTestConsoleEntry(channel: channel) == runnerAdmits)
-        }
+        #expect(!settingsSource.contains("isTestConsolePresented"))
+        #expect(!settingsSource.contains("button.settings.internal.test_console"))
+        #expect(!settingsSource.contains("shouldShowTestConsoleEntry"))
+        #expect(!settingsSource.contains("title: \"Test Console\""))
     }
 
     /// Compile-adjacent smoke: the console view moved into the main Taption

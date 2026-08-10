@@ -176,6 +176,69 @@ struct TaptionTemporaryWorkspaceTests {
         ) == .empty)
     }
 
+    @Test func managedCacheClearRemovesOnlyStaleCoverageProfileDirectories() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let temporaryRoot = root.appendingPathComponent("tmp", isDirectory: true)
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let staleDirectory = temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let freshDirectory = temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let mixedDirectory = temporaryRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let nonUUIDDirectory = temporaryRoot.appendingPathComponent("coverage", isDirectory: true)
+        for directory in [staleDirectory, freshDirectory, mixedDirectory, nonUUIDDirectory] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let staleProfile = staleDirectory.appendingPathComponent("device-1.profraw")
+        let freshProfile = freshDirectory.appendingPathComponent("device-2.profraw")
+        let mixedProfile = mixedDirectory.appendingPathComponent("device-3.profraw")
+        let nonUUIDProfile = nonUUIDDirectory.appendingPathComponent("device-4.profraw")
+        try Data(repeating: 1, count: 13).write(to: staleProfile)
+        try Data(repeating: 2, count: 17).write(to: freshProfile)
+        try Data(repeating: 3, count: 19).write(to: mixedProfile)
+        try Data(repeating: 4, count: 23).write(to: nonUUIDProfile)
+        try Data(repeating: 5, count: 29).write(to: mixedDirectory.appendingPathComponent("keep.txt"))
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        let staleDate = now.addingTimeInterval(-7_200)
+        let freshDate = now.addingTimeInterval(-300)
+        for profile in [staleProfile, mixedProfile, nonUUIDProfile] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: staleDate],
+                ofItemAtPath: profile.path
+            )
+        }
+        try FileManager.default.setAttributes(
+            [.modificationDate: freshDate],
+            ofItemAtPath: freshProfile.path
+        )
+
+        #expect(TaptionManagedCacheWorkspace.staleDeveloperCoverageProfileDirectories(
+            temporaryDirectoryURL: temporaryRoot,
+            now: now
+        ) == [staleDirectory])
+        #expect(TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporaryRoot,
+            now: now
+        ).byteCount == 13)
+
+        let removed = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporaryRoot,
+            now: now
+        )
+
+        #expect(removed == TaptionTemporaryWorkspaceUsage(byteCount: 13, fileCount: 1))
+        #expect(!FileManager.default.fileExists(atPath: staleDirectory.path))
+        #expect(FileManager.default.fileExists(atPath: freshDirectory.path))
+        #expect(FileManager.default.fileExists(atPath: mixedDirectory.path))
+        #expect(FileManager.default.fileExists(atPath: nonUUIDDirectory.path))
+    }
+
     @Test func staleBetaRunSweepPreservesFreshRun() throws {
         let caches = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

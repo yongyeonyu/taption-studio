@@ -2984,14 +2984,28 @@ final class ContentViewModel: ObservableObject {
         )
     }
 
-    func clearTemporaryWorkspace() {
+    func clearTemporaryWorkspace() async {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         previewProxyGenerationTask?.cancel()
         previewProxyGenerationTask = nil
         nleSeekOptimizedPreviewGenerationTask?.cancel()
         nleSeekOptimizedPreviewGenerationTask = nil
-        let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
+        let cancelledPrewarmTask = requestCancelWhisperMenuModelPrewarm(
+            reason: "temporary_workspace_clear"
+        )
+        if let cancelledPrewarmTask {
+            statusMessage = AppUIStrings.temporaryStorageStoppingModelPreparation
+            _ = await cancelledPrewarmTask.value
+        }
+        var clearErrorCount = 0
+        let removedUsage: TaptionTemporaryWorkspaceUsage
+        do {
+            removedUsage = try TaptionTemporaryWorkspace.clear()
+        } catch {
+            clearErrorCount += 1
+            removedUsage = .empty
+        }
         // KPD-220: also reclaim redundant Whisper model download staging
         // (`.cache/huggingface/download`), which the temp-workspace clear did
         // NOT cover and which can hold GBs after model installs.
@@ -3005,15 +3019,29 @@ final class ContentViewModel: ObservableObject {
         let reclaimedModelCacheBytes = modelDownloadInFlight
             ? 0
             : ContentViewModel.reclaimWhisperMenuDownloadCaches()
-        let e5rtReclaimSafe = whisperUserRecognitionTask == nil
+        var e5rtReclaimSafe = whisperUserRecognitionTask == nil
             && whisperProgressiveProofTask == nil
             && whisperModelPrewarmTask == nil
             && !modelDownloadInFlight
-        let removedManagedCacheUsage = (try? TaptionManagedCacheWorkspace.clear(
-            includesE5RT: e5rtReclaimSafe,
-            preservingEncodedMediaURL: selectedVideoURL,
-            preservingPreviewProxyURL: activePreviewProxyURL
-        )) ?? .empty
+        if e5rtReclaimSafe {
+            await whisperRecognitionRuntime.clearCachedModel(at: nil)
+            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: nil)
+            e5rtReclaimSafe = whisperUserRecognitionTask == nil
+                && whisperProgressiveProofTask == nil
+                && whisperModelPrewarmTask == nil
+                && !modelDownloadInFlight
+        }
+        let removedManagedCacheUsage: TaptionTemporaryWorkspaceUsage
+        do {
+            removedManagedCacheUsage = try TaptionManagedCacheWorkspace.clear(
+                includesE5RT: e5rtReclaimSafe,
+                preservingEncodedMediaURL: selectedVideoURL,
+                preservingPreviewProxyURL: activePreviewProxyURL
+            )
+        } catch {
+            clearErrorCount += 1
+            removedManagedCacheUsage = .empty
+        }
         if modelDownloadInFlight {
             logAutomation(
                 "whisper_download_cache_reclaim_deferred",
@@ -3029,13 +3057,26 @@ final class ContentViewModel: ObservableObject {
         let totalReclaimedBytes = removedUsage.byteCount
             + removedManagedCacheUsage.byteCount
             + reclaimedModelCacheBytes
-        statusMessage = AppUIStrings.temporaryStorageClearedMessage(
-            bytes: ByteCountFormatter.string(
-                fromByteCount: totalReclaimedBytes,
-                countStyle: .file
-            ),
-            fileCount: removedUsage.fileCount + removedManagedCacheUsage.fileCount
+        let reclaimedFileCount = removedUsage.fileCount + removedManagedCacheUsage.fileCount
+        let reclaimedBytesText = ByteCountFormatter.string(
+            fromByteCount: totalReclaimedBytes,
+            countStyle: .file
         )
+        if temporaryWorkspaceUsage == .empty, clearErrorCount == 0 {
+            statusMessage = AppUIStrings.temporaryStorageClearedMessage(
+                bytes: reclaimedBytesText,
+                fileCount: reclaimedFileCount
+            )
+        } else {
+            statusMessage = AppUIStrings.temporaryStoragePartiallyClearedMessage(
+                bytes: reclaimedBytesText,
+                fileCount: reclaimedFileCount,
+                remainingBytes: ByteCountFormatter.string(
+                    fromByteCount: temporaryWorkspaceUsage.byteCount,
+                    countStyle: .file
+                )
+            )
+        }
         logAutomation(
             "temporary_workspace_cleared",
             fields: [
@@ -3044,6 +3085,10 @@ final class ContentViewModel: ObservableObject {
                 "removed_managed_cache_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
                 "removed_managed_cache_file_count": .int(removedManagedCacheUsage.fileCount),
                 "e5rt_cache_reclaim_safe": .bool(e5rtReclaimSafe),
+                "prewarm_cancelled_for_clear": .bool(cancelledPrewarmTask != nil),
+                "clear_error_count": .int(clearErrorCount),
+                "remaining_byte_count": .int(Int(temporaryWorkspaceUsage.byteCount)),
+                "remaining_file_count": .int(temporaryWorkspaceUsage.fileCount),
                 "active_encoded_media_cache_preserved": .bool(
                     selectedVideoURL.map { url in
                         let cacheRoot = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory()
@@ -3055,7 +3100,11 @@ final class ContentViewModel: ObservableObject {
                 "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_cleared": .bool(true),
-                "status": .string("ok")
+                "status": .string(
+                    temporaryWorkspaceUsage == .empty && clearErrorCount == 0
+                        ? "ok"
+                        : "partial"
+                )
             ]
         )
     }

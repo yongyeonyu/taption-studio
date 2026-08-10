@@ -59,7 +59,6 @@ struct EditorSettingsPopupView: View {
     let isPremiumActive: Bool
     let showsVoiceSettings: Bool
     let showsSpeakerSettings: Bool
-    let internalBuildConfiguration: InternalBuildConfiguration?
     let showsDiagnosticsLogExport: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     // Owner-approved storage-cleanup UI: installed-model usage + delete-unused.
@@ -92,10 +91,6 @@ struct EditorSettingsPopupView: View {
     @Environment(\.appUILocalization) var appUILocalization
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @State var activeInfoPopup: SettingsInfoPopupContent?
-    // KPD-151 Option 1: presents the DEBUG-only in-app "Taption Tests" console.
-    // Declared unconditionally (like `isInternalSettingsPresented`); only the
-    // internal-channel entry and the sheet below read it, both under `#if DEBUG`.
-    @State var isTestConsolePresented = false
     @State var originalSettingsSnapshot: EditorInterfaceSettings?
     @State var isSaveConfirmationPresented = false
     // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
@@ -310,16 +305,6 @@ struct EditorSettingsPopupView: View {
             guard !newValue else { return }
             normalizeSelectedCategory()
         }
-        #if DEBUG
-        // The console is a full `NavigationStack` UI (not a small centered
-        // panel like the internal-settings overlay), so it is presented as a
-        // sheet — its grabber / swipe-down / tap-outside give the dismiss
-        // affordance the console view itself does not carry. `TestConsoleRootView`
-        // re-checks the internal channel and otherwise shows an unavailable card.
-        .sheet(isPresented: $isTestConsolePresented) {
-            TestConsoleRootView()
-        }
-        #endif
     }
 
     var header: some View {
@@ -362,27 +347,6 @@ struct EditorSettingsPopupView: View {
                 saveDraftSettingsAsUserDefault()
             }
 
-            if internalBuildConfiguration != nil {
-                #if DEBUG
-                // KPD-151 Option 1: the "Taption Tests" console hosted inside the
-                // main app. Gated IDENTICALLY to the beta-device-test runner
-                // (`ContentViewModel.runBetaDeviceTestPlanFromConsole`):
-                // compile-time `#if DEBUG` AND the runtime internal-channel check
-                // (`channel == .internalBuild`). Because `TestConsoleRootView` is
-                // itself `#if DEBUG`-only, a release build never compiles this
-                // entry, so it can never leak to a non-internal user.
-                if Self.shouldShowTestConsoleEntry(channel: AppEnvironment.current.channel) {
-                    settingsFooterButton(
-                        title: "Test Console",
-                        accessibilityID: "button.settings.internal.test_console",
-                        isProminent: false
-                    ) {
-                        isTestConsolePresented = true
-                    }
-                }
-                #endif
-            }
-
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -420,22 +384,3 @@ struct EditorSettingsPopupView: View {
         originalSettingsSnapshot = applied
     }
 }
-
-#if DEBUG
-extension EditorSettingsPopupView {
-    /// Pure gating predicate for the internal-only "Test Console" entry
-    /// (KPD-151 Option 1). Returns true exactly when the app channel is the
-    /// internal build — the SAME runtime condition the beta-device-test runner
-    /// (`ContentViewModel.runBetaDeviceTestPlanFromConsole`) uses to admit a run
-    /// (`appEnvironment.channel == .internalBuild`). Paired with the compile-time
-    /// `#if DEBUG` guard present at both the runner and this entry, the console
-    /// can appear only where the runner can run, and never in a release build
-    /// (where `TestConsoleRootView` is not even compiled).
-    ///
-    /// `nonisolated` because it is pure (no view state) — this lets the
-    /// `@MainActor` view body and non-isolated unit tests both call it.
-    nonisolated static func shouldShowTestConsoleEntry(channel: AppChannel) -> Bool {
-        channel == .internalBuild
-    }
-}
-#endif

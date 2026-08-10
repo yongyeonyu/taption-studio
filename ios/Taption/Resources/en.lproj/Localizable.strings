@@ -1579,6 +1579,10 @@
 "Zoom Window Duration" = "Zoom Window Duration";
 "temporaryStorageClearedTemplate" = "Temporary files and recent projects cleared: {bytes} across {count} files.";
 "Temporary files and recent projects cleared: {bytes} across {count} files." = "Temporary files and recent projects cleared: {bytes} across {count} files.";
+"temporaryStoragePartiallyClearedTemplate" = "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed.";
+"Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed." = "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed.";
+"temporaryStorageStoppingModelPreparation" = "Stopping background model preparation before clearing temporary storage...";
+"Stopping background model preparation before clearing temporary storage..." = "Stopping background model preparation before clearing temporary storage...";
 
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "The selected file is not a supported image.";

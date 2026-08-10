@@ -170,6 +170,12 @@ struct AppUIStringsTests {
             AppUIStrings.settingsTemporaryStorageDetail,
             AppUIStrings.settingsTemporaryStorageRefreshTitle,
             AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12),
+            AppUIStrings.temporaryStoragePartiallyClearedMessage(
+                bytes: "64 MB",
+                fileCount: 6,
+                remainingBytes: "2 GB"
+            ),
+            AppUIStrings.temporaryStorageStoppingModelPreparation,
             AppUIStrings.voiceInputSpeechTranscriptPlaceholder,
             AppUIStrings.voiceInputSpeechOKTitle,
             AppUIStrings.voiceInputSpeechReviewDetail,
@@ -315,6 +321,17 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoCanvasAppliedAllMessage == "Video canvas applied to all clips.")
         #expect(AppUIStrings.settingsTemporaryStorageDetail.contains("clears Recent Projects"))
         #expect(AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12) == "Temporary files and recent projects cleared: 128 MB across 12 files.")
+        #expect(
+            AppUIStrings.temporaryStoragePartiallyClearedMessage(
+                bytes: "64 MB",
+                fileCount: 6,
+                remainingBytes: "2 GB"
+            ) == "Recent projects and 64 MB across 6 temporary files were cleared. 2 GB remains in use or could not be removed."
+        )
+        #expect(
+            AppUIStrings.temporaryStorageStoppingModelPreparation
+                == "Stopping background model preparation before clearing temporary storage..."
+        )
     }
 
     @Test func projectBrowserAndSTTStringsStayActionable() {
