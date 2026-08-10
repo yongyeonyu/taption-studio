@@ -125,6 +125,10 @@ resolution -> exact-cut finalizer once -> publish`.
   pair-matched DL frame wins over the deterministic midpoint; absence,
   cancellation, invalid output or an unverified model retains its explicit
   status and falls back to the exact integer-frame midpoint.
+- A resolved short gap is one-sided: the previous cue ends at the authoritative
+  VAD speech end, while only the incoming cue start moves to the verified model,
+  exact midpoint or eligible exact-cut frame. The resolved frame must be after
+  the VAD speech end, so at least one canonical silence frame remains visible.
 - The exact-cut finalizer is the last timing mutation and has the highest
   priority. No DL, VAD, readability or gap pass may run after it.
 - `WhisperRecognitionProgressiveSnapshotPacket` is the immutable runtime seam

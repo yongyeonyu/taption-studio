@@ -995,6 +995,13 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var isScrubDriveActive = false
     private var isPlaybackDriveActive = false
     private let exposureMaskLayer = CAShapeLayer()
+    /// Boundary-only attribution. These values are refreshed by one focused-row
+    /// application and folded into its existing diagnostic row, avoiding a
+    /// second logging pass on the playback boundary.
+    private var lastFocusedRowSelectionMilliseconds = 0.0
+    private var lastFocusedRowCenterOffsetMilliseconds = 0.0
+    private var lastFocusedRowExposureMaskMilliseconds = 0.0
+    private var lastFocusedRowTotalMilliseconds = 0.0
     /// 240Hz budget proof (promotion tests): counts full row-packet rebuilds.
     /// A resting reconfigure with an unchanged layout key must not move it.
     private(set) var packetRebuildCount = 0
@@ -1945,7 +1952,22 @@ final class SubtitleEditorScrubTranscriptHostView:
             // SwiftUI may publish the mirrored selection before this queued
             // main-thread sink runs. Force the retained offset even when that
             // earlier comparison already installed the same row id.
+            MainActorStallProbe.shared.beginScope(
+                "subtitle_editor_playback_retained_follow"
+            )
+            let followStarted = ProcessInfo.processInfo.systemUptime
+            let queueWaitMilliseconds = max(
+                0,
+                (followStarted - transaction.publishedUptime) * 1_000
+            )
             applyFocusedRow(from: transaction, forceCenter: true)
+            lastFocusedRowTotalMilliseconds = max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - followStarted) * 1_000
+            )
+            MainActorStallProbe.shared.endScope(
+                "subtitle_editor_playback_retained_follow"
+            )
             AutomationLogger.shared.log(
                 "subtitle_editor_playback_retained_follow_applied",
                 fields: [
@@ -1955,6 +1977,21 @@ final class SubtitleEditorScrubTranscriptHostView:
                     ),
                     "retained_offset_y": .double(
                         Double(collectionView.contentOffset.y)
+                    ),
+                    "retained_follow_apply_ms": .double(
+                        lastFocusedRowTotalMilliseconds
+                    ),
+                    "retained_follow_queue_wait_ms": .double(
+                        queueWaitMilliseconds
+                    ),
+                    "retained_follow_selection_ms": .double(
+                        lastFocusedRowSelectionMilliseconds
+                    ),
+                    "retained_follow_center_offset_ms": .double(
+                        lastFocusedRowCenterOffsetMilliseconds
+                    ),
+                    "retained_follow_exposure_mask_ms": .double(
+                        lastFocusedRowExposureMaskMilliseconds
                     ),
                     "shipping_list_frozen": .bool(true),
                     "surface": .string("retained_transcript")
@@ -2009,6 +2046,9 @@ final class SubtitleEditorScrubTranscriptHostView:
         from transaction: PlaybackActiveSubtitleVisualTransaction,
         forceCenter: Bool = false
     ) {
+        lastFocusedRowSelectionMilliseconds = 0
+        lastFocusedRowCenterOffsetMilliseconds = 0
+        lastFocusedRowExposureMaskMilliseconds = 0
         guard let nextID = transaction.activeSubtitleID
                 ?? transaction.activeSubtitleSegment?.id else {
             let previousIndex = activeSubtitleID.flatMap { indexByID[$0] }
@@ -2045,17 +2085,24 @@ final class SubtitleEditorScrubTranscriptHostView:
         let previousID = activeSubtitleID
         let previousIndex = previousID.flatMap { indexByID[$0] } ?? nextIndex
         activeSubtitleID = nextID
-        if presentations.indices.contains(previousIndex),
-           previousIndex != nextIndex {
-            collectionView.deselectItem(
-                at: IndexPath(item: previousIndex, section: 0),
-                animated: false
+        let selectionStarted = ProcessInfo.processInfo.systemUptime
+        MainActorStallProbe.measure("subtitle_editor_retained_selection") {
+            if presentations.indices.contains(previousIndex),
+               previousIndex != nextIndex {
+                collectionView.deselectItem(
+                    at: IndexPath(item: previousIndex, section: 0),
+                    animated: false
+                )
+            }
+            collectionView.selectItem(
+                at: IndexPath(item: nextIndex, section: 0),
+                animated: false,
+                scrollPosition: []
             )
         }
-        collectionView.selectItem(
-            at: IndexPath(item: nextIndex, section: 0),
-            animated: false,
-            scrollPosition: []
+        lastFocusedRowSelectionMilliseconds = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - selectionStarted) * 1_000
         )
         let wasVisible = alpha > 0
         centerRow(at: nextIndex)
@@ -2190,9 +2237,25 @@ final class SubtitleEditorScrubTranscriptHostView:
         // for several display frames and compounds when 240 Hz samples cross
         // consecutive subtitle boundaries. Translate the retained transcript
         // immediately; surrounding rows move as one continuous list.
-        UIView.performWithoutAnimation {
-            collectionView.setContentOffset(target, animated: false)
+        let offsetStarted = ProcessInfo.processInfo.systemUptime
+        MainActorStallProbe.measure("subtitle_editor_retained_center_offset") {
+            if abs(collectionView.contentOffset.y - targetY) > 0.01 {
+                UIView.performWithoutAnimation {
+                    collectionView.setContentOffset(target, animated: false)
+                }
+            }
         }
-        updateExposureMask()
+        lastFocusedRowCenterOffsetMilliseconds = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - offsetStarted) * 1_000
+        )
+        let maskStarted = ProcessInfo.processInfo.systemUptime
+        MainActorStallProbe.measure("subtitle_editor_retained_exposure_mask") {
+            updateExposureMask()
+        }
+        lastFocusedRowExposureMaskMilliseconds = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - maskStarted) * 1_000
+        )
     }
 }

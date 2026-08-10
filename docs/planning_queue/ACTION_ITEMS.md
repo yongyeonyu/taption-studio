@@ -75,9 +75,10 @@ item when its outcome is complete. Git retains completed history.
   there must be no second model, timing or snap pass hidden in a post-publish
   callback.
 - For each selected utterance, compare the previous speech end and next speech
-  start from VAD with the final subtitle frames. Prove that short silence uses
-  the verified model frame or the exact 50:50 fallback, without a 3:7 or
-  following-cue-only default, while long silence is preserved.
+  start from VAD with the final subtitle frames. Prove that the previous cue
+  still ends at the VAD speech end and only the incoming cue start uses the
+  verified model frame or exact 50:50 fallback, preserving at least one frame
+  of short silence without a 3:7 default; long silence remains unchanged.
 - Check exact-cut sovereignty, final frame boundaries and visible subtitle
   timing. Record each boundary source/status plus the model/VAD/LoRA identifiers,
   candidate SHA/build and representative media so a later run can be compared
@@ -100,14 +101,16 @@ item when its outcome is complete. Git retains completed history.
   the selected public candidate. Account-side state does not close source or
   physical behavior gates.
 
-### PV-005 — Physically validate sealed cut analysis v1
+### PV-005 — Physically validate the adopted sealed cut analysis v1.1
 
 - On representative 4K iPad and iPhone media with natural camera motion,
   angle changes and similar-but-different backgrounds, retain same-revision
   accuracy, elapsed, thermal, memory, cancellation, progressive-split ordering
-  and false-positive evidence. The synthetic Mac fixture closes the algorithm
-  contract but does not close physical-device, real-footage or long-video
-  performance.
+  and false-positive evidence. Record the loaded v1.1 runtime tag/source, exact
+  frame sets, and decoded/candidate/verified/rejected counts; higher sensitivity
+  may equal (but must not lose or move) lower-level detections. The synthetic Mac
+  fixture closes the algorithm contract but does not close physical-device,
+  real-footage or long-video performance.
 
 ## Bug
 

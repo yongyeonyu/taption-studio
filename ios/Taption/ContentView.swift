@@ -945,7 +945,7 @@ struct ContentView: View {
                 model.startManualWaveformSpeechRegionDetection(reason: .settingsChange)
             },
             onStartVideoClipAnalysis: {
-                model.startVideoClipAnalysisDetection()
+                model.startVideoClipAnalysisDetection(intent: .standaloneManual)
             },
             clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,

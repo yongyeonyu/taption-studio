@@ -745,7 +745,9 @@ extension ContentViewModel {
             "one_line_violation_count": .int(plan.oneLineViolationCount),
             "short_duration_row_count": .int(plan.shortDurationRowCount),
             "long_duration_row_count": .int(plan.longDurationRowCount),
-            "auto_caption_timing_pipeline": .string("vad>whisper_vad>lora>dl_final>cut_magnet>publish"),
+            "auto_caption_timing_pipeline": .string(
+                "vad>whisper_vad>lora>learned_timing>boundary_model_or_midpoint>cut_exact>publish"
+            ),
             "cut_boundary_magnet_enabled": .bool(plan.cutBoundaryMagnetEnabled),
             "cut_boundary_snapped_edge_count": .int(plan.cutBoundarySnappedEdgeCount),
             "cut_boundary_edge_alignment_policy": .string("generated_rows_exact_cut_only"),

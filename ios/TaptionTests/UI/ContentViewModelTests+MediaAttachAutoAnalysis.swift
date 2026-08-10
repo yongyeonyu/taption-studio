@@ -205,7 +205,7 @@ struct MediaAttachAutoAnalysisTests {
             sourceName: "explicit_clip_analysis.mp4"
         )
 
-        model.startVideoClipAnalysisDetection()
+        model.startVideoClipAnalysisDetection(intent: .standaloneManual)
 
         // The explicit 클립 분석 run is not severed: it engages synchronously.
         #expect(model.cutBoundaryDetectionLastStatus == "clip_analysis_started")

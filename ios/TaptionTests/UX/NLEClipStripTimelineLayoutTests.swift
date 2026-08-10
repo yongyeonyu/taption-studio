@@ -1184,12 +1184,17 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let detectorCall = try sourceSlice(
             in: source,
-            from: "let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(",
+            from: "let analyzer = try TaptionCutAnalyzer()",
             to: "// Progressive callbacks normally applied every split already;"
         )
 
-        #expect(detectorCall.contains("onResolvedBoundary: { frame, boundaryIndex in"))
-        #expect(detectorCall.contains("TimelineCutBoundaryCandidate(frame: frame, kind: .exact)"))
+        #expect(detectorCall.contains("withTaskCancellationHandler"))
+        #expect(detectorCall.contains("cancellationToken: cancellationToken"))
+        #expect(detectorCall.contains("cancellationToken.cancel()"))
+        #expect(detectorCall.contains("boundaryResolved: { boundary, boundaryIndex in"))
+        #expect(detectorCall.contains("boundary.frame > 0"))
+        #expect(detectorCall.contains("boundary.frame < totalFrames"))
+        #expect(detectorCall.contains("kind: .exact"))
         #expect(detectorCall.contains("applyProgressiveClipAnalysisBoundary(frame)"))
         #expect(detectorCall.contains("subtitle_alignment_published"))
         #expect(detectorCall.contains("subtitle_source_revision_after"))
@@ -1208,6 +1213,36 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(completion.contains("autoSplitNLETimelineAtConfirmedCutBoundaries("))
         #expect(completion.contains("confirmedFrames,"))
         #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
+    }
+
+    @Test func clipAnalysisIntentKeepsAutomaticConcurrentWorkOnLegacyDetector() throws {
+        let manual = try sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
+        #expect(manual.contains("func startVideoClipAnalysisDetection(intent:"))
+        #expect(manual.contains("case standaloneManual"))
+        #expect(manual.contains("case combinedExplicitStage"))
+        #expect(manual.contains("case automaticConcurrent"))
+        #expect(manual.contains("case deviceValidation"))
+        #expect(!manual.contains("intent: VideoClipAnalysisRunIntent ="))
+        #expect(manual.contains("if !intent.usesSealedV1_1Runtime"))
+        #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
+        #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
+
+        let whisper = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        let apple = try sourceText(
+            "Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift"
+        )
+        let combined = try sourceText(
+            "Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift"
+        )
+        let content = try sourceText("Taption/ContentView.swift")
+        #expect(whisper.contains("intent: .automaticConcurrent"))
+        #expect(apple.contains("intent: .automaticConcurrent"))
+        #expect(combined.contains("intent: .combinedExplicitStage"))
+        #expect(content.contains("intent: .standaloneManual"))
     }
 
     @Test func clipAnalysisCancellationRollsBackTheProgressiveTransaction() throws {

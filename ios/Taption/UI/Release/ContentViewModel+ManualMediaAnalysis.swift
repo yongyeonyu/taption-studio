@@ -1,5 +1,55 @@
 import Foundation
 import AVFoundation
+import TaptionCutAnalysisKit
+
+nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
+    case standaloneManual = "standalone_manual"
+    case combinedExplicitStage = "combined_explicit_stage"
+    case automaticConcurrent = "automatic_concurrent"
+    case deviceValidation = "device_validation"
+
+    var prefersMaximumPerformance: Bool {
+        self == .automaticConcurrent
+    }
+
+    var resetsExistingSplits: Bool {
+        self != .automaticConcurrent
+    }
+
+    var usesSealedV1_1Runtime: Bool {
+        self != .automaticConcurrent
+    }
+}
+
+nonisolated enum VideoClipAnalysisProgressMapper {
+    static func overallFraction(for progress: CutAnalysisProgress) -> Double {
+        let localFraction = progress.fractionCompleted
+        switch progress.stage {
+        case .preparing:
+            return 0
+        case .decoding:
+            return 0.02 + (0.63 * localFraction)
+        case .hardCuts:
+            return 0.65 + (0.04 * localFraction)
+        case .structuralCuts:
+            return 0.69 + (0.04 * localFraction)
+        case .localChanges:
+            return 0.73 + (0.04 * localFraction)
+        case .motionJumps:
+            return 0.77 + (0.04 * localFraction)
+        case .faceCandidates:
+            return 0.81 + (0.04 * localFraction)
+        case .gradualTransitions:
+            return 0.85 + (0.09 * localFraction)
+        case .refining:
+            return 0.94 + (0.05 * localFraction)
+        case .complete:
+            return 1
+        @unknown default:
+            return 0
+        }
+    }
+}
 
 extension ContentViewModel {
         func handleContinuedAnalysisExpiration() {
@@ -109,14 +159,15 @@ extension ContentViewModel {
             return nil
         }
 
-        /// Standalone "클립 분석" (clip analysis): frame-precise video-cut detection
-        /// decoupled from speech VAD (owner V1). Runs the precise detector, then
-        /// splits the NLE timeline at every refined cut boundary.
+        /// User-requested "클립 분석" (clip analysis): frame-precise video-cut
+        /// detection decoupled from speech VAD. A required intent prevents a new
+        /// automatic caller from silently adopting the sealed v1.1 full-frame
+        /// runtime. Standalone and explicit combined-menu stages use v1.1;
+        /// concurrent Auto Caption retains the existing app detector.
         @discardableResult
-        func startVideoClipAnalysisDetection(
-            prefersMaximumPerformance: Bool = false,
-            resetsExistingSplits: Bool = true
-        ) -> Bool {
+        func startVideoClipAnalysisDetection(intent: VideoClipAnalysisRunIntent) -> Bool {
+            let prefersMaximumPerformance = intent.prefersMaximumPerformance
+            let resetsExistingSplits = intent.resetsExistingSplits
             let thermalState = ProcessInfo.processInfo.thermalState
             let memoryStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
             let allowsMaximumPerformance = prefersMaximumPerformance
@@ -132,6 +183,7 @@ extension ContentViewModel {
                         "performance_mode": .string(
                             allowsMaximumPerformance ? "concurrent_max" : "adaptive_safe"
                         ),
+                        "run_intent": .string(intent.rawValue),
                         "status": .string("already_running")
                     ]
                 )
@@ -165,7 +217,6 @@ extension ContentViewModel {
             let asset = resolved.asset
             let sourceName = resolved.sourceName
             let fps = videoState.normalizedFPS
-            let speechRanges = waveformSpeechRanges
             let mediaRequestID = metadataRequestID
             let detectionRequestID = UUID()
             cutBoundaryDetectionRequestID = detectionRequestID
@@ -181,6 +232,12 @@ extension ContentViewModel {
                     "duration_sec": .double(duration),
                     "did_reset_existing_splits": .bool(didResetSplits),
                     "precision_step": .int(clipAnalysisPrecisionStep),
+                    "run_intent": .string(intent.rawValue),
+                    "analysis_engine": .string(
+                        intent.usesSealedV1_1Runtime
+                            ? "taption_cut_analysis_kit_v1_1"
+                            : "legacy_precise_detector"
+                    ),
                     "performance_mode": .string(
                         allowsMaximumPerformance ? "concurrent_max" : "adaptive_safe"
                     ),
@@ -197,155 +254,557 @@ extension ContentViewModel {
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
             let initialClipCount = nleTimelineClips.count
             let owner = WeakCutAnalysisOwner(self)
-            cutBoundaryDetectionTask = Task(
-                priority: analysisPriority
-            ) {
-                guard !Task.isCancelled else { return }
-                let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
-                    in: asset,
-                    fps: fps,
-                    totalFrames: totalFrames,
-                    duration: duration,
-                    precisionStep: precisionStep,
-                    speechRanges: speechRanges,
-                    taskPriority: analysisPriority,
-                    onProgress: { fraction in
-                        Task { @MainActor in
-                            guard let self = owner.value,
-                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
-                                  self.metadataRequestID == mediaRequestID else { return }
-                            self.clipAnalysisProgress = min(1, max(0, fraction))
-                            ContinuedAnalysisTaskCoordinator.shared.update(
-                                .videoCutAnalysis,
-                                progress: fraction
-                            )
+            if !intent.usesSealedV1_1Runtime {
+                let speechRanges = waveformSpeechRanges
+                cutBoundaryDetectionTask = Task(priority: analysisPriority) {
+                    guard !Task.isCancelled else { return }
+                    let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+                        in: asset,
+                        fps: fps,
+                        totalFrames: totalFrames,
+                        duration: duration,
+                        precisionStep: precisionStep,
+                        speechRanges: speechRanges,
+                        taskPriority: analysisPriority,
+                        onProgress: { fraction in
+                            Task { @MainActor in
+                                guard let self = owner.value,
+                                      self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                      self.metadataRequestID == mediaRequestID else { return }
+                                self.clipAnalysisProgress = min(1, max(0, fraction))
+                                ContinuedAnalysisTaskCoordinator.shared.update(
+                                    .videoCutAnalysis,
+                                    progress: fraction
+                                )
+                            }
+                        },
+                        onResolvedBoundary: { frame, boundaryIndex in
+                            await MainActor.run {
+                                guard let self = owner.value,
+                                      !Task.isCancelled,
+                                      self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                      self.metadataRequestID == mediaRequestID,
+                                      self.videoState.totalFrames == totalFrames
+                                else { return }
+                                self.timelineCutBoundaryCandidates =
+                                    self.timelineCutBoundaryCandidates.merging(
+                                        [TimelineCutBoundaryCandidate(frame: frame, kind: .exact)],
+                                        totalFrames: totalFrames
+                                    )
+                                self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+                                let boundaryApplication =
+                                    self.applyProgressiveClipAnalysisBoundary(frame)
+                                self.logAutomation(
+                                    "clip_analysis_boundary_applied_progressively",
+                                    fields: [
+                                        "source": .string(detectionSource),
+                                        "source_name": .string(sourceName),
+                                        "analysis_engine": .string("legacy_precise_detector"),
+                                        "run_intent": .string(intent.rawValue),
+                                        "boundary_index": .int(boundaryIndex),
+                                        "timeline_frame": .int(frame),
+                                        "timeline_sec": .double(
+                                            FrameTimeQuantizer.time(for: frame, fps: fps)
+                                        ),
+                                        "split_applied": .bool(
+                                            boundaryApplication.splitCount > 0
+                                        ),
+                                        "clip_count_after": .int(self.nleTimelineClips.count),
+                                        "subtitle_alignment_published": .bool(
+                                            boundaryApplication.didPublishSubtitleAlignment
+                                        ),
+                                        "subtitle_source_revision_after": .int(
+                                            boundaryApplication.subtitleSourceRevisionAfter
+                                        ),
+                                        "reconciled_existing_clip_boundary": .bool(
+                                            boundaryApplication.reconciledExistingClipBoundary
+                                        ),
+                                        "status": .string("displayed")
+                                    ]
+                                )
+                            }
                         }
-                    },
-                    onResolvedBoundary: { frame, boundaryIndex in
-                        await MainActor.run {
-                            guard let self = owner.value,
-                                  !Task.isCancelled,
-                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
-                                  self.metadataRequestID == mediaRequestID,
-                                  self.videoState.totalFrames == totalFrames
-                            else { return }
-                            self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
-                                [TimelineCutBoundaryCandidate(frame: frame, kind: .exact)],
+                    )
+                    await MainActor.run {
+                        guard let self = owner.value,
+                              self.cutBoundaryDetectionRequestID == detectionRequestID else {
+                            return
+                        }
+                        self.clipAnalysisProgress = nil
+                        guard !Task.isCancelled,
+                              self.metadataRequestID == mediaRequestID,
+                              self.videoState.totalFrames == totalFrames else {
+                            self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
+                            self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
+                            self.cutBoundaryDetectionRequestID = nil
+                            self.cutBoundaryDetectionTask = nil
+                            ContinuedAnalysisTaskCoordinator.shared.finish(
+                                .videoCutAnalysis,
+                                success: false
+                            )
+                            return
+                        }
+                        let confirmedFrames = result.frames
+                        self.timelineCutBoundaryCandidates =
+                            self.timelineCutBoundaryCandidates.merging(
+                                confirmedFrames.map {
+                                    TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+                                },
                                 totalFrames: totalFrames
                             )
-                            self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
-                            let boundaryApplication = self.applyProgressiveClipAnalysisBoundary(frame)
+                        self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+                        _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                            confirmedFrames,
+                            defersExpensiveMediaRefresh: true
+                        )
+                        self.completeProgressiveClipAnalysisEditBatch(
+                            focusFrame: confirmedFrames.last
+                        )
+                        let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
+                        for (index, frame) in confirmedFrames.enumerated() {
                             self.logAutomation(
-                                "clip_analysis_boundary_applied_progressively",
+                                "clip_analysis_boundary_detected",
                                 fields: [
                                     "source": .string(detectionSource),
                                     "source_name": .string(sourceName),
-                                    "boundary_index": .int(boundaryIndex),
+                                    "analysis_engine": .string("legacy_precise_detector"),
+                                    "run_intent": .string(intent.rawValue),
+                                    "source_fps": .double(fps),
+                                    "precision_step": .int(precisionStep),
+                                    "boundary_index": .int(index),
                                     "timeline_frame": .int(frame),
                                     "timeline_sec": .double(
                                         FrameTimeQuantizer.time(for: frame, fps: fps)
                                     ),
-                                    "split_applied": .bool(boundaryApplication.splitCount > 0),
-                                    "clip_count_after": .int(self.nleTimelineClips.count),
-                                    "subtitle_alignment_published": .bool(
-                                        boundaryApplication.didPublishSubtitleAlignment
-                                    ),
-                                    "subtitle_source_revision_after": .int(
-                                        boundaryApplication.subtitleSourceRevisionAfter
-                                    ),
-                                    "reconciled_existing_clip_boundary": .bool(
-                                        boundaryApplication.reconciledExistingClipBoundary
-                                    ),
-                                    "status": .string("displayed")
+                                    "status": .string("confirmed")
                                 ]
                             )
                         }
+                        let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
+                        self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
+                        self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                        self.logAutomation(
+                            "clip_analysis_scan_completed",
+                            fields: [
+                                "source": .string(detectionSource),
+                                "source_name": .string(sourceName),
+                                "analysis_engine": .string("legacy_precise_detector"),
+                                "run_intent": .string(intent.rawValue),
+                                "candidate_frame_count": .int(
+                                    result.verificationResults.count
+                                ),
+                                "confirmed_frame_count": .int(confirmedFrames.count),
+                                "rejected_frame_count": .int(result.rejectedResults.count),
+                                "refine_pending_frame_count": .int(
+                                    result.refinePendingFrames.count
+                                ),
+                                "refined_frame_count": .int(confirmedFrames.count),
+                                "applied_split_count": .int(splitCount),
+                                "coarse_sample_count": .int(result.sampleCount),
+                                "fine_sample_count": .int(result.verificationSampleCount),
+                                "elapsed_sec": .double(result.durationSeconds),
+                                "status": .string(status)
+                            ]
+                        )
+                        self.cutBoundaryDetectionRequestID = nil
+                        self.cutBoundaryDetectionTask = nil
+                        ContinuedAnalysisTaskCoordinator.shared.finish(
+                            .videoCutAnalysis,
+                            success: true
+                        )
                     }
-                )
-                await MainActor.run {
-                    guard let self = owner.value,
-                          self.cutBoundaryDetectionRequestID == detectionRequestID else { return }
-                    self.clipAnalysisProgress = nil
-                    guard !Task.isCancelled,
-                          self.metadataRequestID == mediaRequestID,
-                          self.videoState.totalFrames == totalFrames else {
-                        self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
-                        self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
+                }
+                return true
+            }
+            cutBoundaryDetectionTask = Task(
+                priority: analysisPriority
+            ) {
+                guard !Task.isCancelled else { return }
+                do {
+                    let level = try CutAnalysisLevel(validating: precisionStep)
+                    let cancellationToken = CutAnalysisCancellationToken()
+                    let source = CutAnalysisAssetSource(
+                        asset: asset,
+                        metadata: CutAnalysisSourceMetadata(
+                            sourceFPS: fps,
+                            totalFrames: totalFrames,
+                            durationSeconds: duration
+                        )
+                    )
+                    let analyzer = try TaptionCutAnalyzer()
+                    let result = try await withTaskCancellationHandler {
+                        try await analyzer.analyze(
+                            source: source,
+                            level: level,
+                            progress: { progress in
+                                let fraction = VideoClipAnalysisProgressMapper.overallFraction(
+                                    for: progress
+                                )
+                                Task { @MainActor in
+                                    guard let self = owner.value,
+                                          self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                          self.metadataRequestID == mediaRequestID else { return }
+                                    let monotonicFraction = max(
+                                        self.clipAnalysisProgress ?? 0,
+                                        min(1, max(0, fraction))
+                                    )
+                                    self.clipAnalysisProgress = monotonicFraction
+                                    ContinuedAnalysisTaskCoordinator.shared.update(
+                                        .videoCutAnalysis,
+                                        progress: monotonicFraction
+                                    )
+                                }
+                            },
+                            boundaryResolved: { boundary, boundaryIndex in
+                                await MainActor.run {
+                                    guard let self = owner.value,
+                                          !Task.isCancelled,
+                                          self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                          self.metadataRequestID == mediaRequestID,
+                                          self.videoState.totalFrames == totalFrames,
+                                          boundary.frame > 0,
+                                          boundary.frame < totalFrames
+                                    else { return }
+                                    let frame = boundary.frame
+                                    self.timelineCutBoundaryCandidates =
+                                        self.timelineCutBoundaryCandidates.merging(
+                                            [
+                                                TimelineCutBoundaryCandidate(
+                                                    frame: frame,
+                                                    kind: .exact
+                                                )
+                                            ],
+                                            totalFrames: totalFrames
+                                        )
+                                    self.refreshCutBoundaryUnsavedChanges(
+                                        scheduleAutosave: false
+                                    )
+                                    let boundaryApplication =
+                                        self.applyProgressiveClipAnalysisBoundary(frame)
+                                    self.logAutomation(
+                                        "clip_analysis_boundary_applied_progressively",
+                                        fields: [
+                                            "source": .string(detectionSource),
+                                            "source_name": .string(sourceName),
+                                            "analysis_engine": .string(
+                                                "taption_cut_analysis_kit_v1_1"
+                                            ),
+                                            "run_intent": .string(intent.rawValue),
+                                            "boundary_kind": .string(boundary.kind.rawValue),
+                                            "boundary_score": .double(boundary.score),
+                                            "boundary_index": .int(boundaryIndex),
+                                            "timeline_frame": .int(frame),
+                                            "timeline_sec": .double(boundary.timeSeconds),
+                                            "split_applied": .bool(
+                                                boundaryApplication.splitCount > 0
+                                            ),
+                                            "clip_count_after": .int(
+                                                self.nleTimelineClips.count
+                                            ),
+                                            "subtitle_alignment_published": .bool(
+                                                boundaryApplication.didPublishSubtitleAlignment
+                                            ),
+                                            "subtitle_source_revision_after": .int(
+                                                boundaryApplication.subtitleSourceRevisionAfter
+                                            ),
+                                            "reconciled_existing_clip_boundary": .bool(
+                                                boundaryApplication
+                                                    .reconciledExistingClipBoundary
+                                            ),
+                                            "status": .string("displayed")
+                                        ]
+                                    )
+                                }
+                            },
+                            cancellationToken: cancellationToken
+                        )
+                    } onCancel: {
+                        cancellationToken.cancel()
+                    }
+                    try VideoClipAnalysisResultValidator.validate(
+                        result,
+                        requestedFPS: fps,
+                        requestedTotalFrames: totalFrames
+                    )
+                    let runtimeIdentity = VideoClipAnalysisRuntimeIdentity.current
+                    await MainActor.run {
+                        guard let self = owner.value,
+                              self.cutBoundaryDetectionRequestID == detectionRequestID else { return }
+                        self.clipAnalysisProgress = nil
+                        guard !Task.isCancelled,
+                              self.metadataRequestID == mediaRequestID,
+                              self.videoState.totalFrames == totalFrames else {
+                            self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
+                            self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
+                            self.cutBoundaryDetectionRequestID = nil
+                            self.cutBoundaryDetectionTask = nil
+                            ContinuedAnalysisTaskCoordinator.shared.finish(
+                                .videoCutAnalysis,
+                                success: false
+                            )
+                            return
+                        }
+                        let confirmedFrames = result.detectedFrames
+                        let verifiedCandidates = confirmedFrames.map {
+                            TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+                        }
+                        self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
+                            verifiedCandidates,
+                            totalFrames: totalFrames
+                        )
+                        self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+                        // Progressive callbacks normally applied every split already;
+                        // this final pass only reconciles a callback skipped by
+                        // cancellation/stale-state timing and is duplicate-safe.
+                        _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                            confirmedFrames,
+                            defersExpensiveMediaRefresh: true
+                        )
+                        self.completeProgressiveClipAnalysisEditBatch(
+                            focusFrame: confirmedFrames.last
+                        )
+                        let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
+                        for (index, boundary) in result.boundaries.enumerated() {
+                            self.logAutomation(
+                                "clip_analysis_boundary_detected",
+                                fields: [
+                                    "source": .string(detectionSource),
+                                    "source_name": .string(sourceName),
+                                    "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
+                                    "run_intent": .string(intent.rawValue),
+                                    "source_fps": .double(result.sourceFPS),
+                                    "precision_step": .int(result.level.rawValue),
+                                    "boundary_index": .int(index),
+                                    "boundary_kind": .string(boundary.kind.rawValue),
+                                    "boundary_score": .double(boundary.score),
+                                    "minimum_level": .int(boundary.minimumLevel.rawValue),
+                                    "timeline_frame": .int(boundary.frame),
+                                    "timeline_sec": .double(boundary.timeSeconds),
+                                    "status": .string("confirmed")
+                                ]
+                            )
+                        }
+                        let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
+                        self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
+                        self.cutBoundaryDetectionLastSampleCount = result.decodedFrameCount
+                        self.logAutomation(
+                            "clip_analysis_scan_completed",
+                            fields: [
+                                "source": .string(detectionSource),
+                                "source_name": .string(sourceName),
+                                "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
+                                "run_intent": .string(intent.rawValue),
+                                "runtime_version": .string(runtimeIdentity.version),
+                                "runtime_contract_tag": .string(runtimeIdentity.contractTag),
+                                "runtime_source_revision": .string(
+                                    runtimeIdentity.sourceRevision
+                                ),
+                                "precision_step": .int(result.level.rawValue),
+                                "source_fps": .double(result.sourceFPS),
+                                "total_frames": .int(result.totalFrames),
+                                "candidate_frame_count": .int(result.candidateCount),
+                                "confirmed_frame_count": .int(result.verifiedCount),
+                                "rejected_frame_count": .int(result.rejectedCount),
+                                "refine_pending_frame_count": .int(0),
+                                "refined_frame_count": .int(result.verifiedCount),
+                                "applied_split_count": .int(splitCount),
+                                "decoded_frame_count": .int(result.decodedFrameCount),
+                                "decode_sec": .double(result.decodeSeconds),
+                                "feature_extraction_sec": .double(result.featureExtractionSeconds),
+                                "candidate_sec": .double(result.candidateSeconds),
+                                "refinement_sec": .double(result.refinementSeconds),
+                                "verification_sec": .double(result.verificationSeconds),
+                                "elapsed_sec": .double(result.totalSeconds),
+                                "status": .string(status)
+                            ]
+                        )
+                        self.cutBoundaryDetectionRequestID = nil
+                        self.cutBoundaryDetectionTask = nil
+                        ContinuedAnalysisTaskCoordinator.shared.finish(
+                            .videoCutAnalysis,
+                            success: true
+                        )
+                    }
+                } catch {
+                    let failure = VideoClipAnalysisFailure(
+                        error: error,
+                        taskIsCancelled: Task.isCancelled
+                    )
+                    await MainActor.run {
+                        guard let self = owner.value,
+                              self.cutBoundaryDetectionRequestID == detectionRequestID else { return }
+                        self.clipAnalysisProgress = nil
+                        self.cancelProgressiveClipAnalysisEditBatch(
+                            reason: failure.isCancelled
+                                ? "analysis_cancelled"
+                                : failure.status
+                        )
+                        self.cutBoundaryDetectionLastStatus = "clip_analysis_\(failure.status)"
+                        self.cutBoundaryDetectionLastSampleCount = 0
+                        var fields: [String: AutomationLogValue] = [
+                            "source": .string(detectionSource),
+                            "source_name": .string(sourceName),
+                            "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
+                            "run_intent": .string(intent.rawValue),
+                            "precision_step": .int(precisionStep),
+                            "error_code": .string(failure.errorCode),
+                            "status": .string(failure.status)
+                        ]
+                        if let requiredFrames = failure.requiredFrames {
+                            fields["required_frames"] = .int(requiredFrames)
+                        }
+                        if let maximumFrames = failure.maximumFrames {
+                            fields["maximum_frames"] = .int(maximumFrames)
+                        }
+                        self.logAutomation(
+                            "clip_analysis_scan_failed",
+                            fields: fields
+                        )
                         self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
                         ContinuedAnalysisTaskCoordinator.shared.finish(
                             .videoCutAnalysis,
                             success: false
                         )
-                        return
                     }
-                    let confirmedFrames = result.frames
-                    let verifiedCandidates = confirmedFrames.map {
-                        TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
-                    }
-                    self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
-                        verifiedCandidates,
-                        totalFrames: totalFrames
-                    )
-                    self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
-                    // Progressive callbacks normally applied every split already;
-                    // this final pass only reconciles a callback skipped by
-                    // cancellation/stale-state timing and is duplicate-safe.
-                    _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
-                        confirmedFrames,
-                        defersExpensiveMediaRefresh: true
-                    )
-                    self.completeProgressiveClipAnalysisEditBatch(
-                        focusFrame: confirmedFrames.last
-                    )
-                    let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
-                    for (index, frame) in confirmedFrames.enumerated() {
-                        self.logAutomation(
-                            "clip_analysis_boundary_detected",
-                            fields: [
-                                "source": .string(detectionSource),
-                                "source_name": .string(sourceName),
-                                "source_fps": .double(fps),
-                                "precision_step": .int(precisionStep),
-                                "boundary_index": .int(index),
-                                "timeline_frame": .int(frame),
-                                "timeline_sec": .double(
-                                    FrameTimeQuantizer.time(for: frame, fps: fps)
-                                ),
-                                "status": .string("confirmed")
-                            ]
-                        )
-                    }
-                    let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
-                    self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
-                    self.cutBoundaryDetectionLastSampleCount = result.sampleCount
-                    self.logAutomation(
-                        "clip_analysis_scan_completed",
-                        fields: [
-                            "source": .string(detectionSource),
-                            "source_name": .string(sourceName),
-                            "candidate_frame_count": .int(result.verificationResults.count),
-                            "confirmed_frame_count": .int(confirmedFrames.count),
-                            "rejected_frame_count": .int(result.rejectedResults.count),
-                            "refine_pending_frame_count": .int(result.refinePendingFrames.count),
-                            "refined_frame_count": .int(confirmedFrames.count),
-                            "applied_split_count": .int(splitCount),
-                            "coarse_sample_count": .int(result.sampleCount),
-                            "fine_sample_count": .int(result.verificationSampleCount),
-                            "elapsed_sec": .double(result.durationSeconds),
-                            "status": .string(status)
-                        ]
-                    )
-                    self.cutBoundaryDetectionRequestID = nil
-                    self.cutBoundaryDetectionTask = nil
-                    ContinuedAnalysisTaskCoordinator.shared.finish(
-                        .videoCutAnalysis,
-                        success: true
-                    )
                 }
             }
             return true
+    }
+}
+
+private nonisolated enum VideoClipAnalysisIntegrationError: Error, Sendable {
+    case sourceMetadataMismatch
+    case invalidBoundaryFrame
+}
+
+private nonisolated enum VideoClipAnalysisResultValidator {
+    static func validate(
+        _ result: CutAnalysisResult,
+        requestedFPS: Double,
+        requestedTotalFrames: Int
+    ) throws {
+        let tolerance = max(0.000_001, abs(requestedFPS) * 0.000_001)
+        guard result.totalFrames == requestedTotalFrames,
+              abs(result.sourceFPS - requestedFPS) <= tolerance else {
+            throw VideoClipAnalysisIntegrationError.sourceMetadataMismatch
         }
+        guard result.boundaries.allSatisfy({ boundary in
+            boundary.frame > 0 && boundary.frame < requestedTotalFrames
+        }) else {
+            throw VideoClipAnalysisIntegrationError.invalidBoundaryFrame
+        }
+    }
+}
+
+private nonisolated struct VideoClipAnalysisRuntimeIdentity: Sendable {
+    let version: String
+    let contractTag: String
+    let sourceRevision: String
+
+    static var current: Self {
+        let identifier = "com.taption.cut-analysis-kit"
+        let bundle = Bundle(identifier: identifier)
+            ?? Bundle.allFrameworks.first { $0.bundleIdentifier == identifier }
+        let info = bundle?.infoDictionary
+        return Self(
+            version: info?["TaptionCutAnalysisKitContractVersion"] as? String ?? "",
+            contractTag: info?["TaptionCutAnalysisKitContractTag"] as? String ?? "",
+            sourceRevision: info?["TaptionCutAnalysisKitSourceRevision"] as? String ?? ""
+        )
+    }
+}
+
+private nonisolated struct VideoClipAnalysisFailure: Sendable {
+    let isCancelled: Bool
+    let status: String
+    let errorCode: String
+    let requiredFrames: Int?
+    let maximumFrames: Int?
+
+    init(error: Error, taskIsCancelled: Bool) {
+        if taskIsCancelled || error is CancellationError {
+            self.init(isCancelled: true, status: "cancelled", errorCode: "cancelled")
+            return
+        }
+        if let integrationError = error as? VideoClipAnalysisIntegrationError {
+            switch integrationError {
+            case .sourceMetadataMismatch:
+                self.init(
+                    isCancelled: false,
+                    status: "failed",
+                    errorCode: "source_metadata_mismatch"
+                )
+            case .invalidBoundaryFrame:
+                self.init(
+                    isCancelled: false,
+                    status: "failed",
+                    errorCode: "invalid_boundary_frame"
+                )
+            }
+            return
+        }
+        guard let cutError = error as? CutAnalysisError else {
+            self.init(isCancelled: false, status: "failed", errorCode: "unexpected")
+            return
+        }
+        switch cutError {
+        case .cancelled:
+            self.init(isCancelled: true, status: "cancelled", errorCode: "cancelled")
+        case let .resourceLimitExceeded(requiredFrames, maximumFrames):
+            self.init(
+                isCancelled: false,
+                status: "resource_limited",
+                errorCode: "resource_limit_exceeded",
+                requiredFrames: requiredFrames,
+                maximumFrames: maximumFrames
+            )
+        case .invalidLevel:
+            self.init(isCancelled: false, status: "failed", errorCode: "invalid_level")
+        case .invalidProfile:
+            self.init(isCancelled: false, status: "failed", errorCode: "invalid_profile")
+        case .missingVideoTrack:
+            self.init(isCancelled: false, status: "failed", errorCode: "missing_video_track")
+        case .cannotCreateReader:
+            self.init(isCancelled: false, status: "failed", errorCode: "cannot_create_reader")
+        case .cannotStartReader:
+            self.init(isCancelled: false, status: "failed", errorCode: "cannot_start_reader")
+        case .unsupportedPixelBuffer:
+            self.init(
+                isCancelled: false,
+                status: "failed",
+                errorCode: "unsupported_pixel_buffer"
+            )
+        case .decodeFailed:
+            self.init(isCancelled: false, status: "failed", errorCode: "decode_failed")
+        case .insufficientFeatureCache:
+            self.init(
+                isCancelled: false,
+                status: "failed",
+                errorCode: "insufficient_feature_cache"
+            )
+        @unknown default:
+            self.init(
+                isCancelled: false,
+                status: "failed",
+                errorCode: "unexpected_cut_analysis_error"
+            )
+        }
+    }
+
+    private init(
+        isCancelled: Bool,
+        status: String,
+        errorCode: String,
+        requiredFrames: Int? = nil,
+        maximumFrames: Int? = nil
+    ) {
+        self.isCancelled = isCancelled
+        self.status = status
+        self.errorCode = errorCode
+        self.requiredFrames = requiredFrames
+        self.maximumFrames = maximumFrames
+    }
 }
 
 /// Weak references are runtime-synchronized by Swift. This wrapper lets the

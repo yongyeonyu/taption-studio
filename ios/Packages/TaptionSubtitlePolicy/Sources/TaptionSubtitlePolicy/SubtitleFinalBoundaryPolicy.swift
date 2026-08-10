@@ -163,8 +163,16 @@ public enum SubtitleFinalBoundaryPolicy: Sendable {
             )
         }
 
+        let midpointFrame = leftEndFrame
+            + ((rightStartFrame - leftEndFrame) / 2)
+        guard midpointFrame > leftEndFrame else {
+            // A one-frame silence gap has no interior integer frame. Resolving
+            // it at the left edge would erase the entire acoustic gap, so the
+            // caller keeps the original cue timings unchanged.
+            return nil
+        }
         return SubtitleProvisionalBoundaryResolution(
-            boundaryFrame: leftEndFrame + ((rightStartFrame - leftEndFrame) / 2),
+            boundaryFrame: midpointFrame,
             source: .midpointFallback,
             modelStatus: fallbackStatus(for: candidates),
             selectedCandidateID: nil,
@@ -184,7 +192,7 @@ public enum SubtitleFinalBoundaryPolicy: Sendable {
     ) -> Int? {
         guard leftEndFrame >= 0, rightStartFrame >= leftEndFrame else { return nil }
         let candidates = exactCutFrames.filter {
-            $0 >= leftEndFrame && $0 <= rightStartFrame
+            $0 > leftEndFrame && $0 <= rightStartFrame
         }
         let boundedProvisionalFrame = min(
             rightStartFrame,
@@ -203,7 +211,7 @@ public enum SubtitleFinalBoundaryPolicy: Sendable {
               !candidate.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let boundaryFrame = candidate.boundaryFrame,
               let confidence = candidate.confidence,
-              boundaryFrame >= lowerBound,
+              boundaryFrame > lowerBound,
               boundaryFrame <= upperBound,
               confidence.isFinite,
               confidence >= 0,

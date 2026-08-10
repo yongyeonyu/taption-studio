@@ -34,7 +34,7 @@ struct TaptionFCPXMLProjectWriterTests {
                 id: leftSubtitleID,
                 index: 1,
                 start: atFrame(10),
-                end: atFrame(35),
+                end: atFrame(30),
                 text: "cap"
             ),
             SubtitleSegment(
@@ -99,14 +99,18 @@ struct TaptionFCPXMLProjectWriterTests {
             sourceFPS: 30,
             boundaryDLStatus: SubtitleBoundaryDLDecisionStatus.notRun.rawValue
         )
-        let resolvedBoundaryFrame = FrameClockSync.frame(
+        let leftEndFrameBeforeResolution = FrameClockSync.frame(
             for: subtitles[0].end,
+            fps: 30
+        )
+        let resolvedBoundaryFrame = FrameClockSync.frame(
+            for: subtitles[1].start,
             fps: 30
         )
         let boundaryDecision = SubtitleFinalBoundaryDecision(
             leftSegmentID: leftSubtitleID,
             rightSegmentID: rightSubtitleID,
-            leftEndFrameBeforeResolution: resolvedBoundaryFrame - 5,
+            leftEndFrameBeforeResolution: leftEndFrameBeforeResolution,
             rightStartFrameBeforeResolution: resolvedBoundaryFrame + 5,
             resolvedBoundaryFrame: resolvedBoundaryFrame,
             source: .midpointFallback,

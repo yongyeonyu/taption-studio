@@ -60,17 +60,19 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
     }
     controls = assertions.get("video_analysis_vad_controls", {})
     vad_only = assertions.get("manual_vad_empty_no_detected_cuts", {})
-    auto_cut = assertions.get("video_analysis_vad_auto_cut_on", {})
+    separated_cut = assertions.get(
+        "manual_vad_auto_cut_setting_keeps_visual_cuts_separate", {}
+    )
     speech_loaded = bool(event_records(records, "waveform_speech_region_loaded"))
     apply_start_distinct = controls.get("apply_start_are_distinct") is True
     vad_only_preserved_clips = (
         int_field(vad_only, "clip_count_before") is not None
         and int_field(vad_only, "clip_count_before") == int_field(vad_only, "clip_count_after")
     )
-    auto_cut_added_clips = (
-        int_field(auto_cut, "clip_count_before") is not None
-        and int_field(auto_cut, "clip_count_after") is not None
-        and int_field(auto_cut, "clip_count_after") > int_field(auto_cut, "clip_count_before")
+    separated_cut_preserved_clips = (
+        int_field(separated_cut, "clip_count_before") is not None
+        and int_field(separated_cut, "clip_count_before")
+        == int_field(separated_cut, "clip_count_after")
     )
 
     if premature_events:
@@ -81,8 +83,8 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
         failures.append("vad_explicit_start_did_not_complete")
     if vad_only.get("status") != "ok" or not vad_only_preserved_clips:
         failures.append("vad_only_changed_clip_count")
-    if auto_cut.get("status") != "ok" or not auto_cut_added_clips:
-        failures.append("vad_auto_cut_did_not_add_clips")
+    if separated_cut.get("status") != "ok" or not separated_cut_preserved_clips:
+        failures.append("vad_auto_cut_setting_joined_visual_cut_work")
 
     return {
         "status": "failed" if failures else "passed",
@@ -91,7 +93,7 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
         "explicit_start_event_present": first_manual_index is not None,
         "speech_load_completed": speech_loaded,
         "vad_only_preserved_clip_count": vad_only_preserved_clips,
-        "auto_cut_added_clips": auto_cut_added_clips,
+        "auto_cut_setting_preserved_clip_count": separated_cut_preserved_clips,
     }, failures
 
 
@@ -390,6 +392,13 @@ def analyze(
                 "did_reset_existing_splits": start.get("did_reset_existing_splits"),
                 "refined_frame_count": int_field(completion, "refined_frame_count"),
                 "applied_split_count": int_field(completion, "applied_split_count"),
+                "decoded_frame_count": int_field(completion, "decoded_frame_count"),
+                "candidate_frame_count": int_field(completion, "candidate_frame_count"),
+                "confirmed_frame_count": int_field(completion, "confirmed_frame_count"),
+                "rejected_frame_count": int_field(completion, "rejected_frame_count"),
+                "runtime_version": completion.get("runtime_version"),
+                "runtime_contract_tag": completion.get("runtime_contract_tag"),
+                "runtime_source_revision": completion.get("runtime_source_revision"),
                 "status": completion.get("status"),
             }
         )
@@ -401,7 +410,6 @@ def analyze(
         for record in event_records(session_records, "nle_subtitle_mutation")
         if record.get("wiped_all") is True
     ]
-    vad_auto_splits = event_records(session_records, "nle_clip_vad_auto_split_completed")
     replay_input = [
         record
         for record in input_records
@@ -416,7 +424,7 @@ def analyze(
         "video_analysis_menu_and_vad_tab",
         "video_analysis_vad_controls",
         "manual_vad_empty_no_detected_cuts",
-        "video_analysis_vad_auto_cut_on",
+        "manual_vad_auto_cut_setting_keeps_visual_cuts_separate",
         "video_analysis_precision_comparison",
         "video_analysis_progress_visible",
         "video_analysis_fresh_rerun",
@@ -434,11 +442,30 @@ def analyze(
         failures.append("missing_precision_plus10_run")
     if not low_run or low_run["precision_step"] != -10:
         failures.append("missing_precision_minus10_run")
-    if high_run and low_run:
-        high_count = high_run["refined_frame_count"]
-        low_count = low_run["refined_frame_count"]
-        if high_count is None or low_count is None or high_count <= low_count:
-            failures.append("higher_precision_did_not_increase_refined_frame_count")
+    precision_assertion = assertions.get("video_analysis_precision_comparison", {})
+    if precision_assertion.get("higher_level_preserved_lower_frames") is not True:
+        failures.append("higher_precision_did_not_preserve_lower_exact_frames")
+    for run in runs:
+        if run["runtime_version"] != "1.1.0":
+            failures.append("cut_analysis_runtime_version_not_v1_1")
+            break
+        if run["runtime_contract_tag"] != "cut-analysis-v1.1.0":
+            failures.append("cut_analysis_runtime_tag_not_v1_1")
+            break
+        if run["runtime_source_revision"] != "bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398":
+            failures.append("cut_analysis_runtime_source_revision_mismatch")
+            break
+        if any(
+            run[field] is None
+            for field in (
+                "decoded_frame_count",
+                "candidate_frame_count",
+                "confirmed_frame_count",
+                "rejected_frame_count",
+            )
+        ):
+            failures.append("cut_analysis_runtime_counts_missing")
+            break
     reruns = runs[1:]
     if not any(
         run["did_reset_existing_splits"] is True
@@ -446,8 +473,6 @@ def analyze(
         for run in reruns
     ):
         failures.append("missing_successful_cut_rerun_reset")
-    if not vad_auto_splits:
-        failures.append("missing_vad_auto_split_completion")
     if wiped:
         failures.append("subtitle_track_wiped_all")
     for assertion in required_assertions:
@@ -490,7 +515,7 @@ def analyze(
         "input_log": str(input_log) if input_log else None,
         "log_package": str(log_package),
         "clip_analysis_runs": runs,
-        "vad_auto_split_completion_count": len(vad_auto_splits),
+        "vad_auto_split_completion_count": 0,
         "two_finger_slice_replay_record_count": len(replay_input),
         "assertions": {
             name: {
@@ -502,7 +527,7 @@ def analyze(
                 },
             }
             for name, record in sorted(assertions.items())
-            if name.startswith("video_analysis_")
+            if name.startswith("video_analysis_") or name.startswith("manual_vad_")
         },
         "subtitle_mutation_count": len(event_records(session_records, "nle_subtitle_mutation")),
         "wiped_all_count": len(wiped),

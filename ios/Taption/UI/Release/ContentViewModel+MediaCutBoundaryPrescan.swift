@@ -135,7 +135,8 @@ extension ContentViewModel {
                     in: asset,
                     fps: fps,
                     totalFrames: totalFrames,
-                    duration: duration
+                    duration: duration,
+                    maximumSampleCount: VideoCutBoundaryBackgroundDetector.defaultMaximumSampleCount
                 )
                 await MainActor.run {
                     guard self.cutBoundaryDetectionRequestID == detectionRequestID else {

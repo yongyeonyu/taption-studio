@@ -116,6 +116,52 @@ final class PostSTTPlaybackStallAttributionContractTests: XCTestCase {
             ),
             "The per-frame subtitle vector projection must be named"
         )
+
+        let retainedTranscript = try Self.sourceFile(
+            "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
+        )
+        let transaction = try Self.sourceFile(
+            "Taption/UI/Release/PlaybackActiveSubtitleVisualTransaction.swift"
+        )
+        XCTAssertTrue(
+            transaction.contains(
+                "let publishedUptime = ProcessInfo.processInfo.systemUptime"
+            ),
+            "The retained consumer must distinguish queue wait from apply cost"
+        )
+        for scope in [
+            "subtitle_editor_playback_retained_follow",
+            "subtitle_editor_retained_selection",
+            "subtitle_editor_retained_center_offset",
+            "subtitle_editor_retained_exposure_mask"
+        ] {
+            XCTAssertTrue(
+                retainedTranscript.contains(scope),
+                "The retained subtitle boundary path must attribute \(scope)"
+            )
+        }
+        for field in [
+            "retained_follow_apply_ms",
+            "retained_follow_queue_wait_ms",
+            "retained_follow_selection_ms",
+            "retained_follow_center_offset_ms",
+            "retained_follow_exposure_mask_ms"
+        ] {
+            XCTAssertTrue(
+                retainedTranscript.contains(field),
+                "The retained boundary diagnostic must publish \(field)"
+            )
+        }
+        XCTAssertTrue(
+            retainedTranscript.contains("followStarted - transaction.publishedUptime"),
+            "The boundary row must report visual-bus queue latency"
+        )
+        XCTAssertTrue(
+            retainedTranscript.contains(
+                "abs(collectionView.contentOffset.y - targetY) > 0.01"
+            ),
+            "An already-centered retained row must not reapply the collection offset"
+        )
     }
 
     /// The probe is a pure diagnostic: while it is disarmed every scope call

@@ -140,18 +140,21 @@ extension ContentViewModel {
         )
         let vadOnClipCountAfter = betaDeviceTestVideoClipCount
         record(
-            "video_analysis_vad_auto_cut_on",
-            passed: vadOnCompleted && vadOnClipCountAfter > vadOnClipCountBefore,
+            "manual_vad_auto_cut_setting_keeps_visual_cuts_separate",
+            passed: vadOnCompleted && vadOnClipCountAfter == vadOnClipCountBefore,
             fields: [
                 "auto_cut_enabled": .bool(true),
                 "clip_count_before": .int(vadOnClipCountBefore),
                 "clip_count_after": .int(vadOnClipCountAfter),
+                "visual_cut_path_applied_cuts": .bool(
+                    vadOnClipCountAfter != vadOnClipCountBefore
+                ),
                 "speech_region_state": .string(waveformSpeechRegionLoadState.accessibilityValue),
                 "cut_scan_status": .string(cutBoundaryDetectionLastStatus)
             ]
         )
         await captureBetaDeviceTestVisualSnapshot(
-            label: "video_analysis_vad_auto_cut_on_result",
+            label: "manual_vad_visual_cut_separation_result",
             configuration: configuration,
             proofLogger: proofLogger,
             skipsWhenEditorNotFrontSurface: true
@@ -172,7 +175,7 @@ extension ContentViewModel {
 
         clipAnalysisPrecisionStep = 10
         let highPrecisionPersisted = ClipAnalysisSettingsStore.loadPrecisionStep() == 10
-        startVideoClipAnalysisDetection()
+        startVideoClipAnalysisDetection(intent: .deviceValidation)
         try? await Task.sleep(nanoseconds: 120_000_000)
         let progressWasVisible = clipAnalysisProgress != nil
         await captureBetaDeviceTestVisualSnapshot(
@@ -186,8 +189,9 @@ extension ContentViewModel {
             timeout: 180
         )
         let highPrecisionClipCount = betaDeviceTestVideoClipCount
+        let highPrecisionFrames = timelineCutBoundaryCandidates.exactFrames
 
-        startVideoClipAnalysisDetection()
+        startVideoClipAnalysisDetection(intent: .deviceValidation)
         let rerunCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: false,
             timeout: 180
@@ -206,26 +210,38 @@ extension ContentViewModel {
 
         clipAnalysisPrecisionStep = -10
         let lowPrecisionPersisted = ClipAnalysisSettingsStore.loadPrecisionStep() == -10
-        startVideoClipAnalysisDetection()
+        startVideoClipAnalysisDetection(intent: .deviceValidation)
         let lowPrecisionCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: false,
             timeout: 180
         )
         let lowPrecisionClipCount = betaDeviceTestVideoClipCount
+        let lowPrecisionFrames = timelineCutBoundaryCandidates.exactFrames
+        let highPrecisionFrameSet = Set(highPrecisionFrames)
+        let lowPrecisionFrameSet = Set(lowPrecisionFrames)
         record(
             "video_analysis_precision_comparison",
             passed: highPrecisionCompleted
                 && lowPrecisionCompleted
                 && highPrecisionPersisted
                 && lowPrecisionPersisted
-                && highPrecisionClipCount > lowPrecisionClipCount,
+                && lowPrecisionFrameSet.isSubset(of: highPrecisionFrameSet),
             fields: [
                 "high_precision_step": .int(10),
                 "high_precision_clip_count": .int(highPrecisionClipCount),
                 "high_precision_persisted": .bool(highPrecisionPersisted),
+                "high_precision_exact_frames": .string(
+                    highPrecisionFrames.map(String.init).joined(separator: ",")
+                ),
                 "low_precision_step": .int(-10),
                 "low_precision_clip_count": .int(lowPrecisionClipCount),
-                "low_precision_persisted": .bool(lowPrecisionPersisted)
+                "low_precision_persisted": .bool(lowPrecisionPersisted),
+                "low_precision_exact_frames": .string(
+                    lowPrecisionFrames.map(String.init).joined(separator: ",")
+                ),
+                "higher_level_preserved_lower_frames": .bool(
+                    lowPrecisionFrameSet.isSubset(of: highPrecisionFrameSet)
+                )
             ]
         )
         record(

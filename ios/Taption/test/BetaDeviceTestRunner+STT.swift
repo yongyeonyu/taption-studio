@@ -1715,6 +1715,22 @@ extension ContentViewModel {
         var confidenceSampleCountTotal = 0
         var confidenceProvided = false
         var recognizedSRTFilename = ""
+        let originalAutoCaptionUsesDL = editorInterfaceSettings.autoCaptionUsesDL
+        let originalAlignsCutsAndGaps = autoCaptionRunAlignsCutsAndGaps
+        defer {
+            if editorInterfaceSettings.autoCaptionUsesDL != originalAutoCaptionUsesDL {
+                applyEditorInterfaceSettings(
+                    editorInterfaceSettings.updatingAutoCaptionUsesDL(
+                        originalAutoCaptionUsesDL
+                    )
+                )
+            }
+            autoCaptionRunAlignsCutsAndGaps = originalAlignsCutsAndGaps
+        }
+        applyEditorInterfaceSettings(
+            editorInterfaceSettings.updatingAutoCaptionUsesDL(true)
+        )
+        autoCaptionRunAlignsCutsAndGaps = true
 
         var startFields = betaDeviceTestFields(configuration: configuration)
         startFields["workflow"] = .string(workflow)
@@ -2429,6 +2445,90 @@ extension ContentViewModel {
                         "expected_source_prefix": .string(whisperSourcePrefix),
                         "subtitle_count": .int(subtitles.count)
                     ]
+                )
+
+                let finalTimingRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+                    events: ["whisper_progressive_review_snapshot"]
+                ).filter {
+                    ($0["is_final"] as? NSNumber)?.boolValue == true
+                }
+                let finalTiming = finalTimingRecords.last
+                let learnedTimingApplied =
+                    (finalTiming?["dl_final_timing_applied"] as? NSNumber)?.boolValue ?? false
+                let modelInputDecisionCount =
+                    (finalTiming?["dl_final_boundary_model_input_decision_count"] as? NSNumber)?
+                        .intValue ?? 0
+                let modelRuntimeStatus =
+                    (finalTiming?["dl_final_boundary_model_runtime_status"] as? String) ?? "missing"
+                let modelAlignedGapCount =
+                    (finalTiming?["dl_final_boundary_model_aligned_gap_count"] as? NSNumber)?
+                        .intValue ?? 0
+                let modelFallbackGapCount =
+                    (finalTiming?["dl_final_boundary_model_fallback_gap_count"] as? NSNumber)?
+                        .intValue ?? 0
+                let boundaryDecisionCount =
+                    (finalTiming?["dl_final_boundary_decision_count"] as? NSNumber)?.intValue ?? 0
+                let boundaryEvidence =
+                    (finalTiming?["dl_final_boundary_evidence"] as? String) ?? ""
+                let boundaryEvidenceRows = boundaryEvidence
+                    .split(separator: ";", omittingEmptySubsequences: true)
+                let boundaryEvidencePreservesSilence = !boundaryEvidenceRows.isEmpty
+                    && boundaryEvidenceRows.allSatisfy { row in
+                        let fields = row.split(separator: "/", omittingEmptySubsequences: false)
+                        guard fields.count == 6,
+                              let leftVADEnd = Int(fields[0]),
+                              let rightVADStart = Int(fields[1]),
+                              let resolvedRightStart = Int(fields[2]),
+                              let preservedFrames = Int(fields[3]) else {
+                            return false
+                        }
+                        return leftVADEnd < resolvedRightStart
+                            && resolvedRightStart <= rightVADStart
+                            && preservedFrames == resolvedRightStart - leftVADEnd
+                            && preservedFrames > 0
+                    }
+                let boundaryModelRouteIsHonest = (
+                    modelInputDecisionCount == 0
+                        && modelRuntimeStatus == "not_run"
+                        && modelAlignedGapCount == 0
+                        && modelFallbackGapCount == boundaryDecisionCount
+                ) || (
+                    modelInputDecisionCount > 0
+                        && modelRuntimeStatus != "not_run"
+                        && modelAlignedGapCount > 0
+                )
+                let finalTimingPassed = learnedTimingApplied
+                    && boundaryDecisionCount > 0
+                    && boundaryEvidencePreservesSilence
+                    && boundaryModelRouteIsHonest
+                let finalTimingFields: [String: AutomationLogValue] = [
+                    "workflow": .string(workflow),
+                    "recognition_engine": .string("whisper"),
+                    "learned_timing_applied": .bool(learnedTimingApplied),
+                    "boundary_model_input_decision_count": .int(modelInputDecisionCount),
+                    "boundary_model_runtime_status": .string(modelRuntimeStatus),
+                    "boundary_model_aligned_gap_count": .int(modelAlignedGapCount),
+                    "boundary_model_fallback_gap_count": .int(modelFallbackGapCount),
+                    "boundary_decision_count": .int(boundaryDecisionCount),
+                    "boundary_evidence_row_count": .int(boundaryEvidenceRows.count),
+                    "boundary_evidence_preserves_silence": .bool(
+                        boundaryEvidencePreservesSilence
+                    ),
+                    "boundary_evidence": .string(boundaryEvidence),
+                    "status": .string(finalTimingPassed ? "ok" : "failed")
+                ]
+                logAutomation(
+                    "stt_whisper_final_boundary_evidence",
+                    fields: finalTimingFields
+                )
+                proofLogger.log(
+                    "stt_whisper_final_boundary_evidence",
+                    fields: finalTimingFields
+                )
+                recordAssertion(
+                    "stt_whisper_final_boundary_dl_or_fallback_evidence",
+                    passed: finalTimingPassed,
+                    fields: finalTimingFields
                 )
 
                 // 5) Recognized SRT copy — identical `recognized-subtitles/`

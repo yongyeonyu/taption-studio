@@ -49,10 +49,7 @@ extension ContentViewModel {
                 : [.autoCaption]
         )
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
-            && startVideoClipAnalysisDetection(
-                prefersMaximumPerformance: true,
-                resetsExistingSplits: false
-            )
+            && startVideoClipAnalysisDetection(intent: .automaticConcurrent)
         if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(
                 .videoCutAnalysis,

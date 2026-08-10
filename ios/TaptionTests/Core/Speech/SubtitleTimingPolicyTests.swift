@@ -358,7 +358,7 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 24)
         #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 33)
         #expect(result.segments.map(\.id) == input.map(\.id))
         #expect(result.segments.map(\.text) == input.map(\.text))
@@ -411,7 +411,41 @@ struct SubtitleTimingPolicyTests {
         )
 
         #expect(try #require(result.boundaryDecisions.first).resolvedBoundaryFrame == 36)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
         #expect(result.metrics.profileApplied == false)
+    }
+
+    @Test func collapsedCueBoundaryIsReopenedFromAuthoritativeVADSilence() throws {
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(index: 2, start: 1.0, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 37)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.leftEndFrameBeforeResolution == 30)
+        #expect(decision.rightStartFrameBeforeResolution == 45)
+        #expect(decision.resolvedBoundaryFrame == 37)
+        #expect(decision.boundaryDLStatus == .notRun)
+        #expect(result.metrics.boundaryDLRuntimeStatus == "not_run")
+        #expect(result.metrics.boundaryDLInputDecisionCount == 0)
+        #expect(result.metrics.boundaryDecisionCount == 1)
+        #expect(result.metrics.boundaryEvidence == "30/45/37/7/midpoint_50_50/not_run")
     }
 
     @Test func nonAuthoritativeVADStatusCannotResolveFinalBoundary() {
@@ -471,7 +505,7 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 39)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
         #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 39)
         let decision = try #require(result.boundaryDecisions.first)
         #expect(decision.source == .boundaryDL)
@@ -521,7 +555,8 @@ struct SubtitleTimingPolicyTests {
                 totalFrames: 300
             )
 
-            #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+            #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
+            #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
             let decision = try #require(result.boundaryDecisions.first)
             #expect(decision.source == .midpointFallback)
             #expect(decision.boundaryDLStatus == .invalid)
@@ -558,7 +593,8 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
         let decision = try #require(result.boundaryDecisions.first)
         #expect(decision.source == .midpointFallback)
         #expect(decision.boundaryDLStatus == .invalid)
@@ -596,7 +632,7 @@ struct SubtitleTimingPolicyTests {
 
         // The cut is well outside the ordinary one-frame magnet threshold but
         // remains inside this eligible short gap, so final cut sovereignty wins.
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 46)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
         #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 46)
         let decision = try #require(result.boundaryDecisions.first)
         #expect(decision.source == .exactCut)
@@ -624,6 +660,8 @@ struct SubtitleTimingPolicyTests {
             vadAnalysisStatus: "complete",
             totalFrames: 300
         )
+        #expect(FrameClockSync.segmentFrameRange(for: short.segments[0], fps: 30).upperBound == 30)
+        #expect(FrameClockSync.segmentFrameRange(for: short.segments[1], fps: 30).lowerBound == 35)
         #expect(try #require(short.boundaryDecisions.first).resolvedBoundaryFrame == 35)
 
         let longInput = [
@@ -646,6 +684,31 @@ struct SubtitleTimingPolicyTests {
         )
         #expect(long.segments == longInput)
         #expect(long.boundaryDecisions.isEmpty)
+    }
+
+    @Test func oneFrameVADGapRemainsUnresolvedInsteadOfBecomingContiguous() {
+        let input = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+            SubtitleSegment(index: 2, start: 31.0 / 30.0, end: 2.0, text: "뒤")
+        ]
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [30],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 31.0 / 30.0, end: 2.0)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(result.segments == input)
+        #expect(result.boundaryDecisions.isEmpty)
+        #expect(result.metrics.boundaryCandidateGapCount == 0)
     }
 
     @Test func finalBoundaryDecisionAndProvenanceRoundTripWithSpeechTimeline() throws {

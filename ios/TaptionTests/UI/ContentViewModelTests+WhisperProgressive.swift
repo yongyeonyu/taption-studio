@@ -1650,7 +1650,9 @@ extension ContentViewModelTests {
         #expect(reviewFields.last?["dl_final_exact_cut_protected_end_count"] == .int(1))
         #expect(
             reviewFields.last?["auto_caption_timing_pipeline"]
-                == .string("vad>whisper_vad>lora>dl_final>cut_magnet>publish")
+                == .string(
+                    "vad>whisper_vad>lora>learned_timing>boundary_model_or_midpoint>cut_exact>publish"
+                )
         )
     }
 
@@ -1704,13 +1706,20 @@ extension ContentViewModelTests {
         let first = try #require(model.subtitles.first { $0.id == firstID })
         let second = try #require(model.subtitles.first { $0.id == secondID })
         let midpoint = FrameClockSync.time(for: 37, fps: 30)
-        #expect(first.end == midpoint)
+        #expect(first.end == FrameClockSync.time(for: 30, fps: 30))
         #expect(second.start == midpoint)
         #expect(reviewFields.last?["dl_final_vad_speech_range_count"] == .int(2))
         #expect(reviewFields.last?["dl_final_vad_silence_gap_count"] == .int(1))
         #expect(reviewFields.last?["dl_final_vad_silence_gap_adjustment_count"] == .int(0))
         #expect(reviewFields.last?["dl_final_boundary_candidate_gap_count"] == .int(1))
         #expect(reviewFields.last?["dl_final_midpoint_fallback_gap_count"] == .int(1))
+        #expect(reviewFields.last?["dl_final_boundary_model_runtime_status"] == .string("not_run"))
+        #expect(reviewFields.last?["dl_final_boundary_model_input_decision_count"] == .int(0))
+        #expect(reviewFields.last?["dl_final_boundary_decision_count"] == .int(1))
+        #expect(
+            reviewFields.last?["dl_final_boundary_evidence"]
+                == .string("30/45/37/7/midpoint_50_50/not_run")
+        )
     }
 
     @Test func whisperProgressiveCutBoundaryMagnetOffLeavesDLEdgesUnsnapped() throws {

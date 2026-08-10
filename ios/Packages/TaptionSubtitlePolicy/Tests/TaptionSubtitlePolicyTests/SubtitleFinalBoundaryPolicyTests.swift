@@ -147,6 +147,31 @@ import Testing
             rightStartFrame: 42,
             exactCutFrames: [29, 43]
         ) == nil)
+        #expect(SubtitleFinalBoundaryPolicy.exactCutOverride(
+            provisionalBoundaryFrame: 30,
+            leftEndFrame: 30,
+            rightStartFrame: 42,
+            exactCutFrames: [30]
+        ) == nil)
+    }
+
+    @Test func leftEndpointCannotEraseTheWholeAcousticGap() {
+        #expect(SubtitleFinalBoundaryPolicy.provisionalResolution(
+            leftEndFrame: 30,
+            rightStartFrame: 31,
+            sourceFPS: 30,
+            candidates: []
+        ) == nil)
+
+        let modelAtLeftEdge = SubtitleFinalBoundaryPolicy.provisionalResolution(
+            leftEndFrame: 30,
+            rightStartFrame: 42,
+            sourceFPS: 30,
+            candidates: [candidate(frame: 30)]
+        )
+        #expect(modelAtLeftEdge?.source == .midpointFallback)
+        #expect(modelAtLeftEdge?.boundaryFrame == 36)
+        #expect(modelAtLeftEdge?.modelStatus == .invalid)
     }
 
     @Test func invalidFrameDomainHasNoResolution() {

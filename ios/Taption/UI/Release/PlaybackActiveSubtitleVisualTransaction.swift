@@ -15,6 +15,7 @@ nonisolated enum ActiveSubtitleVisualTransactionSource: Equatable, Sendable {
 }
 
 struct PlaybackActiveSubtitleVisualTransaction {
+    let publishedUptime = ProcessInfo.processInfo.systemUptime
     let currentFrame: Int
     let sourceName: String
     let presentationSource: ActiveSubtitleVisualTransactionSource

@@ -771,17 +771,16 @@ nonisolated enum SpeechTimelineAnalysisBuilder {
                           left: decision.leftSegmentID,
                           right: decision.rightSegmentID
                       )),
-                      leftCue.canonicalFrameRange.end == decision.resolvedBoundaryFrame,
+                      leftCue.canonicalFrameRange.end
+                        == decision.leftEndFrameBeforeResolution,
                       rightCue.canonicalFrameRange.start == decision.resolvedBoundaryFrame else {
                     return false
                 }
-                let resolvedFrameIsValid = decision.source == .exactCut
-                    ? decision.resolvedBoundaryFrame >= 0
-                        && decision.resolvedBoundaryFrame <= totalCanonicalFrames
-                    : decision.resolvedBoundaryFrame
-                        >= decision.leftEndFrameBeforeResolution
-                        && decision.resolvedBoundaryFrame
-                            <= decision.rightStartFrameBeforeResolution
+                let resolvedFrameIsValid = decision.resolvedBoundaryFrame
+                    > decision.leftEndFrameBeforeResolution
+                    && decision.resolvedBoundaryFrame
+                        <= decision.rightStartFrameBeforeResolution
+                    && decision.resolvedBoundaryFrame <= totalCanonicalFrames
                 return decision.leftEndFrameBeforeResolution >= 0
                     && decision.rightStartFrameBeforeResolution
                         >= decision.leftEndFrameBeforeResolution

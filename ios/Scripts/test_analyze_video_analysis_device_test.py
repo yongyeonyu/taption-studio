@@ -24,9 +24,8 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
         {"event": "cut_boundary_manual_vad_scan_started", "automation_session_id": session},
         {"event": "waveform_speech_region_load_started", "automation_session_id": session},
         {"event": "waveform_speech_region_loaded", "automation_session_id": session},
-        {"event": "nle_clip_vad_auto_split_completed", "automation_session_id": session},
     ]
-    for precision, refined, reset in ((10, 40, False), (10, 38, True), (-10, 12, True)):
+    for precision, refined, reset in ((10, 1, False), (10, 1, True), (-10, 1, True)):
         records.extend([
             {
                 "event": "clip_analysis_scan_started",
@@ -39,6 +38,13 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
                 "automation_session_id": session,
                 "refined_frame_count": refined,
                 "applied_split_count": 3,
+                "decoded_frame_count": 19576,
+                "candidate_frame_count": 9,
+                "confirmed_frame_count": 1,
+                "rejected_frame_count": 8,
+                "runtime_version": "1.1.0",
+                "runtime_contract_tag": "cut-analysis-v1.1.0",
+                "runtime_source_revision": "bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398",
                 "status": "ok",
             },
         ])
@@ -46,7 +52,7 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
         "video_analysis_menu_and_vad_tab",
         "video_analysis_vad_controls",
         "manual_vad_empty_no_detected_cuts",
-        "video_analysis_vad_auto_cut_on",
+        "manual_vad_auto_cut_setting_keeps_visual_cuts_separate",
         "video_analysis_precision_comparison",
         "video_analysis_progress_visible",
         "video_analysis_fresh_rerun",
@@ -64,8 +70,10 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
             assertion_record["apply_start_are_distinct"] = True
         elif assertion == "manual_vad_empty_no_detected_cuts":
             assertion_record.update({"clip_count_before": 1, "clip_count_after": 1})
-        elif assertion == "video_analysis_vad_auto_cut_on":
-            assertion_record.update({"clip_count_before": 1, "clip_count_after": 4})
+        elif assertion == "manual_vad_auto_cut_setting_keeps_visual_cuts_separate":
+            assertion_record.update({"clip_count_before": 1, "clip_count_after": 1})
+        elif assertion == "video_analysis_precision_comparison":
+            assertion_record["higher_level_preserved_lower_frames"] = True
         records.append(assertion_record)
     records.append({
         "event": "nle_subtitle_mutation",
