@@ -5,6 +5,43 @@ import UIKit
 
 @MainActor
 struct SubtitleEditorRowReorderInteractionTests {
+    @Test func ReorderGestureAttachesOnlyToTheSubtitleTextLane() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SubtitleEditorRowComponents.swift"),
+            encoding: .utf8
+        )
+        let textLaneStart = try #require(source.range(of: "subtitleEditorDisplayText"))
+        let textLaneEnd = try #require(
+            source.range(
+                of: "Spacer(minLength: 8)",
+                range: textLaneStart.upperBound..<source.endIndex
+            )
+        )
+        let textLane = source[textLaneStart.lowerBound..<textLaneEnd.lowerBound]
+
+        #expect(textLane.contains("SubtitleEditorRowReorderAttachmentModifier("))
+        #expect(
+            source.components(
+                separatedBy: "SubtitleEditorRowReorderAttachmentModifier("
+            ).count - 1 == 1
+        )
+        let timeTagStart = try #require(source.range(of: "func timeTagTextCell("))
+        let timeTagEnd = try #require(
+            source.range(
+                of: "var timeTagPairView:",
+                range: timeTagStart.upperBound..<source.endIndex
+            )
+        )
+        #expect(
+            !source[timeTagStart.lowerBound..<timeTagEnd.lowerBound]
+                .contains("SubtitleEditorRowReorderAttachmentModifier(")
+        )
+    }
+
     @Test func PreviewRetimesRowsAndRegeneratesSyntheticSilenceWithoutCanonicalMutation() throws {
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
         let second = SubtitleSegment(index: 2, start: 3, end: 5, text: "Second")

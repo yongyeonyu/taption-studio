@@ -563,6 +563,13 @@ extension SubtitleEditorRowView {
         )
     }
 
+    var subtitleSourceContextText: String? {
+        guard subtitleSourceLabelText != nil else {
+            return nil
+        }
+        return SubtitleEditLogDisplayPolicy.contextText(for: segment, fps: fps)
+    }
+
     var subtitleSourceLabelColor: Color {
         isTimingOverlapping
             ? overlapAccent.opacity(0.86)
@@ -577,11 +584,17 @@ extension SubtitleEditorRowView {
     /// is also where the `label.subtitle_segment_edit_log` accessibility
     /// element now lives.
     var subtitleSourceLabelView: some View {
-        Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
-            .font(.system(size: 11, weight: .regular, design: .default))
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
+                .font(.system(size: 11, weight: .regular, design: .default))
+            if let subtitleSourceContextText {
+                Text(subtitleSourceContextText)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+            }
+        }
             .foregroundStyle(subtitleSourceLabelColor)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.62)
             .truncationMode(.tail)
             .frame(
                 width: SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth,

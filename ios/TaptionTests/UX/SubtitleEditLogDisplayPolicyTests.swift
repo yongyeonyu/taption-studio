@@ -94,21 +94,21 @@ struct SubtitleEditLogDisplayPolicyTests {
     }
 
     @Test
-    func analysisAndTimingSourcesExposeTheAppliedProcessingStage() {
+    func analysisStagesExposeResultsSkipsAndReviewState() {
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(
                 forSource: "Whisper Large + VAD aligned"
-            ) == "VAD aligned"
+            ) == "VAD result"
         )
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(
                 forSource: "Auto Caption LoRA refinement"
-            ) == "LoRA segmented"
+            ) == "LoRA refined"
         )
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(
                 forSource: "Deep Learning final timing"
-            ) == "DL timing"
+            ) == "DL refined"
         )
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(
@@ -118,12 +118,44 @@ struct SubtitleEditLogDisplayPolicyTests {
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(
                 forSource: "Speaker diarization"
-            ) == "Speaker analyzed"
+            ) == "Speaker assigned"
         )
         #expect(
             SubtitleEditLogDisplayPolicy.displayText(
                 forSource: "Auto Caption"
             ) == "Auto caption"
+        )
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "VAD skipped") == "VAD skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "LoRA skipped") == "LoRA skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "DL skipped") == "DL skipped")
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(forSource: "cut snap skipped")
+                == "Cut snap skipped"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(forSource: "speaker skipped")
+                == "Speaker skipped"
+        )
+        #expect(
+            SubtitleEditLogDisplayPolicy.displayText(forSource: "review required")
+                == "Needs review"
+        )
+    }
+
+    @Test
+    func selectedRowContextUsesFrameClockTruthAndCompactSpeakerContext() {
+        let fps = 29.97
+        let segment = SubtitleSegment(
+            index: 7,
+            start: FrameClockSync.time(for: 60, fps: fps),
+            end: FrameClockSync.time(for: 150, fps: fps),
+            text: "Context",
+            speaker: "S2"
+        )
+
+        #expect(
+            SubtitleEditLogDisplayPolicy.contextText(for: segment, fps: fps)
+                == "F60–150 · S2"
         )
     }
 

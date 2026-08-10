@@ -800,6 +800,17 @@ nonisolated struct SpeakerAvatarImageSheetSyncResult: Equatable, Sendable {
     let manifests: [SpeakerAvatarPackManifest]
     let removedCharacters: [SpeakerAvatarCharacterReference]
     let rejectedNames: [String]
+    let rejectedIssues: [SpeakerAvatarImageSheetSyncIssue]
+}
+
+nonisolated struct SpeakerAvatarImageSheetSyncIssue: Equatable, Sendable {
+    let filename: String
+    let problem: SpeakerAvatarImageSheetSyncProblem
+}
+
+nonisolated enum SpeakerAvatarImageSheetSyncProblem: Equatable, Sendable {
+    case missingTalkingSheet
+    case validation(SpeakerAvatarPackValidationError)
 }
 
 nonisolated enum SpeakerAvatarImageSheetStoreError: Error, Equatable, Sendable {
@@ -808,23 +819,26 @@ nonisolated enum SpeakerAvatarImageSheetStoreError: Error, Equatable, Sendable {
 }
 
 /// Files-visible source of truth for user-authored avatar packs. `Talking`
-/// owns registration; a same-named `Expression` PNG is optional. `Basic`
+/// owns registration; a same-named `Expression` PNG is optional. `BuiltIn`
 /// contains reference copies only, and every provided PNG uses the same
 /// validation pipeline as the in-app importer.
 nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     static let shared = SpeakerAvatarImageSheetStore()
 
-    static let directoryName = "Image Sheet"
+    static let directoryName = "Avatars"
     static let talkingDirectoryName = "Talking"
     static let expressionDirectoryName = "Expression"
-    static let guideDirectoryName = "Guide"
-    static let basicDirectoryName = "Basic"
+    static let guideDirectoryName = "Templates"
+    static let basicDirectoryName = "BuiltIn"
     static let guideFilename = "Taption-Avatar-Guide.png"
+    static let talkingTemplateFilename = "Talking-Template.png"
+    static let expressionTemplateFilename = "Expression-Template.png"
 
     let rootDirectoryURL: URL
     let packStore: SpeakerAvatarPackStore
 
     private let fileManager: FileManager
+    private let legacyRootDirectoryURL: URL?
     private let bundledSheetURL: @Sendable (
         SpeakerAvatarPackDescriptor,
         SpeakerAvatarPackKind
@@ -835,12 +849,15 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         rootDirectoryURL: URL? = nil,
         packStore: SpeakerAvatarPackStore = .shared,
         fileManager: FileManager = .default,
+        legacyRootDirectoryURL: URL? = nil,
         bundledSheetURL: @escaping @Sendable (
             SpeakerAvatarPackDescriptor,
             SpeakerAvatarPackKind
         ) -> URL? = SpeakerAvatarImageSheetStore.defaultBundledSheetURL
     ) {
         self.rootDirectoryURL = rootDirectoryURL ?? Self.defaultRootDirectoryURL()
+        self.legacyRootDirectoryURL = legacyRootDirectoryURL
+            ?? (rootDirectoryURL == nil ? Self.defaultLegacyRootDirectoryURL() : nil)
         self.packStore = packStore
         self.fileManager = fileManager
         self.bundledSheetURL = bundledSheetURL
@@ -892,8 +909,13 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         let talkingKeys = Set(talkingFiles.keys)
         let expressionOnlyKeys = Set(expressionFiles.keys).subtracting(talkingKeys)
         var desiredCharacters = Set<SpeakerAvatarCharacterReference>()
-        var rejectedNames = expressionOnlyKeys.compactMap {
-            expressionFiles[$0]?.displayName
+        var rejectedIssues = expressionOnlyKeys.compactMap { key in
+            expressionFiles[key].map { file in
+                SpeakerAvatarImageSheetSyncIssue(
+                    filename: file.url.lastPathComponent,
+                    problem: .missingTalkingSheet
+                )
+            }
         }
 
         for key in talkingKeys.sorted() {
@@ -938,7 +960,15 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
                     expression: expression
                 )
             } catch {
-                rejectedNames.append(displayName)
+                rejectedIssues.append(
+                    SpeakerAvatarImageSheetSyncIssue(
+                        filename: talkingFile.url.lastPathComponent,
+                        problem: .validation(
+                            error as? SpeakerAvatarPackValidationError
+                                ?? .failedToWritePack
+                        )
+                    )
+                )
             }
         }
 
@@ -965,7 +995,10 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         return SpeakerAvatarImageSheetSyncResult(
             manifests: visibleManifests,
             removedCharacters: removedCharacters,
-            rejectedNames: Array(Set(rejectedNames)).sorted()
+            rejectedNames: Array(Set(rejectedIssues.map(\.filename))).sorted(),
+            rejectedIssues: rejectedIssues.sorted {
+                $0.filename.localizedCaseInsensitiveCompare($1.filename) == .orderedAscending
+            }
         )
     }
 
@@ -1052,12 +1085,22 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
             )
         }
 
+        try migrateLegacyUserSheetsIfNeeded()
+
         guard let guideData = SpeakerAvatarReferenceTemplate.pngData() else {
             throw SpeakerAvatarImageSheetStoreError.failedToCreateGuide
         }
         try writeIfChanged(
             guideData,
             to: guideDirectoryURL.appendingPathComponent(Self.guideFilename)
+        )
+        try writeIfChanged(
+            guideData,
+            to: guideDirectoryURL.appendingPathComponent(Self.talkingTemplateFilename)
+        )
+        try writeIfChanged(
+            guideData,
+            to: guideDirectoryURL.appendingPathComponent(Self.expressionTemplateFilename)
         )
 
         for descriptor in SpeakerAvatarBuiltInPacks.all {
@@ -1077,6 +1120,30 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
                         descriptor.displayName + ".png"
                     )
                 )
+            }
+        }
+    }
+
+    private func migrateLegacyUserSheetsIfNeeded() throws {
+        guard let legacyRootDirectoryURL,
+              legacyRootDirectoryURL.standardizedFileURL != rootDirectoryURL.standardizedFileURL,
+              fileManager.fileExists(atPath: legacyRootDirectoryURL.path) else {
+            return
+        }
+        for (name, destination) in [
+            (Self.talkingDirectoryName, talkingDirectoryURL),
+            (Self.expressionDirectoryName, expressionDirectoryURL)
+        ] {
+            let source = legacyRootDirectoryURL.appendingPathComponent(name, isDirectory: true)
+            guard fileManager.fileExists(atPath: source.path) else { continue }
+            for url in try fileManager.contentsOfDirectory(
+                at: source,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            ) where url.pathExtension.caseInsensitiveCompare("png") == .orderedSame {
+                let destinationURL = destination.appendingPathComponent(url.lastPathComponent)
+                guard !fileManager.fileExists(atPath: destinationURL.path) else { continue }
+                try fileManager.copyItem(at: url, to: destinationURL)
             }
         }
     }
@@ -1120,7 +1187,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     ) -> SpeakerAvatarCharacterReference {
         SpeakerAvatarCharacterReference(
             characterID: "image-sheet-" + stableHash([Data(sourceIdentifier.utf8)]),
-            // Image Sheet filenames identify a character family. The content
+            // Avatar filenames identify a character family. The content
             // fingerprint identifies an immutable version so reopening an old
             // project can never resolve to a newer same-named drawing.
             versionID: sourceFingerprint,
@@ -1171,6 +1238,15 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
             in: .userDomainMask
         ).first ?? fileManager.temporaryDirectory
         return documents.appendingPathComponent(directoryName, isDirectory: true)
+    }
+
+    private static func defaultLegacyRootDirectoryURL() -> URL {
+        let fileManager = FileManager.default
+        let documents = fileManager.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first ?? fileManager.temporaryDirectory
+        return documents.appendingPathComponent("Image Sheet", isDirectory: true)
     }
 
     private static func defaultBundledSheetURL(

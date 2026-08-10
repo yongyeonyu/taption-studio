@@ -62,7 +62,7 @@ xcrun swift ios/Scripts/normalize_avatar_imagegen_sheet.swift RAW OUTPUT QA_PREV
 - Check every populated cell and every provided sheet against the applicable
   acceptance items in `references/avatar.md`.
 - Repair or regenerate a failed tile or sheet before calling the pack app-ready.
-- Deliver Talking under `Image Sheet/Talking`; deliver a same-named Expression
+- Deliver Talking under `Avatars/Talking`; deliver a same-named Expression
   PNG only when it has populated cells. Include guided QA previews separately
   when they help the user inspect centering.
 - Show every delivered final sheet in the response and report the avatar name,

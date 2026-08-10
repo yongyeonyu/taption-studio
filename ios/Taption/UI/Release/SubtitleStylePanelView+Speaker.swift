@@ -1168,7 +1168,60 @@ extension SubtitleStylePopupView {
             }.value
             if let result {
                 importedAvatarPackManifests = result.manifests
+                avatarImportMessage = result.rejectedIssues.first.map(
+                    localizedAvatarImageSheetSyncIssue
+                )
             }
+        }
+    }
+
+    func localizedAvatarImageSheetSyncIssue(
+        _ issue: SpeakerAvatarImageSheetSyncIssue
+    ) -> String {
+        let problem: String
+        switch issue.problem {
+        case .missingTalkingSheet:
+            problem = uiText(AppUIStrings.speakerAvatarImageSheetMissingTalkingReason)
+        case .validation(let error):
+            problem = localizedAvatarImageSheetValidationProblem(error)
+        }
+        return appUILocalization.text(
+            AppUIStrings.speakerAvatarImageSheetIssueTemplate,
+            replacements: [
+                "{filename}": issue.filename,
+                "{problem}": problem
+            ]
+        )
+    }
+
+    func localizedAvatarImageSheetValidationProblem(
+        _ error: SpeakerAvatarPackValidationError
+    ) -> String {
+        switch error {
+        case .unreadableSheet:
+            return uiText(AppUIStrings.speakerAvatarImageSheetUnreadableReason)
+        case .invalidDimensions(_, let width, let height):
+            return appUILocalization.text(
+                AppUIStrings.speakerAvatarImageSheetDimensionsTemplate,
+                replacements: [
+                    "{width}": String(width),
+                    "{height}": String(height)
+                ]
+            )
+        case .missingTransparency:
+            return uiText(AppUIStrings.speakerAvatarImageSheetTransparencyReason)
+        case .missingRequiredTile(_, let tile):
+            return appUILocalization.text(
+                AppUIStrings.speakerAvatarImageSheetMissingTileTemplate,
+                replacements: ["{tile}": String(tile)]
+            )
+        case .artworkOutsideSafeArea(_, let tile):
+            return appUILocalization.text(
+                AppUIStrings.speakerAvatarImageSheetSafeAreaTemplate,
+                replacements: ["{tile}": String(tile)]
+            )
+        case .failedToWritePack:
+            return uiText(AppUIStrings.speakerAvatarImageSheetWriteReason)
         }
     }
 

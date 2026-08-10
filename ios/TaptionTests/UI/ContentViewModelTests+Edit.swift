@@ -9,6 +9,36 @@ import Testing
 
 extension ContentViewModelTests {
     // MARK: - Edit Part 1 (originally lines 1123-2271)
+    @Test func speakerAvatarCueEditPublishesTheWholeUpdatedSubtitleArraySynchronously() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "First line\nSecond line",
+            speaker: "S1",
+            speakerLineAssignments: ["S1", "S1"]
+        )
+        model.subtitles = [segment]
+        var publishedValues: [[SubtitleSegment]] = []
+        let publication = model.$subtitles
+            .dropFirst()
+            .sink { publishedValues.append($0) }
+
+        let changed = model.applySpeakerAvatarEdit(
+            segmentID: segment.id,
+            lineIndex: 0,
+            choice: .manual(SpeakerAvatarTileSelection(pack: .expression, tile: 4)),
+            scope: .cue
+        )
+
+        #expect(changed)
+        #expect(publishedValues == [model.subtitles])
+        #expect(model.subtitles[0].speakerAvatarPerformance(at: 0)?.manualSelection?.tile == 4)
+        #expect(model.subtitles[0].speakerAvatarPerformance(at: 1)?.manualSelection?.tile == 4)
+        withExtendedLifetime(publication) {}
+    }
+
     @Test func presentingSubtitleWarningsUpdatesBottomStatusAndEmitsOneDiagnostic() {
         var events: [(String, [String: AutomationLogValue])] = []
         let model = ContentViewModel(

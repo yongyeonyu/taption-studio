@@ -548,7 +548,7 @@ struct SpeakerAvatarLibraryStoreTests {
             baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
         )
         let imageSheetStore = makeImageSheetStore(
-            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
             packStore: packStore
         )
 
@@ -577,6 +577,16 @@ struct SpeakerAvatarLibraryStoreTests {
         )
         let guideData = try Data(contentsOf: guideURL)
         #expect(guideData == SpeakerAvatarReferenceTemplate.pngData())
+        #expect(
+            try Data(contentsOf: imageSheetStore.guideDirectoryURL.appendingPathComponent(
+                SpeakerAvatarImageSheetStore.talkingTemplateFilename
+            )) == guideData
+        )
+        #expect(
+            try Data(contentsOf: imageSheetStore.guideDirectoryURL.appendingPathComponent(
+                SpeakerAvatarImageSheetStore.expressionTemplateFilename
+            )) == guideData
+        )
 
         for descriptor in SpeakerAvatarBuiltInPacks.all {
             for kind in SpeakerAvatarPackKind.allCases {
@@ -594,6 +604,113 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(packStore.importedManifests().isEmpty)
     }
 
+    @Test func imageSheetWorkspaceMigratesLegacyUserPNGsWithoutOverwritingNewFiles() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-migration")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacyRoot = root.appendingPathComponent("Image Sheet", isDirectory: true)
+        let legacyTalking = legacyRoot.appendingPathComponent("Talking", isDirectory: true)
+        let legacyExpression = legacyRoot.appendingPathComponent("Expression", isDirectory: true)
+        let avatarsRoot = root.appendingPathComponent("Avatars", isDirectory: true)
+        let avatarsTalking = avatarsRoot.appendingPathComponent("Talking", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: legacyTalking,
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: legacyExpression,
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: avatarsTalking,
+            withIntermediateDirectories: true
+        )
+        let legacyTalkingData = try Data(contentsOf: builtInSheetURL(.talking))
+        let legacyExpressionData = try Data(contentsOf: builtInSheetURL(.expression))
+        let preservedTalkingData = try sparseSheetData(tiles: [1])
+        try legacyTalkingData.write(
+            to: legacyTalking.appendingPathComponent("Migrated.png"),
+            options: .atomic
+        )
+        try legacyExpressionData.write(
+            to: legacyExpression.appendingPathComponent("Migrated.png"),
+            options: .atomic
+        )
+        try legacyTalkingData.write(
+            to: legacyTalking.appendingPathComponent("Existing.png"),
+            options: .atomic
+        )
+        try preservedTalkingData.write(
+            to: avatarsTalking.appendingPathComponent("Existing.png"),
+            options: .atomic
+        )
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: avatarsRoot,
+            packStore: packStore,
+            legacyRoot: legacyRoot
+        )
+
+        try imageSheetStore.prepareWorkspace()
+
+        #expect(
+            try Data(contentsOf: imageSheetStore.talkingDirectoryURL
+                .appendingPathComponent("Migrated.png")) == legacyTalkingData
+        )
+        #expect(
+            try Data(contentsOf: imageSheetStore.expressionDirectoryURL
+                .appendingPathComponent("Migrated.png")) == legacyExpressionData
+        )
+        #expect(
+            try Data(contentsOf: imageSheetStore.talkingDirectoryURL
+                .appendingPathComponent("Existing.png")) == preservedTalkingData
+        )
+        #expect(
+            FileManager.default.fileExists(
+                atPath: legacyTalking.appendingPathComponent("Migrated.png").path
+            )
+        )
+    }
+
+    @Test func imageSheetSyncReportsTheExactInvalidFilenameAndProblem() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-errors")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
+            packStore: packStore
+        )
+        try imageSheetStore.prepareWorkspace()
+
+        try Data(contentsOf: builtInSheetURL(.expression)).write(
+            to: imageSheetStore.expressionDirectoryURL.appendingPathComponent("Lonely.png"),
+            options: .atomic
+        )
+        try Data("not a png".utf8).write(
+            to: imageSheetStore.talkingDirectoryURL.appendingPathComponent("Broken.png"),
+            options: .atomic
+        )
+
+        let result = try imageSheetStore.synchronizeUserPacks()
+        #expect(result.manifests.isEmpty)
+        #expect(result.rejectedNames == ["Broken.png", "Lonely.png"])
+        #expect(result.rejectedIssues.contains(
+            SpeakerAvatarImageSheetSyncIssue(
+                filename: "Lonely.png",
+                problem: .missingTalkingSheet
+            )
+        ))
+        #expect(result.rejectedIssues.contains(
+            SpeakerAvatarImageSheetSyncIssue(
+                filename: "Broken.png",
+                problem: .validation(.unreadableSheet(.talking))
+            )
+        ))
+    }
+
     @Test func talkingFilenameRegistersWithoutExpressionAndTalkingDeletionUnregisters() throws {
         let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-sync")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -601,7 +718,7 @@ struct SpeakerAvatarLibraryStoreTests {
             baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
         )
         let imageSheetStore = makeImageSheetStore(
-            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
             packStore: packStore
         )
         try imageSheetStore.prepareWorkspace()
@@ -623,6 +740,7 @@ struct SpeakerAvatarLibraryStoreTests {
         let manifest = try #require(first.manifests.first)
         #expect(first.manifests.count == 1)
         #expect(first.rejectedNames.isEmpty)
+        #expect(first.rejectedIssues.isEmpty)
         #expect(manifest.displayName == "My Cat")
         #expect(manifest.sourceIdentifier == "image-sheet:my cat")
         #expect(manifest.character.isImported)
@@ -656,7 +774,7 @@ struct SpeakerAvatarLibraryStoreTests {
             baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
         )
         let imageSheetStore = makeImageSheetStore(
-            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
             packStore: packStore
         )
         try imageSheetStore.prepareWorkspace()
@@ -686,7 +804,7 @@ struct SpeakerAvatarLibraryStoreTests {
             baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
         )
         let imageSheetStore = makeImageSheetStore(
-            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
             packStore: packStore
         )
 
@@ -722,7 +840,7 @@ struct SpeakerAvatarLibraryStoreTests {
             baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
         )
         let imageSheetStore = makeImageSheetStore(
-            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
             packStore: packStore
         )
 
@@ -946,12 +1064,14 @@ struct SpeakerAvatarLibraryStoreTests {
 
     private func makeImageSheetStore(
         root: URL,
-        packStore: SpeakerAvatarPackStore
+        packStore: SpeakerAvatarPackStore,
+        legacyRoot: URL? = nil
     ) -> SpeakerAvatarImageSheetStore {
         let builtInDirectory = builtInAvatarDirectoryURL()
         return SpeakerAvatarImageSheetStore(
             rootDirectoryURL: root,
             packStore: packStore,
+            legacyRootDirectoryURL: legacyRoot,
             bundledSheetURL: { descriptor, kind in
                 let resourceName = kind == .talking
                     ? descriptor.talkingResourceName

@@ -105,7 +105,8 @@ Every provided production sheet must satisfy all of these rules:
   guide mark.
 
 The app's downloadable inspection guide is
-`Image Sheet/Guide/Taption-Avatar-Guide.png`. It contains a 1-pixel 50% gray cell
+`Avatars/Templates/Taption-Avatar-Guide.png`. The same folder also contains
+`Talking-Template.png` and `Expression-Template.png`. Each contains a 1-pixel 50% gray cell
 grid and a circle guide in every cell. Use it only as a QA overlay or generation
 reference; never merge it into either production PNG.
 
@@ -288,7 +289,7 @@ clip and resample it before delivery; never call the raw result app-ready.
 Deliver the full production pair with identical base filenames:
 
 ```text
-Image Sheet/
+Avatars/
   Talking/
     <Avatar Name>.png
   Expression/

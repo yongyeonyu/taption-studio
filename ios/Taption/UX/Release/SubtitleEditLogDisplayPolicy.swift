@@ -50,20 +50,41 @@ nonisolated enum SubtitleEditLogDisplayPolicy {
         if lowercased.contains("unsupported speech") {
             return "Unavailable"
         }
+        if lowercased.contains("failure") || lowercased.contains("review required") {
+            return AppUIStrings.subtitleEditLogNeedsReview
+        }
         if lowercased.contains("lora") {
-            return "LoRA segmented"
+            if lowercased.contains("skip") {
+                return AppUIStrings.subtitleEditLogLoRASkipped
+            }
+            return AppUIStrings.subtitleEditLogLoRARefined
         }
-        if lowercased.contains("deep learning") || lowercased.contains("dl timing") {
-            return "DL timing"
+        if lowercased.contains("deep learning")
+            || lowercased.contains(" dl ")
+            || lowercased.hasPrefix("dl ")
+            || lowercased.hasPrefix("dl_") {
+            if lowercased.contains("skip") {
+                return AppUIStrings.subtitleEditLogDLSkipped
+            }
+            return AppUIStrings.subtitleEditLogDLRefined
         }
-        if lowercased.contains("cut") && lowercased.contains("snap") {
-            return "Cut snapped"
+        if lowercased.contains("cut snap") || lowercased.contains("cut boundary") {
+            if lowercased.contains("skip") {
+                return AppUIStrings.subtitleEditLogCutSnapSkipped
+            }
+            return AppUIStrings.subtitleEditLogCutSnapped
         }
         if lowercased.contains("speaker") || lowercased.contains("diarization") {
-            return "Speaker analyzed"
+            if lowercased.contains("skip") {
+                return AppUIStrings.subtitleEditLogSpeakerSkipped
+            }
+            return AppUIStrings.subtitleEditLogSpeakerAssigned
         }
         if lowercased.contains("vad") {
-            return "VAD aligned"
+            if lowercased.contains("skip") {
+                return AppUIStrings.subtitleEditLogVADSkipped
+            }
+            return AppUIStrings.subtitleEditLogVADResult
         }
         if lowercased.contains("auto caption") || lowercased.contains("autocaption") {
             return "Auto caption"
@@ -97,6 +118,28 @@ nonisolated enum SubtitleEditLogDisplayPolicy {
         }
 
         return fallbackDisplayText(for: source)
+    }
+
+    static func contextText(for segment: SubtitleSegment, fps: Double) -> String {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let startFrame = FrameClockSync.frame(
+            for: segment.start,
+            fps: normalizedFPS,
+            mode: .nearest
+        )
+        let endFrame = max(
+            startFrame,
+            FrameClockSync.frame(
+                for: segment.end,
+                fps: normalizedFPS,
+                mode: .nearest
+            )
+        )
+        var values = ["F\(startFrame)–\(endFrame)"]
+        if let speaker = SpeakerPresentation.normalizedStoredSpeaker(segment.speaker) {
+            values.append(speaker)
+        }
+        return values.joined(separator: " · ")
     }
 
     private static func whisperDisplayText(for lowercased: String) -> String {
