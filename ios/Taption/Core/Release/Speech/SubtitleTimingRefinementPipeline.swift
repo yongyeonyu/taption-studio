@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 /// One decoder word with its alignment time, engine independent.
 ///
@@ -794,6 +795,12 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
     var vadSilenceGapAdjustmentCount = 0
     var vadSilenceGapAdjustedFrames = 0
     var vadSilenceGapMaximumSeconds: TimeInterval?
+    var boundaryCandidateGapCount = 0
+    var boundaryDLAlignedGapCount = 0
+    var boundaryDLFallbackGapCount = 0
+    var midpointFallbackGapCount = 0
+    var exactCutOverrideGapCount = 0
+    var exactCutFinalizedEdgeCount = 0
     var totalEdgeShiftFrames = 0
     var maximumEdgeShiftFrames = 0
     var framesPerSecond: Double?
@@ -815,6 +822,12 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
             "dl_final_vad_silence_gap_count": .int(vadSilenceGapCount),
             "dl_final_vad_silence_gap_adjustment_count": .int(vadSilenceGapAdjustmentCount),
             "dl_final_vad_silence_gap_adjusted_frames": .int(vadSilenceGapAdjustedFrames),
+            "dl_final_boundary_candidate_gap_count": .int(boundaryCandidateGapCount),
+            "dl_final_boundary_model_aligned_gap_count": .int(boundaryDLAlignedGapCount),
+            "dl_final_boundary_model_fallback_gap_count": .int(boundaryDLFallbackGapCount),
+            "dl_final_midpoint_fallback_gap_count": .int(midpointFallbackGapCount),
+            "dl_final_exact_cut_override_gap_count": .int(exactCutOverrideGapCount),
+            "dl_final_exact_cut_finalized_edge_count": .int(exactCutFinalizedEdgeCount),
             "dl_final_total_edge_shift_frames": .int(totalEdgeShiftFrames),
             "dl_final_max_edge_shift_frames": .int(maximumEdgeShiftFrames)
         ]
@@ -874,7 +887,8 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
         framesPerSecond: Double,
         exactCutFrames: Set<Int> = [],
         vadSpeechRanges: [RecognitionTimeRange] = [],
-        totalFrames: Int = 0
+        totalFrames: Int = 0,
+        appliesVADGapBridge: Bool = true
     ) -> SubtitleDLFinalTimingResult {
         var metrics = SubtitleDLFinalTimingMetrics()
         metrics.inputCueCount = segments.count
@@ -1017,7 +1031,8 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
         // real `previous speech end -> next speech start` silence interval.
         // Korean's shipped DL policy chooses `extend_previous_end`; long silence
         // remains visible and any exact cut inside the movement stays sovereign.
-        if profile.allowsSubtitleSpacingAdjustment,
+        if appliesVADGapBridge,
+           profile.allowsSubtitleSpacingAdjustment,
            profile.allowsSubtitleEndAdjustment,
            profile.gapBridgeDirection == .extendPreviousEnd,
            silenceGapMaximumFrames > 0,
@@ -1133,6 +1148,511 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
             }
         }
         return (merged.count, gaps)
+    }
+}
+
+nonisolated enum SubtitleBoundaryDLDecisionStatus: String, Codable, Equatable, Sendable {
+    case value
+    case notRun = "not_run"
+    case unavailable
+    case cancelled
+    case invalid
+
+    var policyStatus: SubtitleBoundaryModelStatus {
+        switch self {
+        case .value: return .value
+        case .notRun: return .notRun
+        case .unavailable: return .unavailable
+        case .cancelled: return .cancelled
+        case .invalid: return .invalid
+        }
+    }
+
+    init(policyStatus: SubtitleBoundaryModelStatus) {
+        switch policyStatus {
+        case .value: self = .value
+        case .notRun: self = .notRun
+        case .unavailable: self = .unavailable
+        case .cancelled: self = .cancelled
+        case .invalid: self = .invalid
+        }
+    }
+}
+
+/// Immutable, frame-native input for a replaceable local boundary model. Audio
+/// samples remain owned by the runtime; this request carries only the bounded
+/// evidence needed to associate a returned frame with the final LoRA rows.
+nonisolated struct SubtitleBoundaryDLRequest: Equatable, Sendable {
+    let leftSegmentID: UUID
+    let rightSegmentID: UUID
+    let leftEndFrame: Int
+    let rightStartFrame: Int
+    let wordBoundaryFrames: [Int]
+    let speechEdgeFrames: [Int]
+    let sourceFPS: Double
+}
+
+/// Strategy boundary for a future verified Core ML or other on-device model.
+/// Implementations must remain local, cancellation-aware, and return pinned
+/// code/model provenance with every result.
+nonisolated protocol SubtitleBoundaryDLStrategy: Sendable {
+    func decisions(
+        for requests: [SubtitleBoundaryDLRequest]
+    ) async throws -> [SubtitleBoundaryDLDecision]
+}
+
+/// One model attempt for one adjacent subtitle pair. A declared value is still
+/// fail-closed until its frame, confidence, artifact hash and licenses validate.
+nonisolated struct SubtitleBoundaryDLDecision: Codable, Equatable, Sendable {
+    let leftSegmentID: UUID
+    let rightSegmentID: UUID
+    let status: SubtitleBoundaryDLDecisionStatus
+    let boundaryFrame: Int?
+    let confidence: Double?
+    let provenance: SpeechAnalysisProvenance
+
+    func policyCandidate(id: String) -> SubtitleBoundaryModelCandidate {
+        SubtitleBoundaryModelCandidate(
+            id: id,
+            status: status.policyStatus,
+            boundaryFrame: boundaryFrame,
+            confidence: confidence,
+            strategyID: provenance.strategyID,
+            strategyVersion: provenance.strategyVersion,
+            purpose: provenance.purpose,
+            sourceFPS: provenance.sourceFPS,
+            timingDomain: provenance.timingDomain,
+            offline: provenance.parameters.contains(where: {
+                $0.key == "offline"
+                    && $0.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                        .lowercased() == "true"
+            }),
+            components: provenance.components.map { component in
+                SubtitleBoundaryModelComponent(
+                    engineID: component.engineID,
+                    engineVersion: component.engineVersion,
+                    modelID: component.modelID,
+                    modelVersion: component.modelVersion,
+                    artifactSHA256: component.artifactSHA256,
+                    codeLicense: component.codeLicense,
+                    modelLicense: component.modelLicense
+                )
+            }
+        )
+    }
+}
+
+nonisolated enum SubtitleFinalBoundarySource: String, Codable, Equatable, Sendable {
+    case boundaryDL = "boundary_dl"
+    case midpointFallback = "midpoint_50_50"
+    case exactCut = "cut_exact"
+}
+
+/// Reopen-safe explanation of the one final boundary selected for an adjacent
+/// cue pair. The final cue timing remains canonical; this record preserves why
+/// that frame won and which model attempt, if any, preceded the cut finalizer.
+nonisolated struct SubtitleFinalBoundaryDecision: Codable, Equatable, Sendable {
+    let leftSegmentID: UUID
+    let rightSegmentID: UUID
+    let leftEndFrameBeforeResolution: Int
+    let rightStartFrameBeforeResolution: Int
+    let resolvedBoundaryFrame: Int
+    let source: SubtitleFinalBoundarySource
+    let boundaryDLStatus: SubtitleBoundaryDLDecisionStatus
+    let boundaryDLStrategyID: String?
+    let confidence: Double?
+    let provenanceStrategyID: String
+    let flags: [String]
+
+    func replacingWithExactCut(
+        frame: Int,
+        provenanceStrategyID: String
+    ) -> SubtitleFinalBoundaryDecision {
+        SubtitleFinalBoundaryDecision(
+            leftSegmentID: leftSegmentID,
+            rightSegmentID: rightSegmentID,
+            leftEndFrameBeforeResolution: leftEndFrameBeforeResolution,
+            rightStartFrameBeforeResolution: rightStartFrameBeforeResolution,
+            resolvedBoundaryFrame: frame,
+            source: .exactCut,
+            boundaryDLStatus: boundaryDLStatus,
+            boundaryDLStrategyID: boundaryDLStrategyID,
+            confidence: confidence,
+            provenanceStrategyID: provenanceStrategyID,
+            flags: Array(Set(flags + ["exact_cut_final_override"])).sorted()
+        )
+    }
+}
+
+nonisolated struct SubtitleAutoCaptionFinalTimingResult: Equatable, Sendable {
+    let segments: [SubtitleSegment]
+    let metrics: SubtitleDLFinalTimingMetrics
+    let cutSnappedEdgeCountsByID: [UUID: Int]
+    let boundaryDecisions: [SubtitleFinalBoundaryDecision]
+    let boundaryProvenances: [SpeechAnalysisProvenance]
+}
+
+/// The one Auto Caption publication owner. Language packaging and word/speech
+/// alignment have already finished when this runs. It preserves the acoustic
+/// gap until a verified boundary model value or exact 50:50 midpoint resolves
+/// it, then performs the exact-cut mutation last and returns immutable output.
+nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
+    static let defaultMaximumShortGapSeconds: TimeInterval = 0.65
+
+    private struct CutFinalizationResult {
+        let segments: [SubtitleSegment]
+        let snappedEdgeCountsByID: [UUID: Int]
+        let boundaryDecisions: [SubtitleFinalBoundaryDecision]
+        let exactCutOverrideGapCount: Int
+    }
+
+    static func finalized(
+        _ segments: [SubtitleSegment],
+        profile: SubtitleDLTimingProfile?,
+        boundaryDLDecisions: [SubtitleBoundaryDLDecision],
+        framesPerSecond: Double,
+        exactCutFrames: Set<Int>,
+        cutSnapThresholdFrames: Int,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
+        totalFrames: Int = 0
+    ) -> SubtitleAutoCaptionFinalTimingResult {
+        let learnedTiming = SubtitleDLFinalTimingPipeline.finalized(
+            segments,
+            profile: profile,
+            framesPerSecond: framesPerSecond,
+            exactCutFrames: exactCutFrames,
+            vadSpeechRanges: vadSpeechRanges,
+            totalFrames: totalFrames,
+            appliesVADGapBridge: false
+        )
+        var metrics = learnedTiming.metrics
+        guard framesPerSecond.isFinite, framesPerSecond > 0 else {
+            return SubtitleAutoCaptionFinalTimingResult(
+                segments: learnedTiming.segments,
+                metrics: metrics,
+                cutSnappedEdgeCountsByID: [:],
+                boundaryDecisions: [],
+                boundaryProvenances: []
+            )
+        }
+
+        let fps = FrameClockSync.normalizeFPS(framesPerSecond)
+        let maximumShortGapSeconds: TimeInterval
+        if let profile, profile.isStructurallyValid {
+            maximumShortGapSeconds = min(
+                profile.wordGapBreakSec,
+                profile.maximumGapBridgeSec
+            )
+        } else {
+            maximumShortGapSeconds = defaultMaximumShortGapSeconds
+        }
+        let maximumShortGapFrames = maximumShortGapSeconds > 0
+            ? max(
+                1,
+                FrameClockSync.frame(
+                    for: maximumShortGapSeconds,
+                    fps: fps,
+                    mode: .ceil
+                )
+            )
+            : 0
+        let realOffsets = learnedTiming.segments.indices
+            .filter { !learnedTiming.segments[$0].isGap }
+            .sorted { lhs, rhs in
+                let left = learnedTiming.segments[lhs]
+                let right = learnedTiming.segments[rhs]
+                if left.start != right.start { return left.start < right.start }
+                if left.end != right.end { return left.end < right.end }
+                return left.id.uuidString < right.id.uuidString
+            }
+
+        var gapResolvedSegments = learnedTiming.segments
+        var finalBoundaryDecisions: [SubtitleFinalBoundaryDecision] = []
+        var boundaryProvenances: [SpeechAnalysisProvenance] = []
+        if maximumShortGapFrames > 0, realOffsets.count > 1 {
+            for position in 0..<(realOffsets.count - 1) {
+                let leftOffset = realOffsets[position]
+                let rightOffset = realOffsets[position + 1]
+                let left = gapResolvedSegments[leftOffset]
+                let right = gapResolvedSegments[rightOffset]
+                let leftRange = FrameClockSync.segmentFrameRange(for: left, fps: fps)
+                let rightRange = FrameClockSync.segmentFrameRange(for: right, fps: fps)
+                let gapFrames = rightRange.lowerBound - leftRange.upperBound
+                guard gapFrames > 0, gapFrames <= maximumShortGapFrames else {
+                    continue
+                }
+
+                let pairDecisions = boundaryDLDecisions.filter {
+                    $0.leftSegmentID == left.id && $0.rightSegmentID == right.id
+                }
+                let indexedDecisions = pairDecisions.enumerated().map { index, decision in
+                    (
+                        id: String(index),
+                        decision: decision,
+                        candidate: decision.policyCandidate(id: String(index))
+                    )
+                }
+                guard let resolution = SubtitleFinalBoundaryPolicy.provisionalResolution(
+                    leftEndFrame: leftRange.upperBound,
+                    rightStartFrame: rightRange.lowerBound,
+                    sourceFPS: fps,
+                    candidates: indexedDecisions.map { $0.candidate }
+                ) else {
+                    continue
+                }
+
+                let selectedFrame: Int
+                let source: SubtitleFinalBoundarySource
+                let effectiveDLStatus: SubtitleBoundaryDLDecisionStatus
+                let selectedDLStrategyID: String?
+                let selectedConfidence: Double?
+                let selectedProvenance: SpeechAnalysisProvenance
+                let flags: [String]
+                if resolution.source == .boundaryModel,
+                   let selectedID = resolution.selectedCandidateID,
+                   let selected = indexedDecisions.first(where: { $0.id == selectedID }) {
+                    selectedFrame = resolution.boundaryFrame
+                    source = .boundaryDL
+                    effectiveDLStatus = .value
+                    selectedDLStrategyID = resolution.modelStrategyID
+                    selectedConfidence = resolution.confidence
+                    selectedProvenance = selected.decision.provenance.withSourceFPS(fps)
+                    flags = ["verified_local_boundary_model_value"]
+                    metrics.boundaryDLAlignedGapCount += 1
+                } else {
+                    selectedFrame = resolution.boundaryFrame
+                    source = .midpointFallback
+                    effectiveDLStatus = SubtitleBoundaryDLDecisionStatus(
+                        policyStatus: resolution.modelStatus
+                    )
+                    selectedDLStrategyID = resolution.modelStrategyID
+                    selectedConfidence = nil
+                    selectedProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryMidpointFallback(
+                        sourceFPS: fps,
+                        boundaryDLStatus: effectiveDLStatus.rawValue
+                    )
+                    flags = [
+                        "boundary_dl_\(effectiveDLStatus.rawValue)",
+                        "deterministic_integer_frame_midpoint"
+                    ]
+                    metrics.boundaryDLFallbackGapCount += 1
+                    metrics.midpointFallbackGapCount += 1
+                }
+
+                gapResolvedSegments[leftOffset] = left.updatingTiming(
+                    startFrame: leftRange.lowerBound,
+                    endFrame: selectedFrame,
+                    fps: fps
+                )
+                gapResolvedSegments[rightOffset] = right.updatingTiming(
+                    startFrame: selectedFrame,
+                    endFrame: rightRange.upperBound,
+                    fps: fps
+                )
+                metrics.boundaryCandidateGapCount += 1
+                boundaryProvenances.append(selectedProvenance)
+                finalBoundaryDecisions.append(
+                    SubtitleFinalBoundaryDecision(
+                        leftSegmentID: left.id,
+                        rightSegmentID: right.id,
+                        leftEndFrameBeforeResolution: leftRange.upperBound,
+                        rightStartFrameBeforeResolution: rightRange.lowerBound,
+                        resolvedBoundaryFrame: selectedFrame,
+                        source: source,
+                        boundaryDLStatus: effectiveDLStatus,
+                        boundaryDLStrategyID: selectedDLStrategyID,
+                        confidence: selectedConfidence,
+                        provenanceStrategyID: selectedProvenance.strategyID,
+                        flags: flags.sorted()
+                    )
+                )
+            }
+        }
+
+        let cutProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryExactCutFinalizer(
+            sourceFPS: fps,
+            snapThresholdFrames: max(0, cutSnapThresholdFrames)
+        )
+        let cutFinalization = finalizeExactCuts(
+            gapResolvedSegments,
+            boundaryDecisions: finalBoundaryDecisions,
+            fps: fps,
+            exactCutFrames: exactCutFrames,
+            cutSnapThresholdFrames: cutSnapThresholdFrames,
+            totalFrames: totalFrames,
+            provenanceStrategyID: cutProvenance.strategyID
+        )
+        metrics.exactCutOverrideGapCount = cutFinalization.exactCutOverrideGapCount
+        metrics.exactCutFinalizedEdgeCount = cutFinalization.snappedEdgeCountsByID.values.reduce(0, +)
+        if metrics.exactCutOverrideGapCount > 0 || metrics.exactCutFinalizedEdgeCount > 0 {
+            boundaryProvenances.append(cutProvenance)
+        }
+        if let profile, profile.isStructurallyValid {
+            boundaryProvenances.append(
+                SpeechAnalysisKnownArtifacts.subtitleLearnedTimingPolicy(
+                    profile: profile,
+                    sourceFPS: fps
+                )
+            )
+        }
+
+        return SubtitleAutoCaptionFinalTimingResult(
+            segments: cutFinalization.segments,
+            metrics: metrics,
+            cutSnappedEdgeCountsByID: cutFinalization.snappedEdgeCountsByID,
+            boundaryDecisions: cutFinalization.boundaryDecisions,
+            boundaryProvenances: SpeechAnalysisProvenance.normalized(boundaryProvenances)
+        )
+    }
+
+    /// This function is intentionally the final timing mutation in the owner.
+    /// A cut within an eligible short gap overrides the model/midpoint frame;
+    /// all remaining edges retain the existing bounded magnet behavior.
+    private static func finalizeExactCuts(
+        _ input: [SubtitleSegment],
+        boundaryDecisions: [SubtitleFinalBoundaryDecision],
+        fps: Double,
+        exactCutFrames: Set<Int>,
+        cutSnapThresholdFrames: Int,
+        totalFrames: Int,
+        provenanceStrategyID: String
+    ) -> CutFinalizationResult {
+        let inferredTotalFrames = input
+            .map { FrameClockSync.segmentFrameRange(for: $0, fps: fps).upperBound }
+            .max() ?? 0
+        let resolvedTotalFrames = max(0, max(totalFrames, inferredTotalFrames))
+        let cuts = Set(exactCutFrames.filter {
+            $0 >= 0 && (resolvedTotalFrames == 0 || $0 <= resolvedTotalFrames)
+        })
+        guard !cuts.isEmpty else {
+            return CutFinalizationResult(
+                segments: input,
+                snappedEdgeCountsByID: [:],
+                boundaryDecisions: boundaryDecisions,
+                exactCutOverrideGapCount: 0
+            )
+        }
+        let sortedCuts = cuts.sorted()
+        var segments = input
+        var snappedEdgeCountsByID: [UUID: Int] = [:]
+        var finalizedDecisions = boundaryDecisions
+        var exactCutOverrideGapCount = 0
+
+        func offset(for id: UUID) -> Int? {
+            segments.firstIndex { $0.id == id }
+        }
+        func recordChangedEdge(for id: UUID) {
+            snappedEdgeCountsByID[id, default: 0] += 1
+        }
+
+        // Any exact cut inside the original eligible short gap is authoritative,
+        // even when its distance from the provisional midpoint exceeds the
+        // ordinary edge magnet threshold.
+        for index in finalizedDecisions.indices {
+            let decision = finalizedDecisions[index]
+            guard let leftOffset = offset(for: decision.leftSegmentID),
+                  let rightOffset = offset(for: decision.rightSegmentID) else {
+                continue
+            }
+            guard let cut = SubtitleFinalBoundaryPolicy.exactCutOverride(
+                provisionalBoundaryFrame: decision.resolvedBoundaryFrame,
+                leftEndFrame: decision.leftEndFrameBeforeResolution,
+                rightStartFrame: decision.rightStartFrameBeforeResolution,
+                exactCutFrames: cuts
+            ) else {
+                continue
+            }
+            let left = segments[leftOffset]
+            let right = segments[rightOffset]
+            let leftRange = FrameClockSync.segmentFrameRange(for: left, fps: fps)
+            let rightRange = FrameClockSync.segmentFrameRange(for: right, fps: fps)
+            guard cut > leftRange.lowerBound, cut < rightRange.upperBound else {
+                continue
+            }
+            if leftRange.upperBound != cut { recordChangedEdge(for: left.id) }
+            if rightRange.lowerBound != cut { recordChangedEdge(for: right.id) }
+            segments[leftOffset] = left.updatingTiming(
+                startFrame: leftRange.lowerBound,
+                endFrame: cut,
+                fps: fps
+            )
+            segments[rightOffset] = right.updatingTiming(
+                startFrame: cut,
+                endFrame: rightRange.upperBound,
+                fps: fps
+            )
+            finalizedDecisions[index] = decision.replacingWithExactCut(
+                frame: cut,
+                provenanceStrategyID: provenanceStrategyID
+            )
+            exactCutOverrideGapCount += 1
+        }
+
+        let threshold = max(0, cutSnapThresholdFrames)
+        for offset in segments.indices where !segments[offset].isGap {
+            let segment = segments[offset]
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            var start = range.lowerBound
+            var end = range.upperBound
+            if let cut = nearestFrame(to: start, candidates: sortedCuts),
+               abs(cut - start) <= threshold,
+               cut < end {
+                start = cut
+            }
+            if let cut = nearestFrame(to: end, candidates: sortedCuts),
+               abs(cut - end) <= threshold,
+               cut > start {
+                end = cut
+            }
+            guard start != range.lowerBound || end != range.upperBound else {
+                continue
+            }
+            if start != range.lowerBound { recordChangedEdge(for: segment.id) }
+            if end != range.upperBound { recordChangedEdge(for: segment.id) }
+            segments[offset] = segment.updatingTiming(
+                startFrame: start,
+                endFrame: end,
+                fps: fps
+            )
+        }
+
+        // Reflect a threshold-based shared snap in the persisted boundary
+        // record. Nothing may mutate timing after this reconciliation.
+        for index in finalizedDecisions.indices
+        where finalizedDecisions[index].source != .exactCut {
+            let decision = finalizedDecisions[index]
+            guard let leftOffset = offset(for: decision.leftSegmentID),
+                  let rightOffset = offset(for: decision.rightSegmentID) else {
+                continue
+            }
+            let leftRange = FrameClockSync.segmentFrameRange(for: segments[leftOffset], fps: fps)
+            let rightRange = FrameClockSync.segmentFrameRange(for: segments[rightOffset], fps: fps)
+            guard leftRange.upperBound == rightRange.lowerBound,
+                  cuts.contains(leftRange.upperBound) else {
+                continue
+            }
+            finalizedDecisions[index] = decision.replacingWithExactCut(
+                frame: leftRange.upperBound,
+                provenanceStrategyID: provenanceStrategyID
+            )
+            exactCutOverrideGapCount += 1
+        }
+
+        return CutFinalizationResult(
+            segments: segments,
+            snappedEdgeCountsByID: snappedEdgeCountsByID,
+            boundaryDecisions: finalizedDecisions,
+            exactCutOverrideGapCount: exactCutOverrideGapCount
+        )
+    }
+
+    private static func nearestFrame(to frame: Int, candidates: [Int]) -> Int? {
+        candidates.min { lhs, rhs in
+            let leftDistance = abs(lhs - frame)
+            let rightDistance = abs(rhs - frame)
+            if leftDistance != rightDistance { return leftDistance < rightDistance }
+            return lhs < rhs
+        }
     }
 }
 

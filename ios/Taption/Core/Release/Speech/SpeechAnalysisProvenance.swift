@@ -355,6 +355,113 @@ nonisolated enum SpeechAnalysisKnownArtifacts {
             ]
         )
     }
+
+    static func subtitleBoundaryMidpointFallback(
+        sourceFPS: Double?,
+        boundaryDLStatus: String
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary",
+            strategyID: "taption.subtitle_boundary.midpoint_50_50_v1",
+            strategyVersion: "1",
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: sourceFPS,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "boundary_fallback",
+                    engineID: "taption.integer_frame_midpoint",
+                    engineVersion: "1",
+                    modelID: "none",
+                    modelVersion: "not_applicable",
+                    artifactSHA256: "first_party_source_at_generated_by_commit_sha",
+                    codeLicense: "Taption-proprietary",
+                    modelLicense: "not_applicable",
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(key: "boundary_dl_status", value: boundaryDLStatus),
+                SpeechAnalysisParameter(key: "fallback_ratio", value: "1:1"),
+                SpeechAnalysisParameter(key: "odd_frame_rule", value: "floor_from_left_end")
+            ]
+        )
+    }
+
+    static func subtitleBoundaryExactCutFinalizer(
+        sourceFPS: Double?,
+        snapThresholdFrames: Int
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary",
+            strategyID: "taption.subtitle_boundary.exact_cut_finalizer_v1",
+            strategyVersion: "1",
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: sourceFPS,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "final_boundary_authority",
+                    engineID: "taption.exact_cut_magnet",
+                    engineVersion: "1",
+                    modelID: "none",
+                    modelVersion: "not_applicable",
+                    artifactSHA256: "first_party_source_at_generated_by_commit_sha",
+                    codeLicense: "Taption-proprietary",
+                    modelLicense: "not_applicable",
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(key: "priority", value: "highest_final"),
+                SpeechAnalysisParameter(
+                    key: "snap_threshold_frames",
+                    value: String(max(0, snapThresholdFrames))
+                )
+            ]
+        )
+    }
+
+    static func subtitleLearnedTimingPolicy(
+        profile: SubtitleDLTimingProfile,
+        sourceFPS: Double?
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_readability_timing",
+            strategyID: "taption.learned_timing_policy:\(profile.profileID)",
+            strategyVersion: profile.policyVersion,
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: sourceFPS,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "learned_policy_artifact",
+                    engineID: "taption.language_subtitle_policy",
+                    engineVersion: profile.policyVersion,
+                    modelID: profile.profileID,
+                    modelVersion: profile.policyVersion,
+                    artifactSHA256: profile.sourceSHA256,
+                    codeLicense: "Taption-proprietary",
+                    modelLicense: "Taption-proprietary-policy-data",
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(
+                    key: "actual_neural_boundary_inference",
+                    value: "false"
+                ),
+                SpeechAnalysisParameter(
+                    key: "maximum_gap_bridge_sec",
+                    value: String(profile.maximumGapBridgeSec)
+                ),
+                SpeechAnalysisParameter(
+                    key: "word_gap_break_sec",
+                    value: String(profile.wordGapBreakSec)
+                )
+            ]
+        )
+    }
 }
 
 /// Exact rational rate stored beside every persisted speech timeline. Seconds
@@ -506,6 +613,9 @@ nonisolated struct SpeechTimelineAnalysis: Codable, Equatable, Sendable {
     let subtitleCues: [SpeechTimelineSubtitleCue]
     let units: [SpeechTimelineUnit]
     let provenanceTable: [SpeechTimelineProvenanceRecord]
+    /// Optional additive v1 field so projects written before final-boundary
+    /// provenance continue to decode without migration.
+    let boundaryDecisions: [SubtitleFinalBoundaryDecision]?
 
     var wordCount: Int { units.filter { $0.kind == .word }.count }
     var graphemeCount: Int { units.filter { $0.kind == .grapheme }.count }
@@ -533,7 +643,8 @@ nonisolated enum SpeechTimelineAnalysisBuilder {
         canonicalFPS: Double,
         totalCanonicalFrames: Int,
         sourceFrameMaps: [SpeechTimelineSourceFrameMap],
-        provenances: [SpeechAnalysisProvenance]
+        provenances: [SpeechAnalysisProvenance],
+        boundaryDecisions: [SubtitleFinalBoundaryDecision] = []
     ) -> SpeechTimelineAnalysis? {
         guard canonicalFPS.isFinite,
               canonicalFPS > 0,
@@ -631,6 +742,64 @@ nonisolated enum SpeechTimelineAnalysisBuilder {
                     sourceFrameSpans: spans,
                     flags: spans.isEmpty ? ["source_mapping_unavailable"] : []
                 )
+            }
+
+        func segmentID(for cue: SpeechTimelineSubtitleCue) -> UUID? {
+            guard cue.id.hasPrefix("cue:") else { return nil }
+            return UUID(uuidString: String(cue.id.dropFirst("cue:".count)))
+        }
+        func pairKey(left: UUID, right: UUID) -> String {
+            "\(left.uuidString.lowercased())|\(right.uuidString.lowercased())"
+        }
+        var cuesBySegmentID: [UUID: SpeechTimelineSubtitleCue] = [:]
+        for cue in cues {
+            if let id = segmentID(for: cue) { cuesBySegmentID[id] = cue }
+        }
+        let adjacentCuePairs = Set(
+            (0..<max(0, cues.count - 1)).compactMap { index -> String? in
+                guard let leftID = segmentID(for: cues[index]),
+                      let rightID = segmentID(for: cues[index + 1]) else {
+                    return nil
+                }
+                return pairKey(left: leftID, right: rightID)
+            }
+        )
+        let persistedBoundaryDecisions = boundaryDecisions
+            .filter { decision in
+                guard decision.leftSegmentID != decision.rightSegmentID,
+                      let leftCue = cuesBySegmentID[decision.leftSegmentID],
+                      let rightCue = cuesBySegmentID[decision.rightSegmentID],
+                      adjacentCuePairs.contains(pairKey(
+                          left: decision.leftSegmentID,
+                          right: decision.rightSegmentID
+                      )),
+                      leftCue.canonicalFrameRange.end == decision.resolvedBoundaryFrame,
+                      rightCue.canonicalFrameRange.start == decision.resolvedBoundaryFrame else {
+                    return false
+                }
+                let resolvedFrameIsValid = decision.source == .exactCut
+                    ? decision.resolvedBoundaryFrame >= 0
+                        && decision.resolvedBoundaryFrame <= totalCanonicalFrames
+                    : decision.resolvedBoundaryFrame
+                        >= decision.leftEndFrameBeforeResolution
+                        && decision.resolvedBoundaryFrame
+                            <= decision.rightStartFrameBeforeResolution
+                return decision.leftEndFrameBeforeResolution >= 0
+                    && decision.rightStartFrameBeforeResolution
+                        >= decision.leftEndFrameBeforeResolution
+                    && resolvedFrameIsValid
+                    && provenanceTable.contains {
+                        $0.provenance.strategyID == decision.provenanceStrategyID
+                    }
+            }
+            .sorted { lhs, rhs in
+                if lhs.resolvedBoundaryFrame != rhs.resolvedBoundaryFrame {
+                    return lhs.resolvedBoundaryFrame < rhs.resolvedBoundaryFrame
+                }
+                if lhs.leftSegmentID != rhs.leftSegmentID {
+                    return lhs.leftSegmentID.uuidString < rhs.leftSegmentID.uuidString
+                }
+                return lhs.rightSegmentID.uuidString < rhs.rightSegmentID.uuidString
             }
 
         var units: [SpeechTimelineUnit] = []
@@ -798,7 +967,10 @@ nonisolated enum SpeechTimelineAnalysisBuilder {
             vadStatus: vadStatus,
             subtitleCues: cues,
             units: units,
-            provenanceTable: provenanceTable
+            provenanceTable: provenanceTable,
+            boundaryDecisions: persistedBoundaryDecisions.isEmpty
+                ? nil
+                : persistedBoundaryDecisions
         )
     }
 

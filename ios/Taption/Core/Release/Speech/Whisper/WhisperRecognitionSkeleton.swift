@@ -1047,12 +1047,16 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     /// running cannot change which learned timing values finalize its output.
     let dlTimingProfile: SubtitleDLTimingProfile?
     /// Job-scoped VAD evidence captured beside the learned timing profile. The
-    /// final DL pass uses consecutive ranges as paired silence boundaries; it
-    /// must not read mutable waveform/UI state while a progressive job runs.
+    /// final timing owner uses consecutive ranges as paired silence evidence;
+    /// it must not read mutable waveform/UI state while a progressive job runs.
     let vadSpeechRanges: [RecognitionTimeRange]
     /// `complete` and `empty` are authoritative. Disabled, cancelled,
     /// unavailable and legacy packets materialize `unknown`, never silence.
     let vadAnalysisStatus: String
+    /// Optional output from a replaceable, locally executed boundary model.
+    /// An empty collection means no verified model result was available; the
+    /// final boundary owner must use its deterministic midpoint fallback.
+    let boundaryDLDecisions: [SubtitleBoundaryDLDecision]
     /// Reopen-safe engine/model evidence produced by this recognition lane.
     /// This is metadata only; recognized text never enters provenance storage.
     let speechAnalysisProvenances: [SpeechAnalysisProvenance]
@@ -1075,6 +1079,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadAnalysisStatus: String = "unknown",
+        boundaryDLDecisions: [SubtitleBoundaryDLDecision] = [],
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
@@ -1094,8 +1099,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.dlTimingProfile = dlTimingProfile
         self.vadSpeechRanges = vadSpeechRanges
         self.vadAnalysisStatus = vadAnalysisStatus
+        self.boundaryDLDecisions = boundaryDLDecisions
         self.speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
-            speechAnalysisProvenances
+            speechAnalysisProvenances + boundaryDLDecisions.map(\.provenance)
         )
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.runtimeMetrics = runtimeMetrics
@@ -2583,6 +2589,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial,
         extendsForReadability: Bool = true,
+        bridgesShortGapsBeforeFinalization: Bool = true,
         exactCutTimes: [TimeInterval] = [],
         timing: SubtitleTimingRefinementContext = .inactive
     ) -> [RecognitionDraftSubtitlePacket] {
@@ -2590,6 +2597,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             from: packets,
             profile: profile,
             extendsForReadability: extendsForReadability,
+            bridgesShortGapsBeforeFinalization: bridgesShortGapsBeforeFinalization,
             exactCutTimes: exactCutTimes,
             timing: timing
         ).packets
@@ -2606,6 +2614,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial,
         extendsForReadability: Bool = true,
+        bridgesShortGapsBeforeFinalization: Bool = true,
         exactCutTimes: [TimeInterval] = [],
         timing: SubtitleTimingRefinementContext = .inactive
     ) -> SubtitleTimingRefinementResult {
@@ -2702,11 +2711,17 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             }
         }
 
-        let bridged = WhisperSubtitleGapBridgePolicy.bridgedDrafts(
-            packaged,
-            exactCutTimes: exactCutTimes,
-            profile: profile
-        )
+        // Auto Caption keeps the real decoder/word-aligned gap until the one
+        // final boundary owner can apply boundary DL, deterministic midpoint
+        // fallback, and the highest-priority exact-cut finalizer. Legacy and
+        // standalone packaging callers retain the former bridge by default.
+        let bridged = bridgesShortGapsBeforeFinalization
+            ? WhisperSubtitleGapBridgePolicy.bridgedDrafts(
+                packaged,
+                exactCutTimes: exactCutTimes,
+                profile: profile
+            )
+            : packaged
         return SubtitleTimingRefinementPipeline.refined(
             bridged,
             profile: profile,

@@ -617,6 +617,7 @@ actor WhisperKitRecognitionRuntime {
                                 let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
                                     from: packets,
                                     profile: packagingProfile,
+                                    bridgesShortGapsBeforeFinalization: false,
                                     timing: windowTiming
                                 )
                                 SubtitleTimingPolicyProbe.record(
@@ -768,6 +769,7 @@ actor WhisperKitRecognitionRuntime {
                         let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
                             from: packets,
                             profile: packagingProfile,
+                            bridgesShortGapsBeforeFinalization: false,
                             timing: windowTiming
                         )
                         SubtitleTimingPolicyProbe.record(
@@ -1229,6 +1231,7 @@ actor WhisperKitRecognitionRuntime {
                 from: rawPackets,
                 profile: packagingProfile,
                 extendsForReadability: false,
+                bridgesShortGapsBeforeFinalization: false,
                 timing: rangeTiming
             )
             SubtitleTimingPolicyProbe.record(
@@ -2005,6 +2008,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         let packagedBatch = WhisperSubtitlePackagingPolicy.packagedDrafts(
             from: ownership.owned,
             profile: packagingProfile,
+            bridgesShortGapsBeforeFinalization: false,
             timing: batchTiming
         )
         SubtitleTimingPolicyProbe.record(

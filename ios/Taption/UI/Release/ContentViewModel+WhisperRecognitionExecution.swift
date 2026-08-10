@@ -1174,6 +1174,7 @@ extension ContentViewModel {
             dlTimingProfile: packet.dlTimingProfile,
             vadSpeechRanges: packet.vadSpeechRanges,
             vadAnalysisStatus: packet.vadAnalysisStatus,
+            boundaryDLDecisions: packet.boundaryDLDecisions,
             speechAnalysisProvenances: packet.speechAnalysisProvenances,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
@@ -1526,6 +1527,7 @@ extension ContentViewModel {
                         : nil,
                     vadSpeechRanges: stt1FinalPacket.vadSpeechRanges,
                     vadAnalysisStatus: stt1FinalPacket.vadAnalysisStatus,
+                    boundaryDLDecisions: stt1FinalPacket.boundaryDLDecisions,
                     speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
                         stt1FinalPacket.speechAnalysisProvenances + stt2Provenances
                     ),

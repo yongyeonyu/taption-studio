@@ -77,6 +77,38 @@ struct SubtitleTimingPolicyTests {
         )
     }
 
+    private func boundaryDLProvenance(
+        strategyID: String = "fixture.boundary_dl",
+        artifactSHA256: String = String(repeating: "b", count: 64),
+        codeLicense: String = "MIT",
+        modelLicense: String = "MIT"
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary_dl",
+            strategyID: strategyID,
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture",
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: 30,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "subtitle_boundary_model",
+                    engineID: "fixture.local_coreml",
+                    engineVersion: "1",
+                    modelID: "fixture-boundary",
+                    modelVersion: "1",
+                    artifactSHA256: artifactSHA256,
+                    codeLicense: codeLicense,
+                    modelLicense: modelLicense,
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(key: "offline", value: "true")
+            ]
+        )
+    }
+
     // MARK: Kill switch
 
     @Test func killSwitchShipsEnabledAndOnlyExplicitOffValuesDisableTheStage() {
@@ -293,6 +325,302 @@ struct SubtitleTimingPolicyTests {
 
         #expect(result.segments == input)
         #expect(result.metrics.vadSilenceGapAdjustmentCount == 0)
+    }
+
+    // MARK: Final Auto Caption boundary owner
+
+    @Test func finalBoundaryUsesExact5050MidpointWhenNoVerifiedDLValueExists() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let input = [
+            SubtitleSegment(
+                id: leftID, index: 1, start: 0.2, end: 1.0,
+                text: "앞 자막", speaker: "speaker-a"
+            ),
+            SubtitleSegment(
+                id: rightID, index: 2, start: 1.4, end: 2.4,
+                text: "뒤 자막", speaker: "speaker-b"
+            )
+        ]
+
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
+        #expect(result.segments.map(\.id) == input.map(\.id))
+        #expect(result.segments.map(\.text) == input.map(\.text))
+        #expect(result.segments.map(\.speaker) == input.map(\.speaker))
+        #expect(result.metrics.boundaryCandidateGapCount == 1)
+        #expect(result.metrics.boundaryDLAlignedGapCount == 0)
+        #expect(result.metrics.boundaryDLFallbackGapCount == 1)
+        #expect(result.metrics.midpointFallbackGapCount == 1)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .midpointFallback)
+        #expect(decision.boundaryDLStatus == .notRun)
+        #expect(decision.resolvedBoundaryFrame == 36)
+    }
+
+    @Test func invalidLearnedProfileCannotDisableTheMidpointFallback() throws {
+        let invalidProfile = SubtitleDLTimingProfile(
+            profileID: "invalid",
+            policyVersion: "test",
+            sourceSHA256: String(repeating: "a", count: 64),
+            hardMaxDurationMinSec: 2.8,
+            hardMaxDurationSec: 3.2,
+            minDurationSec: 0.3,
+            maxCPS: 10,
+            wordGapBreakSec: .nan,
+            maximumGapBridgeSec: 5,
+            gapBridgeDirection: .extendPreviousEnd,
+            allowsSubtitleStartAdjustment: true,
+            allowsSubtitleEndAdjustment: true,
+            allowsSubtitleSpacingAdjustment: true,
+            immutableCutAlignedEdges: true
+        )
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: invalidProfile,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+
+        #expect(try #require(result.boundaryDecisions.first).resolvedBoundaryFrame == 36)
+        #expect(result.metrics.profileApplied == false)
+    }
+
+    @Test func finalBoundaryUsesVerifiedLocalDLFrameInsteadOfMidpoint() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let provenance = boundaryDLProvenance()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 39,
+                    confidence: 0.91,
+                    provenance: provenance
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 39)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 39)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .boundaryDL)
+        #expect(decision.boundaryDLStatus == .value)
+        #expect(decision.boundaryDLStrategyID == provenance.strategyID)
+        #expect(decision.confidence == 0.91)
+        #expect(result.metrics.boundaryDLAlignedGapCount == 1)
+        #expect(result.metrics.midpointFallbackGapCount == 0)
+    }
+
+    @Test func restrictedOrUnapprovedBoundaryLicensesFailClosedToMidpoint() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        for (codeLicense, modelLicense) in [
+            ("AGPL-3.0", "MIT"),
+            ("MIT", "GPL-3.0"),
+            ("MIT", "CC-BY-NC-4.0"),
+            ("custom-commercial-approval-pending", "MIT")
+        ] {
+            let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+                [
+                    SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                    SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+                ],
+                profile: nil,
+                boundaryDLDecisions: [
+                    SubtitleBoundaryDLDecision(
+                        leftSegmentID: leftID,
+                        rightSegmentID: rightID,
+                        status: .value,
+                        boundaryFrame: 39,
+                        confidence: 0.99,
+                        provenance: boundaryDLProvenance(
+                            codeLicense: codeLicense,
+                            modelLicense: modelLicense
+                        )
+                    )
+                ],
+                framesPerSecond: 30,
+                exactCutFrames: [],
+                cutSnapThresholdFrames: 6,
+                totalFrames: 300
+            )
+
+            #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+            let decision = try #require(result.boundaryDecisions.first)
+            #expect(decision.source == .midpointFallback)
+            #expect(decision.boundaryDLStatus == .invalid)
+        }
+    }
+
+    @Test func unverifiedBoundaryArtifactFailsClosedToMidpoint() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 39,
+                    confidence: 0.99,
+                    provenance: boundaryDLProvenance(artifactSHA256: "unverified")
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .midpointFallback)
+        #expect(decision.boundaryDLStatus == .invalid)
+    }
+
+    @Test func exactCutFinalizerOverridesDLAndIsTheLastTimingMutation() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "컷 전"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.6, end: 2.4, text: "컷 후")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 36,
+                    confidence: 0.95,
+                    provenance: boundaryDLProvenance()
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [46],
+            cutSnapThresholdFrames: 1,
+            totalFrames: 300
+        )
+
+        // The cut is well outside the ordinary one-frame magnet threshold but
+        // remains inside this eligible short gap, so final cut sovereignty wins.
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 46)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 46)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .exactCut)
+        #expect(decision.resolvedBoundaryFrame == 46)
+        #expect(decision.boundaryDLStatus == .value)
+        #expect(decision.flags.contains("exact_cut_final_override"))
+        #expect(result.metrics.exactCutOverrideGapCount == 1)
+    }
+
+    @Test func oddFrameGapMidpointIsDeterministicAndLongSilenceRemainsVisible() throws {
+        let short = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(index: 2, start: 41.0 / 30.0, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+        #expect(try #require(short.boundaryDecisions.first).resolvedBoundaryFrame == 35)
+
+        let longInput = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
+            SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "뒤")
+        ]
+        let long = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            longInput,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+        #expect(long.segments == longInput)
+        #expect(long.boundaryDecisions.isEmpty)
+    }
+
+    @Test func finalBoundaryDecisionAndProvenanceRoundTripWithSpeechTimeline() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let timing = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 1.4, end: 2.4, text: "뒤")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            totalFrames: 300
+        )
+        let analysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: timing.segments,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 300,
+            sourceFrameMaps: [],
+            provenances: timing.boundaryProvenances,
+            boundaryDecisions: timing.boundaryDecisions
+        ))
+
+        #expect(analysis.boundaryDecisions == timing.boundaryDecisions)
+        let encoded = try JSONEncoder().encode(analysis)
+        #expect(try JSONDecoder().decode(SpeechTimelineAnalysis.self, from: encoded) == analysis)
+
+        var legacyJSON = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        legacyJSON.removeValue(forKey: "boundaryDecisions")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyJSON)
+        #expect(try JSONDecoder().decode(
+            SpeechTimelineAnalysis.self,
+            from: legacyData
+        ).boundaryDecisions == nil)
     }
 
     // MARK: S2 ① word-boundary snapping

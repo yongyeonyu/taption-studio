@@ -673,9 +673,9 @@ extension ContentViewModel {
         applyMode: String
     ) {
         let publishStarted = ProcessInfo.processInfo.systemUptime
-        // Materialized during the same pre-publish plan that ran final DL and
-        // cut magnet. Installing this plain project state first prevents a
-        // later post-publish timing pass from becoming necessary.
+        // Materialized during the same pre-publish plan that ran learned timing,
+        // model/midpoint gap resolution, and the final cut magnet. Installing
+        // this plain project state first prevents a later timing pass.
         if packet.isFinal {
             speechTimelineAnalysis = plan.speechTimelineAnalysis
         }
@@ -1465,30 +1465,29 @@ extension ContentViewModel {
             includesRecognizingRows: publishesRecognizingRows,
             fps: fps
         )
-        let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized(
+        let cutSnapThresholdFrames = whisperProgressiveCutBoundarySnapThresholdFrames(
+            fps: fps,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        let finalTiming = SubtitleAutoCaptionFinalTimingPipeline.finalized(
             generatedSegments,
             profile: packet.dlTimingProfile,
+            boundaryDLDecisions: packet.boundaryDLDecisions,
             framesPerSecond: fps,
-            exactCutFrames: Set(cutCandidates.exactFrames),
+            exactCutFrames: appliesCutBoundaryMagnet
+                ? Set(cutCandidates.exactFrames)
+                : [],
+            cutSnapThresholdFrames: cutSnapThresholdFrames,
             vadSpeechRanges: packet.vadSpeechRanges,
             totalFrames: totalFrames
         )
-        let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet
-            ? snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
-                dlFinalTiming.segments,
-                cutCandidates: cutCandidates,
-                fps: fps,
-                totalFrames: totalFrames,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
-            )
-            : (segments: dlFinalTiming.segments, snappedEdgeCountsByID: [:])
-        let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments
+        let visibleGeneratedSegments = finalTiming.segments
             .filter { segment in
                 guard protectedRangesByID[segment.id] == nil else { return false }
                 return !protectedRangesOverlap(segment, protectedRanges)
             }
         let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce(0) { partialResult, segment in
-            partialResult + (cutBoundaryAlignedGeneratedSegments.snappedEdgeCountsByID[segment.id] ?? 0)
+            partialResult + (finalTiming.cutSnappedEdgeCountsByID[segment.id] ?? 0)
         }
         let stableDraftRowCount = rowStats.stableDraftRowCount
         let recognizingDraftRowCount = rowStats.recognizingDraftRowCount
@@ -1536,7 +1535,8 @@ extension ContentViewModel {
                 canonicalFPS: fps,
                 totalCanonicalFrames: totalFrames,
                 sourceFrameMaps: sourceFrameMaps,
-                provenances: speechAnalysisProvenances
+                provenances: speechAnalysisProvenances + finalTiming.boundaryProvenances,
+                boundaryDecisions: finalTiming.boundaryDecisions
             )
             : nil
 
@@ -1558,7 +1558,7 @@ extension ContentViewModel {
             longDurationRowCount: diagnosticStats.longDurationRowCount,
             cutBoundaryMagnetEnabled: appliesCutBoundaryMagnet,
             cutBoundarySnappedEdgeCount: cutBoundarySnappedEdgeCount,
-            dlFinalTimingMetrics: dlFinalTiming.metrics,
+            dlFinalTimingMetrics: finalTiming.metrics,
             speechTimelineAnalysis: speechTimelineAnalysis
         )
     }
@@ -1590,80 +1590,6 @@ extension ContentViewModel {
                     )
                 )
             }
-    }
-
-    nonisolated private static func snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
-        _ segments: [SubtitleSegment],
-        cutCandidates: TimelineCutBoundaryCandidateStore,
-        fps: Double,
-        totalFrames: Int,
-        magnetSnappingStrengthStep: Int
-    ) -> (segments: [SubtitleSegment], snappedEdgeCountsByID: [UUID: Int]) {
-        let exactCutCandidates = TimelineCutBoundaryCandidateStore(
-            candidates: cutCandidates.candidates.filter { $0.kind == .exact },
-            totalFrames: max(totalFrames, cutCandidates.totalFrames)
-        )
-        guard !exactCutCandidates.isEmpty else {
-            return (segments, [:])
-        }
-
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let resolvedTotalFrames = max(1, exactCutCandidates.totalFrames, totalFrames)
-        let threshold = whisperProgressiveCutBoundarySnapThresholdFrames(
-            fps: normalizedFPS,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
-        var snappedEdgeCountsByID: [UUID: Int] = [:]
-        let snappedSegments = segments.map { segment in
-            let originalStartFrame = FrameClockSync.clampedFrame(
-                FrameClockSync.frame(for: segment.start, fps: normalizedFPS),
-                totalFrames: resolvedTotalFrames
-            )
-            let originalEndFrame = FrameClockSync.clampedFrame(
-                FrameClockSync.frame(for: segment.end, fps: normalizedFPS),
-                totalFrames: resolvedTotalFrames
-            )
-            guard originalEndFrame > originalStartFrame else {
-                return segment
-            }
-
-            var snappedStartFrame = originalStartFrame
-            var snappedEndFrame = originalEndFrame
-            if let nearestStart = exactCutCandidates.nearestCandidate(
-                to: originalStartFrame,
-                maximumDistance: threshold
-            ), nearestStart.frame < originalEndFrame {
-                snappedStartFrame = nearestStart.frame
-            }
-            if let nearestEnd = exactCutCandidates.nearestCandidate(
-                to: originalEndFrame,
-                maximumDistance: threshold
-            ), nearestEnd.frame > snappedStartFrame {
-                snappedEndFrame = nearestEnd.frame
-            }
-            guard snappedEndFrame > snappedStartFrame else {
-                return segment
-            }
-            let didSnapStart = snappedStartFrame != originalStartFrame
-            let didSnapEnd = snappedEndFrame != originalEndFrame
-            guard didSnapStart || didSnapEnd else {
-                return segment
-            }
-            snappedEdgeCountsByID[segment.id] = (didSnapStart ? 1 : 0) + (didSnapEnd ? 1 : 0)
-            return SubtitleSegment(
-                id: segment.id,
-                index: segment.index,
-                start: FrameClockSync.time(for: snappedStartFrame, fps: normalizedFPS),
-                end: FrameClockSync.time(for: snappedEndFrame, fps: normalizedFPS),
-                text: segment.text,
-                speaker: segment.speaker,
-                speakerLineAssignments: segment.speakerLineAssignments,
-                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
-                isGap: segment.isGap,
-                source: segment.source
-            )
-        }
-        return (snappedSegments, snappedEdgeCountsByID)
     }
 
     nonisolated private static func whisperProgressiveCutBoundarySnapThresholdFrames(

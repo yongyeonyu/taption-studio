@@ -1808,12 +1808,14 @@ extension ContentViewModelTests {
         #expect(source.contains("nonisolated private struct WhisperProgressiveSnapshotRowStats"))
         #expect(source.contains("nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats"))
         #expect(planSource.contains("let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)"))
-        #expect(planSource.contains("let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized("))
-        #expect(planSource.contains("let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet"))
-        #expect(planSource.contains("snapWhisperGeneratedSubtitleEdgesToCutBoundaries("))
-        #expect(planSource.contains("let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments"))
+        #expect(planSource.contains("let finalTiming = SubtitleAutoCaptionFinalTimingPipeline.finalized("))
+        #expect(planSource.contains("boundaryDLDecisions: packet.boundaryDLDecisions"))
+        #expect(planSource.contains("exactCutFrames: appliesCutBoundaryMagnet"))
+        #expect(planSource.contains("let visibleGeneratedSegments = finalTiming.segments"))
         #expect(planSource.contains("let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce"))
-        #expect(planSource.contains("snappedEdgeCountsByID[segment.id]"))
+        #expect(planSource.contains("finalTiming.cutSnappedEdgeCountsByID[segment.id]"))
+        #expect(planSource.contains("provenances: speechAnalysisProvenances + finalTiming.boundaryProvenances"))
+        #expect(planSource.contains("boundaryDecisions: finalTiming.boundaryDecisions"))
         #expect(planSource.contains("let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)"))
         #expect(planSource.contains("let stableDraftRowCount = rowStats.stableDraftRowCount"))
         #expect(planSource.contains("let recognizingDraftRowCount = rowStats.recognizingDraftRowCount"))
@@ -1825,17 +1827,14 @@ extension ContentViewModelTests {
         #expect(!planSource.contains("shortDurationRowCount(in: generatedSegments)"))
         #expect(!planSource.contains("longDurationRowCount(in: generatedSegments)"))
         #expect(!planSource.contains("Set(packet.snapshot.rows.compactMap"))
-        let dlFinalRange = try #require(
-            planSource.range(of: "let dlFinalTiming = SubtitleDLFinalTimingPipeline.finalized(")
-        )
-        let cutMagnetRange = try #require(
-            planSource.range(of: "let cutBoundaryAlignedGeneratedSegments = appliesCutBoundaryMagnet")
+        let finalTimingRange = try #require(
+            planSource.range(of: "let finalTiming = SubtitleAutoCaptionFinalTimingPipeline.finalized(")
         )
         let publishInputRange = try #require(
-            planSource.range(of: "let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments")
+            planSource.range(of: "let visibleGeneratedSegments = finalTiming.segments")
         )
-        #expect(dlFinalRange.lowerBound < cutMagnetRange.lowerBound)
-        #expect(cutMagnetRange.lowerBound < publishInputRange.lowerBound)
+        #expect(finalTimingRange.lowerBound < publishInputRange.lowerBound)
+        #expect(!planSource.contains("snapWhisperGeneratedSubtitleEdgesToCutBoundaries("))
         #expect(!subtitleMappingSource.contains("WhisperSubtitlePackagingPolicy"))
         #expect(subtitleMappingSource.contains("return SubtitleSegment("))
         #expect(rowStatsSource.contains("for row in snapshot.rows"))
@@ -1871,6 +1870,16 @@ extension ContentViewModelTests {
         #expect(stt2TimingContext.contains("dlTimingProfile: nil"))
         #expect(appleTimingContext.contains("dlTimingProfile: nil"))
         #expect(runtime.contains("dlTimingProfile: finalDLTimingProfile"))
+        #expect(
+            runtime.components(
+                separatedBy: "bridgesShortGapsBeforeFinalization: false"
+            ).count - 1 == 4
+        )
+        #expect(
+            apple.components(
+                separatedBy: "bridgesShortGapsBeforeFinalization: false"
+            ).count - 1 == 1
+        )
     }
 
     private func sourceText(_ path: String) throws -> String {

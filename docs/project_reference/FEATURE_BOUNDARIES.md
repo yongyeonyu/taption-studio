@@ -110,6 +110,36 @@ truth.
   fallback behavior; this compatibility path cannot be reported as an
   authoritative silence result.
 
+## Auto Caption final boundary ownership
+
+Auto Caption retains decoder words and VAD evidence through language packaging,
+then publishes timing exactly once through the frame-native final boundary
+owner. Its fixed order is `STT1 -> selective STT2 -> language packaging once ->
+word/speech-edge refinement -> learned readability timing -> short-gap boundary
+resolution -> exact-cut finalizer once -> publish`.
+
+- `TaptionSubtitlePolicy/SubtitleFinalBoundaryPolicy.swift` owns the pure,
+  runtime-independent model validation, exact 50:50 midpoint and exact-cut
+  priority policy. `SubtitleTimingRefinementPipeline.swift` owns the immutable
+  boundary-DL strategy request/result types and the app adapter. A usable,
+  pair-matched DL frame wins over the deterministic midpoint; absence,
+  cancellation, invalid output or an unverified model retains its explicit
+  status and falls back to the exact integer-frame midpoint.
+- The exact-cut finalizer is the last timing mutation and has the highest
+  priority. No DL, VAD, readability or gap pass may run after it.
+- `WhisperRecognitionProgressiveSnapshotPacket` is the immutable runtime seam
+  for boundary decisions. Missing model output is an empty decision set, never
+  a fabricated neural inference. `ContentViewModel+WhisperProgressiveRecognition.swift`
+  only supplies current cut evidence and publishes the completed result.
+- `SpeechTimelineAnalysis` persists each adjacent-cue boundary decision beside
+  final cue frames and normalized engine/model provenance. Older assets without
+  the optional decision field remain readable.
+- Language packaging may split or merge text but must not erase a real acoustic
+  gap before the final boundary owner sees it. VAD and noise-reduced PCM remain
+  analysis evidence; they do not mutate source audio or outrank a final cut.
+- Speaker recognition remains attribution-only and cannot change subtitle text,
+  timing, order or the final boundary decision.
+
 ## Existing code
 
 Do not perform a wholesale legacy refactor merely to satisfy this contract.
