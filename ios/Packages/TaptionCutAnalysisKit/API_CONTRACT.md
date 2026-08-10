@@ -132,3 +132,30 @@ seven balanced cold repetitions must satisfy the timing contract, cancellation
 and bounded-memory tests must pass, and the v1 public consumer must typecheck
 and run against the replacement binary. Source-level success alone does not
 authorize replacing the app's frozen runtime.
+
+## v1.1 XCFramework distribution
+
+The v1.1 source is identified only by the annotated tag
+`cut-analysis-v1.1.0`. It never replaces or retags `cut-analysis-v1.0.0`.
+`ios/Scripts/build_taption_cut_analysis_runtime_v1_1_xcframework.sh` publishes
+the new artifact and locks under the separate
+`ios/Packages/TaptionCutAnalysisRuntimeV1_1/` package, leaving the v1.0 package
+byte-for-byte intact.
+
+The v1.1 builder records source, profile, distribution-policy and binary
+SHA-256 locks. Every slice has library evolution enabled, Mach-O current
+version `1.1.0` and compatibility version `1.0.0`. It requires the public Swift
+interfaces to match v1.0, typechecks the external consumer against all three
+slices and executes a macOS client linked to v1.0 with the v1.1 binary
+substituted. `--verify-existing` repeats these checks without rebuilding or
+overwriting the distribution.
+
+The build action also requires two evaluator JSON inputs from the same package
+source hash: controlled-4K accuracy evidence with 63/63, zero extras and
+cumulative detection, plus seven-repetition cold timing evidence with endpoint
+ordering, linearity and runtime-ratio gates. Their SHA-256 values are embedded
+in the v1.1 metadata; benchmark files remain under `ios/Reports/` rather than
+inside the distribution package.
+
+Creating this versioned library does not switch the app package reference. App
+adoption remains a separate integration and device-validation action.
