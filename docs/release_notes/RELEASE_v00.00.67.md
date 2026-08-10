@@ -32,9 +32,14 @@
   `git diff --check` passed before the version cut.
 - The version contract passed and the release-checkpoint selector executed
   `1/1` test with no failures or skips for this candidate.
-- The candidate source revision is the Git commit containing this release note.
-- A clean signed-device build, iPad installation, automatic launch and installed
-  version/build/source-SHA readback are required before handoff.
+- The installed candidate source revision is
+  `d336526db6bfe519c3ec3f1b7b2232db28903019`.
+- That clean candidate produced an Apple
+  Development-signed device build and was installed and automatically launched
+  on the connected iPad Pro (12.9-inch) (6th generation), iPadOS `26.5.2`.
+- Installed-app readback passed for bundle `com.taption.studio`, version
+  `00.00.67` and build `68`; generated build provenance names the same
+  candidate source commit.
 - Automatic launch proves process startup only. Physical interaction checks for
-  the changed editor, avatar, VAD and cut-analysis behavior remain explicit
+  the changed editor, avatar, VAD and cut-analysis behavior remain unproved
   owner verification gates.
