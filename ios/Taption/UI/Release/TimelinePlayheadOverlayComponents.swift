@@ -314,6 +314,20 @@ func resolvePlayheadSliceTargets(
         .targets(playheadFrame: playheadFrame)
 }
 
+nonisolated enum NLEClipCutBoundaryPriorityVisualPolicy {
+    /// The clip strip already paints the canonical ✕ at the seam. The
+    /// playhead overlay may duplicate that paint only while both frame truths
+    /// are identical; keeping the duplicate alive throughout the wider touch
+    /// exclusion radius makes it look as if the ✕ follows the playhead while
+    /// a slow scrub crosses the seam.
+    static func showsPriorityCopy(
+        seamFrame: Int,
+        playheadFrame: Int
+    ) -> Bool {
+        seamFrame == playheadFrame
+    }
+}
+
 private struct CutBoundaryDeletePriorityTarget: Identifiable {
     let seamFrame: Int
     let center: CGPoint
@@ -634,6 +648,12 @@ struct TimelinePlayheadOverlayView: View {
             playheadX: positionBridge.xPosition,
             layout: layout
         )
+        let priorityBoundaryVisualTargets = priorityBoundaryTargets.filter {
+            NLEClipCutBoundaryPriorityVisualPolicy.showsPriorityCopy(
+                seamFrame: $0.seamFrame,
+                playheadFrame: positionFrame
+            )
+        }
         ZStack(alignment: .topLeading) {
             PlayheadInteractiveSliceOverlay(
                 xPosition: positionBridge.xPosition,
@@ -698,17 +718,18 @@ struct TimelinePlayheadOverlayView: View {
             )
 
             // The regular clip-rail ✕ remains the source of truth everywhere
-            // else. Only a seam close enough to collide with the fixed
-            // playhead gets this exact visual copy above it, so the ✕ stays
-            // VISIBLE over the handle without mounting one extra overlay node
-            // per clip.
+            // else. Only the seam exactly under the fixed playhead gets this
+            // visual copy above it, so the ✕ stays VISIBLE over the handle
+            // without appearing to follow the playhead through a slow scrub.
+            // Nearby seams still contribute touch-exclusion rects above; that
+            // preserves tap routing without duplicating their paint.
             //
             // Build 664: this copy is paint only. The touch itself falls
             // through the handle's exclusion hole to the clip rail, which owns
             // the whole gesture and splits tap (merge) from drag (timeline).
             // A copy that captured touches here could only ever swallow the
             // drag — it has no timeline gesture of its own to continue into.
-            ForEach(priorityBoundaryTargets) { target in
+            ForEach(priorityBoundaryVisualTargets) { target in
                 NLEClipCutBoundaryDeleteControl(
                     seamFrame: target.seamFrame,
                     action: requestNLEClipBoundaryDelete
