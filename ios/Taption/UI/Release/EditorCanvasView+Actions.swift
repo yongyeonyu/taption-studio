@@ -900,6 +900,20 @@ extension EditorCanvasView {
 
     func requestTrackpadMarkerAtPlayhead(source: String) {
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        if source == "trackpad_special_button" {
+            presentPlayheadKnobActionPopup()
+            logEditorInteractionTrace(
+                action: "trackpad_special_marker_memo",
+                phase: "presented",
+                source: source,
+                fields: [
+                    "playhead_frame": .int(videoState.currentFrame),
+                    "input_surface": .string("timeline_trackpad")
+                ],
+                flush: false
+            )
+            return
+        }
         let playheadFrame = FrameClockSync.clampedFrame(
             videoState.currentFrame,
             totalFrames: timelineTotalFrames

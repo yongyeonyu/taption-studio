@@ -35,9 +35,13 @@ struct ChapterNavigationListPanelView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let placement = TouchWidgetPopupPlacementPolicy(
+                containerSize: proxy.size,
+                keyboardHeight: 0
+            )
             let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
                 compact: horizontalSizeClass == .compact,
-                viewport: proxy.size
+                viewport: placement.availableRect.size
             )
             ZStack {
             // Lighter than the export popup's 0.58: the point of this surface is
@@ -133,7 +137,7 @@ struct ChapterNavigationListPanelView: View {
             .padding(16)
             .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
             }
         }
         .confirmationDialog(

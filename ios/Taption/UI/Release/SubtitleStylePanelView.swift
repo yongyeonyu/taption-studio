@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -61,7 +62,10 @@ struct SubtitleStylePopupView: View {
     @State var activeAvatarBorderStyleSpeakerIndex: Int?
     @State var previewAnimationStartDate = Date()
     @State var pendingAvatarImportSpeakerIndex: Int?
+    @State var isAvatarImportSourceChooserPresented = false
     @State var isAvatarImporterPresented = false
+    @State var isAvatarPhotoPickerPresented = false
+    @State var avatarPhotoPickerItems: [PhotosPickerItem] = []
     @State var avatarImportMessage: String?
     @State var avatarReferenceTemplateDocument: SpeakerAvatarReferenceTemplateDocument?
     @State var isAvatarReferenceTemplateExporterPresented = false
@@ -378,6 +382,33 @@ struct SubtitleStylePopupView: View {
             allowsMultipleSelection: true,
             onCompletion: handleAvatarImportResult
         )
+        .confirmationDialog(
+            uiText(AppUIStrings.speakerAvatarImportSourceTitle),
+            isPresented: $isAvatarImportSourceChooserPresented,
+            titleVisibility: .visible
+        ) {
+            Button(uiText(AppUIStrings.speakerAvatarImportFromAlbumTitle)) {
+                avatarPhotoPickerItems = []
+                isAvatarPhotoPickerPresented = true
+            }
+            Button(uiText(AppUIStrings.speakerAvatarImportFromFilesTitle)) {
+                isAvatarImporterPresented = true
+            }
+            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                pendingAvatarImportSpeakerIndex = nil
+            }
+        }
+        .photosPicker(
+            isPresented: $isAvatarPhotoPickerPresented,
+            selection: $avatarPhotoPickerItems,
+            maxSelectionCount: 2,
+            matching: .images,
+            photoLibrary: .shared()
+        )
+        .onChange(of: avatarPhotoPickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            handleAvatarPhotoPickerItems(items)
+        }
         .fileImporter(
             isPresented: $isCustomFontImporterPresented,
             allowedContentTypes: customFontImportContentTypes,

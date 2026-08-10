@@ -418,10 +418,10 @@ struct TrackpadSpecialTouchAreaView: View {
     private var supplementalKeyRow: [TrackpadScriptKeyDescriptor] {
         [
             TrackpadScriptKeyDescriptor(
-                id: "tab_timing",
-                systemName: "arrow.left.and.right",
-                accessibilityID: "button.trackpad.special.tab_timing",
-                accessibilityLabel: AppUIStrings.timelineTrackpadSpecialTabTimingTitle,
+                id: "marker_memo",
+                systemName: "flag.fill",
+                accessibilityID: "button.trackpad.special.marker_memo",
+                accessibilityLabel: AppUIStrings.playheadKnobAddMarkerMemoTitle,
                 action: .tabTiming
             ),
             TrackpadScriptKeyDescriptor(

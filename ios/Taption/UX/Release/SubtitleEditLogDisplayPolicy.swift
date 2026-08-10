@@ -68,6 +68,42 @@ nonisolated enum SubtitleEditLogDisplayPolicy {
         if lowercased.contains("roughcut") || lowercased.contains("rough cut") {
             return "Rough cut"
         }
+        if lowercased.contains("vad") {
+            if lowercased.contains("skip") {
+                return "VAD skipped"
+            }
+            return "VAD result"
+        }
+        if lowercased.contains("lora") {
+            if lowercased.contains("skip") {
+                return "LoRA skipped"
+            }
+            return "LoRA refined"
+        }
+        if lowercased.contains("deep learning")
+            || lowercased.contains(" dl ")
+            || lowercased.hasPrefix("dl ")
+            || lowercased.hasPrefix("dl_") {
+            if lowercased.contains("skip") {
+                return "DL skipped"
+            }
+            return "DL refined"
+        }
+        if lowercased.contains("cut snap") || lowercased.contains("cut boundary") {
+            if lowercased.contains("skip") {
+                return "Cut snap skipped"
+            }
+            return "Cut snapped"
+        }
+        if lowercased.contains("speaker") {
+            if lowercased.contains("skip") {
+                return "Speaker skipped"
+            }
+            return "Speaker assigned"
+        }
+        if lowercased.contains("failure") || lowercased.contains("review required") {
+            return "Needs review"
+        }
         if lowercased.contains("srt") {
             return "SRT"
         }
@@ -79,6 +115,22 @@ nonisolated enum SubtitleEditLogDisplayPolicy {
         }
 
         return fallbackDisplayText(for: source)
+    }
+
+    static func contextText(for segment: SubtitleSegment, fps: Double) -> String {
+        let safeFPS = fps.isFinite && fps > 0 ? fps : 30
+        let startFrame = Int((segment.start * safeFPS).rounded())
+        let endFrame = max(startFrame, Int((segment.end * safeFPS).rounded()))
+        let duration = max(0, segment.end - segment.start)
+        var values = [
+            "#\(segment.index)",
+            "F\(startFrame)-\(endFrame)",
+            String(format: "%.2fs", duration)
+        ]
+        if let speaker = SpeakerPresentation.normalizedStoredSpeaker(segment.speaker) {
+            values.append(speaker)
+        }
+        return values.joined(separator: " · ")
     }
 
     private static func whisperDisplayText(for lowercased: String) -> String {

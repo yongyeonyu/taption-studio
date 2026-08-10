@@ -111,6 +111,26 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains(".accessibilityAddTraits(isSelected ? .isSelected : [])"))
     }
 
+    @Test func expressionPickerShowsAllTwentyFiveTilesWithoutScrollingAndUsesTheme() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SpeakerAvatarQuickPickerView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("private let columns = Array("))
+        #expect(source.contains("count: SpeakerAvatarPackManifest.gridDimension"))
+        #expect(source.contains("if expressionOnly {"))
+        #expect(source.contains("tileGrid"))
+        #expect(source.contains("ScrollView"))
+        #expect(source.contains("minHeight: expressionOnly ? 700 : 360"))
+        #expect(source.contains("@Environment(\\.editorInterfaceSettings)"))
+        #expect(source.contains("editorInterfaceSettings.palette"))
+    }
+
     @Test func speakerCardUsesTheFourApprovedSectionsAndColorOwnedBackground() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)

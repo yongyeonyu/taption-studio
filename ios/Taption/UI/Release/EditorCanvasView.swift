@@ -1085,41 +1085,37 @@ struct EditorCanvasView: View {
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
             }
-            .overlay {
-                if isVideoCanvasSettingsPopoverPresented,
-                   isVideoCanvasOutsideDismissArmed,
-                   let videoCanvasSettingsInteractionFrame {
-                    outsideRectDismissOverlay(
-                        excludedRect: videoCanvasSettingsInteractionFrame.insetBy(
-                            dx: -4,
-                            dy: -4
-                        )
-                    ) {
-                        AutomationLogger.shared.log(
-                            "video_canvas_settings_outside_dismissed",
-                            fields: [
-                                "excluded_min_x": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.minX)
-                                ),
-                                "excluded_min_y": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.minY)
-                                ),
-                                "excluded_width": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.width)
-                                ),
-                                "excluded_height": .double(
-                                    Double(videoCanvasSettingsInteractionFrame.height)
-                                ),
-                                "status": .string("dismissed")
-                            ]
-                        )
-                        NotificationCenter.default.post(
-                            name: .taptionDismissVideoCanvasControls,
-                            object: nil
-                        )
-                    }
+            // Observe outside taps without placing transparent hit-test
+            // rectangles above the Canvas menu. The former overlay consumed
+            // every slider/button tap before the menu could receive it.
+            .simultaneousGesture(
+                SpatialTapGesture(
+                    coordinateSpace: .named(EditorCanvasRootCoordinateSpace.name)
+                )
+                .onEnded { value in
+                    guard isVideoCanvasSettingsPopoverPresented,
+                          isVideoCanvasOutsideDismissArmed,
+                          let frame = videoCanvasSettingsInteractionFrame?.insetBy(
+                              dx: -4,
+                              dy: -4
+                          ),
+                          !frame.contains(value.location) else { return }
+                    AutomationLogger.shared.log(
+                        "video_canvas_settings_outside_dismissed",
+                        fields: [
+                            "excluded_min_x": .double(Double(frame.minX)),
+                            "excluded_min_y": .double(Double(frame.minY)),
+                            "excluded_width": .double(Double(frame.width)),
+                            "excluded_height": .double(Double(frame.height)),
+                            "status": .string("dismissed")
+                        ]
+                    )
+                    NotificationCenter.default.post(
+                        name: .taptionDismissVideoCanvasControls,
+                        object: nil
+                    )
                 }
-            }
+            )
             .onPreferenceChange(
                 VideoCanvasControlsInteractionFramePreferenceKey.self
             ) { frame in

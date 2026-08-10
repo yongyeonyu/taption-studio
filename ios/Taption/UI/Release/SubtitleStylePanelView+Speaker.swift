@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 // MARK: - Speaker Tab & Avatar Library Controls
@@ -212,8 +213,7 @@ extension SubtitleStylePopupView {
                 )
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
-                    pendingAvatarImportSpeakerIndex = index
-                    isAvatarImporterPresented = true
+                    presentAvatarImportSourceChooser(for: index)
                 }
                 .buttonStyle(.plain)
                 .font(.system(
@@ -1016,8 +1016,7 @@ extension SubtitleStylePopupView {
                 )
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
-                    pendingAvatarImportSpeakerIndex = speakerIndex
-                    isAvatarImporterPresented = true
+                    presentAvatarImportSourceChooser(for: speakerIndex)
                 }
                 .buttonStyle(.plain)
                 .font(.system(
@@ -1169,7 +1168,60 @@ extension SubtitleStylePopupView {
             }.value
             if let result {
                 importedAvatarPackManifests = result.manifests
+                avatarImportMessage = result.rejectedIssues.first.map(
+                    localizedAvatarImageSheetSyncIssue
+                )
             }
+        }
+    }
+
+    func localizedAvatarImageSheetSyncIssue(
+        _ issue: SpeakerAvatarImageSheetSyncIssue
+    ) -> String {
+        let problem: String
+        switch issue.problem {
+        case .missingTalkingSheet:
+            problem = uiText(AppUIStrings.speakerAvatarImageSheetMissingTalkingReason)
+        case .validation(let error):
+            problem = localizedAvatarImageSheetValidationProblem(error)
+        }
+        return appUILocalization.text(
+            AppUIStrings.speakerAvatarImageSheetIssueTemplate,
+            replacements: [
+                "{filename}": issue.filename,
+                "{problem}": problem
+            ]
+        )
+    }
+
+    func localizedAvatarImageSheetValidationProblem(
+        _ error: SpeakerAvatarPackValidationError
+    ) -> String {
+        switch error {
+        case .unreadableSheet:
+            return uiText(AppUIStrings.speakerAvatarImageSheetUnreadableReason)
+        case .invalidDimensions(_, let width, let height):
+            return appUILocalization.text(
+                AppUIStrings.speakerAvatarImageSheetDimensionsTemplate,
+                replacements: [
+                    "{width}": String(width),
+                    "{height}": String(height)
+                ]
+            )
+        case .missingTransparency:
+            return uiText(AppUIStrings.speakerAvatarImageSheetTransparencyReason)
+        case .missingRequiredTile(_, let tile):
+            return appUILocalization.text(
+                AppUIStrings.speakerAvatarImageSheetMissingTileTemplate,
+                replacements: ["{tile}": String(tile)]
+            )
+        case .artworkOutsideSafeArea(_, let tile):
+            return appUILocalization.text(
+                AppUIStrings.speakerAvatarImageSheetSafeAreaTemplate,
+                replacements: ["{tile}": String(tile)]
+            )
+        case .failedToWritePack:
+            return uiText(AppUIStrings.speakerAvatarImageSheetWriteReason)
         }
     }
 
@@ -1197,6 +1249,36 @@ extension SubtitleStylePopupView {
             }
         case .failure(let error):
             avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
+        }
+    }
+
+    func presentAvatarImportSourceChooser(for speakerIndex: Int) {
+        pendingAvatarImportSpeakerIndex = speakerIndex
+        avatarImportMessage = nil
+        isAvatarImportSourceChooserPresented = true
+    }
+
+    func handleAvatarPhotoPickerItems(_ items: [PhotosPickerItem]) {
+        Task { @MainActor in
+            do {
+                let selected = Array(items.prefix(2))
+                var urls: [URL] = []
+                for (index, item) in selected.enumerated() {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    let role = index == 0 ? "Talking" : "Expression"
+                    let url = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("Taption-Avatar-\(UUID().uuidString)-\(role).png")
+                    try data.write(to: url, options: .atomic)
+                    urls.append(url)
+                }
+                avatarPhotoPickerItems = []
+                handleAvatarImportResult(.success(urls))
+            } catch {
+                avatarPhotoPickerItems = []
+                handleAvatarImportResult(.failure(error))
+            }
         }
     }
 

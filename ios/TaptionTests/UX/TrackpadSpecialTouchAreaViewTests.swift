@@ -142,4 +142,20 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(source.contains("? appUILocalization.text(descriptor.accessibilityLabel)"))
         #expect(source.components(separatedBy: ".disabled(!enabled)").count - 1 == 2)
     }
+
+    @Test func bottomLeftPlaybackWidgetButtonOpensMarkerAndMemo() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("id: \"marker_memo\""))
+        #expect(source.contains("systemName: \"flag.fill\""))
+        #expect(source.contains("accessibilityID: \"button.trackpad.special.marker_memo\""))
+        #expect(source.contains("AppUIStrings.playheadKnobAddMarkerMemoTitle"))
+    }
 }

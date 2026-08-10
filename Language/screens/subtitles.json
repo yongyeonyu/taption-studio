@@ -360,6 +360,36 @@
       "sourceLine": 72
     },
     {
+      "variable": "derived_subtitleeditlogdisplaypolicy_73_18a745e2",
+      "source": "VAD skipped",
+      "eng": "VAD skipped",
+      "kor": "VAD 건너뜀",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 73
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_75_1288227e",
+      "source": "VAD result",
+      "eng": "VAD result",
+      "kor": "VAD 결과",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 75
+    },
+    {
       "variable": "derived_subtitleeditlogdisplaypolicy_75_434eb26f",
       "source": "Imported",
       "eng": "Imported",
@@ -373,6 +403,51 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
       "sourceLine": 75
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_79_ee0ea1a2",
+      "source": "LoRA skipped",
+      "eng": "LoRA skipped",
+      "kor": "LoRA 건너뜀",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 79
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_81_bfc9851f",
+      "source": "LoRA refined",
+      "eng": "LoRA refined",
+      "kor": "LoRA 보정",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 81
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_85_c3268b79",
+      "source": "DL skipped",
+      "eng": "DL skipped",
+      "kor": "DL 건너뜀",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 85
     },
     {
       "variable": "derived_subtitleeditlogdisplaypolicy_86_5361e3f7",
@@ -390,6 +465,36 @@
       "sourceLine": 86
     },
     {
+      "variable": "derived_subtitleeditlogdisplaypolicy_87_33a506cf",
+      "source": "Needs review",
+      "eng": "Needs review",
+      "kor": "확인 필요",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 87
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_87_9f98722a",
+      "source": "DL refined",
+      "eng": "DL refined",
+      "kor": "DL 최종 보정",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 87
+    },
+    {
       "variable": "derived_subtitleeditlogdisplaypolicy_89_23b5a388",
       "source": "Whisper draft",
       "eng": "Whisper draft",
@@ -403,6 +508,21 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
       "sourceLine": 89
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_91_20a0af3e",
+      "source": "Cut snap skipped",
+      "eng": "Cut snap skipped",
+      "kor": "컷 스냅 건너뜀",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 91
     },
     {
       "variable": "derived_subtitleeditlogdisplaypolicy_92_7a046d2b",
@@ -420,6 +540,21 @@
       "sourceLine": 92
     },
     {
+      "variable": "derived_subtitleeditlogdisplaypolicy_93_72825b3a",
+      "source": "Cut snapped",
+      "eng": "Cut snapped",
+      "kor": "컷 경계 스냅",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 93
+    },
+    {
       "variable": "derived_subtitleeditlogdisplaypolicy_95_d2794d67",
       "source": "Whisper proof",
       "eng": "Whisper proof",
@@ -435,6 +570,21 @@
       "sourceLine": 95
     },
     {
+      "variable": "derived_subtitleeditlogdisplaypolicy_97_9d8613f0",
+      "source": "Speaker skipped",
+      "eng": "Speaker skipped",
+      "kor": "화자 인식 건너뜀",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 97
+    },
+    {
       "variable": "derived_subtitleeditlogdisplaypolicy_98_3499870c",
       "source": "Whisper large",
       "eng": "Whisper large",
@@ -448,6 +598,21 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
       "sourceLine": 98
+    },
+    {
+      "variable": "derived_subtitleeditlogdisplaypolicy_99_f35c4158",
+      "source": "Speaker assigned",
+      "eng": "Speaker assigned",
+      "kor": "화자 배정",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UX/Release/SubtitleEditLogDisplayPolicy.swift",
+      "sourceLine": 99
     },
     {
       "variable": "emptySubtitlesMessage",
@@ -1671,10 +1836,10 @@
       "zho": "N/A"
     },
     {
-      "variable": "subtitleRowReorderedMessage",
-      "source": "Subtitle row reordered.",
-      "eng": "Subtitle row reordered.",
-      "kor": "자막 순서를 변경했습니다.",
+      "variable": "subtitleRowMovedPositionAnnouncement",
+      "source": "Subtitle moved to position {position} of {count}.",
+      "eng": "Subtitle moved to position {position} of {count}.",
+      "kor": "자막을 {count}개 중 {position}번째 위치로 이동했습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1684,10 +1849,10 @@
       "zho": "N/A"
     },
     {
-      "variable": "subtitleRowMovedPositionAnnouncement",
-      "source": "Subtitle moved to position {position} of {count}.",
-      "eng": "Subtitle moved to position {position} of {count}.",
-      "kor": "자막을 {count}개 중 {position}번째 위치로 이동했습니다.",
+      "variable": "subtitleRowReorderedMessage",
+      "source": "Subtitle row reordered.",
+      "eng": "Subtitle row reordered.",
+      "kor": "자막 순서를 변경했습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

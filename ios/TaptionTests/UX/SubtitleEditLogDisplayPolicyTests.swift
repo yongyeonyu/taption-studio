@@ -102,4 +102,35 @@ struct SubtitleEditLogDisplayPolicyTests {
         )
         #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "   ") == nil)
     }
+
+    @Test
+    func analysisStagesExposeResultsSkipsAndReviewState() {
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "VAD result") == "VAD result")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "VAD skipped") == "VAD skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "LoRA final") == "LoRA refined")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "LoRA skipped") == "LoRA skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "DL final") == "DL refined")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "DL skipped") == "DL skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "cut boundary") == "Cut snapped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "cut snap skipped") == "Cut snap skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "speaker assigned") == "Speaker assigned")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "speaker skipped") == "Speaker skipped")
+        #expect(SubtitleEditLogDisplayPolicy.displayText(forSource: "review required") == "Needs review")
+    }
+
+    @Test
+    func contextIncludesCueFrameDurationAndSpeaker() {
+        let segment = SubtitleSegment(
+            index: 7,
+            start: 2,
+            end: 5,
+            text: "Context",
+            speaker: "S2"
+        )
+
+        #expect(
+            SubtitleEditLogDisplayPolicy.contextText(for: segment, fps: 30)
+                == "#7 · F60-150 · 3.00s · S2"
+        )
+    }
 }

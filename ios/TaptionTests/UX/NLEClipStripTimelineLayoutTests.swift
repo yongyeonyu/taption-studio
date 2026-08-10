@@ -1385,6 +1385,20 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!overlaySource.contains(".popover(isPresented: $isPresented"))
     }
 
+    @Test func videoCanvasOutsideDismissObservesWithoutCoveringMenuControls() throws {
+        let editorSource = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        let dismissSource = try sourceSlice(
+            in: editorSource,
+            from: "// Observe outside taps without placing transparent hit-test",
+            to: ".onPreferenceChange("
+        )
+
+        #expect(dismissSource.contains(".simultaneousGesture("))
+        #expect(dismissSource.contains("SpatialTapGesture("))
+        #expect(dismissSource.contains("!frame.contains(value.location)"))
+        #expect(!dismissSource.contains("outsideRectDismissOverlay("))
+    }
+
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {
         let source = try sourceText("Taption/UI/Release/TimelineViewportCanvas.swift")
 

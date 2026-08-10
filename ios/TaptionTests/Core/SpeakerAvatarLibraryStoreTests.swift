@@ -548,7 +548,7 @@ struct SpeakerAvatarLibraryStoreTests {
             baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
         )
         let imageSheetStore = makeImageSheetStore(
-            root: root.appendingPathComponent("Image Sheet", isDirectory: true),
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
             packStore: packStore
         )
 
@@ -577,8 +577,20 @@ struct SpeakerAvatarLibraryStoreTests {
         )
         let guideData = try Data(contentsOf: guideURL)
         #expect(guideData == SpeakerAvatarReferenceTemplate.pngData())
+        #expect(
+            try Data(contentsOf: imageSheetStore.guideDirectoryURL.appendingPathComponent(
+                SpeakerAvatarImageSheetStore.talkingTemplateFilename
+            )) == guideData
+        )
+        #expect(
+            try Data(contentsOf: imageSheetStore.guideDirectoryURL.appendingPathComponent(
+                SpeakerAvatarImageSheetStore.expressionTemplateFilename
+            )) == guideData
+        )
 
-        for descriptor in SpeakerAvatarBuiltInPacks.all {
+        let localizedNames = ["탭티", "화랑", "춘향", "윤복"]
+
+        for (descriptor, localizedName) in zip(SpeakerAvatarBuiltInPacks.all, localizedNames) {
             for kind in SpeakerAvatarPackKind.allCases {
                 let directory = imageSheetStore.basicDirectoryURL
                     .appendingPathComponent(kind == .talking ? "Talking" : "Expression")
@@ -589,9 +601,51 @@ struct SpeakerAvatarLibraryStoreTests {
                     try Data(contentsOf: copiedURL)
                         == Data(contentsOf: builtInSheetURL(kind, descriptor: descriptor))
                 )
+                #expect(
+                    try Data(contentsOf: directory.appendingPathComponent(localizedName + ".png"))
+                        == Data(contentsOf: copiedURL)
+                )
             }
         }
         #expect(packStore.importedManifests().isEmpty)
+    }
+
+    @Test func imageSheetSyncReportsTheExactInvalidFilenameAndProblem() throws {
+        let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-errors")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packStore = SpeakerAvatarPackStore(
+            baseDirectoryURL: root.appendingPathComponent("packs", isDirectory: true)
+        )
+        let imageSheetStore = makeImageSheetStore(
+            root: root.appendingPathComponent("Avatars", isDirectory: true),
+            packStore: packStore
+        )
+        try imageSheetStore.prepareWorkspace()
+
+        try Data(contentsOf: builtInSheetURL(.expression)).write(
+            to: imageSheetStore.expressionDirectoryURL.appendingPathComponent("Lonely.png"),
+            options: .atomic
+        )
+        try Data("not a png".utf8).write(
+            to: imageSheetStore.talkingDirectoryURL.appendingPathComponent("Broken.png"),
+            options: .atomic
+        )
+
+        let result = try imageSheetStore.synchronizeUserPacks()
+        #expect(result.manifests.isEmpty)
+        #expect(result.rejectedNames == ["Broken.png", "Lonely.png"])
+        #expect(result.rejectedIssues.contains(
+            SpeakerAvatarImageSheetSyncIssue(
+                filename: "Lonely.png",
+                problem: .missingTalkingSheet
+            )
+        ))
+        #expect(result.rejectedIssues.contains(
+            SpeakerAvatarImageSheetSyncIssue(
+                filename: "Broken.png",
+                problem: .validation(.unreadableSheet(.talking))
+            )
+        ))
     }
 
     @Test func talkingFilenameRegistersWithoutExpressionAndTalkingDeletionUnregisters() throws {

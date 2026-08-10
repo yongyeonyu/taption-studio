@@ -42,9 +42,11 @@ extension ContentViewModel {
                 lineIndex: lineIndex,
                 lineCount: lineCount
             )
-            subtitles[segmentIndex] = choice.isAutomatic
+            var updatedSubtitles = subtitles
+            updatedSubtitles[segmentIndex] = choice.isAutomatic
                 ? preanalyzingSpeakerAvatarPerformance(in: updated)
                 : updated
+            subtitles = updatedSubtitles
         case .speaker:
             var style = subtitleStyleSettings.normalized
             switch choice {

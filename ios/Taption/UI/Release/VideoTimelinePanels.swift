@@ -806,7 +806,7 @@ struct SubtitleSegmentsPanelView: View {
                     onTabTiming: {
                         dismissPortraitEditingForTouchpadInput()
                         callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
-                        logTrackpadSpecialAction("tab_timing")
+                        logTrackpadSpecialAction("marker_memo")
                     },
                     onScriptPrevious: {
                         triggerSpecialPrevious()
@@ -1042,7 +1042,7 @@ struct SubtitleSegmentsPanelView: View {
             onTabTiming: {
                 dismissPortraitEditingForTouchpadInput()
                 callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
-                logTrackpadSpecialAction("tab_timing")
+                logTrackpadSpecialAction("marker_memo")
             },
             onScriptPrevious: {
                 triggerSpecialPrevious()

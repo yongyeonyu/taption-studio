@@ -346,7 +346,7 @@ extension SubtitleEditorRowView {
                                         handleSubtitleTextTap(count: 1)
                                     },
                                     onDoubleTap: {
-                                        handleSubtitleTextTap(count: 2)
+                                        handleSubtitleTextDoubleTap()
                                     }
                                 )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -354,6 +354,15 @@ extension SubtitleEditorRowView {
                             }
 
                         }
+                        .modifier(
+                            SubtitleEditorTextReorderModifier(
+                                isEnabled: allowsContentEditing && !segment.isGap,
+                                onBegan: onRowReorderBegan,
+                                onChanged: onRowReorderChanged,
+                                onEnded: onRowReorderEnded,
+                                onCancelled: onRowReorderCancelled
+                            )
+                        )
                     }
                 }
                     .frame(
@@ -552,11 +561,21 @@ extension SubtitleEditorRowView {
     }
 
     var subtitleSourceLabelText: String? {
-        SubtitleEditLogDisplayPolicy.displayText(
+        guard editorInterfaceSettings.showsSubtitleEditLog else {
+            return nil
+        }
+        return SubtitleEditLogDisplayPolicy.displayText(
             forSource: segment.detail,
             hasUnsavedTimingChange: hasUnsavedTimingChange,
             hasUnsavedTextChange: hasUnsavedTextChange
         )
+    }
+
+    var subtitleSourceContextText: String? {
+        guard subtitleSourceLabelText != nil else {
+            return nil
+        }
+        return SubtitleEditLogDisplayPolicy.contextText(for: segment, fps: fps)
     }
 
     var subtitleSourceLabelColor: Color {
@@ -573,11 +592,17 @@ extension SubtitleEditorRowView {
     /// is also where the `label.subtitle_segment_edit_log` accessibility
     /// element now lives.
     var subtitleSourceLabelView: some View {
-        Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
-            .font(.system(size: 11, weight: .regular, design: .default))
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
+                .font(.system(size: 11, weight: .regular, design: .default))
+            if let subtitleSourceContextText {
+                Text(subtitleSourceContextText)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+            }
+        }
             .foregroundStyle(subtitleSourceLabelColor)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.62)
             .truncationMode(.tail)
             .frame(
                 width: SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth,
@@ -1762,6 +1787,55 @@ struct SubtitleRowSpeakerPickerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityIdentifier("button.subtitle_row.speaker_option.\(accessibilitySuffix)")
+    }
+}
+
+/// Touch reorder belongs only to the visible subtitle-text lane. Keeping this
+/// gesture off the row chrome preserves time-tag taps and long presses for the
+/// timing editor while ordinary vertical drags still scroll until the explicit
+/// hold completes.
+private struct SubtitleEditorTextReorderModifier: ViewModifier {
+    let isEnabled: Bool
+    let onBegan: () -> Void
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat?) -> Void
+    let onCancelled: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.4, maximumDistance: 18)
+                    .sequenced(
+                        before: DragGesture(
+                            minimumDistance: 0,
+                            coordinateSpace: .named(
+                                SubtitleEditorScrollCoordinateSpace.name
+                            )
+                        )
+                    )
+                    .onChanged { value in
+                        switch value {
+                        case .first(let isPressed):
+                            if isPressed { onBegan() }
+                        case .second(let didLongPress, let drag):
+                            guard didLongPress else { return }
+                            onBegan()
+                            if let drag { onChanged(drag.location.y) }
+                        }
+                    }
+                    .onEnded { value in
+                        switch value {
+                        case .second(let didLongPress, let drag) where didLongPress:
+                            onEnded(drag?.location.y)
+                        default:
+                            onCancelled()
+                        }
+                    }
+            )
+        } else {
+            content
+        }
     }
 }
 

@@ -54,61 +54,9 @@ private struct SubtitleEditorRowReorderModifier: ViewModifier {
         if enabled {
             content
                 .contentShape(Rectangle())
-                // The long press explicitly enters editor-row movement. The
-                // subsequent drag is resolved in the retained surface's
-                // viewport coordinate space, while ordinary short drags keep
-                // the list's normal scroll behavior.
-                .highPriorityGesture(
-                    LongPressGesture(
-                        minimumDuration: 0.4,
-                        maximumDistance: 18
-                    )
-                    .sequenced(
-                        before: DragGesture(
-                            minimumDistance: 0,
-                            coordinateSpace: .named(
-                                SubtitleEditorScrollCoordinateSpace.name
-                            )
-                        )
-                    )
-                    .onChanged { value in
-                        switch value {
-                        case .first(let isPressed):
-                            guard isPressed else { return }
-                            _ = coordinator.begin(
-                                movingID: segmentID,
-                                allRows: allRows,
-                                visibleRows: visibleRows,
-                                fps: fps,
-                                scrollDriver: scrollDriver
-                            )
-                        case .second(let didLongPress, let drag):
-                            guard didLongPress else { return }
-                            _ = coordinator.begin(
-                                movingID: segmentID,
-                                allRows: allRows,
-                                visibleRows: visibleRows,
-                                fps: fps,
-                                scrollDriver: scrollDriver
-                            )
-                            if let drag {
-                                coordinator.update(viewportY: drag.location.y)
-                            }
-                        }
-                    }
-                    .onEnded { value in
-                        switch value {
-                        case .second(let didLongPress, let drag)
-                            where didLongPress:
-                            if let drag {
-                                coordinator.update(viewportY: drag.location.y)
-                            }
-                            coordinator.finish(commit: onReorder)
-                        default:
-                            coordinator.cancel()
-                        }
-                    }
-                )
+                // Touch movement is intentionally owned by the subtitle-text
+                // lane. This row-level modifier keeps only the accessibility
+                // actions so time tags remain dedicated time-edit controls.
                 .accessibilityActions {
                     if let previous = accessibilityMoveDestination(offset: -1) {
                         Button(
@@ -1009,6 +957,12 @@ struct SubtitleEditorPanelView: View {
         .onDisappear {
             rowReorderCoordinator.cancel()
         }
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                guard rowReorderCoordinator.isActive else { return }
+                rowReorderCoordinator.cancel(canonicalRows: displayedSubtitles)
+            }
+        )
         .coordinateSpace(name: SubtitleEditorPanelCoordinateSpace.name)
         .onPreferenceChange(
             SubtitleSpeakerFilterMenuButtonFramePreferenceKey.self
@@ -1491,6 +1445,27 @@ struct SubtitleEditorPanelView: View {
                 markerForSegment: markerForSegment,
                 onMarkerFlagTap: onMarkerFlagTap,
                 onMarkerFlagDelete: onDeleteMarkersInSegment,
+                onRowReorderBegan: {
+                    _ = rowReorderCoordinator.begin(
+                        movingID: segment.id,
+                        allRows: subtitles,
+                        visibleRows: visibleRowsForReorder,
+                        fps: timelineMarkersFPS,
+                        scrollDriver: scrollDriver
+                    )
+                },
+                onRowReorderChanged: { viewportY in
+                    rowReorderCoordinator.update(viewportY: viewportY)
+                },
+                onRowReorderEnded: { viewportY in
+                    if let viewportY {
+                        rowReorderCoordinator.update(viewportY: viewportY)
+                    }
+                    rowReorderCoordinator.finish(commit: onReorderRow)
+                },
+                onRowReorderCancelled: {
+                    rowReorderCoordinator.cancel(canonicalRows: subtitles)
+                },
                 fps: timelineMarkersFPS
             )
             .equatable()

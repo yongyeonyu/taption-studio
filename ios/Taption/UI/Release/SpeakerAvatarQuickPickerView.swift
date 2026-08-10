@@ -8,6 +8,7 @@ struct SpeakerAvatarQuickPickerView: View {
     let onChoose: (SpeakerAvatarEditChoice, SpeakerAvatarEditScope) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var selectedPack: SpeakerAvatarPackKind = .talking
     @State private var scope: SpeakerAvatarEditScope = .cue
 
@@ -78,18 +79,37 @@ struct SpeakerAvatarQuickPickerView: View {
                 .pickerStyle(.segmented)
             }
 
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 6) {
-                    ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
-                        tileButton(tile: tile)
-                    }
+            if expressionOnly {
+                tileGrid
+            } else {
+                ScrollView {
+                    tileGrid
+                        .padding(.vertical, 2)
                 }
-                .padding(.vertical, 2)
             }
         }
         .padding(16)
-        .frame(minWidth: 320, idealWidth: 360, maxWidth: 420)
-        .frame(minHeight: expressionOnly ? 420 : 360, idealHeight: 440)
+        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+        .background(editorInterfaceSettings.palette.popupBackground)
+        .frame(
+            minWidth: expressionOnly ? 560 : 320,
+            idealWidth: expressionOnly ? 600 : 360,
+            maxWidth: expressionOnly ? 640 : 420
+        )
+        .frame(
+            minHeight: expressionOnly ? 700 : 360,
+            idealHeight: expressionOnly ? 710 : 440,
+            maxHeight: expressionOnly ? 720 : nil
+        )
+    }
+
+    private var tileGrid: some View {
+        LazyVGrid(columns: columns, spacing: expressionOnly ? 4 : 6) {
+            ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
+                tileButton(tile: tile)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: expressionOnly ? .infinity : nil)
     }
 
     private var speakerSlotIndex: Int? {
@@ -167,7 +187,11 @@ struct SpeakerAvatarQuickPickerView: View {
             VStack(spacing: 3) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08))
+                        .fill(
+                            isSelected
+                                ? editorInterfaceSettings.palette.controlAccentA.opacity(0.24)
+                                : editorInterfaceSettings.palette.cardBackground
+                        )
                     if let character {
                         SpeakerAvatarBadgeView(
                             token: SpeakerAvatarFrameToken.make(
@@ -175,7 +199,7 @@ struct SpeakerAvatarQuickPickerView: View {
                                 selection: selection
                             ),
                             accentColor: speakerAccentColor,
-                            size: 48,
+                            size: expressionOnly ? 60 : 48,
                             cropMode: settings.normalized.speakerAvatarProjectConfiguration.shape.cropMode,
                             showsBorder: speakerBorderStyle.isVisible,
                             backgroundColor: speakerBackgroundColor,
@@ -189,12 +213,21 @@ struct SpeakerAvatarQuickPickerView: View {
                     }
                     Text(String(tile))
                         .font(.caption2.monospacedDigit().weight(.bold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         .padding(3)
                         .background(.thinMaterial, in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
                 .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(
+                            isSelected
+                                ? editorInterfaceSettings.palette.controlAccentA
+                                : editorInterfaceSettings.palette.cardBorder,
+                            lineWidth: isSelected ? 2 : 1
+                        )
+                }
 
                 if selectedPack == .expression {
                     Text(expressionTitle(for: tile))
@@ -203,6 +236,7 @@ struct SpeakerAvatarQuickPickerView: View {
                         .minimumScaleFactor(0.65)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 22, alignment: .top)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
                 }
             }
         }
