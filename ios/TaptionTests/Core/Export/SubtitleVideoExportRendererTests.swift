@@ -253,7 +253,7 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.referenceVideoHeight == 1080)
     }
 
-    @Test func avatarBottomAndTextFirstBaselineResolveToTheSameRowCoordinate() {
+    @Test func avatarAndTextCentersResolveToTheSameRowCoordinate() {
         for input in [
             (textHeight: CGFloat(52), baseline: CGFloat(40), avatar: CGFloat(44)),
             (textHeight: CGFloat(36), baseline: CGFloat(28), avatar: CGFloat(52)),
@@ -264,10 +264,10 @@ struct SubtitleVideoExportRendererTests {
                 firstBaselineFromTop: input.baseline,
                 avatarSize: input.avatar
             )
-            let textBaselineY = metrics.textTopOffset + input.baseline
-            let avatarBottomY = metrics.avatarTopOffset + input.avatar
+            let textCenterY = metrics.textTopOffset + input.textHeight / 2
+            let avatarCenterY = metrics.avatarTopOffset + input.avatar / 2
 
-            #expect(textBaselineY == avatarBottomY)
+            #expect(textCenterY == avatarCenterY)
             #expect(metrics.rowHeight >= input.textHeight)
             #expect(metrics.rowHeight >= metrics.avatarTopOffset + input.avatar)
         }

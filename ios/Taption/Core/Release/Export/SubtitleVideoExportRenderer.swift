@@ -136,20 +136,16 @@ nonisolated struct SubtitleVideoExportBaselineRowMetrics: Equatable, Sendable {
 
     static func resolve(
         textHeight: CGFloat,
-        firstBaselineFromTop: CGFloat,
+        firstBaselineFromTop _: CGFloat,
         avatarSize: CGFloat
     ) -> SubtitleVideoExportBaselineRowMetrics {
         let safeTextHeight = max(0, textHeight)
-        let safeBaseline = min(safeTextHeight, max(0, firstBaselineFromTop))
         let safeAvatarSize = max(0, avatarSize)
-        let aboveBaseline = max(safeBaseline, safeAvatarSize)
-        let belowBaseline = max(0, safeTextHeight - safeBaseline)
+        let rowHeight = max(safeTextHeight, safeAvatarSize)
         return SubtitleVideoExportBaselineRowMetrics(
-            textTopOffset: max(0, aboveBaseline - safeBaseline),
-            avatarTopOffset: safeAvatarSize == 0
-                ? 0
-                : max(0, aboveBaseline - safeAvatarSize),
-            rowHeight: max(safeTextHeight, aboveBaseline + belowBaseline)
+            textTopOffset: max(0, (rowHeight - safeTextHeight) / 2),
+            avatarTopOffset: safeAvatarSize == 0 ? 0 : max(0, (rowHeight - safeAvatarSize) / 2),
+            rowHeight: rowHeight
         )
     }
 }
@@ -1016,9 +1012,7 @@ enum SubtitleVideoExportRenderer {
         if !cue.lines.isEmpty {
             return cue.lines.reduce(into: 0) { count, line in
                 let hasAvatar = line.avatarToken?.isEmpty == false
-                let avatarSize = hasAvatar
-                    ? max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
-                    : 0
+                let avatarSize = resolvedAvatarSize(hasAvatar: hasAvatar, style: style)
                 let avatarGap = hasAvatar ? max(6, avatarSize * 0.22) : 0
                 let textWidth = max(24, style.maxTextWidth - avatarSize - avatarGap)
                 count += physicalLineCount(
@@ -1583,9 +1577,7 @@ enum SubtitleVideoExportRenderer {
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let marginX = style.backgroundMargin
         let avatarImage = exportAvatarImage(for: cue.avatarToken, cache: avatarCache)
-        let avatarSize = avatarImage == nil
-            ? 0
-            : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
+        let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
         let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
         let avatarBlockWidth = avatarImage == nil ? 0 : avatarSize + avatarGap
         let textMeasurementWidth = max(24, style.maxTextWidth - avatarBlockWidth)
@@ -1738,9 +1730,7 @@ enum SubtitleVideoExportRenderer {
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { line -> RenderedLineLayout in
                 let avatarImage = exportAvatarImage(for: line.avatarToken, cache: avatarCache)
-                let avatarSize = avatarImage == nil
-                    ? 0
-                    : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
+                let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
                 let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
                 let textMeasurementWidth = max(24, style.maxTextWidth - (avatarSize + avatarGap))
                 let prefixSpan = prefixSpanPlan(for: line, style: style)
@@ -2247,6 +2237,21 @@ enum SubtitleVideoExportRenderer {
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         let baselineFromTop = textSize.height - origins[0].y
         return min(textSize.height, max(0, baselineFromTop))
+    }
+
+    /// The avatar is intentionally larger than the caption font and shares the
+    /// text row's visual center. This matches the player reference where the
+    /// avatar fills the requested outer circle instead of floating above the
+    /// Korean text line on its typographic baseline.
+    private nonisolated static func resolvedAvatarSize(
+        hasAvatar: Bool,
+        style: RenderStyle
+    ) -> CGFloat {
+        guard hasAvatar else { return 0 }
+        return max(
+            18,
+            min(CTFontGetSize(style.font) * 1.48, style.renderHeight * 0.42)
+        )
     }
 
     private nonisolated static func physicalLineCount(
