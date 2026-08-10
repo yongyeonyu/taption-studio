@@ -222,7 +222,7 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect((previewData as Data) == (stillData as Data))
     }
 
-    @Test func avatarBottomAlignsWithKoreanSubtitleBaseline() throws {
+    @Test func avatarCentersWithKoreanSubtitleText() throws {
         var settings = paritySettings
         settings.alignment = .left
         settings.verticalOffset = 0
@@ -270,12 +270,12 @@ struct VideoPlayerSubtitleExportParityTests {
         let avatarInk = try inkProfile(of: avatarBand)
         let textInk = try inkProfile(of: textBand)
 
-        let baselineY = avatarRegion.maxY
-        // Raster ink may extend a few pixels below its typographic baseline.
-        // Keep the avatar bottom close to that ink edge in either direction;
-        // the pure row-metrics test proves exact baseline equality.
-        #expect(abs(baselineY - textInk.bounds.maxY) <= avatarRegion.height * 0.25)
-        #expect(avatarInk.bounds.midY < textInk.bounds.midY)
+        // The player and export share one raster. Keep the enlarged avatar on
+        // the same visual center line as the text instead of lifting it to a
+        // typographic-baseline bottom alignment.
+        #expect(abs(avatarRegion.midY - textInk.bounds.midY) <= avatarRegion.height * 0.25)
+        #expect(avatarRegion.height > textInk.bounds.height)
+        #expect(abs(avatarInk.bounds.midY - textInk.bounds.midY) <= avatarRegion.height * 0.25)
     }
 
     @MainActor

@@ -518,6 +518,7 @@ struct SubtitleStylePopupView: View {
             if selectedTab == .speaker {
                 speakerPreviewOutputOptionsMenu
                     .padding(8)
+                    .zIndex(2)
             }
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
@@ -617,12 +618,12 @@ struct SubtitleStylePopupView: View {
                 size: TaptionTypographyMetrics.metadataFontSize,
                 weight: .medium
             ))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             .padding(.horizontal, 8)
             .frame(height: 30)
-            .background(editorInterfaceSettings.palette.chromeWash(0.72))
+            .background(editorInterfaceSettings.palette.subtleControlFill)
             .taptionSoftControlChrome(
-                border: editorInterfaceSettings.palette.chromeOutline(0.18)
+                border: editorInterfaceSettings.palette.subtleControlStroke
             )
         }
         .buttonStyle(.plain)
