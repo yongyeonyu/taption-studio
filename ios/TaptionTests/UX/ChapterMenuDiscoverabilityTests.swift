@@ -179,7 +179,9 @@ struct ChapterMenuDiscoverabilityTests {
             to: "@ViewBuilder"
         )
         #expect(helper.contains(".disabled(!isEnabled)"))
-        #expect(footer.contains("editorInterfaceSettings.palette"))
+        #expect(footer.contains("editorInterfaceSettings.palette.accentOnPrimary"))
+        #expect(footer.contains("editorInterfaceSettings.palette.clipEmphasisAccent"))
+        #expect(!footer.contains("entries.isEmpty ?"))
         #expect(!footer.contains("Color(red:"))
         #expect(!footer.contains("#colorLiteral"))
     }
