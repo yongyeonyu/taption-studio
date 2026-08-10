@@ -153,6 +153,9 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
     let wordTimestampAlignmentRuns: Int?
     /// Whether the loaded decoder exposes alignment heads at all.
     let wordTimestampsSupported: Bool?
+    /// Exact engine/model/hash/parameter identity for the boundary evidence in
+    /// `wordBoundaries`. Kept independent from subtitle text and timing values.
+    let wordBoundaryProvenance: SpeechAnalysisProvenance?
 
     static let inactive = SubtitleTimingRefinementContext(
         policy: .disabled,
@@ -166,7 +169,8 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         windowRange: nil,
         wordTimestampElapsed: nil,
         wordTimestampAlignmentRuns: nil,
-        wordTimestampsSupported: nil
+        wordTimestampsSupported: nil,
+        wordBoundaryProvenance: nil
     )
 
     init(
@@ -181,7 +185,8 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         windowRange: RecognitionTimeRange? = nil,
         wordTimestampElapsed: TimeInterval? = nil,
         wordTimestampAlignmentRuns: Int? = nil,
-        wordTimestampsSupported: Bool? = nil
+        wordTimestampsSupported: Bool? = nil,
+        wordBoundaryProvenance: SpeechAnalysisProvenance? = nil
     ) {
         self.policy = policy
         self.languageTag = languageTag
@@ -197,6 +202,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         self.wordTimestampElapsed = wordTimestampElapsed
         self.wordTimestampAlignmentRuns = wordTimestampAlignmentRuns
         self.wordTimestampsSupported = wordTimestampsSupported
+        self.wordBoundaryProvenance = wordBoundaryProvenance
     }
 
     var isActive: Bool {
@@ -217,7 +223,8 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
             windowRange: windowRange,
             wordTimestampElapsed: wordTimestampElapsed,
             wordTimestampAlignmentRuns: wordTimestampAlignmentRuns,
-            wordTimestampsSupported: wordTimestampsSupported
+            wordTimestampsSupported: wordTimestampsSupported,
+            wordBoundaryProvenance: wordBoundaryProvenance
         )
     }
 
@@ -240,7 +247,8 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
             windowRange: windowRange,
             wordTimestampElapsed: elapsed,
             wordTimestampAlignmentRuns: alignmentRuns,
-            wordTimestampsSupported: supported
+            wordTimestampsSupported: supported,
+            wordBoundaryProvenance: wordBoundaryProvenance
         )
     }
 }
@@ -276,6 +284,7 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
     var wordTimestampElapsed: TimeInterval?
     var wordTimestampAlignmentRuns: Int?
     var wordTimestampsSupported: Bool?
+    var wordBoundaryProvenance: SpeechAnalysisProvenance?
     var dlTimingProfileID: String?
     var dlTimingPolicyVersion: String?
     var dlTimingSourceSHA256: String?
@@ -326,6 +335,12 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
         }
         if let wordTimestampsSupported {
             fields["word_timestamps_supported"] = .bool(wordTimestampsSupported)
+        }
+        if let wordBoundaryProvenance {
+            fields.merge(
+                wordBoundaryProvenance.automationFields(prefix: "word_boundary"),
+                uniquingKeysWith: { _, new in new }
+            )
         }
         fields["dl_timing_profile_applied"] = .bool(dlTimingProfileID != nil)
         if let dlTimingProfileID {
@@ -393,6 +408,7 @@ nonisolated enum SubtitleTimingRefinementPipeline {
         metrics.wordTimestampElapsed = context.wordTimestampElapsed
         metrics.wordTimestampAlignmentRuns = context.wordTimestampAlignmentRuns
         metrics.wordTimestampsSupported = context.wordTimestampsSupported
+        metrics.wordBoundaryProvenance = context.wordBoundaryProvenance
         metrics.dlTimingProfileID = context.dlTimingProfile?.profileID
         metrics.dlTimingPolicyVersion = context.dlTimingProfile?.policyVersion
         metrics.dlTimingSourceSHA256 = context.dlTimingProfile?.sourceSHA256

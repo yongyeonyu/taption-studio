@@ -588,6 +588,10 @@ final class ContentViewModel: ObservableObject {
     /// captured so a project save can export the analysis as a project asset
     /// (`AISSProjectVADAssetStore`). Plain var — not render state.
     var waveformVADProjectAssetResolvedCacheKey: String?
+    /// Reopen-safe audit metadata for the current project's speech/silence and
+    /// word-boundary results. Plain metadata; never contains media or subtitle
+    /// text and does not trigger editor rendering.
+    var speechAnalysisProvenances: [SpeechAnalysisProvenance] = []
     var waveformPeaks: [Float] {
         get { waveformPresentationStore.state.peaks }
         set {

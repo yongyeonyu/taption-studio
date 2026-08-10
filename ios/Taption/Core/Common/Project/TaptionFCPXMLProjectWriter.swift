@@ -79,6 +79,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         waveformVADSettings: WaveformVADSensitivitySettings = .default,
         waveformVADEnabled: Bool = false,
         waveformVADNoiseSuppressionEnabled: Bool = false,
+        speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         createsSubtitleBackup: Bool = true,
@@ -193,6 +194,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 waveformVADSettings: waveformVADSettings,
                 waveformVADEnabled: waveformVADEnabled,
                 waveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
+                speechAnalysisProvenances: speechAnalysisProvenances,
                 markers: markers,
                 referenceTracks: referenceTracks,
                 clips: clips.map {
@@ -574,6 +576,9 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     let waveformVADSettings: WaveformVADSensitivitySettings
     let waveformVADEnabled: Bool
     let waveformVADNoiseSuppressionEnabled: Bool
+    /// Optional so projects saved before provenance v1 continue to decode.
+    /// Entries contain no media path or recognized text.
+    let speechAnalysisProvenances: [SpeechAnalysisProvenance]?
     /// User-created timeline markers, including their memo text. Optional on
     /// decode so projects written before marker persistence remain valid.
     let markers: [AISSProjectMarker]?
@@ -590,6 +595,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         waveformVADSettings: WaveformVADSensitivitySettings,
         waveformVADEnabled: Bool,
         waveformVADNoiseSuppressionEnabled: Bool,
+        speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         markers: [AISSProjectMarker],
         referenceTracks: [ReferenceTrackState],
         clips: [ClipState]
@@ -605,6 +611,9 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         self.waveformVADSettings = waveformVADSettings
         self.waveformVADEnabled = waveformVADEnabled
         self.waveformVADNoiseSuppressionEnabled = waveformVADNoiseSuppressionEnabled
+        self.speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+            speechAnalysisProvenances
+        )
         self.markers = markers
         self.referenceTracks = referenceTracks
         self.clips = clips
@@ -622,6 +631,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         case waveformVADSettings = "waveform_vad_settings"
         case waveformVADEnabled = "waveform_vad_enabled"
         case waveformVADNoiseSuppressionEnabled = "waveform_vad_noise_suppression_enabled"
+        case speechAnalysisProvenances = "speech_analysis_provenances"
         case markers = "timeline_markers"
         case referenceTracks = "reference_subtitle_tracks"
         case clips = "project_graph_clips"

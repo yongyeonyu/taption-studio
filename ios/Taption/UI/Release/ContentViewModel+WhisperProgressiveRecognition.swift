@@ -715,6 +715,15 @@ extension ContentViewModel {
             )
             fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
         }
+        if packet.isFinal {
+            registerSpeechAnalysisProvenances(packet.speechAnalysisProvenances)
+        }
+        for (index, provenance) in packet.speechAnalysisProvenances.enumerated() {
+            fields.merge(
+                provenance.automationFields(prefix: "speech_analysis_\(index)"),
+                uniquingKeysWith: { _, new in new }
+            )
+        }
         fields.merge(
             plan.dlFinalTimingMetrics.automationFields,
             uniquingKeysWith: { _, new in new }

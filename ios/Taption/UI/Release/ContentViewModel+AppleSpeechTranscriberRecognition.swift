@@ -252,6 +252,9 @@ extension ContentViewModel {
                 duration: duration,
                 resolvedLocaleIdentifier: output.resolvedLocaleIdentifier,
                 audioPreprocessingMetrics: extractionResult.preprocessingMetrics,
+                timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
+                    ? nleTimelinePrimaryFPS
+                    : nil,
                 usesDL: usesDL
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
@@ -403,6 +406,7 @@ extension ContentViewModel {
         duration: TimeInterval,
         resolvedLocaleIdentifier: String,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
+        timelineFramesPerSecond: Double? = nil,
         usesDL: Bool = true
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let jobID = UUID()
@@ -459,6 +463,12 @@ extension ContentViewModel {
             dlTimingProfile: usesDL
                 ? SubtitleDLTimingProfile.forLanguageTag(resolvedLocaleIdentifier)
                 : nil,
+            speechAnalysisProvenances: [
+                SpeechAnalysisKnownArtifacts.appleSpeechWordBoundaries(
+                    languageTag: resolvedLocaleIdentifier,
+                    sourceFPS: timelineFramesPerSecond
+                )
+            ],
             audioPreprocessingMetrics: audioPreprocessingMetrics
         )
     }

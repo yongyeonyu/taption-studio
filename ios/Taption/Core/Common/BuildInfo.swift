@@ -4,7 +4,7 @@ import Foundation
 /// be tied to the exact source it was built from. The app target generates the
 /// resource from Git on every build; these values are never hand-maintained.
 enum BuildInfo {
-    private static let provenance: [String: String] = {
+    private nonisolated static let provenance: [String: String] = {
         guard let url = Bundle.main.url(
             forResource: "TaptionBuildProvenance",
             withExtension: "plist"
@@ -21,11 +21,11 @@ enum BuildInfo {
     }()
 
     /// Full Git SHA, with `-dirty` only for a build made from tracked edits.
-    static let commitSHA = provenance["commit_sha"] ?? "unavailable"
+    nonisolated static let commitSHA = provenance["commit_sha"] ?? "unavailable"
 
     /// Branch plus short SHA for quick visual identification in a device log.
-    static let buildTag = provenance["build_tag"] ?? "unavailable"
+    nonisolated static let buildTag = provenance["build_tag"] ?? "unavailable"
 
     /// Commit date (yyyy-MM-dd).
-    static let sourceDate = provenance["source_date"] ?? "unavailable"
+    nonisolated static let sourceDate = provenance["source_date"] ?? "unavailable"
 }

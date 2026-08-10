@@ -372,6 +372,45 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.speechEdgeSnapCount == 0)
     }
 
+    @Test func deterministicWordBoundaryFixtureReportsMAEWithoutChangingText() {
+        let expectedStart = 0.92
+        let expectedEnd = 2.08
+        // Keep this fixture below the CPS repair threshold so it measures only
+        // decoder-boundary snapping rather than the independent readability rail.
+        let original = packet(1.00, 2.00, "Text stays")
+        let result = SubtitleTimingRefinementPipeline.refined(
+            [original],
+            profile: .genericInitial,
+            context: context(
+                words: [
+                    SubtitleWordTiming(
+                        start: expectedStart,
+                        end: expectedEnd,
+                        probability: 0.9
+                    )
+                ],
+                fps: 25
+            )
+        )
+        let refined = result.packets[0]
+        let baselineMAE = (
+            abs(original.start - expectedStart) + abs(original.end - expectedEnd)
+        ) / 2
+        let refinedMAE = (
+            abs(refined.start - expectedStart) + abs(refined.end - expectedEnd)
+        ) / 2
+
+        #expect(refined.text == original.text)
+        #expect(refinedMAE < baselineMAE)
+        #expect(refinedMAE < 1e-9)
+        print(
+            "BENCHMARK word_boundary_synthetic fps=25 "
+                + "baseline_mae_sec=\(baselineMAE) refined_mae_sec=\(refinedMAE) "
+                + "baseline_mae_frames=\(baselineMAE * 25) "
+                + "refined_mae_frames=\(refinedMAE * 25) text_unchanged=true"
+        )
+    }
+
     @Test func anEdgeIsNeverMovedFartherThanTheMaximumShiftRail() {
         var policy = SubtitleTimingPolicy.shippingDefault
         policy = SubtitleTimingPolicy(

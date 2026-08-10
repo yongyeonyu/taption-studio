@@ -1439,6 +1439,7 @@ enum AudioWaveformSpeechExtractor {
         framesPerSecondHint: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
         noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
         waveformProgressFractionHandler: (@Sendable (Double) -> Void)? = nil,
         speechProgressHandler: (@Sendable (Double) -> Void)? = nil
@@ -1448,8 +1449,18 @@ enum AudioWaveformSpeechExtractor {
             speech: AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: 0,
-                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+                detectorLabel: AudioSpeechRegionExtractor.detectorLabel(
+                    noiseSuppressionEnabled: noiseSuppressionEnabled
+                ),
+                detectorSource: AudioSpeechRegionExtractor.detectorSource(
+                    noiseSuppressionEnabled: noiseSuppressionEnabled
+                ),
+                provenance: AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: sensitivitySettings,
+                    noiseSuppressionEnabled: noiseSuppressionEnabled,
+                    fusionStrategy: fusionStrategy,
+                    sourceFPS: framesPerSecondHint
+                )
             )
         )
 
@@ -1469,7 +1480,8 @@ enum AudioWaveformSpeechExtractor {
                         speechRanges: [],
                         duration: duration,
                         detectorLabel: fallback.speech.detectorLabel,
-                        detectorSource: fallback.speech.detectorSource
+                        detectorSource: fallback.speech.detectorSource,
+                        provenance: fallback.speech.provenance
                     )
                 )
             }
@@ -1501,6 +1513,7 @@ enum AudioWaveformSpeechExtractor {
                             extractionPolicy: extractionPolicy,
                             sensitivitySettings: sensitivitySettings.normalized,
                             noiseSuppressionEnabled: noiseSuppressionEnabled,
+                            fusionStrategy: fusionStrategy,
                             waveformProgressHandler: normalizedWaveformProgressHandler,
                             waveformProgressFractionHandler: waveformProgressFractionHandler,
                             speechProgressHandler: speechProgressHandler
@@ -1511,8 +1524,17 @@ enum AudioWaveformSpeechExtractor {
                     }
                 }
             }
+            let resolvedSourceFPS = timelineMapper.isFrameGridResolved
+                ? timelineMapper.framesPerSecond
+                : nil
+            let sourcedResult = AudioWaveformSpeechExtractionResult(
+                waveform: result.waveform,
+                speech: result.speech.withProvenance(
+                    result.speech.provenance.withSourceFPS(resolvedSourceFPS)
+                )
+            )
             return timelineMapper.normalizing(
-                result,
+                sourcedResult,
                 waveformPointsPerSecond: extractionPolicy.pointsPerSecond
             )
         } catch {
@@ -1527,6 +1549,7 @@ enum AudioWaveformSpeechExtractor {
         extractionPolicy: AudioWaveformExtractor.ExtractionPolicy,
         sensitivitySettings: WaveformVADSensitivitySettings,
         noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
         waveformProgressFractionHandler: (@Sendable (Double) -> Void)? = nil,
         speechProgressHandler: (@Sendable (Double) -> Void)?
@@ -1538,16 +1561,31 @@ enum AudioWaveformSpeechExtractor {
             outputSettings: pcmOutputSettings(),
             exceptionMessage: &exceptionMessage
         ) else {
-            return emptyResult(duration: duration)
+            return emptyResult(
+                duration: duration,
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         }
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else {
-            return emptyResult(duration: duration)
+            return emptyResult(
+                duration: duration,
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         }
 
         reader.add(output)
         guard reader.startReading() else {
-            return emptyResult(duration: duration)
+            return emptyResult(
+                duration: duration,
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         }
 
         let points = AudioWaveformExtractor.waveformPointCount(
@@ -1607,7 +1645,12 @@ enum AudioWaveformSpeechExtractor {
 
         if Task.isCancelled {
             reader.cancelReading()
-            return emptyResult(duration: duration)
+            return emptyResult(
+                duration: duration,
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         }
 
         BackgroundAnalysisInteractionGate.shared.pauseBackgroundThreadUntilInteractionEnds()
@@ -1617,7 +1660,8 @@ enum AudioWaveformSpeechExtractor {
             sampleRate: detectorSampleRate,
             durationLimit: duration,
             sensitivitySettings: sensitivitySettings,
-            noiseSuppressionEnabled: noiseSuppressionEnabled
+            noiseSuppressionEnabled: noiseSuppressionEnabled,
+            fusionStrategy: fusionStrategy
         )
         return AudioWaveformSpeechExtractionResult(waveform: waveform, speech: speech)
     }
@@ -1628,27 +1672,41 @@ enum AudioWaveformSpeechExtractor {
         durationLimit: TimeInterval,
         sensitivitySettings: WaveformVADSensitivitySettings,
         noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault,
         detectSpeechRanges: (
             [Int16],
             Int,
             TimeInterval,
-            WaveformVADSensitivitySettings
-        ) throws -> AudioSpeechRegionExtractionResult = { samples, sampleRate, durationLimit, sensitivitySettings in
+            WaveformVADSensitivitySettings,
+            Bool,
+            AudioSpeechRegionFusionStrategy
+        ) throws -> AudioSpeechRegionExtractionResult = { samples, sampleRate, durationLimit, sensitivitySettings, noiseSuppressionEnabled, fusionStrategy in
             try AudioSpeechRegionExtractor.detectSpeechRanges(
                 fromMonoPCMInt16: samples,
                 sampleRate: sampleRate,
                 durationLimit: durationLimit,
-                sensitivitySettings: sensitivitySettings
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
             )
         }
     ) -> AudioSpeechRegionExtractionResult {
         do {
-            let analysisSamples = noiseSuppressionEnabled
-                ? try WebRTCAPMNoiseSuppressor.process(samples, sampleRate: sampleRate)
-                : samples
-            return try detectSpeechRanges(analysisSamples, sampleRate, durationLimit, sensitivitySettings)
+            return try detectSpeechRanges(
+                samples,
+                sampleRate,
+                durationLimit,
+                sensitivitySettings,
+                noiseSuppressionEnabled,
+                fusionStrategy
+            )
         } catch {
-            return emptySpeechResult(duration: durationLimit)
+            return emptySpeechResult(
+                duration: durationLimit,
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         }
     }
 
@@ -1768,19 +1826,43 @@ enum AudioWaveformSpeechExtractor {
         return settings
     }
 
-    private static func emptyResult(duration: TimeInterval) -> AudioWaveformSpeechExtractionResult {
+    private static func emptyResult(
+        duration: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy
+    ) -> AudioWaveformSpeechExtractionResult {
         AudioWaveformSpeechExtractionResult(
             waveform: WaveformPeakResult(waveform: [], duration: duration),
-            speech: emptySpeechResult(duration: duration)
+            speech: emptySpeechResult(
+                duration: duration,
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         )
     }
 
-    private static func emptySpeechResult(duration: TimeInterval) -> AudioSpeechRegionExtractionResult {
+    private static func emptySpeechResult(
+        duration: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy
+    ) -> AudioSpeechRegionExtractionResult {
         AudioSpeechRegionExtractionResult(
             speechRanges: [],
             duration: duration,
-            detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-            detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+            detectorLabel: AudioSpeechRegionExtractor.detectorLabel(
+                noiseSuppressionEnabled: noiseSuppressionEnabled
+            ),
+            detectorSource: AudioSpeechRegionExtractor.detectorSource(
+                noiseSuppressionEnabled: noiseSuppressionEnabled
+            ),
+            provenance: AudioSpeechRegionExtractor.provenance(
+                sensitivitySettings: sensitivitySettings,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
+                fusionStrategy: fusionStrategy
+            )
         )
     }
 

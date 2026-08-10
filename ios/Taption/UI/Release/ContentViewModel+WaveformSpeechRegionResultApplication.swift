@@ -2,6 +2,19 @@ import Foundation
 
 extension ContentViewModel {
 
+        /// Replaces only the purposes represented by `values`, preserving VAD
+        /// evidence while a final transcript installs word-boundary evidence
+        /// (and vice versa). Empty input is intentionally a no-op.
+        func registerSpeechAnalysisProvenances(_ values: [SpeechAnalysisProvenance]) {
+            let normalized = SpeechAnalysisProvenance.normalized(values)
+            guard !normalized.isEmpty else { return }
+            let purposes = Set(normalized.map(\.purpose))
+            speechAnalysisProvenances.removeAll { purposes.contains($0.purpose) }
+            speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+                speechAnalysisProvenances + normalized
+            )
+        }
+
         func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
             // Same 660 attribution reason as the waveform apply: this path
             // writes a ROOT `@Published` (`waveformSpeechRanges`), so when it
@@ -30,6 +43,7 @@ extension ContentViewModel {
             }
 
             let rawRanges = result.extraction.speechRanges
+            registerSpeechAnalysisProvenances([result.extraction.provenance])
             waveformSpeechRanges = snapAndMergeSpeechRanges(from: rawRanges, fps: videoState.normalizedFPS)
             waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
                 ? .empty(requestID: result.requestID, detectorLabel: result.extraction.detectorLabel)
@@ -53,9 +67,7 @@ extension ContentViewModel {
                 fps: videoState.normalizedFPS,
                 speechRanges: waveformSpeechRanges
             )
-            logAutomation(
-                "waveform_speech_region_loaded",
-                fields: [
+            var fields: [String: AutomationLogValue] = [
                     "filename": .string(filename),
                     "range_count": .int(waveformSpeechRanges.count),
                     "duration": .double(result.extraction.duration),
@@ -68,7 +80,11 @@ extension ContentViewModel {
                     "state": .string(waveformSpeechRegionLoadState.accessibilityValue),
                     "status": .string(waveformSpeechRanges.isEmpty ? "empty" : "ok")
                 ]
+            fields.merge(
+                result.extraction.provenance.automationFields(prefix: "vad"),
+                uniquingKeysWith: { _, new in new }
             )
+            logAutomation("waveform_speech_region_loaded", fields: fields)
             ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
         }
 

@@ -79,7 +79,12 @@ final class AudioVideoAbsoluteFrameMapperTests: XCTestCase {
                 speechRanges: [WaveformSpeechRange(start: 45, end: 90)],
                 duration: 120,
                 detectorLabel: "test",
-                detectorSource: "test"
+                detectorSource: "test",
+                provenance: AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: .default,
+                    noiseSuppressionEnabled: false,
+                    sourceFPS: framesPerSecond
+                )
             )
         )
 
@@ -88,5 +93,7 @@ final class AudioVideoAbsoluteFrameMapperTests: XCTestCase {
         XCTAssertEqual(speech.speechRanges.count, 1)
         XCTAssertEqual(speech.speechRanges.first?.start ?? -1, 45, accuracy: 0.000_000_001)
         XCTAssertEqual(speech.speechRanges.first?.end ?? -1, 90, accuracy: 0.000_000_001)
+        XCTAssertEqual(speech.provenance.sourceFPS ?? -1, framesPerSecond, accuracy: 0.000_000_001)
+        XCTAssertEqual(speech.provenance.strategyID, "webrtc_energy_intersection_fallback")
     }
 }

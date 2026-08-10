@@ -9,6 +9,9 @@
 - **standalone VAD:** `ios/Taption/Core/Release/Speech/ThirdParty/libfvad/`로 vendored 된
   WebRTC-family BSD VAD subset. 래퍼는 `VoiceInputWebRTCVADBridge.h/.c` +
   `VoiceInputWebRTCVAD.swift`. full WebRTC stack은 가져오지 않는다.
+  - upstream `dpirch/libfvad` commit
+    `532ab666c20d3cfda38bca63abbb0f152706c369` (`v1.0-14-g532ab66`)와 vendored
+    payload SHA-256은 `libfvad/SOURCE.md`에 pin한다.
   - detector label `WebRTC VAD (BSD)`, 기본 aggressiveness mode `2`, 기본 frame window
     `20ms`, 지원 sample rate `8000/16000/32000/48000`
     (`VoiceInputWebRTCVADBackend`). 값의 진실은 코드이며 여기 수치는 참고다.
@@ -51,8 +54,6 @@
 
 ## 미해결
 
-- vendored libfvad 트리에 upstream commit/tag를 적은 pin 파일(`SOURCE.md` 류)이 **없다**
-  (대조: APM은 tag·commit·바이너리 SHA-256을 pin). 어떤 upstream snapshot인지 미확인.
 - vendored source를 계속 Xcode target source로 둘지, Swift package로 정리할지 미결정.
 
 ## 참고 소스

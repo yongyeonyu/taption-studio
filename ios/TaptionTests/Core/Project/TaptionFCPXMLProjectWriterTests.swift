@@ -57,6 +57,27 @@ struct TaptionFCPXMLProjectWriterTests {
         )
 
         let fcpxmlURL = dir.appendingPathComponent("MyProject.fcpxml")
+        let wordBoundaryProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fixture_alignment",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "word_boundary_alignment",
+                    engineID: "fixture-engine",
+                    engineVersion: "1",
+                    modelID: "fixture-model",
+                    modelVersion: "1",
+                    artifactSHA256: String(repeating: "a", count: 64),
+                    codeLicense: "MIT",
+                    modelLicense: "MIT",
+                    source: "fixture"
+                )
+            ],
+            parameters: [SpeechAnalysisParameter(key: "word_timestamps", value: "true")]
+        )
         let result = try TaptionFCPXMLProjectWriter().write(
             to: fcpxmlURL,
             video: video,
@@ -64,7 +85,8 @@ struct TaptionFCPXMLProjectWriterTests {
             clips: clips,
             environment: env,
             styleSettings: SubtitleStyleSettings(),
-            markers: markers
+            markers: markers,
+            speechAnalysisProvenances: [wordBoundaryProvenance]
         )
 
         // Canonical FCPXML and all required assets exist with the expected names.
@@ -99,6 +121,7 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.editor?.subtitleStorage == "external_srt")
         #expect(decoded.media?.mediaSource == "file")
         #expect(state.markers == markers)
+        #expect(state.speechAnalysisProvenances == [wordBoundaryProvenance])
     }
 
     @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {

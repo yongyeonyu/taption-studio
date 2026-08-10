@@ -175,6 +175,7 @@ actor WaveformAsyncSpeechRegionMemoizer {
                 * MemoryLayout<WaveformSpeechRange>.stride
             + result.detectorLabel.utf8.count
             + result.detectorSource.utf8.count
+            + result.provenance.estimatedUTF8ByteCount
             + (result.failureDescription?.utf8.count ?? 0)
     }
 }
@@ -191,7 +192,7 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
         maximumStoredFiles: 24,
         maximumStoredBytes: 16 * 1024 * 1024
     )
-    private static let schema = "taption.waveform.speech_region_disk_cache.v2.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
+    private static let schema = "taption.waveform.speech_region_disk_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let maximumRangeCount = 100_000
 
     private struct Payload: Codable {
@@ -200,6 +201,7 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
         let duration: TimeInterval
         let detectorLabel: String
         let detectorSource: String
+        let provenance: SpeechAnalysisProvenance
         let speechRanges: [WaveformSpeechRange]
     }
 
@@ -214,6 +216,7 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
               payload.duration > 0,
               !payload.detectorLabel.isEmpty,
               !payload.detectorSource.isEmpty,
+              payload.provenance.schema == SpeechAnalysisProvenance.currentSchema,
               !payload.speechRanges.isEmpty,
               payload.speechRanges.count <= maximumRangeCount
         else {
@@ -230,7 +233,8 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
             speechRanges: ranges,
             duration: payload.duration,
             detectorLabel: payload.detectorLabel,
-            detectorSource: payload.detectorSource
+            detectorSource: payload.detectorSource,
+            provenance: payload.provenance
         )
     }
 
@@ -255,6 +259,7 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
             duration: result.duration,
             detectorLabel: result.detectorLabel,
             detectorSource: result.detectorSource,
+            provenance: result.provenance,
             speechRanges: ranges
         )
         guard let data = try? JSONEncoder().encode(payload),
@@ -336,6 +341,7 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
     let fps: Double?
     let sensitivitySettings: WaveformVADSensitivitySettings
     let noiseSuppressionEnabled: Bool
+    let fusionStrategy: AudioSpeechRegionFusionStrategy
 
     init(
         requestID: UUID,
@@ -344,7 +350,8 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
         durationHint: TimeInterval? = nil,
         fps: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
-        noiseSuppressionEnabled: Bool = false
+        noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) {
         self.requestID = requestID
         self.url = url
@@ -353,6 +360,7 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
         self.fps = fps
         self.sensitivitySettings = sensitivitySettings.normalized
         self.noiseSuppressionEnabled = noiseSuppressionEnabled
+        self.fusionStrategy = fusionStrategy
     }
 }
 
@@ -366,6 +374,7 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
     let fps: Double?
     let sensitivitySettings: WaveformVADSensitivitySettings
     let noiseSuppressionEnabled: Bool
+    let fusionStrategy: AudioSpeechRegionFusionStrategy
 
     init(
         requestID: UUID,
@@ -375,7 +384,8 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
         durationHint: TimeInterval? = nil,
         fps: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
-        noiseSuppressionEnabled: Bool = false
+        noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) {
         self.requestID = requestID
         self.asset = asset
@@ -385,6 +395,7 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
         self.fps = fps
         self.sensitivitySettings = sensitivitySettings.normalized
         self.noiseSuppressionEnabled = noiseSuppressionEnabled
+        self.fusionStrategy = fusionStrategy
     }
 }
 
@@ -414,7 +425,7 @@ nonisolated struct WaveformSpeechRegionLoadResult: Equatable, Sendable {
 }
 
 enum WaveformSpeechRegionAsyncLoader {
-    nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
+    nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     nonisolated private static let detectorLabel = "WebRTC VAD (BSD)"
     nonisolated private static let detectorSource = "webrtc_vad_bsd"
     nonisolated private static let extractionPriority: TaskPriority = .utility
@@ -428,6 +439,7 @@ enum WaveformSpeechRegionAsyncLoader {
                 framesPerSecondHint: request.fps,
                 sensitivitySettings: request.sensitivitySettings,
                 noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                fusionStrategy: request.fusionStrategy,
                 onProgress: { progress in
                     NotificationCenter.default.post(
                         name: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -451,6 +463,10 @@ enum WaveformSpeechRegionAsyncLoader {
                 return cancelledResult(
                     requestID: request.requestID,
                     durationHint: request.durationHint,
+                    sourceFPS: request.fps,
+                    sensitivitySettings: request.sensitivitySettings,
+                    noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                    fusionStrategy: request.fusionStrategy,
                     startedAt: start
                 )
             }
@@ -472,6 +488,7 @@ enum WaveformSpeechRegionAsyncLoader {
                     framesPerSecondHint: request.fps,
                     sensitivitySettings: request.sensitivitySettings,
                     noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                    fusionStrategy: request.fusionStrategy,
                     onProgress: { progress in
                         NotificationCenter.default.post(
                             name: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -487,6 +504,10 @@ enum WaveformSpeechRegionAsyncLoader {
                     return cancelledResult(
                         requestID: request.requestID,
                         durationHint: request.durationHint,
+                        sourceFPS: request.fps,
+                        sensitivitySettings: request.sensitivitySettings,
+                        noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                        fusionStrategy: request.fusionStrategy,
                         startedAt: start
                     )
                 }
@@ -504,6 +525,7 @@ enum WaveformSpeechRegionAsyncLoader {
                     framesPerSecondHint: request.fps,
                     sensitivitySettings: request.sensitivitySettings,
                     noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                    fusionStrategy: request.fusionStrategy,
                     onProgress: { progress in
                         NotificationCenter.default.post(
                             name: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -522,6 +544,10 @@ enum WaveformSpeechRegionAsyncLoader {
                 return cancelledResult(
                     requestID: request.requestID,
                     durationHint: request.durationHint,
+                    sourceFPS: request.fps,
+                    sensitivitySettings: request.sensitivitySettings,
+                    noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                    fusionStrategy: request.fusionStrategy,
                     startedAt: start
                 )
             }
@@ -551,6 +577,10 @@ enum WaveformSpeechRegionAsyncLoader {
                 return cancelledResult(
                     requestID: request.requestID,
                     durationHint: request.durationHint,
+                    sourceFPS: request.fps,
+                    sensitivitySettings: request.sensitivitySettings,
+                    noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                    fusionStrategy: request.fusionStrategy,
                     startedAt: start
                 )
             }
@@ -569,14 +599,20 @@ enum WaveformSpeechRegionAsyncLoader {
             guard let cacheKey = cacheKey(
                 for: request.url,
                 durationHint: request.durationHint,
+                sourceFPS: request.fps,
                 sensitivitySettings: request.sensitivitySettings,
-                noiseSuppressionEnabled: request.noiseSuppressionEnabled
+                noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                fusionStrategy: request.fusionStrategy
             ) else {
                 let extraction = await extractor(request.url)
                 if Task.isCancelled {
                     return cancelledResult(
                         requestID: request.requestID,
                         durationHint: request.durationHint,
+                        sourceFPS: request.fps,
+                        sensitivitySettings: request.sensitivitySettings,
+                        noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                        fusionStrategy: request.fusionStrategy,
                         startedAt: start
                     )
                 }
@@ -597,6 +633,10 @@ enum WaveformSpeechRegionAsyncLoader {
                 return cancelledResult(
                     requestID: request.requestID,
                     durationHint: request.durationHint,
+                    sourceFPS: request.fps,
+                    sensitivitySettings: request.sensitivitySettings,
+                    noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                    fusionStrategy: request.fusionStrategy,
                     startedAt: start
                 )
             }
@@ -619,6 +659,10 @@ enum WaveformSpeechRegionAsyncLoader {
     private nonisolated static func cancelledResult(
         requestID: UUID,
         durationHint: TimeInterval?,
+        sourceFPS: Double?,
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy,
         startedAt: CFTimeInterval
     ) -> WaveformSpeechRegionLoadResult {
         WaveformSpeechRegionLoadResult(
@@ -626,8 +670,18 @@ enum WaveformSpeechRegionAsyncLoader {
             extraction: AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: durationHint ?? 0,
-                detectorLabel: detectorLabel,
-                detectorSource: detectorSource
+                detectorLabel: AudioSpeechRegionExtractor.detectorLabel(
+                    noiseSuppressionEnabled: noiseSuppressionEnabled
+                ),
+                detectorSource: AudioSpeechRegionExtractor.detectorSource(
+                    noiseSuppressionEnabled: noiseSuppressionEnabled
+                ),
+                provenance: AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: sensitivitySettings,
+                    noiseSuppressionEnabled: noiseSuppressionEnabled,
+                    fusionStrategy: fusionStrategy,
+                    sourceFPS: sourceFPS
+                )
             ),
             elapsedMilliseconds: elapsedMilliseconds(since: startedAt),
             isCancelled: true,
@@ -642,8 +696,10 @@ enum WaveformSpeechRegionAsyncLoader {
         guard let cacheKey = cacheKey(
             for: request.url,
             durationHint: request.durationHint,
+            sourceFPS: request.fps,
             sensitivitySettings: request.sensitivitySettings,
-            noiseSuppressionEnabled: request.noiseSuppressionEnabled
+            noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+            fusionStrategy: request.fusionStrategy
         ) else {
             return nil
         }
@@ -681,16 +737,20 @@ enum WaveformSpeechRegionAsyncLoader {
         return memoizedCacheKey(
             base: base,
             durationHint: request.durationHint,
+            sourceFPS: request.fps,
             sensitivitySettings: request.sensitivitySettings,
-            noiseSuppressionEnabled: request.noiseSuppressionEnabled
+            noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+            fusionStrategy: request.fusionStrategy
         )
     }
 
     private nonisolated static func cacheKey(
         for url: URL,
         durationHint: TimeInterval?,
+        sourceFPS: Double?,
         sensitivitySettings: WaveformVADSensitivitySettings,
-        noiseSuppressionEnabled: Bool
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy
     ) -> String? {
         let fileURL = url.standardizedFileURL
         guard fileURL.isFileURL else {
@@ -711,24 +771,35 @@ enum WaveformSpeechRegionAsyncLoader {
         return memoizedCacheKey(
             base: base,
             durationHint: durationHint,
+            sourceFPS: sourceFPS,
             sensitivitySettings: sensitivitySettings,
-            noiseSuppressionEnabled: noiseSuppressionEnabled
+            noiseSuppressionEnabled: noiseSuppressionEnabled,
+            fusionStrategy: fusionStrategy
         )
     }
 
     private nonisolated static func memoizedCacheKey(
         base: String,
         durationHint: TimeInterval?,
+        sourceFPS: Double?,
         sensitivitySettings: WaveformVADSensitivitySettings,
-        noiseSuppressionEnabled: Bool
+        noiseSuppressionEnabled: Bool,
+        fusionStrategy: AudioSpeechRegionFusionStrategy
     ) -> String {
         let duration = Int(((durationHint ?? 0) * 1000).rounded())
+        let analysisProvenance = AudioSpeechRegionExtractor.provenance(
+            sensitivitySettings: sensitivitySettings,
+            noiseSuppressionEnabled: noiseSuppressionEnabled,
+            fusionStrategy: fusionStrategy,
+            sourceFPS: sourceFPS
+        )
         return [
             cacheSchema,
             base,
             detectorSource,
             detectorLabel,
             sensitivitySettings.cacheKeyComponent,
+            analysisProvenance.cacheKeyComponent,
             noiseSuppressionEnabled ? "apm_ns_on" : "apm_ns_off",
             String(duration)
         ].joined(separator: "|")
@@ -765,8 +836,10 @@ enum WaveformSpeechRegionAsyncLoader {
         guard let key = cacheKey(
             for: request.url,
             durationHint: request.durationHint,
+            sourceFPS: request.fps,
             sensitivitySettings: request.sensitivitySettings,
-            noiseSuppressionEnabled: request.noiseSuppressionEnabled
+            noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+            fusionStrategy: request.fusionStrategy
         ) else {
             return 0
         }

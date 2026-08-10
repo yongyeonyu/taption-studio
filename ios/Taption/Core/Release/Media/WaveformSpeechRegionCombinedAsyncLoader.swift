@@ -162,6 +162,7 @@ actor WaveformSpeechRegionCombinedMemoizer {
                 * MemoryLayout<WaveformSpeechRange>.stride
             + result.speech.detectorLabel.utf8.count
             + result.speech.detectorSource.utf8.count
+            + result.speech.provenance.estimatedUTF8ByteCount
             + (result.speech.failureDescription?.utf8.count ?? 0)
     }
 }
@@ -180,7 +181,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     )
     // v2 switches the on-disk payload from JSON to the compact little-endian binary framing
     // used by WaveformPeakDiskCache; bumping the schema invalidates any lingering v1 JSON files.
-    private static let schema = "taption.waveform_speech_region_combined_disk_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
+    private static let schema = "taption.waveform_speech_region_combined_disk_cache.v5.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let magic = Data("TPWVAD01".utf8)
     /// Persistence bound shared with the peak disk cache. The display bound used
     /// to sit here, where it was worse than a refusal: `sanitizedPeaks` truncated
@@ -196,6 +197,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         let speechDuration: TimeInterval
         let detectorLabel: String
         let detectorSource: String
+        let provenance: SpeechAnalysisProvenance
         let peakCount: Int
         let rangeCount: Int
     }
@@ -231,6 +233,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
               header.speechDuration > 0,
               !header.detectorLabel.isEmpty,
               !header.detectorSource.isEmpty,
+              header.provenance.schema == SpeechAnalysisProvenance.currentSchema,
               header.peakCount > 0,
               header.peakCount <= maximumPeakCount,
               header.rangeCount > 0,
@@ -283,7 +286,8 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
                 speechRanges: ranges,
                 duration: header.speechDuration,
                 detectorLabel: header.detectorLabel,
-                detectorSource: header.detectorSource
+                detectorSource: header.detectorSource,
+                provenance: header.provenance
             )
         )
     }
@@ -334,6 +338,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             speechDuration: result.speech.duration,
             detectorLabel: result.speech.detectorLabel,
             detectorSource: result.speech.detectorSource,
+            provenance: result.speech.provenance,
             peakCount: peaks.count,
             rangeCount: ranges.count
         )
@@ -485,6 +490,7 @@ struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
     let fps: Double
     let sensitivitySettings: WaveformVADSensitivitySettings
     let noiseSuppressionEnabled: Bool
+    let fusionStrategy: AudioSpeechRegionFusionStrategy
 
     init(
         waveformRequestID: UUID,
@@ -495,7 +501,8 @@ struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
         durationHint: TimeInterval? = nil,
         fps: Double,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
-        noiseSuppressionEnabled: Bool = false
+        noiseSuppressionEnabled: Bool = false,
+        fusionStrategy: AudioSpeechRegionFusionStrategy = .productionDefault
     ) {
         self.waveformRequestID = waveformRequestID
         self.speechRegionRequestID = speechRegionRequestID
@@ -506,6 +513,7 @@ struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
         self.fps = fps
         self.sensitivitySettings = sensitivitySettings.normalized
         self.noiseSuppressionEnabled = noiseSuppressionEnabled
+        self.fusionStrategy = fusionStrategy
     }
 }
 
@@ -532,7 +540,7 @@ nonisolated struct WaveformSpeechRegionCombinedLoadResult: Equatable, Sendable {
 }
 
 enum WaveformSpeechRegionCombinedAsyncLoader {
-    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
+    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v5.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private nonisolated static let detectorLabel = "WebRTC VAD (BSD)"
     private nonisolated static let detectorSource = "webrtc_vad_bsd"
 
@@ -602,6 +610,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
             framesPerSecondHint: request.fps,
             sensitivitySettings: request.sensitivitySettings,
             noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+            fusionStrategy: request.fusionStrategy,
             waveformProgressHandler: waveformProgressPublisher(for: request, startedAt: startedAt),
             waveformProgressFractionHandler: WaveformAsyncLoader.progressFractionPublisher(
                 requestID: request.waveformRequestID
@@ -665,8 +674,18 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
                 extraction: AudioSpeechRegionExtractionResult(
                     speechRanges: [],
                     duration: duration,
-                    detectorLabel: detectorLabel,
-                    detectorSource: detectorSource
+                    detectorLabel: AudioSpeechRegionExtractor.detectorLabel(
+                        noiseSuppressionEnabled: request.noiseSuppressionEnabled
+                    ),
+                    detectorSource: AudioSpeechRegionExtractor.detectorSource(
+                        noiseSuppressionEnabled: request.noiseSuppressionEnabled
+                    ),
+                    provenance: AudioSpeechRegionExtractor.provenance(
+                        sensitivitySettings: request.sensitivitySettings,
+                        noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+                        fusionStrategy: request.fusionStrategy,
+                        sourceFPS: request.fps
+                    )
                 ),
                 elapsedMilliseconds: elapsed,
                 isCancelled: true
@@ -748,12 +767,19 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
     ) -> String? {
         guard let base = request.cacheKey, !base.isEmpty else { return nil }
         let duration = Int(((request.durationHint ?? 0) * 1000).rounded())
+        let analysisProvenance = AudioSpeechRegionExtractor.provenance(
+            sensitivitySettings: request.sensitivitySettings,
+            noiseSuppressionEnabled: request.noiseSuppressionEnabled,
+            fusionStrategy: request.fusionStrategy,
+            sourceFPS: request.fps
+        )
         return [
             cacheSchema,
             base,
             detectorSource,
             detectorLabel,
             request.sensitivitySettings.cacheKeyComponent,
+            analysisProvenance.cacheKeyComponent,
             request.noiseSuppressionEnabled ? "apm_ns_on" : "apm_ns_off",
             String(duration)
         ].joined(separator: "|")

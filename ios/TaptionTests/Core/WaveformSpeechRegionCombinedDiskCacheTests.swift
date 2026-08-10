@@ -15,7 +15,13 @@ struct WaveformSpeechRegionCombinedDiskCacheTests {
                 speechRanges: [WaveformSpeechRange(start: 0.2, end: 1.4)],
                 duration: 2,
                 detectorLabel: "WebRTC VAD + APM Noise Suppression (BSD)",
-                detectorSource: "webrtc_vad_bsd+webrtc_apm_ns_bsd"
+                detectorSource: "webrtc_vad_bsd+webrtc_apm_ns_bsd",
+                provenance: AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: .default,
+                    noiseSuppressionEnabled: true,
+                    fusionStrategy: .adaptiveHysteresisZCRV1,
+                    sourceFPS: 60_000.0 / 1_001.0
+                )
             )
         )
         defer { WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key) }

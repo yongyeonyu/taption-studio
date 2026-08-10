@@ -1036,6 +1036,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     /// final DL pass uses consecutive ranges as paired silence boundaries; it
     /// must not read mutable waveform/UI state while a progressive job runs.
     let vadSpeechRanges: [RecognitionTimeRange]
+    /// Reopen-safe engine/model evidence produced by this recognition lane.
+    /// This is metadata only; recognized text never enters provenance storage.
+    let speechAnalysisProvenances: [SpeechAnalysisProvenance]
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
     let runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?
 
@@ -1054,6 +1057,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         resolvedLocaleIdentifier: String = "ko-KR",
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
         vadSpeechRanges: [RecognitionTimeRange] = [],
+        speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
     ) {
@@ -1071,6 +1075,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
         self.dlTimingProfile = dlTimingProfile
         self.vadSpeechRanges = vadSpeechRanges
+        self.speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+            speechAnalysisProvenances
+        )
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.runtimeMetrics = runtimeMetrics
     }

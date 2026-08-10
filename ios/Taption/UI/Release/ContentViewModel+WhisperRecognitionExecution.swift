@@ -1170,6 +1170,7 @@ extension ContentViewModel {
             resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
             dlTimingProfile: packet.dlTimingProfile,
             vadSpeechRanges: packet.vadSpeechRanges,
+            speechAnalysisProvenances: packet.speechAnalysisProvenances,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
         )
@@ -1338,6 +1339,7 @@ extension ContentViewModel {
             let stt2Rows: [WhisperRecognitionDraftRow]
             let recheckPlan: WhisperRecognitionSTT2RecheckPlan
             let elapsed: TimeInterval
+            let stt2Provenances: [SpeechAnalysisProvenance]
             if isAppleSpeechSTT2 {
                 if decision.mode == .fullComparison {
                     recheckPlan = WhisperRecognitionSTT2RecheckPlan(
@@ -1374,6 +1376,12 @@ extension ContentViewModel {
                 )
                 stt2Rows = output.rows
                 elapsed = output.elapsed
+                stt2Provenances = [
+                    SpeechAnalysisKnownArtifacts.appleSpeechWordBoundaries(
+                        languageTag: whisperRecognitionResolvedLocaleIdentifier(),
+                        sourceFPS: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil
+                    )
+                ]
                 fields["stt2_prepared_range_count"] = .int(output.preparedRangeCount)
                 fields["stt2_transcription_chunk_count"] = .int(output.transcriptionChunkCount)
                 fields["stt2_produced_chunk_count"] = .int(output.producedChunkCount)
@@ -1421,6 +1429,9 @@ extension ContentViewModel {
                     cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                     usesLanguagePackagingPolicy: usesLoRA,
                     usesTimingRefinement: usesDL,
+                    timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
+                        ? nleTimelinePrimaryFPS
+                        : nil,
                     resourceGovernorStateProvider: { [weak self] in
                         self?.whisperRecognitionResourceGovernorState() ?? .idle
                     }
@@ -1431,6 +1442,7 @@ extension ContentViewModel {
                     lastSTT2Packet = packet
                 }
                 stt2Rows = lastSTT2Packet?.snapshot.rows ?? []
+                stt2Provenances = lastSTT2Packet?.speechAnalysisProvenances ?? []
                 elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
             } else {
                 guard let stt2ModelURL else {
@@ -1461,10 +1473,15 @@ extension ContentViewModel {
                     ranges: recheckPlan.ranges,
                     localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
                     performanceProfile: performanceProfile,
+                    modelID: stt2ModelID,
+                    timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
+                        ? nleTimelinePrimaryFPS
+                        : nil,
                     usesLanguagePackagingPolicy: usesLoRA,
                     usesTimingRefinement: usesDL
                 )
                 stt2Rows = output.rows
+                stt2Provenances = output.speechAnalysisProvenances
                 elapsed = output.elapsed
                 fields["stt2_prepared_range_count"] = .int(output.preparedRangeCount)
             }
@@ -1503,6 +1520,9 @@ extension ContentViewModel {
                         )
                         : nil,
                     vadSpeechRanges: stt1FinalPacket.vadSpeechRanges,
+                    speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
+                        stt1FinalPacket.speechAnalysisProvenances + stt2Provenances
+                    ),
                     audioPreprocessingMetrics: stt1FinalPacket.audioPreprocessingMetrics,
                     runtimeMetrics: stt1FinalPacket.runtimeMetrics
                 )
