@@ -1,6 +1,50 @@
 import SwiftUI
 import PhotosUI
 
+enum SpeakerAvatarImageSheetIssueText {
+    static func validationProblem(
+        _ error: SpeakerAvatarPackValidationError,
+        localization: AppUILocalization
+    ) -> String {
+        switch error {
+        case .unreadableSheet:
+            return localization.text(AppUIStrings.speakerAvatarImageSheetUnreadableReason)
+        case .invalidDimensions(_, let width, let height):
+            return localization.text(
+                AppUIStrings.speakerAvatarImageSheetDimensionsTemplate,
+                replacements: [
+                    "{width}": String(width),
+                    "{height}": String(height)
+                ]
+            )
+        case .missingTransparency:
+            return localization.text(AppUIStrings.speakerAvatarImageSheetTransparencyReason)
+        case .missingRequiredTile(_, let tile):
+            return localization.text(
+                AppUIStrings.speakerAvatarImageSheetMissingTileTemplate,
+                replacements: ["{tile}": String(tile)]
+            )
+        case .artworkOutsideSafeArea(_, let tile):
+            return localization.text(
+                AppUIStrings.speakerAvatarImageSheetSafeAreaTemplate,
+                replacements: ["{tile}": String(tile)]
+            )
+        case .failedToWritePack:
+            return localization.text(AppUIStrings.speakerAvatarImageSheetWriteReason)
+        }
+    }
+
+    static func importFailureReason(
+        _ error: Error,
+        localization: AppUILocalization
+    ) -> String {
+        guard let validationError = error as? SpeakerAvatarPackValidationError else {
+            return error.localizedDescription
+        }
+        return validationProblem(validationError, localization: localization)
+    }
+}
+
 // MARK: - Speaker Tab & Avatar Library Controls
 extension SubtitleStylePopupView {
     var speakerControls: some View {
@@ -1197,32 +1241,10 @@ extension SubtitleStylePopupView {
     func localizedAvatarImageSheetValidationProblem(
         _ error: SpeakerAvatarPackValidationError
     ) -> String {
-        switch error {
-        case .unreadableSheet:
-            return uiText(AppUIStrings.speakerAvatarImageSheetUnreadableReason)
-        case .invalidDimensions(_, let width, let height):
-            return appUILocalization.text(
-                AppUIStrings.speakerAvatarImageSheetDimensionsTemplate,
-                replacements: [
-                    "{width}": String(width),
-                    "{height}": String(height)
-                ]
-            )
-        case .missingTransparency:
-            return uiText(AppUIStrings.speakerAvatarImageSheetTransparencyReason)
-        case .missingRequiredTile(_, let tile):
-            return appUILocalization.text(
-                AppUIStrings.speakerAvatarImageSheetMissingTileTemplate,
-                replacements: ["{tile}": String(tile)]
-            )
-        case .artworkOutsideSafeArea(_, let tile):
-            return appUILocalization.text(
-                AppUIStrings.speakerAvatarImageSheetSafeAreaTemplate,
-                replacements: ["{tile}": String(tile)]
-            )
-        case .failedToWritePack:
-            return uiText(AppUIStrings.speakerAvatarImageSheetWriteReason)
-        }
+        SpeakerAvatarImageSheetIssueText.validationProblem(
+            error,
+            localization: appUILocalization
+        )
     }
 
     func requestAvatarPackImport(speakerIndex: Int) {
@@ -1294,10 +1316,20 @@ extension SubtitleStylePopupView {
                 draft.setSpeakerAvatarCharacter(manifest.character, for: speakerIndex)
                 avatarImportMessage = nil
             } catch {
-                avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
+                avatarImportMessage = localizedAvatarImportFailedMessage(
+                    SpeakerAvatarImageSheetIssueText.importFailureReason(
+                        error,
+                        localization: appUILocalization
+                    )
+                )
             }
         case .failure(let error):
-            avatarImportMessage = localizedAvatarImportFailedMessage(error.localizedDescription)
+            avatarImportMessage = localizedAvatarImportFailedMessage(
+                SpeakerAvatarImageSheetIssueText.importFailureReason(
+                    error,
+                    localization: appUILocalization
+                )
+            )
         }
     }
 

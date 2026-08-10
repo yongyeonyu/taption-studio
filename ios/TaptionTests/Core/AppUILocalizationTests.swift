@@ -90,7 +90,31 @@ struct AppUILocalizationTests {
             localization.text(
                 AppUIStrings.speakerAvatarPackMissingWarningTemplate,
                 replacements: ["{count}": "2"]
-            ) == "누락된 아바타 팩: 2개. 대신 Tapti를 사용했습니다."
+            ) == "누락된 아바타 팩: 2개. 대신 Tapty를 사용했습니다."
+        )
+    }
+
+    @Test @MainActor func directAvatarImportValidationFailureUsesLocalizedDetailedReason() {
+        let korean = AppUILocalization(language: .korean)
+
+        #expect(
+            SpeakerAvatarImageSheetIssueText.importFailureReason(
+                SpeakerAvatarPackValidationError.invalidDimensions(
+                    .talking,
+                    width: 900,
+                    height: 1200
+                ),
+                localization: korean
+            ) == "시트는 1800 × 1800이어야 합니다. 현재 900 × 1200입니다."
+        )
+        #expect(
+            SpeakerAvatarImageSheetIssueText.importFailureReason(
+                SpeakerAvatarPackValidationError.missingRequiredTile(
+                    .talking,
+                    tile: 1
+                ),
+                localization: korean
+            ) == "필수 타일 1이 비어 있습니다."
         )
     }
 

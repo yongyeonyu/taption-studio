@@ -833,6 +833,8 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     static let guideFilename = "Taption-Avatar-Guide.png"
     static let talkingTemplateFilename = "Talking-Template.png"
     static let expressionTemplateFilename = "Expression-Template.png"
+    private static let legacyMigrationMarkerFilename =
+        ".image-sheet-migration-v1-complete"
 
     let rootDirectoryURL: URL
     let packStore: SpeakerAvatarPackStore
@@ -1125,7 +1127,11 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
     }
 
     private func migrateLegacyUserSheetsIfNeeded() throws {
-        guard let legacyRootDirectoryURL,
+        let markerURL = rootDirectoryURL.appendingPathComponent(
+            Self.legacyMigrationMarkerFilename
+        )
+        guard !fileManager.fileExists(atPath: markerURL.path),
+              let legacyRootDirectoryURL,
               legacyRootDirectoryURL.standardizedFileURL != rootDirectoryURL.standardizedFileURL,
               fileManager.fileExists(atPath: legacyRootDirectoryURL.path) else {
             return
@@ -1140,12 +1146,22 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
                 at: source,
                 includingPropertiesForKeys: [.isRegularFileKey],
                 options: [.skipsHiddenFiles]
-            ) where url.pathExtension.caseInsensitiveCompare("png") == .orderedSame {
+            ) {
+                guard url.pathExtension.caseInsensitiveCompare("png") == .orderedSame,
+                      (try? url.resourceValues(
+                        forKeys: [.isRegularFileKey]
+                      ).isRegularFile) == true else {
+                    continue
+                }
                 let destinationURL = destination.appendingPathComponent(url.lastPathComponent)
                 guard !fileManager.fileExists(atPath: destinationURL.path) else { continue }
                 try fileManager.copyItem(at: url, to: destinationURL)
             }
         }
+        try Data("legacy image sheet migration v1\n".utf8).write(
+            to: markerURL,
+            options: .atomic
+        )
     }
 
     private func pngFiles(in directory: URL) throws -> [String: (displayName: String, url: URL)] {

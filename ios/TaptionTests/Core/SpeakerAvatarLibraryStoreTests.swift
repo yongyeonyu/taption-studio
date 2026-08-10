@@ -604,7 +604,7 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(packStore.importedManifests().isEmpty)
     }
 
-    @Test func imageSheetWorkspaceMigratesLegacyUserPNGsWithoutOverwritingNewFiles() throws {
+    @Test func imageSheetWorkspaceMigratesLegacyUserPNGsOnceWithoutOverwritingNewFiles() throws {
         let root = temporaryDirectory(prefix: "speaker-avatar-image-sheet-migration")
         defer { try? FileManager.default.removeItem(at: root) }
         let legacyRoot = root.appendingPathComponent("Image Sheet", isDirectory: true)
@@ -622,6 +622,10 @@ struct SpeakerAvatarLibraryStoreTests {
         )
         try FileManager.default.createDirectory(
             at: avatarsTalking,
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: legacyTalking.appendingPathComponent("Not-A-File.png", isDirectory: true),
             withIntermediateDirectories: true
         )
         let legacyTalkingData = try Data(contentsOf: builtInSheetURL(.talking))
@@ -669,6 +673,33 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(
             FileManager.default.fileExists(
                 atPath: legacyTalking.appendingPathComponent("Migrated.png").path
+            )
+        )
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: imageSheetStore.talkingDirectoryURL
+                    .appendingPathComponent("Not-A-File.png").path
+            )
+        )
+
+        try FileManager.default.removeItem(
+            at: imageSheetStore.talkingDirectoryURL.appendingPathComponent("Migrated.png")
+        )
+        try FileManager.default.removeItem(
+            at: imageSheetStore.expressionDirectoryURL.appendingPathComponent("Migrated.png")
+        )
+        try imageSheetStore.prepareWorkspace()
+
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: imageSheetStore.talkingDirectoryURL
+                    .appendingPathComponent("Migrated.png").path
+            )
+        )
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: imageSheetStore.expressionDirectoryURL
+                    .appendingPathComponent("Migrated.png").path
             )
         )
     }

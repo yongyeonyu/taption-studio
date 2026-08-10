@@ -442,8 +442,9 @@ unless the owner explicitly changes priority. Every new feature must first satis
   Expression sheets, 360-pixel circular-safe tiles, Talking-only registration,
   optional Expression data, immutable content-fingerprint versions, the
   `고정 / 말하기` modes and deterministic 1-through-25 preview/talking order.
-  `Image Sheet` import, approved built-ins, project embedding, cue-level manual
-  performance, slow FCPXML reopen and video export now share this identity.
+  `Avatars/Talking` with optional same-named `Avatars/Expression` import,
+  approved built-ins, project embedding, cue-level manual performance, slow
+  FCPXML reopen and video export now share this identity.
 - Complete arbitrary-square import and normalization without assuming a fixed
   source resolution. Add orientation correction, logical 5-by-5 splitting,
   subject/crop/boundary diagnostics and a preview with non-destructive scale,
