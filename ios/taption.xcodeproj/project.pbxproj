@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C7A55A010000000000000003 /* TaptionCutAnalysisKit in Frameworks */ = {isa = PBXBuildFile; productRef = C7A55A010000000000000002 /* TaptionCutAnalysisKit */; };
+		C7A55A010000000000000004 /* TaptionCutAnalysisKit in Frameworks */ = {isa = PBXBuildFile; productRef = C7A55A010000000000000002 /* TaptionCutAnalysisKit */; };
+		C7A55A010000000000000005 /* TaptionCutAnalysisKit in Frameworks */ = {isa = PBXBuildFile; productRef = C7A55A010000000000000002 /* TaptionCutAnalysisKit */; };
 		E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
 		E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
 		E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */ = {isa = PBXBuildFile; productRef = E7A55A010000000000000002 /* TaptionThemeKit */; };
@@ -121,6 +124,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7A55A010000000000000004 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */,
@@ -137,6 +141,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7A55A010000000000000003 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */,
@@ -153,6 +158,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7A55A010000000000000005 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
@@ -234,6 +240,7 @@
 			);
 			name = Taption;
 			packageProductDependencies = (
+				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
@@ -266,6 +273,7 @@
 			);
 			name = TaptionTests;
 			packageProductDependencies = (
+				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
@@ -318,6 +326,7 @@
 			);
 			name = "Taption Tests";
 			packageProductDependencies = (
+				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
@@ -380,6 +389,7 @@
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */,
 				E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
@@ -900,6 +910,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionCutAnalysisRuntime;
+		};
 		E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionThemeKit;
@@ -958,6 +972,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		C7A55A010000000000000002 /* TaptionCutAnalysisKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */;
+			productName = TaptionCutAnalysisKit;
+		};
 		E7A55A010000000000000002 /* TaptionThemeKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */;

@@ -220,6 +220,7 @@ extension ContentViewModel {
                         await MainActor.run {
                             guard let self = owner.value,
                                   !Task.isCancelled,
+                                  self.videoState.sourceName == sourceName,
                                   self.videoState.totalFrames == totalFrames
                             else { return }
                             self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
@@ -258,7 +259,9 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self = owner.value else { return }
                     self.clipAnalysisProgress = nil
-                    guard self.videoState.totalFrames == totalFrames else {
+                    guard !Task.isCancelled,
+                          self.videoState.sourceName == sourceName,
+                          self.videoState.totalFrames == totalFrames else {
                         self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                         self.cutBoundaryDetectionTask = nil
@@ -313,9 +316,9 @@ extension ContentViewModel {
                         fields: [
                             "source": .string(detectionSource),
                             "source_name": .string(sourceName),
-                            "candidate_frame_count": .int(result.verificationResults.count),
+                            "candidate_frame_count": .int(result.candidateCount),
                             "confirmed_frame_count": .int(confirmedFrames.count),
-                            "rejected_frame_count": .int(result.rejectedResults.count),
+                            "rejected_frame_count": .int(result.rejectedCount),
                             "refine_pending_frame_count": .int(result.refinePendingFrames.count),
                             "refined_frame_count": .int(confirmedFrames.count),
                             "applied_split_count": .int(splitCount),

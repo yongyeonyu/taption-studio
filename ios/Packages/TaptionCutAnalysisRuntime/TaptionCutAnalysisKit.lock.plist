@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BinaryLockFile</key>
+	<string>TaptionCutAnalysisKit.binary.sha256</string>
+	<key>ContractTag</key>
+	<string>cut-analysis-v1.0.0</string>
+	<key>ContractVersion</key>
+	<string>1.0.0</string>
+	<key>ModuleName</key>
+	<string>TaptionCutAnalysisKit</string>
+	<key>ProfileLockFile</key>
+	<string>TaptionCutAnalysisKit.profile.sha256</string>
+	<key>ProfileSHA256</key>
+	<string>a795008adaca500d6806f34e442a821e342aba5f8be23d76c292faa6cefdf622</string>
+	<key>SourceLockFile</key>
+	<string>TaptionCutAnalysisKit.sources.sha256</string>
+	<key>SourceRevision</key>
+	<string>b23d7328e3c16b5e5d15829eec69a41f28d5a4e4</string>
+	<key>SourceSetSHA256</key>
+	<string>a7c83de77521d628f34445c02cf17587ce38ddc01cf63fc206a03857c4c4eba2</string>
+</dict>
+</plist>

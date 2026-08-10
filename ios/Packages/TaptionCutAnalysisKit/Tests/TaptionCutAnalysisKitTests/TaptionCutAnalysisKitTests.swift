@@ -1,0 +1,225 @@
+import XCTest
+@testable import TaptionCutAnalysisKit
+
+final class TaptionCutAnalysisKitTests: XCTestCase {
+    func testLevelRangeIsExactlyMinusTenThroughPlusTen() throws {
+        XCTAssertEqual(CutAnalysisLevel.allCases.map(\.rawValue), Array(-10 ... 10))
+        XCTAssertNil(CutAnalysisLevel(rawValue: -11))
+        XCTAssertNil(CutAnalysisLevel(rawValue: 11))
+        XCTAssertThrowsError(try CutAnalysisLevel(validating: 12))
+    }
+
+    func testBuiltInProfileIsCompleteCumulativeAndLinearCost() throws {
+        let profile = try CutAnalysisProfile.bundled()
+        XCTAssertNoThrow(try profile.validate())
+        XCTAssertEqual(profile.levels.map(\.costUnits), Array(1 ... 21))
+
+        var previous = Set<CutDetectorKind>()
+        for level in CutAnalysisLevel.allCases {
+            let current = Set(profile.profile(for: level).enabledDetectors)
+            XCTAssertTrue(previous.isSubset(of: current), "detectors disappeared at \(level.rawValue)")
+            previous = current
+        }
+        XCTAssertEqual(
+            Set(profile.profile(for: CutAnalysisLevel(rawValue: 10)!).enabledDetectors),
+            Set(CutDetectorKind.allCases)
+        )
+    }
+
+    func testLockedProfileResourceMatchesCompiledDefaults() throws {
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let resourceURL = packageRoot
+            .appendingPathComponent("Sources/TaptionCutAnalysisKit/Resources")
+            .appendingPathComponent("default-cut-analysis-profile-v1.json")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let resource = try decoder.decode(
+            CutAnalysisProfile.self,
+            from: Data(contentsOf: resourceURL)
+        )
+        XCTAssertEqual(resource, try CutAnalysisProfile.bundled())
+    }
+
+    func testExternalProfileRoundTripAndMonotonicValidation() throws {
+        let profile = try CutAnalysisProfile.bundled()
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try encoder.encode(profile).write(to: url)
+        XCTAssertEqual(try CutAnalysisProfile.load(from: url), profile)
+
+        var levels = profile.levels
+        let original = levels[1]
+        levels[1] = CutAnalysisLevelProfile(
+            level: original.level,
+            costUnits: original.costUnits,
+            enabledDetectors: original.enabledDetectors,
+            hardThreshold: 0.79,
+            structuralThreshold: original.structuralThreshold,
+            localChangeThreshold: original.localChangeThreshold,
+            motionJumpThreshold: original.motionJumpThreshold,
+            faceCandidateThreshold: original.faceCandidateThreshold,
+            gradualTransitionThreshold: original.gradualTransitionThreshold,
+            minimumDistanceFrames: original.minimumDistanceFrames,
+            refinementRadiusFrames: original.refinementRadiusFrames
+        )
+        XCTAssertThrowsError(try CutAnalysisProfile(levels: levels))
+    }
+
+    func testHigherLevelsNeverLoseLowerLevelBoundaries() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let cache = syntheticCache()
+        var previous = Set<Int>()
+        for level in CutAnalysisLevel.allCases {
+            let result = try await analyzer.analyze(prepared: cache, level: level)
+            let current = Set(result.detectedFrames)
+            XCTAssertTrue(previous.isSubset(of: current), "level \(level.rawValue) lost \(previous.subtracting(current))")
+            previous = current
+        }
+        XCTAssertTrue(previous.contains(10))
+        XCTAssertTrue(previous.contains(20))
+        XCTAssertTrue(previous.contains(30))
+    }
+
+    func testResolvedCallbackIsOrderedAndDrainedBeforeReturn() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let recorder = BoundaryRecorder()
+        let result = try await analyzer.analyze(
+            prepared: syntheticCache(),
+            level: CutAnalysisLevel(rawValue: 10)!,
+            boundaryResolved: { boundary, index in
+                await recorder.append(frame: boundary.frame, index: index)
+            }
+        )
+        let recorded = await recorder.values
+        XCTAssertEqual(recorded.map(\.frame), result.detectedFrames)
+        XCTAssertEqual(recorded.map(\.index), Array(result.detectedFrames.indices))
+        XCTAssertEqual(recorded.map(\.frame), recorded.map(\.frame).sorted())
+    }
+
+    func testCancellationStopsPreparedAnalysis() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let token = CutAnalysisCancellationToken()
+        token.cancel()
+        do {
+            _ = try await analyzer.analyze(
+                prepared: syntheticCache(),
+                level: CutAnalysisLevel(rawValue: 0)!,
+                cancellationToken: token
+            )
+            XCTFail("expected cancellation")
+        } catch {
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+    }
+
+    func testCancellationInterruptsLongTransitionMetricConstruction() {
+        let token = CutAnalysisCancellationToken()
+        let base = syntheticCache().frames[0]
+        let frames = Array(repeating: base, count: 10_000)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.005) {
+            token.cancel()
+        }
+
+        XCTAssertThrowsError(
+            try CutBoundaryDetector.makeTransitionMetrics(
+                for: frames,
+                cancellationToken: token
+            )
+        ) { error in
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+    }
+
+    func testLevelSpecificCacheCannotBeReusedAtAnotherLevel() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let preparedLevel = CutAnalysisLevel(rawValue: -10)!
+        let cache = syntheticCache(preparedLevel: preparedLevel)
+        do {
+            _ = try await analyzer.analyze(
+                prepared: cache,
+                level: CutAnalysisLevel(rawValue: -9)!
+            )
+            XCTFail("expected cache-level rejection")
+        } catch {
+            XCTAssertEqual(
+                error as? CutAnalysisError,
+                .insufficientFeatureCache(preparedLevel: -10, requestedLevel: -9)
+            )
+        }
+    }
+
+    private func syntheticCache(preparedLevel: CutAnalysisLevel? = nil) -> CutAnalysisFeatureCache {
+        let cuts: [Int: Float] = [0: 0.05, 10: 0.95, 20: 0.15, 30: 0.85]
+        var current: Float = 0.05
+        var features: [CutFrameFeature] = []
+        for frame in 0 ..< 40 {
+            if let replacement = cuts[frame] { current = replacement }
+            let bin = min(15, Int(current * 16))
+            var lumaHistogram = Array(repeating: Float.zero, count: 16)
+            lumaHistogram[bin] = 1
+            var chromaHistogram = Array(repeating: Float.zero, count: 16)
+            let chromaBin = current > 0.5 ? 7 : 0
+            chromaHistogram[chromaBin] = 1
+            chromaHistogram[8 + chromaBin] = 1
+            features.append(
+                CutFrameFeature(
+                    frame: frame,
+                    presentationSeconds: Double(frame) / 30,
+                    meanLuma: current,
+                    edgeEnergy: current > 0.5 ? 0.8 : 0.05,
+                    lumaHistogram: lumaHistogram,
+                    chromaHistogram: chromaHistogram,
+                    spatialLuma: Array(repeating: current, count: 64),
+                    detailLuma: Array(repeating: UInt8(clamping: Int(current * 255)), count: 576),
+                    faceLuma: Array(repeating: UInt8(clamping: Int(current * 255)), count: 1_728),
+                    verificationLumaHistogram: lumaHistogram,
+                    verificationChromaHistogram: chromaHistogram,
+                    verificationEdgeEnergy: current > 0.5 ? 0.8 : 0.05,
+                    centralSkinRatio: current > 0.5 ? 0.6 : 0.05,
+                    subjectCenterX: current,
+                    subjectCenterY: 0.5,
+                    subjectSpreadX: 0.05,
+                    subjectSpreadY: 0.08
+                )
+            )
+        }
+        var edgeFlowEvidence = Array(
+            repeating: DenseEdgeFlowEvidence.zero,
+            count: features.count - 1
+        )
+        for boundaryFrame in [10, 20, 30] {
+            edgeFlowEvidence[boundaryFrame - 1] = DenseEdgeFlowEvidence(
+                edgeWarpFailure: 0.80,
+                badTileFraction: 0.80,
+                flowTemporalInnovationSupport: 0.80,
+                globalVectorDelta: 1.50,
+                edgeSupport: 0.50
+            )
+        }
+        return CutAnalysisFeatureCache(
+            sourceFPS: 30,
+            totalFrames: features.count,
+            durationSeconds: Double(features.count) / 30,
+            decodeSeconds: 0.01,
+            featureExtractionSeconds: 0.005,
+            preparedLevel: preparedLevel,
+            frames: features,
+            edgeFlowEvidence: edgeFlowEvidence
+        )
+    }
+}
+
+private actor BoundaryRecorder {
+    private(set) var values: [(frame: Int, index: Int)] = []
+
+    func append(frame: Int, index: Int) {
+        values.append((frame, index))
+    }
+}

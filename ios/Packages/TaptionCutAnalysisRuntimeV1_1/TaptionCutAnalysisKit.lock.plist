@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AccuracyEvidenceSHA256</key>
+	<string>8dc00c471677bb599c99d351078006e9393a8917d52e11e39f56e51df17e9382</string>
+	<key>CompatibilityVersion</key>
+	<string>1.0.0</string>
+	<key>ContractTag</key>
+	<string>cut-analysis-v1.1.0</string>
+	<key>ContractVersion</key>
+	<string>1.1.0</string>
+	<key>DistributionPolicySHA256</key>
+	<string>66feaa7ea3b2f422ca3e798f3bf3cd4cc7d1a4b6b1ea333a68cd7af37346fdae</string>
+	<key>ModuleName</key>
+	<string>TaptionCutAnalysisKit</string>
+	<key>PackageProvenanceSHA256</key>
+	<string>d870db8519e6359731091d55ad73ccc88fae909c2bf80ecdd0c818406d15b15b</string>
+	<key>ProfileSHA256</key>
+	<string>a795008adaca500d6806f34e442a821e342aba5f8be23d76c292faa6cefdf622</string>
+	<key>SourceRevision</key>
+	<string>bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398</string>
+	<key>SourceSetSHA256</key>
+	<string>edee182e24c2bbcc628a12451702c98854b7911ba626034613e0e99d50b67b6a</string>
+	<key>TimingEvidenceSHA256</key>
+	<string>579589ad069101b6e12876340b271ceac8e9df80820a48d6306ed2d08fb59cc0</string>
+</dict>
+</plist>

@@ -97,6 +97,15 @@ item when its outcome is complete. Git retains completed history.
   the selected public candidate. Account-side state does not close source or
   physical behavior gates.
 
+### PV-005 — Physically validate sealed cut analysis v1
+
+- On representative 4K iPad and iPhone media with natural camera motion,
+  angle changes and similar-but-different backgrounds, retain same-revision
+  accuracy, elapsed, thermal, memory, cancellation, progressive-split ordering
+  and false-positive evidence. The synthetic Mac fixture closes the algorithm
+  contract but does not close physical-device, real-footage or long-video
+  performance.
+
 ## Bug
 
 ### BUG-002 — Improve similar-speaker separation

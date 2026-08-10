@@ -1,0 +1,1059 @@
+@preconcurrency import AVFoundation
+import CoreVideo
+import CoreGraphics
+import Foundation
+
+struct CutFrameFeature: Sendable {
+    let frame: Int
+    let presentationSeconds: Double
+    let meanLuma: Float
+    let edgeEnergy: Float
+    let lumaHistogram: [Float]
+    let chromaHistogram: [Float]
+    let spatialLuma: [Float]
+    /// A compact 16:9 detail grid used only by the local/motion/face cascade.
+    /// UInt8 keeps the reusable cache bounded while preserving small ROI edits.
+    let detailLuma: [UInt8]
+    let faceLuma: [UInt8]
+    let verificationLumaHistogram: [Float]
+    let verificationChromaHistogram: [Float]
+    let verificationEdgeEnergy: Float
+    let centralSkinRatio: Float
+    let subjectCenterX: Float
+    let subjectCenterY: Float
+    let subjectSpreadX: Float
+    let subjectSpreadY: Float
+}
+
+public struct CutAnalysisFeatureCache: Sendable {
+    public let sourceFPS: Double
+    public let totalFrames: Int
+    public let durationSeconds: Double
+    public let decodeSeconds: TimeInterval
+    public let featureExtractionSeconds: TimeInterval
+    public let decodedFrameCount: Int
+    public let preparedLevel: CutAnalysisLevel?
+
+    let frames: [CutFrameFeature]
+    let edgeFlowEvidence: [DenseEdgeFlowEvidence]
+    let transitionMetrics: [CutTransitionMetric]
+
+    init(
+        sourceFPS: Double,
+        totalFrames: Int,
+        durationSeconds: Double,
+        decodeSeconds: TimeInterval,
+        featureExtractionSeconds: TimeInterval,
+        preparedLevel: CutAnalysisLevel?,
+        frames: [CutFrameFeature],
+        edgeFlowEvidence: [DenseEdgeFlowEvidence]? = nil,
+        transitionMetrics suppliedTransitionMetrics: [CutTransitionMetric]? = nil
+    ) {
+        self.sourceFPS = sourceFPS
+        self.totalFrames = totalFrames
+        self.durationSeconds = durationSeconds
+        self.decodeSeconds = decodeSeconds
+        self.featureExtractionSeconds = featureExtractionSeconds
+        self.preparedLevel = preparedLevel
+        decodedFrameCount = frames.count
+        self.frames = frames
+        let resolvedEdgeFlowEvidence = edgeFlowEvidence
+            ?? Array(repeating: .zero, count: max(0, frames.count - 1))
+        self.edgeFlowEvidence = resolvedEdgeFlowEvidence
+        transitionMetrics = suppliedTransitionMetrics
+            ?? CutBoundaryDetector.makeTransitionMetrics(
+                for: frames,
+                edgeFlowEvidence: resolvedEdgeFlowEvidence
+            )
+    }
+}
+
+struct CutDecodedFramePending<Value> {
+    struct Entry {
+        let frame: Int
+        let value: Value
+        let missingFrameCountBefore: Int
+    }
+
+    enum IngestResult {
+        case held
+        case replaced
+        case committed(Entry)
+        case ignoredOutOfOrder
+    }
+
+    private(set) var pending: Entry?
+
+    mutating func ingest(frame: Int, value: Value) -> IngestResult {
+        guard let current = pending else {
+            pending = Entry(frame: frame, value: value, missingFrameCountBefore: 0)
+            return .held
+        }
+        guard frame >= current.frame else { return .ignoredOutOfOrder }
+        guard frame > current.frame else {
+            pending = Entry(
+                frame: frame,
+                value: value,
+                missingFrameCountBefore: current.missingFrameCountBefore
+            )
+            return .replaced
+        }
+
+        pending = Entry(
+            frame: frame,
+            value: value,
+            missingFrameCountBefore: max(0, frame - current.frame - 1)
+        )
+        return .committed(current)
+    }
+
+    mutating func flush() -> Entry? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
+enum CutDecodedFrameExtent {
+    static func validateAgainstSuppliedTotal(
+        frame: Int,
+        suppliedTotalFrames: Int?
+    ) throws {
+        guard let suppliedTotalFrames, frame >= suppliedTotalFrames else { return }
+        throw CutAnalysisError.decodeFailed(
+            "decoded frame index \(frame) exceeds supplied total frame count "
+                + "\(suppliedTotalFrames)"
+        )
+    }
+}
+
+/// Edge-only evidence nominates transitions for the expensive dense-flow
+/// verifier. Appearance, face and detail features cannot veto Vision. The
+/// threshold and deterministic cadence are nested, so every pair required by a
+/// lower level is also required by every higher level.
+struct CutFlowCandidateNominator {
+    private static let cadenceSlotCount = 64
+    private let rank: Int
+
+    init(level: CutAnalysisLevel?) {
+        rank = (level?.rawValue ?? 10) + 10
+    }
+
+    func requiresOpticalFlow(
+        edgeEvidence: CutCheapEdgeEvidence,
+        transitionOrdinal: Int
+    ) -> Bool {
+        // +10 owns micro-jumps and gradual transitions. It deliberately has no
+        // candidate shortcut: every adjacent pair reaches Vision.
+        if rank == 20 { return true }
+
+        let sensitivity = Float(rank) / 20
+        let edgeThreshold = 0.42 - sensitivity * 0.38
+        let nominatedByEdge = edgeEvidence.nominationScore >= edgeThreshold
+
+        // A small deterministic audit sample makes cold work increase with
+        // sensitivity even through edge-stable footage. `rank` is the nested
+        // budget, therefore cadence pairs are strict subsets across levels.
+        let normalizedOrdinal = max(0, transitionOrdinal)
+        let cadenceSlot = normalizedOrdinal % Self.cadenceSlotCount
+        let cadenceBudget = Int(
+            (Double(rank) * Double(Self.cadenceSlotCount) / 20).rounded()
+        )
+        let nominatedByCadence = cadenceSlot < cadenceBudget
+        return nominatedByEdge || nominatedByCadence
+    }
+}
+
+private struct CutPendingDecodedSample {
+    let pixelBuffer: CVPixelBuffer
+    let presentationSeconds: Double
+}
+
+enum CutAnalysisFeatureDecoder {
+    static func decode(
+        source: CutAnalysisAssetSource,
+        resourcePolicy: CutAnalysisResourcePolicy,
+        preparedLevel: CutAnalysisLevel?,
+        progress: CutAnalysisProgressHandler?,
+        cancellationToken: CutAnalysisCancellationToken
+    ) async throws -> CutAnalysisFeatureCache {
+        let asset = source.asset
+        let suppliedMetadata = source.metadata
+        try cancellationToken.throwIfCancelled()
+        progress?(CutAnalysisProgress(stage: .preparing, completedUnits: 0, totalUnits: 1))
+
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        guard let track = videoTracks.first else {
+            throw CutAnalysisError.missingVideoTrack
+        }
+        let loadedDuration = try await asset.load(.duration)
+        let durationSeconds = suppliedMetadata?.durationSeconds ?? CMTimeGetSeconds(loadedDuration)
+        let nominalFPS = Double(try await track.load(.nominalFrameRate))
+        let sourceFPS = suppliedMetadata?.sourceFPS ?? nominalFPS
+        guard sourceFPS.isFinite, sourceFPS > 0 else {
+            throw CutAnalysisError.decodeFailed("source FPS is unavailable")
+        }
+        guard durationSeconds.isFinite, durationSeconds >= 0 else {
+            throw CutAnalysisError.decodeFailed("source duration is unavailable")
+        }
+        let estimatedFrames = suppliedMetadata?.totalFrames
+            ?? max(1, Int((durationSeconds * sourceFPS).rounded()))
+        guard estimatedFrames > 0 else {
+            throw CutAnalysisError.decodeFailed("total frame count must be positive")
+        }
+        guard estimatedFrames <= resourcePolicy.maximumCachedFrames else {
+            throw CutAnalysisError.resourceLimitExceeded(
+                requiredFrames: estimatedFrames,
+                maximumFrames: resourcePolicy.maximumCachedFrames
+            )
+        }
+
+        let preferredTransform = try await track.load(.preferredTransform)
+        let orientation = CutFrameOrientation(preferredTransform: preferredTransform)
+        let featurePlan = CutFeaturePlan(level: preparedLevel)
+
+        let started = ContinuousClock.now
+        let reader: AVAssetReader
+        do {
+            reader = try AVAssetReader(asset: asset)
+        } catch {
+            throw CutAnalysisError.cannotCreateReader(error.localizedDescription)
+        }
+        let output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String:
+                    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            ]
+        )
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            throw CutAnalysisError.cannotCreateReader("video-track output was rejected")
+        }
+        reader.add(output)
+        guard reader.startReading() else {
+            throw CutAnalysisError.cannotStartReader
+        }
+
+        var features: [CutFrameFeature] = []
+        features.reserveCapacity(estimatedFrames)
+        let denseEdgeFlowAnalyzer = try DenseEdgeFlowAnalyzer(
+            orientation: orientation
+        )
+        var edgeFlowEvidence = Array(
+            repeating: DenseEdgeFlowEvidence.zero,
+            count: max(0, estimatedFrames - 1)
+        )
+        let progressStride = max(1, estimatedFrames / 100)
+        var firstPresentationSeconds: Double?
+        var featureExtractionSeconds: TimeInterval = 0
+        var pendingFrames = CutDecodedFramePending<CutPendingDecodedSample>()
+        var lastCommittedPixelBuffer: CVPixelBuffer?
+        let flowNominator = CutFlowCandidateNominator(level: preparedLevel)
+
+        func applyFlowPatches(
+            _ patches: [DenseEdgeFlowEvidencePatch],
+            latestEvidenceIndex: Int
+        ) {
+            for patch in patches {
+                let evidenceIndex = latestEvidenceIndex
+                    - patch.transitionOffsetFromEnd
+                if edgeFlowEvidence.indices.contains(evidenceIndex) {
+                    edgeFlowEvidence[evidenceIndex] = patch.evidence
+                }
+            }
+        }
+
+        func commit(
+            _ entry: CutDecodedFramePending<CutPendingDecodedSample>.Entry
+        ) throws {
+            try cancellationToken.throwIfCancelled()
+            let featureStarted = ProcessInfo.processInfo.systemUptime
+            let extracted = try CutFrameFeatureExtractor.extract(
+                pixelBuffer: entry.value.pixelBuffer,
+                frame: entry.frame,
+                presentationSeconds: entry.value.presentationSeconds,
+                orientation: orientation,
+                plan: featurePlan
+            )
+
+            if let last = features.last {
+                if entry.missingFrameCountBefore > 0 {
+                    // The retained CFR slots have no decoded flow observations.
+                    // Re-seed the prior image so an older flow field is never
+                    // treated as temporal history for this transition.
+                    let patches = try denseEdgeFlowAnalyzer
+                        .finalizeTrajectoryContext(nominator: flowNominator)
+                    applyFlowPatches(
+                        patches,
+                        latestEvidenceIndex: last.frame - 1
+                    )
+                    denseEdgeFlowAnalyzer.reset()
+                    if let lastCommittedPixelBuffer {
+                        _ = try denseEdgeFlowAnalyzer.append(
+                            pixelBuffer: lastCommittedPixelBuffer,
+                            requiresOpticalFlow: false
+                        )
+                    }
+                }
+                if let evidence = try denseEdgeFlowAnalyzer.append(
+                    pixelBuffer: entry.value.pixelBuffer,
+                    nominator: flowNominator
+                ) {
+                    let evidenceIndex = entry.frame - 1
+                    if edgeFlowEvidence.indices.contains(evidenceIndex) {
+                        edgeFlowEvidence[evidenceIndex] = evidence
+                    }
+                    applyFlowPatches(
+                        denseEdgeFlowAnalyzer.drainTrajectoryContextPatches(),
+                        latestEvidenceIndex: evidenceIndex
+                    )
+                }
+                if entry.frame > last.frame + 1 {
+                    for missingFrame in (last.frame + 1) ..< entry.frame {
+                        features.append(last.reframed(
+                            frame: missingFrame,
+                            presentationSeconds: Double(missingFrame) / sourceFPS
+                        ))
+                    }
+                }
+            } else {
+                _ = try denseEdgeFlowAnalyzer.append(
+                    pixelBuffer: entry.value.pixelBuffer,
+                    requiresOpticalFlow: false
+                )
+                if entry.frame > 0 {
+                    for missingFrame in 0 ..< entry.frame {
+                        features.append(extracted.reframed(
+                            frame: missingFrame,
+                            presentationSeconds: Double(missingFrame) / sourceFPS
+                        ))
+                    }
+                }
+            }
+            features.append(extracted)
+            lastCommittedPixelBuffer = entry.value.pixelBuffer
+            featureExtractionSeconds += ProcessInfo.processInfo.systemUptime - featureStarted
+        }
+
+        while reader.status == .reading {
+            do {
+                try cancellationToken.throwIfCancelled()
+            } catch {
+                reader.cancelReading()
+                throw error
+            }
+            guard let sampleBuffer = output.copyNextSampleBuffer() else { break }
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+                reader.cancelReading()
+                throw CutAnalysisError.unsupportedPixelBuffer
+            }
+            let time = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+            let finiteTime = time.isFinite ? time : (firstPresentationSeconds ?? 0)
+            if firstPresentationSeconds == nil { firstPresentationSeconds = finiteTime }
+            let relativeTime = max(0, finiteTime - (firstPresentationSeconds ?? finiteTime))
+            let quantizedFrame = Int((relativeTime * sourceFPS).rounded(.toNearestOrAwayFromZero))
+            do {
+                try CutDecodedFrameExtent.validateAgainstSuppliedTotal(
+                    frame: quantizedFrame,
+                    suppliedTotalFrames: suppliedMetadata?.totalFrames
+                )
+            } catch {
+                reader.cancelReading()
+                throw error
+            }
+            guard quantizedFrame < estimatedFrames else { continue }
+            let pendingSample = CutPendingDecodedSample(
+                pixelBuffer: pixelBuffer,
+                presentationSeconds: relativeTime
+            )
+            switch pendingFrames.ingest(frame: quantizedFrame, value: pendingSample) {
+            case .held, .replaced:
+                break
+            case let .committed(entry):
+                try commit(entry)
+            case .ignoredOutOfOrder:
+                // AVAssetReader should be in presentation order. Once a later
+                // PTS is pending, a late sample cannot replace committed truth.
+                continue
+            }
+            if quantizedFrame % progressStride == 0 {
+                progress?(
+                    CutAnalysisProgress(
+                        stage: .decoding,
+                        completedUnits: min(quantizedFrame + 1, estimatedFrames),
+                        totalUnits: estimatedFrames
+                    )
+                )
+            }
+        }
+
+        if reader.status == .failed {
+            throw CutAnalysisError.decodeFailed(reader.error?.localizedDescription ?? "unknown reader error")
+        }
+        try cancellationToken.throwIfCancelled()
+        if let finalEntry = pendingFrames.flush() {
+            try commit(finalEntry)
+        }
+        guard !features.isEmpty else {
+            throw CutAnalysisError.decodeFailed("the reader returned zero frames")
+        }
+        if let latestDecodedFrame = features.last?.frame {
+            let patches = try denseEdgeFlowAnalyzer.finalizeTrajectoryContext(
+                nominator: flowNominator
+            )
+            applyFlowPatches(
+                patches,
+                latestEvidenceIndex: latestDecodedFrame - 1
+            )
+        }
+        try cancellationToken.throwIfCancelled()
+        if let last = features.last, features.count < estimatedFrames {
+            for frame in features.count ..< estimatedFrames {
+                if frame.isMultiple(of: 120) {
+                    try cancellationToken.throwIfCancelled()
+                }
+                features.append(last.reframed(
+                    frame: frame,
+                    presentationSeconds: Double(frame) / sourceFPS
+                ))
+            }
+        }
+
+        let metricStarted = ProcessInfo.processInfo.systemUptime
+        let transitionMetrics = try CutBoundaryDetector.makeTransitionMetrics(
+            for: features,
+            edgeFlowEvidence: edgeFlowEvidence,
+            cancellationToken: cancellationToken
+        )
+        try cancellationToken.throwIfCancelled()
+        featureExtractionSeconds += ProcessInfo.processInfo.systemUptime - metricStarted
+        let elapsed = started.duration(to: .now).seconds
+        progress?(
+            CutAnalysisProgress(
+                stage: .decoding,
+                completedUnits: features.count,
+                totalUnits: features.count
+            )
+        )
+        try cancellationToken.throwIfCancelled()
+        return CutAnalysisFeatureCache(
+            sourceFPS: sourceFPS,
+            totalFrames: suppliedMetadata?.totalFrames ?? features.count,
+            durationSeconds: durationSeconds,
+            decodeSeconds: elapsed,
+            featureExtractionSeconds: featureExtractionSeconds,
+            preparedLevel: preparedLevel,
+            frames: features,
+            edgeFlowEvidence: edgeFlowEvidence,
+            transitionMetrics: transitionMetrics
+        )
+    }
+}
+
+struct CutFeaturePlan {
+    let sampleWidth: Int
+    let sampleHeight: Int
+    let verificationWidth: Int
+    let verificationHeight: Int
+    let includesChroma: Bool
+    let includesDetail: Bool
+    let includesMotionTracking: Bool
+    let includesSkinCandidate: Bool
+
+    init(level: CutAnalysisLevel?) {
+        let effectiveLevel = level?.rawValue ?? 10
+        let costUnits = effectiveLevel + 11
+        // The target sample count grows linearly at every level. Dimensions keep
+        // the 16:9 source aspect, so cold runtime reflects useful feature work
+        // instead of an artificial delay or a quadratic pixel budget.
+        let maximumVerificationSamples = 256 * 144
+        let targetSamples = min(
+            maximumVerificationSamples,
+            1_024 + (costUnits - 1) * 1_792
+        )
+        verificationHeight = max(15, Int(sqrt(Double(targetSamples) * 9 / 16).rounded()))
+        verificationWidth = max(26, Int((Double(verificationHeight) * 16 / 9).rounded()))
+        // Detector scores must not drift when a higher level asks for more
+        // work. All cumulative families therefore share one canonical sample
+        // lattice; the level-specific lattice is reserved for independent
+        // verification evidence.
+        sampleHeight = 86
+        sampleWidth = 153
+        // Global color is required even at low levels to separate palette cuts
+        // whose mean luma is similar.
+        includesChroma = true
+        // The -2 crop/reframe family is the first one that needs tracked face
+        // state. Persistent detail first participates in the -1 local family.
+        includesDetail = effectiveLevel >= -1
+        includesMotionTracking = effectiveLevel >= -2
+        includesSkinCandidate = effectiveLevel >= -2
+    }
+}
+
+enum CutFrameOrientation {
+    case up
+    case right
+    case down
+    case left
+
+    init(preferredTransform: CGAffineTransform) {
+        let a = preferredTransform.a
+        let b = preferredTransform.b
+        let c = preferredTransform.c
+        let d = preferredTransform.d
+        if abs(b) > 0.5, abs(c) > 0.5 {
+            self = b > 0 ? .right : .left
+        } else if a < -0.5, d < -0.5 {
+            self = .down
+        } else {
+            self = .up
+        }
+    }
+
+    var swapsAxes: Bool {
+        switch self {
+        case .right, .left: true
+        case .up, .down: false
+        }
+    }
+
+    func sourceCoordinate(
+        sampleX: Int,
+        sampleY: Int,
+        sampleWidth: Int,
+        sampleHeight: Int,
+        width: Int,
+        height: Int
+    ) -> (Int, Int) {
+        let u = Double(sampleX) / Double(max(1, sampleWidth - 1))
+        let v = Double(sampleY) / Double(max(1, sampleHeight - 1))
+        let coordinate: (Double, Double) = switch self {
+        case .up: (u, v)
+        case .right: (v, 1 - u)
+        case .down: (1 - u, 1 - v)
+        case .left: (1 - v, u)
+        }
+        return (
+            min(width - 1, max(0, Int((coordinate.0 * Double(width - 1)).rounded()))),
+            min(height - 1, max(0, Int((coordinate.1 * Double(height - 1)).rounded())))
+        )
+    }
+
+    func sourceCoordinate(
+        normalizedX: Double,
+        normalizedY: Double,
+        width: Int,
+        height: Int
+    ) -> (Int, Int) {
+        let u = min(1, max(0, normalizedX))
+        let v = min(1, max(0, normalizedY))
+        let coordinate: (Double, Double) = switch self {
+        case .up: (u, v)
+        case .right: (v, 1 - u)
+        case .down: (1 - u, 1 - v)
+        case .left: (1 - v, u)
+        }
+        return (
+            min(width - 1, max(0, Int((coordinate.0 * Double(width - 1)).rounded()))),
+            min(height - 1, max(0, Int((coordinate.1 * Double(height - 1)).rounded())))
+        )
+    }
+}
+
+private enum CutFrameFeatureExtractor {
+    private static let spatialSide = 8
+    private static let detailWidth = 32
+    private static let detailHeight = 18
+    private static let faceWidth = 48
+    private static let faceHeight = 36
+    private static let lumaBins = 16
+    private static let chromaBinsPerChannel = 8
+
+    static func extract(
+        pixelBuffer: CVPixelBuffer,
+        frame: Int,
+        presentationSeconds: Double,
+        orientation: CutFrameOrientation,
+        plan: CutFeaturePlan
+    ) throws -> CutFrameFeature {
+        guard CVPixelBufferGetPlaneCount(pixelBuffer) >= 2 else {
+            throw CutAnalysisError.unsupportedPixelBuffer
+        }
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+
+        guard let yBaseAddress = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0),
+              let uvBaseAddress = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1) else {
+            throw CutAnalysisError.unsupportedPixelBuffer
+        }
+        let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+        let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+        let uvWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 1)
+        let uvHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 1)
+        guard width > 0, height > 0, uvWidth > 0, uvHeight > 0 else {
+            throw CutAnalysisError.unsupportedPixelBuffer
+        }
+        let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
+        let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+        let yBytes = yBaseAddress.assumingMemoryBound(to: UInt8.self)
+        let uvBytes = uvBaseAddress.assumingMemoryBound(to: UInt8.self)
+
+        var lumaHistogram = Array(repeating: Float.zero, count: lumaBins)
+        var chromaHistogram = Array(repeating: Float.zero, count: chromaBinsPerChannel * 2)
+        var spatialSums = Array(repeating: Float.zero, count: spatialSide * spatialSide)
+        var spatialCounts = Array(repeating: Int.zero, count: spatialSide * spatialSide)
+        var detailSums = plan.includesDetail
+            ? Array(repeating: Float.zero, count: detailWidth * detailHeight)
+            : []
+        var detailCounts = plan.includesDetail
+            ? Array(repeating: Int.zero, count: detailWidth * detailHeight)
+            : []
+        var skinPoints: [(x: Int, y: Int)] = []
+        var previousRow = Array(repeating: Float.zero, count: plan.sampleWidth)
+        var totalLuma: Float = 0
+        var totalEdge: Float = 0
+        var edgeCount = 0
+        var centralSkinSamples = 0
+        var centralSamples = 0
+
+        for sampleY in 0 ..< plan.sampleHeight {
+            var previousLuma: Float = 0
+            for sampleX in 0 ..< plan.sampleWidth {
+                let (sourceX, sourceY) = orientation.sourceCoordinate(
+                    sampleX: sampleX,
+                    sampleY: sampleY,
+                    sampleWidth: plan.sampleWidth,
+                    sampleHeight: plan.sampleHeight,
+                    width: width,
+                    height: height
+                )
+                let yValue = yBytes[sourceY * yStride + sourceX]
+                let luma = min(1, max(0, (Float(yValue) - 16) / 219))
+                totalLuma += luma
+                lumaHistogram[min(lumaBins - 1, Int(luma * Float(lumaBins)))] += 1
+
+                let spatialX = min(spatialSide - 1, sampleX * spatialSide / plan.sampleWidth)
+                let spatialY = min(spatialSide - 1, sampleY * spatialSide / plan.sampleHeight)
+                let spatialIndex = spatialY * spatialSide + spatialX
+                spatialSums[spatialIndex] += luma
+                spatialCounts[spatialIndex] += 1
+                if plan.includesDetail {
+                    let detailX = min(detailWidth - 1, sampleX * detailWidth / plan.sampleWidth)
+                    let detailY = min(detailHeight - 1, sampleY * detailHeight / plan.sampleHeight)
+                    let detailIndex = detailY * detailWidth + detailX
+                    detailSums[detailIndex] += luma
+                    detailCounts[detailIndex] += 1
+                }
+                if sampleX > 0 {
+                    totalEdge += abs(luma - previousLuma)
+                    edgeCount += 1
+                }
+                if sampleY > 0 {
+                    totalEdge += abs(luma - previousRow[sampleX])
+                    edgeCount += 1
+                }
+                previousLuma = luma
+                previousRow[sampleX] = luma
+
+                if plan.includesChroma {
+                    let uvX = min(uvWidth - 1, sourceX / 2)
+                    let uvY = min(uvHeight - 1, sourceY / 2)
+                    let uvOffset = uvY * uvStride + uvX * 2
+                    let cb = uvBytes[uvOffset]
+                    let cr = uvBytes[uvOffset + 1]
+                    chromaHistogram[min(chromaBinsPerChannel - 1, Int(cb) * chromaBinsPerChannel / 256)] += 1
+                    chromaHistogram[
+                        chromaBinsPerChannel
+                            + min(chromaBinsPerChannel - 1, Int(cr) * chromaBinsPerChannel / 256)
+                    ] += 1
+
+                    if plan.includesMotionTracking,
+                       sampleX >= plan.sampleWidth / 4, sampleX < plan.sampleWidth * 3 / 4,
+                       sampleY >= plan.sampleHeight / 5, sampleY < plan.sampleHeight * 4 / 5 {
+                        centralSamples += 1
+                        if (70 ... 130).contains(cb), (130 ... 180).contains(cr), cr > cb {
+                            centralSkinSamples += 1
+                            skinPoints.append((sampleX, sampleY))
+                        }
+                    }
+                }
+            }
+        }
+
+        let sampleCount = Float(plan.sampleWidth * plan.sampleHeight)
+        for index in lumaHistogram.indices {
+            lumaHistogram[index] /= sampleCount
+        }
+        if plan.includesChroma {
+            for index in chromaHistogram.indices {
+                // Each channel contributes one sample, so normalize each half to one.
+                chromaHistogram[index] /= sampleCount
+            }
+        }
+        let spatialLuma = spatialSums.indices.map { index in
+            let count = max(1, spatialCounts[index])
+            return spatialSums[index] / Float(count)
+        }
+        let detailLuma: [UInt8] = detailSums.indices.map { index in
+            let count = max(1, detailCounts[index])
+            let normalized = detailSums[index] / Float(count)
+            return UInt8(clamping: Int((normalized * 255).rounded()))
+        }
+        let trackingGrid = plan.includesMotionTracking
+            ? warmForegroundTrackingGrid(
+                uvBytes: uvBytes,
+                uvStride: uvStride,
+                uvWidth: uvWidth,
+                uvHeight: uvHeight,
+                sourceWidth: width,
+                sourceHeight: height,
+                orientation: orientation,
+                highPrecision: plan.includesSkinCandidate
+            )
+            : (width: 0, height: 0, points: [])
+        let trackedSubjectPoints = trackedSubjectComponent(
+            from: trackingGrid.points,
+            sampleWidth: trackingGrid.width,
+            sampleHeight: trackingGrid.height
+        )
+        let subjectGeometry = subjectGeometry(
+            skinPoints: trackedSubjectPoints,
+            sampleWidth: trackingGrid.width,
+            sampleHeight: trackingGrid.height
+        )
+        let faceLuma = plan.includesSkinCandidate
+            ? extractTrackedFaceLuma(
+                yBytes: yBytes,
+                yStride: yStride,
+                width: width,
+                height: height,
+                orientation: orientation,
+                sampleWidth: trackingGrid.width,
+                sampleHeight: trackingGrid.height,
+                skinPoints: trackedSubjectPoints
+            )
+            : []
+        let verification = verificationEvidence(
+            yBytes: yBytes,
+            yStride: yStride,
+            uvBytes: uvBytes,
+            uvStride: uvStride,
+            uvWidth: uvWidth,
+            uvHeight: uvHeight,
+            sourceWidth: width,
+            sourceHeight: height,
+            orientation: orientation,
+            sampleWidth: plan.verificationWidth,
+            sampleHeight: plan.verificationHeight
+        )
+        return CutFrameFeature(
+            frame: frame,
+            presentationSeconds: presentationSeconds,
+            meanLuma: totalLuma / sampleCount,
+            edgeEnergy: edgeCount > 0 ? totalEdge / Float(edgeCount) : 0,
+            lumaHistogram: lumaHistogram,
+            chromaHistogram: chromaHistogram,
+            spatialLuma: spatialLuma,
+            detailLuma: detailLuma,
+            faceLuma: faceLuma,
+            verificationLumaHistogram: verification.lumaHistogram,
+            verificationChromaHistogram: verification.chromaHistogram,
+            verificationEdgeEnergy: verification.edgeEnergy,
+            centralSkinRatio: centralSamples > 0
+                ? Float(centralSkinSamples) / Float(centralSamples)
+                : 0,
+            subjectCenterX: subjectGeometry.centerX,
+            subjectCenterY: subjectGeometry.centerY,
+            subjectSpreadX: subjectGeometry.spreadX,
+            subjectSpreadY: subjectGeometry.spreadY
+        )
+    }
+
+    private struct VerificationEvidence {
+        let lumaHistogram: [Float]
+        let chromaHistogram: [Float]
+        let edgeEnergy: Float
+    }
+
+    /// A level-scaled independent lattice used to corroborate global changes.
+    /// Its resolution grows linearly with cost units while the canonical
+    /// detector lattice remains fixed, so additional work improves confidence
+    /// without moving a lower-level boundary.
+    private static func verificationEvidence(
+        yBytes: UnsafePointer<UInt8>,
+        yStride: Int,
+        uvBytes: UnsafePointer<UInt8>,
+        uvStride: Int,
+        uvWidth: Int,
+        uvHeight: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        orientation: CutFrameOrientation,
+        sampleWidth: Int,
+        sampleHeight: Int
+    ) -> VerificationEvidence {
+        var lumaHistogram = Array(repeating: Float.zero, count: lumaBins)
+        var chromaHistogram = Array(repeating: Float.zero, count: chromaBinsPerChannel * 2)
+        var previousRow = Array(repeating: Float.zero, count: sampleWidth)
+        var edgeTotal: Float = 0
+        var edgeCount = 0
+        for sampleY in 0 ..< sampleHeight {
+            var previousLuma: Float = 0
+            for sampleX in 0 ..< sampleWidth {
+                let (sourceX, sourceY) = orientation.sourceCoordinate(
+                    sampleX: sampleX,
+                    sampleY: sampleY,
+                    sampleWidth: sampleWidth,
+                    sampleHeight: sampleHeight,
+                    width: sourceWidth,
+                    height: sourceHeight
+                )
+                let luma = min(
+                    1,
+                    max(0, (Float(yBytes[sourceY * yStride + sourceX]) - 16) / 219)
+                )
+                lumaHistogram[min(lumaBins - 1, Int(luma * Float(lumaBins)))] += 1
+                if sampleX > 0 {
+                    edgeTotal += abs(luma - previousLuma)
+                    edgeCount += 1
+                }
+                if sampleY > 0 {
+                    edgeTotal += abs(luma - previousRow[sampleX])
+                    edgeCount += 1
+                }
+                previousLuma = luma
+                previousRow[sampleX] = luma
+
+                let uvX = min(uvWidth - 1, sourceX / 2)
+                let uvY = min(uvHeight - 1, sourceY / 2)
+                let offset = uvY * uvStride + uvX * 2
+                let cb = uvBytes[offset]
+                let cr = uvBytes[offset + 1]
+                chromaHistogram[
+                    min(chromaBinsPerChannel - 1, Int(cb) * chromaBinsPerChannel / 256)
+                ] += 1
+                chromaHistogram[
+                    chromaBinsPerChannel
+                        + min(chromaBinsPerChannel - 1, Int(cr) * chromaBinsPerChannel / 256)
+                ] += 1
+            }
+        }
+        let sampleCount = Float(max(1, sampleWidth * sampleHeight))
+        for index in lumaHistogram.indices { lumaHistogram[index] /= sampleCount }
+        for index in chromaHistogram.indices { chromaHistogram[index] /= sampleCount }
+        return VerificationEvidence(
+            lumaHistogram: lumaHistogram,
+            chromaHistogram: chromaHistogram,
+            edgeEnergy: edgeCount > 0 ? edgeTotal / Float(edgeCount) : 0
+        )
+    }
+
+    private static func subjectGeometry(
+        skinPoints: [(x: Int, y: Int)],
+        sampleWidth: Int,
+        sampleHeight: Int
+    ) -> (centerX: Float, centerY: Float, spreadX: Float, spreadY: Float) {
+        guard skinPoints.count >= 2 else { return (0, 0, 0, 0) }
+        let count = Float(skinPoints.count)
+        let meanX = skinPoints.reduce(Float.zero) { $0 + Float($1.x) } / count
+        let meanY = skinPoints.reduce(Float.zero) { $0 + Float($1.y) } / count
+        let varianceX = skinPoints.reduce(Float.zero) {
+            let delta = Float($1.x) - meanX
+            return $0 + delta * delta
+        } / count
+        let varianceY = skinPoints.reduce(Float.zero) {
+            let delta = Float($1.y) - meanY
+            return $0 + delta * delta
+        } / count
+        return (
+            meanX / Float(max(1, sampleWidth - 1)),
+            meanY / Float(max(1, sampleHeight - 1)),
+            sqrt(varianceX) / Float(max(1, sampleWidth - 1)),
+            sqrt(varianceY) / Float(max(1, sampleHeight - 1))
+        )
+    }
+
+    private static func warmForegroundTrackingGrid(
+        uvBytes: UnsafePointer<UInt8>,
+        uvStride: Int,
+        uvWidth: Int,
+        uvHeight: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        orientation: CutFrameOrientation,
+        highPrecision: Bool
+    ) -> (width: Int, height: Int, points: [(x: Int, y: Int)]) {
+        let trackingWidth = highPrecision ? 256 : 128
+        let trackingHeight = highPrecision ? 144 : 72
+        var points: [(x: Int, y: Int)] = []
+        points.reserveCapacity(trackingWidth * trackingHeight / 80)
+        for y in trackingHeight * 9 / 20 ..< trackingHeight * 17 / 20 {
+            for x in trackingWidth / 4 ..< trackingWidth * 3 / 4 {
+                let coordinate = orientation.sourceCoordinate(
+                    sampleX: x,
+                    sampleY: y,
+                    sampleWidth: trackingWidth,
+                    sampleHeight: trackingHeight,
+                    width: sourceWidth,
+                    height: sourceHeight
+                )
+                let uvX = min(uvWidth - 1, coordinate.0 / 2)
+                let uvY = min(uvHeight - 1, coordinate.1 / 2)
+                let offset = uvY * uvStride + uvX * 2
+                let cb = uvBytes[offset]
+                let cr = uvBytes[offset + 1]
+                // Compact warm/saturated components provide a cheap subject
+                // anchor. Detection still depends on luma evidence, so the
+                // anchor cannot create a boundary by itself.
+                if cr >= 174, cb <= 120 { points.append((x, y)) }
+            }
+        }
+        return (trackingWidth, trackingHeight, points)
+    }
+
+    private static func trackedSubjectComponent(
+        from foregroundPoints: [(x: Int, y: Int)],
+        sampleWidth: Int,
+        sampleHeight: Int
+    ) -> [(x: Int, y: Int)] {
+        guard !foregroundPoints.isEmpty else { return [] }
+        let encoded = Set(foregroundPoints.map { $0.y * sampleWidth + $0.x })
+        var remaining = encoded
+        var components: [[(x: Int, y: Int)]] = []
+        while let seed = remaining.first {
+            remaining.remove(seed)
+            var queue = [seed]
+            var cursor = 0
+            var component: [(x: Int, y: Int)] = []
+            while cursor < queue.count {
+                let value = queue[cursor]
+                cursor += 1
+                let x = value % sampleWidth
+                let y = value / sampleWidth
+                component.append((x, y))
+                for deltaY in -1 ... 1 {
+                    for deltaX in -1 ... 1 where deltaX != 0 || deltaY != 0 {
+                        let neighborX = x + deltaX
+                        let neighborY = y + deltaY
+                        guard neighborX >= 0, neighborX < sampleWidth,
+                              neighborY >= 0, neighborY < sampleHeight else { continue }
+                        let neighbor = neighborY * sampleWidth + neighborX
+                        if remaining.remove(neighbor) != nil { queue.append(neighbor) }
+                    }
+                }
+            }
+            components.append(component)
+        }
+
+        let maximumWidth = max(4, sampleWidth / 16)
+        let maximumHeight = max(5, sampleHeight / 7)
+        return components.compactMap { component -> (points: [(x: Int, y: Int)], score: Double)? in
+            guard component.count >= 3 else { return nil }
+            let xs = component.map(\.x)
+            let ys = component.map(\.y)
+            guard let minimumX = xs.min(), let maximumX = xs.max(),
+                  let minimumY = ys.min(), let maximumY = ys.max() else { return nil }
+            let width = maximumX - minimumX + 1
+            let height = maximumY - minimumY + 1
+            guard width <= maximumWidth, height <= maximumHeight,
+                  height >= 4,
+                  Double(width) / Double(max(1, height)) >= 0.20,
+                  Double(width) / Double(max(1, height)) <= 1.35 else { return nil }
+            let centerX = Double(xs.reduce(0, +)) / Double(xs.count)
+            let centerY = Double(ys.reduce(0, +)) / Double(ys.count)
+            guard centerX >= Double(sampleWidth) * 0.38,
+                  centerX <= Double(sampleWidth) * 0.62,
+                  centerY >= Double(sampleHeight) * 0.54,
+                  centerY <= Double(sampleHeight) * 0.82 else { return nil }
+            let centerDistance = abs(centerX / Double(sampleWidth) - 0.5)
+            let verticalDistance = abs(centerY / Double(sampleHeight) - 0.69)
+            let fill = Double(component.count) / Double(width * height)
+            let aspectDistance = abs(Double(width) / Double(height) - 0.55)
+            let score = Double(component.count) * fill * 3
+                - centerDistance * 12 - verticalDistance * 10 - aspectDistance * 8
+            return (component, score)
+        }.max { $0.score < $1.score }?.points ?? []
+    }
+
+    private static func extractTrackedFaceLuma(
+        yBytes: UnsafePointer<UInt8>,
+        yStride: Int,
+        width: Int,
+        height: Int,
+        orientation: CutFrameOrientation,
+        sampleWidth: Int,
+        sampleHeight: Int,
+        skinPoints: [(x: Int, y: Int)]
+    ) -> [UInt8] {
+        guard skinPoints.count >= 3, let minimumY = skinPoints.map(\.y).min() else {
+            return Array(repeating: 0, count: faceWidth * faceHeight)
+        }
+        let headPoints = skinPoints
+        let centerX = Double(headPoints.reduce(0) { $0 + $1.x }) / Double(headPoints.count)
+        // The tracked component is the subject's saturated torso. The face is
+        // immediately above its top edge, which keeps the crop stable while the
+        // person walks or the camera moves.
+        let centerY = Double(minimumY) - Double(sampleHeight) * 0.022
+        let cropWidth = max(8.0, Double(sampleWidth) / 16.0)
+        let cropHeight = max(7.0, Double(sampleHeight) / 12.0)
+        var output: [UInt8] = []
+        output.reserveCapacity(faceWidth * faceHeight)
+        for faceY in 0 ..< faceHeight {
+            let v = (Double(faceY) + 0.5) / Double(faceHeight) - 0.5
+            let normalizedY = (centerY + v * cropHeight) / Double(max(1, sampleHeight - 1))
+            for faceX in 0 ..< faceWidth {
+                let u = (Double(faceX) + 0.5) / Double(faceWidth) - 0.5
+                let normalizedX = (centerX + u * cropWidth) / Double(max(1, sampleWidth - 1))
+                let coordinate = orientation.sourceCoordinate(
+                    normalizedX: normalizedX,
+                    normalizedY: normalizedY,
+                    width: width,
+                    height: height
+                )
+                var lumaTotal = 0
+                var lumaCount = 0
+                for offsetY in -1 ... 0 {
+                    let sourceY = min(height - 1, max(0, coordinate.1 + offsetY))
+                    for offsetX in -1 ... 0 {
+                        let sourceX = min(width - 1, max(0, coordinate.0 + offsetX))
+                        lumaTotal += Int(yBytes[sourceY * yStride + sourceX])
+                        lumaCount += 1
+                    }
+                }
+                output.append(UInt8(clamping: lumaTotal / max(1, lumaCount)))
+            }
+        }
+        return output
+    }
+}
+
+private extension CutFrameFeature {
+    func reframed(frame: Int, presentationSeconds: Double) -> Self {
+        Self(
+            frame: frame,
+            presentationSeconds: presentationSeconds,
+            meanLuma: meanLuma,
+            edgeEnergy: edgeEnergy,
+            lumaHistogram: lumaHistogram,
+            chromaHistogram: chromaHistogram,
+            spatialLuma: spatialLuma,
+            detailLuma: detailLuma,
+            faceLuma: faceLuma,
+            verificationLumaHistogram: verificationLumaHistogram,
+            verificationChromaHistogram: verificationChromaHistogram,
+            verificationEdgeEnergy: verificationEdgeEnergy,
+            centralSkinRatio: centralSkinRatio,
+            subjectCenterX: subjectCenterX,
+            subjectCenterY: subjectCenterY,
+            subjectSpreadX: subjectSpreadX,
+            subjectSpreadY: subjectSpreadY
+        )
+    }
+}
+
+private extension Duration {
+    var seconds: TimeInterval {
+        let components = self.components
+        return Double(components.seconds) + Double(components.attoseconds) / 1e18
+    }
+}
