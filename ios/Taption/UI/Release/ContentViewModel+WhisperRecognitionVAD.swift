@@ -14,6 +14,13 @@ extension ContentViewModel {
             duration: duration
         )
         if !cachedRanges.isEmpty {
+            let cachedProvenance = speechAnalysisProvenances.first {
+                $0.purpose == "vad_silence_boundaries"
+            } ?? AudioSpeechRegionExtractor.provenance(
+                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
+                noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
+                sourceFPS: videoState.fps
+            )
             let plan = Self.whisperRecognitionVADWindowPlan(
                 source: "waveform_loaded_ranges",
                 rawRanges: waveformSpeechRanges,
@@ -22,6 +29,7 @@ extension ContentViewModel {
                 elapsed: 0,
                 detectorLabel: "Waveform VAD",
                 detectorSource: "waveform_cache",
+                provenance: cachedProvenance,
                 usesSharedClipAudioCache: false,
                 sharedClipAudioCacheElapsed: 0,
                 vadWindowPolicy: vadWindowPolicy
@@ -113,6 +121,7 @@ extension ContentViewModel {
                 elapsed: elapsed,
                 detectorLabel: result.extraction.detectorLabel,
                 detectorSource: result.extraction.detectorSource,
+                provenance: result.extraction.provenance,
                 usesSharedClipAudioCache: usesSharedClipAudioCache,
                 sharedClipAudioCacheElapsed: sharedClipAudioCacheElapsed
             )
@@ -134,6 +143,7 @@ extension ContentViewModel {
             elapsed: elapsed,
             detectorLabel: result.extraction.detectorLabel,
             detectorSource: result.extraction.detectorSource,
+            provenance: result.extraction.provenance,
             usesSharedClipAudioCache: usesSharedClipAudioCache,
             sharedClipAudioCacheElapsed: sharedClipAudioCacheElapsed,
             vadWindowPolicy: vadWindowPolicy
@@ -152,6 +162,7 @@ extension ContentViewModel {
         elapsed: TimeInterval,
         detectorLabel: String,
         detectorSource: String,
+        provenance: SpeechAnalysisProvenance? = nil,
         usesSharedClipAudioCache: Bool = false,
         sharedClipAudioCacheElapsed: TimeInterval = 0,
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
@@ -171,6 +182,7 @@ extension ContentViewModel {
             elapsed: max(0, elapsed),
             detectorLabel: detectorLabel,
             detectorSource: detectorSource,
+            provenance: provenance,
             usesSharedClipAudioCache: usesSharedClipAudioCache,
             sharedClipAudioCacheElapsed: max(0, sharedClipAudioCacheElapsed)
         )

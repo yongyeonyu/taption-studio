@@ -592,6 +592,9 @@ final class ContentViewModel: ObservableObject {
     /// word-boundary results. Plain metadata; never contains media or subtitle
     /// text and does not trigger editor rendering.
     var speechAnalysisProvenances: [SpeechAnalysisProvenance] = []
+    /// Immutable word/grapheme/silence evidence from the last completed Auto
+    /// Caption pass. Plain project state; UI surfaces consume snapshots later.
+    var speechTimelineAnalysis: SpeechTimelineAnalysis?
     var waveformPeaks: [Float] {
         get { waveformPresentationStore.state.peaks }
         set {

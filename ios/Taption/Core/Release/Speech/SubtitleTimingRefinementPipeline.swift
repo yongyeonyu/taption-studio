@@ -7,11 +7,32 @@ import Foundation
 /// `SpeechTranscriber` word range maps onto the same shape if that engine ever
 /// exposes one.
 nonisolated struct SubtitleWordTiming: Equatable, Sendable {
+    /// Exact decoder text, including any leading separator carried by the
+    /// tokenizer. Keeping it verbatim lets the immutable recognition record be
+    /// reconstructed without borrowing the editable subtitle text.
+    let text: String
+    /// Decoder token ids that produced `text`. These are evidence only; a token
+    /// is not presented as a user-visible character boundary.
+    let tokenIDs: [Int]
+    /// Strategy that produced this boundary. Final STT fusion may retain
+    /// multiple word-boundary provenances, so the word must carry its own
+    /// attribution instead of relying on provenance-table ordering.
+    let provenanceStrategyID: String?
     let start: TimeInterval
     let end: TimeInterval
     let probability: Double
 
-    init(start: TimeInterval, end: TimeInterval, probability: Double) {
+    init(
+        text: String = "",
+        tokenIDs: [Int] = [],
+        provenanceStrategyID: String? = nil,
+        start: TimeInterval,
+        end: TimeInterval,
+        probability: Double
+    ) {
+        self.text = text
+        self.tokenIDs = tokenIDs
+        self.provenanceStrategyID = provenanceStrategyID
         let safeStart = start.isFinite ? max(0, start) : 0
         self.start = safeStart
         self.end = end.isFinite ? max(safeStart, end) : safeStart
@@ -139,6 +160,10 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
     let policy: SubtitleTimingPolicy
     let languageTag: String?
     let dlTimingProfile: SubtitleDLTimingProfile?
+    /// Cumulative decoder evidence. The boundary table below is a filtered
+    /// projection used for snapping; this full list is retained for the
+    /// immutable word/grapheme analysis asset.
+    let wordTimings: [SubtitleWordTiming]
     let wordBoundaries: SubtitleWordBoundaryTable
     let speechEdges: SubtitleSpeechEdgeTable
     /// Timeline FPS. `nil` disables frame quantization instead of assuming a
@@ -161,6 +186,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         policy: .disabled,
         languageTag: nil,
         dlTimingProfile: nil,
+        wordTimings: [],
         wordBoundaries: .empty,
         speechEdges: .empty,
         framesPerSecond: nil,
@@ -177,6 +203,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         policy: SubtitleTimingPolicy,
         languageTag: String?,
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
+        wordTimings: [SubtitleWordTiming] = [],
         wordBoundaries: SubtitleWordBoundaryTable = .empty,
         speechEdges: SubtitleSpeechEdgeTable = .empty,
         framesPerSecond: Double? = nil,
@@ -191,6 +218,7 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         self.policy = policy
         self.languageTag = languageTag
         self.dlTimingProfile = dlTimingProfile
+        self.wordTimings = wordTimings
         self.wordBoundaries = wordBoundaries
         self.speechEdges = speechEdges
         self.framesPerSecond = framesPerSecond.flatMap {
@@ -211,10 +239,11 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
 
     /// A copy scoped to one publish window, keeping the same policy and tables.
     func scoped(jobID: UUID?, windowID: UUID?, windowRange: RecognitionTimeRange?) -> Self {
-        SubtitleTimingRefinementContext(
+        return SubtitleTimingRefinementContext(
             policy: policy,
             languageTag: languageTag,
             dlTimingProfile: dlTimingProfile,
+            wordTimings: wordTimings,
             wordBoundaries: wordBoundaries,
             speechEdges: speechEdges,
             framesPerSecond: framesPerSecond,
@@ -235,11 +264,26 @@ nonisolated struct SubtitleTimingRefinementContext: Equatable, Sendable {
         alignmentRuns: Int?,
         supported: Bool?
     ) -> Self {
-        SubtitleTimingRefinementContext(
+        let attributedTimings = timings.map { timing in
+            SubtitleWordTiming(
+                text: timing.text,
+                tokenIDs: timing.tokenIDs,
+                provenanceStrategyID: timing.provenanceStrategyID
+                    ?? wordBoundaryProvenance?.strategyID,
+                start: timing.start,
+                end: timing.end,
+                probability: timing.probability
+            )
+        }
+        return SubtitleTimingRefinementContext(
             policy: policy,
             languageTag: languageTag,
             dlTimingProfile: dlTimingProfile,
-            wordBoundaries: SubtitleWordBoundaryTable(wordTimings: timings, policy: policy),
+            wordTimings: attributedTimings,
+            wordBoundaries: SubtitleWordBoundaryTable(
+                wordTimings: attributedTimings,
+                policy: policy
+            ),
             speechEdges: speechEdges,
             framesPerSecond: framesPerSecond,
             jobID: jobID,

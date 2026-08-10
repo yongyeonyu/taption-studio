@@ -60,6 +60,12 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         SubtitleMetadataSidecar.sidecarURL(forSRTURL: srtSidecarURL(for: fcpxmlURL))
     }
 
+    /// `<name>.assets/speech-timeline-analysis.json`.
+    nonisolated static func speechTimelineAnalysisURL(for fcpxmlURL: URL) -> URL {
+        assetsDirectoryURL(for: fcpxmlURL)
+            .appendingPathComponent("speech-timeline-analysis.json")
+    }
+
     nonisolated static func manifestURL(for fcpxmlURL: URL) -> URL {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("manifest.json")
     }
@@ -80,6 +86,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         waveformVADEnabled: Bool = false,
         waveformVADNoiseSuppressionEnabled: Bool = false,
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
+        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         createsSubtitleBackup: Bool = true,
@@ -95,6 +102,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let sidecar = Self.sidecarURL(for: fcpxmlURL)
         let projectUserSettingsURL = Self.projectUserSettingsURL(for: fcpxmlURL)
         let subtitleMetadataURL = Self.subtitleMetadataSidecarURL(for: fcpxmlURL)
+        let speechTimelineAnalysisURL = Self.speechTimelineAnalysisURL(for: fcpxmlURL)
         let manifestURL = Self.manifestURL(for: fcpxmlURL)
         let rollbackSnapshots: [TaptionFCPXMLProjectFileSnapshot]
         do {
@@ -104,6 +112,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 sidecar,
                 projectUserSettingsURL,
                 subtitleMetadataURL,
+                speechTimelineAnalysisURL,
                 manifestURL,
                 Self.fixedSubtitleBackupURL(for: srtURL)
             ].map {
@@ -226,6 +235,21 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             try Self.sortedJSONEncoder.encode(resolvedProjectUserSettings)
                 .write(to: projectUserSettingsURL, options: .atomic)
 
+            let writtenSpeechTimelineAnalysisURL: URL?
+            if let speechTimelineAnalysis {
+                guard speechTimelineAnalysis.schema == SpeechTimelineAnalysis.currentSchema else {
+                    throw TaptionFCPXMLProjectAssetsError.invalidSpeechTimelineAnalysis
+                }
+                try Self.sortedJSONEncoder.encode(speechTimelineAnalysis)
+                    .write(to: speechTimelineAnalysisURL, options: .atomic)
+                writtenSpeechTimelineAnalysisURL = speechTimelineAnalysisURL
+            } else {
+                if fileManager.fileExists(atPath: speechTimelineAnalysisURL.path) {
+                    try fileManager.removeItem(at: speechTimelineAnalysisURL)
+                }
+                writtenSpeechTimelineAnalysisURL = nil
+            }
+
             var manifestEntries = [
                 try Self.manifestEntry(
                     url: fcpxmlURL,
@@ -254,6 +278,15 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                         url: writtenSubtitleMetadataURL,
                         relativePath: writtenSubtitleMetadataURL.lastPathComponent,
                         role: "subtitle_metadata"
+                    )
+                )
+            }
+            if let writtenSpeechTimelineAnalysisURL {
+                manifestEntries.append(
+                    try Self.manifestEntry(
+                        url: writtenSpeechTimelineAnalysisURL,
+                        relativePath: writtenSpeechTimelineAnalysisURL.lastPathComponent,
+                        role: "speech_timeline_analysis"
                     )
                 )
             }
@@ -693,6 +726,7 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
     case invalidProjectState
     case invalidProjectUserSettings
     case invalidSubtitleMetadata
+    case invalidSpeechTimelineAnalysis
 
     var errorDescription: String? {
         switch self {
@@ -708,6 +742,8 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
             return "Invalid Taption project user settings."
         case .invalidSubtitleMetadata:
             return "Invalid Taption project subtitle metadata."
+        case .invalidSpeechTimelineAnalysis:
+            return "Invalid Taption project speech timeline analysis."
         }
     }
 }
@@ -826,5 +862,44 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             throw TaptionFCPXMLProjectAssetsError.invalidSubtitleMetadata
         }
         return metadata
+    }
+
+    static func validatedSpeechTimelineAnalysis(
+        for fcpxmlURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> SpeechTimelineAnalysis? {
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
+        guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
+        let manifest = try JSONDecoder().decode(
+            TaptionFCPXMLProjectManifest.self,
+            from: Data(contentsOf: manifestURL)
+        )
+        guard manifest.schemaVersion == TaptionFCPXMLProjectManifest.schema,
+              manifest.canonicalAuthority == "fcpxml",
+              manifest.projectFilename == fcpxmlURL.lastPathComponent else {
+            throw TaptionFCPXMLProjectAssetsError.invalidManifest
+        }
+        let analysisURL = TaptionFCPXMLProjectWriter.speechTimelineAnalysisURL(
+            for: fcpxmlURL
+        )
+        guard let entry = manifest.entries.first(where: {
+            $0.relativePath == analysisURL.lastPathComponent
+                && $0.role == "speech_timeline_analysis"
+        }) else {
+            return nil
+        }
+        let data = try Data(contentsOf: analysisURL)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard data.count == entry.byteSize, hash == entry.sha256 else {
+            throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
+        }
+        let analysis = try JSONDecoder().decode(SpeechTimelineAnalysis.self, from: data)
+        guard analysis.schema == SpeechTimelineAnalysis.currentSchema,
+              analysis.totalCanonicalFrames > 0,
+              analysis.canonicalFrameRate.numerator > 0,
+              analysis.canonicalFrameRate.denominator > 0 else {
+            throw TaptionFCPXMLProjectAssetsError.invalidSpeechTimelineAnalysis
+        }
+        return analysis
     }
 }

@@ -78,6 +78,27 @@ struct TaptionFCPXMLProjectWriterTests {
             ],
             parameters: [SpeechAnalysisParameter(key: "word_timestamps", value: "true")]
         )
+        let speechTimelineAnalysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(uuidString: "12345678-1234-1234-1234-1234567890AB")!,
+            wordTimings: [
+                SubtitleWordTiming(
+                    text: " cap",
+                    tokenIDs: [7, 8],
+                    start: atFrame(10),
+                    end: atFrame(30),
+                    probability: 0.91
+                )
+            ],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: atFrame(10), end: atFrame(30))
+            ],
+            vadStatus: "complete",
+            subtitleCues: subtitles,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 200,
+            sourceFrameMaps: [],
+            provenances: [wordBoundaryProvenance]
+        ))
         let result = try TaptionFCPXMLProjectWriter().write(
             to: fcpxmlURL,
             video: video,
@@ -86,7 +107,8 @@ struct TaptionFCPXMLProjectWriterTests {
             environment: env,
             styleSettings: SubtitleStyleSettings(),
             markers: markers,
-            speechAnalysisProvenances: [wordBoundaryProvenance]
+            speechAnalysisProvenances: [wordBoundaryProvenance],
+            speechTimelineAnalysis: speechTimelineAnalysis
         )
 
         // Canonical FCPXML and all required assets exist with the expected names.
@@ -94,6 +116,7 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(fm.fileExists(atPath: result.sidecarURL.path))
         #expect(fm.fileExists(atPath: result.srtSidecarURL.path))
         #expect(fm.fileExists(atPath: result.manifestURL.path))
+        #expect(fm.fileExists(atPath: TaptionFCPXMLProjectWriter.speechTimelineAnalysisURL(for: fcpxmlURL).path))
         #expect(result.assetsDirectoryURL.lastPathComponent == "MyProject.assets")
         #expect(result.sidecarURL.lastPathComponent == "taption-project.json")
         #expect(result.srtSidecarURL.lastPathComponent == "MyProject.srt")
@@ -122,6 +145,11 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.media?.mediaSource == "file")
         #expect(state.markers == markers)
         #expect(state.speechAnalysisProvenances == [wordBoundaryProvenance])
+        #expect(
+            try TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(
+                for: fcpxmlURL
+            ) == speechTimelineAnalysis
+        )
     }
 
     @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {

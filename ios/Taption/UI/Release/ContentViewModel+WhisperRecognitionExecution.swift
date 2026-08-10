@@ -1061,6 +1061,8 @@ extension ContentViewModel {
             // to one decode per publish window.
             windowStrategy: .productionStrategy,
             vadSpeechRanges: vadPlan.speechRanges,
+            vadAnalysisStatus: vadPlan.runtimeStatus,
+            vadAnalysisProvenance: vadPlan.provenance,
             vadWindowPolicy: vadPlan.vadWindowPolicy,
             vadElapsed: vadPlan.elapsed,
             cachedClipAudioResult: sharedClipAudioCache.audioResult,
@@ -1158,7 +1160,8 @@ extension ContentViewModel {
             snapshot: WhisperRecognitionDraftTimelineSnapshot(
                 rows: rows,
                 dirtyRanges: packet.snapshot.dirtyRanges,
-                generatedThrough: packet.snapshot.generatedThrough
+                generatedThrough: packet.snapshot.generatedThrough,
+                wordTimings: packet.snapshot.wordTimings
             ),
             progress: packet.progress,
             sequence: packet.sequence,
@@ -1170,6 +1173,7 @@ extension ContentViewModel {
             resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
             dlTimingProfile: packet.dlTimingProfile,
             vadSpeechRanges: packet.vadSpeechRanges,
+            vadAnalysisStatus: packet.vadAnalysisStatus,
             speechAnalysisProvenances: packet.speechAnalysisProvenances,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
@@ -1504,7 +1508,8 @@ extension ContentViewModel {
                         dirtyRanges: recheckPlan.ranges.map {
                             WhisperRecognitionDirtyRange(start: $0.start, end: $0.end)
                         },
-                        generatedThrough: stt1FinalPacket.snapshot.generatedThrough
+                        generatedThrough: stt1FinalPacket.snapshot.generatedThrough,
+                        wordTimings: stt1FinalPacket.snapshot.wordTimings
                     ),
                     progress: stt1FinalPacket.progress,
                     sequence: stt1FinalPacket.sequence,
@@ -1520,6 +1525,7 @@ extension ContentViewModel {
                         )
                         : nil,
                     vadSpeechRanges: stt1FinalPacket.vadSpeechRanges,
+                    vadAnalysisStatus: stt1FinalPacket.vadAnalysisStatus,
                     speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
                         stt1FinalPacket.speechAnalysisProvenances + stt2Provenances
                     ),

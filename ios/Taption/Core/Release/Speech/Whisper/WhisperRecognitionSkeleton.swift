@@ -741,6 +741,20 @@ nonisolated struct WhisperRecognitionDraftTimelineSnapshot: Equatable, Sendable 
     let rows: [WhisperRecognitionDraftRow]
     let dirtyRanges: [WhisperRecognitionDirtyRange]
     let generatedThrough: TimeInterval?
+    /// Cumulative raw decoder word evidence through `generatedThrough`.
+    let wordTimings: [SubtitleWordTiming]
+
+    init(
+        rows: [WhisperRecognitionDraftRow],
+        dirtyRanges: [WhisperRecognitionDirtyRange],
+        generatedThrough: TimeInterval?,
+        wordTimings: [SubtitleWordTiming] = []
+    ) {
+        self.rows = rows
+        self.dirtyRanges = dirtyRanges
+        self.generatedThrough = generatedThrough
+        self.wordTimings = wordTimings
+    }
 }
 
 nonisolated struct WhisperRecognitionProgressiveWindow: Identifiable, Equatable, Sendable {
@@ -1036,6 +1050,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     /// final DL pass uses consecutive ranges as paired silence boundaries; it
     /// must not read mutable waveform/UI state while a progressive job runs.
     let vadSpeechRanges: [RecognitionTimeRange]
+    /// `complete` and `empty` are authoritative. Disabled, cancelled,
+    /// unavailable and legacy packets materialize `unknown`, never silence.
+    let vadAnalysisStatus: String
     /// Reopen-safe engine/model evidence produced by this recognition lane.
     /// This is metadata only; recognized text never enters provenance storage.
     let speechAnalysisProvenances: [SpeechAnalysisProvenance]
@@ -1057,6 +1074,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         resolvedLocaleIdentifier: String = "ko-KR",
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
         vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadAnalysisStatus: String = "unknown",
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
@@ -1075,6 +1093,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
         self.dlTimingProfile = dlTimingProfile
         self.vadSpeechRanges = vadSpeechRanges
+        self.vadAnalysisStatus = vadAnalysisStatus
         self.speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
             speechAnalysisProvenances
         )
@@ -2109,6 +2128,7 @@ nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
     private(set) var timeline = WhisperRecognitionDraftTimelineController()
     private(set) var activeWindowID: UUID?
     private(set) var completedWindowIDs: Set<UUID> = []
+    private var cumulativeWordTimings: [SubtitleWordTiming] = []
 
     mutating func startWindow(_ window: WhisperRecognitionProgressiveWindow, jobID: UUID) -> RecognitionWindowPacket {
         activeWindowID = window.id
@@ -2125,6 +2145,12 @@ nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
         timeline.applyDraftPacket(packet)
     }
 
+    mutating func applyWordTimings(_ timings: [SubtitleWordTiming]) {
+        guard !timings.isEmpty else { return }
+        cumulativeWordTimings.append(contentsOf: timings)
+        cumulativeWordTimings = Self.normalizedWordTimings(cumulativeWordTimings)
+    }
+
     mutating func markUserEdited(rowID: UUID, text: String) {
         timeline.markUserEdited(rowID: rowID, text: text)
     }
@@ -2137,16 +2163,42 @@ nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
         if activeWindowID == window.id {
             activeWindowID = nil
         }
-        return timeline.applyStableRange(RecognitionStableRangePacket(
+        let snapshot = timeline.applyStableRange(RecognitionStableRangePacket(
             jobID: jobID,
             timeRange: window.timeRange,
             generatedThrough: window.timeRange.end,
             sequence: window.sequence
         ))
+        return WhisperRecognitionDraftTimelineSnapshot(
+            rows: snapshot.rows,
+            dirtyRanges: snapshot.dirtyRanges,
+            generatedThrough: snapshot.generatedThrough,
+            wordTimings: cumulativeWordTimings
+        )
     }
 
     func finalizedSegments(sourceLabel: String) -> [SubtitleSegment] {
         timeline.finalizedSegments(sourceLabel: sourceLabel)
+    }
+
+    private static func normalizedWordTimings(
+        _ timings: [SubtitleWordTiming]
+    ) -> [SubtitleWordTiming] {
+        var result: [SubtitleWordTiming] = []
+        for timing in timings.sorted(by: wordTimingPrecedes) where result.last != timing {
+            result.append(timing)
+        }
+        return result
+    }
+
+    private static func wordTimingPrecedes(
+        _ lhs: SubtitleWordTiming,
+        _ rhs: SubtitleWordTiming
+    ) -> Bool {
+        if lhs.start != rhs.start { return lhs.start < rhs.start }
+        if lhs.end != rhs.end { return lhs.end < rhs.end }
+        if lhs.text != rhs.text { return lhs.text < rhs.text }
+        return lhs.tokenIDs.lexicographicallyPrecedes(rhs.tokenIDs)
     }
 }
 

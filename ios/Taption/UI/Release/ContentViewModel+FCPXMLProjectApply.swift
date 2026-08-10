@@ -90,6 +90,9 @@ extension ContentViewModel {
         speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
             assetState?.speechAnalysisProvenances ?? []
         )
+        speechTimelineAnalysis = plan.persistsSourceProject && !plan.projectAssetStateWasReset
+            ? try? TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(for: url)
+            : nil
         applyDefaultProjectUserSettingsForProjectOpen()
         var missingSpeakerAvatarPackCount = 0
         if let assetState {

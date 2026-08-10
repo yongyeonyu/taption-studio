@@ -132,6 +132,7 @@ extension ContentViewModel {
             // the structure marker by definition — close the gate so the
             // classic pipeline runs untouched.
             resetSourceSubtitleDomainSession(reason: "aiss_project_load")
+            speechTimelineAnalysis = nil
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
             restoreProjectSpeakerRecognitionIfAvailable(projectURL: url)
             projectEditableFinalTrackURL = result.trackURL

@@ -29,6 +29,7 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let cutBoundaryMagnetEnabled: Bool
     let cutBoundarySnappedEdgeCount: Int
     let dlFinalTimingMetrics: SubtitleDLFinalTimingMetrics
+    let speechTimelineAnalysis: SpeechTimelineAnalysis?
 }
 
 nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats: Sendable {
@@ -79,8 +80,41 @@ nonisolated struct WhisperRecognitionVADWindowPlan: Sendable {
     let elapsed: TimeInterval
     let detectorLabel: String
     let detectorSource: String
+    let provenance: SpeechAnalysisProvenance?
     let usesSharedClipAudioCache: Bool
     let sharedClipAudioCacheElapsed: TimeInterval
+
+    init(
+        runtimeStatus: String,
+        source: String,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
+        speechRanges: [RecognitionTimeRange],
+        rawRangeCount: Int,
+        rangeCount: Int,
+        coverage: TimeInterval,
+        duration: TimeInterval,
+        elapsed: TimeInterval,
+        detectorLabel: String,
+        detectorSource: String,
+        provenance: SpeechAnalysisProvenance? = nil,
+        usesSharedClipAudioCache: Bool,
+        sharedClipAudioCacheElapsed: TimeInterval
+    ) {
+        self.runtimeStatus = runtimeStatus
+        self.source = source
+        self.vadWindowPolicy = vadWindowPolicy
+        self.speechRanges = speechRanges
+        self.rawRangeCount = rawRangeCount
+        self.rangeCount = rangeCount
+        self.coverage = coverage
+        self.duration = duration
+        self.elapsed = elapsed
+        self.detectorLabel = detectorLabel
+        self.detectorSource = detectorSource
+        self.provenance = provenance
+        self.usesSharedClipAudioCache = usesSharedClipAudioCache
+        self.sharedClipAudioCacheElapsed = sharedClipAudioCacheElapsed
+    }
 
     var coverageRatio: Double {
         guard duration > 0 else { return 0 }
@@ -403,6 +437,7 @@ extension ContentViewModel {
 
         let selectedBefore = selectedSubtitleID
         let playheadFrameBefore = whisperProgressiveCurrentPlaybackFrame()
+        let canonicalFPS = videoState.normalizedFPS
         let plan = Self.makeWhisperProgressiveSnapshotApplyPlan(
             packet: packet,
             sourceLabel: sourceLabel,
@@ -412,8 +447,15 @@ extension ContentViewModel {
                 || !whisperProgressivePlaceholderSegmentIDs.isEmpty,
             recognitionDuration: whisperProgressiveRecognitionDuration,
             fallbackDuration: videoState.duration,
-            fps: videoState.normalizedFPS,
+            fps: canonicalFPS,
             totalFrames: videoState.totalFrames,
+            sourceFrameMaps: Self.speechTimelineSourceFrameMaps(
+                from: nleTimelineClips,
+                canonicalFPS: canonicalFPS
+            ),
+            speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
+                speechAnalysisProvenances + packet.speechAnalysisProvenances
+            ),
             cutCandidates: timelineCutBoundaryCandidates,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
             appliesCutBoundaryMagnet: autoCaptionRunAlignsCutsAndGaps,
@@ -497,6 +539,13 @@ extension ContentViewModel {
         let fallbackDuration = videoState.duration
         let fps = videoState.normalizedFPS
         let totalFrames = videoState.totalFrames
+        let sourceFrameMaps = Self.speechTimelineSourceFrameMaps(
+            from: nleTimelineClips,
+            canonicalFPS: fps
+        )
+        let analysisProvenances = SpeechAnalysisProvenance.normalized(
+            speechAnalysisProvenances + packet.speechAnalysisProvenances
+        )
         let cutCandidates = timelineCutBoundaryCandidates
         let magnetSnappingStrengthStep = editorInterfaceSettings.magnetSnappingStrengthStep
         let appliesCutBoundaryMagnet = autoCaptionRunAlignsCutsAndGaps
@@ -513,6 +562,8 @@ extension ContentViewModel {
                 fallbackDuration: fallbackDuration,
                 fps: fps,
                 totalFrames: totalFrames,
+                sourceFrameMaps: sourceFrameMaps,
+                speechAnalysisProvenances: analysisProvenances,
                 cutCandidates: cutCandidates,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep,
                 appliesCutBoundaryMagnet: appliesCutBoundaryMagnet,
@@ -582,6 +633,8 @@ extension ContentViewModel {
                     fallbackDuration: fallbackDuration,
                     fps: fps,
                     totalFrames: totalFrames,
+                    sourceFrameMaps: sourceFrameMaps,
+                    speechAnalysisProvenances: analysisProvenances,
                     cutCandidates: cutCandidates,
                     magnetSnappingStrengthStep: magnetSnappingStrengthStep,
                     appliesCutBoundaryMagnet: appliesCutBoundaryMagnet,
@@ -620,6 +673,12 @@ extension ContentViewModel {
         applyMode: String
     ) {
         let publishStarted = ProcessInfo.processInfo.systemUptime
+        // Materialized during the same pre-publish plan that ran final DL and
+        // cut magnet. Installing this plain project state first prevents a
+        // later post-publish timing pass from becoming necessary.
+        if packet.isFinal {
+            speechTimelineAnalysis = plan.speechTimelineAnalysis
+        }
         let publishPatch = Self.makeWhisperProgressiveSubtitlePublishPatch(
             current: subtitles,
             planned: plan.merged
@@ -716,7 +775,19 @@ extension ContentViewModel {
             fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
         }
         if packet.isFinal {
-            registerSpeechAnalysisProvenances(packet.speechAnalysisProvenances)
+            let timelineProvenances = plan.speechTimelineAnalysis?
+                .provenanceTable.map(\.provenance) ?? []
+            registerSpeechAnalysisProvenances(
+                packet.speechAnalysisProvenances + timelineProvenances
+            )
+        }
+        if let analysis = plan.speechTimelineAnalysis {
+            fields["speech_timeline_word_count"] = .int(analysis.wordCount)
+            fields["speech_timeline_grapheme_count"] = .int(analysis.graphemeCount)
+            fields["speech_timeline_silence_count"] = .int(analysis.silenceCount)
+            fields["speech_timeline_unknown_count"] = .int(analysis.unknownCount)
+            fields["speech_timeline_cue_count"] = .int(analysis.subtitleCues.count)
+            fields["speech_timeline_vad_status"] = .string(analysis.vadStatus)
         }
         for (index, provenance) in packet.speechAnalysisProvenances.enumerated() {
             fields.merge(
@@ -1373,6 +1444,8 @@ extension ContentViewModel {
         fallbackDuration: TimeInterval,
         fps: Double,
         totalFrames: Int,
+        sourceFrameMaps: [SpeechTimelineSourceFrameMap],
+        speechAnalysisProvenances: [SpeechAnalysisProvenance],
         cutCandidates: TimelineCutBoundaryCandidateStore,
         magnetSnappingStrengthStep: Int,
         appliesCutBoundaryMagnet: Bool,
@@ -1453,6 +1526,19 @@ extension ContentViewModel {
             .intersection(currentIDs)
             .subtracting(Set(protectedRangesByID.keys))
         let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)
+        let speechTimelineAnalysis = packet.isFinal
+            ? SpeechTimelineAnalysisBuilder.make(
+                recognitionJobID: packet.jobID,
+                wordTimings: packet.snapshot.wordTimings,
+                vadSpeechRanges: packet.vadSpeechRanges,
+                vadStatus: packet.vadAnalysisStatus,
+                subtitleCues: recognizedSegments.filter { !$0.isGap },
+                canonicalFPS: fps,
+                totalCanonicalFrames: totalFrames,
+                sourceFrameMaps: sourceFrameMaps,
+                provenances: speechAnalysisProvenances
+            )
+            : nil
 
         return WhisperProgressiveSnapshotApplyPlan(
             merged: merged,
@@ -1472,8 +1558,38 @@ extension ContentViewModel {
             longDurationRowCount: diagnosticStats.longDurationRowCount,
             cutBoundaryMagnetEnabled: appliesCutBoundaryMagnet,
             cutBoundarySnappedEdgeCount: cutBoundarySnappedEdgeCount,
-            dlFinalTimingMetrics: dlFinalTiming.metrics
+            dlFinalTimingMetrics: dlFinalTiming.metrics,
+            speechTimelineAnalysis: speechTimelineAnalysis
         )
+    }
+
+    nonisolated private static func speechTimelineSourceFrameMaps(
+        from clips: [AISSProjectMappedClip],
+        canonicalFPS: Double
+    ) -> [SpeechTimelineSourceFrameMap] {
+        let canonicalRate = SpeechTimelineFrameRate(fps: canonicalFPS)
+        return clips
+            .filter {
+                $0.isVideoTimelineClip
+                    && $0.timelineEndFrame > $0.timelineStartFrame
+                    && $0.sourceEndFrame > $0.sourceStartFrame
+            }
+            .map { clip in
+                SpeechTimelineSourceFrameMap(
+                    clipID: clip.id,
+                    sourceID: clip.sourceInstanceID,
+                    canonicalFrameRate: canonicalRate,
+                    canonicalFrameRange: SpeechTimelineFrameRange(
+                        start: clip.timelineStartFrame,
+                        end: clip.timelineEndFrame
+                    ),
+                    sourceFrameRate: SpeechTimelineFrameRate(fps: clip.fps),
+                    sourceFrameRange: SpeechTimelineFrameRange(
+                        start: clip.sourceStartFrame,
+                        end: clip.sourceEndFrame
+                    )
+                )
+            }
     }
 
     nonisolated private static func snapWhisperGeneratedSubtitleEdgesToCutBoundaries(

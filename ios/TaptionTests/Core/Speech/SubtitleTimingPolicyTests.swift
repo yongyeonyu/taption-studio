@@ -330,6 +330,212 @@ struct SubtitleTimingPolicyTests {
         #expect(table.ends == [2.08])
     }
 
+    @Test func decoderWordEvidencePreservesExactTextTokensAndTimelineOffset() {
+        let source = SubtitleWordTiming(
+            text: " 한",
+            tokenIDs: [101, 202],
+            provenanceStrategyID: "fixture_word_strategy",
+            start: 0.25,
+            end: 0.75,
+            probability: 0.84
+        )
+        let mapped = WhisperKitRecognitionRuntime.subtitleWordTimings(
+            fromDecodedSegments: [
+                WhisperRecognitionDecodedSegment(
+                    start: 0,
+                    end: 1,
+                    text: " 한",
+                    wordTimings: [source],
+                    wordTokenCount: 2
+                )
+            ],
+            timeOffset: 3
+        )
+
+        #expect(mapped.count == 1)
+        #expect(mapped[0].text == " 한")
+        #expect(mapped[0].tokenIDs == [101, 202])
+        #expect(mapped[0].provenanceStrategyID == "fixture_word_strategy")
+        #expect(mapped[0].start == 3.25)
+        #expect(mapped[0].end == 3.75)
+        #expect(mapped[0].probability == 0.84)
+    }
+
+    @Test func timingContextAttributesWordsToTheirProducingStrategy() {
+        let provenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fixture_whisper_attention",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            components: [],
+            parameters: []
+        )
+        let attributed = SubtitleTimingRefinementContext(
+            policy: .shippingDefault,
+            languageTag: "ko-KR",
+            wordBoundaryProvenance: provenance
+        ).withWordTimings(
+            [SubtitleWordTiming(start: 1, end: 2, probability: 0.8)],
+            elapsed: 0.1,
+            alignmentRuns: 1,
+            supported: true
+        )
+
+        #expect(attributed.wordTimings.first?.provenanceStrategyID == provenance.strategyID)
+    }
+
+    @Test func speechTimelineBuildsWordsUnicodeGraphemesSilenceAndSourceFrames() throws {
+        let decomposedHan = " \u{1112}\u{1161}\u{11AB}"
+        let wordProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fixture_whisper_attention",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [],
+            parameters: []
+        )
+        let vadProvenance = SpeechAnalysisProvenance(
+            purpose: "vad_silence_boundaries",
+            strategyID: "fixture_libfvad",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [],
+            parameters: []
+        )
+        let competingWordProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "competing_stt2_segment_boundary",
+            strategyVersion: "1",
+            generatedByCommitSHA: "fixture-sha",
+            sourceFPS: 30,
+            components: [],
+            parameters: [
+                SpeechAnalysisParameter(key: "word_boundary_available", value: "false")
+            ]
+        )
+        let analysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [
+                SubtitleWordTiming(
+                    text: decomposedHan,
+                    tokenIDs: [11],
+                    provenanceStrategyID: wordProvenance.strategyID,
+                    start: 1,
+                    end: 1.5,
+                    probability: 0.9
+                ),
+                SubtitleWordTiming(
+                    text: "글!",
+                    tokenIDs: [12, 13],
+                    provenanceStrategyID: wordProvenance.strategyID,
+                    start: 2,
+                    end: 3,
+                    probability: 0.8
+                )
+            ],
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 1, end: 1.5),
+                RecognitionTimeRange(start: 2, end: 3)
+            ],
+            vadStatus: "complete",
+            subtitleCues: [
+                SubtitleSegment(index: 1, start: 1, end: 3, text: "한글!")
+            ],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 300,
+            sourceFrameMaps: [
+                SpeechTimelineSourceFrameMap(
+                    clipID: "clip-1",
+                    sourceID: "source-1",
+                    canonicalFrameRate: SpeechTimelineFrameRate(fps: 30),
+                    canonicalFrameRange: SpeechTimelineFrameRange(start: 0, end: 300),
+                    sourceFrameRate: SpeechTimelineFrameRate(fps: 60),
+                    sourceFrameRange: SpeechTimelineFrameRange(start: 120, end: 720)
+                )
+            ],
+            provenances: [competingWordProvenance, wordProvenance, vadProvenance]
+        ))
+
+        #expect(analysis.schema == SpeechTimelineAnalysis.currentSchema)
+        #expect(analysis.wordCount == 2)
+        #expect(analysis.graphemeCount == 3)
+        #expect(analysis.silenceCount == 3)
+        #expect(analysis.unknownCount == 0)
+        #expect(analysis.subtitleCues.map(\.text) == ["한글!"])
+        #expect(analysis.recognizedWordText == decomposedHan + "글!")
+        #expect(analysis.provenanceTable.map(\.provenance.purpose) == [
+            "grapheme_boundary", "vad_silence_boundaries", "word_boundary", "word_boundary"
+        ])
+
+        let words = analysis.units.filter { $0.kind == .word }
+        #expect(words[0].text == decomposedHan)
+        #expect(words[0].tokenIDs == [11])
+        #expect(words[0].canonicalFrameRange == SpeechTimelineFrameRange(start: 30, end: 45))
+        #expect(words[0].sourceFrameSpans.first?.sourceFrameRange == SpeechTimelineFrameRange(start: 180, end: 210))
+        #expect(words.allSatisfy { $0.timingQuality == .alignedAcoustic })
+        #expect(words.allSatisfy { word in
+            analysis.provenanceTable.first { $0.id == word.provenanceID }?
+                .provenance.strategyID == wordProvenance.strategyID
+        })
+
+        let graphemes = analysis.units.filter { $0.kind == .grapheme }
+        #expect(graphemes[0].text == String(decomposedHan.dropFirst()))
+        #expect(graphemes.allSatisfy { $0.timingQuality == .estimatedProportional })
+        #expect(graphemes.allSatisfy { $0.flags.contains("not_acoustically_recognized") })
+        #expect(graphemes.allSatisfy { grapheme in
+            analysis.provenanceTable.first { $0.id == grapheme.provenanceID }?
+                .provenance.parameters.contains {
+                    $0.key == "parent_word_strategy_id"
+                        && $0.value == wordProvenance.strategyID
+                } == true
+        })
+
+        let silences = analysis.units.filter { $0.kind == .silence }
+        #expect(silences.map(\.canonicalFrameRange) == [
+            SpeechTimelineFrameRange(start: 0, end: 30),
+            SpeechTimelineFrameRange(start: 45, end: 60),
+            SpeechTimelineFrameRange(start: 90, end: 300)
+        ])
+
+        let encoded = try JSONEncoder().encode(analysis)
+        #expect(try JSONDecoder().decode(SpeechTimelineAnalysis.self, from: encoded) == analysis)
+    }
+
+    @Test func speechTimelineDistinguishesPureSilenceFromUnanalysedAudio() throws {
+        let pureSilence = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "empty",
+            subtitleCues: [],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 90,
+            sourceFrameMaps: [],
+            provenances: []
+        ))
+        let unavailable = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: jobID,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: [],
+            canonicalFPS: 30,
+            totalCanonicalFrames: 90,
+            sourceFrameMaps: [],
+            provenances: []
+        ))
+
+        #expect(pureSilence.silenceCount == 1)
+        #expect(pureSilence.unknownCount == 0)
+        #expect(pureSilence.units[0].canonicalFrameRange == SpeechTimelineFrameRange(start: 0, end: 90))
+        #expect(pureSilence.units[0].flags.contains("whole_media_silence"))
+        #expect(unavailable.silenceCount == 0)
+        #expect(unavailable.unknownCount == 1)
+        #expect(unavailable.units[0].flags.contains("not_classified_as_silence"))
+    }
+
     @Test func aWordBoundaryFartherAwayThanTheSnapWindowIsIgnored() {
         let result = SubtitleTimingRefinementPipeline.refined(
             [packet(1.00, 2.00, "Hello world")],

@@ -311,4 +311,695 @@ nonisolated enum SpeechAnalysisKnownArtifacts {
             ]
         )
     }
+
+    static func proportionalGraphemeBoundaries(
+        sourceFPS: Double?,
+        parentWordStrategyID: String?
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "grapheme_boundary",
+            strategyID: "unicode_extended_grapheme_proportional_v1",
+            strategyVersion: "1",
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            sourceFPS: sourceFPS,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "grapheme_boundary_derivation",
+                    engineID: "taption.swift_character_proportional_aligner",
+                    engineVersion: "1",
+                    modelID: "none",
+                    modelVersion: "not_applicable",
+                    artifactSHA256: "first_party_source_at_generated_by_commit_sha",
+                    codeLicense: "Taption-proprietary",
+                    modelLicense: "not_applicable",
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(
+                    key: "grapheme_definition",
+                    value: "Swift.Character_unicode_extended_grapheme_cluster"
+                ),
+                SpeechAnalysisParameter(
+                    key: "parent_word_strategy_id",
+                    value: parentWordStrategyID ?? "unavailable"
+                ),
+                SpeechAnalysisParameter(
+                    key: "timing_quality",
+                    value: "estimated_proportional_not_acoustic"
+                ),
+                SpeechAnalysisParameter(
+                    key: "weighting",
+                    value: "letters_numbers=4;punctuation_symbols=1;whitespace=0"
+                )
+            ]
+        )
+    }
+}
+
+/// Exact rational rate stored beside every persisted speech timeline. Seconds
+/// are decoder I/O only; integer frames remain the project authority.
+nonisolated struct SpeechTimelineFrameRate: Codable, Equatable, Hashable, Sendable {
+    let numerator: Int32
+    let denominator: Int32
+
+    init(fps: Double) {
+        let rate = FrameTimeQuantizer.rate(for: fps)
+        numerator = rate.numerator
+        denominator = rate.denominator
+    }
+
+    var framesPerSecond: Double {
+        guard denominator > 0 else { return 0 }
+        return Double(numerator) / Double(denominator)
+    }
+}
+
+/// Half-open frame interval `[start, end)`.
+nonisolated struct SpeechTimelineFrameRange: Codable, Equatable, Hashable, Sendable {
+    let start: Int
+    let end: Int
+
+    init(start: Int, end: Int) {
+        self.start = max(0, start)
+        self.end = max(self.start, end)
+    }
+
+    var duration: Int { end - start }
+}
+
+/// One visible portion of a canonical interval mapped back onto the source
+/// clip's own frame clock. A word that crosses clips owns multiple spans rather
+/// than pretending two different source clocks are one range.
+nonisolated struct SpeechTimelineSourceFrameSpan: Codable, Equatable, Sendable {
+    let clipID: String
+    let sourceID: String
+    let sourceFrameRate: SpeechTimelineFrameRate
+    let canonicalFrameRange: SpeechTimelineFrameRange
+    let sourceFrameRange: SpeechTimelineFrameRange
+}
+
+/// Pure mapping input assembled from the current NLE clip graph before the
+/// off-main speech timeline builder runs.
+nonisolated struct SpeechTimelineSourceFrameMap: Equatable, Sendable {
+    let clipID: String
+    let sourceID: String
+    let canonicalFrameRate: SpeechTimelineFrameRate
+    let canonicalFrameRange: SpeechTimelineFrameRange
+    let sourceFrameRate: SpeechTimelineFrameRate
+    let sourceFrameRange: SpeechTimelineFrameRange
+
+    func sourceFrame(forCanonicalFrame frame: Int) -> Int {
+        let boundedFrame = min(
+            max(frame, canonicalFrameRange.start),
+            canonicalFrameRange.end
+        )
+        let offset = boundedFrame - canonicalFrameRange.start
+        let convertedOffset: Int
+        if sourceFrameRate == canonicalFrameRate {
+            convertedOffset = offset
+        } else {
+            let (sourceScaled, sourceOverflow) = Int64(offset)
+                .multipliedReportingOverflow(by: Int64(sourceFrameRate.numerator))
+            let (numerator, numeratorOverflow) = sourceScaled
+                .multipliedReportingOverflow(by: Int64(canonicalFrameRate.denominator))
+            let (denominator, denominatorOverflow) = Int64(sourceFrameRate.denominator)
+                .multipliedReportingOverflow(by: Int64(canonicalFrameRate.numerator))
+            if sourceOverflow || numeratorOverflow || denominatorOverflow || denominator <= 0 {
+                let ratio = sourceFrameRate.framesPerSecond
+                    / max(canonicalFrameRate.framesPerSecond, .leastNonzeroMagnitude)
+                convertedOffset = Int((Double(offset) * ratio).rounded())
+            } else {
+                let quotient = numerator / denominator
+                let remainder = numerator % denominator
+                let threshold = (denominator / 2) + (denominator % 2)
+                convertedOffset = Int(quotient + (remainder >= threshold ? 1 : 0))
+            }
+        }
+        return min(
+            max(sourceFrameRange.start + convertedOffset, sourceFrameRange.start),
+            sourceFrameRange.end
+        )
+    }
+}
+
+nonisolated enum SpeechTimelineUnitKind: String, Codable, Equatable, Sendable {
+    case word
+    case grapheme
+    case silence
+    case unknown
+}
+
+nonisolated enum SpeechTimelineTimingQuality: String, Codable, Equatable, Sendable {
+    case alignedAcoustic = "aligned_acoustic"
+    case engineReported = "engine_reported"
+    case estimatedProportional = "estimated_proportional"
+    case binaryVADComplement = "binary_vad_complement"
+    case unknown
+}
+
+/// One unit in the immutable recognition hierarchy. `text` stays verbatim for
+/// words and graphemes; silence/unknown units carry an empty string.
+nonisolated struct SpeechTimelineUnit: Codable, Equatable, Sendable {
+    let id: String
+    let kind: SpeechTimelineUnitKind
+    let parentID: String?
+    let ordinal: Int
+    let text: String
+    let tokenIDs: [Int]
+    let canonicalFrameRange: SpeechTimelineFrameRange
+    let sourceFrameSpans: [SpeechTimelineSourceFrameSpan]
+    let confidence: Double?
+    let confidenceKind: String
+    let timingQuality: SpeechTimelineTimingQuality
+    let provenanceID: String?
+    let flags: [String]
+}
+
+/// Final subtitle text/timing snapshot kept next to raw decoder words. Later
+/// subtitle edits may change the canonical subtitle track without erasing this
+/// original recognition evidence.
+nonisolated struct SpeechTimelineSubtitleCue: Codable, Equatable, Sendable {
+    let id: String
+    let ordinal: Int
+    let text: String
+    let canonicalFrameRange: SpeechTimelineFrameRange
+    let sourceFrameSpans: [SpeechTimelineSourceFrameSpan]
+    let flags: [String]
+}
+
+nonisolated struct SpeechTimelineProvenanceRecord: Codable, Equatable, Sendable {
+    let id: String
+    let provenance: SpeechAnalysisProvenance
+}
+
+/// Reopen-safe word, visible-character and silence result for one completed
+/// recognition job. The project manifest separately hashes the encoded asset.
+nonisolated struct SpeechTimelineAnalysis: Codable, Equatable, Sendable {
+    static let currentSchema = "taption.speech_timeline_analysis.v1"
+
+    let schema: String
+    let recognitionJobID: String
+    let canonicalFrameRate: SpeechTimelineFrameRate
+    let totalCanonicalFrames: Int
+    let vadStatus: String
+    let subtitleCues: [SpeechTimelineSubtitleCue]
+    let units: [SpeechTimelineUnit]
+    let provenanceTable: [SpeechTimelineProvenanceRecord]
+
+    var wordCount: Int { units.filter { $0.kind == .word }.count }
+    var graphemeCount: Int { units.filter { $0.kind == .grapheme }.count }
+    var silenceCount: Int { units.filter { $0.kind == .silence }.count }
+    var unknownCount: Int { units.filter { $0.kind == .unknown }.count }
+
+    /// Verbatim decoder reconstruction. Leading separators carried by Whisper
+    /// words remain present; editable subtitle normalization is not consulted.
+    var recognizedWordText: String {
+        units.lazy.filter { $0.kind == .word }.map(\.text).joined()
+    }
+}
+
+/// Deterministic phase-one strategy: retain Whisper word/token evidence, derive
+/// Unicode graphemes inside each word, and materialize VAD's exact complement.
+/// Grapheme boundaries are explicitly estimated, never reported as acoustic
+/// character recognition.
+nonisolated enum SpeechTimelineAnalysisBuilder {
+    static func make(
+        recognitionJobID: UUID,
+        wordTimings: [SubtitleWordTiming],
+        vadSpeechRanges: [RecognitionTimeRange],
+        vadStatus: String,
+        subtitleCues: [SubtitleSegment],
+        canonicalFPS: Double,
+        totalCanonicalFrames: Int,
+        sourceFrameMaps: [SpeechTimelineSourceFrameMap],
+        provenances: [SpeechAnalysisProvenance]
+    ) -> SpeechTimelineAnalysis? {
+        guard canonicalFPS.isFinite,
+              canonicalFPS > 0,
+              totalCanonicalFrames > 0 else {
+            return nil
+        }
+
+        let frameRate = SpeechTimelineFrameRate(fps: canonicalFPS)
+        let words = normalizedWordTimings(wordTimings)
+        let normalizedInputProvenances = SpeechAnalysisProvenance.normalized(provenances)
+        let wordProvenanceCandidates = normalizedInputProvenances.filter {
+            $0.purpose == "word_boundary"
+        }
+        let fallbackWordStrategyID = wordProvenanceCandidates.count == 1
+            ? wordProvenanceCandidates[0].strategyID
+            : nil
+        func effectiveWordStrategyID(for word: SubtitleWordTiming) -> String? {
+            word.provenanceStrategyID ?? fallbackWordStrategyID
+        }
+        let parentWordStrategyIDs = Array(
+            Set(words.compactMap(effectiveWordStrategyID))
+        ).sorted()
+        let derivedGraphemeProvenances: [SpeechAnalysisProvenance]
+        if words.isEmpty {
+            derivedGraphemeProvenances = []
+        } else if parentWordStrategyIDs.isEmpty {
+            derivedGraphemeProvenances = [
+                SpeechAnalysisKnownArtifacts.proportionalGraphemeBoundaries(
+                    sourceFPS: canonicalFPS,
+                    parentWordStrategyID: nil
+                )
+            ]
+        } else {
+            derivedGraphemeProvenances = parentWordStrategyIDs.map {
+                SpeechAnalysisKnownArtifacts.proportionalGraphemeBoundaries(
+                    sourceFPS: canonicalFPS,
+                    parentWordStrategyID: $0
+                )
+            }
+        }
+        let normalizedProvenances = SpeechAnalysisProvenance.normalized(
+            normalizedInputProvenances + derivedGraphemeProvenances
+        )
+        let provenanceTable = normalizedProvenances.enumerated().map { index, value in
+            SpeechTimelineProvenanceRecord(id: "provenance:\(index)", provenance: value)
+        }
+        func provenanceID(for purpose: String, strategyID: String?) -> String? {
+            let candidates = provenanceTable.filter { $0.provenance.purpose == purpose }
+            if let strategyID {
+                return candidates.first { $0.provenance.strategyID == strategyID }?.id
+            }
+            return candidates.count == 1 ? candidates[0].id : nil
+        }
+        func graphemeProvenanceID(parentWordStrategyID: String?) -> String? {
+            let parentStrategyValue = parentWordStrategyID ?? "unavailable"
+            return provenanceTable.first { record in
+                record.provenance.purpose == "grapheme_boundary"
+                    && record.provenance.parameters.contains {
+                        $0.key == "parent_word_strategy_id"
+                            && $0.value == parentStrategyValue
+                    }
+            }?.id
+        }
+
+        let orderedSourceMaps = sourceFrameMaps.sorted { lhs, rhs in
+            if lhs.canonicalFrameRange.start != rhs.canonicalFrameRange.start {
+                return lhs.canonicalFrameRange.start < rhs.canonicalFrameRange.start
+            }
+            if lhs.canonicalFrameRange.end != rhs.canonicalFrameRange.end {
+                return lhs.canonicalFrameRange.end < rhs.canonicalFrameRange.end
+            }
+            return lhs.clipID < rhs.clipID
+        }
+        let cues = subtitleCues
+            .filter { !$0.isGap && !$0.text.isEmpty }
+            .enumerated()
+            .compactMap { offset, cue -> SpeechTimelineSubtitleCue? in
+                guard let range = canonicalRange(
+                    start: cue.start,
+                    end: cue.end,
+                    fps: canonicalFPS,
+                    totalFrames: totalCanonicalFrames,
+                    startMode: .nearest,
+                    endMode: .nearest,
+                    requiresNonEmpty: true
+                ) else {
+                    return nil
+                }
+                let spans = sourceSpans(for: range, maps: orderedSourceMaps)
+                return SpeechTimelineSubtitleCue(
+                    id: "cue:\(cue.id.uuidString.lowercased())",
+                    ordinal: offset,
+                    text: cue.text,
+                    canonicalFrameRange: range,
+                    sourceFrameSpans: spans,
+                    flags: spans.isEmpty ? ["source_mapping_unavailable"] : []
+                )
+            }
+
+        var units: [SpeechTimelineUnit] = []
+        units.reserveCapacity(words.count * 5 + vadSpeechRanges.count + 1)
+
+        for (wordIndex, word) in words.enumerated() {
+            guard let range = canonicalRange(
+                start: word.start,
+                end: word.end,
+                fps: canonicalFPS,
+                totalFrames: totalCanonicalFrames,
+                startMode: .nearest,
+                endMode: .nearest,
+                requiresNonEmpty: true
+            ) else {
+                continue
+            }
+            let wordID = "word:\(wordIndex)"
+            let spans = sourceSpans(for: range, maps: orderedSourceMaps)
+            let wordStrategyID = effectiveWordStrategyID(for: word)
+            let wordProvenanceID = provenanceID(
+                for: "word_boundary",
+                strategyID: wordStrategyID
+            )
+            let graphemeProvenanceID = graphemeProvenanceID(
+                parentWordStrategyID: wordStrategyID
+            )
+            var wordFlags = ["raw_recognition_word"]
+            if spans.isEmpty { wordFlags.append("source_mapping_unavailable") }
+            units.append(
+                SpeechTimelineUnit(
+                    id: wordID,
+                    kind: .word,
+                    parentID: parentCueID(for: range, cues: cues),
+                    ordinal: wordIndex,
+                    text: word.text,
+                    tokenIDs: word.tokenIDs,
+                    canonicalFrameRange: range,
+                    sourceFrameSpans: spans,
+                    confidence: word.probability,
+                    confidenceKind: "engine_word_probability_uncalibrated",
+                    timingQuality: wordProvenanceID == nil ? .engineReported : .alignedAcoustic,
+                    provenanceID: wordProvenanceID,
+                    flags: wordFlags.sorted()
+                )
+            )
+
+            let graphemes = audibleGraphemes(in: word.text)
+            let weights = graphemes.map { graphemeWeight($0.character) }
+            let totalWeight = max(1, weights.reduce(0, +))
+            var accumulatedWeight = 0
+            for (graphemeIndex, grapheme) in graphemes.enumerated() {
+                let startOffset = proportionalOffset(
+                    duration: range.duration,
+                    accumulatedWeight: accumulatedWeight,
+                    totalWeight: totalWeight
+                )
+                accumulatedWeight += weights[graphemeIndex]
+                let endOffset = proportionalOffset(
+                    duration: range.duration,
+                    accumulatedWeight: accumulatedWeight,
+                    totalWeight: totalWeight
+                )
+                let graphemeRange = SpeechTimelineFrameRange(
+                    start: range.start + startOffset,
+                    end: range.start + endOffset
+                )
+                let graphemeSpans = sourceSpans(for: graphemeRange, maps: orderedSourceMaps)
+                var graphemeFlags = [
+                    "not_acoustically_recognized",
+                    "unicode_extended_grapheme_cluster"
+                ]
+                if grapheme.isPunctuationOrSymbol {
+                    graphemeFlags.append("non_acoustic_punctuation_or_symbol")
+                }
+                if graphemeSpans.isEmpty {
+                    graphemeFlags.append("source_mapping_unavailable")
+                }
+                units.append(
+                    SpeechTimelineUnit(
+                        id: "grapheme:\(wordIndex):\(graphemeIndex)",
+                        kind: .grapheme,
+                        parentID: wordID,
+                        ordinal: graphemeIndex,
+                        text: String(grapheme.character),
+                        tokenIDs: [],
+                        canonicalFrameRange: graphemeRange,
+                        sourceFrameSpans: graphemeSpans,
+                        confidence: word.probability,
+                        confidenceKind: "inherited_word_probability_uncalibrated",
+                        timingQuality: .estimatedProportional,
+                        provenanceID: graphemeProvenanceID,
+                        flags: graphemeFlags.sorted()
+                    )
+                )
+            }
+        }
+
+        let authoritativeVAD = vadStatus == "complete" || vadStatus == "empty"
+        if authoritativeVAD {
+            let speechFrames = normalizedSpeechFrameRanges(
+                vadSpeechRanges,
+                fps: canonicalFPS,
+                totalFrames: totalCanonicalFrames
+            )
+            let silenceRanges = complement(
+                of: speechFrames,
+                totalFrames: totalCanonicalFrames
+            )
+            let vadProvenanceID = provenanceID(
+                for: "vad_silence_boundaries",
+                strategyID: nil
+            )
+            for (index, range) in silenceRanges.enumerated() {
+                let spans = sourceSpans(for: range, maps: orderedSourceMaps)
+                var flags = ["vad_complement", silenceClass(for: range, totalFrames: totalCanonicalFrames)]
+                if spans.isEmpty { flags.append("source_mapping_unavailable") }
+                units.append(
+                    SpeechTimelineUnit(
+                        id: "silence:\(index)",
+                        kind: .silence,
+                        parentID: nil,
+                        ordinal: index,
+                        text: "",
+                        tokenIDs: [],
+                        canonicalFrameRange: range,
+                        sourceFrameSpans: spans,
+                        confidence: nil,
+                        confidenceKind: "binary_vad_no_calibrated_probability",
+                        timingQuality: .binaryVADComplement,
+                        provenanceID: vadProvenanceID,
+                        flags: flags.sorted()
+                    )
+                )
+            }
+        } else {
+            let range = SpeechTimelineFrameRange(start: 0, end: totalCanonicalFrames)
+            let spans = sourceSpans(for: range, maps: orderedSourceMaps)
+            var flags = ["not_classified_as_silence", "vad_status:\(vadStatus)"]
+            if spans.isEmpty { flags.append("source_mapping_unavailable") }
+            units.append(
+                SpeechTimelineUnit(
+                    id: "unknown:0",
+                    kind: .unknown,
+                    parentID: nil,
+                    ordinal: 0,
+                    text: "",
+                    tokenIDs: [],
+                    canonicalFrameRange: range,
+                    sourceFrameSpans: spans,
+                    confidence: nil,
+                    confidenceKind: "unavailable",
+                    timingQuality: .unknown,
+                    provenanceID: nil,
+                    flags: flags.sorted()
+                )
+            )
+        }
+
+        return SpeechTimelineAnalysis(
+            schema: SpeechTimelineAnalysis.currentSchema,
+            recognitionJobID: recognitionJobID.uuidString.lowercased(),
+            canonicalFrameRate: frameRate,
+            totalCanonicalFrames: totalCanonicalFrames,
+            vadStatus: vadStatus,
+            subtitleCues: cues,
+            units: units,
+            provenanceTable: provenanceTable
+        )
+    }
+
+    private struct AudibleGrapheme {
+        let character: Character
+        let isPunctuationOrSymbol: Bool
+    }
+
+    private static func audibleGraphemes(in text: String) -> [AudibleGrapheme] {
+        text.compactMap { character in
+            let scalars = character.unicodeScalars
+            let isWhitespace = scalars.allSatisfy {
+                CharacterSet.whitespacesAndNewlines.contains($0)
+            }
+            guard !isWhitespace else { return nil }
+            let isPunctuationOrSymbol = scalars.allSatisfy {
+                CharacterSet.punctuationCharacters.contains($0)
+                    || CharacterSet.symbols.contains($0)
+            }
+            return AudibleGrapheme(
+                character: character,
+                isPunctuationOrSymbol: isPunctuationOrSymbol
+            )
+        }
+    }
+
+    private static func graphemeWeight(_ character: Character) -> Int {
+        character.unicodeScalars.allSatisfy {
+            CharacterSet.punctuationCharacters.contains($0)
+                || CharacterSet.symbols.contains($0)
+        } ? 1 : 4
+    }
+
+    private static func proportionalOffset(
+        duration: Int,
+        accumulatedWeight: Int,
+        totalWeight: Int
+    ) -> Int {
+        guard duration > 0, totalWeight > 0, accumulatedWeight > 0 else { return 0 }
+        let numerator = Int64(duration) * Int64(accumulatedWeight)
+        let denominator = Int64(totalWeight)
+        let quotient = numerator / denominator
+        let remainder = numerator % denominator
+        let threshold = (denominator / 2) + (denominator % 2)
+        return min(duration, Int(quotient + (remainder >= threshold ? 1 : 0)))
+    }
+
+    private static func normalizedWordTimings(
+        _ values: [SubtitleWordTiming]
+    ) -> [SubtitleWordTiming] {
+        var result: [SubtitleWordTiming] = []
+        for value in values
+            .filter({
+                $0.end > $0.start
+                    && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            })
+            .sorted(by: wordTimingPrecedes) {
+            if result.last != value {
+                result.append(value)
+            }
+        }
+        return result
+    }
+
+    private static func wordTimingPrecedes(
+        _ lhs: SubtitleWordTiming,
+        _ rhs: SubtitleWordTiming
+    ) -> Bool {
+        if lhs.start != rhs.start { return lhs.start < rhs.start }
+        if lhs.end != rhs.end { return lhs.end < rhs.end }
+        if lhs.text != rhs.text { return lhs.text < rhs.text }
+        return lhs.tokenIDs.lexicographicallyPrecedes(rhs.tokenIDs)
+    }
+
+    private static func canonicalRange(
+        start: TimeInterval,
+        end: TimeInterval,
+        fps: Double,
+        totalFrames: Int,
+        startMode: FrameRoundingMode,
+        endMode: FrameRoundingMode,
+        requiresNonEmpty: Bool
+    ) -> SpeechTimelineFrameRange? {
+        guard start.isFinite, end.isFinite, end > start, totalFrames > 0 else { return nil }
+        let startFrame = min(
+            max(0, FrameTimeQuantizer.frame(for: max(0, start), fps: fps, mode: startMode)),
+            totalFrames
+        )
+        var endFrame = min(
+            max(0, FrameTimeQuantizer.frame(for: max(0, end), fps: fps, mode: endMode)),
+            totalFrames
+        )
+        if requiresNonEmpty, endFrame <= startFrame, startFrame < totalFrames {
+            endFrame = startFrame + 1
+        }
+        guard endFrame >= startFrame, !requiresNonEmpty || endFrame > startFrame else { return nil }
+        return SpeechTimelineFrameRange(start: startFrame, end: endFrame)
+    }
+
+    private static func normalizedSpeechFrameRanges(
+        _ ranges: [RecognitionTimeRange],
+        fps: Double,
+        totalFrames: Int
+    ) -> [SpeechTimelineFrameRange] {
+        let ordered = ranges.compactMap {
+            canonicalRange(
+                start: $0.start,
+                end: $0.end,
+                fps: fps,
+                totalFrames: totalFrames,
+                startMode: .floor,
+                endMode: .ceil,
+                requiresNonEmpty: true
+            )
+        }.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            return $0.end < $1.end
+        }
+        var merged: [SpeechTimelineFrameRange] = []
+        for range in ordered {
+            if let last = merged.last, range.start <= last.end {
+                merged[merged.count - 1] = SpeechTimelineFrameRange(
+                    start: last.start,
+                    end: max(last.end, range.end)
+                )
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
+    }
+
+    private static func complement(
+        of speech: [SpeechTimelineFrameRange],
+        totalFrames: Int
+    ) -> [SpeechTimelineFrameRange] {
+        var cursor = 0
+        var result: [SpeechTimelineFrameRange] = []
+        for range in speech {
+            if range.start > cursor {
+                result.append(SpeechTimelineFrameRange(start: cursor, end: range.start))
+            }
+            cursor = max(cursor, range.end)
+        }
+        if cursor < totalFrames {
+            result.append(SpeechTimelineFrameRange(start: cursor, end: totalFrames))
+        }
+        return result
+    }
+
+    private static func silenceClass(
+        for range: SpeechTimelineFrameRange,
+        totalFrames: Int
+    ) -> String {
+        if range.start == 0, range.end == totalFrames { return "whole_media_silence" }
+        if range.start == 0 { return "leading_silence" }
+        if range.end == totalFrames { return "trailing_silence" }
+        return "inter_speech_silence"
+    }
+
+    private static func sourceSpans(
+        for range: SpeechTimelineFrameRange,
+        maps: [SpeechTimelineSourceFrameMap]
+    ) -> [SpeechTimelineSourceFrameSpan] {
+        maps.compactMap { map in
+            let start = max(range.start, map.canonicalFrameRange.start)
+            let end = min(range.end, map.canonicalFrameRange.end)
+            guard end > start else { return nil }
+            return SpeechTimelineSourceFrameSpan(
+                clipID: map.clipID,
+                sourceID: map.sourceID,
+                sourceFrameRate: map.sourceFrameRate,
+                canonicalFrameRange: SpeechTimelineFrameRange(start: start, end: end),
+                sourceFrameRange: SpeechTimelineFrameRange(
+                    start: map.sourceFrame(forCanonicalFrame: start),
+                    end: map.sourceFrame(forCanonicalFrame: end)
+                )
+            )
+        }
+    }
+
+    private static func parentCueID(
+        for range: SpeechTimelineFrameRange,
+        cues: [SpeechTimelineSubtitleCue]
+    ) -> String? {
+        cues
+            .map { cue in
+                (
+                    cue,
+                    max(
+                        0,
+                        min(range.end, cue.canonicalFrameRange.end)
+                            - max(range.start, cue.canonicalFrameRange.start)
+                    )
+                )
+            }
+            .filter { $0.1 > 0 }
+            .max { lhs, rhs in
+                if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
+                return lhs.0.ordinal > rhs.0.ordinal
+            }?
+            .0.id
+    }
 }
