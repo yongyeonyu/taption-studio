@@ -61,10 +61,87 @@ enum GradualTransitionDetector {
         }
     }
 
+    /// Thresholds for the primary dense edge-flow interval verdict. The
+    /// photometric detector above only nominates an interval; these checks make
+    /// sure stable edges are actually lost and replaced across that interval.
+    struct EdgeFlowConfiguration: Sendable {
+        let minimumTurnoverMass: Double
+        let minimumMeaningfulStep: Double
+        let minimumTemporalCoverage: Double
+        let minimumTurnoverEntropy: Double
+        let maximumSingleStepShare: Double
+        let minimumBirthDeathBalance: Double
+        let minimumSpatialCoverage: Double
+        let minimumEdgeSupport: Double
+        let maximumPlateauBaseline: Double
+        let minimumPlateauContrast: Double
+
+        init(
+            minimumTurnoverMass: Double = 0.075,
+            minimumMeaningfulStep: Double = 0.005,
+            minimumTemporalCoverage: Double = 0.60,
+            minimumTurnoverEntropy: Double = 0.75,
+            maximumSingleStepShare: Double = 0.35,
+            minimumBirthDeathBalance: Double = 0.50,
+            minimumSpatialCoverage: Double = 0.05,
+            minimumEdgeSupport: Double = 0.025,
+            maximumPlateauBaseline: Double = 0.015,
+            minimumPlateauContrast: Double = 1.50
+        ) {
+            self.minimumTurnoverMass = minimumTurnoverMass
+            self.minimumMeaningfulStep = minimumMeaningfulStep
+            self.minimumTemporalCoverage = minimumTemporalCoverage
+            self.minimumTurnoverEntropy = minimumTurnoverEntropy
+            self.maximumSingleStepShare = maximumSingleStepShare
+            self.minimumBirthDeathBalance = minimumBirthDeathBalance
+            self.minimumSpatialCoverage = minimumSpatialCoverage
+            self.minimumEdgeSupport = minimumEdgeSupport
+            self.maximumPlateauBaseline = maximumPlateauBaseline
+            self.minimumPlateauContrast = minimumPlateauContrast
+        }
+    }
+
     static func detect(
         in frames: [CutFrameFeature],
         configuration: Configuration = Configuration()
     ) -> [GradualTransitionInterval] {
+        merge(
+            photometricCandidates(in: frames, configuration: configuration),
+            frames: frames,
+            mergeGapFrames: configuration.mergeGapFrames
+        )
+    }
+
+    /// Returns publishable gradual transitions. Unlike the compatibility
+    /// candidate API above, this overload fails closed unless every result has
+    /// temporally distributed dense edge-flow turnover evidence.
+    static func detect(
+        in frames: [CutFrameFeature],
+        edgeFlowEvidence: [DenseEdgeFlowEvidence],
+        configuration: Configuration = Configuration(),
+        edgeFlowConfiguration: EdgeFlowConfiguration = EdgeFlowConfiguration()
+    ) -> [GradualTransitionInterval] {
+        guard edgeFlowEvidence.count == max(0, frames.count - 1) else { return [] }
+        let validated = photometricCandidates(in: frames, configuration: configuration)
+            .compactMap { candidate in
+                validate(
+                    candidate,
+                    edgeFlowEvidence: edgeFlowEvidence,
+                    plateauCount: max(2, configuration.plateauFrames),
+                    configuration: edgeFlowConfiguration
+                )
+            }
+        return merge(
+            validated,
+            frames: frames,
+            mergeGapFrames: configuration.mergeGapFrames
+        )
+    }
+
+    private static func photometricCandidates(
+        in frames: [CutFrameFeature],
+        configuration: Configuration
+    ) -> [Candidate] {
         let plateauCount = max(2, configuration.plateauFrames)
         let minimumSpan = max(3, configuration.minimumTransitionFrames)
         let maximumSpan = max(minimumSpan, configuration.maximumTransitionFrames)
@@ -96,7 +173,7 @@ enum GradualTransitionDetector {
                 }
             }
         }
-        return merge(candidates, frames: frames, mergeGapFrames: configuration.mergeGapFrames)
+        return candidates
     }
 
     private struct Candidate: Sendable {
@@ -104,6 +181,162 @@ enum GradualTransitionDetector {
         let upperIndex: Int
         let midpointIndex: Int
         let score: Double
+    }
+
+    private struct EdgeFlowStep: Sendable {
+        let birth: Double
+        let death: Double
+        let coverage: Double
+        let support: Double
+
+        var turnover: Double {
+            // Birth and death may peak on different dissolve frames. Their
+            // interval totals must balance, but requiring both on every pair
+            // would reject a valid slow cross-fade.
+            (birth + death) * 0.5 * sqrt(coverage)
+        }
+    }
+
+    private static func validate(
+        _ candidate: Candidate,
+        edgeFlowEvidence: [DenseEdgeFlowEvidence],
+        plateauCount: Int,
+        configuration: EdgeFlowConfiguration
+    ) -> Candidate? {
+        let transitionRange = candidate.lowerIndex ..< candidate.upperIndex
+        let preRange = (candidate.lowerIndex - plateauCount) ..< candidate.lowerIndex
+        let postRange = candidate.upperIndex ..< (candidate.upperIndex + plateauCount)
+        guard !transitionRange.isEmpty,
+              preRange.lowerBound >= 0,
+              postRange.upperBound <= edgeFlowEvidence.count else {
+            return nil
+        }
+
+        let transition = transitionRange.map { edgeFlowStep(edgeFlowEvidence[$0]) }
+        let prePlateau = preRange.map { edgeFlowStep(edgeFlowEvidence[$0]) }
+        let postPlateau = postRange.map { edgeFlowStep(edgeFlowEvidence[$0]) }
+        // Three-frame plateaus are deliberately short. Their maximum is too
+        // sensitive to one decode/flow spike, so compare the two robust
+        // plateau medians and still enforce an absolute baseline ceiling.
+        let preBaseline = median(prePlateau.map(\.turnover))
+        let postBaseline = median(postPlateau.map(\.turnover))
+        let plateauBaseline = max(preBaseline, postBaseline)
+        guard plateauBaseline <= configuration.maximumPlateauBaseline else { return nil }
+
+        let adjustedTurnover = transition.map {
+            max(0, $0.turnover - plateauBaseline)
+        }
+        let turnoverMass = adjustedTurnover.reduce(0, +)
+        guard turnoverMass >= configuration.minimumTurnoverMass else { return nil }
+
+        let meaningfulSteps = adjustedTurnover.filter {
+            $0 >= configuration.minimumMeaningfulStep
+        }.count
+        let temporalCoverage = Double(meaningfulSteps) / Double(transition.count)
+        guard temporalCoverage >= configuration.minimumTemporalCoverage else { return nil }
+
+        let probabilities = adjustedTurnover.map { $0 / max(turnoverMass, 1e-12) }
+        let entropy = normalizedEntropy(probabilities)
+        guard entropy >= configuration.minimumTurnoverEntropy else { return nil }
+
+        let singleStepShare = (adjustedTurnover.max() ?? 0) / max(turnoverMass, 1e-12)
+        guard singleStepShare <= configuration.maximumSingleStepShare else { return nil }
+
+        let preBirth = median(prePlateau.map(\.birth))
+        let postBirth = median(postPlateau.map(\.birth))
+        let birthBaseline = max(preBirth, postBirth)
+        let preDeath = median(prePlateau.map(\.death))
+        let postDeath = median(postPlateau.map(\.death))
+        let deathBaseline = max(preDeath, postDeath)
+        let birthMass = transition.reduce(0.0) {
+            $0 + max(0, $1.birth - birthBaseline)
+        }
+        let deathMass = transition.reduce(0.0) {
+            $0 + max(0, $1.death - deathBaseline)
+        }
+        let birthDeathBalance = min(birthMass, deathMass)
+            / max(1e-12, max(birthMass, deathMass))
+        guard birthDeathBalance >= configuration.minimumBirthDeathBalance else { return nil }
+
+        let spatialCoverage = zip(transition, adjustedTurnover).reduce(0.0) {
+            $0 + $1.0.coverage * $1.1
+        } / max(turnoverMass, 1e-12)
+        guard spatialCoverage >= configuration.minimumSpatialCoverage else { return nil }
+
+        let edgeSupport = median(transition.map(\.support))
+        guard edgeSupport >= configuration.minimumEdgeSupport else { return nil }
+
+        let meanTurnover = transition.map(\.turnover).reduce(0, +)
+            / Double(transition.count)
+        let contrastFloor = configuration.minimumMeaningfulStep * 0.5
+        let plateauContrast = meanTurnover / max(contrastFloor, plateauBaseline)
+        guard plateauContrast >= configuration.minimumPlateauContrast else { return nil }
+
+        let massScore = clamp(
+            turnoverMass / max(1e-12, configuration.minimumTurnoverMass * 2)
+        )
+        let coverageScore = clamp(
+            temporalCoverage / max(1e-12, configuration.minimumTemporalCoverage)
+        )
+        let entropyScore = clamp(
+            entropy / max(1e-12, configuration.minimumTurnoverEntropy)
+        )
+        let concentrationScore = clamp(
+            1 - singleStepShare / max(1e-12, configuration.maximumSingleStepShare)
+        )
+        let balanceScore = clamp(birthDeathBalance)
+        let spatialScore = clamp(spatialCoverage)
+        let plateauScore = clamp(
+            1 - plateauBaseline / max(1e-12, configuration.maximumPlateauBaseline)
+        )
+        let edgeFlowScore = clamp(
+            0.24 * massScore
+                + 0.16 * coverageScore
+                + 0.16 * entropyScore
+                + 0.14 * concentrationScore
+                + 0.12 * balanceScore
+                + 0.10 * spatialScore
+                + 0.08 * plateauScore
+        )
+        return Candidate(
+            lowerIndex: candidate.lowerIndex,
+            upperIndex: candidate.upperIndex,
+            midpointIndex: candidate.midpointIndex,
+            score: clamp(0.80 * edgeFlowScore + 0.20 * candidate.score)
+        )
+    }
+
+    private static func edgeFlowStep(_ evidence: DenseEdgeFlowEvidence) -> EdgeFlowStep {
+        EdgeFlowStep(
+            birth: bounded(evidence.edgeBirth),
+            death: bounded(evidence.edgeDeath),
+            coverage: bounded(evidence.edgeTurnoverCoverage),
+            support: bounded(evidence.edgeSupport)
+        )
+    }
+
+    private static func bounded(_ value: Float) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(1, max(0, Double(value)))
+    }
+
+    private static func normalizedEntropy(_ probabilities: [Double]) -> Double {
+        guard probabilities.count > 1 else { return 0 }
+        let entropy = probabilities.reduce(0.0) { partial, probability in
+            guard probability > 0 else { return partial }
+            return partial - probability * log(probability)
+        }
+        return entropy / log(Double(probabilities.count))
+    }
+
+    private static func median(_ values: [Double]) -> Double {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        let middle = sorted.count / 2
+        if sorted.count.isMultiple(of: 2) {
+            return (sorted[middle - 1] + sorted[middle]) * 0.5
+        }
+        return sorted[middle]
     }
 
     private static func evaluate(

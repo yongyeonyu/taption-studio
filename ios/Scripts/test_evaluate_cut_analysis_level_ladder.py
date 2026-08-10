@@ -117,6 +117,9 @@ class HarnessInputs:
                         "analysis_seconds": total * 0.6,
                         "total_seconds": total,
                         "peak_rss_bytes": 32 * 1024 * 1024 + run_order * 1024,
+                        "physical_footprint_start_bytes": 20 * 1024 * 1024,
+                        "physical_footprint_end_bytes": 21 * 1024 * 1024,
+                        "physical_footprint_peak_bytes": 24 * 1024 * 1024,
                     }
                 )
         return {
@@ -132,6 +135,7 @@ class HarnessInputs:
             "unrecorded_warmup_runs": 0 if mode == "tune" else 1,
             "run_order_strategy": MODULE.RUN_ORDER_STRATEGY,
             "peak_rss_semantics": MODULE.PEAK_RSS_SEMANTICS,
+            "physical_footprint_semantics": MODULE.PHYSICAL_FOOTPRINT_SEMANTICS,
             "package_root": str(self.package_root),
             "package_source_sha256": MODULE.package_source_sha256(self.package_root),
             "executable_path": str(self.executable),
@@ -160,7 +164,88 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
         self.assertEqual(evaluation["levels"][10]["expected"], 33)
         self.assertEqual(evaluation["levels"][-1]["matched"], 63)
 
-    def test_plus_or_minus_one_frame_matches(self) -> None:
+    def test_supported_4k_fixture_schema_uses_its_own_identity(self) -> None:
+        ground_truth = self.inputs.ground_truth()
+        ground_truth["schema"] = "taption_cut_analysis_cinematic_4k_v2"
+        results = self.inputs.results()
+        results["fixture_identity"] = ground_truth["schema"]
+
+        evaluation = MODULE.evaluate(ground_truth, results)
+
+        self.assertEqual(evaluation["status"], "passed")
+        self.assertEqual(
+            evaluation["inputs"]["ground_truth_schema"],
+            ground_truth["schema"],
+        )
+
+    def test_real_flow_fixture_accepts_output_frames_and_exact_contract(self) -> None:
+        ground_truth = self.inputs.ground_truth()
+        ground_truth["schema"] = MODULE.REAL_FLOW_GROUND_TRUTH_SCHEMA
+        ground_truth["contract"]["boundary_match_tolerance_frames"] = 0
+        for row in ground_truth["boundaries"]:
+            row["output_frame"] = row.pop("frame")
+            row["removed_frames"] = max(1, 11 - row["minimum_level"])
+            row.pop("kind")
+            row.pop("variant")
+        results = self.inputs.results()
+        results["fixture_identity"] = ground_truth["schema"]
+
+        evaluation = MODULE.evaluate(
+            ground_truth,
+            results,
+            exploratory=True,
+            tolerance_frames=0,
+            minimum_timing_repetitions=7,
+        )
+
+        self.assertEqual(evaluation["status"], "exploratory_passed")
+        self.assertEqual(evaluation["levels"][-1]["matched"], 63)
+
+    def test_controlled_flow_fixtures_accept_manifest_owned_affine_truth(self) -> None:
+        for schema in MODULE.CONTROLLED_FLOW_GROUND_TRUTH_SCHEMAS:
+            with self.subTest(schema=schema):
+                ground_truth = self.inputs.ground_truth()
+                ground_truth["schema"] = schema
+                for index, row in enumerate(ground_truth["boundaries"]):
+                    row["output_frame"] = row.pop("frame")
+                    row["source_frames_removed"] = 0
+                    row["variant_name"] = f"affine_{index % 3}"
+                    row.pop("kind")
+                    row.pop("variant")
+                results = self.inputs.results()
+                results["fixture_identity"] = ground_truth["schema"]
+
+                evaluation = MODULE.evaluate(ground_truth, results)
+
+                self.assertEqual(evaluation["status"], "passed")
+                self.assertEqual(evaluation["levels"][-1]["matched"], 63)
+
+    def test_fixture_identity_may_differ_from_supported_schema(self) -> None:
+        ground_truth = self.inputs.ground_truth()
+        ground_truth["schema"] = next(
+            schema
+            for schema in MODULE.CONTROLLED_FLOW_GROUND_TRUTH_SCHEMAS
+            if schema.endswith("_v3")
+        )
+        ground_truth["fixture_identity"] = "taption-controlled-4k-flow-ladder-v3"
+        for index, row in enumerate(ground_truth["boundaries"]):
+            row["output_frame"] = row.pop("frame")
+            row["source_frames_removed"] = 0
+            row["variant_name"] = f"affine_{index % 3}"
+            row.pop("kind")
+            row.pop("variant")
+        results = self.inputs.results()
+        results["fixture_identity"] = ground_truth["fixture_identity"]
+
+        evaluation = MODULE.evaluate(ground_truth, results)
+
+        self.assertEqual(evaluation["status"], "passed")
+        self.assertEqual(
+            evaluation["inputs"]["ground_truth_schema"],
+            ground_truth["schema"],
+        )
+
+    def test_one_frame_shift_fails_exact_frame_contract(self) -> None:
         payload = self.inputs.results()
         for run in payload["runs"]:
             run["detected_frames"] = [
@@ -168,8 +253,8 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
                 for index, frame in enumerate(run["detected_frames"])
             ]
         evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
-        self.assertEqual(evaluation["status"], "passed")
-        self.assertEqual(evaluation["levels"][-1]["max_abs_error_frames"], 1)
+        self.assertEqual(evaluation["status"], "failed")
+        self.assertEqual(evaluation["levels"][-1]["matched"], 0)
 
     def test_missed_extra_and_non_monotonic_detection_fail(self) -> None:
         payload = self.inputs.results()
@@ -332,13 +417,13 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
             10 / 7 + 1e-12,
         )
 
-    def test_lower_level_boundary_cannot_move_at_a_higher_level(self) -> None:
+    def test_lower_level_boundary_move_fails_accuracy_and_cumulative_identity(self) -> None:
         payload = self.inputs.results()
         for run in payload["runs"]:
             if run["level"] == -10:
                 run["detected_frames"][0] -= 1
         evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
-        self.assertTrue(evaluation["summary"]["accuracy_pass"])
+        self.assertFalse(evaluation["summary"]["accuracy_pass"])
         self.assertFalse(evaluation["summary"]["detection_monotonic_pass"])
         self.assertEqual(evaluation["status"], "failed")
 
@@ -358,11 +443,13 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
         self.assertEqual(len(rows), 21)
         self.assertIn("p95_verification_seconds", rows[0])
         self.assertIn("p50_rtf", rows[0])
+        self.assertIn("p95_peak_physical_footprint_bytes", rows[0])
         markdown = outputs["markdown"].read_text()
         self.assertIn("Package source SHA-256", markdown)
         self.assertIn("Runtime (p50 / p95)", markdown)
         self.assertIn("Phase timing meaning", markdown)
         self.assertIn("Process peak RSS", markdown)
+        self.assertIn("Peak physical footprint", markdown)
         with self.assertRaises(FileExistsError):
             MODULE.write_reports(output, evaluation)
         self.assertEqual(json.loads(outputs["json"].read_text())["status"], "passed")
@@ -411,6 +498,12 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
                     payload["runs"][0]["analysis_seconds"] = 0
                 with self.assertRaises(MODULE.EvaluationError):
                     MODULE.evaluate(self.inputs.ground_truth(), payload)
+
+    def test_physical_footprint_peak_must_cover_start_and_end(self) -> None:
+        payload = self.inputs.results()
+        payload["runs"][0]["physical_footprint_peak_bytes"] = 1
+        with self.assertRaises(MODULE.EvaluationError):
+            MODULE.evaluate(self.inputs.ground_truth(), payload)
 
 
 if __name__ == "__main__":

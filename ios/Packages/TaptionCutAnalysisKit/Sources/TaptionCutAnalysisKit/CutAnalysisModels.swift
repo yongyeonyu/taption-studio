@@ -74,6 +74,8 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
     public let structuralChangedArea: Double
     public let structuralPersistence: Double
     public let structuralPersistentArea: Double
+    public let lowTexturePersistentAppearance: Double
+    public let lowTexturePersistentArea: Double
     public let localChange: Double
     public let motionJump: Double
     public let faceCandidate: Double
@@ -91,6 +93,47 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
     public let faceChangedArea: Double
     public let faceStateMean: Double
     public let faceAlignmentShift: Double
+    public let edgeFlowDiscontinuity: Double
+    public let edgeFlowWarpFailure: Double
+    public let edgeFlowBadTileFraction: Double
+    public let edgeFlowTemporalInnovationSupport: Double
+    public let edgeFlowTemporalInnovationTileCoverage: Double
+    public let edgeFlowGlobalVectorDelta: Double
+    public let edgeFlowGlobalVectorX: Double
+    public let edgeFlowGlobalVectorY: Double
+    public let edgeFlowSpatialTileCoverage: Double
+    public let edgeFlowPriorContextGlobalVectorX: Double
+    public let edgeFlowPriorContextGlobalVectorY: Double
+    public let edgeFlowPriorContextSpatialTileCoverage: Double
+    public let edgeFlowTrajectoryImpulseScore: Double
+    public let edgeFlowTrajectoryPeriodicMotionFit: Double
+    public let edgeFlowEffectiveTrajectoryImpulseScore: Double
+    public let edgeFlowTrajectoryConsensusScore: Double
+    public let edgeFlowTrajectoryConsensusCoverage: Double
+    public let edgeFlowAffineImpulseScore: Double
+    public let edgeFlowSupport: Double
+    public let edgeFlowRegionalDiscontinuity: Double
+    public let edgeFlowRegionalWarpFailure: Double
+    public let edgeFlowRegionalTemporalInnovationSupport: Double
+    public let edgeFlowRegionalSupport: Double
+    public let edgeFlowRegionalCoverage: Double
+    public let edgeFlowRegionalTopologySupport: Double
+    public let edgeFlowRegionalTopologyCoverage: Double
+    public let edgeFlowRegionalTopologyTurnover: Double
+    public let edgeFlowRegionalTrajectorySupport: Double
+    public let edgeFlowRegionalTrajectoryCoverage: Double
+    public let edgeFlowRegionalTrajectoryTurnover: Double
+    public let edgeFlowRegionalImpulseScore: Double
+    public let edgeFlowTrajectoryStrideMedian: Double
+    public let edgeFlowTrajectoryStrideMAD: Double
+    public let edgeFlowTrajectoryStrideCoverage: Double
+    public let edgeFlowMedianMagnitude: Double
+    public let edgeFlowMagnitudeMAD: Double
+    public let edgeFlowMagnitudeStrideRatio: Double
+    public let edgeFlowImpulseScore: Double
+    public let edgeFlowBirth: Double
+    public let edgeFlowDeath: Double
+    public let edgeFlowTurnoverCoverage: Double
 
     public init(
         frame: Int,
@@ -99,6 +142,8 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
         structuralChangedArea: Double,
         structuralPersistence: Double,
         structuralPersistentArea: Double,
+        lowTexturePersistentAppearance: Double,
+        lowTexturePersistentArea: Double,
         localChange: Double,
         motionJump: Double,
         faceCandidate: Double,
@@ -115,7 +160,48 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
         faceStateChange: Double,
         faceChangedArea: Double,
         faceStateMean: Double,
-        faceAlignmentShift: Double
+        faceAlignmentShift: Double,
+        edgeFlowDiscontinuity: Double,
+        edgeFlowWarpFailure: Double,
+        edgeFlowBadTileFraction: Double,
+        edgeFlowTemporalInnovationSupport: Double,
+        edgeFlowTemporalInnovationTileCoverage: Double,
+        edgeFlowGlobalVectorDelta: Double,
+        edgeFlowGlobalVectorX: Double,
+        edgeFlowGlobalVectorY: Double,
+        edgeFlowSpatialTileCoverage: Double,
+        edgeFlowPriorContextGlobalVectorX: Double,
+        edgeFlowPriorContextGlobalVectorY: Double,
+        edgeFlowPriorContextSpatialTileCoverage: Double,
+        edgeFlowTrajectoryImpulseScore: Double,
+        edgeFlowTrajectoryPeriodicMotionFit: Double,
+        edgeFlowEffectiveTrajectoryImpulseScore: Double,
+        edgeFlowTrajectoryConsensusScore: Double,
+        edgeFlowTrajectoryConsensusCoverage: Double,
+        edgeFlowAffineImpulseScore: Double,
+        edgeFlowSupport: Double,
+        edgeFlowRegionalDiscontinuity: Double,
+        edgeFlowRegionalWarpFailure: Double,
+        edgeFlowRegionalTemporalInnovationSupport: Double,
+        edgeFlowRegionalSupport: Double,
+        edgeFlowRegionalCoverage: Double,
+        edgeFlowRegionalTopologySupport: Double,
+        edgeFlowRegionalTopologyCoverage: Double,
+        edgeFlowRegionalTopologyTurnover: Double,
+        edgeFlowRegionalTrajectorySupport: Double,
+        edgeFlowRegionalTrajectoryCoverage: Double,
+        edgeFlowRegionalTrajectoryTurnover: Double,
+        edgeFlowRegionalImpulseScore: Double,
+        edgeFlowTrajectoryStrideMedian: Double,
+        edgeFlowTrajectoryStrideMAD: Double,
+        edgeFlowTrajectoryStrideCoverage: Double,
+        edgeFlowMedianMagnitude: Double,
+        edgeFlowMagnitudeMAD: Double,
+        edgeFlowMagnitudeStrideRatio: Double,
+        edgeFlowImpulseScore: Double,
+        edgeFlowBirth: Double,
+        edgeFlowDeath: Double,
+        edgeFlowTurnoverCoverage: Double
     ) {
         self.frame = frame
         self.hard = hard
@@ -123,6 +209,8 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
         self.structuralChangedArea = structuralChangedArea
         self.structuralPersistence = structuralPersistence
         self.structuralPersistentArea = structuralPersistentArea
+        self.lowTexturePersistentAppearance = lowTexturePersistentAppearance
+        self.lowTexturePersistentArea = lowTexturePersistentArea
         self.localChange = localChange
         self.motionJump = motionJump
         self.faceCandidate = faceCandidate
@@ -140,6 +228,49 @@ public struct CutAnalysisTransitionDiagnostic: Codable, Equatable, Sendable {
         self.faceChangedArea = faceChangedArea
         self.faceStateMean = faceStateMean
         self.faceAlignmentShift = faceAlignmentShift
+        self.edgeFlowDiscontinuity = edgeFlowDiscontinuity
+        self.edgeFlowWarpFailure = edgeFlowWarpFailure
+        self.edgeFlowBadTileFraction = edgeFlowBadTileFraction
+        self.edgeFlowTemporalInnovationSupport = edgeFlowTemporalInnovationSupport
+        self.edgeFlowTemporalInnovationTileCoverage = edgeFlowTemporalInnovationTileCoverage
+        self.edgeFlowGlobalVectorDelta = edgeFlowGlobalVectorDelta
+        self.edgeFlowGlobalVectorX = edgeFlowGlobalVectorX
+        self.edgeFlowGlobalVectorY = edgeFlowGlobalVectorY
+        self.edgeFlowSpatialTileCoverage = edgeFlowSpatialTileCoverage
+        self.edgeFlowPriorContextGlobalVectorX = edgeFlowPriorContextGlobalVectorX
+        self.edgeFlowPriorContextGlobalVectorY = edgeFlowPriorContextGlobalVectorY
+        self.edgeFlowPriorContextSpatialTileCoverage =
+            edgeFlowPriorContextSpatialTileCoverage
+        self.edgeFlowTrajectoryImpulseScore = edgeFlowTrajectoryImpulseScore
+        self.edgeFlowTrajectoryPeriodicMotionFit = edgeFlowTrajectoryPeriodicMotionFit
+        self.edgeFlowEffectiveTrajectoryImpulseScore =
+            edgeFlowEffectiveTrajectoryImpulseScore
+        self.edgeFlowTrajectoryConsensusScore = edgeFlowTrajectoryConsensusScore
+        self.edgeFlowTrajectoryConsensusCoverage = edgeFlowTrajectoryConsensusCoverage
+        self.edgeFlowAffineImpulseScore = edgeFlowAffineImpulseScore
+        self.edgeFlowSupport = edgeFlowSupport
+        self.edgeFlowRegionalDiscontinuity = edgeFlowRegionalDiscontinuity
+        self.edgeFlowRegionalWarpFailure = edgeFlowRegionalWarpFailure
+        self.edgeFlowRegionalTemporalInnovationSupport = edgeFlowRegionalTemporalInnovationSupport
+        self.edgeFlowRegionalSupport = edgeFlowRegionalSupport
+        self.edgeFlowRegionalCoverage = edgeFlowRegionalCoverage
+        self.edgeFlowRegionalTopologySupport = edgeFlowRegionalTopologySupport
+        self.edgeFlowRegionalTopologyCoverage = edgeFlowRegionalTopologyCoverage
+        self.edgeFlowRegionalTopologyTurnover = edgeFlowRegionalTopologyTurnover
+        self.edgeFlowRegionalTrajectorySupport = edgeFlowRegionalTrajectorySupport
+        self.edgeFlowRegionalTrajectoryCoverage = edgeFlowRegionalTrajectoryCoverage
+        self.edgeFlowRegionalTrajectoryTurnover = edgeFlowRegionalTrajectoryTurnover
+        self.edgeFlowRegionalImpulseScore = edgeFlowRegionalImpulseScore
+        self.edgeFlowTrajectoryStrideMedian = edgeFlowTrajectoryStrideMedian
+        self.edgeFlowTrajectoryStrideMAD = edgeFlowTrajectoryStrideMAD
+        self.edgeFlowTrajectoryStrideCoverage = edgeFlowTrajectoryStrideCoverage
+        self.edgeFlowMedianMagnitude = edgeFlowMedianMagnitude
+        self.edgeFlowMagnitudeMAD = edgeFlowMagnitudeMAD
+        self.edgeFlowMagnitudeStrideRatio = edgeFlowMagnitudeStrideRatio
+        self.edgeFlowImpulseScore = edgeFlowImpulseScore
+        self.edgeFlowBirth = edgeFlowBirth
+        self.edgeFlowDeath = edgeFlowDeath
+        self.edgeFlowTurnoverCoverage = edgeFlowTurnoverCoverage
     }
 }
 

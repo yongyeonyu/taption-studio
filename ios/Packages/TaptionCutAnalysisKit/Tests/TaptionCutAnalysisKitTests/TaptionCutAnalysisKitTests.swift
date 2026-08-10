@@ -119,6 +119,24 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
         }
     }
 
+    func testCancellationInterruptsLongTransitionMetricConstruction() {
+        let token = CutAnalysisCancellationToken()
+        let base = syntheticCache().frames[0]
+        let frames = Array(repeating: base, count: 10_000)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.005) {
+            token.cancel()
+        }
+
+        XCTAssertThrowsError(
+            try CutBoundaryDetector.makeTransitionMetrics(
+                for: frames,
+                cancellationToken: token
+            )
+        ) { error in
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+    }
+
     func testLevelSpecificCacheCannotBeReusedAtAnotherLevel() async throws {
         let analyzer = try TaptionCutAnalyzer()
         let preparedLevel = CutAnalysisLevel(rawValue: -10)!
@@ -172,6 +190,19 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
                 )
             )
         }
+        var edgeFlowEvidence = Array(
+            repeating: DenseEdgeFlowEvidence.zero,
+            count: features.count - 1
+        )
+        for boundaryFrame in [10, 20, 30] {
+            edgeFlowEvidence[boundaryFrame - 1] = DenseEdgeFlowEvidence(
+                edgeWarpFailure: 0.80,
+                badTileFraction: 0.80,
+                flowTemporalInnovationSupport: 0.80,
+                globalVectorDelta: 1.50,
+                edgeSupport: 0.50
+            )
+        }
         return CutAnalysisFeatureCache(
             sourceFPS: 30,
             totalFrames: features.count,
@@ -179,7 +210,8 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
             decodeSeconds: 0.01,
             featureExtractionSeconds: 0.005,
             preparedLevel: preparedLevel,
-            frames: features
+            frames: features,
+            edgeFlowEvidence: edgeFlowEvidence
         )
     }
 }

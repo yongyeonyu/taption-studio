@@ -276,6 +276,119 @@ class CutAnalysisLevelLadderFixtureTests(unittest.TestCase):
         self.assertEqual(gaze.gaze_nudge - hand.gaze_nudge, 2)
         self.assertEqual(face.head_turn - gaze.head_turn, -1)
 
+    def test_cinematic_preset_is_distinct_4k_and_keeps_the_96_second_contract(self) -> None:
+        self.assertEqual(MODULE.CINEMATIC_WORK_WIDTH, 960)
+        self.assertEqual(MODULE.CINEMATIC_WORK_HEIGHT, 540)
+        self.assertGreaterEqual(MODULE.CINEMATIC_WORK_WIDTH, 480)
+        self.assertGreaterEqual(MODULE.CINEMATIC_WORK_HEIGHT, 270)
+        self.assertEqual(
+            (MODULE.CINEMATIC_OUTPUT_WIDTH, MODULE.CINEMATIC_OUTPUT_HEIGHT),
+            (3840, 2160),
+        )
+        self.assertEqual(MODULE.FPS, 30)
+        self.assertEqual(MODULE.FRAME_COUNT, 2880)
+        self.assertEqual(MODULE.DURATION_SECONDS, 96.0)
+        self.assertTrue({
+            MODULE.VIDEO_FILENAME,
+            MODULE.GROUND_TRUTH_FILENAME,
+            MODULE.CONTACT_SHEET_FILENAME,
+        }.isdisjoint({
+            MODULE.CINEMATIC_VIDEO_FILENAME,
+            MODULE.CINEMATIC_GROUND_TRUTH_FILENAME,
+            MODULE.CINEMATIC_CONTACT_SHEET_FILENAME,
+        }))
+
+    def test_cinematic_ground_truth_keeps_all_63_cumulative_boundaries(self) -> None:
+        boundaries = MODULE.build_boundary_specs()
+        video = {
+            "filename": MODULE.CINEMATIC_VIDEO_FILENAME,
+            "fps": 30.0,
+            "frame_rate": "30/1",
+            "frame_count": 2880,
+            "duration_seconds": 96.0,
+            "width": 3840,
+            "height": 2160,
+            "pixel_format": "yuv420p",
+            "codec": "h264",
+            "sha256": "b" * 64,
+        }
+
+        payload = MODULE.build_cinematic_ground_truth(boundaries, video)
+
+        self.assertEqual(payload["schema"], MODULE.CINEMATIC_SCHEMA)
+        self.assertEqual(payload["preset"], MODULE.CINEMATIC_PRESET)
+        self.assertEqual(payload["generation"]["working_resolution"], [960, 540])
+        self.assertEqual(payload["generation"]["output_resolution"], [3840, 2160])
+        self.assertEqual(len(payload["boundaries"]), 63)
+        for level in range(-10, 11):
+            self.assertEqual(
+                len(payload["expected_frames_by_level"][str(level)]),
+                3 * (level + 11),
+            )
+        self.assertEqual(payload["contract"]["plus_10_requires"]["matched"], 63)
+        self.assertIn("same_place_different_angle", payload["generation"]["scene_examples"])
+        self.assertIn("similar_mountain_environment", payload["generation"]["scene_examples"])
+        self.assertIn("completely_different", payload["generation"]["scene_examples"])
+
+    def test_cinematic_camera_and_controls_enter_and_exit_continuously(self) -> None:
+        for control in MODULE.NON_BOUNDARY_CONTROLS:
+            if control["kind"] not in {"continuous_pan", "camera_shake", "continuous_zoom"}:
+                continue
+            start, end = control["range"]
+            self.assertEqual(
+                MODULE.cinematic_camera_pose(start),
+                MODULE.cinematic_camera_pose(start, include_control=False),
+            )
+            self.assertEqual(
+                MODULE.cinematic_camera_pose(end),
+                MODULE.cinematic_camera_pose(end, include_control=False),
+            )
+
+        poses = [MODULE.cinematic_camera_pose(frame) for frame in range(MODULE.FRAME_COUNT)]
+        maximum_step = max(
+            max(
+                abs(right.background_x - left.background_x),
+                abs(right.background_y - left.background_y),
+                abs(right.foreground_x - left.foreground_x),
+                abs(right.foreground_y - left.foreground_y),
+            )
+            for left, right in zip(poses, poses[1:])
+        )
+        self.assertLessEqual(maximum_step, 5)
+        self.assertEqual(MODULE.cinematic_control_envelope(0.0), 0.0)
+        self.assertEqual(MODULE.cinematic_control_envelope(1.0), 0.0)
+        self.assertGreater(MODULE.cinematic_control_envelope(0.5), 0.99)
+
+    def test_cinematic_render_is_repeatable_textured_and_motion_rich(self) -> None:
+        state = MODULE.SceneState()
+        background = MODULE.make_cinematic_background(state)
+        first = MODULE.render_cinematic_state_frame(state, 200, background)
+        repeated = MODULE.render_cinematic_state_frame(state, 200, background)
+        advanced = MODULE.render_cinematic_state_frame(state, 201, background)
+
+        self.assertEqual(first, repeated)
+        self.assertNotEqual(first, advanced)
+        self.assertEqual(
+            len(first),
+            MODULE.CINEMATIC_WORK_WIDTH * MODULE.CINEMATIC_WORK_HEIGHT * 3,
+        )
+        sampled_colors = {
+            first[offset : offset + 3]
+            for offset in range(0, len(first), 3 * 97)
+        }
+        self.assertGreater(len(sampled_colors), 150)
+        self.assertEqual(
+            hashlib.sha256(first).hexdigest(),
+            hashlib.sha256(repeated).hexdigest(),
+        )
+
+    def test_cli_defaults_to_preserved_v1_and_accepts_cinematic_mode(self) -> None:
+        self.assertEqual(MODULE.parse_args([]).preset, MODULE.DEFAULT_PRESET)
+        self.assertEqual(
+            MODULE.parse_args(["--preset", MODULE.CINEMATIC_PRESET]).preset,
+            MODULE.CINEMATIC_PRESET,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -100,3 +100,35 @@ every frozen source, profile, manifest, contract, builder and consumer fixture
 still matches the annotated source tag. Creating the tag and generating the
 artifact remain explicit release actions after the benchmark gate; preparing
 this procedure alone does not publish or seal a candidate.
+
+## Post-v1.0 detector evolution
+
+The `cut-analysis-v1.0.0` tag, its XCFramework and recorded locks are immutable.
+Later source changes are a new version candidate and must never rebuild,
+overwrite or retag the v1.0 artifact.
+
+The v1.1 candidate keeps the v1 public API and frame semantics while replacing
+the primary hard/jump evidence internally:
+
+- stable image edges support dense optical-flow topology, signed translation
+  and affine trajectory evidence;
+- flow magnitude alone is never a boundary, and coherent camera, subject or
+  parallax motion remains continuous even when it is large;
+- a trajectory-only candidate owns a fixed physical context so its score and
+  minimum level cannot change when a more sensitive cold cache evaluates more
+  neighboring pairs;
+- repeated trajectory-only cadence is rejected as continuous motion, while
+  distinct exact-frame candidates remain separate;
+- color, histogram, structure, face and semantic evidence may verify, classify
+  or resolve low-texture ambiguity but cannot override explained continuous
+  edge flow; and
+- cross-dissolves remain interval decisions backed by distributed edge
+  turnover and resolve to one midpoint.
+
+A v1.1 seal requires a distinct annotated tag and versioned artifact. Before
+that action, the controlled 4K 21-level ladder must match all 63 authored frames
+with zero extras, real-video truth and continuous-motion controls must pass,
+seven balanced cold repetitions must satisfy the timing contract, cancellation
+and bounded-memory tests must pass, and the v1 public consumer must typecheck
+and run against the replacement binary. Source-level success alone does not
+authorize replacing the app's frozen runtime.

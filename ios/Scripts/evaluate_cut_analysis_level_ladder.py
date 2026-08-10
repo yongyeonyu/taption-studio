@@ -19,6 +19,24 @@ from typing import Any
 
 
 GROUND_TRUTH_SCHEMA = "taption_cut_analysis_level_ladder_v1"
+CINEMATIC_GROUND_TRUTH_SCHEMA = "taption_cut_analysis_cinematic_4k_v2"
+REAL_FLOW_GROUND_TRUTH_SCHEMA = "taption_real_car_4k_flow_ladder_v1"
+CONTROLLED_FLOW_V2_GROUND_TRUTH_SCHEMA = "taption_controlled_4k_flow_ladder_v2"
+CONTROLLED_FLOW_GROUND_TRUTH_SCHEMA = "taption_controlled_4k_flow_ladder_v3"
+CONTROLLED_FLOW_GROUND_TRUTH_SCHEMAS = frozenset(
+    {
+        CONTROLLED_FLOW_V2_GROUND_TRUTH_SCHEMA,
+        CONTROLLED_FLOW_GROUND_TRUTH_SCHEMA,
+    }
+)
+GROUND_TRUTH_SCHEMAS = frozenset(
+    {
+        GROUND_TRUTH_SCHEMA,
+        CINEMATIC_GROUND_TRUTH_SCHEMA,
+        REAL_FLOW_GROUND_TRUTH_SCHEMA,
+        *CONTROLLED_FLOW_GROUND_TRUTH_SCHEMAS,
+    }
+)
 RESULTS_SCHEMA = "taption_cut_analysis_results_v1"
 PROFILE_SCHEMA = "taption_cut_analysis_profile_v1"
 EVALUATION_SCHEMA = "taption_cut_analysis_level_ladder_evaluation_v1"
@@ -28,6 +46,11 @@ CSV_REPORT = "cut-analysis-level-ladder-evaluation.csv"
 MARKDOWN_REPORT = "cut-analysis-level-ladder-evaluation.md"
 RUN_ORDER_STRATEGY = "balanced_repetition_v1"
 PEAK_RSS_SEMANTICS = "process_high_water_mark_bytes_at_run_completion_cumulative_within_invocation"
+PHYSICAL_FOOTPRINT_SEMANTICS = (
+    "darwin_task_vm_info_phys_footprint_bytes_sampled_every_25ms_"
+    "during_each_recorded_analyze_call_start_end_peak_"
+    "zero_when_unsupported_or_unavailable"
+)
 PHASE_TIMING_SEMANTICS = (
     "decode includes feature extraction; analysis includes candidate, refinement, and verification; "
     "total equals decode plus analysis; phase subsets are not additive to total"
@@ -42,7 +65,7 @@ PHASE_FIELDS = (
     "total_seconds",
 )
 
-CANONICAL_TOLERANCE_FRAMES = 1
+CANONICAL_TOLERANCE_FRAMES = 0
 CANONICAL_TIMING_RELATIVE_TOLERANCE = 0.05
 CANONICAL_TIMING_ABSOLUTE_TOLERANCE_SECONDS = 0.005
 CANONICAL_TIMING_REPETITIONS = 7
@@ -131,7 +154,7 @@ def canonical_contract() -> dict[str, Any]:
     return {
         "levels": {"minimum": -10, "maximum": 10, "count": 21},
         "new_boundaries_per_level": 3,
-        "boundary_match_tolerance_frames": 1,
+        "boundary_match_tolerance_frames": 0,
         "expected_count_formula": "3 * (level + 11)",
         "monotonic_detection_required": True,
         "plus_10_requires": {"matched": 63, "missed": 0, "extra": 0},
@@ -139,8 +162,10 @@ def canonical_contract() -> dict[str, Any]:
 
 
 def validate_ground_truth(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    if payload.get("schema") != GROUND_TRUTH_SCHEMA:
-        raise EvaluationError(f"ground truth schema must be {GROUND_TRUTH_SCHEMA}")
+    schema = payload.get("schema")
+    if schema not in GROUND_TRUTH_SCHEMAS:
+        supported = ", ".join(sorted(GROUND_TRUTH_SCHEMAS))
+        raise EvaluationError(f"ground truth schema must be one of: {supported}")
     video = payload.get("video")
     if not isinstance(video, dict):
         raise EvaluationError("ground truth video must be an object")
@@ -172,7 +197,8 @@ def validate_ground_truth(payload: dict[str, Any]) -> list[dict[str, Any]]:
     contract = payload.get("contract")
     if not isinstance(contract, dict):
         raise EvaluationError("ground truth contract is required")
-    for key, expected in canonical_contract().items():
+    expected_contract = canonical_contract()
+    for key, expected in expected_contract.items():
         if contract.get(key) != expected:
             raise EvaluationError(f"ground truth contract.{key} is not canonical")
 
@@ -185,6 +211,8 @@ def validate_ground_truth(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(row, dict):
             raise EvaluationError(f"boundaries[{index}] must be an object")
         frame = row.get("frame")
+        if schema == REAL_FLOW_GROUND_TRUTH_SCHEMA or schema in CONTROLLED_FLOW_GROUND_TRUTH_SCHEMAS:
+            frame = row.get("output_frame")
         level = row.get("minimum_level")
         if (
             not isinstance(frame, int)
@@ -197,7 +225,35 @@ def validate_ground_truth(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if frame in seen_frames:
             raise EvaluationError(f"duplicate boundary frame: {frame}")
         seen_frames.add(frame)
-        if not isinstance(row.get("kind"), str) or not isinstance(row.get("variant"), str):
+        if schema == REAL_FLOW_GROUND_TRUTH_SCHEMA:
+            removed_frames = row.get("removed_frames")
+            if not isinstance(removed_frames, int) or isinstance(removed_frames, bool) or removed_frames <= 0:
+                raise EvaluationError(
+                    f"boundaries[{index}].removed_frames must be a positive integer"
+                )
+            row = {
+                **row,
+                "frame": frame,
+                "kind": "real_continuous_flow_skip",
+                "variant": f"removed_{removed_frames}_frames",
+            }
+        elif schema in CONTROLLED_FLOW_GROUND_TRUTH_SCHEMAS:
+            variant_name = row.get("variant_name")
+            if not isinstance(variant_name, str) or not variant_name:
+                raise EvaluationError(
+                    f"boundaries[{index}].variant_name must be a non-empty string"
+                )
+            if row.get("source_frames_removed") != 0:
+                raise EvaluationError(
+                    f"boundaries[{index}].source_frames_removed must be zero"
+                )
+            row = {
+                **row,
+                "frame": frame,
+                "kind": "controlled_affine_flow_step",
+                "variant": variant_name,
+            }
+        elif not isinstance(row.get("kind"), str) or not isinstance(row.get("variant"), str):
             raise EvaluationError(f"boundaries[{index}] requires kind and variant strings")
         transition_range = row.get("transition_range")
         if transition_range is not None:
@@ -321,7 +377,7 @@ def validate_results(
     if not isinstance(shared_feature_cache, bool) or shared_feature_cache != (mode == "tune"):
         raise EvaluationError("results mode and shared_feature_cache disagree")
     if payload.get("fixture_identity") != expected_fixture_identity:
-        raise EvaluationError("results.fixture_identity does not match ground truth schema")
+        raise EvaluationError("results.fixture_identity does not match ground truth identity")
     source_fps = finite_nonnegative(payload.get("source_fps"), "results.source_fps")
     # AVFoundation may expose a nominal 30 fps track as 29.999998... after
     # CMTime conversion. Keep the tolerance narrow enough to reject 29.97.
@@ -345,6 +401,8 @@ def validate_results(
         raise EvaluationError(f"results.run_order_strategy must be {RUN_ORDER_STRATEGY}")
     if payload.get("peak_rss_semantics") != PEAK_RSS_SEMANTICS:
         raise EvaluationError("results.peak_rss_semantics is not recognized")
+    if payload.get("physical_footprint_semantics") != PHYSICAL_FOOTPRINT_SEMANTICS:
+        raise EvaluationError("results.physical_footprint_semantics is not recognized")
 
     runs = payload.get("runs")
     if not isinstance(runs, list) or not runs:
@@ -379,6 +437,27 @@ def validate_results(
             value = finite_nonnegative(run.get(field), f"runs[{index}].{field}")
             if field in ("decode_seconds", "analysis_seconds", "total_seconds", "peak_rss_bytes") and value <= 0:
                 raise EvaluationError(f"runs[{index}].{field} must be positive")
+        footprint_fields = (
+            "physical_footprint_start_bytes",
+            "physical_footprint_end_bytes",
+            "physical_footprint_peak_bytes",
+        )
+        footprint = {
+            field: finite_nonnegative(run.get(field), f"runs[{index}].{field}")
+            for field in footprint_fields
+        }
+        footprint_values = tuple(footprint.values())
+        if any(footprint_values) and (
+            not all(footprint_values)
+            or footprint["physical_footprint_peak_bytes"]
+                < max(
+                    footprint["physical_footprint_start_bytes"],
+                    footprint["physical_footprint_end_bytes"],
+                )
+        ):
+            raise EvaluationError(
+                f"runs[{index}] physical footprint must be all zero or start/end <= peak"
+            )
         if not math.isclose(
             float(run["total_seconds"]),
             float(run["decode_seconds"]) + float(run["analysis_seconds"]),
@@ -527,7 +606,10 @@ def evaluate(
     runs, result_mode, provenance = validate_results(
         results,
         expected_video=ground_truth["video"],
-        expected_fixture_identity=ground_truth["schema"],
+        expected_fixture_identity=ground_truth.get(
+            "fixture_identity",
+            ground_truth["schema"],
+        ),
         exploratory=exploratory,
     )
     grouped: dict[int, list[dict[str, Any]]] = defaultdict(list)
@@ -572,10 +654,20 @@ def evaluate(
             row[f"p95_{field}"] = percentile(values, 0.95)
         total_values = [float(run["total_seconds"]) for run in level_runs]
         rss_values = [float(run["peak_rss_bytes"]) for run in level_runs]
+        footprint_values = [
+            float(run["physical_footprint_peak_bytes"])
+            for run in level_runs
+        ]
         row["p50_rtf"] = percentile([value / duration_seconds for value in total_values], 0.50)
         row["p95_rtf"] = percentile([value / duration_seconds for value in total_values], 0.95)
         row["p50_peak_rss_bytes"] = round(percentile(rss_values, 0.50))
         row["p95_peak_rss_bytes"] = round(percentile(rss_values, 0.95))
+        row["p50_peak_physical_footprint_bytes"] = round(
+            percentile(footprint_values, 0.50)
+        )
+        row["p95_peak_physical_footprint_bytes"] = round(
+            percentile(footprint_values, 0.95)
+        )
         row["accuracy_pass"] = (
             row["matched"] == row["expected"]
             and row["missed"] == 0
@@ -686,6 +778,7 @@ def evaluate(
             "overall_pass": seal_pass,
         },
         "peak_rss_semantics": results["peak_rss_semantics"],
+        "physical_footprint_semantics": results["physical_footprint_semantics"],
         "phase_timing_semantics": PHASE_TIMING_SEMANTICS,
         "timing_linearity_diagnostic": fit,
         "timing_steps": timing_steps,
@@ -733,8 +826,8 @@ def markdown_report(evaluation: dict[str, Any]) -> str:
             "",
             "## Runtime (p50 / p95)",
             "",
-            "| Level | Decode s | Feature s | Candidate s | Refine s | Verify s | Analysis s | Total s | RTF | Process peak RSS MiB |",
-            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Level | Decode s | Feature s | Candidate s | Refine s | Verify s | Analysis s | Total s | RTF | Process peak RSS MiB | Peak physical footprint MiB |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
     phase_names = ("decode", "feature_extraction", "candidate", "refinement", "verification", "analysis", "total")
@@ -745,10 +838,13 @@ def markdown_report(evaluation: dict[str, Any]) -> str:
         ]
         rss_p50 = row["p50_peak_rss_bytes"] / (1024 * 1024)
         rss_p95 = row["p95_peak_rss_bytes"] / (1024 * 1024)
+        footprint_p50 = row["p50_peak_physical_footprint_bytes"] / (1024 * 1024)
+        footprint_p95 = row["p95_peak_physical_footprint_bytes"] / (1024 * 1024)
         lines.append(
             f"| {row['level']:+d} | " + " | ".join(phase_cells)
             + f" | {row['p50_rtf']:.6f} / {row['p95_rtf']:.6f}"
-            + f" | {rss_p50:.2f} / {rss_p95:.2f} |"
+            + f" | {rss_p50:.2f} / {rss_p95:.2f}"
+            + f" | {footprint_p50:.2f} / {footprint_p95:.2f} |"
         )
     fit = evaluation["timing_linearity_diagnostic"]
     lines.extend(
@@ -759,6 +855,8 @@ def markdown_report(evaluation: dict[str, Any]) -> str:
             f"Phase timing meaning: {evaluation['phase_timing_semantics']}.",
             "",
             f"Peak RSS meaning: `{evaluation['peak_rss_semantics']}`. It is a process-wide cumulative high-water mark, not an isolated per-run memory delta.",
+            "",
+            f"Physical footprint meaning: `{evaluation['physical_footprint_semantics']}`.",
             "",
         ]
     )
@@ -786,6 +884,8 @@ def csv_fields() -> tuple[str, ...]:
         "p95_rtf",
         "p50_peak_rss_bytes",
         "p95_peak_rss_bytes",
+        "p50_peak_physical_footprint_bytes",
+        "p95_peak_physical_footprint_bytes",
         "accuracy_pass",
     )
 

@@ -25,6 +25,9 @@ from pathlib import Path
 
 
 SCHEMA = "taption_cut_analysis_level_ladder_v1"
+CINEMATIC_SCHEMA = "taption_cut_analysis_cinematic_4k_v2"
+DEFAULT_PRESET = "level-ladder-v1"
+CINEMATIC_PRESET = "cinematic-4k-v2"
 FPS = 30
 SHOT_FRAMES = 45
 BOUNDARY_COUNT = 63
@@ -41,6 +44,13 @@ MOTION_RAMP_FULL_FRAME = LEVEL_TWO_LAST_BOUNDARY_FRAME + 40
 VIDEO_FILENAME = "taption-cut-analysis-level-ladder-v1.mp4"
 GROUND_TRUTH_FILENAME = "taption-cut-analysis-level-ladder-v1.ground-truth.json"
 CONTACT_SHEET_FILENAME = "taption-cut-analysis-level-ladder-v1.contact-sheet.png"
+CINEMATIC_WORK_WIDTH = 960
+CINEMATIC_WORK_HEIGHT = 540
+CINEMATIC_OUTPUT_WIDTH = 3840
+CINEMATIC_OUTPUT_HEIGHT = 2160
+CINEMATIC_VIDEO_FILENAME = "taption-cut-analysis-4k-cinematic-v2.mp4"
+CINEMATIC_GROUND_TRUTH_FILENAME = "taption-cut-analysis-4k-cinematic-v2.ground-truth.json"
+CINEMATIC_CONTACT_SHEET_FILENAME = "taption-cut-analysis-4k-cinematic-v2.contact-sheet.png"
 DEFAULT_OUTPUT_DIR = Path("/Users/u_mo_c/Documents/테스트영상/Taption 컷 분석")
 
 Color = tuple[int, int, int]
@@ -711,6 +721,393 @@ def render_state_frame(
     return pixels
 
 
+@dataclass(frozen=True)
+class CinematicCameraPose:
+    background_x: int
+    background_y: int
+    foreground_x: int
+    foreground_y: int
+    dolly: float
+
+
+def cinematic_control_envelope(progress: float) -> float:
+    progress = max(0.0, min(1.0, progress))
+    if progress == 0.0 or progress == 1.0:
+        return 0.0
+    return math.sin(progress * math.pi) ** 2
+
+
+def cinematic_camera_pose(frame: int, include_control: bool = True) -> CinematicCameraPose:
+    # Two low-frequency curves create a steady shoulder-rig drift.  Because the
+    # phase uses the global frame, motion remains continuous across every cut;
+    # only the authored scene delta can create a boundary.
+    base_x = 3.6 * math.sin(frame / 41.0) + 1.4 * math.sin(frame / 13.0)
+    base_y = 1.7 * math.sin(frame / 37.0) + 0.8 * math.sin(frame / 11.0)
+    dolly = 0.016 * math.sin(frame / 47.0) + 0.006 * math.sin(frame / 19.0)
+    foreground_x = base_x * 1.65
+    foreground_y = base_y * 1.45
+
+    control = control_at(frame) if include_control else None
+    if control is not None:
+        progress = control_progress(control, frame)
+        envelope = cinematic_control_envelope(progress)
+        kind = control["kind"]
+        if kind == "continuous_pan":
+            pan = continuous_control_offset(progress, 8)
+            base_x += pan
+            foreground_x += pan * 1.35
+        elif kind == "camera_shake":
+            shake_x = envelope * 2.2 * math.sin(progress * math.tau * 3)
+            shake_y = envelope * 1.2 * math.sin(progress * math.tau * 3)
+            base_x += shake_x
+            base_y += shake_y
+            foreground_x += shake_x * 1.5
+            foreground_y += shake_y * 1.5
+        elif kind == "continuous_zoom":
+            dolly += envelope * 0.055
+
+    return CinematicCameraPose(
+        background_x=round(base_x),
+        background_y=round(base_y),
+        foreground_x=round(foreground_x),
+        foreground_y=round(foreground_y),
+        dolly=dolly,
+    )
+
+
+def cinematic_ridge_points(
+    seed: int,
+    shift: int,
+    camera_x: int,
+    horizon: int,
+) -> list[tuple[int, int]]:
+    base = ridge_points(
+        seed,
+        shift,
+        camera_x,
+        horizon // 2,
+        WORK_WIDTH,
+    )
+    return [(x * 2, y * 2) for x, y in base]
+
+
+def cinematic_texture_pixel(canvas: Canvas, x: int, y: int, delta: int) -> None:
+    if not 0 <= x < canvas.width or not 0 <= y < canvas.height:
+        return
+    offset = (y * canvas.width + x) * 3
+    for channel in range(3):
+        canvas.pixels[offset + channel] = clamp(canvas.pixels[offset + channel] + delta)
+
+
+def cinematic_texture_pass(canvas: Canvas, seed: int, horizon: int) -> None:
+    value = (seed * 2654435761 + 1013904223) & 0xFFFFFFFF
+    for index in range(16_000):
+        value = (1664525 * value + 1013904223) & 0xFFFFFFFF
+        x = (value >> 8) % canvas.width
+        value = (1664525 * value + 1013904223) & 0xFFFFFFFF
+        y = (value >> 8) % canvas.height
+        signed = ((value >> 28) & 7) - 3
+        delta = signed if y < horizon else signed * 2
+        cinematic_texture_pixel(canvas, x, y, delta)
+        if index % 7 == 0:
+            cinematic_texture_pixel(canvas, x + 1, y, delta)
+
+
+def make_cinematic_background(state: SceneState) -> bytes:
+    canvas = Canvas(CINEMATIC_WORK_WIDTH, CINEMATIC_WORK_HEIGHT)
+    sky_top, sky_bottom, ground, far_mountain, near_mountain = (
+        graded_color(color, state.color_grade) for color in PALETTES[state.palette]
+    )
+    horizon = (157 + state.camera_y) * 2
+    for y in range(CINEMATIC_WORK_HEIGHT):
+        if y < horizon:
+            ratio = y / max(1, horizon - 1)
+            haze = round(3 * math.sin(ratio * math.pi))
+            color = tuple(
+                clamp(round(a + (b - a) * ratio) + haze)
+                for a, b in zip(sky_top, sky_bottom)
+            )
+        else:
+            depth = (y - horizon) / max(1, CINEMATIC_WORK_HEIGHT - horizon)
+            color = adjust_color(ground, round(-12 - 24 * depth))
+        canvas.fill_horizontal(y, color)  # type: ignore[arg-type]
+
+    # Warm atmospheric glow and thin high clouds keep the sky photographic
+    # enough for compression and edge-flow tests without introducing randomness.
+    sun_x = 735 - (state.environment_seed % 70)
+    sun_y = 92 + (state.environment_seed % 22)
+    for radius, color in (
+        (54, adjust_color(sky_bottom, 15)),
+        (34, adjust_color(sky_bottom, 28)),
+        (18, (244, 229, 188)),
+    ):
+        canvas.circle(sun_x, sun_y, radius, color)
+    for band in range(5):
+        cloud_y = 72 + band * 26 + state.environment_seed % 9
+        cloud_color = adjust_color(sky_bottom, 8 - band * 2)
+        canvas.line(70 + band * 97, cloud_y, 245 + band * 91, cloud_y + 4, cloud_color, 2)
+
+    far = cinematic_ridge_points(
+        state.environment_seed + 131,
+        state.ridge_shift - 27,
+        state.camera_x // 3,
+        horizon + 10,
+    )
+    middle = cinematic_ridge_points(
+        state.environment_seed,
+        state.ridge_shift - 15,
+        state.camera_x // 2,
+        horizon + 18,
+    )
+    near = cinematic_ridge_points(
+        state.environment_seed + 71,
+        state.ridge_shift,
+        state.camera_x,
+        horizon + 34,
+    )
+    canvas.polygon(far, adjust_color(far_mountain, 16))
+    canvas.polygon(middle, far_mountain)
+    canvas.polygon(near, near_mountain)
+    for contour in (10, 22, 36):
+        contour_points = [(x, y + contour) for x, y in near[:-2]]
+        for left, right in zip(contour_points, contour_points[1:]):
+            canvas.line(*left, *right, adjust_color(near_mountain, -7 - contour // 8), 1)
+
+    path_center = CINEMATIC_WORK_WIDTH // 2 + state.path_offset * 2 + state.camera_x // 2
+    road_shadow = (54, 59, 55)
+    road = (118, 116, 108)
+    canvas.polygon(
+        [
+            (path_center - 15, horizon + 3),
+            (path_center + 15, horizon + 3),
+            (path_center + 194, CINEMATIC_WORK_HEIGHT),
+            (path_center - 208, CINEMATIC_WORK_HEIGHT),
+        ],
+        road_shadow,
+    )
+    canvas.polygon(
+        [
+            (path_center - 10, horizon + 4),
+            (path_center + 10, horizon + 4),
+            (path_center + 174, CINEMATIC_WORK_HEIGHT),
+            (path_center - 188, CINEMATIC_WORK_HEIGHT),
+        ],
+        road,
+    )
+    canvas.polygon(
+        [
+            (path_center - 3, horizon + 5),
+            (path_center + 3, horizon + 5),
+            (path_center + 34, CINEMATIC_WORK_HEIGHT),
+            (path_center - 42, CINEMATIC_WORK_HEIGHT),
+        ],
+        (130, 134, 132),
+    )
+    for segment in range(5):
+        top_y = horizon + 32 + segment * 38
+        bottom_y = top_y + 13 + segment * 3
+        half = 2 + segment * 2
+        canvas.polygon(
+            [
+                (path_center - half, top_y),
+                (path_center + half, top_y),
+                (path_center + half + 2, bottom_y),
+                (path_center - half - 2, bottom_y),
+            ],
+            (224, 215, 175),
+        )
+
+    # Mid-ground vegetation, cast shadows and stable anchors establish place
+    # identity across angle cuts while environment seeds alter fine topology.
+    tree_color = adjust_color(near_mountain, -20)
+    trunk = (73, 52, 38)
+    for index, base_x in enumerate((45, 118, 205, 307, 650, 748, 851, 930)):
+        jitter = ((state.environment_seed * (index + 5)) % 31) - 15
+        x = base_x + jitter + state.camera_x * 2
+        y = horizon + 64 + ((state.environment_seed + index * 7) % 30)
+        canvas.polygon([(x - 24, y + 5), (x + 30, y + 5), (x + 48, y + 12), (x - 38, y + 12)], (52, 58, 49))
+        canvas.rect(x - 4, y - 39, x + 5, y + 8, trunk)
+        canvas.polygon([(x, y - 108), (x - 34, y - 22), (x + 34, y - 22)], tree_color)
+        canvas.polygon([(x, y - 81), (x - 42, y - 4), (x + 42, y - 4)], adjust_color(tree_color, -7))
+        canvas.line(x - 14, y - 62, x + 6, y - 91, adjust_color(tree_color, 11), 2)
+
+    anchor_x = 208 + state.camera_x * 2
+    anchor_y = horizon + 94
+    canvas.polygon([(anchor_x - 43, anchor_y + 10), (anchor_x + 46, anchor_y + 10), (anchor_x + 55, anchor_y + 19), (anchor_x - 52, anchor_y + 19)], (48, 51, 46))
+    canvas.rect(anchor_x - 38, anchor_y, anchor_x + 40, anchor_y + 10, (154, 48, 42))
+    canvas.rect(anchor_x - 31, anchor_y + 10, anchor_x - 23, anchor_y + 37, (74, 51, 35))
+    canvas.rect(anchor_x + 23, anchor_y + 10, anchor_x + 31, anchor_y + 37, (74, 51, 35))
+    sign_x = 780 + state.camera_x * 2
+    canvas.rect(sign_x - 4, horizon + 60, sign_x + 6, horizon + 132, (78, 55, 39))
+    canvas.rect(sign_x - 34, horizon + 48, sign_x + 36, horizon + 78, (47, 101, 163))
+    canvas.line(sign_x - 26, horizon + 59, sign_x + 25, horizon + 59, (146, 191, 223), 2)
+
+    cinematic_texture_pass(canvas, state.environment_seed + state.palette * 97, horizon)
+    return bytes(canvas.pixels)
+
+
+def cinematic_shifted_pixels(pixels: bytes, dx: int, dy: int) -> bytes:
+    if dx == 0 and dy == 0:
+        return pixels
+    width = CINEMATIC_WORK_WIDTH
+    height = CINEMATIC_WORK_HEIGHT
+    stride = width * 3
+    output = bytearray(len(pixels))
+    for destination_y in range(height):
+        source_y = min(height - 1, max(0, destination_y - dy))
+        source_row = source_y * stride
+        destination_row = destination_y * stride
+        if dx >= 0:
+            copied = width - dx
+            if copied > 0:
+                output[destination_row + dx * 3 : destination_row + width * 3] = pixels[
+                    source_row : source_row + copied * 3
+                ]
+            edge = pixels[source_row : source_row + 3]
+            output[destination_row : destination_row + min(dx, width) * 3] = edge * min(dx, width)
+        else:
+            amount = -dx
+            copied = width - amount
+            if copied > 0:
+                output[destination_row : destination_row + copied * 3] = pixels[
+                    source_row + amount * 3 : source_row + width * 3
+                ]
+            edge = pixels[source_row + (width - 1) * 3 : source_row + width * 3]
+            output[destination_row + max(0, copied) * 3 : destination_row + width * 3] = edge * min(amount, width)
+    return bytes(output)
+
+
+def draw_cinematic_tree(canvas: Canvas, x: int, y: int, size: int, seed: int) -> None:
+    size = max(42, size)
+    trunk_half = max(4, size // 13)
+    foliage = (35 + seed % 9, 69 + seed % 13, 44 + seed % 7)
+    canvas.polygon(
+        [(x - size // 2, y + 5), (x + size // 2, y + 5), (x + size, y + 17), (x - size, y + 17)],
+        (42, 48, 42),
+    )
+    canvas.rect(x - trunk_half, y - size, x + trunk_half + 1, y + 8, (72, 48, 31))
+    canvas.polygon([(x, y - size * 2), (x - size, y - size // 2), (x + size, y - size // 2)], foliage)
+    canvas.polygon([(x, y - size * 3 // 2), (x - size - 12, y - size // 5), (x + size + 12, y - size // 5)], adjust_color(foliage, -9))
+    canvas.line(x - size // 3, y - size, x + size // 6, y - size * 3 // 2, adjust_color(foliage, 14), 3)
+
+
+def draw_cinematic_car(canvas: Canvas, x: int, y: int, size: int, palette: int) -> None:
+    half = max(28, size // 2)
+    body = ((171, 63, 48), (48, 111, 148), (176, 124, 44), (70, 104, 74), (102, 82, 137))[palette % 5]
+    canvas.polygon([(x - half - 12, y + 15), (x + half + 14, y + 15), (x + half + 30, y + 25), (x - half - 28, y + 25)], (39, 43, 44))
+    canvas.polygon([(x - half, y - 8), (x + half, y - 8), (x + half + 15, y + 16), (x - half - 18, y + 16)], body)
+    canvas.polygon([(x - half // 2, y - 30), (x + half // 2, y - 30), (x + half - 6, y - 8), (x - half + 5, y - 8)], adjust_color(body, -14))
+    canvas.polygon([(x - half // 2 + 5, y - 27), (x - 4, y - 27), (x - 7, y - 11), (x - half + 11, y - 11)], (76, 124, 151))
+    canvas.polygon([(x + 3, y - 27), (x + half // 2 - 5, y - 27), (x + half - 12, y - 11), (x + 7, y - 11)], (93, 144, 166))
+    canvas.line(x - half + 8, y - 3, x + half - 4, y - 3, adjust_color(body, 24), 2)
+    wheel_radius = max(7, size // 10)
+    for wheel_x in (x - half + 9, x + half - 8):
+        canvas.circle(wheel_x, y + 16, wheel_radius, (31, 34, 37))
+        canvas.circle(wheel_x, y + 16, max(2, wheel_radius // 2), (116, 120, 119))
+    canvas.rect(x + half + 7, y - 2, x + half + 15, y + 5, (241, 222, 155))
+    # A narrow road reflection makes compression and edge structure less flat.
+    canvas.polygon([(x - half // 2, y + 27), (x + half // 2, y + 27), (x + half // 3, y + 38), (x - half // 3, y + 38)], adjust_color(body, -38))
+
+
+def render_cinematic_state_frame(
+    state: SceneState,
+    frame: int,
+    background: bytes,
+) -> bytes:
+    control = control_at(frame)
+    progress = control_progress(control, frame) if control is not None else 0.0
+    pose = cinematic_camera_pose(frame)
+    canvas = Canvas(
+        CINEMATIC_WORK_WIDTH,
+        CINEMATIC_WORK_HEIGHT,
+        cinematic_shifted_pixels(background, pose.background_x, pose.background_y),
+    )
+
+    cloud_x = int((frame * 0.75) % (CINEMATIC_WORK_WIDTH + 180)) - 90 + pose.background_x // 3
+    cloud_y = 76 + round(7 * math.sin(frame / 52.0)) + pose.background_y // 3
+    canvas.circle(cloud_x, cloud_y, 20, (224, 232, 232))
+    canvas.circle(cloud_x + 26, cloud_y - 8, 28, (235, 239, 236))
+    canvas.circle(cloud_x + 57, cloud_y + 2, 19, (219, 229, 229))
+    canvas.line(cloud_x - 5, cloud_y + 22, cloud_x + 71, cloud_y + 22, (191, 205, 208), 3)
+
+    dolly_pixels = round(pose.dolly * 90)
+    for index, base_x in enumerate((32, 150, 810, 930)):
+        jitter = ((state.environment_seed * (index + 11)) % 35) - 17
+        tree_x = base_x + jitter + state.camera_x * 2 + pose.foreground_x
+        tree_y = 488 + (index % 2) * 18 + pose.foreground_y + dolly_pixels
+        tree_size = 64 + index % 3 * 12 + round(pose.dolly * 70)
+        draw_cinematic_tree(canvas, tree_x, tree_y, tree_size, state.environment_seed + index * 17)
+
+    car_x = 700 + round(34 * math.sin(frame / 73.0)) + pose.foreground_x
+    car_y = 434 + round(9 * math.sin(frame / 89.0)) + pose.foreground_y + dolly_pixels
+    draw_cinematic_car(canvas, car_x, car_y, 86 + round(pose.dolly * 60), state.palette)
+
+    subject_x = state.subject_x * 2 + pose.foreground_x
+    subject_y = state.subject_y * 2 + pose.foreground_y + dolly_pixels
+    subject_size = state.subject_size * 2 + round(pose.dolly * state.subject_size * 2)
+    head_turn = state.head_turn * 2
+    if control is not None and control["kind"] == "continuous_subject_walk":
+        subject_x += continuous_control_offset(progress, 32)
+    motion_strength = prepared_motion_strength(state, frame)
+    if motion_strength > 0:
+        motion_frame = frame + state.motion_frame_offset
+        subject_x += round(motion_strength * 28 * math.sin(motion_frame * 0.09))
+        subject_y += round(motion_strength * 16 * math.cos(motion_frame * 0.09))
+    if control is not None and control["kind"] == "natural_face_turn":
+        head_turn += continuous_control_offset(progress, 6)
+    if control is not None and control["kind"] == "continuous_zoom":
+        subject_size += round(cinematic_control_envelope(progress) * 5)
+
+    people_positions = [subject_x]
+    if state.people_count >= 2:
+        people_positions.append(subject_x - 96)
+    if state.people_count >= 3:
+        people_positions.append(subject_x + 108)
+    if state.people_count >= 4:
+        people_positions.append(subject_x + 176)
+    colors: tuple[Color, ...] = ((208, 70, 58), (53, 96, 174), (220, 159, 48), (106, 71, 145))
+    for index, person_x in enumerate(people_positions):
+        draw_person(
+            canvas,
+            person_x,
+            subject_y + index % 2 * 2,
+            subject_size if index == 0 else max(28, subject_size - 4),
+            state.pose + index,
+            state.head_offset * 2,
+            head_turn if index == 0 else 0,
+            state.face_expression if index == 0 else index % 4,
+            state.hand_nudge * 2 if index == 0 else 0,
+            state.gaze_nudge * 2 if index == 0 else 0,
+            colors[index],
+        )
+
+    if state.small_object_visible:
+        canvas.polygon(
+            [
+                (subject_x + 38, subject_y - 14),
+                (subject_x + 58, subject_y - 14),
+                (subject_x + 62, subject_y + 12),
+                (subject_x + 36, subject_y + 12),
+            ],
+            (42, 49, 60),
+        )
+        canvas.line(subject_x + 42, subject_y - 14, subject_x + 56, subject_y - 26, (42, 49, 60), 2)
+    if state.marker_visible:
+        marker_x = subject_x - 154
+        canvas.rect(marker_x, subject_y - 32, marker_x + 4, subject_y + 10, (221, 196, 67))
+        canvas.polygon(
+            [(marker_x + 4, subject_y - 32), (marker_x + 15, subject_y - 28), (marker_x + 4, subject_y - 23)],
+            (223, 82, 63),
+        )
+
+    pixels = bytes(canvas.pixels)
+    if control is not None and control["kind"] == "exposure_pulse":
+        pulse = cinematic_control_envelope(progress)
+        table = bytes(clamp(round(value * (1.0 + 0.18 * pulse))) for value in range(256))
+        pixels = pixels.translate(table)
+    return pixels
+
+
 def blend_frames(before: bytes, after: bytes, alpha: float) -> bytes:
     alpha = max(0.0, min(1.0, alpha))
     if alpha <= 0.0:
@@ -745,6 +1142,37 @@ def iter_rgb_frames(boundaries: list[BoundarySpec], states: list[SceneState]) ->
         else:
             shot_index = min(len(states) - 1, frame // SHOT_FRAMES)
             yield render_state_frame(states[shot_index], frame, backgrounds[shot_index])
+
+
+def iter_cinematic_rgb_frames(
+    boundaries: list[BoundarySpec],
+    states: list[SceneState],
+) -> Iterable[bytes]:
+    backgrounds = [make_cinematic_background(state) for state in states]
+    for frame in range(FRAME_COUNT):
+        dissolve = dissolve_for_frame(boundaries, frame)
+        if dissolve is not None:
+            boundary_index, boundary = dissolve
+            start, end = boundary.transition_range or (frame, frame)
+            alpha = (frame - start) / max(1, end - start)
+            before = render_cinematic_state_frame(
+                states[boundary_index],
+                frame,
+                backgrounds[boundary_index],
+            )
+            after = render_cinematic_state_frame(
+                states[boundary_index + 1],
+                frame,
+                backgrounds[boundary_index + 1],
+            )
+            yield blend_frames(before, after, alpha)
+        else:
+            shot_index = min(len(states) - 1, frame // SHOT_FRAMES)
+            yield render_cinematic_state_frame(
+                states[shot_index],
+                frame,
+                backgrounds[shot_index],
+            )
 
 
 def require_tool(name_or_path: str) -> str:
@@ -827,6 +1255,93 @@ def encode_video(output_path: Path, ffmpeg: str, boundaries: list[BoundarySpec],
         raise RuntimeError(f"ffmpeg encode failed ({process.returncode}): {stderr.decode('utf-8', errors='replace')}")
 
 
+def encode_cinematic_video(
+    output_path: Path,
+    ffmpeg: str,
+    boundaries: list[BoundarySpec],
+    states: list[SceneState],
+) -> None:
+    command = [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "rgb24",
+        "-video_size",
+        f"{CINEMATIC_WORK_WIDTH}x{CINEMATIC_WORK_HEIGHT}",
+        "-framerate",
+        str(FPS),
+        "-i",
+        "pipe:0",
+        "-f",
+        "lavfi",
+        "-i",
+        f"anullsrc=channel_layout=mono:sample_rate=48000:d={DURATION_SECONDS:.6f}",
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-vf",
+        (
+            f"scale={CINEMATIC_OUTPUT_WIDTH}:{CINEMATIC_OUTPUT_HEIGHT}:"
+            "flags=lanczos+accurate_rnd+full_chroma_int,format=yuv420p"
+        ),
+        "-frames:v",
+        str(FRAME_COUNT),
+        "-fps_mode:v",
+        "cfr",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-threads:v",
+        "0",
+        "-x264-params",
+        "keyint=60:min-keyint=60:scenecut=0:open-gop=0",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k",
+        "-map_metadata",
+        "-1",
+        "-metadata",
+        "creation_time=1970-01-01T00:00:00Z",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert process.stdin is not None
+    try:
+        for frame_index, frame in enumerate(iter_cinematic_rgb_frames(boundaries, states)):
+            process.stdin.write(frame)
+            if (frame_index + 1) % 150 == 0 or frame_index + 1 == FRAME_COUNT:
+                print(
+                    f"streamed cinematic frame {frame_index + 1}/{FRAME_COUNT}",
+                    file=sys.stderr,
+                )
+        process.stdin.close()
+        process.stdin = None
+        _, stderr = process.communicate()
+    except BaseException:
+        if process.stdin is not None:
+            process.stdin.close()
+        process.kill()
+        process.wait()
+        raise
+    if process.returncode != 0:
+        raise RuntimeError(
+            "ffmpeg cinematic encode failed "
+            f"({process.returncode}): {stderr.decode('utf-8', errors='replace')}"
+        )
+
+
 def probe_video(video_path: Path, ffprobe: str) -> dict[str, object]:
     command = [
         ffprobe,
@@ -871,6 +1386,21 @@ def probe_video(video_path: Path, ffprobe: str) -> dict[str, object]:
     }
 
 
+def probe_cinematic_video(video_path: Path, ffprobe: str) -> dict[str, object]:
+    metadata = probe_video(video_path, ffprobe)
+    expected = (CINEMATIC_OUTPUT_WIDTH, CINEMATIC_OUTPUT_HEIGHT)
+    actual = (metadata["width"], metadata["height"])
+    if actual != expected:
+        raise RuntimeError(f"cinematic fixture resolution mismatch: expected {expected}, got {actual}")
+    if metadata["codec"] != "h264":
+        raise RuntimeError(f"cinematic fixture codec is not H.264: {metadata['codec']}")
+    if metadata["pixel_format"] != "yuv420p":
+        raise RuntimeError(
+            f"cinematic fixture pixel format is not yuv420p: {metadata['pixel_format']}"
+        )
+    return metadata
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -890,7 +1420,7 @@ def build_ground_truth(boundaries: list[BoundarySpec], video: dict[str, object])
         "contract": {
             "levels": {"minimum": -10, "maximum": 10, "count": 21},
             "new_boundaries_per_level": 3,
-            "boundary_match_tolerance_frames": 1,
+            "boundary_match_tolerance_frames": 0,
             "expected_count_formula": "3 * (level + 11)",
             "monotonic_detection_required": True,
             "plus_10_requires": {"matched": 63, "missed": 0, "extra": 0},
@@ -908,6 +1438,49 @@ def build_ground_truth(boundaries: list[BoundarySpec], video: dict[str, object])
             "frame_transport": "RGB24 streamed directly to ffmpeg stdin; no intermediate frame files",
         },
     }
+
+
+def build_cinematic_ground_truth(
+    boundaries: list[BoundarySpec],
+    video: dict[str, object],
+) -> dict[str, object]:
+    payload = build_ground_truth(boundaries, video)
+    payload["schema"] = CINEMATIC_SCHEMA
+    payload["preset"] = CINEMATIC_PRESET
+    payload["generation"] = {
+        "working_resolution": [CINEMATIC_WORK_WIDTH, CINEMATIC_WORK_HEIGHT],
+        "output_resolution": [CINEMATIC_OUTPUT_WIDTH, CINEMATIC_OUTPUT_HEIGHT],
+        "shot_frames": SHOT_FRAMES,
+        "shot_seconds": SHOT_FRAMES / FPS,
+        "duration_seconds": DURATION_SECONDS,
+        "source_texture": "deterministic gradient, contour, terrain grain and reflection detail",
+        "scene_layers": [
+            "textured_sky_and_atmosphere",
+            "three_depth_mountain_ridges",
+            "perspective_road_and_markings",
+            "midground_place_anchors",
+            "foreground_parallax_trees",
+            "moving_car_shadow_and_reflection",
+            "tracked_people_and_small_objects",
+        ],
+        "camera_motion": (
+            "globally continuous shoulder-rig drift with foreground parallax, "
+            "smooth dolly and bounded negative-control pan/shake/zoom curves"
+        ),
+        "scene_examples": {
+            "completely_different": [-10, -9],
+            "similar_mountain_environment": [-8, -7, -6],
+            "same_place_different_angle": [-5, -4, -3, -2],
+        },
+        "audio": "continuous silent AAC; no boundary-correlated audio cue",
+        "video_encoding": (
+            "H.264 yuv420p 3840x2160 CFR30; fixed 60-frame GOP; "
+            "scene-cut keyframes disabled"
+        ),
+        "upscale": "960x540 deterministic RGB source to 3840x2160 Lanczos accurate rounding",
+        "frame_transport": "RGB24 streamed directly to ffmpeg stdin; no intermediate frame files",
+    }
+    return payload
 
 
 def build_contact_sheet(video_path: Path, output_path: Path, ffmpeg: str, boundaries: list[BoundarySpec]) -> None:
@@ -969,6 +1542,21 @@ def ensure_destinations_available(output_dir: Path, force: bool) -> None:
             raise FileExistsError("output exists; pass --force to replace exact fixture files: " + ", ".join(collisions))
 
 
+def ensure_cinematic_destinations_available(output_dir: Path, force: bool) -> None:
+    existing = [
+        output_dir / CINEMATIC_VIDEO_FILENAME,
+        output_dir / CINEMATIC_GROUND_TRUTH_FILENAME,
+        output_dir / CINEMATIC_CONTACT_SHEET_FILENAME,
+    ]
+    if not force:
+        collisions = [str(path) for path in existing if path.exists()]
+        if collisions:
+            raise FileExistsError(
+                "output exists; pass --force to replace exact cinematic fixture files: "
+                + ", ".join(collisions)
+            )
+
+
 def build_fixture(output_dir: Path, ffmpeg_name: str, ffprobe_name: str, force: bool) -> dict[str, Path]:
     ffmpeg = require_tool(ffmpeg_name)
     ffprobe = require_tool(ffprobe_name)
@@ -1003,12 +1591,61 @@ def build_fixture(output_dir: Path, ffmpeg_name: str, ffprobe_name: str, force: 
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def build_cinematic_fixture(
+    output_dir: Path,
+    ffmpeg_name: str,
+    ffprobe_name: str,
+    force: bool,
+) -> dict[str, Path]:
+    ffmpeg = require_tool(ffmpeg_name)
+    ffprobe = require_tool(ffprobe_name)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    ensure_cinematic_destinations_available(output_dir, force)
+    boundaries = build_boundary_specs()
+    states = build_scene_states(boundaries)
+    temp_dir = Path(tempfile.mkdtemp(prefix=".taption-cut-cinematic-v2-", dir=output_dir))
+    try:
+        temp_video = temp_dir / CINEMATIC_VIDEO_FILENAME
+        temp_ground_truth = temp_dir / CINEMATIC_GROUND_TRUTH_FILENAME
+        temp_contact_sheet = temp_dir / CINEMATIC_CONTACT_SHEET_FILENAME
+        encode_cinematic_video(temp_video, ffmpeg, boundaries, states)
+        video_metadata = probe_cinematic_video(temp_video, ffprobe)
+        ground_truth = build_cinematic_ground_truth(boundaries, video_metadata)
+        write_json(temp_ground_truth, ground_truth)
+        build_contact_sheet(temp_video, temp_contact_sheet, ffmpeg, boundaries)
+
+        destinations = {
+            "video": output_dir / CINEMATIC_VIDEO_FILENAME,
+            "ground_truth": output_dir / CINEMATIC_GROUND_TRUTH_FILENAME,
+            "contact_sheet": output_dir / CINEMATIC_CONTACT_SHEET_FILENAME,
+        }
+        for key, source in (
+            ("video", temp_video),
+            ("ground_truth", temp_ground_truth),
+            ("contact_sheet", temp_contact_sheet),
+        ):
+            os.replace(source, destinations[key])
+        return destinations
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--preset",
+        choices=(DEFAULT_PRESET, CINEMATIC_PRESET),
+        default=DEFAULT_PRESET,
+        help="select the preserved v1 ladder or the 4K cinematic v2 renderer",
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--ffprobe", default="ffprobe")
-    parser.add_argument("--force", action="store_true", help="replace only the three canonical fixture outputs")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="replace only the three canonical outputs for the selected preset",
+    )
     parser.add_argument(
         "--print-plan",
         action="store_true",
@@ -1021,10 +1658,26 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.print_plan:
         boundaries = build_boundary_specs()
-        print(json.dumps({"schema": SCHEMA, "frame_count": FRAME_COUNT, "boundaries": [b.as_json() for b in boundaries]}, indent=2))
+        plan: dict[str, object] = {
+            "schema": SCHEMA,
+            "frame_count": FRAME_COUNT,
+            "boundaries": [boundary.as_json() for boundary in boundaries],
+        }
+        if args.preset == CINEMATIC_PRESET:
+            plan["schema"] = CINEMATIC_SCHEMA
+            plan["preset"] = CINEMATIC_PRESET
+        print(json.dumps(plan, indent=2))
         return 0
     try:
-        outputs = build_fixture(args.output_dir, args.ffmpeg, args.ffprobe, args.force)
+        if args.preset == CINEMATIC_PRESET:
+            outputs = build_cinematic_fixture(
+                args.output_dir,
+                args.ffmpeg,
+                args.ffprobe,
+                args.force,
+            )
+        else:
+            outputs = build_fixture(args.output_dir, args.ffmpeg, args.ffprobe, args.force)
     except (FileExistsError, RuntimeError, subprocess.CalledProcessError, OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

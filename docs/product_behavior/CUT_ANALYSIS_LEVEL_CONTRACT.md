@@ -17,6 +17,25 @@ move or remove a boundary accepted at a lower level. Higher sensitivity must
 not be implemented by lowering one global threshold until ordinary motion is
 promoted to a cut.
 
+## Primary boundary evidence
+
+The primary hard/jump-cut signal is a temporal discontinuity in dense optical
+flow measured on stable image edges. Magnitude alone is not a cut signal:
+
+- large camera, subject or parallax motion is not a boundary while the edge
+  flow remains temporally coherent;
+- a small displacement may be a boundary when edge-supported flow across the
+  whole frame departs from its established trajectory at the same transition;
+- the detector therefore measures the spatial coverage and temporal isolation
+  of the flow break, not merely pixel difference or flow-vector length;
+- color, histogram, structure, face and semantic evidence may verify or reject
+  a flow candidate, but may not override a well-explained continuous flow and
+  independently create a hard/jump boundary.
+
+Cross-dissolves remain an interval decision: distributed edge-trajectory loss
+and replacement across multiple frames resolves to one midpoint instead of a
+series of hard boundaries.
+
 ## Level ladder
 
 | Level | Minimum newly accepted edit |
@@ -70,7 +89,7 @@ boundaries. For selected level `L`, the expected count is
 - `+9`: 60 of 63;
 - `+10`: 63 of 63.
 
-Each level must match its exact expected set within one source frame, report no
+Each level must match its exact expected set at the authored source frame, report no
 additional boundary and contain the complete result of every lower level.
 `+10` requires 63/63 matched boundaries and zero additional boundaries.
 

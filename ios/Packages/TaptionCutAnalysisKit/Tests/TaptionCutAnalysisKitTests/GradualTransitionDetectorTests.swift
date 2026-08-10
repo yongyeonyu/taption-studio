@@ -18,8 +18,20 @@ final class GradualTransitionDetectorTests: XCTestCase {
         let longEnd = grids.count - 1
         grids.append(contentsOf: Array(repeating: sceneC, count: 7))
 
-        let results = GradualTransitionDetector.detect(in: features(grids))
+        let frameFeatures = features(grids)
+        let photometricCandidates = GradualTransitionDetector.detect(in: frameFeatures)
+        let results = GradualTransitionDetector.detect(
+            in: frameFeatures,
+            edgeFlowEvidence: flowEvidence(
+                frameCount: grids.count,
+                spans: [
+                    FlowSpan(range: shortStart ..< shortEnd, birth: 0.075, death: 0.070),
+                    FlowSpan(range: longStart ..< longEnd, birth: 0.052, death: 0.049),
+                ]
+            )
+        )
 
+        XCTAssertEqual(photometricCandidates.count, 2, "compatibility candidate API changed")
         XCTAssertEqual(results.count, 2)
         XCTAssertEqual(results.map(\.midpointFrame), [
             (shortStart + shortEnd) / 2,
@@ -44,7 +56,14 @@ final class GradualTransitionDetectorTests: XCTestCase {
             )
         }
 
-        let results = GradualTransitionDetector.detect(in: features(grids))
+        let frameFeatures = features(grids)
+        let results = GradualTransitionDetector.detect(
+            in: frameFeatures,
+            edgeFlowEvidence: flowEvidence(
+                frameCount: grids.count,
+                spans: [FlowSpan(range: start ..< end, birth: 0.064, death: 0.058)]
+            )
+        )
 
         XCTAssertEqual(results.count, 1)
         XCTAssertEqual(results[0].midpointFrame, (start + end) / 2)
@@ -55,7 +74,13 @@ final class GradualTransitionDetectorTests: XCTestCase {
         let gains = [1.0, 1.0, 1.0, 1.04, 1.10, 1.16, 1.10, 1.04, 1.0, 1.0, 1.0]
         let grids = gains.map { applyPhotometricTransform(scene, gain: $0, offset: 6 * ($0 - 1)) }
 
-        XCTAssertTrue(GradualTransitionDetector.detect(in: features(grids)).isEmpty)
+        let frameFeatures = features(grids)
+        XCTAssertTrue(
+            GradualTransitionDetector.detect(
+                in: frameFeatures,
+                edgeFlowEvidence: flowEvidence(frameCount: grids.count)
+            ).isEmpty
+        )
     }
 
     func testHardCutIsRejectedBecauseChangeIsNotDistributed() {
@@ -64,19 +89,45 @@ final class GradualTransitionDetectorTests: XCTestCase {
         let grids = Array(repeating: sceneA, count: 8)
             + Array(repeating: sceneB, count: 8)
 
-        XCTAssertTrue(GradualTransitionDetector.detect(in: features(grids)).isEmpty)
+        let frameFeatures = features(grids)
+        var evidence = flowEvidence(frameCount: grids.count)
+        evidence[grids.count / 2 - 1] = evidenceValue(
+            birth: 0.80,
+            death: 0.76,
+            coverage: 0.90,
+            support: 0.40
+        )
+        XCTAssertTrue(
+            GradualTransitionDetector.detect(
+                in: frameFeatures,
+                edgeFlowEvidence: evidence
+            ).isEmpty
+        )
     }
 
-    func testContinuousPanAndCameraShakeAreRejected() {
+    func testContinuousPanZoomAndCameraShakeAreRejected() {
         let scene = pattern(seed: 23)
         let panOffsets = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 5]
         let pan = panOffsets.map { shifted(scene, x: $0, y: 0) }
+        let zoomInsets = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4]
+        let zoom = zoomInsets.map { zoomed(scene, inset: $0) }
         let shakeOffsets = [(0, 0), (0, 0), (0, 0), (1, 0), (-1, 1), (2, -1),
                             (-2, 0), (1, 1), (-1, -1), (0, 0), (0, 0), (0, 0)]
         let shake = shakeOffsets.map { shifted(scene, x: $0.0, y: $0.1) }
 
-        XCTAssertTrue(GradualTransitionDetector.detect(in: features(pan)).isEmpty)
-        XCTAssertTrue(GradualTransitionDetector.detect(in: features(shake)).isEmpty)
+        for grids in [pan, zoom, shake] {
+            XCTAssertTrue(
+                GradualTransitionDetector.detect(
+                    in: features(grids),
+                    edgeFlowEvidence: flowEvidence(
+                        frameCount: grids.count,
+                        baselineBirth: 0.004,
+                        baselineDeath: 0.004,
+                        baselineCoverage: 0.08
+                    )
+                ).isEmpty
+            )
+        }
     }
 
     func testLowEnergyContinuousSubjectDriftIsNotMisclassifiedAsDissolve() {
@@ -97,10 +148,141 @@ final class GradualTransitionDetectorTests: XCTestCase {
 
         XCTAssertEqual(permissiveResults.count, 1, "the fixture must exercise the old false positive")
         XCTAssertTrue(GradualTransitionDetector.detect(in: frameFeatures).isEmpty)
+        XCTAssertTrue(
+            GradualTransitionDetector.detect(
+                in: frameFeatures,
+                edgeFlowEvidence: flowEvidence(
+                    frameCount: grids.count,
+                    spans: [
+                        FlowSpan(
+                            range: 5 ..< 15,
+                            birth: 0.12,
+                            death: 0.11,
+                            coverage: 0.04
+                        ),
+                    ]
+                ),
+                configuration: GradualTransitionDetector.Configuration(
+                    minimumEndpointDistance: 0.01
+                )
+            ).isEmpty
+        )
+    }
+
+    func testPhotometricCandidateAloneCannotBecomeGradualVerdict() {
+        let sceneA = pattern(seed: 13)
+        let sceneB = pattern(seed: 43)
+        var grids = Array(repeating: sceneA, count: 6)
+        grids.append(contentsOf: blendPath(from: sceneA, to: sceneB, steps: 10))
+        grids.append(contentsOf: Array(repeating: sceneB, count: 6))
+        let frameFeatures = features(grids)
+
+        XCTAssertEqual(GradualTransitionDetector.detect(in: frameFeatures).count, 1)
+        XCTAssertTrue(
+            GradualTransitionDetector.detect(
+                in: frameFeatures,
+                edgeFlowEvidence: flowEvidence(frameCount: grids.count)
+            ).isEmpty
+        )
+    }
+
+    func testConcentratedTurnoverIsRejectedAsHardCutLikeEvidence() {
+        let sceneA = pattern(seed: 19)
+        let sceneB = pattern(seed: 53)
+        var grids = Array(repeating: sceneA, count: 6)
+        let start = grids.count - 1
+        grids.append(contentsOf: blendPath(from: sceneA, to: sceneB, steps: 10))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 6))
+        var evidence = flowEvidence(frameCount: grids.count)
+        evidence[(start + end) / 2] = evidenceValue(
+            birth: 0.90,
+            death: 0.86,
+            coverage: 0.92,
+            support: 0.42
+        )
+
+        XCTAssertEqual(GradualTransitionDetector.detect(in: features(grids)).count, 1)
+        XCTAssertTrue(
+            GradualTransitionDetector.detect(
+                in: features(grids),
+                edgeFlowEvidence: evidence
+            ).isEmpty
+        )
+    }
+
+    func testPlateauBalanceCoverageAndSupportGatesRejectFalseIntervals() {
+        let sceneA = pattern(seed: 27)
+        let sceneB = pattern(seed: 61)
+        var grids = Array(repeating: sceneA, count: 6)
+        let start = grids.count - 1
+        grids.append(contentsOf: blendPath(from: sceneA, to: sceneB, steps: 10))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 6))
+        let frameFeatures = features(grids)
+        XCTAssertEqual(GradualTransitionDetector.detect(in: frameFeatures).count, 1)
+
+        let highPlateau = flowEvidence(
+            frameCount: grids.count,
+            baselineBirth: 0.08,
+            baselineDeath: 0.08,
+            baselineCoverage: 0.70
+        )
+        let imbalanced = flowEvidence(
+            frameCount: grids.count,
+            spans: [FlowSpan(range: start ..< end, birth: 0.12, death: 0.008)]
+        )
+        let localOnly = flowEvidence(
+            frameCount: grids.count,
+            spans: [FlowSpan(range: start ..< end, birth: 0.12, death: 0.11, coverage: 0.04)]
+        )
+        let unsupported = flowEvidence(
+            frameCount: grids.count,
+            spans: [
+                FlowSpan(
+                    range: start ..< end,
+                    birth: 0.09,
+                    death: 0.085,
+                    coverage: 0.70,
+                    support: 0.01
+                ),
+            ]
+        )
+
+        for evidence in [highPlateau, imbalanced, localOnly, unsupported] {
+            XCTAssertTrue(
+                GradualTransitionDetector.detect(
+                    in: frameFeatures,
+                    edgeFlowEvidence: evidence
+                ).isEmpty
+            )
+        }
     }
 
     private let width = 32
     private let height = 18
+
+    private struct FlowSpan {
+        let range: Range<Int>
+        let birth: Float
+        let death: Float
+        let coverage: Float
+        let support: Float
+
+        init(
+            range: Range<Int>,
+            birth: Float,
+            death: Float,
+            coverage: Float = 0.70,
+            support: Float = 0.32
+        ) {
+            self.range = range
+            self.birth = birth
+            self.death = death
+            self.coverage = coverage
+            self.support = support
+        }
+    }
 
     private func pattern(seed: Int) -> [UInt8] {
         (0 ..< height).flatMap { y in
@@ -172,6 +354,75 @@ final class GradualTransitionDetectorTests: XCTestCase {
             }
         }
         return result
+    }
+
+    private func zoomed(_ grid: [UInt8], inset: Int) -> [UInt8] {
+        guard inset > 0 else { return grid }
+        var result = Array(repeating: UInt8.zero, count: grid.count)
+        let sourceWidth = max(1, width - inset * 2)
+        let sourceHeight = max(1, height - inset * 2)
+        for outputY in 0 ..< height {
+            for outputX in 0 ..< width {
+                let sourceX = min(
+                    width - 1,
+                    inset + outputX * max(0, sourceWidth - 1) / max(1, width - 1)
+                )
+                let sourceY = min(
+                    height - 1,
+                    inset + outputY * max(0, sourceHeight - 1) / max(1, height - 1)
+                )
+                result[outputY * width + outputX] = grid[sourceY * width + sourceX]
+            }
+        }
+        return result
+    }
+
+    private func flowEvidence(
+        frameCount: Int,
+        baselineBirth: Float = 0.001,
+        baselineDeath: Float = 0.001,
+        baselineCoverage: Float = 0.01,
+        spans: [FlowSpan] = []
+    ) -> [DenseEdgeFlowEvidence] {
+        guard frameCount >= 2 else { return [] }
+        var values = Array(
+            repeating: evidenceValue(
+                birth: baselineBirth,
+                death: baselineDeath,
+                coverage: baselineCoverage,
+                support: 0.32
+            ),
+            count: frameCount - 1
+        )
+        for span in spans {
+            for index in span.range where values.indices.contains(index) {
+                values[index] = evidenceValue(
+                    birth: span.birth,
+                    death: span.death,
+                    coverage: span.coverage,
+                    support: span.support
+                )
+            }
+        }
+        return values
+    }
+
+    private func evidenceValue(
+        birth: Float,
+        death: Float,
+        coverage: Float,
+        support: Float
+    ) -> DenseEdgeFlowEvidence {
+        DenseEdgeFlowEvidence(
+            edgeWarpFailure: 0,
+            badTileFraction: 0,
+            flowTemporalInnovationSupport: 0,
+            globalVectorDelta: 0,
+            edgeSupport: support,
+            edgeBirth: birth,
+            edgeDeath: death,
+            edgeTurnoverCoverage: coverage
+        )
     }
 
     private func features(_ grids: [[UInt8]]) -> [CutFrameFeature] {

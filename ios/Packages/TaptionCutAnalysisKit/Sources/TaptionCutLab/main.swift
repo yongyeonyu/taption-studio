@@ -9,6 +9,10 @@ import Darwin
 private let canonicalRepetitions = 7
 private let runOrderStrategy = "balanced_repetition_v1"
 private let peakRSSSemantics = "process_high_water_mark_bytes_at_run_completion_cumulative_within_invocation"
+private let physicalFootprintSemantics =
+    "darwin_task_vm_info_phys_footprint_bytes_sampled_every_25ms_"
+        + "during_each_recorded_analyze_call_start_end_peak_"
+        + "zero_when_unsupported_or_unavailable"
 
 private struct LabBoundary: Encodable {
     let frame: Int
@@ -37,6 +41,9 @@ private struct LabRun: Encodable {
     let analysisSeconds: Double
     let totalSeconds: Double
     let peakRSSBytes: UInt64
+    let physicalFootprintStartBytes: UInt64
+    let physicalFootprintEndBytes: UInt64
+    let physicalFootprintPeakBytes: UInt64
 }
 
 private struct LabReport: Encodable {
@@ -52,6 +59,7 @@ private struct LabReport: Encodable {
     let unrecordedWarmupRuns: Int
     let runOrderStrategy: String
     let peakRSSSemantics: String
+    let physicalFootprintSemantics: String
     let packageRoot: String
     let packageSourceSHA256: String
     let executablePath: String
@@ -61,6 +69,73 @@ private struct LabReport: Encodable {
     let profileSHA256: String
     let buildConfiguration: String
     let runs: [LabRun]
+}
+
+private struct PhysicalFootprintMeasurement: Sendable {
+    let startBytes: UInt64
+    let endBytes: UInt64
+    let peakBytes: UInt64
+}
+
+private actor PhysicalFootprintSampler {
+    private static let interval = Duration.milliseconds(25)
+
+    private let startBytes: UInt64
+    private var latestBytes: UInt64
+    private var peakBytes: UInt64
+    private var stopped = false
+
+    init() {
+        let initialBytes = currentPhysicalFootprintBytes()
+        startBytes = initialBytes
+        latestBytes = initialBytes
+        peakBytes = initialBytes
+    }
+
+    func sampleUntilStopped() async {
+        while !stopped {
+            record(currentPhysicalFootprintBytes())
+            try? await Task.sleep(for: Self.interval)
+        }
+    }
+
+    func stop() -> PhysicalFootprintMeasurement {
+        record(currentPhysicalFootprintBytes())
+        stopped = true
+        return PhysicalFootprintMeasurement(
+            startBytes: startBytes,
+            endBytes: latestBytes,
+            peakBytes: peakBytes
+        )
+    }
+
+    private func record(_ bytes: UInt64) {
+        latestBytes = bytes
+        peakBytes = max(peakBytes, bytes)
+    }
+}
+
+private func currentPhysicalFootprintBytes() -> UInt64 {
+    #if canImport(Darwin)
+    var information = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(
+        MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size
+    )
+    let result: kern_return_t = withUnsafeMutablePointer(to: &information) { pointer in
+        pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+            task_info(
+                mach_task_self_,
+                task_flavor_t(TASK_VM_INFO),
+                rebound,
+                &count
+            )
+        }
+    }
+    guard result == KERN_SUCCESS else { return 0 }
+    return information.phys_footprint
+    #else
+    return 0
+    #endif
 }
 
 private struct DiagnosticReport: Encodable {
@@ -248,12 +323,29 @@ private enum TaptionCutLabMain {
             var runOrder = 0
             for repetition in 1 ... arguments.repetitions {
                 for level in balancedLevelOrder(levels, repetition: repetition) {
-                    let result: CutAnalysisResult
-                    if let sharedCache {
-                        result = try await analyzer.analyze(prepared: sharedCache, level: level)
-                    } else {
-                        result = try await analyzer.analyze(videoURL: arguments.videoURL, level: level)
+                    let physicalFootprintSampler = PhysicalFootprintSampler()
+                    let physicalFootprintTask = Task.detached(priority: .utility) {
+                        await physicalFootprintSampler.sampleUntilStopped()
                     }
+                    let result: CutAnalysisResult
+                    do {
+                        if let sharedCache {
+                            result = try await analyzer.analyze(prepared: sharedCache, level: level)
+                        } else {
+                            result = try await analyzer.analyze(
+                                videoURL: arguments.videoURL,
+                                level: level
+                            )
+                        }
+                    } catch {
+                        _ = await physicalFootprintSampler.stop()
+                        physicalFootprintTask.cancel()
+                        await physicalFootprintTask.value
+                        throw error
+                    }
+                    let physicalFootprint = await physicalFootprintSampler.stop()
+                    physicalFootprintTask.cancel()
+                    await physicalFootprintTask.value
                     sourceFPS = result.sourceFPS
                     totalFrames = result.totalFrames
                     runOrder += 1
@@ -262,7 +354,8 @@ private enum TaptionCutLabMain {
                         repetition: repetition,
                         runOrder: runOrder,
                         cacheMode: sharedCache == nil ? "cold" : "shared",
-                        costUnits: analyzer.profile.profile(for: level).costUnits
+                        costUnits: analyzer.profile.profile(for: level).costUnits,
+                        physicalFootprint: physicalFootprint
                     ))
                 }
             }
@@ -289,6 +382,7 @@ private enum TaptionCutLabMain {
                 unrecordedWarmupRuns: unrecordedWarmupRuns,
                 runOrderStrategy: runOrderStrategy,
                 peakRSSSemantics: peakRSSSemantics,
+                physicalFootprintSemantics: physicalFootprintSemantics,
                 packageRoot: packageRoot.path,
                 packageSourceSHA256: initialPackageSourceSHA256,
                 executablePath: executableURL.path,
@@ -342,7 +436,8 @@ private enum TaptionCutLabMain {
         repetition: Int,
         runOrder: Int,
         cacheMode: String,
-        costUnits: Int
+        costUnits: Int,
+        physicalFootprint: PhysicalFootprintMeasurement
     ) -> LabRun {
         LabRun(
             level: result.level.rawValue,
@@ -370,7 +465,10 @@ private enum TaptionCutLabMain {
             verificationSeconds: result.verificationSeconds,
             analysisSeconds: result.analysisSeconds,
             totalSeconds: result.totalSeconds,
-            peakRSSBytes: peakResidentBytes()
+            peakRSSBytes: peakResidentBytes(),
+            physicalFootprintStartBytes: physicalFootprint.startBytes,
+            physicalFootprintEndBytes: physicalFootprint.endBytes,
+            physicalFootprintPeakBytes: physicalFootprint.peakBytes
         )
     }
 

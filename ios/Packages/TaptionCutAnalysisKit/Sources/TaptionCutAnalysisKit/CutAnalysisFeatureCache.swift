@@ -35,6 +35,7 @@ public struct CutAnalysisFeatureCache: Sendable {
     public let preparedLevel: CutAnalysisLevel?
 
     let frames: [CutFrameFeature]
+    let edgeFlowEvidence: [DenseEdgeFlowEvidence]
     let transitionMetrics: [CutTransitionMetric]
 
     init(
@@ -45,6 +46,7 @@ public struct CutAnalysisFeatureCache: Sendable {
         featureExtractionSeconds: TimeInterval,
         preparedLevel: CutAnalysisLevel?,
         frames: [CutFrameFeature],
+        edgeFlowEvidence: [DenseEdgeFlowEvidence]? = nil,
         transitionMetrics suppliedTransitionMetrics: [CutTransitionMetric]? = nil
     ) {
         self.sourceFPS = sourceFPS
@@ -55,9 +57,115 @@ public struct CutAnalysisFeatureCache: Sendable {
         self.preparedLevel = preparedLevel
         decodedFrameCount = frames.count
         self.frames = frames
+        let resolvedEdgeFlowEvidence = edgeFlowEvidence
+            ?? Array(repeating: .zero, count: max(0, frames.count - 1))
+        self.edgeFlowEvidence = resolvedEdgeFlowEvidence
         transitionMetrics = suppliedTransitionMetrics
-            ?? CutBoundaryDetector.makeTransitionMetrics(for: frames)
+            ?? CutBoundaryDetector.makeTransitionMetrics(
+                for: frames,
+                edgeFlowEvidence: resolvedEdgeFlowEvidence
+            )
     }
+}
+
+struct CutDecodedFramePending<Value> {
+    struct Entry {
+        let frame: Int
+        let value: Value
+        let missingFrameCountBefore: Int
+    }
+
+    enum IngestResult {
+        case held
+        case replaced
+        case committed(Entry)
+        case ignoredOutOfOrder
+    }
+
+    private(set) var pending: Entry?
+
+    mutating func ingest(frame: Int, value: Value) -> IngestResult {
+        guard let current = pending else {
+            pending = Entry(frame: frame, value: value, missingFrameCountBefore: 0)
+            return .held
+        }
+        guard frame >= current.frame else { return .ignoredOutOfOrder }
+        guard frame > current.frame else {
+            pending = Entry(
+                frame: frame,
+                value: value,
+                missingFrameCountBefore: current.missingFrameCountBefore
+            )
+            return .replaced
+        }
+
+        pending = Entry(
+            frame: frame,
+            value: value,
+            missingFrameCountBefore: max(0, frame - current.frame - 1)
+        )
+        return .committed(current)
+    }
+
+    mutating func flush() -> Entry? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
+enum CutDecodedFrameExtent {
+    static func validateAgainstSuppliedTotal(
+        frame: Int,
+        suppliedTotalFrames: Int?
+    ) throws {
+        guard let suppliedTotalFrames, frame >= suppliedTotalFrames else { return }
+        throw CutAnalysisError.decodeFailed(
+            "decoded frame index \(frame) exceeds supplied total frame count "
+                + "\(suppliedTotalFrames)"
+        )
+    }
+}
+
+/// Edge-only evidence nominates transitions for the expensive dense-flow
+/// verifier. Appearance, face and detail features cannot veto Vision. The
+/// threshold and deterministic cadence are nested, so every pair required by a
+/// lower level is also required by every higher level.
+struct CutFlowCandidateNominator {
+    private static let cadenceSlotCount = 64
+    private let rank: Int
+
+    init(level: CutAnalysisLevel?) {
+        rank = (level?.rawValue ?? 10) + 10
+    }
+
+    func requiresOpticalFlow(
+        edgeEvidence: CutCheapEdgeEvidence,
+        transitionOrdinal: Int
+    ) -> Bool {
+        // +10 owns micro-jumps and gradual transitions. It deliberately has no
+        // candidate shortcut: every adjacent pair reaches Vision.
+        if rank == 20 { return true }
+
+        let sensitivity = Float(rank) / 20
+        let edgeThreshold = 0.42 - sensitivity * 0.38
+        let nominatedByEdge = edgeEvidence.nominationScore >= edgeThreshold
+
+        // A small deterministic audit sample makes cold work increase with
+        // sensitivity even through edge-stable footage. `rank` is the nested
+        // budget, therefore cadence pairs are strict subsets across levels.
+        let normalizedOrdinal = max(0, transitionOrdinal)
+        let cadenceSlot = normalizedOrdinal % Self.cadenceSlotCount
+        let cadenceBudget = Int(
+            (Double(rank) * Double(Self.cadenceSlotCount) / 20).rounded()
+        )
+        let nominatedByCadence = cadenceSlot < cadenceBudget
+        return nominatedByEdge || nominatedByCadence
+    }
+}
+
+private struct CutPendingDecodedSample {
+    let pixelBuffer: CVPixelBuffer
+    let presentationSeconds: Double
 }
 
 enum CutAnalysisFeatureDecoder {
@@ -128,9 +236,104 @@ enum CutAnalysisFeatureDecoder {
 
         var features: [CutFrameFeature] = []
         features.reserveCapacity(estimatedFrames)
+        let denseEdgeFlowAnalyzer = try DenseEdgeFlowAnalyzer(
+            orientation: orientation
+        )
+        var edgeFlowEvidence = Array(
+            repeating: DenseEdgeFlowEvidence.zero,
+            count: max(0, estimatedFrames - 1)
+        )
         let progressStride = max(1, estimatedFrames / 100)
         var firstPresentationSeconds: Double?
         var featureExtractionSeconds: TimeInterval = 0
+        var pendingFrames = CutDecodedFramePending<CutPendingDecodedSample>()
+        var lastCommittedPixelBuffer: CVPixelBuffer?
+        let flowNominator = CutFlowCandidateNominator(level: preparedLevel)
+
+        func applyFlowPatches(
+            _ patches: [DenseEdgeFlowEvidencePatch],
+            latestEvidenceIndex: Int
+        ) {
+            for patch in patches {
+                let evidenceIndex = latestEvidenceIndex
+                    - patch.transitionOffsetFromEnd
+                if edgeFlowEvidence.indices.contains(evidenceIndex) {
+                    edgeFlowEvidence[evidenceIndex] = patch.evidence
+                }
+            }
+        }
+
+        func commit(
+            _ entry: CutDecodedFramePending<CutPendingDecodedSample>.Entry
+        ) throws {
+            try cancellationToken.throwIfCancelled()
+            let featureStarted = ProcessInfo.processInfo.systemUptime
+            let extracted = try CutFrameFeatureExtractor.extract(
+                pixelBuffer: entry.value.pixelBuffer,
+                frame: entry.frame,
+                presentationSeconds: entry.value.presentationSeconds,
+                orientation: orientation,
+                plan: featurePlan
+            )
+
+            if let last = features.last {
+                if entry.missingFrameCountBefore > 0 {
+                    // The retained CFR slots have no decoded flow observations.
+                    // Re-seed the prior image so an older flow field is never
+                    // treated as temporal history for this transition.
+                    let patches = try denseEdgeFlowAnalyzer
+                        .finalizeTrajectoryContext(nominator: flowNominator)
+                    applyFlowPatches(
+                        patches,
+                        latestEvidenceIndex: last.frame - 1
+                    )
+                    denseEdgeFlowAnalyzer.reset()
+                    if let lastCommittedPixelBuffer {
+                        _ = try denseEdgeFlowAnalyzer.append(
+                            pixelBuffer: lastCommittedPixelBuffer,
+                            requiresOpticalFlow: false
+                        )
+                    }
+                }
+                if let evidence = try denseEdgeFlowAnalyzer.append(
+                    pixelBuffer: entry.value.pixelBuffer,
+                    nominator: flowNominator
+                ) {
+                    let evidenceIndex = entry.frame - 1
+                    if edgeFlowEvidence.indices.contains(evidenceIndex) {
+                        edgeFlowEvidence[evidenceIndex] = evidence
+                    }
+                    applyFlowPatches(
+                        denseEdgeFlowAnalyzer.drainTrajectoryContextPatches(),
+                        latestEvidenceIndex: evidenceIndex
+                    )
+                }
+                if entry.frame > last.frame + 1 {
+                    for missingFrame in (last.frame + 1) ..< entry.frame {
+                        features.append(last.reframed(
+                            frame: missingFrame,
+                            presentationSeconds: Double(missingFrame) / sourceFPS
+                        ))
+                    }
+                }
+            } else {
+                _ = try denseEdgeFlowAnalyzer.append(
+                    pixelBuffer: entry.value.pixelBuffer,
+                    requiresOpticalFlow: false
+                )
+                if entry.frame > 0 {
+                    for missingFrame in 0 ..< entry.frame {
+                        features.append(extracted.reframed(
+                            frame: missingFrame,
+                            presentationSeconds: Double(missingFrame) / sourceFPS
+                        ))
+                    }
+                }
+            }
+            features.append(extracted)
+            lastCommittedPixelBuffer = entry.value.pixelBuffer
+            featureExtractionSeconds += ProcessInfo.processInfo.systemUptime - featureStarted
+        }
 
         while reader.status == .reading {
             do {
@@ -149,44 +352,30 @@ enum CutAnalysisFeatureDecoder {
             if firstPresentationSeconds == nil { firstPresentationSeconds = finiteTime }
             let relativeTime = max(0, finiteTime - (firstPresentationSeconds ?? finiteTime))
             let quantizedFrame = Int((relativeTime * sourceFPS).rounded(.toNearestOrAwayFromZero))
-            guard quantizedFrame < estimatedFrames else { continue }
-            let featureStarted = ProcessInfo.processInfo.systemUptime
-            let extracted = try CutFrameFeatureExtractor.extract(
-                pixelBuffer: pixelBuffer,
-                frame: quantizedFrame,
-                presentationSeconds: relativeTime,
-                orientation: orientation,
-                plan: featurePlan
-            )
-            featureExtractionSeconds += ProcessInfo.processInfo.systemUptime - featureStarted
-            if let last = features.last {
-                if quantizedFrame < last.frame {
-                    // AVAssetReader should be in presentation order; ignore a
-                    // late out-of-order sample rather than corrupt frame truth.
-                    continue
-                }
-                if quantizedFrame == last.frame {
-                    // Explicit duplicate-PTS rule: the last decoded sample wins.
-                    features[features.count - 1] = extracted
-                    continue
-                }
-                if quantizedFrame > last.frame + 1 {
-                    for missingFrame in (last.frame + 1) ..< quantizedFrame {
-                        features.append(last.reframed(
-                            frame: missingFrame,
-                            presentationSeconds: Double(missingFrame) / sourceFPS
-                        ))
-                    }
-                }
-            } else if quantizedFrame > 0 {
-                for missingFrame in 0 ..< quantizedFrame {
-                    features.append(extracted.reframed(
-                        frame: missingFrame,
-                        presentationSeconds: Double(missingFrame) / sourceFPS
-                    ))
-                }
+            do {
+                try CutDecodedFrameExtent.validateAgainstSuppliedTotal(
+                    frame: quantizedFrame,
+                    suppliedTotalFrames: suppliedMetadata?.totalFrames
+                )
+            } catch {
+                reader.cancelReading()
+                throw error
             }
-            features.append(extracted)
+            guard quantizedFrame < estimatedFrames else { continue }
+            let pendingSample = CutPendingDecodedSample(
+                pixelBuffer: pixelBuffer,
+                presentationSeconds: relativeTime
+            )
+            switch pendingFrames.ingest(frame: quantizedFrame, value: pendingSample) {
+            case .held, .replaced:
+                break
+            case let .committed(entry):
+                try commit(entry)
+            case .ignoredOutOfOrder:
+                // AVAssetReader should be in presentation order. Once a later
+                // PTS is pending, a late sample cannot replace committed truth.
+                continue
+            }
             if quantizedFrame % progressStride == 0 {
                 progress?(
                     CutAnalysisProgress(
@@ -202,11 +391,27 @@ enum CutAnalysisFeatureDecoder {
             throw CutAnalysisError.decodeFailed(reader.error?.localizedDescription ?? "unknown reader error")
         }
         try cancellationToken.throwIfCancelled()
+        if let finalEntry = pendingFrames.flush() {
+            try commit(finalEntry)
+        }
         guard !features.isEmpty else {
             throw CutAnalysisError.decodeFailed("the reader returned zero frames")
         }
+        if let latestDecodedFrame = features.last?.frame {
+            let patches = try denseEdgeFlowAnalyzer.finalizeTrajectoryContext(
+                nominator: flowNominator
+            )
+            applyFlowPatches(
+                patches,
+                latestEvidenceIndex: latestDecodedFrame - 1
+            )
+        }
+        try cancellationToken.throwIfCancelled()
         if let last = features.last, features.count < estimatedFrames {
             for frame in features.count ..< estimatedFrames {
+                if frame.isMultiple(of: 120) {
+                    try cancellationToken.throwIfCancelled()
+                }
                 features.append(last.reframed(
                     frame: frame,
                     presentationSeconds: Double(frame) / sourceFPS
@@ -215,7 +420,12 @@ enum CutAnalysisFeatureDecoder {
         }
 
         let metricStarted = ProcessInfo.processInfo.systemUptime
-        let transitionMetrics = CutBoundaryDetector.makeTransitionMetrics(for: features)
+        let transitionMetrics = try CutBoundaryDetector.makeTransitionMetrics(
+            for: features,
+            edgeFlowEvidence: edgeFlowEvidence,
+            cancellationToken: cancellationToken
+        )
+        try cancellationToken.throwIfCancelled()
         featureExtractionSeconds += ProcessInfo.processInfo.systemUptime - metricStarted
         let elapsed = started.duration(to: .now).seconds
         progress?(
@@ -225,6 +435,7 @@ enum CutAnalysisFeatureDecoder {
                 totalUnits: features.count
             )
         )
+        try cancellationToken.throwIfCancelled()
         return CutAnalysisFeatureCache(
             sourceFPS: sourceFPS,
             totalFrames: suppliedMetadata?.totalFrames ?? features.count,
@@ -233,12 +444,13 @@ enum CutAnalysisFeatureDecoder {
             featureExtractionSeconds: featureExtractionSeconds,
             preparedLevel: preparedLevel,
             frames: features,
+            edgeFlowEvidence: edgeFlowEvidence,
             transitionMetrics: transitionMetrics
         )
     }
 }
 
-private struct CutFeaturePlan {
+struct CutFeaturePlan {
     let sampleWidth: Int
     let sampleHeight: Int
     let verificationWidth: Int
@@ -249,11 +461,16 @@ private struct CutFeaturePlan {
     let includesSkinCandidate: Bool
 
     init(level: CutAnalysisLevel?) {
-        let costUnits = level.map { $0.rawValue + 11 } ?? 21
+        let effectiveLevel = level?.rawValue ?? 10
+        let costUnits = effectiveLevel + 11
         // The target sample count grows linearly at every level. Dimensions keep
         // the 16:9 source aspect, so cold runtime reflects useful feature work
         // instead of an artificial delay or a quadratic pixel budget.
-        let targetSamples = 1_024 + (costUnits - 1) * 6_400
+        let maximumVerificationSamples = 256 * 144
+        let targetSamples = min(
+            maximumVerificationSamples,
+            1_024 + (costUnits - 1) * 1_792
+        )
         verificationHeight = max(15, Int(sqrt(Double(targetSamples) * 9 / 16).rounded()))
         verificationWidth = max(26, Int((Double(verificationHeight) * 16 / 9).rounded()))
         // Detector scores must not drift when a higher level asks for more
@@ -265,16 +482,15 @@ private struct CutFeaturePlan {
         // Global color is required even at low levels to separate palette cuts
         // whose mean luma is similar.
         includesChroma = true
-        includesDetail = (level?.rawValue ?? 10) >= -2
-        includesMotionTracking = true
-        // Body, head and shortened-trajectory families need an aligned face
-        // crop from +3 onward; expression-only evidence is not the first user
-        // of this feature even though it becomes decisive at +8.
-        includesSkinCandidate = true
+        // The -2 crop/reframe family is the first one that needs tracked face
+        // state. Persistent detail first participates in the -1 local family.
+        includesDetail = effectiveLevel >= -1
+        includesMotionTracking = effectiveLevel >= -2
+        includesSkinCandidate = effectiveLevel >= -2
     }
 }
 
-private enum CutFrameOrientation {
+enum CutFrameOrientation {
     case up
     case right
     case down
@@ -291,6 +507,13 @@ private enum CutFrameOrientation {
             self = .down
         } else {
             self = .up
+        }
+    }
+
+    var swapsAxes: Bool {
+        switch self {
+        case .right, .left: true
+        case .up, .down: false
         }
     }
 
