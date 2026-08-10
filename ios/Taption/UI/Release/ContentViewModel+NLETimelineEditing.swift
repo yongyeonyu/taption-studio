@@ -10,7 +10,11 @@ extension ContentViewModel {
         )
     }
 
-    func restoreNLETimelineEditSnapshot(_ snapshot: NLETimelineEditSnapshot, reason: String) {
+    func restoreNLETimelineEditSnapshot(
+        _ snapshot: NLETimelineEditSnapshot,
+        reason: String,
+        restoresPlayback: Bool = true
+    ) {
         // Undo/redo restores document and clip topology, not transport intent.
         // Preserve the frame the owner is currently inspecting instead of
         // jumping forward/back to the restored selected clip's start.
@@ -41,12 +45,14 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
-        seek(toFrame: focusFrame, exact: true, clearsSelection: false)
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: reason,
-            focusFrame: focusFrame,
-            preservesExistingSpeechRanges: true
-        )
+        if restoresPlayback {
+            seek(toFrame: focusFrame, exact: true, clearsSelection: false)
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: reason,
+                focusFrame: focusFrame,
+                preservesExistingSpeechRanges: true
+            )
+        }
     }
 
     func focusedNLEClipDeletionTargetResolution() -> NLEClipDeletionTargetResolution {

@@ -83,6 +83,10 @@ extension ContentViewModel {
         projectURL: URL,
         projectOpenTraceContext: ProjectOpenTraceContext?
     ) {
+        cancelBackgroundCutBoundaryDetection(
+            reason: "project_media_attach_started",
+            restoresProgressivePlayback: false
+        )
         playbackController.clear()
         player = nil
         setPlaybackActive(false)

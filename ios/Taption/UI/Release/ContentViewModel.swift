@@ -883,6 +883,7 @@ final class ContentViewModel: ObservableObject {
     var nlePhotoLibraryRuntimeReattachmentTask: Task<Void, Never>?
     var progressiveClipAnalysisEditSnapshot: NLETimelineEditSnapshot?
     var progressiveClipAnalysisSubtitlesBefore: [SubtitleSegment]?
+    var progressiveClipAnalysisCutBoundaryCandidatesBefore: TimelineCutBoundaryCandidateStore?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 
@@ -1190,6 +1191,7 @@ final class ContentViewModel: ObservableObject {
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
+    var cutBoundaryDetectionRequestID: UUID?
     var speakerDiarizationTask: Task<Void, Never>?
     var speakerDiarizationRequestID: UUID?
     var cutBoundaryWaveformReadinessWaiter: (

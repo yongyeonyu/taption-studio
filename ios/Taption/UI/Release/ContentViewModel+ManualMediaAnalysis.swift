@@ -138,13 +138,6 @@ extension ContentViewModel {
                 return true
             }
             cancelBackgroundCutBoundaryDetection(reason: "clip_analysis_started")
-            // clip-analysis-fresh-rerun: re-running is a "detect from scratch" action,
-            // so collapse any existing cut splits first. Otherwise every refined frame
-            // already sits on a boundary and the min-distance guard skips them all —
-            // a re-run appeared to do nothing (owner V-3: "재실행 해도 뭐 변화 없음").
-            let didResetSplits = resetsExistingSplits
-                ? resetNLETimelineToSingleClipForFreshVAD()
-                : false
             let detectionSource = "clip_analysis_precise_detection"
             let totalFrames = max(0, videoState.totalFrames)
             let duration = videoState.durationFrameTime
@@ -162,10 +155,20 @@ extension ContentViewModel {
                 return false
             }
 
+            // clip-analysis-fresh-rerun: re-running is a "detect from scratch" action,
+            // so collapse any existing cut splits first. Resolve the source before
+            // mutating the timeline so a missing asset cannot erase valid splits.
+            beginProgressiveClipAnalysisEditBatch()
+            let didResetSplits = resetsExistingSplits
+                ? resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true)
+                : false
             let asset = resolved.asset
             let sourceName = resolved.sourceName
             let fps = videoState.normalizedFPS
             let speechRanges = waveformSpeechRanges
+            let mediaRequestID = metadataRequestID
+            let detectionRequestID = UUID()
+            cutBoundaryDetectionRequestID = detectionRequestID
             cutBoundaryDetectionLastStatus = "clip_analysis_started"
             cutBoundaryDetectionLastSampleCount = 0
             logAutomation(
@@ -188,7 +191,6 @@ extension ContentViewModel {
             )
             ContinuedAnalysisTaskCoordinator.shared.begin(components: [.videoCutAnalysis])
             clipAnalysisProgress = 0
-            beginProgressiveClipAnalysisEditBatch()
             let precisionStep = clipAnalysisPrecisionStep
             let analysisPriority: TaskPriority = allowsMaximumPerformance
                 ? .userInitiated
@@ -209,7 +211,10 @@ extension ContentViewModel {
                     taskPriority: analysisPriority,
                     onProgress: { fraction in
                         Task { @MainActor in
-                            owner.value?.clipAnalysisProgress = min(1, max(0, fraction))
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            self.clipAnalysisProgress = min(1, max(0, fraction))
                             ContinuedAnalysisTaskCoordinator.shared.update(
                                 .videoCutAnalysis,
                                 progress: fraction
@@ -220,14 +225,15 @@ extension ContentViewModel {
                         await MainActor.run {
                             guard let self = owner.value,
                                   !Task.isCancelled,
-                                  self.videoState.sourceName == sourceName,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID,
                                   self.videoState.totalFrames == totalFrames
                             else { return }
                             self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
                                 [TimelineCutBoundaryCandidate(frame: frame, kind: .exact)],
                                 totalFrames: totalFrames
                             )
-                            self.refreshCutBoundaryUnsavedChanges()
+                            self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
                             let boundaryApplication = self.applyProgressiveClipAnalysisBoundary(frame)
                             self.logAutomation(
                                 "clip_analysis_boundary_applied_progressively",
@@ -257,13 +263,15 @@ extension ContentViewModel {
                     }
                 )
                 await MainActor.run {
-                    guard let self = owner.value else { return }
+                    guard let self = owner.value,
+                          self.cutBoundaryDetectionRequestID == detectionRequestID else { return }
                     self.clipAnalysisProgress = nil
                     guard !Task.isCancelled,
-                          self.videoState.sourceName == sourceName,
+                          self.metadataRequestID == mediaRequestID,
                           self.videoState.totalFrames == totalFrames else {
                         self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
+                        self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
                         ContinuedAnalysisTaskCoordinator.shared.finish(
                             .videoCutAnalysis,
@@ -279,7 +287,7 @@ extension ContentViewModel {
                         verifiedCandidates,
                         totalFrames: totalFrames
                     )
-                    self.refreshCutBoundaryUnsavedChanges()
+                    self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
                     // Progressive callbacks normally applied every split already;
                     // this final pass only reconciles a callback skipped by
                     // cancellation/stale-state timing and is duplicate-safe.
@@ -316,9 +324,9 @@ extension ContentViewModel {
                         fields: [
                             "source": .string(detectionSource),
                             "source_name": .string(sourceName),
-                            "candidate_frame_count": .int(result.candidateCount),
+                            "candidate_frame_count": .int(result.verificationResults.count),
                             "confirmed_frame_count": .int(confirmedFrames.count),
-                            "rejected_frame_count": .int(result.rejectedCount),
+                            "rejected_frame_count": .int(result.rejectedResults.count),
                             "refine_pending_frame_count": .int(result.refinePendingFrames.count),
                             "refined_frame_count": .int(confirmedFrames.count),
                             "applied_split_count": .int(splitCount),
@@ -328,6 +336,7 @@ extension ContentViewModel {
                             "status": .string(status)
                         ]
                     )
+                    self.cutBoundaryDetectionRequestID = nil
                     self.cutBoundaryDetectionTask = nil
                     ContinuedAnalysisTaskCoordinator.shared.finish(
                         .videoCutAnalysis,

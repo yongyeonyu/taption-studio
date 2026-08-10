@@ -32,6 +32,10 @@ extension ContentViewModel {
 
 
         func beginMediaLoadSession() -> MediaLoadSessionContext {
+            cancelBackgroundCutBoundaryDetection(
+                reason: "media_load_session_started",
+                restoresProgressivePlayback: false
+            )
             let metadataRequestID = UUID()
             self.metadataRequestID = metadataRequestID
             metadataLoadTask?.cancel()

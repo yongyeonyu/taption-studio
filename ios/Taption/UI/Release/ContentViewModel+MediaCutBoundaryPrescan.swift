@@ -73,6 +73,8 @@ extension ContentViewModel {
                 return
             }
 
+            let detectionRequestID = UUID()
+            cutBoundaryDetectionRequestID = detectionRequestID
             cutBoundaryDetectionLastStatus = "waiting_for_waveform"
             let dependencyWaitStartedAt = ProcessInfo.processInfo.systemUptime
             cutBoundaryDetectionTask = Task(
@@ -84,10 +86,16 @@ extension ContentViewModel {
                     sourceName: sourceName,
                     totalFrames: totalFrames
                 )
-                guard !Task.isCancelled,
-                      self.metadataRequestID == requestID,
+                guard !Task.isCancelled else { return }
+                guard self.cutBoundaryDetectionRequestID == detectionRequestID else {
+                    return
+                }
+                guard self.metadataRequestID == requestID,
                       self.videoState.sourceName == sourceName,
                       self.videoState.totalFrames == totalFrames else {
+                    self.cutBoundaryDetectionLastStatus = "stale"
+                    self.cutBoundaryDetectionRequestID = nil
+                    self.cutBoundaryDetectionTask = nil
                     return
                 }
                 let scanStartUptime = ProcessInfo.processInfo.systemUptime
@@ -130,6 +138,9 @@ extension ContentViewModel {
                     duration: duration
                 )
                 await MainActor.run {
+                    guard self.cutBoundaryDetectionRequestID == detectionRequestID else {
+                        return
+                    }
                     guard self.metadataRequestID == requestID,
                           self.videoState.sourceName == sourceName,
                           self.videoState.totalFrames == totalFrames
@@ -147,6 +158,8 @@ extension ContentViewModel {
                         )
                         self.cutBoundaryDetectionLastStatus = "stale"
                         self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                        self.cutBoundaryDetectionRequestID = nil
+                        self.cutBoundaryDetectionTask = nil
                         return
                     }
 
@@ -188,15 +201,20 @@ extension ContentViewModel {
                             "drag_time_analysis_count": .int(0)
                         ]
                     )
+                    self.cutBoundaryDetectionRequestID = nil
                     self.cutBoundaryDetectionTask = nil
                 }
             }
         }
 
-        func cancelBackgroundCutBoundaryDetection(reason: String) {
+        func cancelBackgroundCutBoundaryDetection(
+            reason: String,
+            restoresProgressivePlayback: Bool = true
+        ) {
             guard cutBoundaryDetectionTask != nil else { return }
             let wasClipAnalysis = cutBoundaryDetectionLastStatus == "clip_analysis_started"
                 || clipAnalysisProgress != nil
+            cutBoundaryDetectionRequestID = nil
             cutBoundaryDetectionTask?.cancel()
             resumePendingCutBoundaryWaveformReadinessWaiter()
             cutBoundaryDetectionTask = nil
@@ -220,5 +238,11 @@ extension ContentViewModel {
                 .videoCutAnalysis,
                 success: false
             )
+            if wasClipAnalysis {
+                cancelProgressiveClipAnalysisEditBatch(
+                    reason: reason,
+                    restoresPlayback: restoresProgressivePlayback
+                )
+            }
         }
 }

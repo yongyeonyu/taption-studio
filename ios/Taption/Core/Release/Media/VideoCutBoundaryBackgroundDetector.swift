@@ -1,7 +1,6 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
-import TaptionCutAnalysisKit
 
 nonisolated struct VideoCutBoundaryDetectionSample: Equatable, Sendable {
     let frame: Int
@@ -40,26 +39,6 @@ nonisolated struct VideoCutBoundaryDetectionResult: Equatable, Sendable {
     let verificationSampleCount: Int
     let verificationResults: [VideoCutBoundaryVerificationResult]
     let durationSeconds: TimeInterval
-    let candidateCount: Int
-    let rejectedCount: Int
-
-    init(
-        frames: [Int],
-        sampleCount: Int,
-        verificationSampleCount: Int,
-        verificationResults: [VideoCutBoundaryVerificationResult],
-        durationSeconds: TimeInterval,
-        candidateCount: Int? = nil,
-        rejectedCount: Int? = nil
-    ) {
-        self.frames = frames
-        self.sampleCount = sampleCount
-        self.verificationSampleCount = verificationSampleCount
-        self.verificationResults = verificationResults
-        self.durationSeconds = durationSeconds
-        self.candidateCount = candidateCount ?? verificationResults.count
-        self.rejectedCount = rejectedCount ?? verificationResults.filter { $0.status == .rejected }.count
-    }
 
     var confirmedFrames: [Int] {
         verificationResults.compactMap { result in
@@ -443,89 +422,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         maximumSampleCount: Int = defaultMaximumSampleCount,
         speechRanges: [WaveformSpeechRange] = []
     ) async -> VideoCutBoundaryDetectionResult {
-        _ = maximumSampleCount
-        _ = speechRanges
-        return await detectUsingCutAnalysisKit(
-            in: asset,
-            fps: fps,
-            totalFrames: totalFrames,
-            duration: duration,
-            precisionStep: -10
-        )
-    }
-
-    static func detectPreciseClipCuts(
-        in asset: AVAsset,
-        fps: Double,
-        totalFrames: Int,
-        duration: TimeInterval,
-        coarseSampleInterval: TimeInterval = 0.35,
-        maximumCoarseSampleCount: Int = 4000,
-        precisionStep: Int = 0,
-        speechRanges: [WaveformSpeechRange] = [],
-        taskPriority: TaskPriority? = nil,
-        onProgress: (@Sendable (Double) -> Void)? = nil,
-        onResolvedBoundary: (@Sendable (_ frame: Int, _ boundaryIndex: Int) async -> Void)? = nil
-    ) async -> VideoCutBoundaryDetectionResult {
-        _ = coarseSampleInterval
-        _ = maximumCoarseSampleCount
-        _ = speechRanges
-        _ = taskPriority
-        return await detectUsingCutAnalysisKit(
-            in: asset,
-            fps: fps,
-            totalFrames: totalFrames,
-            duration: duration,
-            precisionStep: normalizedPrecisionStep(precisionStep),
-            onProgress: onProgress,
-            onResolvedBoundary: onResolvedBoundary
-        )
-    }
-
-    static func normalizedPrecisionStep(_ precisionStep: Int) -> Int {
-        min(10, max(-10, precisionStep))
-    }
-
-    static func mappedProgressFraction(_ progress: CutAnalysisProgress) -> Double {
-        let fraction = progress.fractionCompleted
-        let interval: (start: Double, end: Double) = switch progress.stage {
-        case .preparing:
-            (0, 0.01)
-        case .decoding:
-            (0.01, 0.74)
-        case .hardCuts:
-            (0.74, 0.76)
-        case .structuralCuts:
-            (0.76, 0.78)
-        case .localChanges:
-            (0.78, 0.82)
-        case .motionJumps:
-            (0.82, 0.87)
-        case .faceCandidates:
-            (0.87, 0.92)
-        case .gradualTransitions:
-            (0.92, 0.96)
-        case .refining:
-            (0.96, 0.99)
-        case .complete:
-            (1, 1)
-        }
-        return interval.start + (interval.end - interval.start) * fraction
-    }
-
-    private static func detectUsingCutAnalysisKit(
-        in asset: AVAsset,
-        fps: Double,
-        totalFrames: Int,
-        duration: TimeInterval,
-        precisionStep: Int,
-        onProgress: (@Sendable (Double) -> Void)? = nil,
-        onResolvedBoundary: (@Sendable (_ frame: Int, _ boundaryIndex: Int) async -> Void)? = nil
-    ) async -> VideoCutBoundaryDetectionResult {
         let started = DiagnosticsClock.now()
-        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
-        guard totalFrames > 1, duration > 0, normalizedFPS > 0 else {
-            onProgress?(1)
+        guard totalFrames > 1, duration > 0, maximumSampleCount >= 2 else {
             return VideoCutBoundaryDetectionResult(
                 frames: [],
                 sampleCount: 0,
@@ -535,62 +433,40 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             )
         }
 
-        do {
-            let level = try CutAnalysisLevel(validating: normalizedPrecisionStep(precisionStep))
-            let analyzer = try TaptionCutAnalyzer()
-            let source = CutAnalysisAssetSource(
-                asset: asset,
-                metadata: CutAnalysisSourceMetadata(
-                    sourceFPS: normalizedFPS,
-                    totalFrames: totalFrames,
-                    durationSeconds: duration
-                )
-            )
-            let result = try await analyzer.analyze(
-                source: source,
-                level: level,
-                progress: onProgress.map { callback in
-                    { @Sendable progress in
-                        callback(mappedProgressFraction(progress))
-                    }
-                },
-                boundaryResolved: onResolvedBoundary.map { callback in
-                    { @Sendable boundary, index in
-                        await callback(boundary.frame, index)
-                    }
-                }
-            )
-            let verificationResults = result.boundaries.map { boundary in
-                VideoCutBoundaryVerificationResult(
-                    frame: boundary.frame,
-                    provisionalFrame: boundary.frame,
-                    timelineSeconds: boundary.timeSeconds,
-                    status: .confirmed,
-                    rejectionReason: nil
-                )
-            }
-            onProgress?(1)
-            return VideoCutBoundaryDetectionResult(
-                frames: result.detectedFrames,
-                sampleCount: result.decodedFrameCount,
-                verificationSampleCount: result.verifiedCount,
-                verificationResults: verificationResults,
-                durationSeconds: DiagnosticsClock.elapsedSeconds(since: started),
-                candidateCount: result.candidateCount,
-                rejectedCount: result.rejectedCount
-            )
-        } catch {
-            onProgress?(1)
-            return VideoCutBoundaryDetectionResult(
-                frames: [],
-                sampleCount: 0,
-                verificationSampleCount: 0,
-                verificationResults: [],
-                durationSeconds: DiagnosticsClock.elapsedSeconds(since: started),
-                candidateCount: 0,
-                rejectedCount: 0
+        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
+        let times = sampleTimes(duration: duration, maximumSampleCount: maximumSampleCount)
+        let samples = await imageSamples(from: asset, times: times, fps: normalizedFPS)
+        let minimumDistance = max(
+            12,
+            FrameTimeQuantizer.frame(for: 0.45, fps: normalizedFPS, mode: .nearest)
+        )
+        let frames = VideoCutBoundaryDetectionPolicy.detectedFrames(
+            from: samples,
+            totalFrames: totalFrames,
+            minimumDistanceFrames: minimumDistance
+        )
+        let verificationSamples = await exactFrameVerificationSamples(
+            from: asset,
+            provisionalFrames: frames,
+            fps: normalizedFPS,
+            totalFrames: totalFrames
+        )
+        let verificationResults = frames.map { frame in
+            VideoCutBoundaryVerificationPolicy.verify(
+                provisionalFrame: frame,
+                samples: verificationSamples.filter { abs($0.frame - frame) <= 2 },
+                sourceFPS: normalizedFPS,
+                totalFrames: totalFrames,
+                speechRanges: speechRanges
             )
         }
+        return VideoCutBoundaryDetectionResult(
+            frames: frames,
+            sampleCount: samples.count,
+            verificationSampleCount: verificationSamples.count,
+            verificationResults: verificationResults,
+            durationSeconds: DiagnosticsClock.elapsedSeconds(since: started)
+        )
     }
 
     /// Standalone frame-precise video-cut detection for the "클립 분석" (clip
@@ -606,7 +482,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// `onResolvedBoundary` fires as soon as one boundary's precision window is
     /// resolved, allowing the editor to display completed clip splits without
     /// waiting for the remaining candidates.
-    static func detectPreciseClipCutsLegacy(
+    static func detectPreciseClipCuts(
         in asset: AVAsset,
         fps: Double,
         totalFrames: Int,

@@ -1149,7 +1149,7 @@ struct NLEClipStripTimelineLayoutTests {
         let body = try sourceSlice(
             in: source,
             from: "let result = await VideoCutBoundaryBackgroundDetector.detect(",
-            to: "self.cutBoundaryDetectionTask = nil"
+            to: "func cancelBackgroundCutBoundaryDetection("
         )
 
         #expect(body.contains("let previousExactCount = self.timelineCutBoundaryCandidates.exactCount"))
@@ -1157,6 +1157,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(body.contains("self.timelineCutBoundaryCandidates.mergingDetected("))
         #expect(body.contains(#""preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount)"#))
         #expect(body.contains(#""preserved_existing_exact_candidate_frames": .bool(preservedExistingExactFrames)"#))
+        #expect(body.contains("self.cutBoundaryDetectionRequestID == detectionRequestID"))
+        #expect(body.contains("self.cutBoundaryDetectionRequestID = nil"))
         #expect(!body.contains("TimelineCutBoundaryCandidateStore.detected("))
     }
 
@@ -1193,6 +1195,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(detectorCall.contains("subtitle_source_revision_after"))
         #expect(detectorCall.contains("clip_analysis_boundary_applied_progressively"))
         #expect(detectorCall.contains(#""status": .string("displayed")"#))
+        #expect(detectorCall.contains("self.cutBoundaryDetectionRequestID == detectionRequestID"))
+        #expect(detectorCall.contains("self.metadataRequestID == mediaRequestID"))
+        #expect(detectorCall.contains("refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)"))
+        #expect(!detectorCall.contains("self.videoState.sourceName == sourceName"))
 
         let completion = try sourceSlice(
             in: source,
@@ -1202,6 +1208,120 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(completion.contains("autoSplitNLETimelineAtConfirmedCutBoundaries("))
         #expect(completion.contains("confirmedFrames,"))
         #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
+    }
+
+    @Test func clipAnalysisCancellationRollsBackTheProgressiveTransaction() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+NLEProgressiveClipAnalysis.swift"
+        )
+        let cancellation = try sourceSlice(
+            in: source,
+            from: "func cancelProgressiveClipAnalysisEditBatch(",
+            to: "func resetNLETimelineToSingleClipForFreshVAD("
+        )
+
+        #expect(cancellation.contains("restoreNLETimelineEditSnapshot("))
+        #expect(cancellation.contains("subtitles = subtitlesBefore"))
+        #expect(cancellation.contains("timelineCutBoundaryCandidates = candidatesBefore"))
+        #expect(cancellation.contains(#""rolled_back": .bool(didChange)"#))
+        let restore = try #require(
+            cancellation.range(of: "restoreNLETimelineEditSnapshot(")
+        )
+        let restoreCandidates = try #require(
+            cancellation.range(of: "timelineCutBoundaryCandidates = candidatesBefore")
+        )
+        #expect(restore.lowerBound < restoreCandidates.lowerBound)
+
+        let manualSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
+        let assetGuard = try #require(
+            manualSource.range(of: "guard let resolved = resolvedPrimaryAnalysisAsset()")
+        )
+        let reset = try #require(
+            manualSource.range(of: "let didResetSplits = resetsExistingSplits")
+        )
+        #expect(assetGuard.lowerBound < reset.lowerBound)
+        let batch = try #require(
+            manualSource.range(of: "beginProgressiveClipAnalysisEditBatch()")
+        )
+        #expect(batch.lowerBound < reset.lowerBound)
+        #expect(manualSource.contains(
+            "resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true)"
+        ))
+
+        let resetSource = try sourceSlice(
+            in: source,
+            from: "func resetNLETimelineToSingleClipForFreshVAD(",
+            to: "\n}"
+        )
+        #expect(resetSource.contains("if !defersEditCommit"))
+        #expect(resetSource.contains("refreshCutBoundaryUnsavedChanges(scheduleAutosave: !defersEditCommit)"))
+        #expect(resetSource.contains("registerNLETimelineEdit("))
+        #expect(resetSource.contains("scheduleNLEMultisourcePlayerRebuild("))
+    }
+
+    @Test func mediaTransitionsCancelClipAnalysisBeforeReplacingPlaybackState() throws {
+        let loadedMediaSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift"
+        )
+        let openPath = try sourceSlice(
+            in: loadedMediaSource,
+            from: "func openLoadedMedia(using context: LoadedMediaOpenContext)",
+            to: "func logMediaAttachAutoAnalysisSkipped("
+        )
+        let cancel = try #require(
+            openPath.range(of: "cancelBackgroundCutBoundaryDetection(")
+        )
+        let clearPlayer = try #require(openPath.range(of: "playbackController.clear()"))
+        #expect(cancel.lowerBound < clearPlayer.lowerBound)
+        #expect(openPath.contains("restoresProgressivePlayback: false"))
+
+        let loadSessionSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WaveformLoadSession.swift"
+        )
+        let loadSession = try sourceSlice(
+            in: loadSessionSource,
+            from: "func beginMediaLoadSession()",
+            to: "let waveformRequestID = UUID()"
+        )
+        #expect(loadSession.contains("cancelBackgroundCutBoundaryDetection("))
+        #expect(loadSession.contains("restoresProgressivePlayback: false"))
+
+        let batchSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+MediaBatchOpen.swift"
+        )
+        #expect(
+            batchSource.components(separatedBy: "restoresProgressivePlayback: true").count - 1
+                == 2
+        )
+
+        let projectRestoreSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+ProjectPhotoLibraryRestore.swift"
+        )
+        let projectAttach = try sourceSlice(
+            in: projectRestoreSource,
+            from: "private func attachPhotoLibraryProjectVideo(",
+            to: "let loadSession = beginMediaLoadSession()"
+        )
+        let projectCancel = try #require(
+            projectAttach.range(of: "cancelBackgroundCutBoundaryDetection(")
+        )
+        let projectClear = try #require(
+            projectAttach.range(of: "playbackController.clear()")
+        )
+        #expect(projectCancel.lowerBound < projectClear.lowerBound)
+
+        let timelineRestoreSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+NLETimelineEditing.swift"
+        )
+        let restore = try sourceSlice(
+            in: timelineRestoreSource,
+            from: "func restoreNLETimelineEditSnapshot(",
+            to: "func focusedNLEClipDeletionTargetResolution()"
+        )
+        #expect(restore.contains("if restoresPlayback"))
+        #expect(restore.contains("scheduleNLEMultisourcePlayerRebuild("))
     }
 
     @Test func lowResolutionCutScanStartsFromPartialWaveformReadiness() throws {

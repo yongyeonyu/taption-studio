@@ -142,6 +142,7 @@ extension ContentViewModel {
         guard progressiveClipAnalysisEditSnapshot == nil else { return }
         progressiveClipAnalysisEditSnapshot = currentNLETimelineEditSnapshot()
         progressiveClipAnalysisSubtitlesBefore = subtitles
+        progressiveClipAnalysisCutBoundaryCandidatesBefore = timelineCutBoundaryCandidates
         logAutomation(
             "clip_analysis_edit_batch_started",
             fields: [
@@ -155,8 +156,11 @@ extension ContentViewModel {
     func completeProgressiveClipAnalysisEditBatch(focusFrame: Int?) {
         guard let snapshot = progressiveClipAnalysisEditSnapshot else { return }
         let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
+        let candidatesBefore = progressiveClipAnalysisCutBoundaryCandidatesBefore
+            ?? timelineCutBoundaryCandidates
         progressiveClipAnalysisEditSnapshot = nil
         progressiveClipAnalysisSubtitlesBefore = nil
+        progressiveClipAnalysisCutBoundaryCandidatesBefore = nil
 
         // Detector callbacks are intentionally progressive, but a final
         // document-wide pass catches any callback that arrived against an
@@ -181,7 +185,10 @@ extension ContentViewModel {
                 before: subtitlesBefore,
                 after: snappedSubtitles
             )
-        let didChange = snapshot != currentNLETimelineEditSnapshot() || subtitlesBefore != subtitles
+        let nleDidChange = snapshot != currentNLETimelineEditSnapshot()
+            || subtitlesBefore != subtitles
+        let candidatesDidChange = candidatesBefore != timelineCutBoundaryCandidates
+        let didChange = nleDidChange || candidatesDidChange
         // A batch of pure same-source splits inserts cut boundaries only, so the media
         // output stays byte-identical. Keep exactly one undo registration and one
         // persistence, and route media finalize through the rev430 zero-rebuild path
@@ -189,7 +196,8 @@ extension ContentViewModel {
         // multi-source change). The finalize outcome drives the batch log so it
         // reports whether a composition rebuild was actually requested.
         var mediaOutcome: NLEClipSplitMediaOutcome?
-        if didChange {
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+        if nleDidChange {
             registerNLETimelineEdit(before: snapshot, beforeSubtitles: subtitlesBefore)
             refreshNLETimelineUnsavedChanges()
             mediaOutcome = finalizeNLEClipSplitMedia(
@@ -198,8 +206,11 @@ extension ContentViewModel {
                 focusFrame: focusFrame,
                 reason: "clip_analysis_batch_completed"
             )
+        } else if candidatesDidChange {
+            refreshCutBoundaryUnsavedChanges()
         }
-        let compositionRebuildRequested = didChange && !(mediaOutcome?.tookZeroRebuildRoute ?? false)
+        let compositionRebuildRequested = nleDidChange
+            && !(mediaOutcome?.tookZeroRebuildRoute ?? false)
         logAutomation(
             "clip_analysis_edit_batch_completed",
             fields: [
@@ -219,15 +230,37 @@ extension ContentViewModel {
         )
     }
 
-    func cancelProgressiveClipAnalysisEditBatch(reason: String) {
-        let hadBatch = progressiveClipAnalysisEditSnapshot != nil
+    func cancelProgressiveClipAnalysisEditBatch(
+        reason: String,
+        restoresPlayback: Bool = true
+    ) {
+        guard let snapshot = progressiveClipAnalysisEditSnapshot else { return }
+        let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
+        let candidatesBefore = progressiveClipAnalysisCutBoundaryCandidatesBefore
+            ?? timelineCutBoundaryCandidates
         progressiveClipAnalysisEditSnapshot = nil
         progressiveClipAnalysisSubtitlesBefore = nil
-        guard hadBatch else { return }
+        progressiveClipAnalysisCutBoundaryCandidatesBefore = nil
+        let didChange = snapshot != currentNLETimelineEditSnapshot()
+            || subtitlesBefore != subtitles
+            || candidatesBefore != timelineCutBoundaryCandidates
+        if didChange {
+            restoreNLETimelineEditSnapshot(
+                snapshot,
+                reason: "clip_analysis_batch_cancelled",
+                restoresPlayback: restoresPlayback
+            )
+            subtitles = subtitlesBefore
+            timelineCutBoundaryCandidates = candidatesBefore
+            refreshSubtitleUnsavedChanges()
+            refreshCutBoundaryUnsavedChanges()
+        }
         logAutomation(
             "clip_analysis_edit_batch_cancelled",
             fields: [
                 "reason": .string(reason),
+                "rolled_back": .bool(didChange),
+                "playback_restored": .bool(didChange && restoresPlayback),
                 "status": .string("cancelled")
             ]
         )
@@ -238,7 +271,9 @@ extension ContentViewModel {
     /// scan re-splits from scratch. Declines (returns false) when the clips cannot be
     /// cleanly merged, so a reordered/edited timeline is never corrupted.
     @discardableResult
-    func resetNLETimelineToSingleClipForFreshVAD() -> Bool {
+    func resetNLETimelineToSingleClipForFreshVAD(
+        defersEditCommit: Bool = false
+    ) -> Bool {
         let videoClipCount = nleTimelineClips.filter {
             $0.kind == .video || $0.timelineTrackType == "video"
         }.count
@@ -263,9 +298,11 @@ extension ContentViewModel {
             cutBoundaries: [],
             totalFrames: totalFrames
         )
-        refreshCutBoundaryUnsavedChanges()
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
-        refreshNLETimelineUnsavedChanges()
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: !defersEditCommit)
+        if !defersEditCommit {
+            registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+            refreshNLETimelineUnsavedChanges()
+        }
         refreshNLETimelinePresentation(
             focusFrame: videoState.currentFrame,
             sourceName: merged.first?.displayName ?? videoState.sourceName,
@@ -273,16 +310,19 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: "vad_fresh_reset",
-            focusFrame: videoState.currentFrame,
-            preservesExistingSpeechRanges: true
-        )
+        if !defersEditCommit {
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: "vad_fresh_reset",
+                focusFrame: videoState.currentFrame,
+                preservesExistingSpeechRanges: true
+            )
+        }
         logAutomation(
             "nle_timeline_reset_to_single_clip",
             fields: [
                 "previous_clip_count": .int(previousClips.count),
                 "clip_count_after": .int(merged.count),
+                "edit_commit_deferred": .bool(defersEditCommit),
                 "status": .string("ok")
             ]
         )

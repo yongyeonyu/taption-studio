@@ -8,6 +8,10 @@ extension ContentViewModel {
                 return
             }
 
+            cancelBackgroundCutBoundaryDetection(
+                reason: "media_batch_open_started",
+                restoresProgressivePlayback: true
+            )
             mediaOpenPreparationTask?.cancel()
             statusMessage = AppUIStrings.loadedVideoMessage(videoURLs.count)
             let loadTask = Task { [weak self] in
@@ -53,6 +57,10 @@ extension ContentViewModel {
                 return
             }
 
+            cancelBackgroundCutBoundaryDetection(
+                reason: "media_batch_open_started",
+                restoresProgressivePlayback: true
+            )
             mediaOpenPreparationTask?.cancel()
             statusMessage = AppUIStrings.loadedVideoMessage(videos.count)
             let loadTask = Task { [weak self] in
