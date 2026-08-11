@@ -31,10 +31,19 @@
 - The bundled subtitle-boundary artifact SHA-256 matched
   `b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7`
   in source and the simulator app bundle.
-- Candidate-specific version agreement, documentation validation, release
-  checkpoint execution and serialized Archive remain required before upload.
-- Archive, export, upload acceptance and App Store Connect processing remain
-  separate pending distribution evidence.
+- Candidate source revision is
+  `a0dfaf82ff5d24603a5047c304f74b632b77bccb`. Version agreement and
+  documentation validation passed, and the candidate release checkpoint plus
+  input-visibility tests passed 14/14 with zero failures or skips.
+- The serialized Release Archive and App Store Connect IPA export passed. The
+  Archive and exported IPA identify `00.00.72 (73)`, bundle
+  `com.taption.studio`, the candidate source revision above and the pinned
+  subtitle-boundary artifact SHA-256.
+- App Store Connect accepted the internal-only upload and finished processing
+  it as `VALID`. Delivery UUID:
+  `3946fb85-8a2e-4765-8791-5b57f02f94da`; Apple ID: `6797375445`.
+- Tester visibility, TestFlight installation and physical runtime behavior are
+  separate and remain unproved.
 - Physical iPad interaction remains unproved for subtitle-segment waveform
   motion and PV-002 VAD-to-final-boundary timing, including actual neural
   inference and exact-cut priority on representative media.
