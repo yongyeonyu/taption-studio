@@ -24,12 +24,25 @@
 ## Evidence status
 
 - The app-code content is unchanged from the processed `00.00.72 (73)`
-  internal candidate. This cut assigns a new distribution version and build;
-  candidate-specific validation will be recorded after the frozen commit.
-- The bundled subtitle-boundary artifact is expected to retain SHA-256
-  `b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7`;
-  Archive and IPA verification remain pending for this candidate.
-- App Store Connect upload and processing remain pending.
+  internal candidate. Its same-app-code evidence remains: editor/timeline and
+  VAD/DL coverage 108/108; continued-analysis and combined Auto Caption
+  lifecycle coverage 27/27; subtitle-boundary trainer 5/5,
+  `TaptionSubtitlePolicy` 18/18 and `TaptionSpeechPolicy` 5/5.
+- Candidate source revision is
+  `ae8b47e58ed16c56c74fc55b8113d4b0f8721344`. Version agreement and
+  documentation validation passed, and the candidate release checkpoint plus
+  input-visibility tests passed 14/14 with zero failures or skips.
+- The serialized Release Archive and App Store Connect IPA export passed. The
+  Archive and exported IPA identify `00.00.73 (74)`, bundle
+  `com.taption.studio` and the candidate source revision above. The IPA
+  SHA-256 is
+  `38fb670b2271ca3f32aea5d116a60f509efcd3fdc90bc826571f0a268a56632b`.
+- The bundled subtitle-boundary artifact SHA-256 matched
+  `b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7`
+  in both the Archive and exported IPA.
+- App Store Connect accepted the internal-only upload and finished processing
+  it as `VALID`. Delivery UUID:
+  `fbe37a81-2e95-4ad6-8b07-f5c01241635b`; Apple ID: `6797375445`.
 - Tester visibility, TestFlight installation and physical runtime behavior are
   separate and remain unproved.
 - Physical iPad interaction remains unproved for subtitle-segment waveform
