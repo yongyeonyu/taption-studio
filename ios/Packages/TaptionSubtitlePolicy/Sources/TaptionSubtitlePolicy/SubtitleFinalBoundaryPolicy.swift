@@ -168,10 +168,14 @@ public enum SubtitleFinalBoundaryPolicy: Sendable {
         let gapDuration = rightStartFrame - leftEndFrame
         // Extend the previous cue through 30% of the VAD gap and pull the
         // incoming cue back through the complementary 70%. Integer-frame truth
-        // floors from the left with a one-frame minimum.
+        // floors from the left with a one-frame minimum. Split the arithmetic
+        // before multiplying so every valid nonnegative Int frame domain stays
+        // overflow-safe.
+        let ratioOffset = (gapDuration / 10) * 3
+            + ((gapDuration % 10) * 3) / 10
         let ratioFrame = min(
             rightStartFrame,
-            leftEndFrame + max(1, (gapDuration * 3) / 10)
+            leftEndFrame + max(1, ratioOffset)
         )
         return SubtitleProvisionalBoundaryResolution(
             boundaryFrame: ratioFrame,

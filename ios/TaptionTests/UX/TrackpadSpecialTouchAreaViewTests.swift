@@ -138,6 +138,45 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(target.segment.id == active.id)
     }
 
+    @Test func gapOrMissingActiveSubtitleFallsBackToSelectedAvatarTarget() throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        let selected = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Selected",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+        let gap = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 2,
+            text: "",
+            isGap: true
+        )
+
+        let gapFallback = try #require(TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: [selected, gap],
+            selectedSubtitleID: selected.id,
+            activeSubtitleID: gap.id,
+            settings: settings
+        ))
+        #expect(gapFallback.segment.id == selected.id)
+
+        let missingFallback = try #require(TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: [selected],
+            selectedSubtitleID: selected.id,
+            activeSubtitleID: UUID(),
+            settings: settings
+        ))
+        #expect(missingFallback.segment.id == selected.id)
+    }
+
     @Test func expressionPickerUsesWideFiveByFiveGridAboveTheTouchWidget() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)

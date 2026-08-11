@@ -196,9 +196,13 @@ nonisolated enum TrackpadSpeakerAvatarTargetResolver {
         activeSubtitleID: UUID? = nil,
         settings: SubtitleStyleSettings
     ) -> TrackpadSpeakerAvatarTarget? {
-        guard let targetSubtitleID = activeSubtitleID ?? selectedSubtitleID,
-              let segment = subtitles.first(where: { $0.id == targetSubtitleID }),
-              !segment.isGap else { return nil }
+        let activeSegment = activeSubtitleID.flatMap { activeID in
+            subtitles.first(where: { $0.id == activeID && !$0.isGap })
+        }
+        let selectedSegment = selectedSubtitleID.flatMap { selectedID in
+            subtitles.first(where: { $0.id == selectedID && !$0.isGap })
+        }
+        guard let segment = activeSegment ?? selectedSegment else { return nil }
         let normalizedSettings = settings.normalized
         let displayLines = SubtitleLineDisplayPolicy.displayLines(for: segment.text)
         let lineCount = max(1, displayLines.count)

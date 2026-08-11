@@ -176,6 +176,19 @@ import Testing
         #expect(modelAtLeftEdge?.modelStatus == .invalid)
     }
 
+    @Test func thirtySeventyRatioIsOverflowSafeAcrossTheFullFrameDomain() throws {
+        let result = try #require(SubtitleFinalBoundaryPolicy.provisionalResolution(
+            leftEndFrame: 0,
+            rightStartFrame: Int.max,
+            sourceFPS: 30,
+            candidates: []
+        ))
+        let expected = (Int.max / 10) * 3 + ((Int.max % 10) * 3) / 10
+
+        #expect(result.boundaryFrame == expected)
+        #expect(result.source == .vadRatioFallback)
+    }
+
     @Test func invalidFrameDomainHasNoResolution() {
         #expect(SubtitleFinalBoundaryPolicy.provisionalResolution(
             leftEndFrame: 42,
