@@ -104,6 +104,73 @@ struct VideoInfoProjectReopenMetadataTests {
         #expect(rows.first { $0.id == "fps" }?.value == "60 fps")
     }
 
+    @Test func reopenedProjectLogsPendingThenTheExactDisplayedMetadataSnapshot() async throws {
+        let url = try await VideoInfoMetadataFieldResolutionTests.writeH264Fixture(
+            name: "video_info_reconciled"
+        )
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let state = Self.reopenedProjectState()
+        let clip = Self.clip(sourceURL: url)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+        model.videoState = state
+        model.nleTimelineClips = [clip]
+
+        model.openVideoInfo()
+
+        let opened = try #require(
+            recorder.events.last(where: { $0.0 == "video_info_opened" })?.1
+        )
+        #expect(opened["status"] == .string("pending"))
+        #expect(opened["metadata_status"] == .string("pending"))
+        #expect(opened["source_count"] == .int(1))
+        #expect(opened["codec"] == nil)
+        #expect(opened["container"] == nil)
+
+        let store = VideoInfoSourceMetadataStore(
+            log: { event, fields in recorder.append(event, fields: fields) }
+        )
+        let references = state.usedVideoSourceReferences(for: [clip])
+        store.load(
+            references,
+            reconciliationSnapshot: { entries in
+                state.videoInfoDiagnosticSnapshot(for: [clip], sourceMetadata: entries)
+            }
+        )
+        try await Self.waitForLoadedEntry(in: store, key: references[0].key)
+        try await Self.waitForDiagnostic(in: recorder, event: "video_info_metadata_reconciled")
+
+        let relevantEvents = recorder.events.filter {
+            $0.0 == "video_info_opened" || $0.0 == "video_info_metadata_reconciled"
+        }
+        #expect(relevantEvents.map(\.0) == [
+            "video_info_opened",
+            "video_info_metadata_reconciled"
+        ])
+        let reconciled = try #require(relevantEvents.last?.1)
+        #expect(reconciled["status"] == .string("ok"))
+        #expect(reconciled["metadata_status"] == .string("resolved"))
+
+        let snapshot = state.videoInfoDiagnosticSnapshot(
+            for: [clip],
+            sourceMetadata: store.entries
+        )
+        #expect(reconciled["displayed_row_count"] == .int(snapshot.displayedRows.count))
+        #expect(reconciled["displayed_rows"] == .string(snapshot.encodedDisplayedRows))
+        #expect(snapshot.displayedRows.first { $0.rowID == "codec" }?.value.contains("H.264") == true)
+        #expect(snapshot.displayedRows.first { $0.rowID == "container" }?.value == "MP4")
+
+        // The asynchronous metadata reconciliation is diagnostic/presentation
+        // only. Project frame truth stays authoritative.
+        #expect(model.videoState.totalFrames == 101_555)
+        #expect(model.videoState.normalizedFPS == 60)
+        #expect(model.videoState.resolution == CGSize(width: 1920, height: 1080))
+    }
+
     @Test func aPresentationThatAlreadyCarriesItsReadIsNeverOverriddenByTheStore() {
         var mediaOpenDetails = VideoFileExtendedMetadata.empty
         mediaOpenDetails.container = "MOV"
@@ -281,13 +348,16 @@ struct VideoInfoProjectReopenMetadataTests {
         Issue.record("source metadata never landed for \(key)")
     }
 
-    private static func waitForDiagnostic(in recorder: AutomationEventRecorder) async throws {
+    private static func waitForDiagnostic(
+        in recorder: AutomationEventRecorder,
+        event: String = "video_info_source_metadata_loaded"
+    ) async throws {
         for _ in 0..<400 {
-            if recorder.events.contains(where: { $0.0 == "video_info_source_metadata_loaded" }) {
+            if recorder.events.contains(where: { $0.0 == event }) {
                 return
             }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        Issue.record("video_info_source_metadata_loaded was never emitted")
+        Issue.record("\(event) was never emitted")
     }
 }

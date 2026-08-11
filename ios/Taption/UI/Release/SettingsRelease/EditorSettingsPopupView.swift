@@ -17,10 +17,6 @@ struct EditorSettingsPopupView: View {
         static let stepButtonHeight: CGFloat = 24
         static let valueBadgeHeight: CGFloat = 24
         static let footerButtonHeight: CGFloat = 29
-        static let compactPopupWidth: CGFloat = PopupViewportPolicy.primaryEditorCompactSize.width
-        static let regularPopupWidth: CGFloat = PopupViewportPolicy.primaryEditorRegularSize.width
-        static let compactPopupHeight: CGFloat = PopupViewportPolicy.primaryEditorCompactSize.height
-        static let regularPopupHeight: CGFloat = PopupViewportPolicy.primaryEditorRegularSize.height
         static let compactTabContentHeight: CGFloat = 366
         static let regularTabContentHeight: CGFloat = 420
         // Unified, generous category tab sizing: every tab shares one roomy
@@ -127,14 +123,6 @@ struct EditorSettingsPopupView: View {
         horizontalSizeClass == .compact
     }
 
-    private var popupWidth: CGFloat {
-        usesCompactPopupLayout ? Metrics.compactPopupWidth : Metrics.regularPopupWidth
-    }
-
-    private var popupHeight: CGFloat {
-        usesCompactPopupLayout ? Metrics.compactPopupHeight : Metrics.regularPopupHeight
-    }
-
     private var tabContentHeight: CGFloat {
         usesCompactPopupLayout ? Metrics.compactTabContentHeight : Metrics.regularTabContentHeight
     }
@@ -143,22 +131,13 @@ struct EditorSettingsPopupView: View {
         let chromeStyle = editorInterfaceSettings.palette
         let activeCategory = normalizedSelectedCategory
         GeometryReader { proxy in
-            let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+            let popupLayout = PopupViewportPolicy.primaryEditorLayout(
                 compact: usesCompactPopupLayout,
                 viewport: proxy.size
             )
-            let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
-            let resolvedTabContentHeight = max(
-                64,
-                PopupViewportPolicy.flexibleContentHeight(
-                    preferred: tabContentHeight,
-                    preferredPanelHeight: popupHeight,
-                    resolvedPanelHeight: panelSize.height,
-                    minimum: 64
-                ) - (isViewportConstrained ? 32 : 0)
+            let resolvedTabContentHeight = popupLayout.flexibleContentHeight(
+                preferred: tabContentHeight
             )
-            let panelInset: CGFloat = isViewportConstrained ? 4 : 5
-            let footerSupplementalInset = max(0, 14 - panelInset)
             ZStack {
             PrimaryEditorPopupScrim(
                 color: chromeStyle.overlayScrim,
@@ -177,8 +156,9 @@ struct EditorSettingsPopupView: View {
                     .fill(Color.clear)
                     .accessibilityIdentifier("panel.settings")
 
-                VStack(alignment: .leading, spacing: isViewportConstrained ? 4 : 8) {
+                VStack(alignment: .leading, spacing: popupLayout.stackSpacing) {
                     header
+                        .frame(height: popupLayout.headerHeight)
 
                     CompactPopupSegmentedControl(
                         items: visibleCategories,
@@ -223,14 +203,19 @@ struct EditorSettingsPopupView: View {
                         // Auto Caption uses 14 pt popup padding. Settings keeps
                         // its denser 5 pt content inset, so add the difference
                         // only around the footer instead of moving every row.
-                        .padding(.horizontal, footerSupplementalInset)
-                        .padding(.bottom, footerSupplementalInset)
+                        .padding(.horizontal, popupLayout.footerSupplementalInset)
+                        .padding(.bottom, popupLayout.footerSupplementalInset)
+                        .frame(minHeight: popupLayout.footerControlHeight)
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
                 }
-                .padding(panelInset)
+                .padding(popupLayout.panelInset)
             }
-            .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
+            .frame(
+                width: popupLayout.panelSize.width,
+                height: popupLayout.panelSize.height,
+                alignment: .topLeading
+            )
             .taptionMainScreenPopupChrome(palette: chromeStyle)
 
             if let activeInfoPopup {
@@ -311,7 +296,7 @@ struct EditorSettingsPopupView: View {
         HStack {
             Text(uiText(AppUIStrings.settingsPanelTitle))
                 .font(.system(
-                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    size: TaptionControlMetrics.popupTitleFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)

@@ -863,6 +863,7 @@ final class ContentViewModel: ObservableObject {
     var combinedAutoCaptionMenuRunTask: Task<Void, Never>? = nil
     var speakerDiarizationLastRunSucceeded: Bool?
     var speakerDiarizationLastRunFailureDetail: String?
+    var speakerDiarizationLastRunEvidence: SpeakerDiarizationRunEvidence?
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var subtitleLintRefreshTask: Task<Void, Never>? = nil
     var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil
@@ -3228,38 +3229,55 @@ final class ContentViewModel: ObservableObject {
     }
 
     func openVideoInfo() {
+        var fields: [String: AutomationLogValue] = [
+            "filename": .string(videoState.sourceName),
+            "duration": .double(videoState.durationFrameTime),
+            "fps": .double(videoState.normalizedFPS),
+            "total_frames": .int(videoState.totalFrames),
+            "resolution": .string(videoState.sourceInfoText)
+        ]
+        let sourceReferences = videoState.usedVideoSourceReferences(for: nleTimelineClips)
+        if !sourceReferences.isEmpty {
+            fields["source_count"] = .int(sourceReferences.count)
+            fields["metadata_status"] = .string("pending")
+            fields["status"] = .string("pending")
+        } else {
+            fields.merge(
+                [
+                    "recorded": .string(videoState.details.recordedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                    "created": .string(videoState.details.createdDate ?? AppUIStrings.videoInfoUnavailableValue),
+                    "imported": .string(videoState.details.importedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                    "modified": .string(videoState.details.modifiedDate ?? AppUIStrings.videoInfoUnavailableValue),
+                    "file_size_bytes": .int(Int(videoState.details.fileSizeBytes ?? 0)),
+                    "camera": .string(videoState.details.cameraSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                    "location": .string(videoState.details.locationSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                    "container": .string(videoState.details.container ?? AppUIStrings.videoInfoUnavailableValue),
+                    "codec": .string(videoState.details.codec ?? AppUIStrings.videoInfoUnknownValue),
+                    "bitrate_bps": .int(videoState.details.bitrate ?? 0),
+                    "audio": .string(videoState.details.audioSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                    "audio_format": .string(videoState.details.audioFormat ?? AppUIStrings.videoInfoUnavailableValue),
+                    "audio_sample_rate_hz": .double(videoState.details.audioSampleRate ?? 0),
+                    "audio_bit_depth": .int(videoState.details.audioBitDepth ?? 0),
+                    "audio_channels": .int(videoState.details.audioChannels ?? 0),
+                    "audio_bitrate_bps": .int(videoState.details.audioBitrate ?? 0),
+                    "pixel_format": .string(videoState.details.pixelFormat ?? AppUIStrings.videoInfoUnavailableValue),
+                    "chroma": .string(videoState.details.chromaSubsampling ?? AppUIStrings.videoInfoUnavailableValue),
+                    "color_primaries": .string(videoState.details.colorPrimaries ?? AppUIStrings.videoInfoUnavailableValue),
+                    "transfer": .string(videoState.details.transferFunction ?? AppUIStrings.videoInfoUnavailableValue),
+                    "ycbcr_matrix": .string(videoState.details.yCbCrMatrix ?? AppUIStrings.videoInfoUnavailableValue),
+                    "hdr": .string(videoState.details.hdrSummary ?? AppUIStrings.videoInfoUnavailableValue),
+                    "metadata_status": .string("resolved"),
+                    "status": .string("ok")
+                ],
+                uniquingKeysWith: { _, new in new }
+            )
+            let snapshot = videoState.videoInfoDiagnosticSnapshot(for: nleTimelineClips)
+            fields["displayed_row_count"] = .int(snapshot.displayedRows.count)
+            fields["displayed_rows"] = .string(snapshot.encodedDisplayedRows)
+        }
         logAutomation(
             "video_info_opened",
-            fields: [
-                "filename": .string(videoState.sourceName),
-                "duration": .double(videoState.durationFrameTime),
-                "fps": .double(videoState.normalizedFPS),
-                "total_frames": .int(videoState.totalFrames),
-                "resolution": .string(videoState.sourceInfoText),
-                "recorded": .string(videoState.details.recordedDate ?? AppUIStrings.videoInfoUnavailableValue),
-                "created": .string(videoState.details.createdDate ?? AppUIStrings.videoInfoUnavailableValue),
-                "imported": .string(videoState.details.importedDate ?? AppUIStrings.videoInfoUnavailableValue),
-                "modified": .string(videoState.details.modifiedDate ?? AppUIStrings.videoInfoUnavailableValue),
-                "file_size_bytes": .int(Int(videoState.details.fileSizeBytes ?? 0)),
-                "camera": .string(videoState.details.cameraSummary ?? AppUIStrings.videoInfoUnavailableValue),
-                "location": .string(videoState.details.locationSummary ?? AppUIStrings.videoInfoUnavailableValue),
-                "container": .string(videoState.details.container ?? AppUIStrings.videoInfoUnavailableValue),
-                "codec": .string(videoState.details.codec ?? AppUIStrings.videoInfoUnknownValue),
-                "bitrate_bps": .int(videoState.details.bitrate ?? 0),
-                "audio": .string(videoState.details.audioSummary ?? AppUIStrings.videoInfoUnavailableValue),
-                "audio_format": .string(videoState.details.audioFormat ?? AppUIStrings.videoInfoUnavailableValue),
-                "audio_sample_rate_hz": .double(videoState.details.audioSampleRate ?? 0),
-                "audio_bit_depth": .int(videoState.details.audioBitDepth ?? 0),
-                "audio_channels": .int(videoState.details.audioChannels ?? 0),
-                "audio_bitrate_bps": .int(videoState.details.audioBitrate ?? 0),
-                "pixel_format": .string(videoState.details.pixelFormat ?? AppUIStrings.videoInfoUnavailableValue),
-                "chroma": .string(videoState.details.chromaSubsampling ?? AppUIStrings.videoInfoUnavailableValue),
-                "color_primaries": .string(videoState.details.colorPrimaries ?? AppUIStrings.videoInfoUnavailableValue),
-                "transfer": .string(videoState.details.transferFunction ?? AppUIStrings.videoInfoUnavailableValue),
-                "ycbcr_matrix": .string(videoState.details.yCbCrMatrix ?? AppUIStrings.videoInfoUnavailableValue),
-                "hdr": .string(videoState.details.hdrSummary ?? AppUIStrings.videoInfoUnavailableValue),
-                "status": .string("ok")
-            ]
+            fields: fields
         )
     }
 

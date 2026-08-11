@@ -13,6 +13,42 @@ struct VideoInfoDetailSection: Equatable, Identifiable {
     let rows: [VideoInfoDetailRow]
 }
 
+/// Stable diagnostic projection of the exact rows rendered by the video-info
+/// popup. Logging this projection instead of rebuilding fields from
+/// `videoState.details` keeps a reopened project's visible card and device log
+/// on the same resolved metadata snapshot.
+struct VideoInfoDiagnosticSnapshot: Equatable {
+    struct DisplayedRow: Codable, Equatable {
+        let sectionID: String
+        let rowID: String
+        let value: String
+    }
+
+    let displayedRows: [DisplayedRow]
+
+    init(sections: [VideoInfoDetailSection]) {
+        displayedRows = sections.flatMap { section in
+            section.rows.map { row in
+                DisplayedRow(
+                    sectionID: section.id,
+                    rowID: row.id,
+                    value: row.value
+                )
+            }
+        }
+    }
+
+    var encodedDisplayedRows: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(displayedRows),
+              let value = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
+        return value
+    }
+}
+
 nonisolated enum VideoCanvasResolutionPreset: String, CaseIterable, Codable, Equatable, Identifiable, Sendable {
     case source
     case sd480
@@ -853,6 +889,18 @@ struct VideoPresentationState: Equatable {
                 )
             )
         }
+    }
+
+    func videoInfoDiagnosticSnapshot(
+        for clips: [AISSProjectMappedClip],
+        sourceMetadata: [String: VideoInfoSourceMetadataEntry] = [:]
+    ) -> VideoInfoDiagnosticSnapshot {
+        VideoInfoDiagnosticSnapshot(
+            sections: multiclipVideoInfoDetailSections(
+                for: clips,
+                sourceMetadata: sourceMetadata
+            )
+        )
     }
 
     /// Single-source sections, filled from the popup's own source read when the

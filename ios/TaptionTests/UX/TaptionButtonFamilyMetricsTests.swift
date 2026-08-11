@@ -233,8 +233,8 @@ struct TaptionButtonFamilyMetricsTests {
             )
         )
         #expect(settings.contains(".frame(maxHeight: resolvedTabContentHeight"))
-        #expect(settings.contains("let footerSupplementalInset = max(0, 14 - panelInset)"))
-        #expect(settings.contains(".padding(.bottom, footerSupplementalInset)"))
+        #expect(settings.contains("popupLayout.footerSupplementalInset"))
+        #expect(settings.contains(".padding(.bottom, popupLayout.footerSupplementalInset)"))
         #expect(settings.contains(".layoutPriority(1)"))
     }
 

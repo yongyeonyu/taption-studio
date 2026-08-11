@@ -1,6 +1,13 @@
 import Foundation
+import TaptionCoreEngine
 
 #if DEBUG
+
+private struct BetaDeviceTestSpeakerGroundTruth {
+    let expectedSubtitles: [SubtitleSegment]?
+    let status: String
+    let sidecarFilename: String
+}
 
 extension ContentViewModel {
     func performSpeakerDiarizationBetaDeviceTest(
@@ -8,16 +15,49 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        let originalSelectedEngine = selectedSpeakerDiarizationEngine
+        let requestedEngine = configuration.speakerDiarizationEngine
+            ?? originalSelectedEngine
+        if configuration.speakerDiarizationEngine != nil {
+            _ = setSelectedSpeakerDiarizationEngine(requestedEngine)
+        }
+        defer {
+            if configuration.speakerDiarizationEngine != nil {
+                SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
+                    originalSelectedEngine
+                )
+            }
+        }
+        let effectiveEngine = effectiveSpeakerDiarizationEngine
+        let engineOverrideHonored = configuration.speakerDiarizationEngine == nil
+            || requestedEngine == effectiveEngine
+        let engineDescriptor = SpeakerDiarizationEngineCatalog.descriptor(
+            for: effectiveEngine
+        )
+
         var startedFields = betaDeviceTestFields(configuration: configuration)
         startedFields["workflow"] = .string("speaker_diarization")
-        startedFields["engine"] = .string("on_device_acoustic_window_cluster_v2")
+        startedFields["requested_engine"] = .string(requestedEngine.rawValue)
+        startedFields["effective_engine"] = .string(effectiveEngine.rawValue)
+        startedFields["engine_override_honored"] = .bool(engineOverrideHonored)
         startedFields["analysis_window_sec"] = .double(
             OnDeviceSpeakerDiarizer.analysisWindowSeconds
         )
         startedFields["analysis_hop_sec"] = .double(
             OnDeviceSpeakerDiarizer.analysisWindowHopSeconds
         )
-        startedFields["external_model"] = .bool(false)
+        startedFields["external_model"] = .bool(
+            engineDescriptor?.requiresModelDownload ?? false
+        )
+        startedFields["engine_package_version"] = .string(
+            engineDescriptor?.packageVersion ?? ""
+        )
+        startedFields["engine_model_license"] = .string(
+            engineDescriptor?.modelLicense ?? ""
+        )
+        startedFields["requires_ground_truth"] = .bool(
+            configuration.requiresSpeakerDiarizationGroundTruth
+        )
         startedFields["cloud_upload"] = .bool(false)
         startedFields["status"] = .string("running")
         logAutomation("beta_device_test_speaker_diarization_started", fields: startedFields)
@@ -39,19 +79,33 @@ extension ContentViewModel {
                 && $0.end > $0.start
                 && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+        let groundTruth = resolveBetaDeviceTestSpeakerGroundTruth(
+            pairedSubtitleURL: configuration.pairedSubtitleURL,
+            sourceSubtitles: sourceSubtitles
+        )
         let sourceStart = sourceSubtitles.map(\.start).min() ?? 0
         let sourceEnd = sourceSubtitles.map(\.end).max() ?? 0
-        let isRequiredLongFixture = mediaMetadata.duration >= 1_790
+        let isLegacyLongFixture = mediaMetadata.duration >= 1_790
             && sourceSubtitles.count == 1_000
             && preparedMedia.usedPairedSubtitle
+        let fixtureContractPassed = configuration.requiresSpeakerDiarizationGroundTruth
+            ? preparedMedia.usedPairedSubtitle && groundTruth.expectedSubtitles != nil
+            : isLegacyLongFixture
         logBetaDeviceTestAssertion(
-            "speaker_diarization_30m_1000_fixture",
-            passed: isRequiredLongFixture,
+            "speaker_diarization_fixture_contract",
+            passed: fixtureContractPassed,
             fields: [
+                "fixture_contract": .string(
+                    configuration.requiresSpeakerDiarizationGroundTruth
+                        ? "paired_srt_with_speaker_ground_truth"
+                        : "30m_1000_subtitles"
+                ),
                 "media_filename": .string(configuration.mediaURL.lastPathComponent),
                 "duration_sec": .double(mediaMetadata.duration),
                 "subtitle_count": .int(sourceSubtitles.count),
-                "paired_subtitle_used": .bool(preparedMedia.usedPairedSubtitle)
+                "paired_subtitle_used": .bool(preparedMedia.usedPairedSubtitle),
+                "ground_truth_status": .string(groundTruth.status),
+                "ground_truth_sidecar_filename": .string(groundTruth.sidecarFilename)
             ],
             proofLogger: proofLogger
         )
@@ -68,7 +122,7 @@ extension ContentViewModel {
         let completed = didStart
             && speakerDiarizationTask == nil
             && speakerDiarizationProgress == nil
-            && statusMessage.hasPrefix("Speaker recognition completed:")
+            && speakerDiarizationLastRunSucceeded == true
         let outputSubtitles = subtitles.filter {
             !$0.isGap
                 && $0.end > $0.start
@@ -87,19 +141,92 @@ extension ContentViewModel {
             }
         let speakerRangeValid = !speakerIDs.isEmpty
             && speakerIDs.count <= OnDeviceSpeakerDiarizer.maximumSpeakerCount
-            // Derived, never a literal list: the hardcoded ["00","01","02"] here
-            // would have failed this device gate the moment the cap reached S4.
             && speakerIDs.allSatisfy { id in
                 SpeakerPresentation.slots
                     .prefix(OnDeviceSpeakerDiarizer.maximumSpeakerCount)
                     .contains { $0.id == id }
             }
-        let passed = isRequiredLongFixture
+
+        let qualitySamples = groundTruth.expectedSubtitles.map {
+            SpeakerDiarizationQualityEvaluator.samples(
+                expectedSubtitles: $0,
+                actualSubtitles: outputSubtitles
+            )
+        } ?? []
+        let qualityMetrics = SpeakerDiarizationQualityEvaluator.evaluate(qualitySamples)
+        let groundTruthMeasurementReady = qualityMetrics.map {
+            $0.labeledSampleCount > 0 && $0.expectedSpeakerCount >= 2
+        } ?? false
+        let groundTruthRequirementPassed = configuration
+            .requiresSpeakerDiarizationGroundTruth
+                ? groundTruthMeasurementReady
+                : true
+
+        var qualityFields: [String: AutomationLogValue] = [
+            "requested_engine": .string(requestedEngine.rawValue),
+            "effective_engine": .string(effectiveEngine.rawValue),
+            "engine_override_honored": .bool(engineOverrideHonored),
+            "ground_truth_required": .bool(
+                configuration.requiresSpeakerDiarizationGroundTruth
+            ),
+            "ground_truth_status": .string(groundTruth.status),
+            "ground_truth_measurement_ready": .bool(groundTruthMeasurementReady),
+            "ground_truth_sidecar_filename": .string(groundTruth.sidecarFilename)
+        ]
+        if let qualityMetrics {
+            qualityFields["labeled_sample_count"] = .int(qualityMetrics.labeledSampleCount)
+            qualityFields["assigned_sample_count"] = .int(qualityMetrics.assignedSampleCount)
+            qualityFields["unassigned_sample_count"] = .int(qualityMetrics.unassignedSampleCount)
+            qualityFields["expected_speaker_count"] = .int(qualityMetrics.expectedSpeakerCount)
+            qualityFields["actual_speaker_count"] = .int(qualityMetrics.actualSpeakerCount)
+            qualityFields["permutation_invariant_correct_count"] = .int(
+                qualityMetrics.permutationInvariantCorrectCount
+            )
+            qualityFields["permutation_invariant_accuracy"] = .double(
+                qualityMetrics.permutationInvariantAccuracy
+            )
+            qualityFields["false_merge_count"] = .int(qualityMetrics.falseMergeCount)
+            qualityFields["false_merge_rate"] = .double(qualityMetrics.falseMergeRate)
+            qualityFields["false_split_count"] = .int(qualityMetrics.falseSplitCount)
+            qualityFields["false_split_rate"] = .double(qualityMetrics.falseSplitRate)
+            qualityFields["expected_to_actual_mapping"] = .string(
+                qualityMetrics.expectedToActualSpeakerMapping
+                    .map { "\($0.key)=\($0.value)" }
+                    .sorted()
+                    .joined(separator: ",")
+            )
+        }
+        if let runEvidence = speakerDiarizationLastRunEvidence {
+            qualityFields["cluster_score"] = .double(runEvidence.clusterScore)
+            qualityFields["separation_confidence"] = .string(
+                runEvidence.separationConfidence.rawValue
+            )
+            qualityFields["selected_cluster_count"] = .int(
+                runEvidence.selectedClusterCount
+            )
+            qualityFields["minority_window_share"] = .double(
+                runEvidence.minorityWindowShare
+            )
+            for (clusterCount, score) in runEvidence.clusterScoreByCount {
+                qualityFields["cluster_score_k\(clusterCount)"] = .double(score)
+            }
+        }
+        logBetaDeviceTestAssertion(
+            "speaker_diarization_ground_truth_quality",
+            passed: groundTruthRequirementPassed,
+            fields: qualityFields,
+            proofLogger: proofLogger
+        )
+
+        let passed = fixtureContractPassed
+            && engineOverrideHonored
             && completed
             && observedProgress
+            && speakerDiarizationLastRunEvidence != nil
             && timingEnvelopePreserved
             && everyOutputAssigned
             && speakerRangeValid
+            && groundTruthRequirementPassed
 
         logBetaDeviceTestAssertion(
             "speaker_diarization_completed_assignments",
@@ -130,6 +257,9 @@ extension ContentViewModel {
 
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("speaker_diarization")
+        completedFields["requested_engine"] = .string(requestedEngine.rawValue)
+        completedFields["effective_engine"] = .string(effectiveEngine.rawValue)
+        completedFields["engine_override_honored"] = .bool(engineOverrideHonored)
         completedFields["elapsed_sec"] = .double(
             ProcessInfo.processInfo.systemUptime - startedUptime
         )
@@ -140,11 +270,80 @@ extension ContentViewModel {
         completedFields["speaker_count"] = .int(speakerIDs.count)
         completedFields["observed_progress"] = .bool(observedProgress)
         completedFields["timing_envelope_preserved"] = .bool(timingEnvelopePreserved)
+        completedFields["ground_truth_measurement_ready"] = .bool(
+            groundTruthMeasurementReady
+        )
+        if let qualityMetrics {
+            completedFields["permutation_invariant_accuracy"] = .double(
+                qualityMetrics.permutationInvariantAccuracy
+            )
+            completedFields["false_merge_rate"] = .double(
+                qualityMetrics.falseMergeRate
+            )
+            completedFields["false_split_rate"] = .double(
+                qualityMetrics.falseSplitRate
+            )
+        }
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_speaker_diarization_completed", fields: completedFields)
         proofLogger.log("beta_device_test_speaker_diarization_completed", fields: completedFields)
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    private func resolveBetaDeviceTestSpeakerGroundTruth(
+        pairedSubtitleURL: URL?,
+        sourceSubtitles: [SubtitleSegment]
+    ) -> BetaDeviceTestSpeakerGroundTruth {
+        guard let pairedSubtitleURL else {
+            return BetaDeviceTestSpeakerGroundTruth(
+                expectedSubtitles: nil,
+                status: "paired_subtitle_missing",
+                sidecarFilename: ""
+            )
+        }
+        let sidecarURL = SubtitleMetadataSidecar.sidecarURL(forSRTURL: pairedSubtitleURL)
+        do {
+            guard let sidecar = try SubtitleMetadataSidecar.loadIfPresent(
+                alongside: pairedSubtitleURL
+            ) else {
+                return BetaDeviceTestSpeakerGroundTruth(
+                    expectedSubtitles: nil,
+                    status: "sidecar_missing",
+                    sidecarFilename: sidecarURL.lastPathComponent
+                )
+            }
+            let application = sidecar.applying(to: sourceSubtitles)
+            guard application.didApplySegmentMetadata else {
+                return BetaDeviceTestSpeakerGroundTruth(
+                    expectedSubtitles: nil,
+                    status: "sidecar_shape_mismatch",
+                    sidecarFilename: sidecarURL.lastPathComponent
+                )
+            }
+            let samples = SpeakerDiarizationQualityEvaluator.samples(
+                expectedSubtitles: application.subtitles,
+                actualSubtitles: application.subtitles
+            )
+            guard !samples.isEmpty else {
+                return BetaDeviceTestSpeakerGroundTruth(
+                    expectedSubtitles: nil,
+                    status: "speaker_labels_missing",
+                    sidecarFilename: sidecarURL.lastPathComponent
+                )
+            }
+            return BetaDeviceTestSpeakerGroundTruth(
+                expectedSubtitles: application.subtitles,
+                status: "matched",
+                sidecarFilename: sidecarURL.lastPathComponent
+            )
+        } catch {
+            return BetaDeviceTestSpeakerGroundTruth(
+                expectedSubtitles: nil,
+                status: "sidecar_unreadable",
+                sidecarFilename: sidecarURL.lastPathComponent
+            )
+        }
     }
 }
 #endif

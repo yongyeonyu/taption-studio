@@ -27,6 +27,200 @@ nonisolated struct SpeakerDiarizationAssignment: Equatable, Sendable {
     }
 }
 
+/// One labeled unit for engine-independent diarization quality measurement.
+/// Speaker ids are categorical: an engine may call the same two voices S1/S2
+/// or S2/S1, so quality must be scored after the best one-to-one id mapping.
+nonisolated struct SpeakerDiarizationQualitySample: Equatable, Sendable {
+    let expectedSpeakerID: String
+    let actualSpeakerID: String?
+}
+
+nonisolated struct SpeakerDiarizationQualityMetrics: Equatable, Sendable {
+    let labeledSampleCount: Int
+    let assignedSampleCount: Int
+    let unassignedSampleCount: Int
+    let expectedSpeakerCount: Int
+    let actualSpeakerCount: Int
+    let permutationInvariantCorrectCount: Int
+    let permutationInvariantAccuracy: Double
+    let falseMergeCount: Int
+    let falseMergeRate: Double
+    let falseSplitCount: Int
+    let falseSplitRate: Double
+    let expectedToActualSpeakerMapping: [String: String]
+}
+
+/// Pure scoring seam used by the physical-device A/B harness. It measures
+/// actual speaker identity separation without treating arbitrary cluster ids as
+/// names, and reports merge and split failures separately so two engines with
+/// the same headline accuracy remain distinguishable.
+nonisolated enum SpeakerDiarizationQualityEvaluator {
+    private struct MatchingState: Hashable {
+        let expectedIndex: Int
+        let usedActualMask: UInt64
+    }
+
+    static func evaluate(
+        _ samples: [SpeakerDiarizationQualitySample]
+    ) -> SpeakerDiarizationQualityMetrics? {
+        let labeled = samples.compactMap { sample -> SpeakerDiarizationQualitySample? in
+            let expected = sample.expectedSpeakerID
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !expected.isEmpty else { return nil }
+            let actual = sample.actualSpeakerID?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return SpeakerDiarizationQualitySample(
+                expectedSpeakerID: expected,
+                actualSpeakerID: actual?.isEmpty == false ? actual : nil
+            )
+        }
+        guard !labeled.isEmpty else { return nil }
+
+        let expectedIDs = Set(labeled.map(\.expectedSpeakerID)).sorted()
+        let actualIDs = Set(labeled.compactMap(\.actualSpeakerID)).sorted()
+        guard actualIDs.count < UInt64.bitWidth else { return nil }
+
+        var overlap: [String: [String: Int]] = [:]
+        for sample in labeled {
+            guard let actual = sample.actualSpeakerID else { continue }
+            overlap[sample.expectedSpeakerID, default: [:]][actual, default: 0] += 1
+        }
+
+        var memo: [MatchingState: Int] = [:]
+        func maximumMatch(_ expectedIndex: Int, _ usedActualMask: UInt64) -> Int {
+            guard expectedIndex < expectedIDs.count else { return 0 }
+            let state = MatchingState(
+                expectedIndex: expectedIndex,
+                usedActualMask: usedActualMask
+            )
+            if let cached = memo[state] { return cached }
+            var best = maximumMatch(expectedIndex + 1, usedActualMask)
+            let expected = expectedIDs[expectedIndex]
+            for actualIndex in actualIDs.indices {
+                let bit = UInt64(1) << UInt64(actualIndex)
+                guard usedActualMask & bit == 0 else { continue }
+                best = max(
+                    best,
+                    (overlap[expected]?[actualIDs[actualIndex]] ?? 0)
+                        + maximumMatch(expectedIndex + 1, usedActualMask | bit)
+                )
+            }
+            memo[state] = best
+            return best
+        }
+
+        let correctCount = maximumMatch(0, 0)
+        var mapping: [String: String] = [:]
+        var usedActualMask: UInt64 = 0
+        for expectedIndex in expectedIDs.indices {
+            let target = maximumMatch(expectedIndex, usedActualMask)
+            let expected = expectedIDs[expectedIndex]
+            for actualIndex in actualIDs.indices {
+                let bit = UInt64(1) << UInt64(actualIndex)
+                guard usedActualMask & bit == 0 else { continue }
+                let count = overlap[expected]?[actualIDs[actualIndex]] ?? 0
+                guard count > 0,
+                      count + maximumMatch(expectedIndex + 1, usedActualMask | bit)
+                        == target else { continue }
+                mapping[expected] = actualIDs[actualIndex]
+                usedActualMask |= bit
+                break
+            }
+        }
+
+        let assignedCount = labeled.reduce(into: 0) { count, sample in
+            if sample.actualSpeakerID != nil { count += 1 }
+        }
+        var falseMergeCount = 0
+        for actual in actualIDs {
+            let expectedCounts = Dictionary(
+                grouping: labeled.filter { $0.actualSpeakerID == actual },
+                by: \.expectedSpeakerID
+            ).mapValues(\.count)
+            falseMergeCount += expectedCounts.values.reduce(0, +)
+                - (expectedCounts.values.max() ?? 0)
+        }
+        var falseSplitCount = 0
+        for expected in expectedIDs {
+            let actualCounts = Dictionary(
+                grouping: labeled.filter {
+                    $0.expectedSpeakerID == expected && $0.actualSpeakerID != nil
+                },
+                by: { $0.actualSpeakerID! }
+            ).mapValues(\.count)
+            falseSplitCount += actualCounts.values.reduce(0, +)
+                - (actualCounts.values.max() ?? 0)
+        }
+
+        let labeledCount = labeled.count
+        return SpeakerDiarizationQualityMetrics(
+            labeledSampleCount: labeledCount,
+            assignedSampleCount: assignedCount,
+            unassignedSampleCount: labeledCount - assignedCount,
+            expectedSpeakerCount: expectedIDs.count,
+            actualSpeakerCount: actualIDs.count,
+            permutationInvariantCorrectCount: correctCount,
+            permutationInvariantAccuracy: Double(correctCount) / Double(labeledCount),
+            falseMergeCount: falseMergeCount,
+            falseMergeRate: assignedCount > 0
+                ? Double(falseMergeCount) / Double(assignedCount)
+                : 0,
+            falseSplitCount: falseSplitCount,
+            falseSplitRate: assignedCount > 0
+                ? Double(falseSplitCount) / Double(assignedCount)
+                : 0,
+            expectedToActualSpeakerMapping: mapping
+        )
+    }
+
+    static func samples(
+        expectedSubtitles: [SubtitleSegment],
+        actualSubtitles: [SubtitleSegment]
+    ) -> [SpeakerDiarizationQualitySample] {
+        let actualByID = Dictionary(
+            actualSubtitles.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return expectedSubtitles.flatMap { expected -> [SpeakerDiarizationQualitySample] in
+            let lineCount = max(1, SubtitleLineDisplayPolicy.displayLines(for: expected).count)
+            let expectedAssignments = expected.resolvedSpeakerLineAssignments(
+                lineCount: lineCount
+            )
+            let actualAssignments = actualByID[expected.id]?
+                .resolvedSpeakerLineAssignments(lineCount: lineCount)
+                ?? Array(repeating: nil, count: lineCount)
+            return expectedAssignments.indices.compactMap { lineIndex in
+                guard let expectedID = SpeakerPresentation.normalizedID(
+                    expectedAssignments[lineIndex]
+                ) else { return nil }
+                let actualID = actualAssignments.indices.contains(lineIndex)
+                    ? SpeakerPresentation.normalizedID(actualAssignments[lineIndex])
+                    : nil
+                return SpeakerDiarizationQualitySample(
+                    expectedSpeakerID: expectedID,
+                    actualSpeakerID: actualID
+                )
+            }
+        }
+    }
+}
+
+nonisolated struct SpeakerDiarizationRunEvidence: Equatable, Sendable {
+    let clusterScore: Double
+    let clusterScoreByCount: [Int: Double]
+    let separationConfidence: SpeakerDiarizationSeparationConfidence
+    let selectedClusterCount: Int
+    let minorityWindowShare: Double
+
+    init(result: SpeakerDiarizationAnalysisResult) {
+        self.clusterScore = result.clusterScore
+        self.clusterScoreByCount = result.clusterScoreByCount
+        self.separationConfidence = result.separationConfidence
+        self.selectedClusterCount = result.selectedClusterCount
+        self.minorityWindowShare = result.minorityWindowShare
+    }
+}
+
 /// How much this run trusts the multi-speaker split it produced.
 ///
 /// The old contract was binary — a run either cleared the silhouette gate or

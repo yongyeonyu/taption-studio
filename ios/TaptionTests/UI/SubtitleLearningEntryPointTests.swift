@@ -17,8 +17,11 @@ struct SubtitleLearningEntryPointTests {
 
     /// Hosts a SwiftUI view in a key window and pumps the run loop briefly so
     /// onAppear-driven content settles before the accessibility sweep.
-    private func host<Content: View>(_ content: Content) -> UIWindow {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 700))
+    private func host<Content: View>(
+        _ content: Content,
+        size: CGSize = CGSize(width: 800, height: 700)
+    ) -> UIWindow {
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = UIHostingController(rootView: content)
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
@@ -149,6 +152,62 @@ struct SubtitleLearningEntryPointTests {
         let hostedView = window.rootViewController?.view
         #expect(hostedView != nil)
         #expect(hostedView?.subviews.isEmpty == false)
+    }
+
+    @Test func subtitleLearningHostInstantiatesInSharedCompactAndRegularLayouts() {
+        let captions = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "안녕하세요")
+        ]
+        let hostView = SubtitleLearningHostView(
+            captions: captions,
+            subtitleSourceRevision: 1,
+            currentLanguageTag: "ko-KR",
+            onApplyWordCorrections: { _ in },
+            onInstallBilingualTrack: { _, _, _ in true },
+            onDismiss: {}
+        )
+
+        let compactWindow = host(
+            hostView.environment(\.horizontalSizeClass, .compact),
+            size: CGSize(width: 393, height: 852)
+        )
+        #expect(compactWindow.rootViewController?.view.subviews.isEmpty == false)
+
+        let regularWindow = host(
+            hostView.environment(\.horizontalSizeClass, .regular),
+            size: CGSize(width: 1_366, height: 1_024)
+        )
+        #expect(regularWindow.rootViewController?.view.subviews.isEmpty == false)
+    }
+
+    @Test func settingsAndLearningUseTheSamePopupLayoutAndChromeOwners() throws {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let iosDirectory = testFile
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let settingsSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+            ),
+            encoding: .utf8
+        )
+        let learningSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        for source in [settingsSource, learningSource] {
+            #expect(source.contains("PopupViewportPolicy.primaryEditorLayout("))
+            #expect(source.contains("PrimaryEditorPopupScrim("))
+            #expect(source.contains(".taptionMainScreenPopupChrome(palette:"))
+            #expect(source.contains("popupLayout.panelInset"))
+            #expect(source.contains("popupLayout.stackSpacing"))
+        }
+        #expect(learningSource.contains("horizontalSizeClass == .compact"))
+        #expect(!learningSource.contains("EditorSettingsPopupView.Metrics.regularPopup"))
     }
 
     @Test func correctionNoteDestinationRestoresNavigationAndUsesPopupPalette() throws {

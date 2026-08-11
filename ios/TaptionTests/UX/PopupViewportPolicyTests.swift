@@ -26,6 +26,33 @@ struct PopupViewportPolicyTests {
         )
     }
 
+    @Test func primaryEditorLayoutResolvesOneSharedRegularAndCompactContract() {
+        let regular = PopupViewportPolicy.primaryEditorLayout(
+            compact: false,
+            viewport: CGSize(width: 1_366, height: 1_024)
+        )
+        #expect(regular.preferredSize == CGSize(width: 720, height: 640))
+        #expect(regular.panelSize == regular.preferredSize)
+        #expect(!regular.isViewportConstrained)
+        #expect(regular.panelInset == 5)
+        #expect(regular.stackSpacing == 8)
+        #expect(regular.headerHeight == TaptionControlMetrics.minimumTouchTargetHeight)
+        #expect(regular.footerControlHeight == TaptionControlMetrics.minimumTouchTargetHeight)
+        #expect(regular.footerSupplementalInset == 9)
+
+        let compact = PopupViewportPolicy.primaryEditorLayout(
+            compact: true,
+            viewport: CGSize(width: 393, height: 852)
+        )
+        #expect(compact.preferredSize == CGSize(width: 390, height: 638))
+        #expect(compact.panelSize == CGSize(width: 369, height: 638))
+        #expect(compact.isViewportConstrained)
+        #expect(compact.panelInset == 4)
+        #expect(compact.stackSpacing == 4)
+        #expect(compact.footerSupplementalInset == 10)
+        #expect(compact.flexibleContentHeight(preferred: 366) == 334)
+    }
+
     @Test func preservesPreferredPanelOnLargeViewport() {
         #expect(
             PopupViewportPolicy.panelSize(

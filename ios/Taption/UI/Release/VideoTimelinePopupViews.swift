@@ -159,7 +159,15 @@ struct VideoInfoDetailPopupView: View {
                 presentationToken: presentationToken,
                 keyboardHeight: keyboardHeight
             )
-            sourceMetadataStore.load(resolveSourceReferences())
+            sourceMetadataStore.load(
+                resolveSourceReferences(),
+                reconciliationSnapshot: { entries in
+                    videoState.videoInfoDiagnosticSnapshot(
+                        for: nleTimelineClips,
+                        sourceMetadata: entries
+                    )
+                }
+            )
         }
         .onDisappear {
             sourceMetadataStore.cancelPendingLoads()

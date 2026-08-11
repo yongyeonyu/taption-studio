@@ -7,6 +7,7 @@ import Translation
 struct SubtitleLearningHostView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let captions: [SubtitleSegment]
     let subtitleSourceRevision: Int
     let currentLanguageTag: String?
@@ -62,21 +63,19 @@ struct SubtitleLearningHostView: View {
         NavigationStack {
             GeometryReader { proxy in
                 let palette = editorInterfaceSettings.palette
-                let panelSize = PopupViewportPolicy.panelSize(
-                    preferred: CGSize(
-                        width: EditorSettingsPopupView.Metrics.regularPopupWidth,
-                        height: EditorSettingsPopupView.Metrics.regularPopupHeight
-                    ),
+                let popupLayout = PopupViewportPolicy.primaryEditorLayout(
+                    compact: horizontalSizeClass == .compact,
                     viewport: proxy.size
                 )
 
                 ZStack {
-                    palette.overlayScrim
-                        .ignoresSafeArea()
-                        .onTapGesture(perform: onDismiss)
+                    PrimaryEditorPopupScrim(
+                        color: palette.overlayScrim,
+                        onDismiss: onDismiss
+                    )
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        learningHeader
+                    VStack(alignment: .leading, spacing: popupLayout.stackSpacing) {
+                        learningHeader(compact: popupLayout.compact)
 
                         SubtitleLearningView(
                             model: model,
@@ -86,15 +85,16 @@ struct SubtitleLearningHostView: View {
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        bilingualExportCard
+                        bilingualExportCard(compact: popupLayout.compact)
                     }
-                    .padding(8)
+                    .padding(popupLayout.panelInset)
                     .frame(
-                        width: panelSize.width,
-                        height: panelSize.height,
+                        width: popupLayout.panelSize.width,
+                        height: popupLayout.panelSize.height,
                         alignment: .topLeading
                     )
                     .taptionMainScreenPopupChrome(palette: palette)
+                    .accessibilityIdentifier("panel.subtitle_learning")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -115,88 +115,93 @@ struct SubtitleLearningHostView: View {
         .accessibilityIdentifier("popup.subtitle_learning")
     }
 
-    private var learningHeader: some View {
-        HStack(spacing: 8) {
-            Text(appUILocalization.text("Subtitle Learning"))
-                .font(.system(
-                    size: TaptionTypographyMetrics.screenTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+    @ViewBuilder
+    private func learningHeader(compact: Bool) -> some View {
+        if compact {
+            VStack(spacing: PopupViewportPolicy.primaryEditorConstrainedStackSpacing) {
+                learningTitleAndClose
 
-            Spacer(minLength: 0)
-
-            learningHeaderButton(
-                title: appUILocalization.text("Re-apply Corrections"),
-                accessibilityID: "button.subtitle_learning.reapply"
-            ) {
-                onApplyWordCorrections(currentLanguageTag)
+                HStack(spacing: PopupViewportPolicy.primaryEditorConstrainedStackSpacing) {
+                    learningActions
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
+        } else {
+            HStack(spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+                learningTitle
 
-            learningHeaderButton(
-                title: appUILocalization.text("Correction Note"),
-                accessibilityID: "button.subtitle_learning.correction_note.header"
-            ) {
-                showsCorrectionNote = true
-            }
+                Spacer(minLength: 0)
 
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(
-                        width: TaptionControlMetrics.minimumTouchTargetHeight,
-                        height: TaptionControlMetrics.minimumTouchTargetHeight
-                    )
+                learningActions
+                learningCloseButton
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
-            .accessibilityLabel(appUILocalization.text("Close"))
-            .accessibilityIdentifier("button.subtitle_learning.close")
+            .frame(height: PopupViewportPolicy.primaryEditorHeaderHeight)
         }
     }
 
-    private var bilingualExportCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                TextField(
-                    appUILocalization.text("Translation target (for example, en or ja)"),
-                    text: $translationTarget
-                )
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .regular
-                ))
-                .padding(.horizontal, 10)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .background(editorInterfaceSettings.palette.subtleControlFill)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
+    private var learningTitleAndClose: some View {
+        HStack(spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+            learningTitle
+            Spacer(minLength: 0)
+            learningCloseButton
+        }
+        .frame(height: PopupViewportPolicy.primaryEditorHeaderHeight)
+    }
 
-                Button(appUILocalization.text("Prepare Bilingual Export")) {
-                    prepareTranslation()
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .padding(.horizontal, 12)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
+    private var learningTitle: some View {
+        Text(appUILocalization.text("Subtitle Learning"))
+            .font(.system(
+                size: TaptionControlMetrics.popupTitleFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+    }
+
+    @ViewBuilder
+    private var learningActions: some View {
+        learningHeaderButton(
+            title: appUILocalization.text("Re-apply Corrections"),
+            accessibilityID: "button.subtitle_learning.reapply"
+        ) {
+            onApplyWordCorrections(currentLanguageTag)
+        }
+
+        learningHeaderButton(
+            title: appUILocalization.text("Correction Note"),
+            accessibilityID: "button.subtitle_learning.correction_note.header"
+        ) {
+            showsCorrectionNote = true
+        }
+    }
+
+    private var learningCloseButton: some View {
+        Button(action: onDismiss) {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(
+                    width: PopupViewportPolicy.primaryEditorHeaderHeight,
+                    height: PopupViewportPolicy.primaryEditorHeaderHeight
                 )
-                .accessibilityIdentifier("button.subtitle_learning.prepare_bilingual")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
+        .accessibilityLabel(appUILocalization.text("Close"))
+        .accessibilityIdentifier("button.subtitle_learning.close")
+    }
+
+    @ViewBuilder
+    private func bilingualExportCard(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+            if compact {
+                VStack(spacing: PopupViewportPolicy.primaryEditorConstrainedStackSpacing) {
+                    translationTargetField
+                    prepareBilingualButton(expandsWidth: true)
+                }
+            } else {
+                HStack(spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+                    translationTargetField
+                    prepareBilingualButton(expandsWidth: false)
+                }
             }
 
             Text(appUILocalization.text("Translation is prepared off the editing path. SRT and FCPXML exports keep the original line above the translated line."))
@@ -215,7 +220,7 @@ struct SubtitleLearningHostView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
         }
-        .padding(12)
+        .padding(TaptionDesignMetrics.standardSpacing)
         .background(editorInterfaceSettings.palette.chromeWash(0.035))
         .clipShape(
             RoundedRectangle(
@@ -225,6 +230,51 @@ struct SubtitleLearningHostView: View {
         )
     }
 
+    private var translationTargetField: some View {
+        TextField(
+            appUILocalization.text("Translation target (for example, en or ja)"),
+            text: $translationTarget
+        )
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .regular
+        ))
+        .padding(.horizontal, 10)
+        .frame(height: PopupViewportPolicy.primaryEditorFooterControlHeight)
+        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+    }
+
+    private func prepareBilingualButton(expandsWidth: Bool) -> some View {
+        Button(appUILocalization.text("Prepare Bilingual Export")) {
+            prepareTranslation()
+        }
+        .buttonStyle(.plain)
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
+        .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+        .frame(maxWidth: expandsWidth ? .infinity : nil)
+        .frame(height: PopupViewportPolicy.primaryEditorFooterControlHeight)
+        .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+        .accessibilityIdentifier("button.subtitle_learning.prepare_bilingual")
+    }
+
     private func learningHeaderButton(
         title: String,
         accessibilityID: String,
@@ -232,13 +282,13 @@ struct SubtitleLearningHostView: View {
     ) -> some View {
         Button(title, action: action)
             .buttonStyle(.plain)
-            .font(.system(
-                size: TaptionTypographyMetrics.buttonFontSize,
-                weight: .semibold
-            ))
+            .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
-            .padding(.horizontal, 10)
-            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+            .padding(
+                .horizontal,
+                TaptionButtonFamily.touchWidgetAction.metrics.horizontalPadding
+            )
+            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
             .background(editorInterfaceSettings.palette.subtleControlFill)
             .clipShape(
                 RoundedRectangle(
@@ -246,6 +296,7 @@ struct SubtitleLearningHostView: View {
                     style: .continuous
                 )
             )
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityIdentifier(accessibilityID)
     }
 

@@ -105,6 +105,8 @@ nonisolated struct BetaDeviceTestConfiguration {
     let sttPlaybackDuringRecognition: Bool
     let stt2ExecutionMode: WhisperRecognitionSTT2ExecutionMode?
     let expectedCodec: MediaCodecVideoCodec?
+    let speakerDiarizationEngine: SpeakerDiarizationEngineID?
+    let requiresSpeakerDiarizationGroundTruth: Bool
 
     nonisolated static func make(
         environment: [String: String],
@@ -228,6 +230,17 @@ nonisolated struct BetaDeviceTestConfiguration {
         )
         let expectedCodec = expectedCodecLabel.map { MediaCodecVideoCodec.from(label: $0) }
             .flatMap { $0 == .unknown ? nil : $0 }
+        let speakerDiarizationEngine = SpeakerDiarizationEngineID.normalized(
+            Self.optionalString(
+                "TAPTION_BETA_DEVICE_TEST_SPEAKER_ENGINE",
+                in: environment
+            )
+        )
+        let requiresSpeakerDiarizationGroundTruth = Self.flag(
+            "TAPTION_BETA_DEVICE_TEST_REQUIRE_SPEAKER_GROUND_TRUTH",
+            in: environment,
+            defaultValue: false
+        )
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -266,7 +279,9 @@ nonisolated struct BetaDeviceTestConfiguration {
             whisperModelID: whisperModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
             stt2ExecutionMode: stt2ExecutionMode,
-            expectedCodec: expectedCodec
+            expectedCodec: expectedCodec,
+            speakerDiarizationEngine: speakerDiarizationEngine,
+            requiresSpeakerDiarizationGroundTruth: requiresSpeakerDiarizationGroundTruth
         )
     }
 
@@ -290,7 +305,9 @@ nonisolated struct BetaDeviceTestConfiguration {
             whisperModelID: whisperModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
             stt2ExecutionMode: stt2ExecutionMode,
-            expectedCodec: expectedCodec
+            expectedCodec: expectedCodec,
+            speakerDiarizationEngine: speakerDiarizationEngine,
+            requiresSpeakerDiarizationGroundTruth: requiresSpeakerDiarizationGroundTruth
         )
     }
 

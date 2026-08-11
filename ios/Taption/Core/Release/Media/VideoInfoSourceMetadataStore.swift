@@ -50,6 +50,7 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
     private var loadTasks: [String: Task<Void, Never>] = [:]
     private var requestedReferences: [VideoInfoUsedSourceReference] = []
     private var didLogLoadDiagnostic = false
+    private var reconciliationSnapshot: (([String: VideoInfoSourceMetadataEntry]) -> VideoInfoDiagnosticSnapshot)?
     private let log: (String, [String: AutomationLogValue]) -> Void
 
     /// Number of per-source counts the diagnostic row spells out before it
@@ -67,7 +68,13 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
     /// Starts one load per not-yet-requested source. Idempotent: re-invoking it
     /// for the same references (SwiftUI re-render, clip list change) never
     /// restarts a load or drops a finished one.
-    func load(_ references: [VideoInfoUsedSourceReference]) {
+    func load(
+        _ references: [VideoInfoUsedSourceReference],
+        reconciliationSnapshot: (([String: VideoInfoSourceMetadataEntry]) -> VideoInfoDiagnosticSnapshot)? = nil
+    ) {
+        if self.reconciliationSnapshot == nil {
+            self.reconciliationSnapshot = reconciliationSnapshot
+        }
         for reference in references {
             guard entries[reference.key] == nil else { continue }
             guard let asset = Self.metadataAsset(for: reference) else {
@@ -109,10 +116,10 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
         loadTasks.removeAll()
     }
 
-    /// One bounded `video_info_source_metadata_loaded` row per popup, emitted
-    /// once every requested source has settled. It is the device-log proof that
-    /// the popup asked for metadata, how much each source answered with, and why
-    /// a source stayed empty.
+    /// One bounded row per popup, emitted once every requested source has
+    /// settled. A popup supplies `reconciliationSnapshot`, which promotes the
+    /// row to `video_info_metadata_reconciled` and attaches the exact values it
+    /// renders. Standalone store callers retain the lower-level load event.
     private func logLoadDiagnosticIfSettled() {
         guard !didLogLoadDiagnostic, !requestedReferences.isEmpty else { return }
         var perSourceResolvedFieldCounts: [Int] = []
@@ -143,24 +150,31 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
         } else {
             status = "partial"
         }
-        log(
-            "video_info_source_metadata_loaded",
-            [
-                "source_count": .int(requestedReferences.count),
-                "loaded_source_count": .int(loadedSourceCount),
-                "unavailable_source_count": .int(unavailableSourceCount),
-                "resolved_field_count": .int(perSourceResolvedFieldCounts.reduce(0, +)),
-                "per_source_resolved_field_counts": .string(
-                    Self.boundedCountList(perSourceResolvedFieldCounts)
-                ),
-                "runtime_asset_source_count": .int(requestedReferences.filter { $0.asset != nil }.count),
-                "non_file_url_source_count": .int(
-                    requestedReferences.filter { $0.url.map { !$0.isFileURL } ?? true }.count
-                ),
-                "reason": .string(firstUnavailableReason ?? "ok"),
-                "status": .string(status)
-            ]
-        )
+        var fields: [String: AutomationLogValue] = [
+            "source_count": .int(requestedReferences.count),
+            "loaded_source_count": .int(loadedSourceCount),
+            "unavailable_source_count": .int(unavailableSourceCount),
+            "resolved_field_count": .int(perSourceResolvedFieldCounts.reduce(0, +)),
+            "per_source_resolved_field_counts": .string(
+                Self.boundedCountList(perSourceResolvedFieldCounts)
+            ),
+            "runtime_asset_source_count": .int(requestedReferences.filter { $0.asset != nil }.count),
+            "non_file_url_source_count": .int(
+                requestedReferences.filter { $0.url.map { !$0.isFileURL } ?? true }.count
+            ),
+            "reason": .string(firstUnavailableReason ?? "ok"),
+            "status": .string(status)
+        ]
+        let event: String
+        if let snapshot = reconciliationSnapshot?(entries) {
+            fields["metadata_status"] = .string(status == "ok" ? "resolved" : status)
+            fields["displayed_row_count"] = .int(snapshot.displayedRows.count)
+            fields["displayed_rows"] = .string(snapshot.encodedDisplayedRows)
+            event = "video_info_metadata_reconciled"
+        } else {
+            event = "video_info_source_metadata_loaded"
+        }
+        log(event, fields)
     }
 
     private static func boundedCountList(_ counts: [Int]) -> String {

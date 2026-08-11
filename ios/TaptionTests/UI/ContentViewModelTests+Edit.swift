@@ -687,6 +687,9 @@ extension ContentViewModelTests {
         #expect(recorder.events.last?.1["transfer"] == .string("BT.709"))
         #expect(recorder.events.last?.1["ycbcr_matrix"] == .string("BT.709 | Video range"))
         #expect(recorder.events.last?.1["hdr"] == .string("SDR"))
+        #expect(recorder.events.last?.1["metadata_status"] == .string("resolved"))
+        #expect(recorder.events.last?.1["displayed_row_count"] != nil)
+        #expect(recorder.events.last?.1["displayed_rows"] != nil)
         #expect(recorder.events.last?.1["status"] == .string("ok"))
     }
 

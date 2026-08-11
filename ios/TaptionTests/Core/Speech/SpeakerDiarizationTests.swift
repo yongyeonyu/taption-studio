@@ -4,6 +4,106 @@ import Testing
 @testable import Taption
 
 struct SpeakerDiarizationTests {
+    @Test func qualityEvaluatorIgnoresArbitraryClusterIDPermutation() throws {
+        let metrics = try #require(
+            SpeakerDiarizationQualityEvaluator.evaluate([
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "alice", actualSpeakerID: "01"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "alice", actualSpeakerID: "01"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "bob", actualSpeakerID: "00"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "bob", actualSpeakerID: "00")
+            ])
+        )
+
+        #expect(metrics.permutationInvariantAccuracy == 1)
+        #expect(metrics.permutationInvariantCorrectCount == 4)
+        #expect(metrics.falseMergeCount == 0)
+        #expect(metrics.falseSplitCount == 0)
+        #expect(metrics.expectedToActualSpeakerMapping == ["alice": "01", "bob": "00"])
+    }
+
+    @Test func qualityEvaluatorReportsMergesSplitsAndUnassignedSamplesSeparately() throws {
+        let merged = try #require(
+            SpeakerDiarizationQualityEvaluator.evaluate([
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "a", actualSpeakerID: "00"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "a", actualSpeakerID: "00"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "b", actualSpeakerID: "00"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "b", actualSpeakerID: "00")
+            ])
+        )
+        #expect(merged.permutationInvariantAccuracy == 0.5)
+        #expect(merged.falseMergeCount == 2)
+        #expect(merged.falseMergeRate == 0.5)
+        #expect(merged.falseSplitCount == 0)
+
+        let split = try #require(
+            SpeakerDiarizationQualityEvaluator.evaluate([
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "a", actualSpeakerID: "00"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "a", actualSpeakerID: "00"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "a", actualSpeakerID: "01"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "a", actualSpeakerID: "01"),
+                SpeakerDiarizationQualitySample(expectedSpeakerID: "b", actualSpeakerID: nil)
+            ])
+        )
+        #expect(split.permutationInvariantAccuracy == 0.4)
+        #expect(split.unassignedSampleCount == 1)
+        #expect(split.falseMergeCount == 0)
+        #expect(split.falseSplitCount == 2)
+        #expect(split.falseSplitRate == 0.5)
+    }
+
+    @Test func qualitySamplesUseExactSubtitleIDsAndLineAssignments() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let expected = [
+            SubtitleSegment(
+                id: firstID,
+                index: 1,
+                start: 0,
+                end: 2,
+                text: "A line\nB line",
+                speakerLineAssignments: ["00", "01"]
+            ),
+            SubtitleSegment(
+                id: secondID,
+                index: 2,
+                start: 2,
+                end: 4,
+                text: "A again",
+                speaker: "00"
+            )
+        ]
+        let actual = [
+            SubtitleSegment(
+                id: firstID,
+                index: 1,
+                start: 0,
+                end: 2,
+                text: "A line\nB line",
+                speaker: "01"
+            ),
+            SubtitleSegment(
+                id: secondID,
+                index: 2,
+                start: 2,
+                end: 4,
+                text: "A again",
+                speaker: "00"
+            )
+        ]
+
+        let samples = SpeakerDiarizationQualityEvaluator.samples(
+            expectedSubtitles: expected,
+            actualSubtitles: actual
+        )
+        #expect(samples.count == 3)
+        #expect(samples.map(\.expectedSpeakerID) == ["00", "01", "00"])
+        #expect(samples.map(\.actualSpeakerID) == ["01", "01", "00"])
+        #expect(
+            SpeakerDiarizationQualityEvaluator.evaluate(samples)?
+                .permutationInvariantAccuracy == (2.0 / 3.0)
+        )
+    }
+
     @Test func videoAnalysisPopupIncludesSpeakerRecognitionTab() {
         #expect(WaveformVADRunPopupView.Tab.allCases.contains(.speaker))
     }

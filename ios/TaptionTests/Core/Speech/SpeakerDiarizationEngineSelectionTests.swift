@@ -426,4 +426,31 @@ struct SpeakerDiarizationEngineSelectionTests {
                 == "fluidaudio_pyannote_community_1"
         )
     }
+
+    @Test func betaDeviceConfigurationParsesExplicitSpeakerABLane() {
+        #if DEBUG
+        let configuration = BetaDeviceTestConfiguration.make(
+            environment: [
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "speaker_diarization",
+                "TAPTION_BETA_DEVICE_TEST_SPEAKER_ENGINE":
+                    SpeakerDiarizationEngineID.fluidAudioPyannoteCommunity1.rawValue,
+                "TAPTION_BETA_DEVICE_TEST_REQUIRE_SPEAKER_GROUND_TRUTH": "1"
+            ]
+        )
+        #expect(
+            configuration.speakerDiarizationEngine
+                == .fluidAudioPyannoteCommunity1
+        )
+        #expect(configuration.requiresSpeakerDiarizationGroundTruth)
+
+        let fallback = BetaDeviceTestConfiguration.make(
+            environment: [
+                "TAPTION_BETA_DEVICE_TEST_SPEAKER_ENGINE": "unknown_engine",
+                "TAPTION_BETA_DEVICE_TEST_REQUIRE_SPEAKER_GROUND_TRUTH": "0"
+            ]
+        )
+        #expect(fallback.speakerDiarizationEngine == nil)
+        #expect(!fallback.requiresSpeakerDiarizationGroundTruth)
+        #endif
+    }
 }
