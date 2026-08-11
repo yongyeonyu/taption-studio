@@ -213,6 +213,39 @@ struct NLEClipCutBoundaryDeleteArmingPolicyTests {
         )
     }
 
+    /// Device log 2026-08-11: the real seam was frame 13,084 while a slow
+    /// scrub moved the playhead 13,082 -> 13,123 -> 13,034. The canonical clip
+    /// strip ✕ must remain at 13,084; its playhead-overlay copy is valid only
+    /// for the exact-frame overlap.
+    @Test func playheadPriorityCopyPaintsOnlyAtTheExactSeamFrame() throws {
+        #expect(
+            NLEClipCutBoundaryPriorityVisualPolicy.showsPriorityCopy(
+                seamFrame: 13_084,
+                playheadFrame: 13_084
+            )
+        )
+        for nearbyFrame in [13_082, 13_123, 13_034] {
+            #expect(
+                !NLEClipCutBoundaryPriorityVisualPolicy.showsPriorityCopy(
+                    seamFrame: 13_084,
+                    playheadFrame: nearbyFrame
+                )
+            )
+        }
+
+        let overlaySource = try sourceText(
+            "Taption/UI/Release/TimelinePlayheadOverlayComponents.swift"
+        )
+        #expect(overlaySource.contains("ForEach(priorityBoundaryVisualTargets)"))
+        // The wider list still owns the touch holes, so this visual fix cannot
+        // regress tapping a seam that is partly covered by the handle.
+        #expect(
+            overlaySource.contains(
+                "touchExclusionRects: priorityBoundaryTargets.map(\\.exclusionRect)"
+            )
+        )
+    }
+
     // MARK: - Build 664: the ✕ must never own a touch it cannot finish
 
     /// Owner build 664 ("클립을 컷 한다음에 멈춤"): 20 grabs in 47 s were logged
@@ -355,7 +388,7 @@ struct NLEClipCutBoundaryDeleteArmingPolicyTests {
         )
         let copySource = try sourceSlice(
             in: overlaySource,
-            from: "ForEach(priorityBoundaryTargets) { target in",
+            from: "ForEach(priorityBoundaryVisualTargets) { target in",
             to: "private func cutBoundaryDeletePriorityTargets("
         )
         #expect(copySource.contains(".allowsHitTesting(false)"))

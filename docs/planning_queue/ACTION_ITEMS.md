@@ -69,18 +69,19 @@ item when its outcome is complete. Git retains completed history.
 - Run Auto Caption on representative real speech on the candidate SHA/build and
   retain the device log plus the generated subtitle artifact.
 - Confirm the processing record is exactly `VAD -> Whisper using VAD
-  boundaries -> LoRA once -> word/speech-edge refinement -> learned readability
-  timing -> short-gap resolution (verified local boundary model, otherwise
-  exact 50:50 integer-frame midpoint) -> exact-cut finalizer once -> publish`;
+  boundaries -> language packaging once -> word/speech-edge refinement ->
+  learned readability timing -> short-gap resolution (verified local boundary
+  model, otherwise deterministic 30:70 integer-frame VAD-gap boundary) ->
+  exact-cut finalizer once -> publish`;
   there must be no second model, timing or snap pass hidden in a post-publish
   callback.
 - For each selected utterance, compare the previous speech end and next speech
-  start from VAD with the final subtitle frames. Prove that the previous cue
-  still ends at the VAD speech end and only the incoming cue start uses the
-  verified model frame or exact 50:50 fallback, preserving at least one frame
-  of short silence without a 3:7 default; long silence remains unchanged.
+  start from VAD with the final subtitle frames. Prove that the previous cue end
+  and incoming cue start meet at the verified model frame or, when no verified
+  value exists, the deterministic 30:70 VAD-gap fallback; long silence remains
+  unchanged.
 - Check exact-cut sovereignty, final frame boundaries and visible subtitle
-  timing. Record each boundary source/status plus the model/VAD/LoRA identifiers,
+  timing. Record each boundary source/status plus the model/VAD/packaging identifiers,
   candidate SHA/build and representative media so a later run can be compared
   rather than inferred.
 

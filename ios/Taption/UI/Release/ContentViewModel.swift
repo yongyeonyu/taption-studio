@@ -754,6 +754,10 @@ final class ContentViewModel: ObservableObject {
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?
+    /// Stage, decoded-frame units and ranged ETA for the visible cut-analysis
+    /// status. Kept separate from the scalar coordinator progress so neither
+    /// background continuation nor existing progress consumers change meaning.
+    @Published var clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     /// 0…1 progress of the fully on-device speaker-recognition pass. `nil`
     /// means idle; the Video Analysis popup can be reopened to inspect progress.
     @Published var speakerDiarizationProgress: Double?

@@ -864,7 +864,7 @@ enum BoundaryHandleInteractionTuning {
     static let touchTargetSize: CGFloat = 52
     static let arrowVisibleWidth: CGFloat = SubtitleBoundaryArrowMetrics.visibleWidth
     static let arrowVisibleHeight: CGFloat = SubtitleBoundaryArrowMetrics.visibleHeight
-    static let arrowInteriorInset: CGFloat = 6
+    static let arrowInteriorInset: CGFloat = 3
     static let arrowStackOffset: CGFloat = 12
     static let arrowStackShiftX: CGFloat = 8
     static let dragMinimumDistance: CGFloat = 3

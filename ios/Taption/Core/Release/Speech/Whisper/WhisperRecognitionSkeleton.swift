@@ -1055,7 +1055,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let vadAnalysisStatus: String
     /// Optional output from a replaceable, locally executed boundary model.
     /// An empty collection means no verified model result was available; the
-    /// final boundary owner must use its deterministic midpoint fallback.
+    /// final boundary owner must use its deterministic 30:70 VAD-gap fallback.
     let boundaryDLDecisions: [SubtitleBoundaryDLDecision]
     /// Reopen-safe engine/model evidence produced by this recognition lane.
     /// This is metadata only; recognized text never enters provenance storage.
@@ -2712,7 +2712,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         }
 
         // Auto Caption keeps the real decoder/word-aligned gap until the one
-        // final boundary owner can apply boundary DL, deterministic midpoint
+        // final boundary owner can apply boundary DL, deterministic 30:70 VAD
         // fallback, and the highest-priority exact-cut finalizer. Legacy and
         // standalone packaging callers retain the former bridge by default.
         let bridged = bridgesShortGapsBeforeFinalization

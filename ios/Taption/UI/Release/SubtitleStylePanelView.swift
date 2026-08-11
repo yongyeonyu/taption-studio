@@ -376,6 +376,14 @@ struct SubtitleStylePopupView: View {
         .onChange(of: draft) { _, newValue in
             onChange(newValue.normalized)
         }
+        .onChange(of: shouldAnimateSpeakerPreview) { _, isAnimating in
+            // Selecting Speaker > Default mode > Talking must visibly begin a
+            // fresh preview cycle instead of inheriting an old, off-screen
+            // animation clock.
+            if isAnimating {
+                previewAnimationStartDate = Date()
+            }
+        }
         .confirmationDialog(
             uiText(AppUIStrings.speakerAvatarImportSourceTitle),
             isPresented: $isAvatarImportSourceChooserPresented,

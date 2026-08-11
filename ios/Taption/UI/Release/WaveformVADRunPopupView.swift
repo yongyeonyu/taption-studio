@@ -34,6 +34,7 @@ struct WaveformVADRunPopupView: View {
     let subtitleAutoSnapEnabled: Bool
     let canRunSubtitleAutoSnap: Bool
     let clipAnalysisProgress: Double?
+    let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let canStartSpeakerRecognition: Bool
     /// Owner gate, relocated from 설정 › 음성 into the 화자 인식 tab. When off the
     /// tab stays visible and offers the switch, but no run can start the engine.
@@ -97,6 +98,7 @@ struct WaveformVADRunPopupView: View {
         subtitleAutoSnapEnabled: Bool = true,
         canRunSubtitleAutoSnap: Bool = false,
         clipAnalysisProgress: Double? = nil,
+        clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail? = nil,
         canStartSpeakerRecognition: Bool = false,
         isSpeakerRecognitionEnabled: Bool = EditorInterfaceSettings.defaultSpeakerRecognitionEnabled,
         isSpeakerLearningEnabled: Bool = EditorInterfaceSettings.defaultSpeakerLearningEnabled,
@@ -130,6 +132,7 @@ struct WaveformVADRunPopupView: View {
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.canRunSubtitleAutoSnap = canRunSubtitleAutoSnap
         self.clipAnalysisProgress = clipAnalysisProgress
+        self.clipAnalysisProgressDetail = clipAnalysisProgressDetail
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
         self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
         self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
@@ -385,6 +388,9 @@ struct WaveformVADRunPopupView: View {
                     progress: overallRunProgress
                 )
             }
+            if shouldShowDetailedRunLog {
+                detailedRunLog
+            }
             HStack(spacing: 8) {
                 footerButton(
                     title: uiText(AppUIStrings.settingsSaveTitle),
@@ -465,6 +471,24 @@ struct WaveformVADRunPopupView: View {
             || !autoCaptionMenuRunState.failures.isEmpty
     }
 
+    private var detailedLogStages: [AutoCaptionMenuRunStage] {
+        if autoCaptionMenuRunState.isRunning || autoCaptionMenuRunState.hasResults {
+            return autoCaptionMenuRunState.plannedStages
+        }
+        var stages: [AutoCaptionMenuRunStage] = []
+        if isLoading { stages.append(.vad) }
+        if whisperRecognitionMenuState.isRecognitionRunning {
+            stages.append(.autoCaption)
+        }
+        if isAnalyzing { stages.append(.cutAnalysis) }
+        if speakerDiarizationProgress != nil { stages.append(.speakerRecognition) }
+        return stages
+    }
+
+    private var shouldShowDetailedRunLog: Bool {
+        !detailedLogStages.isEmpty
+    }
+
     private var activeStageProgress: Double? {
         guard let activeStage = autoCaptionMenuRunState.activeStage else { return nil }
         switch activeStage {
@@ -484,6 +508,112 @@ struct WaveformVADRunPopupView: View {
         autoCaptionMenuRunState.overallProgress(
             activeStageProgress: activeStageProgress
         )
+    }
+
+    private var detailedRunLog: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(uiText(AppUIStrings.autoCaptionDetailedProgressTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            ForEach(detailedLogStages, id: \.self) { stage in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(stageTitle(stage))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(detailedStageStatusText(stage))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular,
+                            design: .monospaced
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(
+                    "text.auto_caption_menu.detail_log.\(stage.rawValue)"
+                )
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("group.auto_caption_menu.detail_log")
+    }
+
+    private func detailedStageStatusText(_ stage: AutoCaptionMenuRunStage) -> String {
+        if let failure = autoCaptionMenuRunState.failures.first(where: { $0.stage == stage }) {
+            return failure.detail.map(uiText) ?? failureReasonTitle(failure.reason)
+        }
+        if autoCaptionMenuRunState.completedStages.contains(stage) {
+            return uiText(AppUIStrings.autoCaptionRunCompletedReason)
+        }
+        guard isDetailedStageActive(stage) else {
+            return uiText(AppUIStrings.autoCaptionRunWaitingReason)
+        }
+        switch stage {
+        case .vad:
+            return runningStatusText(progress: activeStageProgress)
+        case .autoCaption:
+            let detail = uiText(whisperRecognitionMenuState.detailText)
+            let percent = Int((whisperRecognitionMenuState.progressFraction * 100).rounded())
+            return "\(detail) · \(percent)%"
+        case .cutAnalysis:
+            if let clipAnalysisProgressDetail {
+                return cutAnalysisProgressText(
+                    clipAnalysisProgressDetail,
+                    includesPrecision: true
+                )
+            }
+            return runningStatusText(progress: clipAnalysisProgress)
+        case .speakerRecognition:
+            return runningStatusText(progress: speakerDiarizationProgress)
+        }
+    }
+
+    private func isDetailedStageActive(_ stage: AutoCaptionMenuRunStage) -> Bool {
+        if autoCaptionMenuRunState.isRunning {
+            return autoCaptionMenuRunState.activeStage == stage
+        }
+        switch stage {
+        case .vad:
+            return isLoading
+        case .autoCaption:
+            return whisperRecognitionMenuState.isRecognitionRunning
+        case .cutAnalysis:
+            return isAnalyzing
+        case .speakerRecognition:
+            return speakerDiarizationProgress != nil
+        }
+    }
+
+    private func runningStatusText(progress: Double?) -> String {
+        let title = uiText(AppUIStrings.autoCaptionRunRunningReason)
+        guard let progress else { return title }
+        return "\(title) · \(Int((min(1, max(0, progress)) * 100).rounded()))%"
     }
 
     private func stageTitle(_ stage: AutoCaptionMenuRunStage) -> String {
@@ -711,58 +841,71 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var precisionRow: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(uiText(AppUIStrings.cutAnalysisPrecisionTitle))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(uiText(AppUIStrings.cutAnalysisPrecisionTitle))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.panelTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(uiText(AppUIStrings.cutAnalysisPrecisionDetail))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                stepButton(
+                    title: "-",
+                    accessibilityID: "button.clip_analysis.precision.decrease",
+                    isEnabled: precisionStep > ClipAnalysisSettingsStore.minimumPrecisionStep && !isAnalyzing
+                ) {
+                    onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep - 1))
+                }
+                Text("\(precisionStep > 0 ? "+" : "")\(precisionStep)")
                     .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: .semibold
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(uiText(AppUIStrings.cutAnalysisPrecisionDetail))
+                    .frame(minWidth: 44, minHeight: 30)
+                    .background(editorInterfaceSettings.palette.badgeBackground)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                    )
+                stepButton(
+                    title: "+",
+                    accessibilityID: "button.clip_analysis.precision.increase",
+                    isEnabled: precisionStep < ClipAnalysisSettingsStore.maximumPrecisionStep && !isAnalyzing
+                ) {
+                    onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep + 1))
+                }
+            }
+            if let clipAnalysisProgressDetail {
+                Text(cutAnalysisProgressText(clipAnalysisProgressDetail, includesPrecision: false))
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
+                        weight: .semibold,
+                        design: .monospaced
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            stepButton(
-                title: "-",
-                accessibilityID: "button.clip_analysis.precision.decrease",
-                isEnabled: precisionStep > ClipAnalysisSettingsStore.minimumPrecisionStep && !isAnalyzing
-            ) {
-                onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep - 1))
-            }
-            Text("\(precisionStep > 0 ? "+" : "")\(precisionStep)")
-                .font(.system(
-                    size: TaptionTypographyMetrics.timecodeFontSize,
-                    weight: .semibold,
-                    design: .monospaced
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .frame(minWidth: 44, minHeight: 30)
-                .background(editorInterfaceSettings.palette.badgeBackground)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-                )
-            stepButton(
-                title: "+",
-                accessibilityID: "button.clip_analysis.precision.increase",
-                isEnabled: precisionStep < ClipAnalysisSettingsStore.maximumPrecisionStep && !isAnalyzing
-            ) {
-                onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep + 1))
+                    .accessibilityIdentifier("text.clip_analysis.estimated_remaining")
             }
         }
         .padding(10)
@@ -779,6 +922,70 @@ struct WaveformVADRunPopupView: View {
                 style: .continuous
             )
             .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+    }
+
+    private func cutAnalysisProgressText(
+        _ detail: VideoClipAnalysisProgressDetail,
+        includesPrecision: Bool
+    ) -> String {
+        var components: [String] = []
+        if includesPrecision {
+            let value = "\(detail.precisionStep > 0 ? "+" : "")\(detail.precisionStep)"
+            components.append("\(uiText(AppUIStrings.cutAnalysisPrecisionTitle)) \(value)")
+        }
+        components.append(cutAnalysisStageTitle(detail.stage))
+        components.append("\(Int((detail.overallFraction * 100).rounded()))%")
+        if detail.stage == .decoding, detail.totalUnits > 0 {
+            components.append(appUILocalization.text(
+                AppUIStrings.cutAnalysisFrameProgressTemplate,
+                replacements: [
+                    "{value1}": "\(min(detail.completedUnits, detail.totalUnits))",
+                    "{value2}": "\(detail.totalUnits)"
+                ]
+            ))
+        }
+        components.append(cutAnalysisRemainingTimeText(detail))
+        return components.joined(separator: " · ")
+    }
+
+    private func cutAnalysisStageTitle(_ stage: VideoClipAnalysisDisplayStage) -> String {
+        switch stage {
+        case .preparing:
+            return uiText(AppUIStrings.cutAnalysisPreparingStageTitle)
+        case .decoding:
+            return uiText(AppUIStrings.cutAnalysisDecodingStageTitle)
+        case .analyzing:
+            return uiText(AppUIStrings.cutAnalysisAnalyzingStageTitle)
+        case .refining:
+            return uiText(AppUIStrings.cutAnalysisRefiningStageTitle)
+        case .complete:
+            return uiText(AppUIStrings.autoCaptionRunCompletedReason)
+        }
+    }
+
+    private func cutAnalysisRemainingTimeText(
+        _ detail: VideoClipAnalysisProgressDetail
+    ) -> String {
+        guard let lower = detail.estimatedRemainingLowerSeconds,
+              let upper = detail.estimatedRemainingUpperSeconds else {
+            return uiText(AppUIStrings.cutAnalysisEstimatingRemainingTitle)
+        }
+        if upper < 90 {
+            return appUILocalization.text(
+                AppUIStrings.cutAnalysisRemainingSecondsTemplate,
+                replacements: [
+                    "{value1}": "\(max(1, Int(lower.rounded(.down))))",
+                    "{value2}": "\(max(1, Int(upper.rounded(.up))))"
+                ]
+            )
+        }
+        return appUILocalization.text(
+            AppUIStrings.cutAnalysisRemainingMinutesTemplate,
+            replacements: [
+                "{value1}": "\(max(1, Int((lower / 60).rounded(.down))))",
+                "{value2}": "\(max(1, Int((upper / 60).rounded(.up))))"
+            ]
         )
     }
 

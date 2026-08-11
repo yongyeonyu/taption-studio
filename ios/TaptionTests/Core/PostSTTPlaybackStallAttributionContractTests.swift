@@ -152,6 +152,14 @@ final class PostSTTPlaybackStallAttributionContractTests: XCTestCase {
                 "The retained boundary diagnostic must publish \(field)"
             )
         }
+        XCTAssertFalse(
+            retainedTranscript.contains(".receive(on: DispatchQueue.main)"),
+            "The retained playback boundary must not add a delayed main-queue hop"
+        )
+        XCTAssertTrue(
+            transaction.contains("@MainActor\n    static func publish"),
+            "Direct retained delivery is safe only while the bus publish owner is MainActor"
+        )
         XCTAssertTrue(
             retainedTranscript.contains("followStarted - transaction.publishedUptime"),
             "The boundary row must report visual-bus queue latency"

@@ -51,6 +51,166 @@ nonisolated enum VideoClipAnalysisProgressMapper {
     }
 }
 
+nonisolated enum VideoClipAnalysisDisplayStage: String, Equatable, Sendable {
+    case preparing
+    case decoding
+    case analyzing
+    case refining
+    case complete
+}
+
+/// App-owned presentation detail for a cut-analysis run. The sealed runtime
+/// remains the source of progress units; this type only turns those units into
+/// a stable, privacy-safe status row and a deliberately ranged ETA.
+nonisolated struct VideoClipAnalysisProgressDetail: Equatable, Sendable {
+    let stage: VideoClipAnalysisDisplayStage
+    let precisionStep: Int
+    let overallFraction: Double
+    let completedUnits: Int
+    let totalUnits: Int
+    let totalFrames: Int
+    let elapsedSeconds: TimeInterval
+    let estimatedRemainingLowerSeconds: TimeInterval?
+    let estimatedRemainingUpperSeconds: TimeInterval?
+
+    var hasEstimatedRemainingRange: Bool {
+        estimatedRemainingLowerSeconds != nil
+            && estimatedRemainingUpperSeconds != nil
+    }
+}
+
+nonisolated enum VideoClipAnalysisProgressEstimator {
+    static let minimumElapsedSecondsForETA: TimeInterval = 3
+    static let minimumOverallFractionForETA = 0.03
+
+    static func initial(
+        precisionStep: Int,
+        totalFrames: Int
+    ) -> VideoClipAnalysisProgressDetail {
+        makeDetail(
+            stage: .preparing,
+            precisionStep: precisionStep,
+            overallFraction: 0,
+            completedUnits: 0,
+            totalUnits: 0,
+            totalFrames: totalFrames,
+            elapsedSeconds: 0
+        )
+    }
+
+    static func detail(
+        for progress: CutAnalysisProgress,
+        precisionStep: Int,
+        totalFrames: Int,
+        elapsedSeconds: TimeInterval,
+        minimumOverallFraction: Double
+    ) -> VideoClipAnalysisProgressDetail {
+        makeDetail(
+            stage: displayStage(for: progress.stage),
+            precisionStep: precisionStep,
+            overallFraction: max(
+                minimumOverallFraction,
+                VideoClipAnalysisProgressMapper.overallFraction(for: progress)
+            ),
+            completedUnits: progress.completedUnits,
+            totalUnits: progress.totalUnits,
+            totalFrames: totalFrames,
+            elapsedSeconds: elapsedSeconds
+        )
+    }
+
+    static func legacyDetail(
+        overallFraction: Double,
+        precisionStep: Int,
+        totalFrames: Int,
+        elapsedSeconds: TimeInterval
+    ) -> VideoClipAnalysisProgressDetail {
+        let fraction = min(1, max(0, overallFraction))
+        let stage: VideoClipAnalysisDisplayStage
+        switch fraction {
+        case 0:
+            stage = .preparing
+        case ..<0.95:
+            stage = .analyzing
+        case ..<1:
+            stage = .refining
+        default:
+            stage = .complete
+        }
+        return makeDetail(
+            stage: stage,
+            precisionStep: precisionStep,
+            overallFraction: fraction,
+            completedUnits: 0,
+            totalUnits: 0,
+            totalFrames: totalFrames,
+            elapsedSeconds: elapsedSeconds
+        )
+    }
+
+    private static func makeDetail(
+        stage: VideoClipAnalysisDisplayStage,
+        precisionStep: Int,
+        overallFraction: Double,
+        completedUnits: Int,
+        totalUnits: Int,
+        totalFrames: Int,
+        elapsedSeconds: TimeInterval
+    ) -> VideoClipAnalysisProgressDetail {
+        let fraction = min(1, max(0, overallFraction))
+        let elapsed = max(0, elapsedSeconds)
+        let remainingRange = estimatedRemainingRange(
+            overallFraction: fraction,
+            elapsedSeconds: elapsed
+        )
+        return VideoClipAnalysisProgressDetail(
+            stage: stage,
+            precisionStep: precisionStep,
+            overallFraction: fraction,
+            completedUnits: max(0, completedUnits),
+            totalUnits: max(0, totalUnits),
+            totalFrames: max(0, totalFrames),
+            elapsedSeconds: elapsed,
+            estimatedRemainingLowerSeconds: remainingRange?.lowerBound,
+            estimatedRemainingUpperSeconds: remainingRange?.upperBound
+        )
+    }
+
+    private static func estimatedRemainingRange(
+        overallFraction: Double,
+        elapsedSeconds: TimeInterval
+    ) -> ClosedRange<TimeInterval>? {
+        guard elapsedSeconds >= minimumElapsedSecondsForETA,
+              overallFraction >= minimumOverallFractionForETA,
+              overallFraction < 0.995 else { return nil }
+        let pointEstimate = elapsedSeconds * (1 - overallFraction) / overallFraction
+        guard pointEstimate.isFinite, pointEstimate > 0 else { return nil }
+        let lower = max(1, pointEstimate * 0.80)
+        let upper = max(lower, pointEstimate * 1.25)
+        return lower...upper
+    }
+
+    private static func displayStage(
+        for stage: CutAnalysisProgressStage
+    ) -> VideoClipAnalysisDisplayStage {
+        switch stage {
+        case .preparing:
+            return .preparing
+        case .decoding:
+            return .decoding
+        case .hardCuts, .structuralCuts, .localChanges, .motionJumps,
+             .faceCandidates, .gradualTransitions:
+            return .analyzing
+        case .refining:
+            return .refining
+        case .complete:
+            return .complete
+        @unknown default:
+            return .analyzing
+        }
+    }
+}
+
 extension ContentViewModel {
         func handleContinuedAnalysisExpiration() {
             clearCombinedAutoCaptionMenuRunSummary(reason: "continued_processing_expired")
@@ -246,9 +406,14 @@ extension ContentViewModel {
                     "memory_pressure_stage": .string(memoryStage)
                 ]
             )
+            let precisionStep = clipAnalysisPrecisionStep
+            let analysisStartedAt = ProcessInfo.processInfo.systemUptime
             ContinuedAnalysisTaskCoordinator.shared.begin(components: [.videoCutAnalysis])
             clipAnalysisProgress = 0
-            let precisionStep = clipAnalysisPrecisionStep
+            clipAnalysisProgressDetail = VideoClipAnalysisProgressEstimator.initial(
+                precisionStep: precisionStep,
+                totalFrames: totalFrames
+            )
             let analysisPriority: TaskPriority = allowsMaximumPerformance
                 ? .userInitiated
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
@@ -271,7 +436,16 @@ extension ContentViewModel {
                                 guard let self = owner.value,
                                       self.cutBoundaryDetectionRequestID == detectionRequestID,
                                       self.metadataRequestID == mediaRequestID else { return }
-                                self.clipAnalysisProgress = min(1, max(0, fraction))
+                                let normalizedFraction = min(1, max(0, fraction))
+                                self.clipAnalysisProgress = normalizedFraction
+                                self.clipAnalysisProgressDetail =
+                                    VideoClipAnalysisProgressEstimator.legacyDetail(
+                                        overallFraction: normalizedFraction,
+                                        precisionStep: precisionStep,
+                                        totalFrames: totalFrames,
+                                        elapsedSeconds: ProcessInfo.processInfo.systemUptime
+                                            - analysisStartedAt
+                                    )
                                 ContinuedAnalysisTaskCoordinator.shared.update(
                                     .videoCutAnalysis,
                                     progress: fraction
@@ -331,6 +505,7 @@ extension ContentViewModel {
                             return
                         }
                         self.clipAnalysisProgress = nil
+                        self.clipAnalysisProgressDetail = nil
                         guard !Task.isCancelled,
                               self.metadataRequestID == mediaRequestID,
                               self.videoState.totalFrames == totalFrames else {
@@ -449,6 +624,15 @@ extension ContentViewModel {
                                         min(1, max(0, fraction))
                                     )
                                     self.clipAnalysisProgress = monotonicFraction
+                                    self.clipAnalysisProgressDetail =
+                                        VideoClipAnalysisProgressEstimator.detail(
+                                            for: progress,
+                                            precisionStep: precisionStep,
+                                            totalFrames: totalFrames,
+                                            elapsedSeconds: ProcessInfo.processInfo.systemUptime
+                                                - analysisStartedAt,
+                                            minimumOverallFraction: monotonicFraction
+                                        )
                                     ContinuedAnalysisTaskCoordinator.shared.update(
                                         .videoCutAnalysis,
                                         progress: monotonicFraction
@@ -531,6 +715,7 @@ extension ContentViewModel {
                         guard let self = owner.value,
                               self.cutBoundaryDetectionRequestID == detectionRequestID else { return }
                         self.clipAnalysisProgress = nil
+                        self.clipAnalysisProgressDetail = nil
                         guard !Task.isCancelled,
                               self.metadataRequestID == mediaRequestID,
                               self.videoState.totalFrames == totalFrames else {
@@ -634,6 +819,7 @@ extension ContentViewModel {
                         guard let self = owner.value,
                               self.cutBoundaryDetectionRequestID == detectionRequestID else { return }
                         self.clipAnalysisProgress = nil
+                        self.clipAnalysisProgressDetail = nil
                         self.cancelProgressiveClipAnalysisEditBatch(
                             reason: failure.isCancelled
                                 ? "analysis_cancelled"

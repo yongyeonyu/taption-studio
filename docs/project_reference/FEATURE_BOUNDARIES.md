@@ -119,16 +119,18 @@ word/speech-edge refinement -> learned readability timing -> short-gap boundary
 resolution -> exact-cut finalizer once -> publish`.
 
 - `TaptionSubtitlePolicy/SubtitleFinalBoundaryPolicy.swift` owns the pure,
-  runtime-independent model validation, exact 50:50 midpoint and exact-cut
-  priority policy. `SubtitleTimingRefinementPipeline.swift` owns the immutable
-  boundary-DL strategy request/result types and the app adapter. A usable,
-  pair-matched DL frame wins over the deterministic midpoint; absence,
-  cancellation, invalid output or an unverified model retains its explicit
-  status and falls back to the exact integer-frame midpoint.
-- A resolved short gap is one-sided: the previous cue ends at the authoritative
-  VAD speech end, while only the incoming cue start moves to the verified model,
-  exact midpoint or eligible exact-cut frame. The resolved frame must be after
-  the VAD speech end, so at least one canonical silence frame remains visible.
+  runtime-independent model validation, deterministic 30:70 VAD-gap fallback
+  and exact-cut priority policy. `SubtitleTimingRefinementPipeline.swift` owns
+  the immutable boundary-DL strategy request/result types and the app adapter.
+  A usable, pair-matched DL frame wins; absence, cancellation, invalid output
+  or an unverified model retains its explicit status and falls back to the
+  deterministic integer-frame ratio.
+- A resolved short gap has one canonical shared boundary. A verified local
+  boundary-model frame wins; otherwise the previous cue extends through 30% of
+  the authoritative VAD gap and the incoming cue is pulled back through the
+  complementary 70%. Integer-frame fallback floors from the left with a
+  one-frame minimum. Both cue edges meet at that frame, and provenance states
+  whether the source was model, `vad_ratio_30_70`, or exact cut.
 - The exact-cut finalizer is the last timing mutation and has the highest
   priority. No DL, VAD, readability or gap pass may run after it.
 - `WhisperRecognitionProgressiveSnapshotPacket` is the immutable runtime seam

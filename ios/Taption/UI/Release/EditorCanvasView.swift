@@ -134,6 +134,7 @@ struct EditorCanvasView: View {
     let subtitleAutoSnapToCutEnabled: Bool
     let canRunSubtitleAutoSnap: Bool
     let clipAnalysisProgress: Double?
+    let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let speakerDiarizationProgress: Double?
     let onChangeClipAnalysisPrecision: (Int) -> Void
     let onChangeAutoCutBoundaryDuringVAD: (Bool) -> Void

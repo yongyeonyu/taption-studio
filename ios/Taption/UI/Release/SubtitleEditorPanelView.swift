@@ -1631,11 +1631,10 @@ struct SubtitleEditorPanelView: View {
 
     /// Vertical anchor for the 1-E popup.
     ///
-    /// Basis: the shipping list's own geometry — `viewportWindowCache` row
-    /// ranges minus the shipping list's `scrollOffsetY`. The retained scrub
-    /// transcript is built from that same row-height index (the B-3 row-height
-    /// alignment), and both surfaces center the highlighted row, so the anchor
-    /// does not jump when a drag releases and the shipping list takes over.
+    /// Playback centers the highlighted row on the retained transcript while
+    /// the shipping list stays frozen. Other states continue to use the
+    /// shipping list geometry so pause, manual scroll and edit mode preserve
+    /// their existing anchor.
     private var markerPreviewPopupTopOffset: CGFloat? {
         guard let activeID = effectiveActiveSubtitleID,
               let range = viewportWindowCache.verticalRange(for: activeID) else {
@@ -1646,7 +1645,15 @@ struct SubtitleEditorPanelView: View {
             : SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
                 topMenuRailLift: topMenuRailLift
             )
-        return railHeight + range.minY - scrollOffsetY
+        return SubtitleEditorMarkerPreviewPopupPolicy.topOffset(
+            rowMinY: range.minY,
+            rowHeight: max(0, range.maxY - range.minY),
+            shippingScrollOffsetY: scrollOffsetY,
+            viewportHeight: scrollViewportHeight,
+            railHeight: railHeight,
+            usesRetainedPlaybackAnchor: usesRetainedPlaybackFollow
+                && playbackBusOverride?.followSource == .playback
+        )
     }
 
     /// Owner (07-29) 1: `true` once a timeline drag scrubbed the playhead out

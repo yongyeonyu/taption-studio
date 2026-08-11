@@ -242,6 +242,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(summary.allMountedConsumersApplied)
         #expect(host.visibleNodeCount == 1)
         #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1)
+        #expect(host.fixedArrowNodeCount == 2)
         #expect(host.frameRangeForTesting(segmentID: movingID) ==
             SubtitleBoundaryFrameRange(startFrame: 500, endFrame: 700))
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
@@ -250,6 +251,7 @@ struct TimelineSegmentSurfaceHostTests {
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
         #expect(host.frameRangeForTesting(segmentID: movingID) ==
             SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 400))
+        #expect(host.fixedArrowNodeCount == 2)
         #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }

@@ -105,6 +105,63 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(!target.hasExpressions)
     }
 
+    @Test func activeSubtitleWinsOverAStaleSelectedAvatarTarget() throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        let selected = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Selected",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+        let active = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 2,
+            text: "Active",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+
+        let target = try #require(TrackpadSpeakerAvatarTargetResolver.resolve(
+            subtitles: [selected, active],
+            selectedSubtitleID: selected.id,
+            activeSubtitleID: active.id,
+            settings: settings
+        ))
+
+        #expect(target.segment.id == active.id)
+    }
+
+    @Test func expressionPickerUsesWideFiveByFiveGridAboveTheTouchWidget() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+        let pickerSource = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SpeakerAvatarQuickPickerView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("arrowEdge: .bottom"))
+        #expect(pickerSource.contains("private var expressionTileSize: CGFloat { 76 }"))
+        #expect(pickerSource.contains("minWidth: expressionOnly ? 448"))
+        #expect(pickerSource.contains("selectedPack == .expression && !expressionOnly"))
+    }
+
     @Test func keyboardNavigationCanStillPreserveEditingFocus() {
         #expect(TrackpadScriptAction.previous.isInteractionEnabled(
             baseEnabled: false,

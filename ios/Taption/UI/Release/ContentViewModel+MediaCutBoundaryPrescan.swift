@@ -220,6 +220,7 @@ extension ContentViewModel {
             resumePendingCutBoundaryWaveformReadinessWaiter()
             cutBoundaryDetectionTask = nil
             clipAnalysisProgress = nil
+            clipAnalysisProgressDetail = nil
             cutBoundaryDetectionLastStatus = "cancelled"
             logAutomation(
                 "cut_boundary_background_scan_cancelled",

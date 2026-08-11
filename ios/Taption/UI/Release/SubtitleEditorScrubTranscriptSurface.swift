@@ -1127,8 +1127,11 @@ final class SubtitleEditorScrubTranscriptHostView:
         addSubview(collectionView)
 
         transactionCancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
-            .receive(on: DispatchQueue.main)
             .sink { [weak self] transaction in
+                // The bus publisher is @MainActor. Consuming it directly keeps
+                // a boundary transaction in the same display turn; an extra
+                // main-queue hop measured 25-36 ms normally and 181 ms once on
+                // the physical iPad even though this apply work stayed <1 ms.
                 self?.consume(transaction)
             }
     }

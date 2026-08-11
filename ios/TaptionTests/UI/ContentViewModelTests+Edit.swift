@@ -39,6 +39,49 @@ extension ContentViewModelTests {
         withExtendedLifetime(publication) {}
     }
 
+    @Test func speakerAvatarExpressionOverridesOnlyTheCurrentCueWhileSpeakerModeStaysAutomatic() {
+        let model = ContentViewModel(previewMode: false)
+        var settings = model.subtitleStyleSettings
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        settings.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
+        model.subtitleStyleSettings = settings
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "First",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 2,
+            text: "Second",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+        model.subtitles = [first, second]
+
+        let changed = model.applySpeakerAvatarEdit(
+            segmentID: first.id,
+            lineIndex: 0,
+            choice: .manual(SpeakerAvatarTileSelection(pack: .expression, tile: 9)),
+            scope: .cue
+        )
+
+        #expect(changed)
+        #expect(model.subtitleStyleSettings.speakerAvatarBehavior(for: 0).mode == .automatic)
+        #expect(model.subtitles[0].speakerAvatarPerformance(at: 0)?.manualSelection?.tile == 9)
+        #expect(model.subtitles[0].speakerAvatarPerformance(at: 0)?.modeOverride == .manual)
+        #expect(model.subtitles[1].speakerAvatarPerformance(at: 0)?.manualSelection == nil)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
+    }
+
     @Test func presentingSubtitleWarningsUpdatesBottomStatusAndEmitsOneDiagnostic() {
         var events: [(String, [String: AutomationLogValue])] = []
         let model = ContentViewModel(

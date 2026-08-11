@@ -78,6 +78,8 @@ public struct SubtitleBoundaryModelCandidate: Equatable, Sendable {
 
 public enum SubtitleProvisionalBoundarySource: String, Equatable, Sendable {
     case boundaryModel = "boundary_model"
+    case vadRatioFallback = "vad_ratio_30_70"
+    /// Source compatibility for evidence produced before the 30:70 rule.
     case midpointFallback = "midpoint_50_50"
 }
 
@@ -94,8 +96,8 @@ public struct SubtitleProvisionalBoundaryResolution: Equatable, Sendable {
 ///
 /// This owner deliberately knows nothing about app documents or model SDKs.
 /// It validates immutable candidate metadata, selects a provisional model or
-/// exact 1:1 midpoint frame, then exposes the separate exact-cut override used
-/// by the app's final timing mutation.
+/// deterministic 30:70 VAD-gap frame, then exposes the separate exact-cut
+/// override used by the app's final timing mutation.
 public enum SubtitleFinalBoundaryPolicy: Sendable {
     public static let boundaryModelPurpose = "subtitle_boundary_dl"
     public static let canonicalTimingDomain = "canonical_integer_frames"
@@ -163,17 +165,17 @@ public enum SubtitleFinalBoundaryPolicy: Sendable {
             )
         }
 
-        let midpointFrame = leftEndFrame
-            + ((rightStartFrame - leftEndFrame) / 2)
-        guard midpointFrame > leftEndFrame else {
-            // A one-frame silence gap has no interior integer frame. Resolving
-            // it at the left edge would erase the entire acoustic gap, so the
-            // caller keeps the original cue timings unchanged.
-            return nil
-        }
+        let gapDuration = rightStartFrame - leftEndFrame
+        // Extend the previous cue through 30% of the VAD gap and pull the
+        // incoming cue back through the complementary 70%. Integer-frame truth
+        // floors from the left with a one-frame minimum.
+        let ratioFrame = min(
+            rightStartFrame,
+            leftEndFrame + max(1, (gapDuration * 3) / 10)
+        )
         return SubtitleProvisionalBoundaryResolution(
-            boundaryFrame: midpointFrame,
-            source: .midpointFallback,
+            boundaryFrame: ratioFrame,
+            source: .vadRatioFallback,
             modelStatus: fallbackStatus(for: candidates),
             selectedCandidateID: nil,
             modelStrategyID: candidates.first?.strategyID,

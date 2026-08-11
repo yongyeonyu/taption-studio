@@ -40,6 +40,7 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(SubtitleBoundaryArrowMetrics.visibleWidth == SubtitleBoundaryArrowMetrics.legacyVisibleSize)
         #expect(BoundaryHandleInteractionTuning.touchTargetSize == 52)
         #expect(BoundaryHandleInteractionTuning.touchTargetSize > SubtitleBoundaryArrowMetrics.visibleWidth)
+        #expect(BoundaryHandleInteractionTuning.arrowInteriorInset == 3)
     }
 
     @Test func arrowMetricsUseHalfWidthHeadAndHalfHeightBody() {
@@ -61,7 +62,7 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
 
         #expect(selectedArrow.fill == colors.arrowSelected)
         #expect(selectedDiamond.fill == colors.diamondSelected)
-        #expect(selectedArrow.fill == selectedDiamond.fill)
+        #expect(selectedArrow.fill != selectedDiamond.fill)
         #expect(selectedArrow.isHighlighted)
         #expect(selectedDiamond.isHighlighted)
         #expect(selectedArrow.accessibilityValue == "selected")

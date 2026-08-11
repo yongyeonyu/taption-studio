@@ -81,6 +81,49 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(mapped.last == 1)
     }
 
+    @Test func cutAnalysisETAWaitsForEvidenceThenReturnsABoundedRange() throws {
+        let progress = CutAnalysisProgress(
+            stage: .decoding,
+            completedUnits: 250,
+            totalUnits: 1_000
+        )
+        let early = VideoClipAnalysisProgressEstimator.detail(
+            for: progress,
+            precisionStep: 7,
+            totalFrames: 1_000,
+            elapsedSeconds: 2,
+            minimumOverallFraction: 0
+        )
+        #expect(early.stage == .decoding)
+        #expect(early.precisionStep == 7)
+        #expect(early.completedUnits == 250)
+        #expect(early.totalUnits == 1_000)
+        #expect(!early.hasEstimatedRemainingRange)
+
+        let sampled = VideoClipAnalysisProgressEstimator.detail(
+            for: progress,
+            precisionStep: 7,
+            totalFrames: 1_000,
+            elapsedSeconds: 10,
+            minimumOverallFraction: 0
+        )
+        let lower = try #require(sampled.estimatedRemainingLowerSeconds)
+        let upper = try #require(sampled.estimatedRemainingUpperSeconds)
+        #expect(lower > 0)
+        #expect(upper > lower)
+        #expect(sampled.overallFraction > 0.17)
+        #expect(sampled.overallFraction < 0.18)
+
+        let monotonic = VideoClipAnalysisProgressEstimator.detail(
+            for: progress,
+            precisionStep: 7,
+            totalFrames: 1_000,
+            elapsedSeconds: 10,
+            minimumOverallFraction: 0.8
+        )
+        #expect(monotonic.overallFraction == 0.8)
+    }
+
     private static func sourceText(_ relativePath: String) throws -> String {
         try String(
             contentsOf: iosRootURL.appendingPathComponent(relativePath),

@@ -26,6 +26,34 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
     }
 }
 
+/// A second, short-lived player layer used only by the modal full-screen
+/// surface. It deliberately bypasses `LightweightPlayerLayerViewStore`: the
+/// store's single retained layer belongs to normal/edit layout transitions,
+/// while full-screen presentation temporarily needs both hosts alive.
+struct StandaloneLightweightVideoPlayerView: UIViewRepresentable {
+    let player: AVPlayer
+    var displaySettings: VideoCanvasDisplaySettings = .default
+
+    func makeUIView(context: Context) -> LightweightPlayerLayerView {
+        VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
+        let view = LightweightPlayerLayerView()
+        view.playerLayer.player = player
+        view.apply(displaySettings)
+        return view
+    }
+
+    func updateUIView(_ uiView: LightweightPlayerLayerView, context: Context) {
+        if uiView.playerLayer.player !== player {
+            uiView.playerLayer.player = player
+        }
+        uiView.apply(displaySettings)
+    }
+
+    static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: ()) {
+        uiView.playerLayer.player = nil
+    }
+}
+
 /// Owner build-36 defect ("편집 모드 진입 시 영상 플레이어가 한 번 깜빡임").
 ///
 /// `EditorCanvasView` mounts the video player through two structurally

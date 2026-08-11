@@ -325,6 +325,27 @@ struct SubtitleEditorRowPresentationPolicyTests {
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.outerMargin == 1)
     }
 
+    @Test func MarkerPreviewPopupUsesFixedRetainedPlaybackAnchor() {
+        let fixed = SubtitleEditorMarkerPreviewPopupPolicy.topOffset(
+            rowMinY: 440,
+            rowHeight: 52,
+            shippingScrollOffsetY: 88,
+            viewportHeight: 300,
+            railHeight: 32,
+            usesRetainedPlaybackAnchor: true
+        )
+        #expect(fixed == 156)
+        let shipping = SubtitleEditorMarkerPreviewPopupPolicy.topOffset(
+            rowMinY: 440,
+            rowHeight: 52,
+            shippingScrollOffsetY: 88,
+            viewportHeight: 300,
+            railHeight: 32,
+            usesRetainedPlaybackAnchor: false
+        )
+        #expect(shipping == 384)
+    }
+
     @Test func speakerBadgeRemainsAvailableWithoutTimelineEditing() {
         #expect(
             SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(

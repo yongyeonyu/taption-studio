@@ -185,6 +185,7 @@ struct SubtitleSegmentsPanelView: View {
         TrackpadSpeakerAvatarTargetResolver.resolve(
             subtitles: context.subtitles,
             selectedSubtitleID: context.selectedSubtitleID,
+            activeSubtitleID: context.activeSubtitleID,
             settings: context.subtitleStyleSettings
         )
     }
