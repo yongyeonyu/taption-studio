@@ -800,6 +800,10 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
     var boundaryDLRuntimeStatus = SubtitleBoundaryDLDecisionStatus.notRun.rawValue
     var boundaryDLAlignedGapCount = 0
     var boundaryDLFallbackGapCount = 0
+    var boundaryDLActualNeuralInferenceCount = 0
+    var boundaryDLModelID: String?
+    var boundaryDLModelVersion: String?
+    var boundaryDLArtifactSHA256: String?
     var ratioFallbackGapCount = 0
     /// Retained for old diagnostics and project evidence. New runs emit zero.
     var midpointFallbackGapCount = 0
@@ -834,6 +838,9 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
             "dl_final_boundary_model_runtime_status": .string(boundaryDLRuntimeStatus),
             "dl_final_boundary_model_aligned_gap_count": .int(boundaryDLAlignedGapCount),
             "dl_final_boundary_model_fallback_gap_count": .int(boundaryDLFallbackGapCount),
+            "dl_final_boundary_model_actual_neural_inference_count": .int(
+                boundaryDLActualNeuralInferenceCount
+            ),
             "dl_final_vad_ratio_30_70_fallback_gap_count": .int(ratioFallbackGapCount),
             "dl_final_midpoint_fallback_gap_count": .int(midpointFallbackGapCount),
             "dl_final_boundary_decision_count": .int(boundaryDecisionCount),
@@ -857,6 +864,17 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
         }
         if let vadSilenceGapMaximumSeconds {
             fields["dl_final_vad_silence_gap_max_sec"] = .double(vadSilenceGapMaximumSeconds)
+        }
+        if let boundaryDLModelID {
+            fields["dl_final_boundary_model_id"] = .string(boundaryDLModelID)
+        }
+        if let boundaryDLModelVersion {
+            fields["dl_final_boundary_model_version"] = .string(boundaryDLModelVersion)
+        }
+        if let boundaryDLArtifactSHA256 {
+            fields["dl_final_boundary_model_artifact_sha256"] = .string(
+                boundaryDLArtifactSHA256
+            )
         }
         if !boundaryEvidence.isEmpty {
             fields["dl_final_boundary_evidence_format"] = .string(
@@ -1205,18 +1223,108 @@ nonisolated struct SubtitleBoundaryDLRequest: Equatable, Sendable {
     let rightSegmentID: UUID
     let leftEndFrame: Int
     let rightStartFrame: Int
+    let leftDurationFrames: Int
+    let rightDurationFrames: Int
+    let leftText: String
+    let rightText: String
     let wordBoundaryFrames: [Int]
     let speechEdgeFrames: [Int]
     let sourceFPS: Double
 }
 
-/// Strategy boundary for a future verified Core ML or other on-device model.
-/// Implementations must remain local, cancellation-aware, and return pinned
-/// code/model provenance with every result.
+/// Strategy boundary for a verified local boundary model. Implementations must
+/// remain local, cancellation-aware, and return pinned code/model provenance
+/// with every result.
 nonisolated protocol SubtitleBoundaryDLStrategy: Sendable {
     func decisions(
         for requests: [SubtitleBoundaryDLRequest]
     ) async throws -> [SubtitleBoundaryDLDecision]
+}
+
+/// First-party dense-network runtime. The model artifact is trained offline and
+/// evaluated directly in Swift; no text, media, or feature vector leaves the
+/// device.
+nonisolated struct BundledSubtitleBoundaryDLStrategy: SubtitleBoundaryDLStrategy {
+    private static let bundledModel = try? SubtitleBoundaryMLPModel.bundled()
+
+    func decisions(
+        for requests: [SubtitleBoundaryDLRequest]
+    ) async throws -> [SubtitleBoundaryDLDecision] {
+        var values: [SubtitleBoundaryDLDecision] = []
+        values.reserveCapacity(requests.count)
+        for request in requests {
+            try Task.checkCancellation()
+            values.append(decision(for: request))
+        }
+        try Task.checkCancellation()
+        return values
+    }
+
+    func decision(for request: SubtitleBoundaryDLRequest) -> SubtitleBoundaryDLDecision {
+        guard let model = Self.bundledModel else {
+            return unavailableDecision(for: request, status: .unavailable)
+        }
+        do {
+            let output = try model.prediction(
+                for: SubtitleBoundaryMLPInput(
+                    leftEndFrame: request.leftEndFrame,
+                    rightStartFrame: request.rightStartFrame,
+                    sourceFPS: request.sourceFPS,
+                    leftDurationFrames: request.leftDurationFrames,
+                    rightDurationFrames: request.rightDurationFrames,
+                    leftText: request.leftText,
+                    rightText: request.rightText
+                )
+            )
+            return SubtitleBoundaryDLDecision(
+                leftSegmentID: request.leftSegmentID,
+                rightSegmentID: request.rightSegmentID,
+                status: .value,
+                boundaryFrame: output.boundaryFrame,
+                confidence: output.confidence,
+                provenance: SpeechAnalysisKnownArtifacts.subtitleBoundaryMLP(
+                    sourceFPS: request.sourceFPS,
+                    modelID: SubtitleBoundaryMLPModel.modelID,
+                    modelVersion: model.modelVersion,
+                    artifactSHA256: model.artifactSHA256,
+                    codeLicense: model.codeLicense,
+                    modelLicense: model.modelLicense,
+                    sourceRevision: model.sourceRevision,
+                    architecture: SubtitleBoundaryMLPModel.architecture,
+                    predictedRatio: output.predictedRatio,
+                    confidence: output.confidence,
+                    trainingExampleCount: model.trainingExampleCount,
+                    testMediaCount: model.testMediaCount,
+                    testExampleCount: model.testExampleCount,
+                    testMAERatio: model.testMAERatio,
+                    testMAEFrames: model.testMAEFrames,
+                    ratioBaselineMAE: model.ratioBaselineMAE,
+                    ratioBaselineMAEFrames: model.ratioBaselineMAEFrames,
+                    medianBaselineMAE: model.medianBaselineMAE,
+                    medianBaselineMAEFrames: model.medianBaselineMAEFrames
+                )
+            )
+        } catch {
+            return unavailableDecision(for: request, status: .invalid)
+        }
+    }
+
+    private func unavailableDecision(
+        for request: SubtitleBoundaryDLRequest,
+        status: SubtitleBoundaryDLDecisionStatus
+    ) -> SubtitleBoundaryDLDecision {
+        SubtitleBoundaryDLDecision(
+            leftSegmentID: request.leftSegmentID,
+            rightSegmentID: request.rightSegmentID,
+            status: status,
+            boundaryFrame: nil,
+            confidence: nil,
+            provenance: SpeechAnalysisKnownArtifacts.subtitleBoundaryMLPUnavailable(
+                sourceFPS: request.sourceFPS,
+                status: status.rawValue
+            )
+        )
+    }
 }
 
 /// One model attempt for one adjacent subtitle pair. A declared value is still
@@ -1331,6 +1439,7 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         _ segments: [SubtitleSegment],
         profile: SubtitleDLTimingProfile?,
         boundaryDLDecisions: [SubtitleBoundaryDLDecision],
+        runsBundledBoundaryModel: Bool = false,
         framesPerSecond: Double,
         exactCutFrames: Set<Int>,
         cutSnapThresholdFrames: Int,
@@ -1349,10 +1458,10 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         )
         var metrics = learnedTiming.metrics
         metrics.boundaryDLInputDecisionCount = boundaryDLDecisions.count
-        let boundaryDLStatuses = Array(Set(boundaryDLDecisions.map(\.status.rawValue))).sorted()
+        var boundaryDLStatuses = Set(boundaryDLDecisions.map(\.status.rawValue))
         metrics.boundaryDLRuntimeStatus = boundaryDLStatuses.isEmpty
             ? SubtitleBoundaryDLDecisionStatus.notRun.rawValue
-            : boundaryDLStatuses.joined(separator: ",")
+            : boundaryDLStatuses.sorted().joined(separator: ",")
         guard framesPerSecond.isFinite, framesPerSecond > 0 else {
             return SubtitleAutoCaptionFinalTimingResult(
                 segments: learnedTiming.segments,
@@ -1452,8 +1561,34 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                 protectedAuthoritativeVADLeftEndIDs.insert(left.id)
                 protectedAuthoritativeVADRightStartIDs.insert(right.id)
 
-                let pairDecisions = boundaryDLDecisions.filter {
+                var pairDecisions = boundaryDLDecisions.filter {
                     $0.leftSegmentID == left.id && $0.rightSegmentID == right.id
+                }
+                let alreadyHasBundledValue = pairDecisions.contains {
+                    $0.status == .value
+                        && $0.provenance.strategyID == "taption.subtitle_boundary.mlp_v1"
+                }
+                if runsBundledBoundaryModel, !alreadyHasBundledValue {
+                    pairDecisions.append(BundledSubtitleBoundaryDLStrategy().decision(
+                        for: SubtitleBoundaryDLRequest(
+                            leftSegmentID: left.id,
+                            rightSegmentID: right.id,
+                            leftEndFrame: vadGap.start,
+                            rightStartFrame: vadGap.end,
+                            leftDurationFrames: max(1, leftRange.upperBound - leftRange.lowerBound),
+                            rightDurationFrames: max(1, rightRange.upperBound - rightRange.lowerBound),
+                            leftText: left.text,
+                            rightText: right.text,
+                            wordBoundaryFrames: [],
+                            speechEdgeFrames: [vadGap.start, vadGap.end],
+                            sourceFPS: fps
+                        )
+                    ))
+                    metrics.boundaryDLInputDecisionCount += 1
+                    boundaryDLStatuses.insert(pairDecisions.last?.status.rawValue ?? "invalid")
+                    metrics.boundaryDLRuntimeStatus = boundaryDLStatuses
+                        .sorted()
+                        .joined(separator: ",")
                 }
                 let indexedDecisions = pairDecisions.enumerated().map { index, decision in
                     (
@@ -1489,6 +1624,16 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                     selectedProvenance = selected.decision.provenance.withSourceFPS(fps)
                     flags = ["verified_local_boundary_model_value"]
                     metrics.boundaryDLAlignedGapCount += 1
+                    if selectedProvenance.parameters.contains(where: {
+                        $0.key == "actual_neural_inference" && $0.value == "true"
+                    }), let component = selectedProvenance.components.first(where: {
+                        $0.role == "subtitle_boundary_model"
+                    }) {
+                        metrics.boundaryDLActualNeuralInferenceCount += 1
+                        metrics.boundaryDLModelID = component.modelID
+                        metrics.boundaryDLModelVersion = component.modelVersion
+                        metrics.boundaryDLArtifactSHA256 = component.artifactSHA256
+                    }
                 } else {
                     selectedFrame = resolution.boundaryFrame
                     source = .vadRatioFallback

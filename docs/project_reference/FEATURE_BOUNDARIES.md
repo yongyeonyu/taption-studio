@@ -125,6 +125,14 @@ resolution -> exact-cut finalizer once -> publish`.
   A usable, pair-matched DL frame wins; absence, cancellation, invalid output
   or an unverified model retains its explicit status and falls back to the
   deterministic integer-frame ratio.
+- `TaptionSubtitlePolicy/PolicyArtifacts/subtitle_boundary_mlp_v1.json` is the
+  promoted first-party dense-network artifact. `SubtitleBoundaryMLPModel.swift`
+  validates its schema, licenses, held-out metrics and exact layer shape before
+  running the weights locally. `Scripts/train_subtitle_boundary_model.py` owns
+  deterministic offline training from human-authored cue timing matched to the
+  production VAD gap; training media and extracted examples are not app
+  resources. When DL timing is enabled, the final owner runs this bundled model
+  after STT2 assembly and before fallback or the exact-cut finalizer.
 - A resolved short gap has one canonical shared boundary. A verified local
   boundary-model frame wins; otherwise the previous cue extends through 30% of
   the authoritative VAD gap and the incoming cue is pulled back through the
@@ -134,8 +142,10 @@ resolution -> exact-cut finalizer once -> publish`.
 - The exact-cut finalizer is the last timing mutation and has the highest
   priority. No DL, VAD, readability or gap pass may run after it.
 - `WhisperRecognitionProgressiveSnapshotPacket` is the immutable runtime seam
-  for boundary decisions. Missing model output is an empty decision set, never
-  a fabricated neural inference. `ContentViewModel+WhisperProgressiveRecognition.swift`
+  for externally prepared boundary decisions. A missing external decision does
+  not claim neural success: the final owner attempts the verified bundled model
+  and records `value`, `unavailable` or `invalid`; only a verified value may
+  outrank the deterministic fallback. `ContentViewModel+WhisperProgressiveRecognition.swift`
   only supplies current cut evidence and publishes the completed result.
 - `SpeechTimelineAnalysis` persists each adjacent-cue boundary decision beside
   final cue frames and normalized engine/model provenance. Older assets without

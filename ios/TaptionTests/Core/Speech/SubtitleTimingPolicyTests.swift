@@ -571,6 +571,63 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.midpointFallbackGapCount == 0)
     }
 
+    @Test func finalBoundaryRunsTheBundledPromotedNetworkBeforeFallback() throws {
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "왼쪽 문장"),
+                SubtitleSegment(index: 2, start: 1.5, end: 2.4, text: "오른쪽 문장")
+            ],
+            profile: nil,
+            boundaryDLDecisions: [],
+            runsBundledBoundaryModel: true,
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(
+            FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound
+                == 40
+        )
+        #expect(
+            FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound
+                == 40
+        )
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .boundaryDL)
+        #expect(decision.boundaryDLStatus == .value)
+        #expect(decision.resolvedBoundaryFrame == 40)
+        #expect(decision.boundaryDLStrategyID == "taption.subtitle_boundary.mlp_v1")
+        #expect(result.metrics.boundaryDLRuntimeStatus == "value")
+        #expect(result.metrics.boundaryDLInputDecisionCount == 1)
+        #expect(result.metrics.boundaryDLAlignedGapCount == 1)
+        #expect(result.metrics.boundaryDLFallbackGapCount == 0)
+        #expect(result.metrics.boundaryDLActualNeuralInferenceCount == 1)
+        #expect(result.metrics.boundaryDLModelID == "taption.subtitle_boundary_mlp")
+        #expect(result.metrics.boundaryDLModelVersion == "1.0.0")
+        #expect(
+            result.metrics.boundaryDLArtifactSHA256
+                == "b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7"
+        )
+        let provenance = try #require(result.boundaryProvenances.first)
+        #expect(provenance.purpose == "subtitle_boundary_dl")
+        #expect(provenance.strategyID == "taption.subtitle_boundary.mlp_v1")
+        #expect(
+            provenance.components.first?.artifactSHA256
+                == "b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7"
+        )
+        #expect(
+            provenance.parameters.first(where: { $0.key == "actual_neural_inference" })?.value
+                == "true"
+        )
+    }
+
     @Test func restrictedOrUnapprovedBoundaryLicensesFailClosedToRatio() throws {
         let leftID = UUID()
         let rightID = UUID()

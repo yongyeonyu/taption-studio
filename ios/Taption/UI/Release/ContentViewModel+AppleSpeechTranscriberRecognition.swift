@@ -45,8 +45,8 @@ extension ContentViewModel {
             && !combinedAutoCaptionMenuOwnsAutoCaptionStage
         ContinuedAnalysisTaskCoordinator.shared.begin(
             components: shouldRunConcurrentCutAnalysis
-                ? [.autoCaption, .videoCutAnalysis]
-                : [.autoCaption]
+                ? [.autoCaption, .vad, .videoCutAnalysis]
+                : [.autoCaption, .vad]
         )
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
             && startVideoClipAnalysisDetection(intent: .automaticConcurrent)
@@ -76,7 +76,7 @@ extension ContentViewModel {
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                 stt1: .running,
                 stt2: appleSpeechSTT1LaneSTT2Status,
-                vad: .off
+                vad: .running
             )
         )
         statusMessage = AppUIStrings.autoCaptionStartingMessage
@@ -167,12 +167,21 @@ extension ContentViewModel {
         // leave retained window state behind.
         let probeJobID = UUID()
         defer { STTWindowAccuracyProbe.shared.finish(jobID: probeJobID) }
+        var vadLaneFinished = false
 
         do {
             guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
                 throw AppleSpeechTranscriberRecognitionError.permissionDenied
             }
             try checkWhisperRecognitionRequest(requestID)
+            let vadTask = Task { @MainActor in
+                await prepareWhisperRecognitionVADWindowPlan(
+                    mediaURL: recognitionSource.mediaURL,
+                    duration: duration,
+                    requestID: requestID
+                )
+            }
+            defer { vadTask.cancel() }
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
                 progressFraction: 0.12,
@@ -180,7 +189,7 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .running,
                     stt2: .off,
-                    vad: .off
+                    vad: .running
                 )
             )
             ContinuedAnalysisTaskCoordinator.shared.update(
@@ -250,6 +259,14 @@ extension ContentViewModel {
                 usesTimingRefinement: usesDL,
                 packagesWhenTimingPolicyDisabled: true
             )
+            let vadPlan = await vadTask.value
+            try checkWhisperRecognitionRequest(requestID)
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .vad,
+                success: vadPlan.runtimeStatus == "complete"
+                    || vadPlan.runtimeStatus == "empty"
+            )
+            vadLaneFinished = true
             let packet = Self.appleSpeechTranscriberFinalPacket(
                 segments: segments,
                 duration: duration,
@@ -258,7 +275,10 @@ extension ContentViewModel {
                 timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
                     ? nleTimelinePrimaryFPS
                     : nil,
-                usesDL: usesDL
+                usesDL: usesDL,
+                vadSpeechRanges: vadPlan.speechRanges,
+                vadAnalysisStatus: vadPlan.runtimeStatus,
+                vadProvenance: vadPlan.provenance
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
@@ -292,7 +312,7 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .complete,
                     stt2: appleSpeechSTT1LaneSTT2Status,
-                    vad: .off
+                    vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
                 )
             )
             statusMessage = AppUIStrings.autoCaptionComplete(rowCount: segments.count)
@@ -338,6 +358,10 @@ extension ContentViewModel {
                 timelinePrewarmFields,
                 uniquingKeysWith: { _, new in new }
             )
+            fields.merge(
+                Self.whisperRecognitionVADFields(vadPlan),
+                uniquingKeysWith: { current, _ in current }
+            )
             logAutomation(
                 "apple_speechtranscriber_recognition_completed",
                 fields: fields
@@ -351,6 +375,9 @@ extension ContentViewModel {
             )
         } catch is CancellationError {
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+            if !vadLaneFinished {
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            }
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
                 reason: "apple_speechtranscriber_cancelled"
             )
@@ -361,7 +388,7 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .off,
                     stt2: .off,
-                    vad: .off
+                    vad: .failed
                 )
             )
             logAutomation(
@@ -377,6 +404,9 @@ extension ContentViewModel {
             )
         } catch {
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+            if !vadLaneFinished {
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            }
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
                 reason: "apple_speechtranscriber_failed"
             )
@@ -387,7 +417,7 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .failed,
                     stt2: .off,
-                    vad: .off
+                    vad: .failed
                 )
             )
             statusMessage = error.localizedDescription
@@ -415,7 +445,10 @@ extension ContentViewModel {
         resolvedLocaleIdentifier: String,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
         timelineFramesPerSecond: Double? = nil,
-        usesDL: Bool = true
+        usesDL: Bool = true,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadAnalysisStatus: String = "unknown",
+        vadProvenance: SpeechAnalysisProvenance? = nil
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let jobID = UUID()
         let windowID = UUID()
@@ -464,19 +497,22 @@ extension ContentViewModel {
             // with the Whisper default strategy made the 2026-07-28 log claim an
             // 8s/aggregated Whisper plan for an Apple run (job B1F54FC4).
             windowStrategyID: .wholeFile,
-            vadWindowPolicy: .disabled,
+            vadWindowPolicy: .productionDefault,
             plannedWindowCount: 1,
             effectiveWindowDuration: clampedDuration,
             resolvedLocaleIdentifier: resolvedLocaleIdentifier,
             dlTimingProfile: usesDL
                 ? SubtitleDLTimingProfile.forLanguageTag(resolvedLocaleIdentifier)
                 : nil,
+            vadSpeechRanges: vadSpeechRanges,
+            vadAnalysisStatus: vadAnalysisStatus,
             speechAnalysisProvenances: [
                 SpeechAnalysisKnownArtifacts.appleSpeechWordBoundaries(
                     languageTag: resolvedLocaleIdentifier,
                     sourceFPS: timelineFramesPerSecond
-                )
-            ],
+                ),
+                vadProvenance
+            ].compactMap { $0 },
             audioPreprocessingMetrics: audioPreprocessingMetrics
         )
     }

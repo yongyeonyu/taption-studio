@@ -266,7 +266,9 @@ struct AppleSpeechAutoCaptionPlanTests {
             duration: 10,
             resolvedLocaleIdentifier: "en-US",
             audioPreprocessingMetrics: nil,
-            timelineFramesPerSecond: 29.97
+            timelineFramesPerSecond: 29.97,
+            vadSpeechRanges: [RecognitionTimeRange(start: 2, end: 3)],
+            vadAnalysisStatus: "complete"
         )
 
         #expect(packet.isFinal)
@@ -276,6 +278,9 @@ struct AppleSpeechAutoCaptionPlanTests {
         #expect(packet.snapshot.rows.map(\.text) == ["Apple row"])
         #expect(packet.snapshot.rows.allSatisfy { $0.state == .stableDraft })
         #expect(packet.windowRange == RecognitionTimeRange(start: 0, end: 10))
+        #expect(packet.vadWindowPolicy == .productionDefault)
+        #expect(packet.vadSpeechRanges == [RecognitionTimeRange(start: 2, end: 3)])
+        #expect(packet.vadAnalysisStatus == "complete")
         let provenance = try #require(packet.speechAnalysisProvenances.first)
         #expect(provenance.purpose == "word_boundary")
         #expect(provenance.strategyID == "apple_speechtranscriber_system_segmentation")

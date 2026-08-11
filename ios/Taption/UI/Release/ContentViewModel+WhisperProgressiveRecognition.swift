@@ -1489,6 +1489,7 @@ extension ContentViewModel {
                 generatedSegments,
                 profile: packet.dlTimingProfile,
                 boundaryDLDecisions: packet.boundaryDLDecisions,
+                runsBundledBoundaryModel: packet.dlTimingProfile != nil,
                 framesPerSecond: fps,
                 exactCutFrames: appliesCutBoundaryMagnet
                     ? Set(cutCandidates.exactFrames)

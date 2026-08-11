@@ -423,6 +423,105 @@ nonisolated enum SpeechAnalysisKnownArtifacts {
         )
     }
 
+    static func subtitleBoundaryMLP(
+        sourceFPS: Double,
+        modelID: String,
+        modelVersion: String,
+        artifactSHA256: String,
+        codeLicense: String,
+        modelLicense: String,
+        sourceRevision: String,
+        architecture: String,
+        predictedRatio: Double,
+        confidence: Double,
+        trainingExampleCount: Int,
+        testMediaCount: Int,
+        testExampleCount: Int,
+        testMAERatio: Double,
+        testMAEFrames: Double,
+        ratioBaselineMAE: Double,
+        ratioBaselineMAEFrames: Double,
+        medianBaselineMAE: Double,
+        medianBaselineMAEFrames: Double
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary_dl",
+            strategyID: "taption.subtitle_boundary.mlp_v1",
+            strategyVersion: modelVersion,
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: sourceFPS,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "subtitle_boundary_model",
+                    engineID: "taption.first_party_dense_runtime",
+                    engineVersion: "1",
+                    modelID: modelID,
+                    modelVersion: modelVersion,
+                    artifactSHA256: artifactSHA256,
+                    codeLicense: codeLicense,
+                    modelLicense: modelLicense,
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(key: "offline", value: "true"),
+                SpeechAnalysisParameter(key: "actual_neural_inference", value: "true"),
+                SpeechAnalysisParameter(
+                    key: "architecture",
+                    value: architecture
+                ),
+                SpeechAnalysisParameter(key: "source_revision", value: sourceRevision),
+                SpeechAnalysisParameter(key: "predicted_ratio", value: String(predictedRatio)),
+                SpeechAnalysisParameter(key: "confidence", value: String(confidence)),
+                SpeechAnalysisParameter(
+                    key: "training_example_count",
+                    value: String(trainingExampleCount)
+                ),
+                SpeechAnalysisParameter(key: "test_media_count", value: String(testMediaCount)),
+                SpeechAnalysisParameter(key: "test_example_count", value: String(testExampleCount)),
+                SpeechAnalysisParameter(key: "test_mae_ratio", value: String(testMAERatio)),
+                SpeechAnalysisParameter(key: "test_mae_frames", value: String(testMAEFrames)),
+                SpeechAnalysisParameter(
+                    key: "ratio_30_70_baseline_mae",
+                    value: String(ratioBaselineMAE)
+                ),
+                SpeechAnalysisParameter(
+                    key: "ratio_30_70_baseline_mae_frames",
+                    value: String(ratioBaselineMAEFrames)
+                ),
+                SpeechAnalysisParameter(
+                    key: "training_median_baseline_mae",
+                    value: String(medianBaselineMAE)
+                ),
+                SpeechAnalysisParameter(
+                    key: "training_median_baseline_mae_frames",
+                    value: String(medianBaselineMAEFrames)
+                )
+            ]
+        )
+    }
+
+    static func subtitleBoundaryMLPUnavailable(
+        sourceFPS: Double,
+        status: String
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary_dl",
+            strategyID: "taption.subtitle_boundary.mlp_v1",
+            strategyVersion: "unavailable",
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: sourceFPS,
+            components: [],
+            parameters: [
+                SpeechAnalysisParameter(key: "offline", value: "true"),
+                SpeechAnalysisParameter(key: "actual_neural_inference", value: "false"),
+                SpeechAnalysisParameter(key: "runtime_status", value: status)
+            ]
+        )
+    }
+
     static func subtitleBoundaryExactCutFinalizer(
         sourceFPS: Double?,
         snapThresholdFrames: Int

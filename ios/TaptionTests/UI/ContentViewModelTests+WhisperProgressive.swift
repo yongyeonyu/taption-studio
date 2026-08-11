@@ -1828,6 +1828,7 @@ extension ContentViewModelTests {
         #expect(planSource.contains("? SubtitleAutoCaptionFinalTimingPipeline.finalized("))
         #expect(planSource.contains(": SubtitleAutoCaptionFinalTimingResult("))
         #expect(planSource.contains("boundaryDLDecisions: packet.boundaryDLDecisions"))
+        #expect(planSource.contains("runsBundledBoundaryModel: packet.dlTimingProfile != nil"))
         #expect(planSource.contains("exactCutFrames: appliesCutBoundaryMagnet"))
         #expect(planSource.contains("let visibleGeneratedSegments = finalTiming.segments"))
         #expect(planSource.contains("let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce"))
