@@ -195,10 +195,11 @@ struct SubtitleStylePopupView: View {
                 containerSize: proxy.size,
                 keyboardHeight: keyboardHeight
             )
-            let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+            let layout = PopupViewportPolicy.primaryEditorLayout(
                 compact: horizontalSizeClass == .compact,
                 viewport: placement.availableRect.size
             )
+            let panelSize = layout.panelSize
             let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
             let isCompact = horizontalSizeClass == .compact
             let showsFixedSpeakerSlots = selectedTab == .speaker && isPremiumActive
@@ -279,7 +280,7 @@ struct SubtitleStylePopupView: View {
             }
             .clipped()
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .offset(y: -placement.sanitizedKeyboardHeight / 2)
 
             if let activeAvatarLibrarySpeakerIndex {
@@ -714,7 +715,10 @@ struct SubtitleStylePopupView: View {
     // never drift apart again.
 
     static func panelPadding(isViewportConstrained: Bool, isCompact: Bool) -> CGFloat {
-        isViewportConstrained ? 8 : (isCompact ? 14 : 18)
+        _ = isCompact
+        return isViewportConstrained
+            ? PopupViewportPolicy.primaryEditorConstrainedPanelInset
+            : PopupViewportPolicy.primaryEditorPanelInset
     }
 
     static func stackSpacing(isViewportConstrained: Bool) -> CGFloat {
@@ -784,6 +788,8 @@ struct SubtitleStylePopupView: View {
         ScrollView(.vertical, showsIndicators: false) {
             tabContent
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.top, 8)
+            .padding(.horizontal, 2)
             .padding(.bottom, bottomInset)
         }
         .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
@@ -882,6 +888,8 @@ struct SubtitleStylePopupView: View {
                             .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
                         }
                     }
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
                 }
             }
         }

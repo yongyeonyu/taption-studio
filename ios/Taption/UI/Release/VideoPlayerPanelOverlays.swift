@@ -258,8 +258,8 @@ struct VideoPlayerFullscreenPlaybackView: View {
                     appUILocalization.text(AppUIStrings.videoPanelExitFullscreenTitle)
                 )
                 .accessibilityIdentifier("button.video_panel.exit_fullscreen")
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, max(12, proxy.safeAreaInsets.top + 4))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.bottom, max(12, proxy.safeAreaInsets.bottom + 4))
                 .padding(.trailing, max(12, proxy.safeAreaInsets.trailing + 4))
             }
         }
@@ -346,7 +346,7 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
                 return
             }
             if localizedActiveSubtitleText != transaction.activeSubtitleText ||
-                localizedActiveSubtitleSegment?.id != transaction.activeSubtitleSegment?.id {
+                localizedActiveSubtitleSegment != transaction.activeSubtitleSegment {
                 localizedActiveSubtitleText = transaction.activeSubtitleText
                 localizedActiveSubtitleSegment = transaction.activeSubtitleSegment
             }
@@ -359,6 +359,18 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
         .onChange(of: sourceName) { _, _ in
             resetLocalizedActiveSubtitle()
             localizedProjectFrame = nil
+        }
+        .onChange(of: activeSubtitleSegment) { _, updatedSegment in
+            // A cue-scoped avatar/expression edit keeps the same subtitle ID.
+            // If a playback transaction is retaining that cue, refresh its
+            // value in place so the manual choice wins immediately instead of
+            // leaving the previous automatic animation visible until the next
+            // boundary.
+            guard localizedActiveSubtitleSegment?.id == updatedSegment?.id else {
+                return
+            }
+            localizedActiveSubtitleSegment = updatedSegment
+            localizedActiveSubtitleText = activeSubtitleText
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying {

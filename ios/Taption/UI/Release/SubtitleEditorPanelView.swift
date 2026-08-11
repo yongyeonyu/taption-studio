@@ -996,8 +996,11 @@ struct SubtitleEditorPanelView: View {
             // edit/media swap): re-anchor on it. Mid-playback the parameter only
             // ever changes to the same value the bus already delivered, so this
             // never fights a live transaction.
-            if isPlaying
-                || !settleRetainedPlaybackFollowIfNeeded(
+            if SubtitleEditorPlaybackBusFollowPolicy.shouldClearOverrideForRootChange(
+                isPlaying: isPlaying,
+                rootActiveSubtitleID: newValue,
+                busActiveSubtitleID: playbackBusOverride?.activeSubtitleID
+            ) && !settleRetainedPlaybackFollowIfNeeded(
                     fallbackID: newValue
                 ) {
                 playbackBusOverride = nil
@@ -1880,6 +1883,7 @@ struct SubtitleEditorPanelView: View {
                 + SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
                 + 2
         )
+        .frame(height: 34, alignment: .center)
         .offset(
             y: EditorTopChromePresentation.menuRailVerticalOffset(
                 topReservedHeight: topMenuRailLift
@@ -1919,13 +1923,13 @@ struct SubtitleEditorPanelView: View {
             .frame(height: 22, alignment: .center)
             .fixedSize(horizontal: true, vertical: false)
             .contentShape(Rectangle())
-            .clipShape(
-                RoundedRectangle(
+            .background(
+                editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50),
+                in: RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                     style: .continuous
                 )
             )
-            .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50))
             .overlay(
                 RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,

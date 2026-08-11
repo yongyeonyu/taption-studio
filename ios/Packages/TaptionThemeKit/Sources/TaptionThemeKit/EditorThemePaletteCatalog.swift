@@ -155,15 +155,14 @@ public struct EditorThemeRGB: Equatable, Sendable {
     }
 
     public var relativeLuminance: Double {
-        func linear(_ channel: UInt8) -> Double {
-            let value = Double(channel) / 255
-            return value <= 0.04045
-                ? value / 12.92
-                : pow((value + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear(red)
-            + 0.7152 * linear(green)
-            + 0.0722 * linear(blue)
+        EditorThemeColorMath.relativeLuminance(
+            .init(
+                red: Int(red),
+                green: Int(green),
+                blue: Int(blue),
+                alpha: 1_000
+            )
+        )
     }
 }
 

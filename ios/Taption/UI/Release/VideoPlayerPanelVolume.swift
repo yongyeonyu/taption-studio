@@ -266,6 +266,9 @@ final class SystemVolumeBridge {
 
 nonisolated enum VideoVolumeSliderLayoutMetrics {
     static let trailingInset: CGFloat = 6
+    /// One vertical centreline for the video help, close, volume and fullscreen
+    /// controls. Each host subtracts half of its own touch target from this.
+    static let trailingControlCenterInset: CGFloat = 28
     static let interactionExclusionWidth: CGFloat = 44
     /// Phase 2 (batch 2026-08-04 #10): visible glyph circle of the phone
     /// volume corner toggle (its hit target is the shared 44pt minimum).
@@ -286,6 +289,10 @@ nonisolated enum VideoVolumeSliderLayoutMetrics {
 
     static var visibleWidgetWidth: CGFloat {
         trackWidth + (trackSideInset * 2) + (outerPadding * 2)
+    }
+
+    static func trailingPadding(forHitTargetSize size: CGFloat) -> CGFloat {
+        max(0, trailingControlCenterInset - max(0, size) / 2)
     }
 }
 

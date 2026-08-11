@@ -200,9 +200,8 @@ struct EditorSettingsPopupView: View {
                      */
                     Spacer(minLength: 0)
                     footer
-                        // Auto Caption uses 14 pt popup padding. Settings keeps
-                        // its denser 5 pt content inset, so add the difference
-                        // only around the footer instead of moving every row.
+                        // The shared layout keeps the footer at the same resting
+                        // side inset as every primary popup's content.
                         .padding(.horizontal, popupLayout.footerSupplementalInset)
                         .padding(.bottom, popupLayout.footerSupplementalInset)
                         .frame(minHeight: popupLayout.footerControlHeight)

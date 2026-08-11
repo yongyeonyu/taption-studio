@@ -420,7 +420,7 @@ struct TaptionEngineImportBoundaryTests {
         #expect(
             statusAdapter.contains("BottomMenuStatusStripPlacementPolicy.stripCenterY")
         )
-        #expect(inkAdapter.contains("PencilInkColorMath.contrastRatio"))
+        #expect(inkAdapter.contains("EditorThemeColorMath.contrastRatio"))
         #expect(
             visibilityAdapter.contains(
                 "TaptionCoreEngine.UISurfaceVisibilityCheckRule.visibleExpected"

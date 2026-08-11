@@ -28,7 +28,7 @@ extension EditorSettingsPopupView {
             } label: {
                 Image(systemName: "questionmark.circle")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .foregroundStyle(editorInterfaceSettings.palette.contextHelpBadgeAccent)
                     .frame(width: Metrics.detailButtonSize, height: Metrics.detailButtonSize)
                     .contentShape(Rectangle())
             }

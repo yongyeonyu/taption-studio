@@ -35,8 +35,8 @@ nonisolated enum PopupViewportPolicy {
     /// but switching menus must not resize the modal frame on the same device.
     static let primaryEditorRegularSize = CGSize(width: 720, height: 640)
     static let primaryEditorCompactSize = CGSize(width: 390, height: 638)
-    static let primaryEditorPanelInset: CGFloat = 5
-    static let primaryEditorConstrainedPanelInset: CGFloat = 4
+    static let primaryEditorPanelInset: CGFloat = 14
+    static let primaryEditorConstrainedPanelInset: CGFloat = 8
     static let primaryEditorStackSpacing: CGFloat = 8
     static let primaryEditorConstrainedStackSpacing: CGFloat = 4
     static let primaryEditorHeaderHeight: CGFloat = 44

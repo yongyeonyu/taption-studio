@@ -169,13 +169,10 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                     showsPlayhead: showsPlayheadIndicator,
                     isPinchInteractionActive: zoomState.isPinchInteractionActive,
                     viewportColor: UIColor(
-                        editorInterfaceSettings.palette.accentPrimaryStroke
+                        editorInterfaceSettings.palette.globalCanvasViewportAccent
                     ),
                     playheadColor: UIColor(
-                        (editorInterfaceSettings.whiteModeEnabled
-                            ? editorInterfaceSettings.palette.accentAlert
-                            : editorInterfaceSettings.palette.destructiveAccent)
-                            .opacity(0.96)
+                        editorInterfaceSettings.palette.globalCanvasPlayheadAccent
                     )
                 )
                 .frame(width: size.width, height: size.height)
@@ -487,7 +484,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         context: GraphicsContext
     ) {
         guard !clipOverlays.isEmpty, rect.width > 0, rect.height > 0 else { return }
-        let hue = editorInterfaceSettings.palette.clipEmphasisAccent
+        let hue = editorInterfaceSettings.palette.globalCanvasClipAccent
         context.fill(
             Path(rect.insetBy(dx: 0, dy: 1)),
             with: .color(hue.opacity(usesLightCanvas ? 0.08 : 0.12))

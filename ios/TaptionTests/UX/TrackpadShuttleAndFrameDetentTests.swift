@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -129,7 +130,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
-    @Test func twoFingerDoubleTapAloneRoutesToMarkerCreation() throws {
+    @Test func twoFingerDoubleTapAlignsTheNearestSubtitleBoundary() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         let completion = try #require(surface.range(of: "private func finishMultiFingerTapIfNeeded()"))
         let completionEnd = try #require(
@@ -140,7 +141,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
         let body = surface[completion.lowerBound..<completionEnd.lowerBound]
         #expect(body.contains("TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap("))
-        #expect(body.contains("case .addMarker:"))
+        #expect(body.contains("case .alignNearestSubtitleBoundary:"))
         #expect(body.contains("onTwoFingerTapTriggered()"))
         #expect(body.contains("lastTwoFingerTapTimestamp = now"))
         #expect(body.contains("case .scheduleUndo:"))
@@ -154,12 +155,12 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         let trackpad = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
         #expect(trackpad.contains(
-            "onTrackpadTwoFingerTapTriggered(\"trackpad_two_finger_double_tap\")"
+            "\"trackpad_two_finger_double_tap_boundary_alignment\""
         ))
         #expect(trackpad.contains("onHistoryActionTriggered: { action in"))
         #expect(trackpad.contains("triggerTrackpadMediumHaptic()"))
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
-        #expect(factory.contains("onTrackpadTwoFingerTapTriggered: requestTrackpadMarkerAtPlayhead"))
+        #expect(factory.contains("requestTrackpadNearestSubtitleBoundaryAlignment"))
         #expect(factory.contains("onTrackpadHistoryAction: { action in"))
         #expect(factory.contains("return onUndoSubtitleEdit()"))
         #expect(factory.contains("return onRedoSubtitleEdit()"))
@@ -705,6 +706,45 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(haptics.lightFeedbackCount == 0)
         emitter.note(frame: 901)
         #expect(haptics.lightFeedbackCount == 1)
+    }
+
+    @MainActor
+    @Test func segmentBoundaryEmitterTicksForSubtitleAndClipCrossings() {
+        let haptics = MockHapticFeedbackProvider()
+        let emitter = TrackpadSegmentBoundaryHapticEmitter(haptics: haptics)
+        emitter.begin(
+            atFrame: 10,
+            index: TouchWidgetSegmentBoundaryIndex(
+                subtitleFrames: [20, 40],
+                clipFrames: [30, 40]
+            ),
+            hapticsEnabled: true
+        )
+
+        #expect(emitter.note(frame: 19).isEmpty)
+        #expect(emitter.note(frame: 21) == .subtitle)
+        #expect(emitter.note(frame: 31) == .clip)
+        #expect(emitter.note(frame: 41) == [.subtitle, .clip])
+        #expect(haptics.mediumFeedbackCount == 3)
+        #expect(emitter.emittedTickCount == 3)
+    }
+
+    @MainActor
+    @Test func disabledSegmentBoundaryHapticsStillAdvanceTheCrossingCursor() {
+        let haptics = MockHapticFeedbackProvider()
+        let emitter = TrackpadSegmentBoundaryHapticEmitter(haptics: haptics)
+        emitter.begin(
+            atFrame: 10,
+            index: TouchWidgetSegmentBoundaryIndex(
+                subtitleFrames: [20],
+                clipFrames: []
+            ),
+            hapticsEnabled: false
+        )
+
+        #expect(emitter.note(frame: 21) == .subtitle)
+        #expect(emitter.note(frame: 22).isEmpty)
+        #expect(haptics.mediumFeedbackCount == 0)
     }
 
     private static func sourceText(_ path: String) throws -> String {

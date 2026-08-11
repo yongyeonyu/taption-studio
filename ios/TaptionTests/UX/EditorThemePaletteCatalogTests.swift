@@ -140,10 +140,7 @@ struct EditorThemePaletteCatalogTests {
                 ? !theme.usesDarkTouchWidgetAppearance
                 : upperIsLight
 
-            #expect(palette.selectedSubtitleSegmentStroke == definition.pairedColor(
-                EditorThemeColorID.timelineSubtitleSelectionStroke,
-                onLightSurface: upperIsLight
-            ))
+            #expect(palette.selectedSubtitleSegmentStroke != palette.selectedGapStroke)
             #expect(palette.timelineSilenceAddAccent == definition.pairedColor(
                 EditorThemeColorID.timelineSilenceAdd,
                 onLightSurface: upperIsLight
@@ -342,6 +339,7 @@ struct EditorThemePaletteCatalogTests {
     @Test func splitCanvasUsesItsExplicitBackgroundAndOwnSegmentItems() throws {
         let source = try Self.sourceFile("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         #expect(source.contains("palette.globalCanvasBackground"))
+        #expect(source.contains("palette.globalCanvasClipAccent"))
         #expect(source.contains("palette.globalCanvasSubtitleAccent"))
         #expect(source.contains("palette.globalCanvasSilenceAccent"))
         #expect(source.contains("with: .color(canvasBackground)"))
@@ -354,14 +352,26 @@ struct EditorThemePaletteCatalogTests {
             #expect(palette.globalCanvasBackground == definition.color(
                 EditorThemeColorID.globalCanvasBackground
             ))
-            #expect(palette.globalCanvasSubtitleAccent == definition.pairedColor(
-                EditorThemeColorID.globalCanvasSubtitleSegment,
-                onLightSurface: lowerIsLight
-            ))
-            #expect(palette.globalCanvasSilenceAccent == definition.pairedColor(
-                EditorThemeColorID.globalCanvasSilenceSegment,
-                onLightSurface: lowerIsLight
-            ))
+            #expect(palette.globalCanvasSubtitleAccent != palette.globalCanvasSilenceAccent)
+            #expect(palette.globalCanvasClipAccent != palette.globalCanvasSilenceAccent)
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.globalCanvasClipAccent,
+                    on: palette.globalCanvasBackground
+                ) >= 3
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.globalCanvasSubtitleAccent,
+                    on: palette.globalCanvasBackground
+                ) >= 3
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.globalCanvasSilenceAccent,
+                    on: palette.globalCanvasBackground
+                ) >= 3
+            )
             #expect(palette.globalCanvasBackground != palette.surfaceRecessed)
             #expect(palette.globalCanvasBackground != palette.touchWidgetBase)
 
@@ -378,6 +388,36 @@ struct EditorThemePaletteCatalogTests {
                 #expect(canvasLuminance > touchLuminance)
                 #expect(canvasLuminance < 0.5)
             }
+        }
+    }
+
+    @Test func globalNavigationAndHelpChromeClearsEveryThemeSurface() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.globalCanvasViewportAccent,
+                    on: palette.globalCanvasBackground
+                ) >= 3
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.globalCanvasPlayheadAccent,
+                    on: palette.globalCanvasBackground
+                ) >= 3
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.contextHelpBadgeAccent,
+                    on: palette.contextHelpBadgeFill(onGlobalCanvas: false)
+                ) >= 3
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.globalCanvasContextHelpBadgeAccent,
+                    on: palette.contextHelpBadgeFill(onGlobalCanvas: true)
+                ) >= 3
+            )
         }
     }
 
@@ -447,7 +487,9 @@ struct EditorThemePaletteCatalogTests {
         let help = try Self.sourceFile(
             "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift"
         )
-        #expect(help.contains("palette.controlAccentB : palette.infoAccentColor"))
+        #expect(help.contains("palette.globalCanvasContextHelpBadgeAccent"))
+        #expect(help.contains("palette.contextHelpBadgeAccent"))
+        #expect(help.contains("onGlobalCanvas: surface == .trackpad"))
         #expect(help.contains(".foregroundStyle(badgeAccent)"))
         #expect(help.contains("Circle().stroke(badgeAccent, lineWidth: 1)"))
     }

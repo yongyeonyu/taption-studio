@@ -234,11 +234,11 @@ struct WaveformVADRunPopupView: View {
             GeometryReader { proxy in
                 // Subtitle, Auto Caption, Settings and Chapters share one
                 // measured outer frame. Every tab scrolls inside this frame.
-                let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+                let layout = PopupViewportPolicy.primaryEditorLayout(
                     compact: horizontalSizeClass == .compact,
                     viewport: proxy.size
                 )
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: layout.stackSpacing) {
                     header
                     tabBar
                     ScrollView(.vertical, showsIndicators: true) {
@@ -256,12 +256,21 @@ struct WaveformVADRunPopupView: View {
                             Spacer(minLength: 0)
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
+                        // Rounded cards and model rows must stay one physical
+                        // pixel inside the scroll viewport on both sides. At
+                        // x=0 their antialiased stroke was clipped into a flat
+                        // vertical edge on iPad.
+                        .padding(.horizontal, 2)
                     }
                     .frame(maxHeight: .infinity, alignment: .top)
                     runControlBar
                 }
-                .padding(14)
-                .frame(width: panelSize.width, height: panelSize.height, alignment: .top)
+                .padding(layout.panelInset)
+                .frame(
+                    width: layout.panelSize.width,
+                    height: layout.panelSize.height,
+                    alignment: .top
+                )
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
@@ -745,6 +754,8 @@ struct WaveformVADRunPopupView: View {
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Spacer(minLength: 8)
             stepButton(
                 title: "-",
@@ -858,6 +869,8 @@ struct WaveformVADRunPopupView: View {
                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
                 Spacer(minLength: 8)
                 stepButton(
                     title: "-",
@@ -1107,6 +1120,8 @@ struct WaveformVADRunPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Spacer(minLength: 8)
             stepButton(
                 title: "-",
@@ -1300,6 +1315,8 @@ struct WaveformVADRunPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Spacer(minLength: 8)
             Button {
                 onSetSpeakerLearningEnabled(!isSpeakerLearningEnabled)
@@ -1382,6 +1399,8 @@ struct WaveformVADRunPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(accessibilityID)
             Spacer(minLength: 8)
@@ -1421,6 +1440,8 @@ struct WaveformVADRunPopupView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Spacer(minLength: 8)
             Button(action: action) {
                 ZStack {

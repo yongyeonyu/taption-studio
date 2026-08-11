@@ -177,7 +177,7 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(missingFallback.segment.id == selected.id)
     }
 
-    @Test func expressionPickerUsesWideFiveByFiveGridAboveTheTouchWidget() throws {
+    @Test func expressionPickerUsesWideFiveByFiveGridBesideTheTouchWidget() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -195,7 +195,7 @@ struct TrackpadSpecialTouchAreaViewTests {
             encoding: .utf8
         )
 
-        #expect(source.contains("arrowEdge: .bottom"))
+        #expect(source.contains("arrowEdge: .trailing"))
         #expect(pickerSource.contains("private var expressionTileSize: CGFloat { 76 }"))
         #expect(pickerSource.contains("minWidth: expressionOnly ? 448"))
         #expect(pickerSource.contains("selectedPack == .expression && !expressionOnly"))

@@ -12,6 +12,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                 TimelineTrackpadView(
                     videoState: context.videoState,
                     totalFrames: context.timelineTotalFrames,
+                    segmentBoundaryIndex: context.trackpadSegmentBoundaryIndex,
                     viewportWidthOverride: proxy.size.width,
                     showsBorder: false,
                     isPlaying: context.isPlaying,
@@ -147,7 +148,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                         borderColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                         size: buttonSize,
-                        fontSize: max(6, buttonSize * 0.28)
+                        fontSize: max(8, buttonSize * 0.28 + 2)
                     ) {
                         updateZoom(viewportWidth: proxy.size.width, tool: "one_frame_scale", forceCenterPlayhead: true) {
                             let totalDuration = context.videoState.duration > 0
@@ -169,7 +170,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         accentColor: editorInterfaceSettings.palette.controlAccentB,
                         borderColor: editorInterfaceSettings.palette.controlAccentB,
                         size: buttonSize,
-                        fontSize: max(6, buttonSize * 0.28)
+                        fontSize: max(8, buttonSize * 0.28 + 2)
                     ) {
                         beginZoomToolInteractionIfNeeded()
                         context.zoomState.wrappedValue.fitToView(probeSource: "landscape_editing_frame_controls.fit_button")

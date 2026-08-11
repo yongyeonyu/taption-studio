@@ -4,8 +4,8 @@ import TaptionThemeKit
 import Testing
 @testable import Taption
 
-/// Selected subtitle segments use the same semantic red role in the same
-/// location for every theme. Theme-specific overrides remain forbidden.
+/// Selected subtitle segments use one polarity-safe blue while silence uses a
+/// separate red, so no theme can collapse both meanings into a similar hue.
 @MainActor
 struct EditorSubtitleSegmentHighlightTests {
     private static let graphicMinimum = 3.0
@@ -31,15 +31,11 @@ struct EditorSubtitleSegmentHighlightTests {
         )
     }
 
-    @Test func everyThemeUsesItsSelectedSubtitleItem() {
+    @Test func everyThemeUsesTheFixedContrastSubtitleColor() {
         for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
-            let definition = EditorThemePaletteCatalog.bundled.theme(id: theme.rawValue)
             #expect(theme.subtitleSegmentHighlightOverride == nil)
-            #expect(palette.selectedSubtitleSegmentStroke == definition.pairedColor(
-                EditorThemeColorID.timelineSubtitleSelectionStroke,
-                onLightSurface: theme.prefersLightAppearance
-            ))
+            #expect(palette.selectedSubtitleSegmentStroke != palette.selectedGapStroke)
 
             let fill = ContrastMath.components(palette.selectedSubtitleSegmentFill)
             let stroke = ContrastMath.components(palette.selectedSubtitleSegmentStroke)

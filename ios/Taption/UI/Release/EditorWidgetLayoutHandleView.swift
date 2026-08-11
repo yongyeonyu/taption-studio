@@ -221,20 +221,18 @@ struct EditorPanelBoundaryLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.topMenuBarBackground)
-                    .frame(height: min(EditorTopChromePresentation.topMenuBarHeight, layout.topHeight))
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.panelBackground)
-            }
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.panelBackground)
             .frame(
                 width: layout.splitHandleReservedWidth,
-                height: layout.topHeight
+                height: max(
+                    0,
+                    layout.topHeight - EditorTopChromePresentation.topMenuBarHeight
+                )
             )
             .offset(
                 x: layout.topHorizontalInset + layout.subtitleWidth,
-                y: topReservedHeight
+                y: topReservedHeight + EditorTopChromePresentation.topMenuBarHeight
             )
 
             Rectangle()

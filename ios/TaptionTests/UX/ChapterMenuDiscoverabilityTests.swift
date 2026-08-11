@@ -216,7 +216,7 @@ struct ChapterMenuDiscoverabilityTests {
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
         ] {
             let source = try sourceText(path)
-            #expect(source.contains("PopupViewportPolicy.primaryEditorPanelSize("))
+            #expect(source.contains("PopupViewportPolicy.primaryEditorLayout("))
             #expect(source.contains("PrimaryEditorPopupScrim("))
         }
 

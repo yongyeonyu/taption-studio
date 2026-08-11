@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 /// Owner 07-29 (Q1/Q2/Q3/Q6/Q7): the touch widget's blank face gets a
 /// broadcast-style SHUTTLE — displacement from the engagement anchor selects a
@@ -21,9 +22,11 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     ///
     /// The first moving step is 1x and every following detent adds 0.5x up to
     /// the owner's current 6x ceiling. Reverse mirrors the same ladder.
-    static let speedSteps: [Double] = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6]
+    static let speedSteps = TouchWidgetTrackpadShuttlePolicy.speedSteps
 
-    static var maximumRate: Double { speedSteps.last ?? 1 }
+    static var maximumRate: Double {
+        TouchWidgetTrackpadShuttlePolicy.maximumRate
+    }
 
     /// Travel required before the shuttle engages at all.
     ///
@@ -39,22 +42,23 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     /// It also lands far above the surface's 4.5pt pan-intent bar and its 12pt
     /// playhead-hold dead zone, which arbitrate between gestures the user
     /// already meant to start.
-    static let engagementDeadZone: CGFloat =
-        TimelineTrackpadGesturePolicy.doubleTapMaximumDistance
+    static let engagementDeadZone =
+        TouchWidgetTrackpadShuttlePolicy.engagementDeadZone
 
     /// Previous shipping band width, retained only as the explicit basis for
     /// the owner's 30% longer shuttle drag range.
-    static let previousStepBandWidth: CGFloat = 16
-    static let dragRangeScale: CGFloat = 1.30
+    static let previousStepBandWidth =
+        TouchWidgetTrackpadShuttlePolicy.previousStepBandWidth
+    static let dragRangeScale = TouchWidgetTrackpadShuttlePolicy.dragRangeScale
 
     /// Width of one speed band past the unchanged double-tap dead zone.
     /// The selectable 1x...6x portion is exactly 30% longer than before while
     /// the marker/memo slip tolerance remains untouched.
-    static let stepBandWidth: CGFloat = previousStepBandWidth * dragRangeScale
+    static let stepBandWidth = TouchWidgetTrackpadShuttlePolicy.stepBandWidth
 
     /// Travel from the engagement bar to the top step. Pinned by test.
     static var maximumRateReachTravel: CGFloat {
-        engagementDeadZone + CGFloat(max(0, speedSteps.count - 1)) * stepBandWidth
+        TouchWidgetTrackpadShuttlePolicy.maximumRateReachTravel
     }
 
     /// Largest per-tick frame advance the shuttle is allowed to publish.
@@ -63,39 +67,32 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     /// a multi-second `dt`. Advancing thousands of frames in one visible update
     /// would look like a teleport, so an implausible delta is clamped and the
     /// remainder is dropped rather than banked.
-    static let maximumFrameAdvancePerTick = 240
+    static let maximumFrameAdvancePerTick =
+        TouchWidgetTrackpadShuttlePolicy.maximumFrameAdvancePerTick
 
     /// Whether the finger has travelled far enough to claim the discarded
     /// double-tap tail.
     static func isEngaged(displacement: CGFloat) -> Bool {
-        guard displacement.isFinite else { return false }
-        return abs(displacement) >= engagementDeadZone
+        TouchWidgetTrackpadShuttlePolicy.isEngaged(displacement: displacement)
     }
 
     /// Speed-ladder index for a displacement. `0` means stopped; `1...count`
     /// index into `speedSteps`.
     static func step(forDisplacement displacement: CGFloat) -> Int {
-        guard isEngaged(displacement: displacement) else { return 0 }
-        let travel = abs(displacement) - engagementDeadZone
-        let band = max(1, stepBandWidth)
-        let index = Int(floor(travel / band)) + 1
-        return min(index, speedSteps.count)
+        TouchWidgetTrackpadShuttlePolicy.step(forDisplacement: displacement)
     }
 
     /// Direction-carrying ladder index, so that reversing across the dead zone
     /// (`-1 -> +1`) is a detent even though both sides sit on step 1.
     static func signedStep(forDisplacement displacement: CGFloat) -> Int {
-        let magnitude = step(forDisplacement: displacement)
-        guard magnitude > 0 else { return 0 }
-        return displacement < 0 ? -magnitude : magnitude
+        TouchWidgetTrackpadShuttlePolicy.signedStep(
+            forDisplacement: displacement
+        )
     }
 
     /// Signed playback rate for a displacement. Positive is forward.
     static func rate(forDisplacement displacement: CGFloat) -> Double {
-        let step = step(forDisplacement: displacement)
-        guard step > 0 else { return 0 }
-        let magnitude = speedSteps[step - 1]
-        return displacement < 0 ? -magnitude : magnitude
+        TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: displacement)
     }
 
     /// Whole frames to advance this tick plus the fractional remainder to carry.
@@ -108,25 +105,12 @@ nonisolated enum TrackpadShuttleGesturePolicy {
         deltaTime: TimeInterval,
         accumulator: Double
     ) -> (frames: Int, accumulator: Double) {
-        guard rate.isFinite, rate != 0,
-              fps.isFinite, fps > 0,
-              deltaTime.isFinite, deltaTime > 0,
-              accumulator.isFinite else {
-            // Fail closed: an unusable sample advances nothing and keeps the
-            // carry it already had (or drops a poisoned one).
-            return (0, accumulator.isFinite ? accumulator : 0)
-        }
-        let total = accumulator + rate * fps * deltaTime
-        let whole = total < 0 ? total.rounded(.up) : total.rounded(.down)
-        let clampedWhole = max(
-            Double(-maximumFrameAdvancePerTick),
-            min(Double(maximumFrameAdvancePerTick), whole)
+        TouchWidgetTrackpadShuttlePolicy.frameAdvance(
+            rate: rate,
+            fps: fps,
+            deltaTime: deltaTime,
+            accumulator: accumulator
         )
-        let frames = Int(clampedWhole)
-        // A clamped tick drops its overflow instead of banking it, so a single
-        // stall can never be paid back as a burst on the next tick.
-        let carry = clampedWhole == whole ? total - whole : 0
-        return (frames, carry)
     }
 
     /// Project frame after one shuttle tick, clamped into the timeline.
@@ -135,13 +119,19 @@ nonisolated enum TrackpadShuttleGesturePolicy {
         frameAdvance: Int,
         totalFrames: Int
     ) -> Int {
-        let lastFrame = max(0, max(1, totalFrames) - 1)
-        return max(0, min(lastFrame, currentFrame + frameAdvance))
+        TouchWidgetTrackpadShuttlePolicy.advancedFrame(
+            currentFrame: currentFrame,
+            frameAdvance: frameAdvance,
+            totalFrames: totalFrames
+        )
     }
 
     /// One detent whenever the SIGNED speed step changes, including the
     /// stopped -> first-step engagement and every direction reversal.
     static func crossesDetent(previousSignedStep: Int, currentSignedStep: Int) -> Bool {
-        previousSignedStep != currentSignedStep
+        TouchWidgetTrackpadShuttlePolicy.crossesDetent(
+            previousSignedStep: previousSignedStep,
+            currentSignedStep: currentSignedStep
+        )
     }
 }

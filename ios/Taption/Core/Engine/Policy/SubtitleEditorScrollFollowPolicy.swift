@@ -36,6 +36,17 @@ nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
 /// frozen between boundaries, so once a bus override exists they must not keep
 /// an older row selected or win visible-target precedence.
 nonisolated enum SubtitleEditorPlaybackBusFollowPolicy {
+    /// A root render can publish the same boundary ID after the leaf playback
+    /// bus has already centred it. Clearing the override for that no-op swap
+    /// briefly exposes the older list position and makes the editor shake.
+    static func shouldClearOverrideForRootChange(
+        isPlaying: Bool,
+        rootActiveSubtitleID: UUID?,
+        busActiveSubtitleID: UUID?
+    ) -> Bool {
+        !isPlaying || rootActiveSubtitleID != busActiveSubtitleID
+    }
+
     static func renderedSelectedSubtitleID(
         parameterSelectedSubtitleID: UUID?,
         effectiveActiveSubtitleID: UUID?,

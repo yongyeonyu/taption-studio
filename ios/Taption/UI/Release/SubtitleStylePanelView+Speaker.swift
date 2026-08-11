@@ -157,10 +157,23 @@ extension SubtitleStylePopupView {
                     .background(
                         isSelected
                             ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                            : editorInterfaceSettings.palette.chromeWash(0.045)
+                            : editorInterfaceSettings.palette.chromeWash(0.045),
+                        in: RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
                     )
-                    .taptionSoftControlChrome(
-                        border: editorInterfaceSettings.palette.chromeOutline(isSelected ? 0.9 : 0.14)
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(
+                            editorInterfaceSettings.palette.chromeOutline(
+                                isSelected ? 0.9 : 0.14
+                            ),
+                            lineWidth: 1
+                        )
                     )
                 }
                 .buttonStyle(.plain)

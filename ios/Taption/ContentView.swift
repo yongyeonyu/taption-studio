@@ -1307,6 +1307,11 @@ struct ContentView: View {
             onTabPressed: { source in
                 model.handleTabShortcutPressed(source: source)
             },
+            onTrackpadNearestSubtitleBoundaryPressed: { source in
+                model.handleTrackpadNearestSubtitleBoundaryPressed(source: source)
+            },
+            trackpadSegmentBoundaryIndex:
+                model.resolvedTrackpadSegmentBoundaryIndex(),
             timelineZoomScale: model.timelineZoomScale,
             onTimelineZoomScaleChanged: { scale in
                 model.timelineZoomScale = scale

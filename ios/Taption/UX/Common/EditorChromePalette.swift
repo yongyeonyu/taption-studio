@@ -1,8 +1,18 @@
 import Foundation
 import SwiftUI
-import TaptionCoreEngine
 import TaptionThemeKit
 import UIKit
+
+private extension EditorThemeColorMath.QuantizedColor {
+    var swiftUIColor: Color {
+        Color(
+            red: Double(red) / 255,
+            green: Double(green) / 255,
+            blue: Double(blue) / 255,
+            opacity: Double(alpha) / 1_000
+        )
+    }
+}
 
 /// Mode-aware surface ramp for one editor theme.
 ///
@@ -393,13 +403,19 @@ nonisolated enum SpeakerSlotChromePalette {
 /// slots keep their existing >= 25 degree separation in every theme including
 /// these two.
 nonisolated enum LowBlueChromeContract {
-    static let maximumBlueOverRedRatio = 0.90
+    static let maximumBlueOverRedRatio =
+        EditorThemeColorMath.maximumLowBlueOverRedRatio
 
     static let themes: [EditorAccentTheme] = [.amberShieldLight, .amberShieldDark]
 
     /// True when `color` satisfies both clauses above.
     nonisolated static func satisfies(red: Double, green: Double, blue: Double) -> Bool {
-        blue < red && blue < green && blue <= maximumBlueOverRedRatio * red
+        EditorThemeColorMath.satisfiesLowBlueContract(
+            red: red,
+            green: green,
+            blue: blue,
+            maximumBlueOverRedRatio: maximumBlueOverRedRatio
+        )
     }
 }
 
@@ -577,23 +593,67 @@ struct EditorChromePalette {
     }
 
     var globalCanvasSubtitleAccent: Color {
-        itemColor(
-            EditorThemeColorID.globalCanvasSubtitleSegment,
-            onLightSurface: globalCanvasUsesLightAppearance
-        )
+        EditorThemeSemanticColors.globalCanvasSubtitleAccent(
+            usesLightAppearance: globalCanvasUsesLightAppearance
+        ).swiftUIColor
+    }
+
+    /// Media clips use the same fixed blue family in the mini-map, keeping
+    /// them unmistakably separate from the red/yellow silence lane in every
+    /// theme instead of inheriting a signature accent that can collide.
+    var globalCanvasClipAccent: Color {
+        EditorThemeSemanticColors.globalCanvasClipAccent(
+            usesLightAppearance: globalCanvasUsesLightAppearance
+        ).swiftUIColor
     }
 
     var globalCanvasSilenceAccent: Color {
-        itemColor(
-            EditorThemeColorID.globalCanvasSilenceSegment,
-            onLightSurface: globalCanvasUsesLightAppearance
-        )
+        EditorThemeSemanticColors.globalCanvasSilenceAccent(
+            usesLightAppearance: globalCanvasUsesLightAppearance
+        ).swiftUIColor
     }
 
     var globalCanvasUsesLightAppearance: Bool {
         themeCatalog.globalCanvasUsesLightSurface(
             themeID: accentTheme.rawValue
         )
+    }
+
+    /// The overview viewport and playhead must remain visible independently of
+    /// the user's signature accent. Several palettes intentionally use an
+    /// accent close to the recessed canvas, so these two navigation truths use
+    /// polarity-derived contrast instead.
+    var globalCanvasViewportAccent: Color {
+        EditorThemeSemanticColors.globalCanvasViewportAccent(
+            usesLightAppearance: globalCanvasUsesLightAppearance
+        ).swiftUIColor
+    }
+
+    var globalCanvasPlayheadAccent: Color {
+        EditorThemeSemanticColors.globalCanvasPlayheadAccent(
+            usesLightAppearance: globalCanvasUsesLightAppearance
+        ).swiftUIColor
+    }
+
+    var contextHelpBadgeAccent: Color {
+        EditorThemeSemanticColors.contextHelpBadgeAccent(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
+    }
+
+    var globalCanvasContextHelpBadgeAccent: Color {
+        EditorThemeSemanticColors.globalCanvasContextHelpBadgeAccent(
+            usesLightAppearance: globalCanvasUsesLightAppearance
+        ).swiftUIColor
+    }
+
+    func contextHelpBadgeFill(onGlobalCanvas: Bool) -> Color {
+        let usesLightSurface = onGlobalCanvas
+            ? globalCanvasUsesLightAppearance
+            : isWhiteModeEnabled
+        return EditorThemeSemanticColors.contextHelpBadgeFill(
+            usesLightAppearance: usesLightSurface
+        ).swiftUIColor
     }
 
     var accentWarning: Color {
@@ -787,11 +847,9 @@ struct EditorChromePalette {
     }
 
     var selectedSubtitleSegmentFill: Color {
-        let base = itemColor(
-            EditorThemeColorID.timelineSubtitleSelectionFill,
-            onLightSurface: isWhiteModeEnabled
-        )
-        return isWhiteModeEnabled ? base.opacity(0.24) : base.opacity(0.22)
+        EditorThemeSemanticColors.selectedSubtitleSegmentFill(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
     }
 
     /// The outline that identifies a SELECTED subtitle block. Its fill sits
@@ -801,18 +859,15 @@ struct EditorChromePalette {
     /// interactive block, the resolver-driven chrome overlay and the retained
     /// vector layer) must read this one token.
     var selectedSubtitleSegmentStroke: Color {
-        itemColor(
-            EditorThemeColorID.timelineSubtitleSelectionStroke,
-            onLightSurface: isWhiteModeEnabled
-        )
+        EditorThemeSemanticColors.selectedSubtitleSegmentStroke(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
     }
 
     var selectedGapFill: Color {
-        let base = itemColor(
-            EditorThemeColorID.timelineSilenceSelectionFill,
-            onLightSurface: isWhiteModeEnabled
-        )
-        return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)
+        EditorThemeSemanticColors.selectedGapFill(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
     }
 
     /// White mode renders this at full strength: any alpha wash toward a light
@@ -831,11 +886,9 @@ struct EditorChromePalette {
     }
 
     var selectedGapStroke: Color {
-        let base = itemColor(
-            EditorThemeColorID.timelineSilenceSelectionStroke,
-            onLightSurface: isWhiteModeEnabled
-        )
-        return isWhiteModeEnabled ? base : base.opacity(0.98)
+        EditorThemeSemanticColors.selectedGapStroke(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
     }
 
     var subtitleEditorSelectionFill: Color {
@@ -1547,9 +1600,9 @@ nonisolated enum EditorPencilInkPolicy {
     }
 
     /// Quantized sRGB. `red`/`green`/`blue` are 0...255, `alpha` is 0...1000.
-    /// Owned by `TaptionCoreEngine.PencilInkColorMath`, together with every
+    /// Owned by `TaptionThemeKit.EditorThemeColorMath`, together with every
     /// arithmetic step below that is a number rather than a palette lookup.
-    typealias Components = PencilInkColorMath.QuantizedColor
+    typealias Components = EditorThemeColorMath.QuantizedColor
 
     struct Candidate: Equatable {
         let role: String
@@ -1610,6 +1663,10 @@ nonisolated enum EditorPencilInkPolicy {
             RoleColor(
                 role: "globalCanvasSubtitleAccent",
                 color: palette.globalCanvasSubtitleAccent
+            ),
+            RoleColor(
+                role: "globalCanvasClipAccent",
+                color: palette.globalCanvasClipAccent
             ),
             RoleColor(
                 role: "globalCanvasSilenceAccent",
@@ -2104,7 +2161,7 @@ nonisolated enum EditorPencilInkPolicy {
     }
 
     static func channelDistance(_ lhs: Components, _ rhs: Components) -> Int {
-        PencilInkColorMath.channelDistance(lhs, rhs)
+        EditorThemeColorMath.channelDistance(lhs, rhs)
     }
 
     static func color(of components: Components) -> Color {
@@ -2117,22 +2174,22 @@ nonisolated enum EditorPencilInkPolicy {
 
     /// `max - min`, normalized. Zero for any grey.
     static func chroma(_ components: Components) -> Double {
-        PencilInkColorMath.chroma(components)
+        EditorThemeColorMath.chroma(components)
     }
 
     /// HSV saturation. Zero for black as well as for grey.
     static func saturation(_ components: Components) -> Double {
-        PencilInkColorMath.saturation(components)
+        EditorThemeColorMath.saturation(components)
     }
 
     /// Hue in degrees, or `nil` for a grey — which genuinely has none.
     static func hueDegrees(_ components: Components) -> Double? {
-        PencilInkColorMath.hueDegrees(components)
+        EditorThemeColorMath.hueDegrees(components)
     }
 
     /// Shortest arc between two hues, 0...180.
     static func hueDistanceDegrees(_ lhs: Double, _ rhs: Double) -> Double {
-        PencilInkColorMath.hueDistanceDegrees(lhs, rhs)
+        EditorThemeColorMath.hueDistanceDegrees(lhs, rhs)
     }
 
     /// How saturated this theme's genuinely colored roles are, so a synthesized
@@ -2153,24 +2210,24 @@ nonisolated enum EditorPencilInkPolicy {
 
     /// HSV -> quantized sRGB, the inverse of `hueDegrees`/`saturation`.
     static func components(hue: Double, saturation: Double, value: Double) -> Components {
-        PencilInkColorMath.color(hue: hue, saturation: saturation, value: value)
+        EditorThemeColorMath.color(hue: hue, saturation: saturation, value: value)
     }
 
     /// WCAG 2.1 contrast, rounded to two decimals so the pinned table is exact.
     static func contrastRatio(of foreground: Components, on background: Components) -> Double {
-        PencilInkColorMath.contrastRatio(of: foreground, on: background)
+        EditorThemeColorMath.contrastRatio(of: foreground, on: background)
     }
 
     static func composite(_ foreground: Components, over background: Components) -> Components {
-        PencilInkColorMath.composite(foreground, over: background)
+        EditorThemeColorMath.composite(foreground, over: background)
     }
 
     static func relativeLuminance(_ components: Components) -> Double {
-        PencilInkColorMath.relativeLuminance(components)
+        EditorThemeColorMath.relativeLuminance(components)
     }
 
     private static func quantize(_ value: Double, scale: Double) -> Int {
-        PencilInkColorMath.quantize(value, scale: scale)
+        EditorThemeColorMath.quantize(value, scale: scale)
     }
 }
 

@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import TaptionCoreEngine
 import UIKit
 
 #if DEBUG
@@ -147,6 +148,28 @@ struct PlayheadSnapCandidateIndex: Equatable {
 }
 
 extension ContentViewModel {
+    func resolvedTrackpadSegmentBoundaryIndex() -> TouchWidgetSegmentBoundaryIndex {
+        if let trackpadSegmentBoundaryIndexCache {
+            return trackpadSegmentBoundaryIndexCache
+        }
+        let index = TouchWidgetSegmentBoundaryIndex(
+            subtitleFrames: timelineDerivedState().timelineSubtitles
+                .filter { !$0.isGap }
+                .flatMap { segment in
+                    let range = FrameClockSync.segmentFrameRange(
+                        for: segment,
+                        fps: videoState.normalizedFPS
+                    )
+                    return [range.lowerBound, range.upperBound]
+                },
+            clipFrames: nleTimelineClips.flatMap { clip in
+                [clip.timelineStartFrame, clip.timelineEndFrame]
+            }
+        )
+        trackpadSegmentBoundaryIndexCache = index
+        return index
+    }
+
     // 절대 계약: 재생 중 플레이헤드 전체는 중앙 X에 고정한다. AVPlayer의
     // 동일 시간축/프레임으로 룰러·파형·클립·자막 세그먼트·자막 에디터를
     // 실시간 이동/중앙 포커싱하며, 선택 하이라이트와 세그먼트 텍스트를
@@ -659,14 +682,15 @@ extension ContentViewModel {
             .nearestFrame(to: frame, threshold: threshold)
             ?? frame
 
-        if bestSnapFrame != frame && bestSnapFrame != silentVideoState.currentFrame {
-            DispatchQueue.main.async {
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-            }
-        }
-
         let snapped = (bestSnapFrame != frame)
+        if snapped,
+           !isPlayheadSnapped,
+           editorInterfaceSettings.trackpadHapticsEnabled {
+            // The shared prepared generator fires in this exact input callback;
+            // an async freshly allocated generator lagged behind the magnetic
+            // frame and often produced no perceptible tick on device.
+            EditorHaptics.triggerMediumFeedback()
+        }
         if isPlayheadSnapped != snapped {
             isPlayheadSnapped = snapped
         }

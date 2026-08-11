@@ -340,6 +340,47 @@ extension ContentViewModel {
             )
         }
 
+        // A projection is allowed to translate an edit only when it still
+        // represents the document the user actually edited. A project can
+        // legitimately carry an older source-domain projection while its
+        // canonical subtitle array has since been replaced (for example by an
+        // imported SRT). Treating every row missing from that stale projection
+        // as a fresh source insertion lets the following reprojection replace
+        // the whole document with only the edited row.
+        let beforeReal = before.filter { !$0.isGap }
+        let projectedBefore = NLESourceSubtitleProjection.subtitleSegments(
+            for: projection
+        )
+        let projectionIsAuthoritative = beforeReal.count == projectedBefore.count
+            && zip(beforeReal, projectedBefore).allSatisfy { current, projected in
+                current.id == projected.id
+                    && FrameClockSync.segmentFrameRange(
+                        for: current,
+                        fps: sourceSubtitleTimelineFPS
+                    ) == FrameClockSync.segmentFrameRange(
+                        for: projected,
+                        fps: sourceSubtitleTimelineFPS
+                    )
+                    && current.text == projected.text
+                    && current.speaker == projected.speaker
+                    && current.speakerLineAssignments == projected.speakerLineAssignments
+                    && current.speakerAvatarLinePerformances
+                        == projected.speakerAvatarLinePerformances
+                    && current.source == projected.source
+            }
+        guard projectionIsAuthoritative else {
+            logAutomation(
+                "source_subtitle_write_back_skipped",
+                fields: [
+                    "detail": .string("projection_not_authoritative_for_current_document"),
+                    "document_subtitle_count": .int(beforeReal.count),
+                    "projection_subtitle_count": .int(projection.subtitles.count),
+                    "status": .string("skipped")
+                ]
+            )
+            return nil
+        }
+
         let clips = sourceSubtitleProjectionClips()
         let keyByClipID = sourceSubtitleKeyByClipID(for: clips)
         let fps = sourceSubtitleTimelineFPS
@@ -350,7 +391,6 @@ extension ContentViewModel {
         )
 
         let beforeOverlays = normalizedSourceSubtitleOverlays
-        let beforeReal = before.filter { !$0.isGap }
         let afterReal = after.filter { !$0.isGap }
         let beforeByID = Dictionary(
             beforeReal.map { ($0.id, $0) },

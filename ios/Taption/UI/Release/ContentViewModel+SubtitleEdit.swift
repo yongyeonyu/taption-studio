@@ -183,15 +183,14 @@ extension ContentViewModel {
         if let subtitleStyle = restore.subtitleStyle {
             subtitleStyleSettings = subtitleStyle.normalized
         }
-        if usesSourceSubtitleStructure {
+        if usesSourceSubtitleStructure,
+           let overlays = restore.sourceOverlays {
             // Undo operates at overlay-revision granularity: restore the
             // overlay table the entry captured, then re-derive the displayed
             // array from projection so the document, the overlay and the clip
             // list agree again (the restored splice and the reprojection must
             // be value-identical; the projection is the truth).
-            if let overlays = restore.sourceOverlays {
-                restoreSourceSubtitleOverlays(overlays)
-            }
+            restoreSourceSubtitleOverlays(overlays)
             reprojectSourceSubtitles(reason: "history_undo")
         }
         canUndoSubtitleEdit = isSubtitleUndoAvailable
@@ -253,10 +252,9 @@ extension ContentViewModel {
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")
         }
-        if usesSourceSubtitleStructure {
-            if let overlays = restore.sourceOverlays {
-                restoreSourceSubtitleOverlays(overlays)
-            }
+        if usesSourceSubtitleStructure,
+           let overlays = restore.sourceOverlays {
+            restoreSourceSubtitleOverlays(overlays)
             reprojectSourceSubtitles(reason: "history_redo")
         }
         canUndoSubtitleEdit = isSubtitleUndoAvailable

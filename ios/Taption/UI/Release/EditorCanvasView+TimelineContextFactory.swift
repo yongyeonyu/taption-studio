@@ -97,7 +97,6 @@ extension EditorCanvasView {
             hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
             hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration
         )
-
         return TimelinePresentationContext(
             subtitles: timelineSubtitles,
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
@@ -152,6 +151,7 @@ extension EditorCanvasView {
             speechRanges: waveformSpeechRanges,
             cutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            trackpadSegmentBoundaryIndex: trackpadSegmentBoundaryIndex,
             selectedNLEClipID: selectedNLEClipID,
             isPlayheadSnapped: isPlayheadSnapped,
             // A split draft temporarily makes the touch widget a dedicated
@@ -267,7 +267,8 @@ extension EditorCanvasView {
                 }
             },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
-            onTrackpadTwoFingerTapTriggered: requestTrackpadMarkerAtPlayhead,
+            onTrackpadTwoFingerTapTriggered:
+                requestTrackpadNearestSubtitleBoundaryAlignment,
             onOpenMarkerMemo: presentPlayheadKnobActionPopup,
             onTrackpadHistoryAction: { action in
                 switch action {

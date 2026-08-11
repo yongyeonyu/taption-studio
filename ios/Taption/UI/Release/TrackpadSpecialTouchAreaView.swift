@@ -298,7 +298,10 @@ struct TrackpadSpecialTouchAreaView: View {
         }
         .popover(
             isPresented: $isSpeakerAvatarExpressionPickerPresented,
-            arrowEdge: .bottom
+            // Keep the 5x5 picker inside the lower global-canvas work area.
+            // A bottom arrow placed the entire card above the control column,
+            // covering the video and subtitle editor.
+            arrowEdge: .trailing
         ) {
             if let speakerAvatarTarget, speakerAvatarTarget.hasExpressions {
                 SpeakerAvatarQuickPickerView(
@@ -816,6 +819,9 @@ private extension TrackpadSpecialTouchAreaView {
             }
             if descriptor.id == "repeat" && isSelectedSubtitleLoopPlaybackActive {
                 return accentColor
+            }
+            if descriptor.id == "marker_memo" {
+                return editorInterfaceSettings.palette.markerUnannotatedAccent
             }
             return nil
         }()

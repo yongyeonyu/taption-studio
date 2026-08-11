@@ -2,6 +2,7 @@ import Combine
 import CoreGraphics
 import Foundation
 import SwiftUI
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -83,6 +84,10 @@ struct TimelinePresentationContextEquatableTests {
             speechRanges: [],
             cutBoundaryCandidates: .empty,
             nleTimelineClips: [],
+            trackpadSegmentBoundaryIndex: .init(
+                subtitleFrames: [],
+                clipFrames: []
+            ),
             selectedNLEClipID: nil,
             isPlayheadSnapped: false,
             forceTrackpadPlayheadMovementMode: false,

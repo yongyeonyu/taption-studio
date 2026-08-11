@@ -102,6 +102,32 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func matchingRootRefreshKeepsPlaybackBusOverrideStable() {
+        let activeID = UUID()
+
+        #expect(
+            !SubtitleEditorPlaybackBusFollowPolicy.shouldClearOverrideForRootChange(
+                isPlaying: true,
+                rootActiveSubtitleID: activeID,
+                busActiveSubtitleID: activeID
+            )
+        )
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.shouldClearOverrideForRootChange(
+                isPlaying: true,
+                rootActiveSubtitleID: UUID(),
+                busActiveSubtitleID: activeID
+            )
+        )
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.shouldClearOverrideForRootChange(
+                isPlaying: false,
+                rootActiveSubtitleID: activeID,
+                busActiveSubtitleID: activeID
+            )
+        )
+    }
+
     @Test func playbackBusNilActiveDoesNotFallBackToStaleRootRow() {
         let staleRootID = UUID()
 

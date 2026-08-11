@@ -774,7 +774,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(body.contains("suppressReleaseTap = true"))
         #expect(body.contains("suppressReleaseTap = false"))
         #expect(body.contains(".disabled(!isEnabled && longPressToggle == nil)"))
-        #expect(body.contains("ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction)"))
+        #expect(body.contains("editorInterfaceSettings.palette.playbackSliceInk("))
         #expect(!body.contains(".onLongPressGesture("))
     }
 
@@ -917,7 +917,7 @@ struct NLEClipStripTimelineLayoutTests {
         ))
         #expect(boundarySource.contains("width: layout.splitHandleReservedWidth"))
         #expect(boundarySource.contains("x: layout.topHorizontalInset + layout.subtitleWidth"))
-        #expect(boundarySource.contains(".fill(editorInterfaceSettings.palette.topMenuBarBackground)"))
+        #expect(!boundarySource.contains(".fill(editorInterfaceSettings.palette.topMenuBarBackground)"))
         #expect(boundarySource.contains(".fill(editorInterfaceSettings.palette.panelBackground)"))
         #expect(boundarySource.contains("y: topReservedHeight + layout.verticalSplitY"))
         #expect(rowSource.contains(".frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)"))
@@ -1485,14 +1485,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("onPreview: { next in"))
         #expect(panelSource.contains("liveCanvasAdjustmentPreview = next"))
         #expect(panelSource.contains("onCommit: { next in"))
-        #expect(panelSource.contains("scheduleCanvasAdjustmentCommit(next)"))
-        #expect(panelSource.contains("private func scheduleCanvasAdjustmentCommit"))
-        #expect(panelSource.contains("private func flushPendingCanvasAdjustmentCommit"))
+        #expect(panelSource.contains("commitCanvasAdjustment(next)"))
+        #expect(!panelSource.contains("scheduleCanvasAdjustmentCommit"))
+        #expect(!panelSource.contains("pendingCanvasAdjustmentCommit"))
         #expect(panelSource.contains("private func emitPreview"))
         #expect(panelSource.contains("private func shouldEmitPreview"))
-        #expect(panelSource.contains("private let previewMinimumInterval: TimeInterval = 1.0 / 120.0"))
-        #expect(panelSource.contains("private let dragAxisLockThreshold: CGFloat = 4"))
-        #expect(panelSource.contains("guard max(horizontalDistance, verticalDistance) >= dragAxisLockThreshold else"))
+        #expect(panelSource.contains("private let previewMinimumInterval: TimeInterval = 1.0 / 240.0"))
+        #expect(panelSource.contains("case (true, true):\n            resolved = .both"))
+        #expect(panelSource.contains("case .both:\n            candidate.x += translation.width"))
         #expect(String(overflowSource).contains("contentRect: committedAdjustedVideoContentRect"))
         #expect(String(overflowSource).contains("containerRect: committedCanvasGuideRect"))
         #expect(String(canvasGuideSource).contains(".frame(width: committedCanvasGuideRect.width, height: committedCanvasGuideRect.height)"))
@@ -1621,27 +1621,26 @@ struct NLEClipStripTimelineLayoutTests {
         let drawSource = try sourceSlice(
             in: canvasSource,
             from: "private func draw(snapshot:",
-            to: "private func drawClipOverlays("
+            to: "private func drawClipSegments("
         )
         let clipOverlaySource = try sourceSlice(
             in: canvasSource,
-            from: "private func drawClipOverlays(",
+            from: "private func drawClipSegments(",
             to: "private func drawSegments("
         )
 
-        #expect(canvasSource.contains("drawClipOverlays("))
-        #expect(canvasSource.contains("guard clipOverlay.isSelected else { continue }"))
-        // Same 0.24 dimming weight, now routed through the palette so the band
-        // is ink-side (visible) on the light recessed canvas in white mode.
-        #expect(clipOverlaySource.contains("palette.chromeWash(0.24)"))
-        #expect(!clipOverlaySource.contains("Color.gray.opacity"))
+        #expect(canvasSource.contains("drawClipSegments("))
+        #expect(clipOverlaySource.contains("palette.globalCanvasClipAccent"))
+        #expect(clipOverlaySource.contains("clipOverlay.isSelected"))
+        #expect(clipOverlaySource.contains("? (usesLightCanvas ? 0.48 : 0.58)"))
+        #expect(clipOverlaySource.contains(": (usesLightCanvas ? 0.18 : 0.24)"))
         #expect(drawSource.contains("let canvasBackground = palette.globalCanvasBackground"))
         #expect(drawSource.contains("context.fill(Path(rect), with: .color(canvasBackground))"))
         #expect(!drawSource.contains(".linearGradient("))
         let canvasBackground = try #require(
             drawSource.range(of: "context.fill(Path(rect), with: .color(canvasBackground))")
         )
-        let clipOverlay = try #require(drawSource.range(of: "drawClipOverlays("))
+        let clipOverlay = try #require(drawSource.range(of: "drawClipSegments("))
         let silenceLaneBackground = try #require(drawSource.range(of: "context.fill(Path(silenceRect), with: .color(silenceBgColor))"))
         let silenceSegments = try #require(drawSource.range(of: "drawSegments(\n            snapshot.silenceSegments"))
         #expect(canvasBackground.lowerBound < clipOverlay.lowerBound)
@@ -1814,7 +1813,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
         #expect(rowSource.contains("row.subtitle_segment."))
         // Row reorder is an editing action: never reachable read-only.
-        #expect(rowSource.contains("enabled: allowsEditing && !segment.isGap"))
+        #expect(rowSource.contains("reorderConfiguration: allowsEditing && !segment.isGap"))
     }
 
     @Test func subtitleEditorMetadataPlacesFilenameLeftAndCountBeforeSearch() throws {

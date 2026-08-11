@@ -898,22 +898,19 @@ extension EditorCanvasView {
         )
     }
 
-    func requestTrackpadMarkerAtPlayhead(source: String) {
-        guard isVideoLoaded, timelineTotalFrames > 0 else { return }
-        let playheadFrame = FrameClockSync.clampedFrame(
-            videoState.currentFrame,
-            totalFrames: timelineTotalFrames
-        )
-        let created = onCreateTimelineMarkerAtFrame(playheadFrame)
+    func requestTrackpadNearestSubtitleBoundaryAlignment(source: String) {
+        let didAlign = onTrackpadNearestSubtitleBoundaryPressed(source)
         logEditorInteractionTrace(
-            action: "trackpad_two_finger_add_marker",
-            phase: created == nil ? "ignored" : "action_completed",
+            action: "trackpad_two_finger_subtitle_boundary_alignment",
+            phase: didAlign ? "action_completed" : "ignored",
             source: source,
             fields: [
-                "playhead_frame": .int(playheadFrame),
+                "playhead_frame": .int(videoState.currentFrame),
                 "touch_window_kind": .string("two_finger_double_tap"),
                 "input_surface": .string("timeline_trackpad"),
-                "ignore_reason": .string(created == nil ? "marker_exists_or_unavailable" : "none")
+                "ignore_reason": .string(
+                    didAlign ? "none" : "no_subtitle_boundary_change"
+                )
             ],
             flush: false
         )

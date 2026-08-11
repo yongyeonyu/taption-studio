@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import TaptionCoreEngine
 
 enum TimelineInteractionMode: String, Equatable, Sendable {
     case normal
@@ -148,6 +149,11 @@ struct TimelinePresentationContext {
 
     /// Video clip manifest for the NLE timeline strip.
     let nleTimelineClips: [AISSProjectMappedClip]
+
+    /// Prebuilt boundary lookup for touch-widget haptics. Constructed only
+    /// when subtitle/clip source state changes; 240 Hz gesture samples perform
+    /// binary searches without rebuilding or allocating.
+    let trackpadSegmentBoundaryIndex: TouchWidgetSegmentBoundaryIndex
 
     /// The currently selected NLE clip ID, if any.
     let selectedNLEClipID: String?

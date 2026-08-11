@@ -162,3 +162,25 @@ Do not perform a wholesale legacy refactor merely to satisfy this contract.
 Keep stable behavior intact. Apply the boundary when a new feature begins, and
 extract an existing responsibility only when that feature or a reproduced bug
 requires the same owner. Each extraction remains its own reviewed change.
+
+## Touch-widget trackpad behavior boundary
+
+- `TaptionCoreEngine/Interaction/TouchWidgetTrackpadBehavior.swift` owns the
+  UI-free tap history, quick-pinch fit, pan direction, held-double-tap shuttle
+  and subtitle/clip-boundary crossing decisions.
+- `TimelineTrackpadTouchSurface.swift` samples UIKit touches only.
+  `TimelineTrackpadView.swift` coordinates existing zoom and playhead owners,
+  while `TrackpadShuttleController.swift` emits the selected haptic effect.
+- Canonical frame, subtitle and clip mutations remain with their existing
+  document owners. The trackpad package has no mutable project state or
+  persistence and cannot commit a gesture more than once.
+
+## Editor theme boundary
+
+- `TaptionThemeKit` owns the theme catalog, persisted RGB values, low-blue
+  contract and numeric color math, including quantization, hue, chroma,
+  luminance, compositing and contrast decisions.
+- App adapters convert package RGB values into SwiftUI `Color` values and map
+  semantic roles to screens. They must not keep a second numeric theme policy.
+- The existing settings owner persists only the selected theme identifier; the
+  package remains UI-free and has no independent lifecycle or storage.

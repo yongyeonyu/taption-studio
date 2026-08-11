@@ -35,7 +35,7 @@ struct ChapterNavigationListPanelView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let panelSize = PopupViewportPolicy.primaryEditorPanelSize(
+            let layout = PopupViewportPolicy.primaryEditorLayout(
                 compact: horizontalSizeClass == .compact,
                 viewport: proxy.size
             )
@@ -47,7 +47,7 @@ struct ChapterNavigationListPanelView: View {
                 onDismiss: onClose
             )
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: layout.stackSpacing) {
                 Text(appUILocalization.text(AppUIStrings.chapterListTitle))
                     .font(.system(
                         size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -127,10 +127,14 @@ struct ChapterNavigationListPanelView: View {
                     )
                 }
             }
-            .padding(16)
-            .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
+            .padding(layout.panelInset)
+            .frame(
+                width: layout.panelSize.width,
+                height: layout.panelSize.height,
+                alignment: .topLeading
+            )
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }
         .confirmationDialog(

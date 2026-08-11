@@ -281,7 +281,12 @@ extension EditorCanvasView {
         .overlay(alignment: .topTrailing) {
             if showsContextHelpBadge {
                 ContextHelpBadgeOverlay(surface: .videoPlayer)
-                    .padding(.trailing, ContextHelpBadgePolicy.edgeInset)
+                    .padding(
+                        .trailing,
+                        VideoVolumeSliderLayoutMetrics.trailingPadding(
+                            forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize
+                        )
+                    )
                     .padding(.top, ContextHelpBadgePolicy.videoBadgeTopInset)
             }
         }

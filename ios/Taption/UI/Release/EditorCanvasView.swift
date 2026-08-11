@@ -1,6 +1,7 @@
 import AVKit
 import GameController
 import SwiftUI
+import TaptionCoreEngine
 
 nonisolated struct BetaDeviceTestEditModeProbeEvidence: Sendable {
     let keyboardHeight: Double
@@ -315,6 +316,8 @@ struct EditorCanvasView: View {
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?
     let onTabPressed: (String) -> SubtitleSegmentMergeProposal?
+    let onTrackpadNearestSubtitleBoundaryPressed: (String) -> Bool
+    let trackpadSegmentBoundaryIndex: TouchWidgetSegmentBoundaryIndex
     let timelineZoomScale: Double
     let onTimelineZoomScaleChanged: (Double) -> Void
     let timelineViewportContentOffsetX: Double

@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import QuartzCore
+import TaptionCoreEngine
 
 nonisolated enum TimelineTrackpadHistoryAction: Equatable, Sendable {
     case undo
@@ -11,7 +12,7 @@ nonisolated enum TimelineTrackpadMultiFingerTapResolution: Equatable, Sendable {
     case none
     case scheduleUndo
     case redo
-    case addMarker
+    case alignNearestSubtitleBoundary
 }
 
 /// One UX owner for touch-widget gesture classification, history shortcuts,
@@ -147,9 +148,12 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let twoFingerSliceTranslationThreshold: CGFloat = 14
     static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.8
     static let twoFingerSliceMaximumScaleDelta: CGFloat = 0.06
-    static let twoFingerTapMaximumDuration: TimeInterval = 0.30
-    static let twoFingerTapMaximumCentroidTravel: CGFloat = 10
-    static let twoFingerTapMaximumDistanceDelta: CGFloat = 8
+    static let twoFingerTapMaximumDuration =
+        TouchWidgetTrackpadTapPolicy.twoFingerTapMaximumDuration
+    static let twoFingerTapMaximumCentroidTravel =
+        TouchWidgetTrackpadTapPolicy.twoFingerTapMaximumCentroidTravel
+    static let twoFingerTapMaximumDistanceDelta =
+        TouchWidgetTrackpadTapPolicy.twoFingerTapMaximumDistanceDelta
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
@@ -157,11 +161,12 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let playheadHandleAxisDominanceRatio: CGFloat = 1.2
     static let playheadAxisArbitrationThreshold = playheadHandleAxisTranslationThreshold
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
-    static let doubleTapInterval: TimeInterval = 0.35
-    static let doubleTapMaximumDistance: CGFloat = 24
+    static let doubleTapInterval = TouchWidgetTrackpadTapPolicy.doubleTapInterval
+    static let doubleTapMaximumDistance =
+        TouchWidgetTrackpadTapPolicy.doubleTapMaximumDistance
     /// Tap-decision window for a presentation that claims the pad's one-finger
     /// taps (자막 분할 모드). Deliberately NOT the global `doubleTapInterval`:
-    /// every other surface — I alignment, 프레임 이동, and the two-finger marker
+    /// every other surface — I alignment, 프레임 이동, and the two-finger boundary
     /// tap — keeps 0.35 s.
     ///
     /// Owner (build 39, device): 자막 분할 모드에서 handle 드래그 → 릴리스 후 팝업이
@@ -253,37 +258,37 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         recognizesTap: Bool,
         didEngageShuttle: Bool
     ) -> Bool {
-        recognizesTap && !didEngageShuttle
+        TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: recognizesTap,
+            didEngageShuttle: didEngageShuttle
+        )
     }
 
     static func historyAction(forTapTouchCount touchCount: Int) -> TimelineTrackpadHistoryAction? {
-        switch touchCount {
-        case 2:
-            return .undo
-        case 3:
-            return .redo
-        default:
-            return nil
+        switch TouchWidgetTrackpadTapPolicy.historyAction(forTapTouchCount: touchCount) {
+        case .undo: .undo
+        case .redo: .redo
+        case nil: nil
         }
     }
 
     /// Two-finger single tap waits only long enough to distinguish the
-    /// two-finger double-tap marker action. Three-finger redo has no competing
-    /// gesture and is therefore immediate.
+    /// two-finger double-tap boundary-alignment action. Three-finger redo has
+    /// no competing gesture and is therefore immediate.
     static func multiFingerTapResolution(
         touchCount: Int,
         isSecondNearbyTwoFingerTap: Bool,
-        allowsMarkerCreation: Bool = true
+        allowsBoundaryAlignment: Bool = true
     ) -> TimelineTrackpadMultiFingerTapResolution {
-        switch touchCount {
-        case 2:
-            return isSecondNearbyTwoFingerTap && allowsMarkerCreation
-                ? .addMarker
-                : .scheduleUndo
-        case 3:
-            return .redo
-        default:
-            return .none
+        switch TouchWidgetTrackpadTapPolicy.multiFingerTapResolution(
+            touchCount: touchCount,
+            isSecondNearbyTwoFingerTap: isSecondNearbyTwoFingerTap,
+            allowsBoundaryAlignment: allowsBoundaryAlignment
+        ) {
+        case .none: .none
+        case .scheduleUndo: .scheduleUndo
+        case .redo: .redo
+        case .alignNearestSubtitleBoundary: .alignNearestSubtitleBoundary
         }
     }
 
@@ -561,16 +566,21 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         maximumCentroidTravel: CGFloat = Self.twoFingerTapMaximumCentroidTravel,
         maximumDistanceDelta: CGFloat = Self.twoFingerTapMaximumDistanceDelta
     ) -> Bool {
-        guard elapsedTime <= maximumDuration else { return false }
-        let centroidTravelSquared = startCentroid.squaredDistance(to: currentCentroid)
-        let maximumCentroidTravelSquared = maximumCentroidTravel * maximumCentroidTravel
-        guard centroidTravelSquared <= maximumCentroidTravelSquared else { return false }
-        return abs(currentDistance - startDistance) <= maximumDistanceDelta
+        TouchWidgetTrackpadTapPolicy.isTwoFingerTap(
+            startCentroid: startCentroid,
+            currentCentroid: currentCentroid,
+            startDistance: startDistance,
+            currentDistance: currentDistance,
+            elapsedTime: elapsedTime,
+            maximumDuration: maximumDuration,
+            maximumCentroidTravel: maximumCentroidTravel,
+            maximumDistanceDelta: maximumDistanceDelta
+        )
     }
 
     /// A two-finger tap is inert until a second nearby tap completes. This
     /// preserves the app-wide single-tap gesture while giving the editor an
-    /// explicit shortcut for the transport `I` action.
+    /// explicit shortcut for moving the nearest subtitle boundary to playhead.
     static func isDoubleTwoFingerTap(
         currentTime: CFTimeInterval,
         lastTapTime: CFTimeInterval,
@@ -579,13 +589,14 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         maximumInterval: TimeInterval = Self.doubleTapInterval,
         maximumDistance: CGFloat = Self.doubleTapMaximumDistance
     ) -> Bool {
-        guard lastTapTime > 0,
-              currentTime >= lastTapTime,
-              currentTime - lastTapTime <= maximumInterval else {
-            return false
-        }
-        return currentCentroid.squaredDistance(to: lastTapCentroid)
-            <= maximumDistance * maximumDistance
+        TouchWidgetTrackpadTapPolicy.isDoubleTwoFingerTap(
+            currentTime: currentTime,
+            lastTapTime: lastTapTime,
+            currentCentroid: currentCentroid,
+            lastTapCentroid: lastTapCentroid,
+            maximumInterval: maximumInterval,
+            maximumDistance: maximumDistance
+        )
     }
 
     static func panTranslationWhenPromotingFromPending(

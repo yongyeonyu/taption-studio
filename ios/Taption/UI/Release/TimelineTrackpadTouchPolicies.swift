@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 enum TimelineTrackpadAutomationProofContext {
@@ -81,18 +82,23 @@ enum TimelineTrackpadPredictedTouchPolicy {
 }
 
 enum TimelineTrackpadPanDirection {
-    static let fitToViewNavigationSensitivityMultiplier: CGFloat = 1.5
+    static let fitToViewNavigationSensitivityMultiplier =
+        TouchWidgetTrackpadPanPolicy.fitToViewNavigationSensitivityMultiplier
 
     static func navigationSensitivityMultiplier(isFitToView: Bool) -> CGFloat {
-        isFitToView ? fitToViewNavigationSensitivityMultiplier : 1
+        TouchWidgetTrackpadPanPolicy.navigationSensitivityMultiplier(
+            isFitToView: isFitToView
+        )
     }
 
     static func viewportTranslation(
         forTouchTranslation translationX: CGFloat,
         isInverted: Bool = false
     ) -> CGFloat {
-        let naturalTranslation = -translationX
-        return isInverted ? -naturalTranslation : naturalTranslation
+        TouchWidgetTrackpadPanPolicy.viewportTranslation(
+            forTouchTranslation: translationX,
+            isInverted: isInverted
+        )
     }
 
     static func viewportX(
@@ -100,9 +106,11 @@ enum TimelineTrackpadPanDirection {
         viewportWidth: CGFloat,
         isInverted: Bool = false
     ) -> CGFloat {
-        let resolvedViewportWidth = max(0, viewportWidth)
-        let clampedTouchX = max(0, min(resolvedViewportWidth, touchX))
-        return clampedTouchX
+        _ = isInverted
+        return TouchWidgetTrackpadPanPolicy.viewportX(
+            forTouchX: touchX,
+            viewportWidth: viewportWidth
+        )
     }
 
     static func logicalTranslation(
@@ -110,7 +118,11 @@ enum TimelineTrackpadPanDirection {
         touchWidth: CGFloat,
         viewportWidth: CGFloat
     ) -> CGFloat {
-        translationX * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
+        TouchWidgetTrackpadPanPolicy.logicalTranslation(
+            forTouchTranslation: translationX,
+            touchWidth: touchWidth,
+            viewportWidth: viewportWidth
+        )
     }
 
     static func viewportDelta(
@@ -119,12 +131,12 @@ enum TimelineTrackpadPanDirection {
         viewportWidth: CGFloat,
         isInverted: Bool = false
     ) -> CGFloat {
-        let scaledTranslation = logicalTranslation(
+        TouchWidgetTrackpadPanPolicy.viewportDelta(
             forTouchTranslation: translationX,
             touchWidth: touchWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            isInverted: isInverted
         )
-        return isInverted ? -scaledTranslation : scaledTranslation
     }
 
     static func navigationFractionDelta(
@@ -132,7 +144,11 @@ enum TimelineTrackpadPanDirection {
         touchWidth: CGFloat,
         sensitivity: CGFloat
     ) -> CGFloat {
-        (translationX / max(1, touchWidth)) * sensitivity
+        TouchWidgetTrackpadPanPolicy.navigationFractionDelta(
+            forTouchTranslation: translationX,
+            touchWidth: touchWidth,
+            sensitivity: sensitivity
+        )
     }
 
     static func detailPlayheadFrame(
@@ -142,13 +158,12 @@ enum TimelineTrackpadPanDirection {
         totalFrames: Int,
         sensitivity: CGFloat
     ) -> Int {
-        let resolvedTotalFrames = max(totalFrames, 1)
-        let frameDelta = CGFloat(resolvedTotalFrames)
-            * (viewportTranslationX / max(1, contentWidth))
-            * sensitivity
-        return FrameClockSync.clampedFrame(
-            anchorFrame + Int(frameDelta.rounded()),
-            totalFrames: resolvedTotalFrames
+        TouchWidgetTrackpadPanPolicy.detailPlayheadFrame(
+            anchorFrame: anchorFrame,
+            viewportTranslationX: viewportTranslationX,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            sensitivity: sensitivity
         )
     }
 
@@ -158,17 +173,12 @@ enum TimelineTrackpadPanDirection {
         viewportWidth: CGFloat,
         isInverted: Bool = false
     ) -> CGFloat {
-        let scaledTouchX = max(0, min(max(1, touchWidth), touchX))
-            * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
-        return viewportX(
-            forTouchX: scaledTouchX,
-            viewportWidth: viewportWidth,
-            isInverted: isInverted
+        _ = isInverted
+        return TouchWidgetTrackpadPanPolicy.viewportX(
+            forTouchX: touchX,
+            touchWidth: touchWidth,
+            viewportWidth: viewportWidth
         )
-    }
-
-    private static func viewportScale(touchWidth: CGFloat, viewportWidth: CGFloat) -> CGFloat {
-        max(1, viewportWidth) / max(1, touchWidth)
     }
 }
 

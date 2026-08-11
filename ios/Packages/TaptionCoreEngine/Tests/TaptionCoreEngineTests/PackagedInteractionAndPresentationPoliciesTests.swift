@@ -224,6 +224,86 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         #expect(TrackpadFrameDetentMetrics.hapticTickCount(detentCount: 9) == 1)
     }
 
+    // MARK: - Touch-widget trackpad behavior
+
+    @Test func completedDoubleTapRunsIUnlessItsHeldTailBecameShuttle() {
+        #expect(TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: true,
+            didEngageShuttle: false
+        ))
+        #expect(!TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: true,
+            didEngageShuttle: true
+        ))
+    }
+
+    @Test func secondTwoFingerTapAlignsBoundaryAndNeverCreatesMarker() {
+        #expect(TouchWidgetTrackpadTapPolicy.multiFingerTapResolution(
+            touchCount: 2,
+            isSecondNearbyTwoFingerTap: false
+        ) == .scheduleUndo)
+        #expect(TouchWidgetTrackpadTapPolicy.multiFingerTapResolution(
+            touchCount: 2,
+            isSecondNearbyTwoFingerTap: true
+        ) == .alignNearestSubtitleBoundary)
+        #expect(TouchWidgetTrackpadTapPolicy.multiFingerTapResolution(
+            touchCount: 2,
+            isSecondNearbyTwoFingerTap: true,
+            allowsBoundaryAlignment: false
+        ) == .scheduleUndo)
+    }
+
+    @Test func onlyFastPinchInFlickFitsTheTimeline() {
+        #expect(TouchWidgetTrackpadPinchPolicy.shouldFitToView(
+            finalMagnification: 0.70,
+            duration: 0.20
+        ))
+        #expect(!TouchWidgetTrackpadPinchPolicy.shouldFitToView(
+            finalMagnification: 0.70,
+            duration: 0.50
+        ))
+        #expect(!TouchWidgetTrackpadPinchPolicy.shouldFitToView(
+            finalMagnification: 1.30,
+            duration: 0.20
+        ))
+    }
+
+    @Test func boundaryIndexFindsSubtitleAndClipCrossingsInBothDirections() {
+        let index = TouchWidgetSegmentBoundaryIndex(
+            subtitleFrames: [30, 60, 60],
+            clipFrames: [45, 60, 90]
+        )
+        #expect(index.subtitleFrames == [30, 60])
+        #expect(index.crossings(fromFrame: 20, toFrame: 50) == [.subtitle, .clip])
+        #expect(index.crossings(fromFrame: 80, toFrame: 55) == [.subtitle, .clip])
+        #expect(index.crossings(fromFrame: 61, toFrame: 89).isEmpty)
+    }
+
+    @Test func boundaryCrossingIncludesDestinationAndExcludesOriginInBothDirections() {
+        let index = TouchWidgetSegmentBoundaryIndex(
+            subtitleFrames: [30],
+            clipFrames: []
+        )
+
+        #expect(index.crossings(fromFrame: 29, toFrame: 30) == .subtitle)
+        #expect(index.crossings(fromFrame: 30, toFrame: 31).isEmpty)
+        #expect(index.crossings(fromFrame: 31, toFrame: 30) == .subtitle)
+        #expect(index.crossings(fromFrame: 30, toFrame: 29).isEmpty)
+    }
+
+    @Test func packagedPanMappingKeepsFreeContinuousTravel() {
+        #expect(TouchWidgetTrackpadPanPolicy.viewportX(
+            forTouchX: 25,
+            touchWidth: 100,
+            viewportWidth: 400
+        ) == 100)
+        #expect(TouchWidgetTrackpadPanPolicy.viewportDelta(
+            forTouchTranslation: 12.5,
+            touchWidth: 100,
+            viewportWidth: 400
+        ) == 50)
+    }
+
     // MARK: - Presentation-scoped trackpad routing
 
     @Test func onlyOnePresentationScopedGateMayClaimThePad() {

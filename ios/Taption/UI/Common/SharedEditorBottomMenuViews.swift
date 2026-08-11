@@ -1420,13 +1420,19 @@ struct STTManagedModelRow: View {
                                 weight: .medium
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(appUILocalization.text(subtitle))
                             .font(.system(
                                 size: TaptionTypographyMetrics.metadataFontSize,
                                 weight: .regular
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
                     if let slotBadge {
                         Text(slotBadge)
                             .font(.system(
@@ -1473,6 +1479,8 @@ struct STTManagedModelRow: View {
                 .opacity(isSelectionEnabled ? 1 : 0.58)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             .disabled(!isSelectionEnabled || (isBusy && !isDownloading))
             .accessibilityValue(slotBadge ?? "unassigned")
             .accessibilityIdentifier(accessibilityID ?? "row.stt_model")
@@ -1500,12 +1508,6 @@ struct STTManagedModelRow: View {
         .padding(.horizontal, 9)
         .frame(minHeight: 54)
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13) : editorInterfaceSettings.palette.chromeWash(0.035))
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-        )
         .background(
             GeometryReader { proxy in
                 if isDownloading, let downloadProgress {
@@ -1518,6 +1520,12 @@ struct STTManagedModelRow: View {
                         .accessibilityIdentifier("progress.stt_model_row_fill")
                 }
             }
+        )
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
         )
         .overlay(
             RoundedRectangle(

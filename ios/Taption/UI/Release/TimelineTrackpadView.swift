@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 struct TimelineTrackpadView: View {
@@ -16,6 +17,7 @@ struct TimelineTrackpadView: View {
 
     let videoState: VideoPresentationState
     let totalFrames: Int
+    let segmentBoundaryIndex: TouchWidgetSegmentBoundaryIndex
     let viewportWidthOverride: CGFloat?
     var showsBorder = true
     let isPlaying: Bool
@@ -63,11 +65,14 @@ struct TimelineTrackpadView: View {
     @State private var splitHandleDragAnchor: (cursor: Int, x: CGFloat)?
     @State private var homeRecentSelectionDragAnchor: (index: Int, y: CGFloat)?
     @State private var preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
-    @State private var trackpadPinchAnchor: (projectFrame: Int, baseScale: Double)?
+    @State private var trackpadPinchAnchor:
+        (projectFrame: Int, baseScale: Double, beganUptime: TimeInterval)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
     @State private var shuttleController = TrackpadShuttleController()
     @State private var frameDetentEmitter = TrackpadFrameDetentEmitter()
+    @State private var segmentBoundaryHapticEmitter =
+        TrackpadSegmentBoundaryHapticEmitter()
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
 
     var body: some View {
@@ -211,11 +216,15 @@ struct TimelineTrackpadView: View {
                         onTwoFingerSliceTriggered()
                     },
                     onTwoFingerTapTriggered: {
-                        logTrackpadGestureRoute(gesture: "two_finger_tap")
+                        logTrackpadGestureRoute(
+                            gesture: "two_finger_boundary_alignment"
+                        )
                         guard allowsTwoFingerSlice else { return }
                         triggerTrackpadMediumHaptic()
                         onUserNavigationStarted()
-                        onTrackpadTwoFingerTapTriggered("trackpad_two_finger_double_tap")
+                        onTrackpadTwoFingerTapTriggered(
+                            "trackpad_two_finger_double_tap_boundary_alignment"
+                        )
                     },
                     onHistoryActionTriggered: { action in
                         let didPerformAction = onTrackpadHistoryAction(action)
@@ -371,6 +380,7 @@ struct TimelineTrackpadView: View {
                     )
                 }
                 frameDetentEmitter.end()
+                segmentBoundaryHapticEmitter.end()
                 isPlayheadMovementModeActive = false
                 TimelinePlayheadKnobModeStore.shared.setPreciseScrubbing(false)
                 lastNotifiedFocusFrame = nil
@@ -577,6 +587,7 @@ struct TimelineTrackpadView: View {
             fps: videoState.normalizedFPS,
             totalFrames: resolvedTotalFrames
         )
+        beginSegmentBoundaryHaptics(atFrame: anchorFrame)
     }
 
     /// Release: park the tick, drop every scrap of rate, and commit the exact
@@ -780,6 +791,7 @@ struct TimelineTrackpadView: View {
                 layout: layout
             )
         )
+        beginSegmentBoundaryHaptics(atFrame: anchorFrame)
     }
 
     private func resolvedTrackpadInteractionAnchorFrame() -> Int? {
@@ -803,11 +815,15 @@ struct TimelineTrackpadView: View {
     ) {
         switch destination ?? interactionState.trackpadFrameDestination {
         case .canonicalPlayhead:
+            segmentBoundaryHapticEmitter.note(frame: frame)
             onCanonicalPlayheadFrameChanged(frame, finished)
         case .subtitleSplitDivider:
             onSubtitleSplitDividerFrameChanged(frame, finished)
         case .none:
             break
+        }
+        if finished {
+            segmentBoundaryHapticEmitter.end()
         }
     }
 
@@ -855,7 +871,8 @@ struct TimelineTrackpadView: View {
         )
         trackpadPinchAnchor = (
             projectFrame: projectFrame,
-            baseScale: baseScale
+            baseScale: baseScale,
+            beganUptime: ProcessInfo.processInfo.systemUptime
         )
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
@@ -874,7 +891,8 @@ struct TimelineTrackpadView: View {
         )
         let anchor = trackpadPinchAnchor ?? (
             projectFrame: videoState.currentFrame,
-            baseScale: zoomState.scale
+            baseScale: zoomState.scale,
+            beganUptime: ProcessInfo.processInfo.systemUptime
         )
         TimelinePinchSurfaceCoordinator.shared.update(
             sourceRole: "timeline_trackpad",
@@ -888,14 +906,37 @@ struct TimelineTrackpadView: View {
     }
 
     private func finishPinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let anchor = trackpadPinchAnchor ?? (
+            projectFrame: videoState.currentFrame,
+            baseScale: zoomState.scale,
+            beganUptime: now
+        )
+        if TouchWidgetTrackpadPinchPolicy.shouldFitToView(
+            finalMagnification: Double(magnification),
+            duration: max(0, now - anchor.beganUptime)
+        ) {
+            let targetScale = TimelineZoomState.fitScale
+            TimelinePinchSurfaceCoordinator.shared.finish(
+                sourceRole: "timeline_trackpad",
+                scaleX: pinchScaleX(
+                    for: targetScale,
+                    baseScale: anchor.baseScale,
+                    layout: layout
+                ),
+                projectFrame: anchor.projectFrame,
+                targetScale: targetScale
+            )
+            zoomState.fitToView(probeSource: "timeline_trackpad_quick_pinch")
+            alignViewportToPlayhead(layout: layout)
+            triggerTrackpadMediumHaptic()
+            trackpadPinchAnchor = nil
+            return
+        }
         let targetScale = zoomState.detailedPinchEndScale(
             magnification: magnification,
             fitThreshold: Self.trackpadFitPinchThreshold,
             sensitivity: Self.trackpadDetailedPinchSensitivity
-        )
-        let anchor = trackpadPinchAnchor ?? (
-            projectFrame: videoState.currentFrame,
-            baseScale: zoomState.scale
         )
         TimelinePinchSurfaceCoordinator.shared.finish(
             sourceRole: "timeline_trackpad",
@@ -968,6 +1009,7 @@ struct TimelineTrackpadView: View {
         frameDetentEmitter.setHapticsEnabled(editorInterfaceSettings.trackpadHapticsEnabled)
         triggerTrackpadLightHaptic()
         frameDetentEmitter.begin(atFrame: anchorFrame)
+        beginSegmentBoundaryHaptics(atFrame: anchorFrame)
     }
 
     /// Precise-scrub anchors are kept in TOUCH space (clamped to the pad face,
@@ -1079,6 +1121,7 @@ struct TimelineTrackpadView: View {
         if interactionState.trackpadFrameDestination == .subtitleSplitDivider {
             onSubtitleSplitDividerFrameChanged(filteredFrame, finished)
         } else if interactionState.trackpadFrameDestination == .canonicalPlayhead {
+            segmentBoundaryHapticEmitter.note(frame: filteredFrame)
             onCanonicalPreciseScrubFrame(filteredFrame, finished)
         }
         // One detent per frame boundary actually crossed, measured from the
@@ -1089,6 +1132,7 @@ struct TimelineTrackpadView: View {
         }
         if finished {
             frameDetentEmitter.end()
+            segmentBoundaryHapticEmitter.end()
             playheadDetailDragAnchor = nil
             preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
             TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(
@@ -1119,6 +1163,18 @@ struct TimelineTrackpadView: View {
     private func triggerTrackpadMediumHaptic() {
         guard editorInterfaceSettings.trackpadHapticsEnabled else { return }
         EditorHaptics.triggerMediumFeedback()
+    }
+
+    private func beginSegmentBoundaryHaptics(atFrame frame: Int) {
+        guard interactionState.trackpadFrameDestination == .canonicalPlayhead else {
+            segmentBoundaryHapticEmitter.end()
+            return
+        }
+        segmentBoundaryHapticEmitter.begin(
+            atFrame: frame,
+            index: segmentBoundaryIndex,
+            hapticsEnabled: editorInterfaceSettings.trackpadHapticsEnabled
+        )
     }
 
     private var zoomSensitivityMultiplier: CGFloat {

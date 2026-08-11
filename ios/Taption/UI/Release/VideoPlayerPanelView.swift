@@ -1312,9 +1312,6 @@ struct VideoPlayerPanelView: View {
         snappedVertical: false
     )
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
-    @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
-    @State private var pendingCanvasAdjustmentCommitSequence = 0
-    private let canvasAdjustmentCommitDelay: TimeInterval = 0.10
 
     var body: some View {
         BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false, drawsBorder: false) {
@@ -1497,7 +1494,7 @@ struct VideoPlayerPanelView: View {
                                     liveCanvasAdjustmentPreview = next
                                 },
                                 onCommit: { next in
-                                    scheduleCanvasAdjustmentCommit(next)
+                                    commitCanvasAdjustment(next)
                                 },
                                 onSnapStateChanged: { snap in
                                     canvasCenterSnap = snap
@@ -1670,7 +1667,7 @@ struct VideoPlayerPanelView: View {
                         )
                     }
                 }
-                .overlay(alignment: .trailing) {
+                .overlay(alignment: .bottomTrailing) {
                     // Phase 2 (batch 2026-08-04 #10): iPhone presents the same
                     // slider only while the corner speaker toggle is on; iPad
                     // keeps the always-mounted rail and places the owner's
@@ -1690,7 +1687,13 @@ struct VideoPlayerPanelView: View {
                                 fullscreenHandleButton
                             }
                         }
-                        .padding(.trailing, volumeSliderTrailingPadding)
+                        .padding(
+                            .trailing,
+                            VideoVolumeSliderLayoutMetrics.trailingPadding(
+                                forHitTargetSize: VideoFullscreenHandleVisualContract.hitTargetSize
+                            )
+                        )
+                        .padding(.bottom, VideoVolumeSliderLayoutMetrics.trailingInset)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
@@ -1738,7 +1741,12 @@ struct VideoPlayerPanelView: View {
                                 alignment: .center
                             )
                         }
-                        .padding(.trailing, compact ? 8 : 10)
+                        .padding(
+                            .trailing,
+                            VideoVolumeSliderLayoutMetrics.trailingPadding(
+                                forHitTargetSize: EditorCloseIndicatorVisualContract.hitTargetSize
+                            )
+                        )
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
                                 topReservedHeight: topMenuRailLift
@@ -1799,12 +1807,10 @@ struct VideoPlayerPanelView: View {
                 .onChange(of: canAdjustVideoCanvas) { _, enabled in
                     if !enabled {
                         isCanvasAdjustModeActive = false
-                        cancelPendingCanvasAdjustmentCommit()
                         liveCanvasAdjustmentPreview = nil
                     }
                 }
                 .onDisappear {
-                    flushPendingCanvasAdjustmentCommit()
                     setCanvasControlsPresented(false)
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
@@ -1829,7 +1835,6 @@ struct VideoPlayerPanelView: View {
             }
         }
         .onChange(of: videoState.sourceName) { _, _ in
-            cancelPendingCanvasAdjustmentCommit()
             setCanvasControlsPresented(false)
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
@@ -1993,7 +1998,6 @@ struct VideoPlayerPanelView: View {
         Button {
             guard player != nil, isVideoLoaded else { return }
             onPrepareNonTextPopupPresentation("video_fullscreen")
-            flushPendingCanvasAdjustmentCommit()
             setCanvasControlsPresented(false)
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
@@ -2040,7 +2044,6 @@ struct VideoPlayerPanelView: View {
             set: { nextValue in
                 if nextValue && !isCanvasControlsPresented {
                     onPrepareNonTextPopupPresentation("video_canvas_settings")
-                    flushPendingCanvasAdjustmentCommit()
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
                 }
@@ -2060,7 +2063,6 @@ struct VideoPlayerPanelView: View {
         setCanvasControlsPresented(false)
         let nextValue = !isCanvasAdjustModeActive
         if !nextValue {
-            flushPendingCanvasAdjustmentCommit()
             // Dropping the preview synchronously raced the committed value's
             // round-trip through the parent (@Published -> let prop), rendering
             // one frame at the pre-gesture transform on exit (owner-reported
@@ -2081,36 +2083,10 @@ struct VideoPlayerPanelView: View {
         )
     }
 
-    private func scheduleCanvasAdjustmentCommit(_ settings: VideoCanvasDisplaySettings) {
-        pendingCanvasAdjustmentCommitSettings = settings
-        pendingCanvasAdjustmentCommitSequence += 1
-        let sequence = pendingCanvasAdjustmentCommitSequence
-        DispatchQueue.main.asyncAfter(deadline: .now() + canvasAdjustmentCommitDelay) {
-            guard pendingCanvasAdjustmentCommitSequence == sequence,
-                  let pendingSettings = pendingCanvasAdjustmentCommitSettings else {
-                return
-            }
-            pendingCanvasAdjustmentCommitSettings = nil
-            commitCanvasAdjustment(pendingSettings)
-        }
-    }
-
-    private func flushPendingCanvasAdjustmentCommit() {
-        pendingCanvasAdjustmentCommitSequence += 1
-        guard let pendingSettings = pendingCanvasAdjustmentCommitSettings else { return }
-        pendingCanvasAdjustmentCommitSettings = nil
-        commitCanvasAdjustment(pendingSettings)
-    }
-
     /// Gesture commits ride a lighter model path than menu edits when the host
     /// provides one (no status toast, no per-gesture autosave schedule).
     private func commitCanvasAdjustment(_ settings: VideoCanvasDisplaySettings) {
         (onCommitCanvasAdjustment ?? onUpdateVideoCanvasDisplaySettings)(settings)
-    }
-
-    private func cancelPendingCanvasAdjustmentCommit() {
-        pendingCanvasAdjustmentCommitSequence += 1
-        pendingCanvasAdjustmentCommitSettings = nil
     }
 
     private static func videoSafeContainerRect(
@@ -2416,8 +2392,7 @@ private struct VideoCanvasGuideOverlay: View {
 }
 
 private struct VideoCanvasAdjustmentGestureLayer: View {
-    private let dragAxisLockThreshold: CGFloat = 4
-    private let previewMinimumInterval: TimeInterval = 1.0 / 120.0
+    private let previewMinimumInterval: TimeInterval = 1.0 / 240.0
     let settings: VideoCanvasDisplaySettings
     let sourceSize: CGSize
     let guideRect: CGRect
@@ -2427,11 +2402,10 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     // guideline. The layer fires the detent haptic itself.
     var onSnapStateChanged: (VideoCanvasCenterSnapPolicy.Result) -> Void = { _ in }
     @State private var dragStartPosition: CGPoint?
-    @State private var dragAxis: VideoCanvasAdjustmentDragAxis?
     @State private var pinchStartScale: Double?
     @State private var lastPreviewSettings: VideoCanvasDisplaySettings?
     @State private var lastPreviewUptime: TimeInterval?
-    @State private var isCenterSnapped = false
+    @State private var lastSnapHapticTarget: VideoCanvasCenterSnapPolicy.HapticTarget?
 
     var body: some View {
         Rectangle()
@@ -2518,10 +2492,9 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 emitPreview(next, force: true)
                 onCommit(next)
                 dragStartPosition = nil
-                dragAxis = nil
                 lastPreviewSettings = nil
                 lastPreviewUptime = nil
-                isCenterSnapped = false
+                lastSnapHapticTarget = nil
                 onSnapStateChanged(VideoCanvasCenterSnapPolicy.Result(
                     position: .zero,
                     snappedHorizontal: false,
@@ -2530,13 +2503,15 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             }
     }
 
-    /// Owner O4: fires the detent haptic once when a centre snap first engages
-    /// and forwards the snap state so the guide overlay can highlight the axis.
+    /// Fires once for each distinct centre/grid detent. A continuous drag can
+    /// move directly between snapped lines without passing through an unsnapped
+    /// sample, so a boolean engagement flag would silently drop those ticks.
     private func updateSnapEngagement(_ snap: VideoCanvasCenterSnapPolicy.Result) {
-        if snap.snappedAny, !isCenterSnapped {
+        if let target = snap.hapticTarget,
+           target != lastSnapHapticTarget {
             EditorHaptics.triggerLightFeedback()
         }
-        isCenterSnapped = snap.snappedAny
+        lastSnapHapticTarget = snap.hapticTarget
         onSnapStateChanged(snap)
     }
 
@@ -2578,12 +2553,12 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             || abs(next.scaleY - previous.scaleY) >= 0.01 {
             return true
         }
-        return abs(next.positionX - previous.positionX) >= 1.0
-            || abs(next.positionY - previous.positionY) >= 1.0
+        return abs(next.positionX - previous.positionX) >= 0.1
+            || abs(next.positionY - previous.positionY) >= 0.1
     }
 
     private func axis(for translation: CGSize) -> VideoCanvasAdjustmentDragAxis {
-        if let dragAxis { return dragAxis }
+        _ = translation
         let currentRect = VideoCanvasDisplayLayout.adjustedSourceRect(
             sourceSize: sourceSize,
             guideRect: guideRect,
@@ -2600,21 +2575,15 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         case (false, true):
             resolved = .vertical
         case (true, true):
-            let horizontalDistance = abs(translation.width)
-            let verticalDistance = abs(translation.height)
-            guard max(horizontalDistance, verticalDistance) >= dragAxisLockThreshold else {
-                return .none
-            }
-            resolved = horizontalDistance >= verticalDistance ? .horizontal : .vertical
+            resolved = .both
         case (false, false):
             resolved = .none
         }
-        dragAxis = resolved
         return resolved
     }
 
-    /// Owner O3/O4: moves `basePosition` along the locked axis, then snaps it to
-    /// the container centre when it lands within the snap window.
+    /// Moves every available axis under the finger, then applies centre/grid
+    /// snapping independently to x and y.
     private func snapResult(
         for translation: CGSize,
         from basePosition: CGPoint,
@@ -2625,6 +2594,9 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         case .horizontal:
             candidate.x += translation.width
         case .vertical:
+            candidate.y += translation.height
+        case .both:
+            candidate.x += translation.width
             candidate.y += translation.height
         case .none:
             break

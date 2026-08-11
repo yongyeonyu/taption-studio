@@ -17,7 +17,7 @@ struct VideoCanvasCenterSnapPolicyTests {
         #expect(result.snappedAny)
     }
 
-    @Test func HorizontalDragOutsideTheWindowDoesNotSnap() {
+    @Test func HorizontalDragOutsideCentreWindowStillSnapsToGrid() {
         let result = VideoCanvasCenterSnapPolicy.snap(
             candidate: CGPoint(x: 20, y: 0),
             axis: .horizontal,
@@ -26,7 +26,8 @@ struct VideoCanvasCenterSnapPolicyTests {
 
         #expect(result.position.x == 20)
         #expect(!result.snappedHorizontal)
-        #expect(!result.snappedAny)
+        #expect(result.gridSnappedHorizontal)
+        #expect(result.snappedAny)
     }
 
     @Test func VerticalDragSnapsToCentreWithinTheWindow() {
@@ -62,5 +63,54 @@ struct VideoCanvasCenterSnapPolicyTests {
 
         #expect(result.position == CGPoint(x: 2, y: 2))
         #expect(!result.snappedAny)
+    }
+
+    @Test func FreeDragMovesAndSnapsBothAxesIndependently() {
+        let result = VideoCanvasCenterSnapPolicy.snap(
+            candidate: CGPoint(x: 5, y: 21.4),
+            axis: .both,
+            snapWidth: 8,
+            gridSpacing: 10,
+            gridSnapWidth: 2
+        )
+
+        #expect(result.position == CGPoint(x: 0, y: 20))
+        #expect(result.snappedHorizontal)
+        #expect(!result.snappedVertical)
+        #expect(!result.gridSnappedHorizontal)
+        #expect(result.gridSnappedVertical)
+        #expect(result.snappedAny)
+    }
+
+    @Test func FreeDragOutsideCenterAndGridWindowsRemainsContinuous() {
+        let result = VideoCanvasCenterSnapPolicy.snap(
+            candidate: CGPoint(x: 13, y: -26.5),
+            axis: .both,
+            snapWidth: 8,
+            gridSpacing: 10,
+            gridSnapWidth: 2
+        )
+
+        #expect(result.position == CGPoint(x: 13, y: -26.5))
+        #expect(!result.snappedAny)
+        #expect(result.hapticTarget == nil)
+    }
+
+    @Test func DistinctGridLinesProduceDistinctHapticTargetsWithoutAnUnsnappedSample() {
+        let first = VideoCanvasCenterSnapPolicy.snap(
+            candidate: CGPoint(x: 0, y: 10),
+            axis: .both
+        )
+        let second = VideoCanvasCenterSnapPolicy.snap(
+            candidate: CGPoint(x: 0, y: 20),
+            axis: .both
+        )
+
+        #expect(first.snappedAny)
+        #expect(second.snappedAny)
+        #expect(first.hapticTarget != second.hapticTarget)
+        #expect(first.hapticTarget?.horizontal == 0)
+        #expect(first.hapticTarget?.vertical == 10)
+        #expect(second.hapticTarget?.vertical == 20)
     }
 }

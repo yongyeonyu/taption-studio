@@ -1382,7 +1382,7 @@ private struct SubtitleEditorCircularAddButton: View {
                 if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
                     Circle()
                         .stroke(
-                            isEnabled && isVisuallyActive
+                            isEnabled
                                 ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
                                 : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive,
                             lineWidth: 1
@@ -1396,7 +1396,7 @@ private struct SubtitleEditorCircularAddButton: View {
                         )
                     ))
                     .foregroundStyle(
-                        isEnabled && isVisuallyActive
+                        isEnabled
                             ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
                             : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
                     )

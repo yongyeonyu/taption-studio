@@ -789,14 +789,14 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         // Owner 2026-08-05: the disabled state drops the ring, exactly like the
         // shipping button's `SubtitleEditorSilenceAddIconStyle.drawsRing`.
         if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
-            let ringColor = isEnabled && presentation.gapActionIsVisuallyActive
+            let ringColor = isEnabled
                 ? presentation.gapActionTextColor
                 : presentation.gapActionDisabledColor
             ringColor.withAlphaComponent(visualOpacity).setStroke()
             path.lineWidth = 1
             path.stroke()
         }
-        let glyphBaseColor = isEnabled && presentation.gapActionIsVisuallyActive
+        let glyphBaseColor = isEnabled
             ? presentation.gapActionTextColor
             : presentation.gapActionDisabledColor
         drawCenteredText(

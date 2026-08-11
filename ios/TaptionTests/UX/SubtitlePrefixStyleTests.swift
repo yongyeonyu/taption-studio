@@ -437,14 +437,14 @@ struct SubtitlePrefixStyleTests {
     /// Exact budgets, so a silent change to the header, tab bar, preview or
     /// footer metrics has to be re-measured here instead of shipping as a clip.
     @Test func expandedSpeakerTabReservesTheMeasuredPanelFurniture() {
-        // Regular width, inline footer: 36 padding + 22 header + 50 tabs
+        // Regular width, inline footer: 28 padding + 22 header + 50 tabs
         // + 126 preview + 44 speaker tabs + 44 footer + 6 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
                 isCompact: false,
                 showsFixedSpeakerSlots: true
-            ) == 394
+            ) == 386
         )
         // Compact width, inline footer: 28 padding + 22 + 50 + 92 preview
         // + 44 speaker tabs + 44 footer + 6 gaps of 12.

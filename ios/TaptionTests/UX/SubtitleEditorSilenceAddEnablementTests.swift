@@ -102,7 +102,7 @@ struct SubtitleEditorSilenceAddEnablementTests {
         #expect(slot.hitTarget.contains(slot.glyph))
     }
 
-    @Test func inactiveAndDisabledControlsUseTheSharedDimmingOpacity() {
+    @Test func enabledControlStaysUndimmedWhileDisabledControlUsesSharedOpacity() {
         let dimmed = SubtitleEditorSilenceAddIconStyle.disabledOpacity
         #expect(abs(dimmed - 0.38) < 0.001)
         #expect(
@@ -115,7 +115,7 @@ struct SubtitleEditorSilenceAddEnablementTests {
             SubtitleEditorSilenceAddIconStyle.visualOpacity(
                 isEnabled: true,
                 isVisuallyActive: false
-            ) == dimmed
+            ) == 1
         )
         #expect(
             SubtitleEditorSilenceAddIconStyle.visualOpacity(

@@ -216,6 +216,10 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
         #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)
         #expect(VideoVolumeSliderLayoutMetrics.interactionExclusionWidth == 44)
+        #expect(VideoVolumeSliderLayoutMetrics.trailingControlCenterInset == 28)
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 44) == 6
+        )
         #expect(
             VideoVolumeSliderLayoutMetrics.trackHeight(compact: false)
                 > VideoVolumeSliderLayoutMetrics.trackHeight(compact: true)
@@ -237,6 +241,11 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(panel.contains("VideoPlayerFullscreenPlaybackView("))
         #expect(overlays.contains("playTimePublisher: playTimePublisher"))
         #expect(overlays.contains("VideoPlayerLocalizedSubtitleOverlay("))
+        #expect(overlays.contains("localizedActiveSubtitleSegment != transaction.activeSubtitleSegment"))
+        #expect(overlays.contains(".onChange(of: activeSubtitleSegment)"))
+        #expect(overlays.contains("localizedActiveSubtitleSegment?.id == updatedSegment?.id"))
+        #expect(overlays.contains("alignment: .bottomTrailing"))
+        #expect(overlays.contains("proxy.safeAreaInsets.bottom"))
         #expect(playerSurface.contains("struct StandaloneLightweightVideoPlayerView"))
         #expect(playerSurface.contains("uiView.playerLayer.player = nil"))
     }

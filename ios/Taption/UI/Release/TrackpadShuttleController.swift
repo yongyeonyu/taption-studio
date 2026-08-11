@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import QuartzCore
+import TaptionCoreEngine
 
 /// Gesture-scoped driver for the trackpad shuttle.
 ///
@@ -243,5 +244,63 @@ final class TrackpadFrameDetentEmitter {
 
     func end() {
         lastFrame = nil
+    }
+}
+
+/// One medium haptic when a canonical touch-widget navigation crosses any
+/// subtitle or clip edge. The immutable sorted index is built outside the
+/// gesture; each input-frame callback performs only package binary searches.
+@MainActor
+final class TrackpadSegmentBoundaryHapticEmitter {
+    private var index = TouchWidgetSegmentBoundaryIndex(
+        subtitleFrames: [],
+        clipFrames: []
+    )
+    private var lastFrame: Int?
+    private var isHapticsEnabled = true
+    private let haptics: HapticFeedbackProviding
+
+    private(set) var emittedTickCount = 0
+    private(set) var latestCrossing: TouchWidgetSegmentBoundaryCrossing = []
+
+    init(haptics: HapticFeedbackProviding = EditorHaptics.sharedProvider) {
+        self.haptics = haptics
+    }
+
+    func begin(
+        atFrame frame: Int,
+        index: TouchWidgetSegmentBoundaryIndex,
+        hapticsEnabled: Bool
+    ) {
+        self.index = index
+        lastFrame = frame
+        isHapticsEnabled = hapticsEnabled
+        emittedTickCount = 0
+        latestCrossing = []
+    }
+
+    @discardableResult
+    func note(frame: Int) -> TouchWidgetSegmentBoundaryCrossing {
+        guard let previousFrame = lastFrame else {
+            lastFrame = frame
+            return []
+        }
+        lastFrame = frame
+        let crossing = index.crossings(
+            fromFrame: previousFrame,
+            toFrame: frame
+        )
+        latestCrossing = crossing
+        guard isHapticsEnabled, !crossing.isEmpty else { return crossing }
+        // A frame shared by subtitle and clip edges is one physical crossing,
+        // so emit one unambiguous tick instead of two overlapping impacts.
+        haptics.triggerMediumFeedback()
+        emittedTickCount += 1
+        return crossing
+    }
+
+    func end() {
+        lastFrame = nil
+        latestCrossing = []
     }
 }

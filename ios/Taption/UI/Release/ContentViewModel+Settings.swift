@@ -28,8 +28,8 @@ extension ContentViewModel {
 
         /// Adjust-gesture commits: same settings write as
         /// `updateVideoCanvasDisplaySettings`, minus the status toast and the
-        /// per-gesture autosave schedule — a drag emits a commit every ~0.1s
-        /// on release and each one was scheduling a full FCPXML autosave and
+        /// per-gesture autosave schedule — each drag emits exactly one commit
+        /// on release; scheduling a full FCPXML autosave there previously added
         /// two extra @Published writes (owner: adjustment too slow). Unsaved
         /// tracking stays; the exit save and later autosaves cover durability.
         func commitVideoCanvasDisplaySettingsFromAdjustGesture(_ settings: VideoCanvasDisplaySettings) {

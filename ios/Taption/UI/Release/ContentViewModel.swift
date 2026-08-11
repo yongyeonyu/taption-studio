@@ -3,6 +3,7 @@ import AVKit
 import Combine
 import Foundation
 import SwiftUI
+import TaptionCoreEngine
 import UniformTypeIdentifiers
 
 struct WaveformPresentationState: Equatable, Sendable {
@@ -364,6 +365,7 @@ final class ContentViewModel: ObservableObject {
     @Published var nleTimelineClips: [AISSProjectMappedClip] {
         didSet {
             guard nleTimelineClips != oldValue else { return }
+            trackpadSegmentBoundaryIndexCache = nil
             nleSyncedClipIndex = nil
             playbackBoundaryNavigationCache = nil
             invalidateTimelineCache(
@@ -384,6 +386,7 @@ final class ContentViewModel: ObservableObject {
     @Published var videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     @Published var subtitles: [SubtitleSegment] {
         didSet {
+            trackpadSegmentBoundaryIndexCache = nil
             advanceSubtitleSourceRevision()
             let timelineEditScript = pendingSubtitleTimelineEditScript
                 ?? Self.timelineSpliceEditScript(before: oldValue, after: subtitles)
@@ -576,6 +579,7 @@ final class ContentViewModel: ObservableObject {
                 totalFrames: videoState.totalFrames
             )
             if oldSignature != newSignature {
+                trackpadSegmentBoundaryIndexCache = nil
                 invalidateTimelineCache(reason: .videoEnvelopeChanged)
                 invalidatePlayheadSnapCandidateCache()
             }
@@ -1063,6 +1067,7 @@ final class ContentViewModel: ObservableObject {
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
     var subtitleBoundaryLookupContextCache: SubtitleBoundaryLookupContextCache?
+    var trackpadSegmentBoundaryIndexCache: TouchWidgetSegmentBoundaryIndex?
     var pendingSRTSaveAction: SRTSaveAction?
     var pendingSRTSavePurpose: SRTSavePurpose = .regular
     var pendingFCPXMLVideoMode: FinalCutProjectExportVideoMode?

@@ -641,6 +641,7 @@ struct SubtitleSegmentsPanelView: View {
                 TimelineTrackpadView(
                     videoState: context.videoState,
                     totalFrames: context.timelineTotalFrames,
+                    segmentBoundaryIndex: context.trackpadSegmentBoundaryIndex,
                 viewportWidthOverride: totalWidth,
                 showsBorder: false,
                 isPlaying: context.isPlaying,

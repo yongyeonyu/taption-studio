@@ -982,6 +982,98 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id || model.selectedSubtitleID == second.id)
     }
 
+    @Test func trackpadTwoFingerDoubleTapDetachesDiamondTowardPlayhead() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 32.0 / 30.0,
+            duration: 3,
+            currentFrame: 32,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "trackpad-detach-diamond.mp4"
+        )
+
+        let didChange = model.handleTrackpadNearestSubtitleBoundaryPressed(
+            source: "unit_test"
+        )
+
+        #expect(didChange)
+        #expect(
+            FrameClockSync.frame(
+                for: model.subtitles.first { $0.id == first.id }?.end ?? -1,
+                fps: 30
+            ) == 30
+        )
+        #expect(
+            FrameClockSync.frame(
+                for: model.subtitles.first { $0.id == second.id }?.start ?? -1,
+                fps: 30
+            ) == 32
+        )
+        #expect(
+            model.timelineSubtitles.contains { segment in
+                guard segment.isGap else { return false }
+                let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+                return range.lowerBound == 30 && range.upperBound == 32
+            }
+        )
+    }
+
+    @Test func trackpadDiamondDetachIsOneUndoableSubtitleEdit() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 28.0 / 30.0,
+            duration: 3,
+            currentFrame: 28,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "trackpad-detach-undo.mp4"
+        )
+
+        #expect(model.handleTrackpadNearestSubtitleBoundaryPressed(source: "unit_test"))
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
+    }
+
+    @Test func trackpadBoundaryAlignmentNeverOverwritesAnOverlappingNeighbor() {
+        let containing = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 3,
+            text: "Containing"
+        )
+        let nested = SubtitleSegment(
+            index: 2,
+            start: 20.0 / 30.0,
+            end: 1,
+            text: "Nested"
+        )
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [containing, nested]
+        model.videoState = VideoPresentationState(
+            currentTime: 0.5,
+            duration: 4,
+            currentFrame: 15,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "trackpad-overlap-safety.mp4"
+        )
+
+        #expect(!model.handleTrackpadNearestSubtitleBoundaryPressed(source: "unit_test"))
+        #expect(model.subtitles == [containing, nested])
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
     /// Owner (2026-07-29): "[자막][무음][자막] 인 경우 무음세그먼트에서 `I` 아이콘을
     /// 누르면 양쪽 자막이 현재 플레이해드에 맞춰지게". The silence here is SYNTHESIZED
     /// (nothing in `model.subtitles` carries `isGap`), which is the shape every

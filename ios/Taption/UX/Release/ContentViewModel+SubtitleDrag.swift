@@ -978,18 +978,21 @@ extension ContentViewModel {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior,
         targetFrame: Int,
-        context: SubtitleBoundaryDragContext? = nil
+        context: SubtitleBoundaryDragContext? = nil,
+        allowsSingleGapSnapping: Bool = true
     ) {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         let before = subtitles
-        let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
-            from: before,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: targetFrame,
-            context: context
-        )
+        let adjustedTargetFrame = allowsSingleGapSnapping
+            ? singleGapCloseAdjustedTargetFrame(
+                from: before,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                targetFrame: targetFrame,
+                context: context
+            )
+            : targetFrame
         let directAdjustment: DirectTabTimingAdjustment?
         let rows: [SubtitleSegment]
         if let context,
@@ -1326,12 +1329,72 @@ extension ContentViewModel {
         adjustSubtitleBoundary(
             segmentID: target.segmentID,
             edge: target.edge,
-            behavior: .singleEdge,
+            behavior: target.behavior,
             targetFrame: playheadFrame,
             context: lookupContext
         )
         outcome = "single_edge"
         return nil
+    }
+
+    /// Two-finger double tap moves exactly one nearest subtitle arrow to the
+    /// playhead. When that arrow belongs to an attached diamond, selecting the
+    /// edge on the playhead-facing side deliberately breaks the pair; projected
+    /// timeline rows then synthesize the newly exposed silence gap.
+    @discardableResult
+    func handleTrackpadNearestSubtitleBoundaryPressed(
+        source: String = "trackpad_two_finger_double_tap_boundary_alignment"
+    ) -> Bool {
+        let playheadFrame = videoState.currentFrame
+        let fps = videoState.normalizedFPS
+        let totalFrames = editableTimelineTotalFrames
+        let lookupContext = resolvedTabTimingLookupContext(
+            fps: fps,
+            totalFrames: totalFrames
+        ).context
+        guard let target = Self.nearestTrackpadBoundaryTarget(
+            playheadFrame: playheadFrame,
+            totalFrames: totalFrames,
+            lookupContext: lookupContext
+        ) else {
+            logAutomation(
+                "trackpad_subtitle_boundary_alignment",
+                fields: [
+                    "source": .string(source),
+                    "playhead_frame": .int(playheadFrame),
+                    "outcome": .string("no_change")
+                ]
+            )
+            return false
+        }
+
+        let beforeRevision = subtitleSourceRevision
+        adjustSubtitleBoundary(
+            segmentID: target.segmentID,
+            edge: target.edge,
+            behavior: target.behavior,
+            targetFrame: playheadFrame,
+            context: lookupContext,
+            // This command explicitly DETACHES a diamond. Do not let the
+            // ordinary near-gap magnet pull the requested edge back onto it.
+            allowsSingleGapSnapping: false
+        )
+        let didChange = subtitleSourceRevision != beforeRevision
+        logAutomation(
+            "trackpad_subtitle_boundary_alignment",
+            fields: [
+                "source": .string(source),
+                "segment_id": .string(target.segmentID.uuidString),
+                "edge": .string(target.edge.rawValue),
+                "playhead_frame": .int(playheadFrame),
+                "distance_frames": .int(target.distanceFrames),
+                "detached_attached_boundary": .bool(
+                    target.reason == "attached_diamond_detach"
+                ),
+                "outcome": .string(didChange ? "applied" : "no_change")
+            ]
+        )
+        return didChange
     }
 
     func resolvedTabTimingLookupContext(
@@ -1581,6 +1644,72 @@ private extension ContentViewModel {
             playheadFrame: playheadFrame,
             fps: fps,
             lookupContext: lookupContext
+        )
+    }
+
+    static func nearestTrackpadBoundaryTarget(
+        playheadFrame: Int,
+        totalFrames: Int,
+        lookupContext: SubtitleBoundaryDragContext
+    ) -> TabTimingTarget? {
+        guard var candidate = closestTabTimingBoundaryCandidate(
+            in: lookupContext.orderedBoundaryCandidates,
+            to: playheadFrame,
+            maximumDistanceFrames: max(1, totalFrames)
+        ),
+        lookupContext.rows.indices.contains(candidate.rowIndex),
+        candidate.frame != playheadFrame else {
+            return nil
+        }
+
+        if candidate.isAttached {
+            if playheadFrame < candidate.frame,
+               candidate.edge == .start {
+                let previousIndex = candidate.rowIndex - 1
+                guard lookupContext.rows.indices.contains(previousIndex),
+                      !lookupContext.rows[previousIndex].isGap,
+                      let previousRange = lookupContext.ranges[
+                        lookupContext.rows[previousIndex].id
+                      ] else {
+                    return nil
+                }
+                candidate = .init(
+                    rowIndex: previousIndex,
+                    frame: previousRange.endFrame,
+                    edge: .end,
+                    isAttached: true
+                )
+            } else if playheadFrame > candidate.frame,
+                      candidate.edge == .end {
+                let nextIndex = candidate.rowIndex + 1
+                guard lookupContext.rows.indices.contains(nextIndex),
+                      !lookupContext.rows[nextIndex].isGap,
+                      let nextRange = lookupContext.ranges[
+                        lookupContext.rows[nextIndex].id
+                      ] else {
+                    return nil
+                }
+                candidate = .init(
+                    rowIndex: nextIndex,
+                    frame: nextRange.startFrame,
+                    edge: .start,
+                    isAttached: true
+                )
+            }
+        }
+
+        guard candidate.frame != playheadFrame else { return nil }
+        return TabTimingTarget(
+            segmentID: lookupContext.rows[candidate.rowIndex].id,
+            edge: candidate.edge,
+            // This command owns one arrow only. The detached-diamond policy
+            // clamps the edge to its surrounding silence and never trims,
+            // merges, pushes, or deletes another subtitle.
+            behavior: .diamondMove,
+            reason: candidate.isAttached
+                ? "attached_diamond_detach"
+                : "nearest_segment_edge",
+            distanceFrames: abs(candidate.frame - playheadFrame)
         )
     }
 

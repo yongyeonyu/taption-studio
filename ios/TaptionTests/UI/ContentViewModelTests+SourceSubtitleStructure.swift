@@ -191,6 +191,149 @@ struct ContentViewModelSourceSubtitleStructureTests {
     // MARK: - 편집 write-back: 수정본이 트림·재확장에도 유지
 
     @Test
+    func tabTimingDoesNotReprojectAReplacedDocumentFromAStaleSourceProjection() throws {
+        let projectedEntry = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "Projected row",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [projectedEntry]
+        )
+        let projectedRow = try #require(model.subtitles.first)
+        let replacementRows = [projectedRow] + (1..<159).map { offset in
+            let start = Double(offset * 2)
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 1,
+                text: "Replacement \(offset + 1)"
+            )
+        }
+        model.subtitles = replacementRows
+        model.videoState = VideoPresentationState(
+            currentTime: 15.0 / Self.fps,
+            duration: 320,
+            currentFrame: 15,
+            totalFrames: 9_600,
+            fps: Self.fps,
+            resolution: .zero,
+            sourceName: "stale-source-projection.mov"
+        )
+
+        _ = model.handleTabShortcutPressed(source: "unit_test_stale_source_projection")
+
+        #expect(model.subtitles.count == 159)
+        #expect(Set(model.subtitles.map(\.id)) == Set(replacementRows.map(\.id)))
+        #expect(model.subtitles.dropFirst() == replacementRows.dropFirst())
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == replacementRows)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles.count == 159)
+        #expect(Set(model.subtitles.map(\.id)) == Set(replacementRows.map(\.id)))
+    }
+
+    @Test
+    func damageRepairDoesNotReprojectAReplacedDocumentFromAStaleSourceProjection() throws {
+        let projectedEntry = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "Projected row",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [projectedEntry]
+        )
+        let projectedRow = try #require(model.subtitles.first).updatingIndex(1)
+        let damagedRow = SubtitleSegment(
+            index: 2,
+            start: FrameClockSync.time(for: 33, fps: Self.fps),
+            end: FrameClockSync.time(for: 36, fps: Self.fps),
+            text: "손상 복구가 필요한 충분히 긴 자막입니다"
+        )
+        let normalRows = (0..<157).map { offset in
+            let startFrame = 150 + offset * 33
+            return SubtitleSegment(
+                index: offset + 3,
+                start: FrameClockSync.time(for: startFrame, fps: Self.fps),
+                end: FrameClockSync.time(for: startFrame + 30, fps: Self.fps),
+                text: "Replacement \(offset + 3)"
+            )
+        }
+        let replacementRows = [projectedRow, damagedRow] + normalRows
+        model.subtitles = replacementRows
+        let report = SubtitleDamageScanPolicy.scan(
+            segments: replacementRows,
+            fps: Self.fps
+        )
+        let finding = try #require(
+            report.repairableFindings.first { $0.id == damagedRow.id }
+        )
+        let expectedProposal = try #require(finding.proposal)
+
+        model.confirmSubtitleDamageRepair(
+            SubtitleDamageRepairPromptState(
+                projectKey: "stale-source-projection-damage-repair",
+                report: report
+            )
+        )
+
+        #expect(model.subtitles.count == 159)
+        #expect(Set(model.subtitles.map(\.id)) == Set(replacementRows.map(\.id)))
+        let repairedRow = try #require(model.subtitles.first { $0.id == damagedRow.id })
+        #expect(
+            Self.frameRange(of: repairedRow)
+                == expectedProposal.startFrame..<expectedProposal.endFrame
+        )
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == replacementRows)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles.count == 159)
+        #expect(Set(model.subtitles.map(\.id)) == Set(replacementRows.map(\.id)))
+    }
+
+    @Test
+    func writeBackRejectsAStaleProjectionEvenWhenReplacementRetainsTheSameIDs() throws {
+        let projectedEntry = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "Projected row",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [projectedEntry]
+        )
+        let projectedRow = try #require(model.subtitles.first)
+        let replacement = SubtitleSegment(
+            id: projectedRow.id,
+            index: projectedRow.index,
+            start: FrameClockSync.time(for: 60, fps: Self.fps),
+            end: FrameClockSync.time(for: 90, fps: Self.fps),
+            text: "Replacement retaining source ID",
+            source: projectedRow.source
+        )
+        let editedReplacement = replacement.updatingTiming(
+            startFrame: 60,
+            endFrame: 95,
+            fps: Self.fps
+        )
+        model.subtitles = [editedReplacement]
+
+        let result = model.applySourceSubtitleWriteBackIfNeeded(
+            before: [replacement],
+            after: [editedReplacement]
+        )
+
+        #expect(result?.projectionApplied == nil)
+        #expect(model.subtitles == [editedReplacement])
+        #expect(model.normalizedSourceSubtitleOverlays.isEmpty)
+    }
+
+    @Test
     func boundaryReleasePublishesOnlyCanonicalSourceProjection() throws {
         let first = NLESourceSubtitleEntry(
             startFrame: 0,

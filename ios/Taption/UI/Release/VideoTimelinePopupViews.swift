@@ -18,6 +18,14 @@ nonisolated enum VideoInfoDetailPopupLayoutPolicy {
     static let regularMaximumScrollHeight: CGFloat = 280
     static let compactMaximumScrollHeight: CGFloat = 560
     static let compactAvailableHeightFraction: CGFloat = 0.62
+    static let innerMetadataFontSize = max(
+        8,
+        TaptionTypographyMetrics.metadataFontSize - 2
+    )
+    static let innerValueFontSize = max(
+        8,
+        TaptionTypographyMetrics.bodyFontSize - 2
+    )
 
     static func scrollMaximumHeight(
         availableHeight: CGFloat,
@@ -88,7 +96,7 @@ struct VideoInfoDetailPopupView: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(uiText(section.title))
                                         .font(.system(
-                                            size: TaptionTypographyMetrics.metadataFontSize,
+                                            size: VideoInfoDetailPopupLayoutPolicy.innerMetadataFontSize,
                                             weight: .semibold
                                         ))
                                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
@@ -193,7 +201,7 @@ struct VideoInfoDetailPopupView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(row.title))
                     .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
+                        size: VideoInfoDetailPopupLayoutPolicy.innerMetadataFontSize,
                         weight: .regular
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
@@ -201,7 +209,7 @@ struct VideoInfoDetailPopupView: View {
 
                 Text(uiText(row.value))
                     .font(.system(
-                        size: TaptionTypographyMetrics.bodyFontSize,
+                        size: VideoInfoDetailPopupLayoutPolicy.innerValueFontSize,
                         weight: .medium,
                         design: valueFontDesign(for: row)
                     ))

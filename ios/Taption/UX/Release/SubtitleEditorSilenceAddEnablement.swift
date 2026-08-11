@@ -159,6 +159,7 @@ nonisolated enum SubtitleEditorSilenceAddIconStyle {
         isEnabled: Bool,
         isVisuallyActive: Bool
     ) -> CGFloat {
-        isEnabled && isVisuallyActive ? 1 : disabledOpacity
+        _ = isVisuallyActive
+        return isEnabled ? 1 : disabledOpacity
     }
 }

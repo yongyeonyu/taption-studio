@@ -413,6 +413,17 @@ struct MediaIngestCodecPolicyTests {
         #expect(phone <= VideoInfoDetailPopupLayoutPolicy.compactMaximumScrollHeight)
     }
 
+    @Test func videoInfoDetailContentIsTwoPointsSmallerThanTheSharedTokens() {
+        #expect(
+            VideoInfoDetailPopupLayoutPolicy.innerMetadataFontSize
+                == TaptionTypographyMetrics.metadataFontSize - 2
+        )
+        #expect(
+            VideoInfoDetailPopupLayoutPolicy.innerValueFontSize
+                == TaptionTypographyMetrics.bodyFontSize - 2
+        )
+    }
+
     @Test func videoInfoDetailScrollStaysBoundedAndNeverShrinksBelowThePadBudget() {
         // A very tall compact window is still capped.
         #expect(

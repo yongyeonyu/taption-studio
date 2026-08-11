@@ -1456,7 +1456,7 @@ final class TimelineTrackpadUIView: UIView {
         switch TimelineTrackpadGesturePolicy.multiFingerTapResolution(
             touchCount: maximumTouchCountInSequence,
             isSecondNearbyTwoFingerTap: isSecondNearbyTwoFingerTap,
-            allowsMarkerCreation: allowsTwoFingerSlice
+            allowsBoundaryAlignment: allowsTwoFingerSlice
         ) {
         case .none:
             return
@@ -1475,13 +1475,13 @@ final class TimelineTrackpadUIView: UIView {
             if performHistoryAction(.redo) {
                 logTouchMode("three_finger_redo", flush: true)
             }
-        case .addMarker:
+        case .alignNearestSubtitleBoundary:
             cancelPendingTwoFingerUndo()
             clearTwoFingerDoubleTapCandidate()
             TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
                 onTwoFingerTapTriggered()
             }
-            logTouchMode("two_finger_double_tap", flush: true)
+            logTouchMode("two_finger_boundary_alignment", flush: true)
             recordModelCommitCallback()
         }
     }

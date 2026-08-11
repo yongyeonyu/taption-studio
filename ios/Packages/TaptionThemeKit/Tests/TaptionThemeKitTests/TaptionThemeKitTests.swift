@@ -83,16 +83,85 @@ struct TaptionThemeKitTests {
     }
 
     @Test func packageCoreStaysIndependentOfAppleUIFrameworks() throws {
-        let source = try String(
-            contentsOf: Self.packageRoot
-                .appendingPathComponent("Sources/TaptionThemeKit/EditorThemePaletteCatalog.swift"),
-            encoding: .utf8
+        for filename in [
+            "EditorThemePaletteCatalog.swift",
+            "EditorThemeColorMath.swift"
+        ] {
+            let source = try String(
+                contentsOf: Self.packageRoot
+                    .appendingPathComponent("Sources/TaptionThemeKit")
+                    .appendingPathComponent(filename),
+                encoding: .utf8
+            )
+
+            #expect(!source.contains("import SwiftUI"))
+            #expect(!source.contains("import UIKit"))
+            #expect(!source.contains("import AppKit"))
+            #expect(!source.contains(" Color("))
+        }
+    }
+
+    @Test func themeColorMathOwnsQuantizationContrastAndComplementArithmetic() {
+        let black = EditorThemeColorMath.QuantizedColor(
+            red: 0,
+            green: 0,
+            blue: 0,
+            alpha: 1_000
+        )
+        let white = EditorThemeColorMath.QuantizedColor(
+            red: 255,
+            green: 255,
+            blue: 255,
+            alpha: 1_000
+        )
+        let red = EditorThemeColorMath.color(
+            hue: 0,
+            saturation: 1,
+            value: 1
         )
 
-        #expect(!source.contains("import SwiftUI"))
-        #expect(!source.contains("import UIKit"))
-        #expect(!source.contains("import AppKit"))
-        #expect(!source.contains("Color("))
+        #expect(EditorThemeColorMath.quantize(0.5, scale: 255) == 128)
+        #expect(EditorThemeColorMath.contrastRatio(of: white, on: black) == 21)
+        #expect(red.hexString == "#FF0000")
+        #expect(EditorThemeColorMath.hueDegrees(red) == 0)
+        #expect(EditorThemeColorMath.hueDistanceDegrees(350, 10) == 20)
+    }
+
+    @Test func lowBlueContractLivesWithThemeColorMath() {
+        #expect(EditorThemeColorMath.satisfiesLowBlueContract(
+            red: 1,
+            green: 0.8,
+            blue: 0.5
+        ))
+        #expect(!EditorThemeColorMath.satisfiesLowBlueContract(
+            red: 0.5,
+            green: 0.8,
+            blue: 0.6
+        ))
+    }
+
+    @Test func semanticTimelineColorsLiveInThemeKitWithPinnedPolarityAndAlpha() {
+        let lightSubtitle = EditorThemeSemanticColors
+            .globalCanvasSubtitleAccent(usesLightAppearance: true)
+        let lightSilence = EditorThemeSemanticColors
+            .globalCanvasSilenceAccent(usesLightAppearance: true)
+        let darkSubtitle = EditorThemeSemanticColors
+            .globalCanvasSubtitleAccent(usesLightAppearance: false)
+        let darkSilence = EditorThemeSemanticColors
+            .globalCanvasSilenceAccent(usesLightAppearance: false)
+
+        #expect(lightSubtitle.hexString == "#0040A1")
+        #expect(lightSilence.hexString == "#B31A14")
+        #expect(darkSubtitle.hexString == "#4FC7FF")
+        #expect(darkSilence.hexString == "#FFD91A")
+        #expect(EditorThemeColorMath.channelDistance(lightSubtitle, lightSilence) >= 140)
+        #expect(EditorThemeColorMath.channelDistance(darkSubtitle, darkSilence) >= 170)
+        #expect(EditorThemeSemanticColors
+            .selectedSubtitleSegmentFill(usesLightAppearance: true).alpha == 240)
+        #expect(EditorThemeSemanticColors
+            .selectedGapStroke(usesLightAppearance: false).alpha == 980)
+        #expect(EditorThemeSemanticColors
+            .globalCanvasViewportAccent(usesLightAppearance: true).alpha == 920)
     }
 
     private static func mutableResourceRoot() throws -> NSMutableDictionary {
