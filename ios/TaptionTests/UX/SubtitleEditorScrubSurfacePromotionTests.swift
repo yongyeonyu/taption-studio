@@ -560,12 +560,8 @@ struct SubtitleEditorScrubSurfacePromotionTests {
                 activeSubtitleSegment: fixture.segments[1]
             )
         )
-        // The bus hops through `receive(on: DispatchQueue.main)`. The main
-        // queue is serial, so the sink cannot run while this test body holds
-        // it — suspend (bounded) until the hop lands.
-        for _ in 0..<100 where !fixture.host.restsVisibleForTesting {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        // The @MainActor bus is consumed in this same turn. Reintroducing an
+        // asynchronous main-queue hop causes the physical boundary hitch.
         #expect(fixture.host.restsVisibleForTesting)
 
         #expect(fixture.host.accessibilityIdentifier == nil)

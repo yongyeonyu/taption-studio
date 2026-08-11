@@ -6020,8 +6020,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var wholeMoveRejectedPacketCount = 0
     private let sourceGhostLayer = CAShapeLayer()
     private let overwriteBoundaryLayer = CAShapeLayer()
+    private let activeBoundaryArrowLayer = CAShapeLayer()
     private let activeDiamondGuideLayer = CAShapeLayer()
     private let activeDiamondLayer = CAShapeLayer()
+    private var activeBoundaryArrowCount = 0
     private var activeDiamondSegmentID: UUID?
     private var activeDiamondCount = 0
     private var lastLivePresentationGeneration: UInt64 = 0
@@ -6344,6 +6346,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         for overlayLayer in [
             sourceGhostLayer,
             overwriteBoundaryLayer,
+            activeBoundaryArrowLayer,
             activeDiamondGuideLayer,
             activeDiamondLayer
         ] {
@@ -6366,6 +6369,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
         sourceGhostLayer.zPosition = SubtitleSegmentVisualContract.sourceGhostZ
         overwriteBoundaryLayer.zPosition = SubtitleSegmentVisualContract.overwriteBoundaryZ
+        activeBoundaryArrowLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
         activeDiamondGuideLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
         activeDiamondLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
         activeSubtitleVisualTransactionCancellable =
@@ -8371,7 +8375,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         swap(&visibleNodes, &nextVisibleNodes)
         visibleNodeCount = visibleIndex
         fixedTextNodeCount = visibleTextCount
-        fixedArrowNodeCount = visibleArrowCount
+        fixedArrowNodeCount = visibleArrowCount + activeBoundaryArrowCount
         fixedDiamondNodeCount = visibleDiamondCount + activeDiamondCount
         budgetAccumulator.record(
             beginUptime: beginUptime,
@@ -8472,6 +8476,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         for overlayLayer in [
             sourceGhostLayer,
             overwriteBoundaryLayer,
+            activeBoundaryArrowLayer,
             activeDiamondGuideLayer,
             activeDiamondLayer
         ] {
@@ -8544,6 +8549,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
               let selectedIndex = segmentIndexByID[selectedSegmentID],
               visibilityOrderedSegments.indices.contains(selectedIndex),
               !flatGeometry.isGap(at: selectedIndex) else {
+            activeBoundaryArrowLayer.isHidden = true
+            activeBoundaryArrowLayer.path = nil
+            activeBoundaryArrowCount = 0
             activeDiamondGuideLayer.isHidden = true
             activeDiamondLayer.isHidden = true
             activeDiamondGuideLayer.path = nil
@@ -8558,14 +8566,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             startFrame: startFrame,
             endFrame: endFrame
         )
-        let showsBothEdges = selectedGeometry.isVisible
-            && SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+        let resolvedArrowPlacement = selectedGeometry.isVisible
+            ? SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
                 segmentWidth: selectedGeometry.screenRect.width,
                 arrowWidth: config.arrowWidth,
                 arrowInteriorInset: config.arrowInset,
                 isSelected: true
-            ) != nil
+            )
+            : nil
+        let showsBothEdges = resolvedArrowPlacement != nil
         guard showsBothEdges else {
+            activeBoundaryArrowLayer.isHidden = true
+            activeBoundaryArrowLayer.path = nil
+            activeBoundaryArrowCount = 0
             activeDiamondGuideLayer.isHidden = true
             activeDiamondLayer.isHidden = true
             activeDiamondGuideLayer.path = nil
@@ -8573,6 +8586,53 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             activeDiamondSegmentID = nil
             activeDiamondCount = 0
             return
+        }
+
+        if liveWholeSegmentMoveReplacementSegmentIDs.contains(
+            selectedSegmentID
+        ), let placement = resolvedArrowPlacement {
+            let centerOffset = SubtitleSegmentArrowVisibilityPolicy
+                .arrowCenterOffsetFromBoundary(
+                    placement: placement,
+                    arrowWidth: config.arrowWidth,
+                    arrowInteriorInset: config.arrowInset
+                )
+            let centerY = selectedGeometry.screenRect.midY
+            let startRect = CGRect(
+                x: selectedGeometry.screenRect.minX + centerOffset
+                    - config.arrowWidth / 2,
+                y: centerY - config.arrowHeight / 2,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            let endRect = CGRect(
+                x: selectedGeometry.screenRect.maxX - centerOffset
+                    - config.arrowWidth / 2,
+                y: centerY - config.arrowHeight / 2,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            let arrowPath = CGMutablePath()
+            arrowPath.addPath(
+                SubtitleBoundaryArrowShape(edge: .start)
+                    .path(in: startRect).cgPath
+            )
+            arrowPath.addPath(
+                SubtitleBoundaryArrowShape(edge: .end)
+                    .path(in: endRect).cgPath
+            )
+            activeBoundaryArrowLayer.path = arrowPath
+            activeBoundaryArrowLayer.fillColor = config.arrowFillColor.cgColor
+            activeBoundaryArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
+            activeBoundaryArrowLayer.lineWidth = 1
+            activeBoundaryArrowLayer.lineJoin = .round
+            activeBoundaryArrowLayer.lineCap = .round
+            activeBoundaryArrowLayer.isHidden = false
+            activeBoundaryArrowCount = 2
+        } else {
+            activeBoundaryArrowLayer.isHidden = true
+            activeBoundaryArrowLayer.path = nil
+            activeBoundaryArrowCount = 0
         }
 
         let guidePath = CGMutablePath()
@@ -8935,8 +8995,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         densityStripNode?.hide()
         sourceGhostLayer.isHidden = true
         overwriteBoundaryLayer.isHidden = true
+        activeBoundaryArrowLayer.isHidden = true
         activeDiamondGuideLayer.isHidden = true
         activeDiamondLayer.isHidden = true
+        activeBoundaryArrowCount = 0
         activeDiamondSegmentID = nil
         activeDiamondCount = 0
         if ownsTransaction {

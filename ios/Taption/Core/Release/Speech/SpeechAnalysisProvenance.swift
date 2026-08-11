@@ -388,6 +388,41 @@ nonisolated enum SpeechAnalysisKnownArtifacts {
         )
     }
 
+    static func subtitleBoundaryRatioFallback(
+        sourceFPS: Double?,
+        boundaryDLStatus: String
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_boundary",
+            strategyID: "taption.subtitle_boundary.vad_ratio_30_70_v1",
+            strategyVersion: "1",
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            timingDomain: "canonical_integer_frames",
+            sourceFPS: sourceFPS,
+            components: [
+                SpeechAnalysisComponentProvenance(
+                    role: "boundary_fallback",
+                    engineID: "taption.integer_frame_vad_ratio",
+                    engineVersion: "1",
+                    modelID: "none",
+                    modelVersion: "not_applicable",
+                    artifactSHA256: "first_party_source_at_generated_by_commit_sha",
+                    codeLicense: "Taption-proprietary",
+                    modelLicense: "not_applicable",
+                    source: "app_bundle"
+                )
+            ],
+            parameters: [
+                SpeechAnalysisParameter(key: "boundary_dl_status", value: boundaryDLStatus),
+                SpeechAnalysisParameter(key: "fallback_ratio", value: "3:7"),
+                SpeechAnalysisParameter(
+                    key: "integer_frame_rule",
+                    value: "floor_from_left_with_minimum_one_frame"
+                )
+            ]
+        )
+    }
+
     static func subtitleBoundaryExactCutFinalizer(
         sourceFPS: Double?,
         snapThresholdFrames: Int
@@ -771,8 +806,10 @@ nonisolated enum SpeechTimelineAnalysisBuilder {
                           left: decision.leftSegmentID,
                           right: decision.rightSegmentID
                       )),
-                      leftCue.canonicalFrameRange.end
-                        == decision.leftEndFrameBeforeResolution,
+                      [
+                        decision.leftEndFrameBeforeResolution,
+                        decision.resolvedBoundaryFrame
+                      ].contains(leftCue.canonicalFrameRange.end),
                       rightCue.canonicalFrameRange.start == decision.resolvedBoundaryFrame else {
                     return false
                 }

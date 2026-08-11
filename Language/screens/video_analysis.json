@@ -175,6 +175,19 @@
       "template": true
     },
     {
+      "variable": "autoCaptionDetailedProgressTitle",
+      "source": "Detailed progress",
+      "eng": "Detailed progress",
+      "kor": "상세 진행",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "autoCaptionNoFunctionsSelectedTitle",
       "source": "No functions selected",
       "eng": "No functions selected",
@@ -253,6 +266,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "autoCaptionRunCompletedReason",
+      "source": "Completed",
+      "eng": "Completed",
+      "kor": "완료",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "autoCaptionRunFailedReason",
       "source": "Failed",
       "eng": "Failed",
@@ -294,10 +320,36 @@
       "template": true
     },
     {
+      "variable": "autoCaptionRunRunningReason",
+      "source": "Running",
+      "eng": "Running",
+      "kor": "실행 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "autoCaptionRunUnavailableReason",
       "source": "Unavailable",
       "eng": "Unavailable",
       "kor": "사용 불가",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionRunWaitingReason",
+      "source": "Waiting",
+      "eng": "Waiting",
+      "kor": "대기 중",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -424,6 +476,72 @@
       "zho": "N/A"
     },
     {
+      "variable": "cutAnalysisAnalyzingStageTitle",
+      "source": "Analyzing boundaries",
+      "eng": "Analyzing boundaries",
+      "kor": "경계 분석 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "cutAnalysisDecodingStageTitle",
+      "source": "Decoding frames",
+      "eng": "Decoding frames",
+      "kor": "프레임 해석 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "cutAnalysisEstimatingRemainingTitle",
+      "source": "Calculating remaining time",
+      "eng": "Calculating remaining time",
+      "kor": "남은 시간 계산 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "cutAnalysisFrameProgressTemplate",
+      "source": "{value1}/{value2} frames",
+      "eng": "{value1}/{value2} frames",
+      "kor": "{value1}/{value2} 프레임",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "cutAnalysisPreparingStageTitle",
+      "source": "Preparing",
+      "eng": "Preparing",
+      "kor": "준비 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "cutAnalysisPrecisionDetail",
       "source": "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)",
       "eng": "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)",
@@ -448,6 +566,47 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "cutAnalysisRefiningStageTitle",
+      "source": "Refining boundaries",
+      "eng": "Refining boundaries",
+      "kor": "경계 정밀 확인 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "cutAnalysisRemainingMinutesTemplate",
+      "source": "About {value1}–{value2} min remaining",
+      "eng": "About {value1}–{value2} min remaining",
+      "kor": "약 {value1}–{value2}분 남음",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "cutAnalysisRemainingSecondsTemplate",
+      "source": "About {value1}–{value2} sec remaining",
+      "eng": "About {value1}–{value2} sec remaining",
+      "kor": "약 {value1}–{value2}초 남음",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
     },
     {
       "variable": "cutAnalysisSectionDetail",

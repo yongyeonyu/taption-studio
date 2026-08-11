@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -7,6 +8,20 @@ import Testing
 /// width pushed minX negative and the widget edge cropped the video's left
 /// side on default (narrower-than-16:9) frames.
 struct VideoPlayerPanelViewportPolicyTests {
+    @Test func canvasAdjustmentDimsOnlyOverflowAtThirtyPercent() throws {
+        #expect(VideoCanvasAdjustmentVisualContract.outsideGuideDimmingOpacity == 0.30)
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/VideoPlayerPanelView.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains("isCanvasAdjustModeActive && activeVideoContentOverflowsGuide"))
+        #expect(source.contains("style: FillStyle(eoFill: true)"))
+    }
+
     @Test func canvasPopoverAnchorsBelowButtonAndStaysInsideAvailablePanel() {
         let regular = VideoCanvasControlsPopoverLayoutPolicy.size(
             availableWidth: 600,
@@ -207,6 +222,25 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
+    @Test func squareHandleUsesLayoutHandleColorAndPresentsSharedPlayerFullscreen() throws {
+        #expect(VideoFullscreenHandleVisualContract.hitTargetSize >= 44)
+        #expect(VideoFullscreenHandleVisualContract.glyphSize == 18)
+        #expect(VideoFullscreenHandleVisualContract.strokeWidth == 3)
+
+        let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let overlays = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
+        let playerSurface = try sourceText("Taption/UI/Release/LightweightVideoPlayerView.swift")
+        #expect(panel.contains("button.video_panel.fullscreen"))
+        #expect(panel.contains("palette.layoutCornerHandleStroke"))
+        #expect(panel.contains("if !isPhone {\n                                fullscreenHandleButton"))
+        #expect(panel.contains(".fullScreenCover("))
+        #expect(panel.contains("VideoPlayerFullscreenPlaybackView("))
+        #expect(overlays.contains("playTimePublisher: playTimePublisher"))
+        #expect(overlays.contains("VideoPlayerLocalizedSubtitleOverlay("))
+        #expect(playerSurface.contains("struct StandaloneLightweightVideoPlayerView"))
+        #expect(playerSurface.contains("uiView.playerLayer.player = nil"))
+    }
+
     @Test func muteToggleRestoresTheLastAudibleVolume() {
         #expect(
             VideoVolumeMuteTogglePolicy.targetVolume(
@@ -399,5 +433,16 @@ struct VideoPlayerPanelViewportPolicyTests {
             sourceSize: .zero
         )
         #expect(abs((unknown.width / unknown.height) - (16.0 / 9.0)) <= 0.0001)
+    }
+
+    private func sourceText(_ relativePath: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
     }
 }

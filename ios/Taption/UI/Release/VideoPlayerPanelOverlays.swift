@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import SwiftUI
 import UIKit
@@ -152,6 +153,120 @@ struct EditorCloseIndicatorView: View {
             height: EditorCloseIndicatorVisualContract.hitTargetSize
         )
         .clipShape(Circle())
+    }
+}
+
+/// Full-screen presentation keeps the same AVPlayer, frame truth and styled
+/// subtitle overlay as the editor surface. It owns no document or playback
+/// state; dismissing returns to the exact player instance the editor already
+/// controls.
+struct VideoPlayerFullscreenPlaybackView: View {
+    let player: AVPlayer
+    let videoState: VideoPresentationState
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    let isPlaying: Bool
+    let activeSubtitleText: String
+    let activeSubtitleSegment: SubtitleSegment?
+    let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
+    let playTimePublisher: PassthroughSubject<
+        (currentTime: TimeInterval, currentFrame: Int),
+        Never
+    >
+    let onTogglePlayback: () -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        GeometryReader { proxy in
+            let containerRect = CGRect(origin: .zero, size: proxy.size)
+            let videoRect = VideoCanvasDisplayLayout.guideRect(
+                sourceSize: videoState.resolution,
+                containerRect: containerRect,
+                settings: videoCanvasDisplaySettings
+            )
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                StandaloneLightweightVideoPlayerView(
+                    player: player,
+                    displaySettings: videoCanvasDisplaySettings
+                )
+                .frame(width: videoRect.width, height: videoRect.height)
+                .position(x: videoRect.midX, y: videoRect.midY)
+                .clipped()
+
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTogglePlayback)
+
+                VideoPlayerLocalizedSubtitleOverlay(
+                    sourceName: videoState.sourceName,
+                    isPlaying: isPlaying,
+                    videoContentRect: videoRect,
+                    activeSubtitleText: activeSubtitleText,
+                    activeSubtitleSegment: activeSubtitleSegment,
+                    subtitleStyleSettings: subtitleStyleSettings,
+                    sourcePresentationSize: videoState.resolution,
+                    compact: proxy.size.width < 760,
+                    isPremiumActive: isPremiumActive,
+                    currentProjectFrame: videoState.currentFrame,
+                    fps: videoState.normalizedFPS,
+                    playTimePublisher: playTimePublisher,
+                    allowsAvatarEditing: false,
+                    onAvatarInteractionBegan: {},
+                    onAvatarEdit: { _, _, _, _ in }
+                )
+                .allowsHitTesting(false)
+
+                Button(action: onTogglePlayback) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    appUILocalization.text(
+                        key: isPlaying ? "pauseTitle" : "playTitle",
+                        source: isPlaying ? "Pause" : "Play"
+                    )
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, max(16, proxy.safeAreaInsets.bottom + 8))
+
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    appUILocalization.text(AppUIStrings.videoPanelExitFullscreenTitle)
+                )
+                .accessibilityIdentifier("button.video_panel.exit_fullscreen")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, max(12, proxy.safeAreaInsets.top + 4))
+                .padding(.trailing, max(12, proxy.safeAreaInsets.trailing + 4))
+            }
+        }
+        .background(Color.black)
+        .ignoresSafeArea()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("view.video_panel.fullscreen")
     }
 }
 
@@ -435,6 +550,7 @@ struct VideoCanvasControlsMenuView: View {
     var availableWidth: CGFloat = 360
     var sourceSize: CGSize = .zero
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     @Binding var isPresented: Bool
     @State private var isCanvasSizeEditorPresented = false
     /// The scrollable section stack's own laid-out height. The card is sized to
@@ -516,7 +632,7 @@ struct VideoCanvasControlsMenuView: View {
             HStack(spacing: compact ? 4 : 6) {
                 Image(systemName: "rectangle.inset.filled")
                     .font(.system(size: compact ? 12 : 13, weight: .bold))
-                Text(AppUIStrings.videoCanvasMenuTitle)
+                Text(appUILocalization.text(AppUIStrings.videoCanvasMenuTitle))
                     .font(.system(size: compact ? 10 : 11, weight: .bold))
                     .lineLimit(1)
             }
@@ -722,7 +838,10 @@ struct VideoCanvasControlsMenuView: View {
                     // enters directly from the custom preset); Reset survives as
                     // the only way to undo a non-identity adjust from the menu.
                     settingsButton(title: AppUIStrings.videoCanvasResetTitle, systemImage: "arrow.counterclockwise") {
-                        updateCustom { $0.resetCustomAdjust() }
+                        // Reset owns only the interactive transform. Resolution,
+                        // aspect ratio and fit method are independent canvas
+                        // choices and must not be silently changed here.
+                        update { $0.resetCustomAdjust() }
                     }
                 }
         }

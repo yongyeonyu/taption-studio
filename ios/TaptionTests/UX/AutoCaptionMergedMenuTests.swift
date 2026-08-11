@@ -75,6 +75,28 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("progress.auto_caption_menu.run"))
     }
 
+    @Test func pinnedRunBarShowsPrivacySafeDetailedStageProgressAndCutETA() throws {
+        let menu = try sourceFile(Self.menuPath)
+
+        #expect(menu.contains("group.auto_caption_menu.detail_log"))
+        #expect(menu.contains("ForEach(detailedLogStages"))
+        #expect(menu.contains("whisperRecognitionMenuState.detailText"))
+        #expect(menu.contains("whisperRecognitionMenuState.isRecognitionRunning"))
+        #expect(menu.contains("clipAnalysisProgressDetail"))
+        #expect(menu.contains("cutAnalysisRemainingTimeText("))
+        #expect(menu.contains("if shouldShowDetailedRunLog"))
+        #expect(menu.contains("text.clip_analysis.estimated_remaining"))
+        // Detailed progress is status metadata only; no generated subtitle row
+        // text is threaded into the pinned log.
+        let detail = try sourceSlice(
+            menu,
+            from: "private var detailedRunLog: some View {",
+            to: "private func stageTitle("
+        )
+        #expect(!detail.contains("activeSubtitleText"))
+        #expect(!detail.contains("timelineSubtitles"))
+    }
+
     @Test func combinedRunUsesTheOwnerOrderAndContinuesAfterAStageFailure() throws {
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         #expect(run.contains("func startCombinedAutoCaptionMenuRun()"))

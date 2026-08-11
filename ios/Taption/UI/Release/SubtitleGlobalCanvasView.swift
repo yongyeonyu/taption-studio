@@ -391,7 +391,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         let palette = editorInterfaceSettings.palette
         let usesLightCanvas = palette.globalCanvasUsesLightAppearance
         let canvasBackground = palette.globalCanvasBackground
-        let markerBgColor = usesLightCanvas ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
         let silenceHue = palette.globalCanvasSilenceAccent
         let subtitleHue = palette.globalCanvasSubtitleAccent
         let silenceBgColor = silenceHue.opacity(usesLightCanvas ? 0.08 : 0.13)
@@ -400,23 +399,16 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         let outerStrokeColor = usesLightCanvas ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
         context.fill(Path(rect), with: .color(canvasBackground))
-        drawClipOverlays(
+        drawClipSegments(
             snapshot.clipOverlays,
-            in: CGRect(
-                x: rect.minX,
-                y: laneTop,
-                width: rect.width,
-                height: max(1, rect.maxY - laneTop)
-            ),
+            in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight),
+            usesLightCanvas: usesLightCanvas,
             context: context
         )
         // Owner: an empty project must not paint colored lane bands. Each
         // lane's tinted track background appears only when that lane has
         // content — segments/markers then render on top of it, matching how
         // the subtitle and silence lanes were always meant to read.
-        if !timelineMarkers.isEmpty {
-            context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
-        }
         drawTimelineMarkers(
             in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight),
             totalFrames: snapshot.totalFrames,
@@ -488,28 +480,43 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         }
     }
 
-    private func drawClipOverlays(
+    private func drawClipSegments(
         _ clipOverlays: [SubtitleGlobalCanvasClipOverlay],
         in rect: CGRect,
+        usesLightCanvas: Bool,
         context: GraphicsContext
     ) {
-        guard clipOverlays.count > 1, rect.width > 0, rect.height > 0 else { return }
+        guard !clipOverlays.isEmpty, rect.width > 0, rect.height > 0 else { return }
+        let hue = editorInterfaceSettings.palette.clipEmphasisAccent
+        context.fill(
+            Path(rect.insetBy(dx: 0, dy: 1)),
+            with: .color(hue.opacity(usesLightCanvas ? 0.08 : 0.12))
+        )
         for clipOverlay in clipOverlays {
-            guard clipOverlay.isSelected else { continue }
             let startX = rect.minX + rect.width * CGFloat(clipOverlay.startFraction)
             let endX = rect.minX + rect.width * CGFloat(clipOverlay.endFraction)
             let width = max(1, endX - startX)
             let overlayRect = CGRect(
                 x: startX,
-                y: rect.minY,
+                y: rect.minY + 2,
                 width: min(width, max(1, rect.maxX - startX)),
-                height: rect.height
+                height: max(1, rect.height - 4)
             )
-            // Every other color in this draw pass already branches on white
-            // mode; this selected-clip band did not, so it vanished on the
-            // light recessed canvas.
-            let fill = editorInterfaceSettings.palette.chromeWash(0.24)
-            context.fill(Path(overlayRect), with: .color(fill))
+            context.fill(
+                Path(overlayRect),
+                with: .color(hue.opacity(
+                    clipOverlay.isSelected
+                        ? (usesLightCanvas ? 0.48 : 0.58)
+                        : (usesLightCanvas ? 0.18 : 0.24)
+                ))
+            )
+            if overlayRect.width > 1 {
+                context.stroke(
+                    Path(overlayRect),
+                    with: .color(hue.opacity(clipOverlay.isSelected ? 0.92 : 0.50)),
+                    lineWidth: clipOverlay.isSelected ? 1.5 : 1
+                )
+            }
         }
     }
 

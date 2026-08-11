@@ -1218,6 +1218,17 @@ nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable 
         return String(format: "%.1f sec", duration)
     }
 }
+
+nonisolated enum VideoFullscreenHandleVisualContract {
+    static let hitTargetSize: CGFloat = 44
+    static let glyphSize: CGFloat = 18
+    static let strokeWidth: CGFloat = 3
+}
+
+nonisolated enum VideoCanvasAdjustmentVisualContract {
+    static let outsideGuideDimmingOpacity = 0.30
+}
+
 struct VideoPlayerPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let player: AVPlayer?
@@ -1288,6 +1299,7 @@ struct VideoPlayerPanelView: View {
     /// (VerticalVolumeSlider + VolumeSliderWindowOverlayManager) mounts only
     /// while this is true. SystemVolumeBridge is unchanged.
     @State private var isPhoneVolumeSliderPresented = false
+    @State private var isFullscreenPlaybackPresented = false
     @State private var isKeyboardPreservingTouchActive = false
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
@@ -1346,6 +1358,10 @@ struct VideoPlayerPanelView: View {
                 let committedVideoContentOverflowsSafeArea = VideoCanvasDisplayLayout.contentOverflowsContainer(
                     contentRect: committedAdjustedVideoContentRect,
                     containerRect: committedCanvasGuideRect
+                )
+                let activeVideoContentOverflowsGuide = VideoCanvasDisplayLayout.contentOverflowsContainer(
+                    contentRect: adjustedVideoContentRect,
+                    containerRect: canvasGuideRect
                 )
                 let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea
                     || !videoCanvasDisplaySettings.isCustomAdjustIdentity
@@ -1432,6 +1448,12 @@ struct VideoPlayerPanelView: View {
                                 .foregroundStyle(chromeStyle.secondaryText)
                         }
 
+                        if isCanvasAdjustModeActive && activeVideoContentOverflowsGuide {
+                            VideoCanvasOverflowDimmingOverlay(
+                                guideRect: canvasGuideRect
+                            )
+                        }
+
                         VideoPlayerLocalizedSubtitleOverlay(
                             sourceName: videoState.sourceName,
                             isPlaying: isPlaying,
@@ -1487,7 +1509,7 @@ struct VideoPlayerPanelView: View {
                     .frame(width: safeVideoRect.width, height: safeVideoRect.height)
                     .background {
                         VideoSurfaceDragOwnershipBridge(
-                            inputEnabled: inputEnabled,
+                            inputEnabled: inputEnabled && !isFullscreenPlaybackPresented,
                             enablement: VideoSurfaceDragOwnershipPolicy.enablement(
                                 isVideoLoaded: isVideoLoaded,
                                 isCanvasControlsPresented: isCanvasControlsPresented,
@@ -1651,23 +1673,33 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .trailing) {
                     // Phase 2 (batch 2026-08-04 #10): iPhone presents the same
                     // slider only while the corner speaker toggle is on; iPad
-                    // keeps the always-mounted rail untouched.
+                    // keeps the always-mounted rail and places the owner's
+                    // full-screen square directly below that volume widget.
                     if isVideoLoaded, !isPhone || isPhoneVolumeSliderPresented {
-                        VerticalVolumeSlider(
-                            player: player,
-                            volume: $volume,
-                            isInteracting: $isVolumeInteracting,
-                            compact: compact,
-                            preservesKeyboardOnTouch: preservesKeyboardOnTouch,
-                            onKeyboardPreservingTouchBegan: onKeyboardPreservingTouchBegan,
-                            onKeyboardPreservingTouchEnded: onKeyboardPreservingTouchEnded
-                        )
-                            .padding(.trailing, volumeSliderTrailingPadding)
+                        VStack(spacing: 2) {
+                            VerticalVolumeSlider(
+                                player: player,
+                                volume: $volume,
+                                isInteracting: $isVolumeInteracting,
+                                compact: compact,
+                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                onKeyboardPreservingTouchBegan: onKeyboardPreservingTouchBegan,
+                                onKeyboardPreservingTouchEnded: onKeyboardPreservingTouchEnded
+                            )
+                            if !isPhone {
+                                fullscreenHandleButton
+                            }
+                        }
+                        .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if isVideoLoaded, isPhone {
-                        phoneVolumeToggleButton
+                        HStack(spacing: 2) {
+                            phoneVolumeToggleButton
+                            fullscreenHandleButton
+                        }
+                        .padding(.trailing, max(0, volumeSliderTrailingPadding - 2))
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -1776,6 +1808,7 @@ struct VideoPlayerPanelView: View {
                     setCanvasControlsPresented(false)
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
+                    isFullscreenPlaybackPresented = false
                     endKeyboardPreservingTouchIfNeeded()
                     cancelPhoneSourceStatusVisibility()
                 }
@@ -1792,6 +1825,7 @@ struct VideoPlayerPanelView: View {
                 isCanvasAdjustModeActive = false
                 cancelPhoneSourceStatusVisibility()
                 isPhoneSourceStatusVisible = false
+                isFullscreenPlaybackPresented = false
             }
         }
         .onChange(of: videoState.sourceName) { _, _ in
@@ -1799,6 +1833,7 @@ struct VideoPlayerPanelView: View {
             setCanvasControlsPresented(false)
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
+            isFullscreenPlaybackPresented = false
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
         .onChange(of: videoCanvasDisplaySettings) { _, _ in
@@ -1832,6 +1867,33 @@ struct VideoPlayerPanelView: View {
             }
         } message: { confirmation in
             Text(confirmation.message)
+        }
+        .fullScreenCover(
+            isPresented: $isFullscreenPlaybackPresented,
+            onDismiss: {
+                AutomationLogger.shared.log(
+                    "video_panel_fullscreen_dismissed",
+                    fields: ["status": .string("closed")]
+                )
+            }
+        ) {
+            if let player {
+                VideoPlayerFullscreenPlaybackView(
+                    player: player,
+                    videoState: videoState,
+                    videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+                    isPlaying: isPlaying,
+                    activeSubtitleText: activeSubtitleText,
+                    activeSubtitleSegment: activeSubtitleSegment,
+                    subtitleStyleSettings: subtitleStyleSettings,
+                    isPremiumActive: isPremiumActive,
+                    playTimePublisher: playTimePublisher,
+                    onTogglePlayback: onTogglePlayback,
+                    onDismiss: { isFullscreenPlaybackPresented = false }
+                )
+            } else {
+                Color.black.ignoresSafeArea()
+            }
         }
     }
 
@@ -1922,6 +1984,50 @@ struct VideoPlayerPanelView: View {
         )
         .accessibilityIdentifier("button.video_panel.volume_toggle")
         .accessibilityValue(isPhoneVolumeSliderPresented ? "presented" : "hidden")
+    }
+
+    /// The owner's requested “ㅁ” handle. Its stroke uses the exact palette
+    /// role of the existing ㄴ layout handles, while the invisible hit target
+    /// remains large enough for touch and switch-control use.
+    private var fullscreenHandleButton: some View {
+        Button {
+            guard player != nil, isVideoLoaded else { return }
+            onPrepareNonTextPopupPresentation("video_fullscreen")
+            flushPendingCanvasAdjustmentCommit()
+            setCanvasControlsPresented(false)
+            isCanvasAdjustModeActive = false
+            liveCanvasAdjustmentPreview = nil
+            isFullscreenPlaybackPresented = true
+            AutomationLogger.shared.log(
+                "video_panel_fullscreen_presented",
+                fields: [
+                    "source_name": .string(videoState.sourceName),
+                    "current_frame": .int(videoState.currentFrame),
+                    "was_playing": .bool(isPlaying),
+                    "status": .string("presented")
+                ]
+            )
+        } label: {
+            RoundedRectangle(cornerRadius: 1, style: .continuous)
+                .stroke(
+                    editorInterfaceSettings.palette.layoutCornerHandleStroke,
+                    lineWidth: VideoFullscreenHandleVisualContract.strokeWidth
+                )
+                .frame(
+                    width: VideoFullscreenHandleVisualContract.glyphSize,
+                    height: VideoFullscreenHandleVisualContract.glyphSize
+                )
+                .frame(
+                    width: VideoFullscreenHandleVisualContract.hitTargetSize,
+                    height: VideoFullscreenHandleVisualContract.hitTargetSize
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.videoPanelFullscreenTitle)
+        )
+        .accessibilityIdentifier("button.video_panel.fullscreen")
     }
 
     private var compactOverlay: Bool {
@@ -2220,6 +2326,45 @@ private struct VideoCanvasAdjustModeButton: View {
         isActive
             ? editorInterfaceSettings.palette.accentPrimary.opacity(0.92)
             : editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 1)
+    }
+}
+
+/// During adjustment the canvas guide is the exported frame. Video pixels
+/// outside that frame remain visible for positioning, but are dimmed so the
+/// owner can distinguish crop overflow without decoding a second preview.
+private struct VideoCanvasOverflowDimmingOverlay: View {
+    let guideRect: CGRect
+
+    var body: some View {
+        Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
+            let visibleGuide = guideRect.intersection(bounds)
+            guard !visibleGuide.isNull, visibleGuide.width > 0, visibleGuide.height > 0 else {
+                context.fill(
+                    Path(bounds),
+                    with: .color(
+                        Color.black.opacity(
+                            VideoCanvasAdjustmentVisualContract.outsideGuideDimmingOpacity
+                        )
+                    )
+                )
+                return
+            }
+            var outside = Path()
+            outside.addRect(bounds)
+            outside.addRect(visibleGuide)
+            context.fill(
+                outside,
+                with: .color(
+                    Color.black.opacity(
+                        VideoCanvasAdjustmentVisualContract.outsideGuideDimmingOpacity
+                    )
+                ),
+                style: FillStyle(eoFill: true)
+            )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

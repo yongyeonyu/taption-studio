@@ -393,6 +393,33 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.clipOverlays[1].endFraction == 1)
     }
 
+    @Test func singleClipSnapshotFillsTheWholeClipLane() {
+        let clips = [
+            makeClip(id: "clip_only", order: 0, startFrame: 12, endFrame: 138)
+        ]
+
+        let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            subtitles: [],
+            currentFrame: 60,
+            totalFrames: 150,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: clips,
+            selectedNLEClipID: "clip_only",
+            zoomState: TimelineZoomState(),
+            viewportState: TimelineViewportState(),
+            viewportWidth: 900,
+            followsPlaybackCentered: false
+        )
+
+        #expect(snapshot.clipOverlays.count == 1)
+        #expect(snapshot.clipOverlays[0].startFrame == 0)
+        #expect(snapshot.clipOverlays[0].endFrame == 150)
+        #expect(snapshot.clipOverlays[0].startFraction == 0)
+        #expect(snapshot.clipOverlays[0].endFraction == 1)
+        #expect(snapshot.clipOverlays[0].isSelected)
+    }
+
     @Test func playbackClipOverlayDoesNotFallbackToStaleSelectionInGap() {
         let clips = [
             makeClip(id: "clip_0_first", order: 0, startFrame: 0, endFrame: 90),

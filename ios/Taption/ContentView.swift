@@ -955,6 +955,7 @@ struct ContentView: View {
                     $0.kind == .video || $0.timelineTrackType == "video"
                 }.count > 1,
             clipAnalysisProgress: model.clipAnalysisProgress,
+            clipAnalysisProgressDetail: model.clipAnalysisProgressDetail,
             speakerDiarizationProgress: model.speakerDiarizationProgress,
             onChangeClipAnalysisPrecision: { step in
                 model.updateClipAnalysisPrecisionStep(step)

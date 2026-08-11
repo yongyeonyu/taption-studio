@@ -12,10 +12,17 @@ struct SpeakerAvatarQuickPickerView: View {
     @State private var selectedPack: SpeakerAvatarPackKind = .talking
     @State private var scope: SpeakerAvatarEditScope = .cue
 
-    private let columns = Array(
-        repeating: GridItem(.flexible(), spacing: 6),
-        count: SpeakerAvatarPackManifest.gridDimension
-    )
+    private var columns: [GridItem] {
+        Array(
+            repeating: GridItem(
+                expressionOnly ? .fixed(expressionTileSize) : .flexible(),
+                spacing: 6
+            ),
+            count: SpeakerAvatarPackManifest.gridDimension
+        )
+    }
+
+    private var expressionTileSize: CGFloat { 76 }
 
     init(
         segment: SubtitleSegment,
@@ -34,8 +41,10 @@ struct SpeakerAvatarQuickPickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(appUILocalization.text(AppUIStrings.speakerAvatarPerformanceTitle))
-                .font(.headline)
+            if !expressionOnly {
+                Text(appUILocalization.text(AppUIStrings.speakerAvatarPerformanceTitle))
+                    .font(.headline)
+            }
 
             if !expressionOnly {
                 Picker(
@@ -83,9 +92,9 @@ struct SpeakerAvatarQuickPickerView: View {
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(capabilities.tiles(for: selectedPack), id: \.self) { tile in
                         tileButton(tile: tile)
+                            .frame(width: expressionTileSize, height: expressionTileSize)
                     }
                 }
-                .padding(.vertical, 2)
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 6) {
@@ -97,16 +106,16 @@ struct SpeakerAvatarQuickPickerView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(expressionOnly ? 10 : 16)
         .frame(
-            minWidth: 320,
-            idealWidth: expressionOnly ? 420 : 360,
-            maxWidth: 440
+            minWidth: expressionOnly ? 448 : 320,
+            idealWidth: expressionOnly ? 456 : 360,
+            maxWidth: expressionOnly ? 464 : 440
         )
         .frame(
-            minHeight: expressionOnly ? 430 : 360,
-            idealHeight: expressionOnly ? 430 : 440,
-            maxHeight: expressionOnly ? 430 : .infinity
+            minHeight: expressionOnly ? 424 : 360,
+            idealHeight: expressionOnly ? 424 : 440,
+            maxHeight: expressionOnly ? 424 : .infinity
         )
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
         .background(editorInterfaceSettings.palette.popupBackground)
@@ -203,7 +212,7 @@ struct SpeakerAvatarQuickPickerView: View {
                                 selection: selection
                             ),
                             accentColor: speakerAccentColor,
-                            size: 48,
+                            size: expressionOnly ? 62 : 48,
                             cropMode: settings.normalized.speakerAvatarProjectConfiguration.shape.cropMode,
                             showsBorder: speakerBorderStyle.isVisible,
                             backgroundColor: speakerBackgroundColor,
@@ -211,7 +220,8 @@ struct SpeakerAvatarQuickPickerView: View {
                             borderStyle: speakerBorderStyle,
                             squareCornerRadius: min(
                                 24,
-                                CGFloat(settings.normalized.backgroundCornerRadius) * 48 / 44
+                                CGFloat(settings.normalized.backgroundCornerRadius)
+                                    * (expressionOnly ? 62 : 48) / 44
                             )
                         )
                     }
@@ -224,7 +234,7 @@ struct SpeakerAvatarQuickPickerView: View {
                 }
                 .aspectRatio(1, contentMode: .fit)
 
-                if selectedPack == .expression {
+                if selectedPack == .expression && !expressionOnly {
                     Text(expressionTitle(for: tile))
                         .font(.system(size: 9, weight: .semibold))
                         .lineLimit(2)

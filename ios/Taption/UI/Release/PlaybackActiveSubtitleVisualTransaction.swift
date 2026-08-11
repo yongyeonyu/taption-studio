@@ -29,6 +29,7 @@ struct PlaybackActiveSubtitleVisualTransaction {
 enum PlaybackActiveSubtitleVisualTransactionBus {
     static let publisher = PassthroughSubject<PlaybackActiveSubtitleVisualTransaction, Never>()
 
+    @MainActor
     static func publish(_ transaction: PlaybackActiveSubtitleVisualTransaction) {
         publisher.send(transaction)
     }

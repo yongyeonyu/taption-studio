@@ -153,7 +153,7 @@ struct SegmentTextToolButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: fontSize, weight: .semibold, design: .monospaced))
+                .font(.system(size: fontSize, weight: .bold, design: .monospaced))
         }
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,
@@ -193,10 +193,11 @@ nonisolated enum TrackpadSpeakerAvatarTargetResolver {
     static func resolve(
         subtitles: [SubtitleSegment],
         selectedSubtitleID: UUID?,
+        activeSubtitleID: UUID? = nil,
         settings: SubtitleStyleSettings
     ) -> TrackpadSpeakerAvatarTarget? {
-        guard let selectedSubtitleID,
-              let segment = subtitles.first(where: { $0.id == selectedSubtitleID }),
+        guard let targetSubtitleID = activeSubtitleID ?? selectedSubtitleID,
+              let segment = subtitles.first(where: { $0.id == targetSubtitleID }),
               !segment.isGap else { return nil }
         let normalizedSettings = settings.normalized
         let displayLines = SubtitleLineDisplayPolicy.displayLines(for: segment.text)
@@ -293,7 +294,7 @@ struct TrackpadSpecialTouchAreaView: View {
         }
         .popover(
             isPresented: $isSpeakerAvatarExpressionPickerPresented,
-            arrowEdge: .trailing
+            arrowEdge: .bottom
         ) {
             if let speakerAvatarTarget, speakerAvatarTarget.hasExpressions {
                 SpeakerAvatarQuickPickerView(

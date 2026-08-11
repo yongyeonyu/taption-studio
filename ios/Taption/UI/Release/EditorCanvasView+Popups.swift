@@ -1476,6 +1476,7 @@ extension EditorCanvasView {
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
                     canRunSubtitleAutoSnap: canRunSubtitleAutoSnap,
                     clipAnalysisProgress: clipAnalysisProgress,
+                    clipAnalysisProgressDetail: clipAnalysisProgressDetail,
                     canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
                         !$0.isGap
                             && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

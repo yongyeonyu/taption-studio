@@ -288,7 +288,8 @@ struct HelpContentTests {
             .joined(separator: " ")
             .lowercased() ?? ""
         #expect(englishText.contains("align cuts & gaps"))
-        #expect(englishText.contains("50:50 midpoint"))
+        #expect(englishText.contains("deterministic 30:70 boundary"))
+        #expect(englishText.contains("actually executed boundary model"))
     }
 
     @Test func helpStyleExportMentionsFontSrtAndFcpxml() async throws {

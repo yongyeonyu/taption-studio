@@ -338,7 +338,18 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             totalFrames: totalFrames,
             selectedClipID: nil
         )
-        guard blocks.count > 1 else { return [] }
+        guard !blocks.isEmpty else { return [] }
+        if blocks.count == 1, let block = blocks.first {
+            return [
+                SubtitleGlobalCanvasClipOverlayGeometry(
+                    id: block.id,
+                    startFrame: 0,
+                    endFrame: totalFrames,
+                    startFraction: 0,
+                    endFraction: 1
+                )
+            ]
+        }
         return blocks.map { block in
             SubtitleGlobalCanvasClipOverlayGeometry(
                 id: block.id,

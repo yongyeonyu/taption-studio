@@ -800,6 +800,8 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
     var boundaryDLRuntimeStatus = SubtitleBoundaryDLDecisionStatus.notRun.rawValue
     var boundaryDLAlignedGapCount = 0
     var boundaryDLFallbackGapCount = 0
+    var ratioFallbackGapCount = 0
+    /// Retained for old diagnostics and project evidence. New runs emit zero.
     var midpointFallbackGapCount = 0
     var boundaryDecisionCount = 0
     var boundaryEvidence = ""
@@ -832,6 +834,7 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
             "dl_final_boundary_model_runtime_status": .string(boundaryDLRuntimeStatus),
             "dl_final_boundary_model_aligned_gap_count": .int(boundaryDLAlignedGapCount),
             "dl_final_boundary_model_fallback_gap_count": .int(boundaryDLFallbackGapCount),
+            "dl_final_vad_ratio_30_70_fallback_gap_count": .int(ratioFallbackGapCount),
             "dl_final_midpoint_fallback_gap_count": .int(midpointFallbackGapCount),
             "dl_final_boundary_decision_count": .int(boundaryDecisionCount),
             "dl_final_boundary_evidence_truncated_count": .int(boundaryEvidenceTruncatedCount),
@@ -857,7 +860,7 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
         }
         if !boundaryEvidence.isEmpty {
             fields["dl_final_boundary_evidence_format"] = .string(
-                "vad_left_end/vad_right_start/resolved_right_start/preserved_frames/source/model_status"
+                "vad_left_end/vad_right_start/resolved_boundary/left_extension_frames/source/model_status"
             )
             fields["dl_final_boundary_evidence"] = .string(boundaryEvidence)
         }
@@ -1259,6 +1262,8 @@ nonisolated struct SubtitleBoundaryDLDecision: Codable, Equatable, Sendable {
 
 nonisolated enum SubtitleFinalBoundarySource: String, Codable, Equatable, Sendable {
     case boundaryDL = "boundary_dl"
+    case vadRatioFallback = "vad_ratio_30_70"
+    /// Reopen compatibility for evidence produced before the 30:70 rule.
     case midpointFallback = "midpoint_50_50"
     case exactCut = "cut_exact"
 }
@@ -1308,10 +1313,10 @@ nonisolated struct SubtitleAutoCaptionFinalTimingResult: Equatable, Sendable {
 }
 
 /// The one Auto Caption publication owner. Language packaging and word/speech
-/// alignment have already finished when this runs. It preserves the acoustic
-/// gap after the previous VAD speech end and moves only the incoming cue start
-/// to a verified boundary-model value or exact 50:50 midpoint, then performs
-/// the exact-cut mutation last and returns immutable output.
+/// alignment have already finished when this runs. A verified boundary-model
+/// value wins; otherwise the owner-specified 30:70 VAD-gap frame is used. Both
+/// adjacent cue edges meet at that one canonical frame. The exact-cut mutation
+/// runs last and returns immutable output.
 nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
     static let defaultMaximumShortGapSeconds: TimeInterval = 0.65
 
@@ -1486,22 +1491,22 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                     metrics.boundaryDLAlignedGapCount += 1
                 } else {
                     selectedFrame = resolution.boundaryFrame
-                    source = .midpointFallback
+                    source = .vadRatioFallback
                     effectiveDLStatus = SubtitleBoundaryDLDecisionStatus(
                         policyStatus: resolution.modelStatus
                     )
                     selectedDLStrategyID = resolution.modelStrategyID
                     selectedConfidence = nil
-                    selectedProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryMidpointFallback(
+                    selectedProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryRatioFallback(
                         sourceFPS: fps,
                         boundaryDLStatus: effectiveDLStatus.rawValue
                     )
                     flags = [
                         "boundary_dl_\(effectiveDLStatus.rawValue)",
-                        "deterministic_integer_frame_midpoint"
+                        "deterministic_integer_frame_vad_ratio_30_70"
                     ]
                     metrics.boundaryDLFallbackGapCount += 1
-                    metrics.midpointFallbackGapCount += 1
+                    metrics.ratioFallbackGapCount += 1
                 }
                 guard vadGap.start > leftRange.lowerBound,
                       selectedFrame > vadGap.start,
@@ -1512,7 +1517,7 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
 
                 gapResolvedSegments[leftOffset] = left.updatingTiming(
                     startFrame: leftRange.lowerBound,
-                    endFrame: vadGap.start,
+                    endFrame: selectedFrame,
                     fps: fps
                 )
                 gapResolvedSegments[rightOffset] = right.updatingTiming(
@@ -1537,8 +1542,8 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                         provenanceStrategyID: selectedProvenance.strategyID,
                         flags: Array(Set(flags + [
                             "authoritative_vad_silence_gap",
-                            "previous_cue_end_at_vad_speech_end",
-                            "incoming_cue_start_at_resolved_boundary"
+                            "previous_cue_end_extended_to_resolved_boundary",
+                            "incoming_cue_start_pulled_to_resolved_boundary"
                         ])).sorted()
                     )
                 )
@@ -1607,9 +1612,9 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
     }
 
     /// This function is intentionally the final timing mutation in the owner.
-    /// A cut within an eligible short gap overrides the incoming-cue start;
-    /// the previous cue stays at the authoritative VAD speech end. All edges
-    /// outside a boundary decision retain the existing bounded magnet behavior.
+    /// A cut within an eligible short gap overrides both adjacent cue edges at
+    /// the same canonical frame. All edges outside a boundary decision retain
+    /// the existing bounded magnet behavior.
     private static func finalizeExactCuts(
         _ input: [SubtitleSegment],
         boundaryDecisions: [SubtitleFinalBoundaryDecision],
@@ -1673,7 +1678,13 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
             guard cut > leftRange.lowerBound, cut < rightRange.upperBound else {
                 continue
             }
+            if leftRange.upperBound != cut { recordChangedEdge(for: left.id) }
             if rightRange.lowerBound != cut { recordChangedEdge(for: right.id) }
+            segments[leftOffset] = left.updatingTiming(
+                startFrame: leftRange.lowerBound,
+                endFrame: cut,
+                fps: fps
+            )
             segments[rightOffset] = right.updatingTiming(
                 startFrame: cut,
                 endFrame: rightRange.upperBound,

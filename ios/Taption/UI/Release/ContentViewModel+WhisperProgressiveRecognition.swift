@@ -687,7 +687,7 @@ extension ContentViewModel {
     ) {
         let publishStarted = ProcessInfo.processInfo.systemUptime
         // Materialized during the same pre-publish plan that ran learned timing,
-        // model/midpoint gap resolution, and the final cut magnet. Installing
+        // model/30:70 VAD-gap resolution, and the final cut magnet. Installing
         // this plain project state first prevents a later timing pass.
         if packet.isFinal {
             speechTimelineAnalysis = plan.speechTimelineAnalysis
@@ -746,7 +746,7 @@ extension ContentViewModel {
             "short_duration_row_count": .int(plan.shortDurationRowCount),
             "long_duration_row_count": .int(plan.longDurationRowCount),
             "auto_caption_timing_pipeline": .string(
-                "vad>whisper_vad>lora>learned_timing>boundary_model_or_midpoint>cut_exact>publish"
+                "vad>whisper_vad>language_packaging>learned_timing>boundary_model_or_vad_ratio_30_70>cut_exact>publish"
             ),
             "cut_boundary_magnet_enabled": .bool(plan.cutBoundaryMagnetEnabled),
             "cut_boundary_snapped_edge_count": .int(plan.cutBoundarySnappedEdgeCount),

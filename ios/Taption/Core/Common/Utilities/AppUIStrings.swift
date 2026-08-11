@@ -438,6 +438,8 @@ enum AppUIStrings {
     /// Phase 2 (batch 2026-08-04 #10): accessibility label of the phone
     /// video-corner speaker toggle that presents the volume slider.
     static let videoPanelVolumeToggleTitle = "Show volume"
+    static let videoPanelFullscreenTitle = "Play video full screen"
+    static let videoPanelExitFullscreenTitle = "Exit full screen"
     static let eraserDeleteClipSegmentTitle = "Delete Clip Segment"
     static let eraserDeleteSubtitleSegmentTitle = "Delete Subtitle Segment"
     static let timelinePanelTitle = "Waveform"
@@ -1147,9 +1149,21 @@ enum AppUIStrings {
     static let autoCaptionRunFailuresTemplate = "Failed: {value1}"
     static let autoCaptionNoFunctionsSelectedTitle = "No functions selected"
     static let autoCaptionOverallProgressTitle = "Overall progress"
+    static let autoCaptionDetailedProgressTitle = "Detailed progress"
+    static let autoCaptionRunWaitingReason = "Waiting"
+    static let autoCaptionRunRunningReason = "Running"
+    static let autoCaptionRunCompletedReason = "Completed"
     static let autoCaptionRunUnavailableReason = "Unavailable"
     static let autoCaptionRunFailedReason = "Failed"
     static let autoCaptionRunCancelledReason = "Cancelled"
+    static let cutAnalysisPreparingStageTitle = "Preparing"
+    static let cutAnalysisDecodingStageTitle = "Decoding frames"
+    static let cutAnalysisAnalyzingStageTitle = "Analyzing boundaries"
+    static let cutAnalysisRefiningStageTitle = "Refining boundaries"
+    static let cutAnalysisEstimatingRemainingTitle = "Calculating remaining time"
+    static let cutAnalysisFrameProgressTemplate = "{value1}/{value2} frames"
+    static let cutAnalysisRemainingSecondsTemplate = "About {value1}–{value2} sec remaining"
+    static let cutAnalysisRemainingMinutesTemplate = "About {value1}–{value2} min remaining"
     /// Owner 2026-07-30: deselecting every recognition model is allowed, so the
     /// panel says so instead of naming a model that is no longer picked.
     static let autoCaptionNoModelSelectedStatus =

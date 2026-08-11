@@ -70,8 +70,12 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int? {
-        let _ = translationX
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
+        guard SubtitleSegmentLongPressMergeGesturePolicy.direction(
+            for: translationX
+        ) != nil else {
+            return nil
+        }
         activeSegmentLongPressUpdateCount += 1
         if dragSegmentID(from: activeSegmentMoveDragKey) != segmentID {
             beginSegmentMove(
@@ -106,7 +110,6 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
-        let _ = translationX
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else {
             AutomationLogger.shared.log(
                 "subtitle_segment_long_press_selection_release_rejected",
@@ -117,6 +120,25 @@ extension SubtitleFrameTrackGestureManager {
                     "target_frame": .int(targetFrame ?? -1)
                 ]
             )
+            clearSegmentLongPressMerge()
+            return
+        }
+        guard SubtitleSegmentLongPressMergeGesturePolicy.direction(
+            for: translationX
+        ) != nil else {
+            AutomationLogger.shared.log(
+                "subtitle_segment_long_press_selection_release_rejected",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "reason": .string("below_horizontal_translation_threshold"),
+                    "translation_x": .double(Double(translationX)),
+                    "minimum_translation_x": .double(Double(
+                        SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation
+                    )),
+                    "target_frame": .int(targetFrame ?? -1)
+                ]
+            )
+            cancelSegmentMove()
             clearSegmentLongPressMerge()
             return
         }

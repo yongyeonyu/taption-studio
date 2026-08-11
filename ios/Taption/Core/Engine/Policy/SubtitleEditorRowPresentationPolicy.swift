@@ -285,6 +285,25 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
         max(0, panelWidth) + outerMargin
     }
 
+    /// Normal playback renders and centers the active row on the retained
+    /// transcript while the shipping SwiftUI list deliberately stays frozen.
+    /// Anchor its popup to that same fixed center instead of walking down the
+    /// stale list one row at a time as playback crosses boundaries.
+    static func topOffset(
+        rowMinY: CGFloat,
+        rowHeight: CGFloat,
+        shippingScrollOffsetY: CGFloat,
+        viewportHeight: CGFloat,
+        railHeight: CGFloat,
+        usesRetainedPlaybackAnchor: Bool
+    ) -> CGFloat {
+        if usesRetainedPlaybackAnchor {
+            return max(0, railHeight)
+                + max(0, (max(0, viewportHeight) - max(0, rowHeight)) / 2)
+        }
+        return max(0, railHeight) + rowMinY - shippingScrollOffsetY
+    }
+
     /// Height available to the preview's scrolling content after its stable
     /// Canvas chrome has been accounted for.  The first layout measures the
     /// wrapped text; later layouts use that exact height until the marker or

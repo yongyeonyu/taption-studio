@@ -25,6 +25,21 @@ struct SubtitleSegmentLongPressMergeGesturePolicyTests {
         #expect(SubtitleSegmentLongPressMergeGesturePolicy.target(for: 23.9) == nil)
     }
 
+    @Test func timelineMoveOwnerEnforcesTheHorizontalThresholdBeforeMutation() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let sourceURL = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/UX/Release/SubtitleFrameTrackGestureManager+Merge.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        #expect(!source.contains("let _ = translationX"))
+        #expect(source.contains("below_horizontal_translation_threshold"))
+        #expect(source.contains("SubtitleSegmentLongPressMergeGesturePolicy.direction("))
+    }
+
     @Test func subtitleBodyHasOneLongPressMoveOwner() throws {
         let testFileURL = URL(fileURLWithPath: #filePath)
         let iosRoot = testFileURL

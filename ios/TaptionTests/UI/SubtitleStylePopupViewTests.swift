@@ -65,6 +65,8 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains("draft.iconAlignmentMode = .longestLine"))
         #expect(source.contains("avatarTokensByLine:"))
         #expect(source.contains("SpeakerAvatarFrameResolver.previewPresentation("))
+        #expect(source.contains(".onChange(of: shouldAnimateSpeakerPreview)"))
+        #expect(source.contains("previewAnimationStartDate = Date()"))
         #expect(source.contains(".fileExporter("))
         #expect(source.contains("TouchWidgetPopupPlacementPolicy("))
         #expect(source.contains("viewport: placement.availableRect.size"))
