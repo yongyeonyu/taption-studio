@@ -1,10 +1,10 @@
 import Foundation
 
 enum AppVersion {
-    static let current = "00.00.72"
+    static let current = "00.00.73"
     static let releaseTag = "v\(current)"
     static let documentVersion = "\(current)-ios"
-    static let initialBuildNumber = "73"
+    static let initialBuildNumber = "74"
 
     static var bundleShortVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? current

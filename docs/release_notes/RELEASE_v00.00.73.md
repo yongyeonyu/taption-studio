@@ -1,8 +1,8 @@
-# Taption 00.00.72 (73)
+# Taption 00.00.73 (74)
 
-- Release app version: `00.00.72`
-- Document version: `00.00.72-ios`
-- TestFlight build number: `73`
+- Release app version: `00.00.73`
+- Document version: `00.00.73-ios`
+- TestFlight build number: `74`
 - Engine contract: `01.09.00`
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
 - Cut-analysis runtime: `TaptionCutAnalysisRuntimeV1_1`
@@ -23,25 +23,13 @@
 
 ## Evidence status
 
-- Same-source focused iPad-simulator tests passed before the candidate cut:
-  editor/timeline and VAD/DL coverage 108/108; continued-analysis and combined
-  Auto Caption lifecycle coverage 27/27.
-- Package evidence passed: subtitle-boundary trainer 5/5,
-  `TaptionSubtitlePolicy` 18/18 and `TaptionSpeechPolicy` 5/5.
-- The bundled subtitle-boundary artifact SHA-256 matched
-  `b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7`
-  in source and the simulator app bundle.
-- Candidate source revision is
-  `a0dfaf82ff5d24603a5047c304f74b632b77bccb`. Version agreement and
-  documentation validation passed, and the candidate release checkpoint plus
-  input-visibility tests passed 14/14 with zero failures or skips.
-- The serialized Release Archive and App Store Connect IPA export passed. The
-  Archive and exported IPA identify `00.00.72 (73)`, bundle
-  `com.taption.studio`, the candidate source revision above and the pinned
-  subtitle-boundary artifact SHA-256.
-- App Store Connect accepted the internal-only upload and finished processing
-  it as `VALID`. Delivery UUID:
-  `3946fb85-8a2e-4765-8791-5b57f02f94da`; Apple ID: `6797375445`.
+- The app-code content is unchanged from the processed `00.00.72 (73)`
+  internal candidate. This cut assigns a new distribution version and build;
+  candidate-specific validation will be recorded after the frozen commit.
+- The bundled subtitle-boundary artifact is expected to retain SHA-256
+  `b168aaabe6e8f15edaca170ddf9f76f13460e5421ff0d048bde4f361f34c31e7`;
+  Archive and IPA verification remain pending for this candidate.
+- App Store Connect upload and processing remain pending.
 - Tester visibility, TestFlight installation and physical runtime behavior are
   separate and remain unproved.
 - Physical iPad interaction remains unproved for subtitle-segment waveform
