@@ -88,6 +88,7 @@ public struct TaptionCutAnalyzer: Sendable {
         boundaryResolved: CutBoundaryResolvedHandler? = nil,
         cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
     ) async throws -> CutAnalysisResult {
+        try cancellationToken.throwIfCancelled()
         if let preparedLevel = cache.preparedLevel, preparedLevel != level {
             throw CutAnalysisError.insufficientFeatureCache(
                 preparedLevel: preparedLevel.rawValue,
@@ -103,6 +104,7 @@ public struct TaptionCutAnalyzer: Sendable {
             boundaryResolved: boundaryResolved,
             cancellationToken: cancellationToken
         )
+        try cancellationToken.throwIfCancelled()
         let elapsed = ProcessInfo.processInfo.systemUptime - started
         progress?(
             CutAnalysisProgress(

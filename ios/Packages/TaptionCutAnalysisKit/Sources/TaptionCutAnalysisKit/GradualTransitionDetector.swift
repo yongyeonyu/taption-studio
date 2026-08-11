@@ -110,11 +110,12 @@ enum GradualTransitionDetector {
         in frames: [CutFrameFeature],
         configuration: Configuration = Configuration()
     ) -> [GradualTransitionInterval] {
-        merge(
-            photometricCandidates(in: frames, configuration: configuration),
-            frames: frames,
-            mergeGapFrames: configuration.mergeGapFrames
-        )
+        (try? detectPhotometric(
+            in: frames,
+            configuration: configuration,
+            cancellationToken: nil,
+            progress: nil
+        )) ?? []
     }
 
     /// Returns publishable gradual transitions. Unlike the compatibility
@@ -126,36 +127,112 @@ enum GradualTransitionDetector {
         configuration: Configuration = Configuration(),
         edgeFlowConfiguration: EdgeFlowConfiguration = EdgeFlowConfiguration()
     ) -> [GradualTransitionInterval] {
+        (try? detectValidated(
+            in: frames,
+            edgeFlowEvidence: edgeFlowEvidence,
+            configuration: configuration,
+            edgeFlowConfiguration: edgeFlowConfiguration,
+            cancellationToken: nil,
+            progress: nil
+        )) ?? []
+    }
+
+    static func detect(
+        in frames: [CutFrameFeature],
+        edgeFlowEvidence: [DenseEdgeFlowEvidence],
+        configuration: Configuration = Configuration(),
+        edgeFlowConfiguration: EdgeFlowConfiguration = EdgeFlowConfiguration(),
+        cancellationToken: CutAnalysisCancellationToken,
+        progress: CutAnalysisProgressHandler? = nil
+    ) throws -> [GradualTransitionInterval] {
+        try detectValidated(
+            in: frames,
+            edgeFlowEvidence: edgeFlowEvidence,
+            configuration: configuration,
+            edgeFlowConfiguration: edgeFlowConfiguration,
+            cancellationToken: cancellationToken,
+            progress: progress
+        )
+    }
+
+    private static func detectPhotometric(
+        in frames: [CutFrameFeature],
+        configuration: Configuration,
+        cancellationToken: CutAnalysisCancellationToken?,
+        progress: CutAnalysisProgressHandler?
+    ) throws -> [GradualTransitionInterval] {
+        try checkCancellation(cancellationToken)
+        let candidates = try photometricCandidates(
+            in: frames,
+            configuration: configuration,
+            cancellationToken: cancellationToken,
+            progress: progress
+        )
+        try checkCancellation(cancellationToken)
+        return merge(
+            candidates,
+            frames: frames,
+            mergeGapFrames: configuration.mergeGapFrames
+        )
+    }
+
+    private static func detectValidated(
+        in frames: [CutFrameFeature],
+        edgeFlowEvidence: [DenseEdgeFlowEvidence],
+        configuration: Configuration,
+        edgeFlowConfiguration: EdgeFlowConfiguration,
+        cancellationToken: CutAnalysisCancellationToken?,
+        progress: CutAnalysisProgressHandler?
+    ) throws -> [GradualTransitionInterval] {
+        try checkCancellation(cancellationToken)
         guard edgeFlowEvidence.count == max(0, frames.count - 1) else { return [] }
         let maximumSpan = max(
             configuration.minimumTransitionFrames,
             configuration.maximumTransitionFrames
         )
-        let validated = photometricCandidates(in: frames, configuration: configuration)
-            .compactMap { candidate in
-                let appearanceExpanded = expandAcrossSustainedAppearanceChange(
-                    candidate,
-                    frames: frames,
-                    maximumSpan: maximumSpan
-                )
-                let expanded = if appearanceExpanded.upperIndex
-                    - appearanceExpanded.lowerIndex >= 25 {
-                    appearanceExpanded
-                } else {
-                    expandAcrossDistributedEdgeTurnover(
-                        appearanceExpanded,
-                        edgeFlowEvidence: edgeFlowEvidence,
-                        maximumSpan: maximumSpan,
-                        configuration: edgeFlowConfiguration
-                    )
-                }
-                return validate(
-                    expanded,
+        let photometric = try photometricCandidates(
+            in: frames,
+            configuration: configuration,
+            cancellationToken: cancellationToken,
+            progress: progress
+        )
+        guard !photometric.isEmpty else { return [] }
+        var validated: [Candidate] = []
+        validated.reserveCapacity(photometric.count)
+        let appearanceChanges = try sustainedAppearanceChanges(
+            in: frames,
+            cancellationToken: cancellationToken
+        )
+        for (index, candidate) in photometric.enumerated() {
+            if index.isMultiple(of: 16) {
+                try checkCancellation(cancellationToken)
+            }
+            let appearanceExpanded = expandAcrossSustainedAppearanceChange(
+                candidate,
+                changes: appearanceChanges,
+                maximumSpan: maximumSpan
+            )
+            let expanded = if appearanceExpanded.upperIndex
+                - appearanceExpanded.lowerIndex >= 25 {
+                appearanceExpanded
+            } else {
+                expandAcrossDistributedEdgeTurnover(
+                    appearanceExpanded,
                     edgeFlowEvidence: edgeFlowEvidence,
-                    plateauCount: max(2, configuration.plateauFrames),
+                    maximumSpan: maximumSpan,
                     configuration: edgeFlowConfiguration
                 )
             }
+            if let result = validate(
+                expanded,
+                edgeFlowEvidence: edgeFlowEvidence,
+                plateauCount: max(2, configuration.plateauFrames),
+                configuration: edgeFlowConfiguration
+            ) {
+                validated.append(result)
+            }
+        }
+        try checkCancellation(cancellationToken)
         return merge(
             validated,
             frames: frames,
@@ -168,16 +245,9 @@ enum GradualTransitionDetector {
     /// a nonlinear 60 fps dissolve has a visually stronger second half.
     private static func expandAcrossSustainedAppearanceChange(
         _ candidate: Candidate,
-        frames: [CutFrameFeature],
+        changes: [Double],
         maximumSpan: Int
     ) -> Candidate {
-        guard frames.count >= 2 else { return candidate }
-        let changes = (1 ..< frames.count).map { index in
-            CutBoundaryDetector.canonicalHardScore(
-                previous: frames[index - 1],
-                current: frames[index]
-            )
-        }
         let seedRange = candidate.lowerIndex ..< candidate.upperIndex
         guard !seedRange.isEmpty,
               seedRange.lowerBound >= 0,
@@ -205,6 +275,28 @@ enum GradualTransitionDetector {
             midpointIndex: (lowerIndex + upperIndex + 1) / 2,
             score: candidate.score
         )
+    }
+
+    private static func sustainedAppearanceChanges(
+        in frames: [CutFrameFeature],
+        cancellationToken: CutAnalysisCancellationToken?
+    ) throws -> [Double] {
+        guard frames.count >= 2 else { return [] }
+        var changes: [Double] = []
+        changes.reserveCapacity(frames.count - 1)
+        for index in 1 ..< frames.count {
+            if index.isMultiple(of: 120) {
+                try checkCancellation(cancellationToken)
+            }
+            changes.append(
+                CutBoundaryDetector.canonicalHardScore(
+                    previous: frames[index - 1],
+                    current: frames[index]
+                )
+            )
+        }
+        try checkCancellation(cancellationToken)
+        return changes
     }
 
     /// Photometric normalization often nominates only the strongest center of
@@ -245,23 +337,64 @@ enum GradualTransitionDetector {
 
     private static func photometricCandidates(
         in frames: [CutFrameFeature],
-        configuration: Configuration
-    ) -> [Candidate] {
+        configuration: Configuration,
+        cancellationToken: CutAnalysisCancellationToken?,
+        progress: CutAnalysisProgressHandler?
+    ) throws -> [Candidate] {
         let plateauCount = max(2, configuration.plateauFrames)
         let minimumSpan = max(3, configuration.minimumTransitionFrames)
         let maximumSpan = max(minimumSpan, configuration.maximumTransitionFrames)
         guard frames.count >= plateauCount * 2 + minimumSpan + 1 else { return [] }
 
-        let normalizedFrames = frames.map { photometricallyNormalized($0.detailLuma) }
-        guard let sampleCount = normalizedFrames.map(\.count).min(), sampleCount >= 8 else {
+        var normalizedFrames: [PhotometricallyNormalizedFrame] = []
+        normalizedFrames.reserveCapacity(frames.count)
+        var sampleCount = Int.max
+        let progressStride = max(1, frames.count / 100)
+        for (index, frame) in frames.enumerated() {
+            if index.isMultiple(of: 32) {
+                try checkCancellation(cancellationToken)
+            }
+            if index.isMultiple(of: progressStride) {
+                progress?(
+                    CutAnalysisProgress(
+                        stage: .gradualTransitions,
+                        completedUnits: index / 5,
+                        totalUnits: frames.count
+                    )
+                )
+            }
+            let normalized = PhotometricallyNormalizedFrame(samples: frame.detailLuma)
+            normalizedFrames.append(normalized)
+            sampleCount = min(sampleCount, normalized.count)
+        }
+        guard sampleCount >= 8 else {
             return []
         }
 
         var candidates: [Candidate] = []
+        var workspace = PhotometricWorkspace(
+            sampleCount: sampleCount,
+            maximumSpan: maximumSpan
+        )
         let lastStart = frames.count - plateauCount - minimumSpan - 1
         guard lastStart >= plateauCount else { return [] }
 
         for lowerIndex in plateauCount ... lastStart {
+            if lowerIndex.isMultiple(of: 16) {
+                try checkCancellation(cancellationToken)
+            }
+            if lowerIndex.isMultiple(of: progressStride) {
+                progress?(
+                    CutAnalysisProgress(
+                        stage: .gradualTransitions,
+                        completedUnits: min(
+                            frames.count,
+                            frames.count / 5 + (lowerIndex * 4) / 5
+                        ),
+                        totalUnits: frames.count
+                    )
+                )
+            }
             let largestSpan = min(maximumSpan, frames.count - plateauCount - 1 - lowerIndex)
             guard largestSpan >= minimumSpan else { continue }
             for span in minimumSpan ... largestSpan {
@@ -272,12 +405,21 @@ enum GradualTransitionDetector {
                     upperIndex: upperIndex,
                     plateauCount: plateauCount,
                     sampleCount: sampleCount,
-                    configuration: configuration
+                    configuration: configuration,
+                    workspace: &workspace
                 ) {
                     candidates.append(candidate)
                 }
             }
         }
+        try checkCancellation(cancellationToken)
+        progress?(
+            CutAnalysisProgress(
+                stage: .gradualTransitions,
+                completedUnits: frames.count,
+                totalUnits: frames.count
+            )
+        )
         return candidates
     }
 
@@ -508,83 +650,162 @@ enum GradualTransitionDetector {
         return sorted[middle]
     }
 
+    /// Holds only per-frame normalization statistics and a shared reference to
+    /// the cache's UInt8 detail samples. The previous implementation
+    /// materialized a second `[Double]` copy of every 24x24 grid, which added
+    /// roughly 553 MB at the public 120,000-frame resource limit.
+    private struct PhotometricallyNormalizedFrame {
+        let samples: [UInt8]
+        let scale: Double
+        let offset: Double
+
+        init(samples: [UInt8]) {
+            self.samples = samples
+            guard !samples.isEmpty else {
+                scale = 0
+                offset = 0
+                return
+            }
+            var total = 0.0
+            for sample in samples {
+                total += Double(sample) / 255
+            }
+            let resolvedMean = total / Double(samples.count)
+            var variance = 0.0
+            for sample in samples {
+                let centered = Double(sample) / 255 - resolvedMean
+                variance += centered * centered
+            }
+            let resolvedDeviation = sqrt(variance / Double(samples.count))
+            if resolvedDeviation >= 1.0 / 1_024 {
+                scale = 1 / (255 * resolvedDeviation)
+                offset = -resolvedMean / resolvedDeviation
+            } else {
+                scale = 0
+                offset = 0
+            }
+        }
+
+        var count: Int { samples.count }
+
+        @inline(__always)
+        subscript(index: Int) -> Double {
+            Double(samples[index]) * scale + offset
+        }
+    }
+
+    /// Reuses the three short-lived buffers across every candidate window.
+    /// Their maximum size is bounded by the configured transition span rather
+    /// than the source duration.
+    private struct PhotometricWorkspace {
+        var direction: [Double]
+        var projections: [Double]
+        var increments: [Double]
+
+        init(sampleCount: Int, maximumSpan: Int) {
+            direction = Array(repeating: 0, count: sampleCount)
+            projections = []
+            projections.reserveCapacity(maximumSpan + 1)
+            increments = []
+            increments.reserveCapacity(maximumSpan)
+        }
+
+        mutating func reset() {
+            projections.removeAll(keepingCapacity: true)
+            increments.removeAll(keepingCapacity: true)
+        }
+    }
+
+    private static func checkCancellation(
+        _ cancellationToken: CutAnalysisCancellationToken?
+    ) throws {
+        if let cancellationToken {
+            try cancellationToken.throwIfCancelled()
+        } else if Task<Never, Never>.isCancelled {
+            throw CutAnalysisError.cancelled
+        }
+    }
+
     private static func evaluate(
-        normalizedFrames: [[Double]],
+        normalizedFrames: [PhotometricallyNormalizedFrame],
         lowerIndex: Int,
         upperIndex: Int,
         plateauCount: Int,
         sampleCount: Int,
-        configuration: Configuration
+        configuration: Configuration,
+        workspace: inout PhotometricWorkspace
     ) -> Candidate? {
+        workspace.reset()
         let first = normalizedFrames[lowerIndex]
         let last = normalizedFrames[upperIndex]
-        var direction = Array(repeating: 0.0, count: sampleCount)
         var directionEnergy = 0.0
         for index in 0 ..< sampleCount {
             let component = last[index] - first[index]
-            direction[index] = component
+            workspace.direction[index] = component
             directionEnergy += component * component
         }
         guard directionEnergy > 1e-12 else { return nil }
         let endpointDistance = sqrt(directionEnergy / Double(sampleCount))
         guard endpointDistance >= configuration.minimumEndpointDistance else { return nil }
 
-        var projections: [Double] = []
-        projections.reserveCapacity(upperIndex - lowerIndex + 1)
         var pathResidualTotal = 0.0
         for frameIndex in lowerIndex ... upperIndex {
             let current = normalizedFrames[frameIndex]
             let projection = endpointProjection(
                 current,
                 origin: first,
-                direction: direction,
+                direction: workspace.direction,
                 energy: directionEnergy,
                 count: sampleCount
             )
-            projections.append(projection)
+            workspace.projections.append(projection)
             if frameIndex != lowerIndex, frameIndex != upperIndex {
                 pathResidualTotal += perpendicularResidual(
                     current,
                     origin: first,
-                    direction: direction,
+                    direction: workspace.direction,
                     projection: projection,
                     count: sampleCount
                 )
             }
         }
 
-        let transitionSteps = projections.count - 1
+        let transitionSteps = workspace.projections.count - 1
         guard transitionSteps >= 3 else { return nil }
         var pathLength = 0.0
         var pixelPathLength = 0.0
         for frameIndex in (lowerIndex + 1) ... upperIndex {
-            pathLength += rootMeanSquareDistance(
+            let distances = stepDistances(
                 normalizedFrames[frameIndex - 1],
                 normalizedFrames[frameIndex],
                 count: sampleCount
             )
-            for sampleIndex in 0 ..< sampleCount {
-                pixelPathLength += abs(
-                    normalizedFrames[frameIndex][sampleIndex]
-                        - normalizedFrames[frameIndex - 1][sampleIndex]
-                )
-            }
+            pathLength += distances.rootMeanSquare
+            pixelPathLength += distances.absolute
         }
         let pathEfficiency = endpointDistance / max(endpointDistance, pathLength)
         guard pathEfficiency >= configuration.minimumPathEfficiency else { return nil }
-        let endpointPixelDistance = direction.reduce(0.0) { $0 + abs($1) }
+        var endpointPixelDistance = 0.0
+        for component in workspace.direction {
+            endpointPixelDistance += abs(component)
+        }
         let pixelPathEfficiency = endpointPixelDistance
             / max(endpointPixelDistance, pixelPathLength)
         guard pixelPathEfficiency >= configuration.minimumPixelPathEfficiency else { return nil }
-        let interiorCount = max(1, projections.count - 2)
+        let interiorCount = max(1, workspace.projections.count - 2)
         let pathResidualRatio = pathResidualTotal
             / Double(interiorCount)
             / max(endpointDistance, 1e-9)
         guard pathResidualRatio <= configuration.maximumPathResidualRatio else { return nil }
 
-        let increments = zip(projections, projections.dropFirst()).map { $1 - $0 }
-        let positiveTravel = increments.reduce(0.0) { $0 + max(0, $1) }
-        let backwardTravel = increments.reduce(0.0) { $0 + max(0, -$1) }
+        var positiveTravel = 0.0
+        var backwardTravel = 0.0
+        for index in 1 ..< workspace.projections.count {
+            let increment = workspace.projections[index] - workspace.projections[index - 1]
+            workspace.increments.append(increment)
+            positiveTravel += max(0, increment)
+            backwardTravel += max(0, -increment)
+        }
         guard positiveTravel > 0.75 else { return nil }
         let monotonicity = positiveTravel / max(1e-9, positiveTravel + backwardTravel)
         guard monotonicity >= configuration.minimumMonotonicity,
@@ -593,19 +814,25 @@ enum GradualTransitionDetector {
         }
 
         let meaningfulStep = max(0.025, positiveTravel * 0.035)
-        let distributedSteps = increments.filter { $0 >= meaningfulStep }.count
+        var distributedSteps = 0
+        var maximumStep = -Double.infinity
+        for increment in workspace.increments {
+            if increment >= meaningfulStep { distributedSteps += 1 }
+            maximumStep = max(maximumStep, increment)
+        }
         let requiredDistributedSteps = min(4, max(3, transitionSteps / 4))
         guard distributedSteps >= requiredDistributedSteps else { return nil }
         let distributedStepFraction = Double(distributedSteps) / Double(transitionSteps)
         guard distributedStepFraction >= configuration.minimumDistributedStepFraction else {
             return nil
         }
-        let maximumStep = increments.max() ?? positiveTravel
+        if !maximumStep.isFinite { maximumStep = positiveTravel }
         let singleStepShare = maximumStep / max(1e-9, positiveTravel)
         guard singleStepShare <= configuration.maximumSingleStepShare else { return nil }
 
-        let overshoot = projections.reduce(0.0) { partial, projection in
-            partial + max(0, -projection) + max(0, projection - 1)
+        var overshoot = 0.0
+        for projection in workspace.projections {
+            overshoot += max(0, -projection) + max(0, projection - 1)
         }
         guard overshoot <= 0.16 else { return nil }
 
@@ -629,7 +856,7 @@ enum GradualTransitionDetector {
             range: preRange,
             target: 0,
             origin: first,
-            direction: direction,
+            direction: workspace.direction,
             directionEnergy: directionEnergy,
             sampleCount: sampleCount
         )
@@ -638,7 +865,7 @@ enum GradualTransitionDetector {
             range: postRange,
             target: 1,
             origin: first,
-            direction: direction,
+            direction: workspace.direction,
             directionEnergy: directionEnergy,
             sampleCount: sampleCount
         )
@@ -679,26 +906,9 @@ enum GradualTransitionDetector {
         )
     }
 
-    private static func photometricallyNormalized(_ samples: [UInt8]) -> [Double] {
-        guard !samples.isEmpty else { return [] }
-        let values = samples.map { Double($0) / 255 }
-        let mean = values.reduce(0, +) / Double(values.count)
-        let variance = values.reduce(0.0) { partial, value in
-            let centered = value - mean
-            return partial + centered * centered
-        } / Double(values.count)
-        let deviation = sqrt(variance)
-        guard deviation >= 1.0 / 1_024 else {
-            return Array(repeating: 0, count: samples.count)
-        }
-        // Per-frame centering removes additive exposure changes and the unit
-        // contrast scale removes positive photometric gain.
-        return values.map { ($0 - mean) / deviation }
-    }
-
     private static func endpointProjection(
-        _ samples: [Double],
-        origin: [Double],
+        _ samples: PhotometricallyNormalizedFrame,
+        origin: PhotometricallyNormalizedFrame,
         direction: [Double],
         energy: Double,
         count: Int
@@ -711,8 +921,8 @@ enum GradualTransitionDetector {
     }
 
     private static func perpendicularResidual(
-        _ samples: [Double],
-        origin: [Double],
+        _ samples: PhotometricallyNormalizedFrame,
+        origin: PhotometricallyNormalizedFrame,
         direction: [Double],
         projection: Double,
         count: Int
@@ -727,7 +937,7 @@ enum GradualTransitionDetector {
     }
 
     private static func averageStepDistance(
-        _ normalizedFrames: [[Double]],
+        _ normalizedFrames: [PhotometricallyNormalizedFrame],
         range: ClosedRange<Int>,
         sampleCount: Int
     ) -> Double {
@@ -746,10 +956,10 @@ enum GradualTransitionDetector {
     }
 
     private static func plateauProjectionDrift(
-        _ normalizedFrames: [[Double]],
+        _ normalizedFrames: [PhotometricallyNormalizedFrame],
         range: ClosedRange<Int>,
         target: Double,
-        origin: [Double],
+        origin: PhotometricallyNormalizedFrame,
         direction: [Double],
         directionEnergy: Double,
         sampleCount: Int
@@ -769,16 +979,26 @@ enum GradualTransitionDetector {
     }
 
     private static func rootMeanSquareDistance(
-        _ lhs: [Double],
-        _ rhs: [Double],
+        _ lhs: PhotometricallyNormalizedFrame,
+        _ rhs: PhotometricallyNormalizedFrame,
         count: Int
     ) -> Double {
+        stepDistances(lhs, rhs, count: count).rootMeanSquare
+    }
+
+    private static func stepDistances(
+        _ lhs: PhotometricallyNormalizedFrame,
+        _ rhs: PhotometricallyNormalizedFrame,
+        count: Int
+    ) -> (rootMeanSquare: Double, absolute: Double) {
         var energy = 0.0
+        var absolute = 0.0
         for index in 0 ..< count {
             let difference = lhs[index] - rhs[index]
             energy += difference * difference
+            absolute += abs(difference)
         }
-        return sqrt(energy / Double(count))
+        return (sqrt(energy / Double(count)), absolute)
     }
 
     private static func merge(

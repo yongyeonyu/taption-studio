@@ -364,7 +364,7 @@ enum CutAnalysisFeatureDecoder {
             guard quantizedFrame < estimatedFrames else { continue }
             let pendingSample = CutPendingDecodedSample(
                 pixelBuffer: pixelBuffer,
-                presentationSeconds: relativeTime
+                presentationSeconds: Double(quantizedFrame) / sourceFPS
             )
             switch pendingFrames.ingest(frame: quantizedFrame, value: pendingSample) {
             case .held, .replaced:

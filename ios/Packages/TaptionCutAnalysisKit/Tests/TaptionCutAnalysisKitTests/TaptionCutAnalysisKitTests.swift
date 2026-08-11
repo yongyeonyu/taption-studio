@@ -119,6 +119,85 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
         }
     }
 
+    func testCancellationFromResolvedCallbackPreventsSuccessfulCompletion() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let token = CutAnalysisCancellationToken()
+
+        do {
+            _ = try await analyzer.analyze(
+                prepared: syntheticCache(),
+                level: CutAnalysisLevel(rawValue: 10)!,
+                boundaryResolved: { _, _ in token.cancel() },
+                cancellationToken: token
+            )
+            XCTFail("expected callback cancellation")
+        } catch {
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+    }
+
+    func testCancellationInterruptsLongGradualTransitionScan() throws {
+        let token = CutAnalysisCancellationToken()
+        let base = syntheticCache().frames[0]
+        let frames = Array(repeating: base, count: 30_000)
+        let edgeFlowEvidence = Array(
+            repeating: DenseEdgeFlowEvidence.zero,
+            count: frames.count - 1
+        )
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.005) {
+            token.cancel()
+        }
+
+        XCTAssertThrowsError(
+            try GradualTransitionDetector.detect(
+                in: frames,
+                edgeFlowEvidence: edgeFlowEvidence,
+                cancellationToken: token
+            )
+        ) { error in
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+    }
+
+    func testBoundaryTimeIsQuantizedFromFrameTruth() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let result = try await analyzer.analyze(
+            prepared: syntheticCache(presentationOffset: 0.01),
+            level: CutAnalysisLevel(rawValue: 10)!
+        )
+
+        XCTAssertFalse(result.boundaries.isEmpty)
+        for boundary in result.boundaries {
+            XCTAssertEqual(
+                boundary.timeSeconds,
+                Double(boundary.frame) / result.sourceFPS,
+                accuracy: 1e-12
+            )
+        }
+    }
+
+    func testGradualTransitionProgressIsMonotonicAndCompletes() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let recorder = CutProgressRecorder()
+
+        _ = try await analyzer.analyze(
+            prepared: syntheticCache(),
+            level: CutAnalysisLevel(rawValue: 10)!,
+            progress: { progress in
+                if progress.stage == .gradualTransitions {
+                    recorder.append(progress.fractionCompleted)
+                }
+            }
+        )
+
+        let fractions = recorder.values
+        XCTAssertFalse(fractions.isEmpty)
+        XCTAssertEqual(fractions.last, 1)
+        for pair in zip(fractions, fractions.dropFirst()) {
+            XCTAssertLessThanOrEqual(pair.0, pair.1)
+        }
+    }
+
     func testCancellationInterruptsLongTransitionMetricConstruction() {
         let token = CutAnalysisCancellationToken()
         let base = syntheticCache().frames[0]
@@ -155,7 +234,10 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
         }
     }
 
-    private func syntheticCache(preparedLevel: CutAnalysisLevel? = nil) -> CutAnalysisFeatureCache {
+    private func syntheticCache(
+        preparedLevel: CutAnalysisLevel? = nil,
+        presentationOffset: Double = 0
+    ) -> CutAnalysisFeatureCache {
         let cuts: [Int: Float] = [0: 0.05, 10: 0.95, 20: 0.15, 30: 0.85]
         var current: Float = 0.05
         var features: [CutFrameFeature] = []
@@ -171,7 +253,7 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
             features.append(
                 CutFrameFeature(
                     frame: frame,
-                    presentationSeconds: Double(frame) / 30,
+                    presentationSeconds: Double(frame) / 30 + presentationOffset,
                     meanLuma: current,
                     edgeEnergy: current > 0.5 ? 0.8 : 0.05,
                     lumaHistogram: lumaHistogram,
@@ -221,5 +303,22 @@ private actor BoundaryRecorder {
 
     func append(frame: Int, index: Int) {
         values.append((frame, index))
+    }
+}
+
+private final class CutProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [Double] = []
+
+    var values: [Double] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func append(_ value: Double) {
+        lock.lock()
+        storage.append(value)
+        lock.unlock()
     }
 }

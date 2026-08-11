@@ -153,9 +153,10 @@ enum CutBoundaryDetector {
         let metrics = cache.transitionMetrics
         try cancellationToken.throwIfCancelled()
         let gradualScores = Dictionary(
-            uniqueKeysWithValues: GradualTransitionDetector.detect(
+            uniqueKeysWithValues: try GradualTransitionDetector.detect(
                 in: cache.frames,
-                edgeFlowEvidence: cache.edgeFlowEvidence
+                edgeFlowEvidence: cache.edgeFlowEvidence,
+                cancellationToken: cancellationToken
             ).map {
                 ($0.midpointFrame, $0.score)
             }
@@ -256,6 +257,7 @@ enum CutBoundaryDetector {
         boundaryResolved: CutBoundaryResolvedHandler?,
         cancellationToken: CutAnalysisCancellationToken
     ) async throws -> CutBoundaryDetectionOutput {
+        try cancellationToken.throwIfCancelled()
         guard cache.frames.count >= 2 else {
             return CutBoundaryDetectionOutput(
                 boundaries: [],
@@ -331,12 +333,13 @@ enum CutBoundaryDetector {
                 )
             )
             candidates.append(
-                contentsOf: gradualTransitionCandidates(
+                contentsOf: try gradualTransitionCandidates(
                     frames: cache.frames,
                     edgeFlowEvidence: cache.edgeFlowEvidence,
                     through: level,
                     profile: profile,
-                    cancellationToken: cancellationToken
+                    cancellationToken: cancellationToken,
+                    progress: progress
                 )
             )
         }
@@ -370,9 +373,6 @@ enum CutBoundaryDetector {
                 totalFrames: cache.frames.count,
                 allowedFrames: lowerBound ... upperBound
             )
-            let frameFeature = cache.frames[
-                min(max(0, refinedCandidate.frame), cache.frames.count - 1)
-            ]
             progress?(
                 CutAnalysisProgress(
                     stage: .refining,
@@ -382,7 +382,7 @@ enum CutBoundaryDetector {
             )
             let boundary = CutBoundary(
                 frame: refinedCandidate.frame,
-                timeSeconds: frameFeature.presentationSeconds,
+                timeSeconds: Double(refinedCandidate.frame) / cache.sourceFPS,
                 kind: refinedCandidate.kind,
                 score: refinedCandidate.score,
                 minimumLevel: refinedCandidate.minimumLevel
@@ -393,7 +393,9 @@ enum CutBoundaryDetector {
             // each boundary is final when emitted. Awaiting the consumer keeps
             // app-side MainActor split application ahead of final reconciliation.
             await boundaryResolved?(boundary, index)
+            try cancellationToken.throwIfCancelled()
         }
+        try cancellationToken.throwIfCancelled()
         return CutBoundaryDetectionOutput(
             boundaries: refined,
             candidateCount: candidates.count,
@@ -1856,16 +1858,18 @@ enum CutBoundaryDetector {
         edgeFlowEvidence: [DenseEdgeFlowEvidence],
         through requestedLevel: CutAnalysisLevel,
         profile: CutAnalysisProfile,
-        cancellationToken: CutAnalysisCancellationToken
-    ) -> [CutCandidate] {
-        guard frames.count >= 9, !cancellationToken.isCancelled, !Task.isCancelled else {
-            return []
-        }
-        let intervals = GradualTransitionDetector.detect(
+        cancellationToken: CutAnalysisCancellationToken,
+        progress: CutAnalysisProgressHandler?
+    ) throws -> [CutCandidate] {
+        try cancellationToken.throwIfCancelled()
+        guard frames.count >= 9 else { return [] }
+        let intervals = try GradualTransitionDetector.detect(
             in: frames,
-            edgeFlowEvidence: edgeFlowEvidence
+            edgeFlowEvidence: edgeFlowEvidence,
+            cancellationToken: cancellationToken,
+            progress: progress
         )
-        guard !cancellationToken.isCancelled, !Task.isCancelled else { return [] }
+        try cancellationToken.throwIfCancelled()
         return intervals.compactMap { interval in
             guard let minimumLevel = minimumLevel(
                 for: interval.score,
