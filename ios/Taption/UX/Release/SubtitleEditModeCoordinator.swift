@@ -82,6 +82,8 @@ enum SubtitleEditModeCoordinator {
 }
 
 struct SubtitleEditModeSegmentPan {
+    static let interactionSource = "subtitle_frame_track_segment_pan"
+
     struct Anchor: Equatable {
         let frame: Int
         let x: CGFloat
@@ -448,6 +450,10 @@ extension SubtitleFrameTrackView {
         at location: CGPoint,
         totalFrames: Int
     ) {
+        PerformanceInteractionIntervalRecorder.shared.begin(
+            .navigation,
+            source: SubtitleEditModeSegmentPan.interactionSource
+        )
         callbacks.onUserNavigationStarted()
         context.viewportState.wrappedValue.releasePlaybackFollow()
         editModeSegmentPanLastFrame = nil
@@ -498,6 +504,10 @@ extension SubtitleFrameTrackView {
             callbacks.onFocusViewportCenterFrame(targetFrame, finished)
         }
         if finished {
+            PerformanceInteractionIntervalRecorder.shared.end(
+                .navigation,
+                source: SubtitleEditModeSegmentPan.interactionSource
+            )
             editModeSegmentPanAnchor = nil
             editModeSegmentPanLastFrame = nil
         }

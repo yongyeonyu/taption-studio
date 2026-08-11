@@ -326,6 +326,39 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("DispatchQueue.main.async"))
     }
 
+    @Test func subtitleSegmentPanKeepsRetainedSurfacesLiveThroughTerminalPublish() throws {
+        let source = try sourceFile(
+            "Taption/UX/Release/SubtitleEditModeCoordinator.swift"
+        )
+        let begin = try sourceSlice(
+            source,
+            from: "func beginSubtitleEditModeSegmentPan(",
+            to: "func updateSubtitleEditModeSegmentPan("
+        )
+        let update = try sourceSlice(
+            source,
+            from: "func updateSubtitleEditModeSegmentPan(",
+            to: "\n    }\n}"
+        )
+
+        try expect(
+            "PerformanceInteractionIntervalRecorder.shared.begin(",
+            before: "callbacks.onUserNavigationStarted()",
+            in: begin
+        )
+        #expect(begin.contains(
+            "source: SubtitleEditModeSegmentPan.interactionSource"
+        ))
+        try expect(
+            "callbacks.onFocusViewportCenterFrame(targetFrame, finished)",
+            before: "PerformanceInteractionIntervalRecorder.shared.end(",
+            in: update
+        )
+        #expect(update.contains(
+            "source: SubtitleEditModeSegmentPan.interactionSource"
+        ))
+    }
+
     private func sourceFile(_ relativePath: String) throws -> String {
         let testFileURL = URL(fileURLWithPath: #filePath)
         let iosRoot = testFileURL
