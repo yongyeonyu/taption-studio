@@ -120,59 +120,54 @@ item when its outcome is complete. Git retains completed history.
 
 ## Bug
 
-### BUG-002 — Improve similar-speaker separation
+### BUG-002 — Physically close similar-speaker A/B quality
 
-- Reproduce the two-similar-female-voice failure on representative audio and
-  compare current separation confidence, cluster score, minority-window share
-  and FluidAudio versus built-in routing before changing the diarization policy.
+- The source and simulator lane is complete: the device harness requires an
+  explicit built-in or FluidAudio engine and paired ground truth, records full
+  engine/model provenance, scores speaker ids after permutation matching,
+  requires complete labeled-sample coverage, preserves canonical subtitle
+  truth and cancels a timed-out run. Do not replace these gates with a selected
+  model label or an arbitrary accuracy threshold.
+- Run both engines on the same representative two-similar-voice media and
+  labeled sidecar on one candidate SHA/build. Retain the logs and compare
+  separation confidence, cluster scores, minority-window share, assigned and
+  unassigned samples, permutation-invariant accuracy, false merges/splits,
+  elapsed time, memory and thermal state.
+- Close this item only when each log proves the requested engine actually ran,
+  ground-truth measurement is complete, subtitle text/order/ids/timing remain
+  exact and the representative failure is characterized well enough to accept
+  the current policy or approve a separate policy change.
 
-### BUG-003 — Reconcile reopened-project video-info diagnostics
+### BUG-003 — Physically close reopened-project video-info diagnostics
 
-- Source check on current `main`: the visual popup path is already repaired by
-  `VideoInfoSourceMetadataStore` and `VideoTimelinePopupViews`, which load
-  source metadata when the reopened presentation has no technical details.
-  The diagnostic path is **not** repaired: `ContentViewModel.openVideoInfo()`
-  (`ios/Taption/UI/Release/ContentViewModel.swift`) still logs
-  `videoState.details`, while the project-reopen paths in
-  `ContentViewModel+AISSProjectOpen.swift` and
-  `ContentViewModel+MediaMetadata.swift` intentionally rebuild a presentation
-  with empty details. The existing reopen test documents this exact mismatch
-  and only proves the popup's later source load.
-- Keep project-open behavior unchanged, but make the event use the same resolved
-  source metadata as the visible card, or emit one explicit pending/unknown
-  event followed by one reconciled event after the source load. Do not emit a
-  misleading `status=ok` row containing the stale empty snapshot.
-- Add a reopened-project-focused test that asserts the `video_info_opened`
-  fields (or the documented pending/reconciled pair) agree with the popup source
-  metadata. Remove this item only after source proof and a fresh log confirm the
-  fix on the current candidate; the current source does not justify marking it
-  complete.
+- The source and simulator lane is complete: an unread reopened presentation
+  emits `video_info_opened` as pending, then one
+  `video_info_metadata_reconciled` event from the exact displayed rows. Missing
+  source references fail closed as unavailable, and dismissing during a read can
+  restart without leaving the popup on `Checking…`. Public diagnostics mask the
+  displayed-row payload and exact location while internal device proof keeps
+  the values needed for comparison.
+- Reopen a representative saved project on the installed iPad candidate and
+  compare the visible container, codec, bitrate, pixel/color, HDR and audio rows
+  with the reconciled event from the same popup session. Also dismiss during one
+  read, reopen and confirm the metadata settles exactly once.
+- Close this item only after a fresh same-candidate log proves there is no stale
+  `status=ok` empty snapshot, no indefinite pending state and no disagreement
+  between the visible rows and recorded snapshot.
 
-### BUG-004 — Unify the Learning popup presentation
+### BUG-004 — Physically close the unified Learning popup
 
-- The presentation route is already shared: `EditorSettingsPopupView` closes
-  settings and sets the Learning state, and `EditorCanvasView` presents
-  `SubtitleLearningHostView` in the in-canvas overlay family. The shared
-  `.taptionMainScreenPopupChrome` is also covered by
-  `TaptionStudioSoftVisualSystemTests`; this is no longer a routing task.
-- Remaining work is a single size/style contract. `SubtitleLearningHostView`
-  currently resolves `PopupViewportPolicy.panelSize` from the regular
-  `EditorSettingsPopupView.Metrics.regularPopupWidth/Height` (640x560), while
-  Settings resolves compact and regular metrics separately. Centralize the
-  preferred width/height, panel inset, stack spacing, header/footer heights,
-  scroll budget, safe-area handling, scrim, corner radius, border, shadow,
-  title/button typography, close affordance and control height in one popup
-  metrics owner used by both paths. Compact iPhone/iPad-width behavior must not
-  silently fall back to the regular Learning size.
-- Owners to update or review: `SubtitleLearningHostView.swift`,
-  `EditorSettingsPopupView.swift`, `EditorSettingsPopupComponents.swift`,
-  `PopupViewportPolicy.swift` and `TaptionControlMetrics.swift`. Preserve all
-  Learning actions, state, accessibility identifiers and shared iPad/iPhone
-  behavior.
-- Add source/layout tests for compact and regular resolved sizes and shared
-  chrome, plus simulator host smoke and one physical iPad/iPhone visual check.
-  Do not close this item until the two popups have the same measured panel
-  geometry and chrome, not merely the same modifier name.
+- The source and simulator lane is complete: Settings and Learning consume one
+  `PrimaryEditorPopupLayout` contract for compact/regular size, panel inset,
+  stack density, header/footer geometry, scroll budget and shared scrim/chrome.
+  Focused layout, source and host tests preserve Learning actions, state and
+  accessibility routing.
+- On the same candidate, open Settings and Learning on one physical iPad and
+  iPhone. Compare their measured panel geometry and chrome within each device
+  class; verify rotation/compact constraints, scroll-to-last-row reachability,
+  footer clearance, close control, tap targets and keyboard/safe-area behavior.
+- Close this item only when the physical pair has matching geometry and chrome
+  without clipped content or a regular-size fallback on compact width.
 
 ## Performance
 

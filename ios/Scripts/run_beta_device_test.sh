@@ -201,6 +201,18 @@ if [[ "$REQUIRE_SPEAKER_GROUND_TRUTH" != "0" && "$REQUIRE_SPEAKER_GROUND_TRUTH" 
   echo "REQUIRE_SPEAKER_GROUND_TRUTH must be 0 or 1." >&2
   exit 2
 fi
+if [[ "$STAGE_PAIRED_SUBTITLE" != "0" && "$STAGE_PAIRED_SUBTITLE" != "1" ]]; then
+  echo "STAGE_PAIRED_SUBTITLE must be 0 or 1." >&2
+  exit 2
+fi
+if [[ "$REQUIRE_SPEAKER_GROUND_TRUTH" == "1" && -z "$SPEAKER_DIARIZATION_ENGINE" ]]; then
+  echo "REQUIRE_SPEAKER_GROUND_TRUTH=1 requires an explicit SPEAKER_DIARIZATION_ENGINE." >&2
+  exit 2
+fi
+if [[ "$REQUIRE_SPEAKER_GROUND_TRUTH" == "1" && "$STAGE_PAIRED_SUBTITLE" != "1" ]]; then
+  echo "REQUIRE_SPEAKER_GROUND_TRUTH=1 requires STAGE_PAIRED_SUBTITLE=1." >&2
+  exit 2
+fi
 if [[ "$NLE_RENDER_SPINE" != "0" && "$NLE_RENDER_SPINE" != "1" ]]; then
   echo "AISS_NLE_RENDER_SPINE must be 0 or 1." >&2
   exit 2

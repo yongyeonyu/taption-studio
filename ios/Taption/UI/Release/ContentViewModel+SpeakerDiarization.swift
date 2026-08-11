@@ -224,11 +224,29 @@ extension ContentViewModel {
                 "engine_package_version": .string(
                     effectiveEngineDescriptor?.packageVersion ?? ""
                 ),
+                "engine_package_revision": .string(
+                    effectiveEngineDescriptor?.packageRevision ?? ""
+                ),
+                "engine_artifact_checksum_algorithm": .string(
+                    effectiveEngineDescriptor?.checksumAlgorithm ?? ""
+                ),
+                "engine_artifact_sha256": .string(
+                    effectiveEngineDescriptor?.checksum ?? ""
+                ),
                 "engine_model_license": .string(
                     effectiveEngineDescriptor?.modelLicense ?? ""
                 ),
+                "engine_code_license": .string(
+                    effectiveEngineDescriptor?.codeLicense ?? ""
+                ),
                 "engine_artifact_source": .string(
                     effectiveEngineDescriptor?.artifactSourceURL ?? ""
+                ),
+                "engine_requires_attribution_notice": .bool(
+                    effectiveEngineDescriptor?.requiresAttributionNotice ?? false
+                ),
+                "engine_runtime_bound": .bool(
+                    effectiveEngineDescriptor?.isRuntimeBound ?? false
                 ),
                 "cloud_upload": .bool(false),
                 "maximum_speakers": .int(OnDeviceSpeakerDiarizer.maximumSpeakerCount),

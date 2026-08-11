@@ -203,6 +203,27 @@ nonisolated enum SpeakerDiarizationQualityEvaluator {
             }
         }
     }
+
+    /// Speaker recognition may change only speaker attribution. Every other
+    /// subtitle field is canonical project truth and must remain byte-for-byte
+    /// and order-for-order stable across the run.
+    static func canonicalSubtitleTruthIsPreserved(
+        expectedSubtitles: [SubtitleSegment],
+        actualSubtitles: [SubtitleSegment]
+    ) -> Bool {
+        guard expectedSubtitles.count == actualSubtitles.count else { return false }
+        return zip(expectedSubtitles, actualSubtitles).allSatisfy { expected, actual in
+            expected.id == actual.id
+                && expected.index == actual.index
+                && expected.start == actual.start
+                && expected.end == actual.end
+                && expected.text == actual.text
+                && expected.speakerAvatarLinePerformances
+                    == actual.speakerAvatarLinePerformances
+                && expected.isGap == actual.isGap
+                && expected.source == actual.source
+        }
+    }
 }
 
 nonisolated struct SpeakerDiarizationRunEvidence: Equatable, Sendable {

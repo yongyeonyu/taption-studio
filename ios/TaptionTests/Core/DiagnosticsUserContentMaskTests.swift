@@ -65,6 +65,8 @@ struct DiagnosticsUserContentMaskTests {
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "title", value: "x") == .displayName)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "chapter_title", value: "x") == .text)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "merged_text", value: "x") == .text)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "displayed_rows", value: "[]") == .text)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "location", value: "37.3, -122.0") == .text)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "video_path", value: "/a/b.mp4") == .path)
     }
 
@@ -91,6 +93,8 @@ struct DiagnosticsUserContentMaskTests {
             "filename": .string("여행영상.mp4"),
             "source_name": .string("여행 프로젝트"),
             "chapter_title": .string("오프닝"),
+            "displayed_rows": .string("[{\"rowID\":\"file\",\"value\":\"가족여행.mp4\"}]"),
+            "location": .string("37.33490, -122.00902 | 12.5m"),
             "video_path": .string("/var/mobile/여행영상.mp4"),
             "segment_count": .int(12),
             "status": .string("ok"),
@@ -101,13 +105,18 @@ struct DiagnosticsUserContentMaskTests {
         #expect(masked["segment_count"] == .int(12))
         #expect(masked["status"] == .string("ok"))
         #expect(masked["merges_identical_adjacent_text"] == .bool(true))
-        for key in ["filename", "source_name", "chapter_title", "video_path"] {
+        for key in [
+            "filename", "source_name", "chapter_title", "displayed_rows",
+            "location", "video_path"
+        ] {
             guard case let .string(value) = masked[key] else {
                 Issue.record("\(key) missing")
                 continue
             }
             #expect(!value.contains("여행"))
             #expect(!value.contains("오프닝"))
+            #expect(!value.contains("가족"))
+            #expect(!value.contains("37.33490"))
         }
         #expect(masked["filename"] == .string(DiagnosticsUserContentMask.filename("여행영상.mp4")))
     }

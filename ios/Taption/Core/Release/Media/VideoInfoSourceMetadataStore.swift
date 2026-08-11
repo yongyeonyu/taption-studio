@@ -72,7 +72,7 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
         _ references: [VideoInfoUsedSourceReference],
         reconciliationSnapshot: (([String: VideoInfoSourceMetadataEntry]) -> VideoInfoDiagnosticSnapshot)? = nil
     ) {
-        if self.reconciliationSnapshot == nil {
+        if reconciliationSnapshot != nil {
             self.reconciliationSnapshot = reconciliationSnapshot
         }
         for reference in references {
@@ -110,10 +110,17 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
     }
 
     func cancelPendingLoads() {
+        let cancelledKeys = Set(loadTasks.keys)
         for task in loadTasks.values {
             task.cancel()
         }
+        for key in cancelledKeys {
+            entries[key] = nil
+        }
         loadTasks.removeAll()
+        requestedReferences.removeAll()
+        didLogLoadDiagnostic = false
+        reconciliationSnapshot = nil
     }
 
     /// One bounded row per popup, emitted once every requested source has
@@ -230,7 +237,7 @@ final class VideoInfoSourceMetadataStore: ObservableObject {
 
 /// Security-scoped lease for a file the user picked from Files. Photos runtime
 /// assets and non-file references need none, so the lease is a no-op for them.
-private struct SecurityScopedSourceAccess {
+private nonisolated struct SecurityScopedSourceAccess {
     private let url: URL?
     private let didAccess: Bool
 

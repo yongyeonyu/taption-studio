@@ -109,7 +109,8 @@ struct DiagnosticsUserContentMaskingSourceTests {
             "bridge_filename", "cached_filename", "proxy_filename", "output_filename",
             "zip_filename", "source_name", "source_names", "display_name",
             "display_title", "project", "project_title", "title",
-            "chapter_title", "merged_text", "first_subtitle_text"
+            "chapter_title", "merged_text", "first_subtitle_text",
+            "displayed_rows", "location"
         ]
         for key in knownKeys {
             #expect(

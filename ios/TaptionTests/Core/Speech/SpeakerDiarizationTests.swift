@@ -104,6 +104,83 @@ struct SpeakerDiarizationTests {
         )
     }
 
+    @Test func canonicalSubtitleTruthAllowsOnlySpeakerAssignmentChanges() {
+        let original = [
+            SubtitleSegment(
+                id: UUID(),
+                index: 1,
+                start: 0.5,
+                end: 2.25,
+                text: "First line",
+                speaker: "00",
+                source: "fixture"
+            ),
+            SubtitleSegment(
+                id: UUID(),
+                index: 2,
+                start: 2.5,
+                end: 4.0,
+                text: "Second line",
+                speaker: "01",
+                source: "fixture"
+            )
+        ]
+        let reassigned = [
+            original[0].updatingSpeaker("01"),
+            original[1].updatingSpeaker("00")
+        ]
+
+        #expect(
+            SpeakerDiarizationQualityEvaluator.canonicalSubtitleTruthIsPreserved(
+                expectedSubtitles: original,
+                actualSubtitles: reassigned
+            )
+        )
+    }
+
+    @Test func canonicalSubtitleTruthRejectsDroppedRetimedReorderedOrRewrittenRows() {
+        let first = SubtitleSegment(
+            id: UUID(),
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "First",
+            source: "fixture"
+        )
+        let second = SubtitleSegment(
+            id: UUID(),
+            index: 2,
+            start: 2,
+            end: 4,
+            text: "Second",
+            source: "fixture"
+        )
+        let expected = [first, second]
+        let retimed = SubtitleSegment(
+            id: first.id,
+            index: first.index,
+            start: 0.25,
+            end: first.end,
+            text: first.text,
+            source: first.source
+        )
+        let rewritten = first.updatingText("Changed")
+
+        for actual in [
+            [first],
+            [second, first],
+            [retimed, second],
+            [rewritten, second]
+        ] {
+            #expect(
+                !SpeakerDiarizationQualityEvaluator.canonicalSubtitleTruthIsPreserved(
+                    expectedSubtitles: expected,
+                    actualSubtitles: actual
+                )
+            )
+        }
+    }
+
     @Test func videoAnalysisPopupIncludesSpeakerRecognitionTab() {
         #expect(WaveformVADRunPopupView.Tab.allCases.contains(.speaker))
     }

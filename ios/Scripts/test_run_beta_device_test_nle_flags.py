@@ -151,6 +151,7 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
 
     def test_speaker_ab_engine_and_ground_truth_gate_are_forwarded(self) -> None:
         flags = resolve_flags(
+            SUBTITLE_PATH="/tmp/paired.srt",
             SPEAKER_DIARIZATION_ENGINE="fluidaudio_pyannote_community_1",
             REQUIRE_SPEAKER_GROUND_TRUTH="1",
         )
@@ -159,6 +160,40 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "fluidaudio_pyannote_community_1",
         )
         self.assertEqual(flags["REQUIRE_SPEAKER_GROUND_TRUTH"], "1")
+
+    def test_strict_speaker_ground_truth_requires_explicit_engine(self) -> None:
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "SUBTITLE_PATH": "/tmp/paired.srt",
+                "REQUIRE_SPEAKER_GROUND_TRUTH": "1",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("requires an explicit SPEAKER_DIARIZATION_ENGINE", completed.stderr)
+
+    def test_strict_speaker_ground_truth_requires_paired_subtitle_staging(self) -> None:
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "SUBTITLE_PATH": "/tmp/paired.srt",
+                "STAGE_PAIRED_SUBTITLE": "0",
+                "SPEAKER_DIARIZATION_ENGINE": "on_device_acoustic_window_cluster_v2",
+                "REQUIRE_SPEAKER_GROUND_TRUTH": "1",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("requires STAGE_PAIRED_SUBTITLE=1", completed.stderr)
 
     def test_invalid_speaker_ab_configuration_fails_closed(self) -> None:
         for environment, message in (

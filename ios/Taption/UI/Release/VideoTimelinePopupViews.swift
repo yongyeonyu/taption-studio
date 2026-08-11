@@ -161,7 +161,7 @@ struct VideoInfoDetailPopupView: View {
             )
             sourceMetadataStore.load(
                 resolveSourceReferences(),
-                reconciliationSnapshot: { entries in
+                reconciliationSnapshot: { [videoState, nleTimelineClips] entries in
                     videoState.videoInfoDiagnosticSnapshot(
                         for: nleTimelineClips,
                         sourceMetadata: entries

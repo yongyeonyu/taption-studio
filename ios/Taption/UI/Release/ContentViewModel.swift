@@ -3241,6 +3241,11 @@ final class ContentViewModel: ObservableObject {
             fields["source_count"] = .int(sourceReferences.count)
             fields["metadata_status"] = .string("pending")
             fields["status"] = .string("pending")
+        } else if videoState.hasUnreadSourceDetails {
+            fields["source_count"] = .int(0)
+            fields["metadata_status"] = .string("unavailable")
+            fields["reason"] = .string("no_source_reference")
+            fields["status"] = .string("unavailable")
         } else {
             fields.merge(
                 [

@@ -100,6 +100,13 @@ enum DiagnosticsUserContentMaskPolicy {
     ]
 
     static func rule(forKey key: String, value: String) -> Rule? {
+        // `displayed_rows` is a JSON projection of a popup and can embed the
+        // source filename and location inside its value. `location` carries the
+        // media's exact coordinates. Keep both exact for internal device proof,
+        // but treat them as opaque user content in public diagnostics.
+        if key == "displayed_rows" || key == "location" {
+            return .text
+        }
         if key == "filename" || key.hasSuffix("_filename")
             || key == "filenames" || key.hasSuffix("_filenames") {
             return .filename

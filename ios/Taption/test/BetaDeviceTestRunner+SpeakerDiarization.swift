@@ -34,6 +34,8 @@ extension ContentViewModel {
         let engineDescriptor = SpeakerDiarizationEngineCatalog.descriptor(
             for: effectiveEngine
         )
+        let engineSelectionExplicit = !configuration.requiresSpeakerDiarizationGroundTruth
+            || configuration.speakerDiarizationEngine != nil
 
         var startedFields = betaDeviceTestFields(configuration: configuration)
         startedFields["workflow"] = .string("speaker_diarization")
@@ -52,9 +54,31 @@ extension ContentViewModel {
         startedFields["engine_package_version"] = .string(
             engineDescriptor?.packageVersion ?? ""
         )
+        startedFields["engine_package_revision"] = .string(
+            engineDescriptor?.packageRevision ?? ""
+        )
+        startedFields["engine_artifact_checksum_algorithm"] = .string(
+            engineDescriptor?.checksumAlgorithm ?? ""
+        )
+        startedFields["engine_artifact_sha256"] = .string(
+            engineDescriptor?.checksum ?? ""
+        )
         startedFields["engine_model_license"] = .string(
             engineDescriptor?.modelLicense ?? ""
         )
+        startedFields["engine_code_license"] = .string(
+            engineDescriptor?.codeLicense ?? ""
+        )
+        startedFields["engine_artifact_source"] = .string(
+            engineDescriptor?.artifactSourceURL ?? ""
+        )
+        startedFields["engine_requires_attribution_notice"] = .bool(
+            engineDescriptor?.requiresAttributionNotice ?? false
+        )
+        startedFields["engine_runtime_bound"] = .bool(
+            engineDescriptor?.isRuntimeBound ?? false
+        )
+        startedFields["engine_selection_explicit"] = .bool(engineSelectionExplicit)
         startedFields["requires_ground_truth"] = .bool(
             configuration.requiresSpeakerDiarizationGroundTruth
         )
@@ -62,6 +86,17 @@ extension ContentViewModel {
         startedFields["status"] = .string("running")
         logAutomation("beta_device_test_speaker_diarization_started", fields: startedFields)
         proofLogger.log("beta_device_test_speaker_diarization_started", fields: startedFields)
+        logBetaDeviceTestAssertion(
+            "speaker_diarization_engine_selection_explicit",
+            passed: engineSelectionExplicit,
+            fields: [
+                "requested_engine": .string(requestedEngine.rawValue),
+                "ground_truth_required": .bool(
+                    configuration.requiresSpeakerDiarizationGroundTruth
+                )
+            ],
+            proofLogger: proofLogger
+        )
 
         clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
         let mediaMetadata = await betaDeviceTestMediaMetadata(for: configuration)
@@ -119,6 +154,11 @@ extension ContentViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
 
+        let timedOut = speakerDiarizationTask != nil
+        if timedOut {
+            cancelSpeakerDiarization(reason: "beta_device_test_timeout")
+        }
+
         let completed = didStart
             && speakerDiarizationTask == nil
             && speakerDiarizationProgress == nil
@@ -132,6 +172,11 @@ extension ContentViewModel {
         let outputEnd = outputSubtitles.map(\.end).max() ?? 0
         let timingEnvelopePreserved = abs(outputStart - sourceStart) < 0.000_001
             && abs(outputEnd - sourceEnd) < 0.000_001
+        let canonicalSubtitleTruthPreserved = SpeakerDiarizationQualityEvaluator
+            .canonicalSubtitleTruthIsPreserved(
+                expectedSubtitles: sourceSubtitles,
+                actualSubtitles: outputSubtitles
+            )
         let speakerIDs = Set(outputSubtitles.compactMap {
             SpeakerPresentation.normalizedID($0.speaker)
         })
@@ -157,9 +202,13 @@ extension ContentViewModel {
         let groundTruthMeasurementReady = qualityMetrics.map {
             $0.labeledSampleCount > 0 && $0.expectedSpeakerCount >= 2
         } ?? false
+        let groundTruthMeasurementComplete = qualityMetrics.map {
+            $0.assignedSampleCount == $0.labeledSampleCount
+                && $0.unassignedSampleCount == 0
+        } ?? false
         let groundTruthRequirementPassed = configuration
             .requiresSpeakerDiarizationGroundTruth
-                ? groundTruthMeasurementReady
+                ? groundTruthMeasurementReady && groundTruthMeasurementComplete
                 : true
 
         var qualityFields: [String: AutomationLogValue] = [
@@ -171,6 +220,8 @@ extension ContentViewModel {
             ),
             "ground_truth_status": .string(groundTruth.status),
             "ground_truth_measurement_ready": .bool(groundTruthMeasurementReady),
+            "ground_truth_measurement_complete": .bool(groundTruthMeasurementComplete),
+            "quality_threshold_applied": .bool(false),
             "ground_truth_sidecar_filename": .string(groundTruth.sidecarFilename)
         ]
         if let qualityMetrics {
@@ -219,11 +270,13 @@ extension ContentViewModel {
         )
 
         let passed = fixtureContractPassed
+            && engineSelectionExplicit
             && engineOverrideHonored
             && completed
             && observedProgress
             && speakerDiarizationLastRunEvidence != nil
             && timingEnvelopePreserved
+            && canonicalSubtitleTruthPreserved
             && everyOutputAssigned
             && speakerRangeValid
             && groundTruthRequirementPassed
@@ -233,6 +286,7 @@ extension ContentViewModel {
             passed: completed && observedProgress && everyOutputAssigned && speakerRangeValid,
             fields: [
                 "did_start": .bool(didStart),
+                "timed_out": .bool(timedOut),
                 "observed_progress": .bool(observedProgress),
                 "completed": .bool(completed),
                 "speaker_ids": .string(speakerIDs.sorted().joined(separator: ",")),
@@ -254,6 +308,16 @@ extension ContentViewModel {
             ],
             proofLogger: proofLogger
         )
+        logBetaDeviceTestAssertion(
+            "speaker_diarization_subtitle_truth_preserved",
+            passed: canonicalSubtitleTruthPreserved,
+            fields: [
+                "subtitle_count_before": .int(sourceSubtitles.count),
+                "subtitle_count_after": .int(outputSubtitles.count),
+                "allows_only": .string("speaker_and_speaker_line_assignments")
+            ],
+            proofLogger: proofLogger
+        )
 
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("speaker_diarization")
@@ -269,9 +333,16 @@ extension ContentViewModel {
         completedFields["speaker_ids"] = .string(speakerIDs.sorted().joined(separator: ","))
         completedFields["speaker_count"] = .int(speakerIDs.count)
         completedFields["observed_progress"] = .bool(observedProgress)
+        completedFields["timed_out"] = .bool(timedOut)
         completedFields["timing_envelope_preserved"] = .bool(timingEnvelopePreserved)
+        completedFields["subtitle_truth_preserved"] = .bool(
+            canonicalSubtitleTruthPreserved
+        )
         completedFields["ground_truth_measurement_ready"] = .bool(
             groundTruthMeasurementReady
+        )
+        completedFields["ground_truth_measurement_complete"] = .bool(
+            groundTruthMeasurementComplete
         )
         if let qualityMetrics {
             completedFields["permutation_invariant_accuracy"] = .double(

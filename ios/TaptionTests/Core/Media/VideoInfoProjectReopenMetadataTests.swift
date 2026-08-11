@@ -104,6 +104,43 @@ struct VideoInfoProjectReopenMetadataTests {
         #expect(rows.first { $0.id == "fps" }?.value == "60 fps")
     }
 
+    @Test func cancelledPopupLoadCanRestartInsteadOfCheckingForever() async throws {
+        let url = try await VideoInfoMetadataFieldResolutionTests.writeH264Fixture(
+            name: "video_info_cancel_reload"
+        )
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let state = Self.reopenedProjectState()
+        let clip = Self.clip(sourceURL: url)
+        let key = VideoPresentationState.usedVideoSourceKey(for: clip)
+        let recorder = AutomationEventRecorder()
+        let store = VideoInfoSourceMetadataStore(
+            log: { event, fields in recorder.append(event, fields: fields) }
+        )
+        let references = state.usedVideoSourceReferences(for: [clip])
+
+        store.load(references)
+        #expect(store.entries[key] == .loading)
+        store.cancelPendingLoads()
+        #expect(store.entries[key] == nil)
+
+        store.load(
+            references,
+            reconciliationSnapshot: { entries in
+                state.videoInfoDiagnosticSnapshot(for: [clip], sourceMetadata: entries)
+            }
+        )
+        try await Self.waitForLoadedEntry(in: store, key: key)
+        try await Self.waitForDiagnostic(in: recorder, event: "video_info_metadata_reconciled")
+
+        #expect(recorder.events.filter { $0.0 == "video_info_metadata_reconciled" }.count == 1)
+        guard case .loaded(let details) = try #require(store.entries[key]) else {
+            Issue.record("restarted metadata load did not settle")
+            return
+        }
+        #expect(details.codec?.contains("H.264") == true)
+    }
+
     @Test func reopenedProjectLogsPendingThenTheExactDisplayedMetadataSnapshot() async throws {
         let url = try await VideoInfoMetadataFieldResolutionTests.writeH264Fixture(
             name: "video_info_reconciled"

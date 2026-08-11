@@ -693,6 +693,36 @@ extension ContentViewModelTests {
         #expect(recorder.events.last?.1["status"] == .string("ok"))
     }
 
+    @Test func openingUnreadVideoInfoWithoutASourceReferenceFailsClosed() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "unresolved.mp4",
+            details: .empty
+        )
+        model.nleTimelineClips = []
+
+        model.openVideoInfo()
+
+        let fields = recorder.events.last?.1
+        #expect(recorder.events.last?.0 == "video_info_opened")
+        #expect(fields?["source_count"] == .int(0))
+        #expect(fields?["metadata_status"] == .string("unavailable"))
+        #expect(fields?["status"] == .string("unavailable"))
+        #expect(fields?["reason"] == .string("no_source_reference"))
+        #expect(fields?["codec"] == nil)
+        #expect(fields?["container"] == nil)
+        #expect(fields?["displayed_rows"] == nil)
+    }
+
     @Test func updateSubtitleTimingReplacesMatchingSegmentAndClampsEnd() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[0].id
