@@ -284,11 +284,13 @@ private final class SubtitleTimelineGPUResidentPageCache: ObservableObject {
         hitTestOverlayPreserved: Bool,
         isEnabled: Bool,
         retainedPageResolution: TimelineRetainedContentLayerResolution? = nil,
-        residentViewportCount: CGFloat =
-            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
+        residentViewportCount: CGFloat? = nil
     ) -> SegmentTimelineViewportLayerClipDiagnostics {
         let resolvedResidentViewportCount = retainedPageResolution?
-            .residentViewportCount ?? residentViewportCount
+            .residentViewportCount
+            ?? residentViewportCount
+            ?? AdaptiveRetainedPageCapacityPolicy
+                .currentResidentViewportCount()
         let padding = isEnabled
             ? SegmentTimelineGPUResidentPagePolicy.paddingViewportCount(
                 residentViewportCount: resolvedResidentViewportCount
@@ -2565,11 +2567,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 sourceFullWidthTimelineLayerCount: 4,
                 clippedTimelineLayerCount: 4,
                 hitTestOverlayPreserved: true,
-                isEnabled: SegmentTimelineGPUResidentPagePolicy.resolvedPaddingViewportCount(
-                    renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
-                    retainedPresentationProven: TimelineRenderSpinePolicy
-                        .retainedPlayheadPresentationProven
-                ) > 0,
+                isEnabled: TimelineRenderSpinePolicy.isEnabled
+                    && TimelineRenderSpinePolicy
+                        .retainedPlayheadPresentationProven,
                 retainedPageResolution: layout.retainedPageResolution
             )
             // 668: the clipping window's origin is subtracted from every rect
@@ -4559,6 +4559,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
                     visibleLayoutPrecomputeDiagnostics: visibleLayoutResolution.diagnostics,
+                    retainedPageResolution: layout.retainedPageResolution,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -4706,6 +4707,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
                     visibleLayoutPrecomputeDiagnostics: visibleLayoutResolution.diagnostics,
+                    retainedPageResolution: layout.retainedPageResolution,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -4737,6 +4739,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
                     visibleLayoutPrecomputeDiagnostics: visibleLayoutResolution.diagnostics,
+                    retainedPageResolution: layout.retainedPageResolution,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -5344,6 +5347,7 @@ struct SubtitleFrameTrackView: View, Equatable {
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics,
         viewportStaticFillSurfacePruningDiagnostics: SegmentTimelineViewportStaticFillSurfacePruningDiagnostics,
         visibleLayoutPrecomputeDiagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics,
+        retainedPageResolution: TimelineRetainedContentLayerResolution?,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -5360,9 +5364,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             forSourceFPS: sourceFPS,
             displayFPS: displayFPS
         )
-        AutomationLogger.shared.log(
-            "timeline_render_packet_sample",
-            fields: SegmentTimelineRenderPacketDiagnostics.fields(
+        var fields = SegmentTimelineRenderPacketDiagnostics.fields(
                 reason: reason,
                 sampleIndex: renderPacketSampleCount,
                 renderBlocks: renderBlocks,
@@ -5396,6 +5398,21 @@ struct SubtitleFrameTrackView: View, Equatable {
                 visibleLayoutPrecomputeDiagnostics: visibleLayoutPrecomputeDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
+        fields["gpu_retained_page_generation"] = .int(
+            Int(clamping: retainedPageResolution?.generation ?? 0)
+        )
+        fields["gpu_retained_frame_lower"] = .int(
+            retainedPageResolution?.frameRange.lowerBound ?? -1
+        )
+        fields["gpu_retained_frame_upper"] = .int(
+            retainedPageResolution?.frameRange.upperBound ?? -1
+        )
+        fields["gpu_retained_viewport_count"] = .double(
+            Double(retainedPageResolution?.residentViewportCount ?? 0)
+        )
+        AutomationLogger.shared.log(
+            "timeline_render_packet_sample",
+            fields: fields
         )
     }
 

@@ -1328,32 +1328,66 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         XCTAssertEqual(WaveformSurfaceStatePolicy.sessionRecordCap, 400)
     }
 
-    /// The atomicity field: a page re-placed while a gesture holds the retained
-    /// host frozen advances the raster generation without advancing the placed
-    /// one, and that is `placed_stale=true`.
-    func testPlacedStaleMarksAPageReplacedWhileTheRasterIsHeld() {
+    /// `placed_stale` follows the packet the retained host actually accepted,
+    /// not an inference from whether an interaction happened to be active.
+    func testInstalledHostPacketOwnsPlacedStaleTruth() {
         let ledger = WaveformSurfaceStateLedger()
         ledger.recordRetainedPage(
             originX: 4_400,
-            width: 4_000,
-            residentViewportCount: 4,
+            width: 10_000,
+            residentViewportCount: 10,
             direction: .stationary,
+            retainedPageGeneration: 1,
+            retainedFrameRange: 0...399,
             contentOffsetX: -5_900,
             viewportWidth: 1_000,
             contentWidth: 100_000,
             isInteractionActive: false,
             now: 100
         )
-        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertTrue(
+            ledger.snapshot.placedStale,
+            "a resolved candidate is pending until the host installs it"
+        )
         XCTAssertEqual(ledger.snapshot.rasterGeneration, 1)
         XCTAssertEqual(ledger.snapshot.uncoveredViewportRatio, 0)
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "waveform-host-a",
+                installationPermitted: true,
+                configurationAccepted: false,
+                retainedPageGeneration: 1,
+                retainedFrameRange: 0...399,
+                ledger: ledger,
+                now: 100.005
+            )
+        XCTAssertTrue(ledger.snapshot.placedStale)
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "waveform-host-a",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 1,
+                retainedFrameRange: 0...399,
+                ledger: ledger,
+                now: 100.01
+            )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.placedGeneration, 1)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 1)
+        XCTAssertEqual(ledger.snapshot.installedRetainedFrameLower, 0)
+        XCTAssertEqual(ledger.snapshot.installedRetainedFrameUpper, 399)
 
         // Same page, live drag: no new raster, nothing goes stale.
         ledger.recordRetainedPage(
             originX: 4_400,
-            width: 4_000,
-            residentViewportCount: 4,
+            width: 10_000,
+            residentViewportCount: 10,
             direction: .stationary,
+            retainedPageGeneration: 1,
+            retainedFrameRange: 0...399,
             contentOffsetX: -6_100,
             viewportWidth: 1_000,
             contentWidth: 100_000,
@@ -1362,12 +1396,15 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
         XCTAssertFalse(ledger.snapshot.placedStale)
 
-        // Page re-placed mid-gesture: the defect this batch removes.
+        // An ordinary same-capacity pinch candidate is blocked by the host and
+        // therefore stays stale with the previously installed packet.
         ledger.recordRetainedPage(
             originX: 5_400,
-            width: 4_000,
-            residentViewportCount: 4,
+            width: 10_000,
+            residentViewportCount: 10,
             direction: .towardLaterFrames,
+            retainedPageGeneration: 2,
+            retainedFrameRange: 100...499,
             contentOffsetX: -6_400,
             viewportWidth: 1_000,
             contentWidth: 100_000,
@@ -1377,25 +1414,251 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         XCTAssertTrue(ledger.snapshot.placedStale)
         XCTAssertEqual(ledger.snapshot.rasterGeneration, 2)
         XCTAssertEqual(ledger.snapshot.placedGeneration, 1)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 1)
+        let blockedPinchInstall = TimelineRetainedPageUpdatePolicy
+            .permitsInstall(
+                pinchInputIsActive: true,
+                currentResidentViewportCount: 10,
+                candidateResidentViewportCount: 10
+            )
+        XCTAssertFalse(blockedPinchInstall)
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "waveform-host-a",
+                installationPermitted: blockedPinchInstall,
+                configurationAccepted: true,
+                retainedPageGeneration: 2,
+                retainedFrameRange: 100...499,
+                ledger: ledger,
+                now: 100.205
+            )
+        XCTAssertTrue(
+            ledger.snapshot.placedStale,
+            "a policy-blocked host cannot acknowledge the candidate"
+        )
         XCTAssertEqual(ledger.snapshot.refillDirection, "later")
         XCTAssertEqual(
             ledger.snapshot.reason,
-            "page_replaced_during_interaction"
+            "page_resolved_during_interaction"
         )
 
-        // Release: the host is free to install the page again.
+        // A sibling retained surface must never acknowledge the waveform row.
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "subtitle_frame_track",
+                hostID: "subtitle-host",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 2,
+                retainedFrameRange: 100...499,
+                ledger: ledger,
+                now: 100.21
+            )
+        XCTAssertTrue(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 1)
+
+        // Release permits the exact pending packet to install.
+        XCTAssertTrue(
+            TimelineRetainedPageUpdatePolicy.permitsInstall(
+                pinchInputIsActive: false,
+                currentResidentViewportCount: 10,
+                candidateResidentViewportCount: 10
+            )
+        )
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "waveform-host-a",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 2,
+                retainedFrameRange: 100...499,
+                ledger: ledger,
+                now: 100.3
+            )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 2)
+        XCTAssertEqual(ledger.snapshot.installedRetainedFrameLower, 100)
+        XCTAssertEqual(ledger.snapshot.installedRetainedFrameUpper, 499)
+
+        // Memory pressure may contract 10 -> 4 while pinch is active. The host
+        // explicitly permits and acknowledges that new packet, so successful
+        // installation must not be reported as stale.
         ledger.recordRetainedPage(
-            originX: 5_400,
+            originX: 6_400,
             width: 4_000,
             residentViewportCount: 4,
             direction: .towardLaterFrames,
-            contentOffsetX: -6_400,
+            retainedPageGeneration: 3,
+            retainedFrameRange: 200...599,
+            contentOffsetX: -7_400,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: true,
+            now: 100.4
+        )
+        XCTAssertTrue(ledger.snapshot.placedStale)
+        let pressureInstall = TimelineRetainedPageUpdatePolicy.permitsInstall(
+            pinchInputIsActive: true,
+            currentResidentViewportCount: 10,
+            candidateResidentViewportCount: 4
+        )
+        XCTAssertTrue(pressureInstall)
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "waveform-host-a",
+                installationPermitted: pressureInstall,
+                configurationAccepted: true,
+                retainedPageGeneration: 3,
+                retainedFrameRange: 200...599,
+                ledger: ledger,
+                now: 100.41
+            )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 3)
+        XCTAssertEqual(ledger.snapshot.installedRetainedFrameLower, 200)
+        XCTAssertEqual(ledger.snapshot.installedRetainedFrameUpper, 599)
+
+        // A delayed acknowledgement for an older packet must make the full
+        // candidate/installed identity stale even if the synthetic counters
+        // happened to match before it arrived.
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "waveform-host-a",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 2,
+                retainedFrameRange: 100...499,
+                ledger: ledger,
+                now: 100.5
+            )
+        XCTAssertTrue(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 2)
+        XCTAssertEqual(
+            ledger.snapshot.reason,
+            "retained_page_install_mismatch"
+        )
+    }
+
+    /// Multiple UIKit hosts share the process ledger, but each live host keeps
+    /// ownership of its own accepted immutable packet. Returning to Scene A
+    /// after Scene B logs must restore A's installed truth without requiring a
+    /// redundant reconfiguration, and dismantling A must revoke that truth.
+    func testLiveHostsPreserveInstalledTruthAcrossSceneInterleaving() {
+        let ledger = WaveformSurfaceStateLedger()
+
+        ledger.recordRetainedPage(
+            originX: 4_000,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .stationary,
+            retainedPageGeneration: 101,
+            retainedFrameRange: 0...399,
+            contentOffsetX: -4_500,
             viewportWidth: 1_000,
             contentWidth: 100_000,
             isInteractionActive: false,
-            now: 100.3
+            now: 200
+        )
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "scene-a-host",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 101,
+                retainedFrameRange: 0...399,
+                ledger: ledger,
+                now: 200.01
+            )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+
+        ledger.recordRetainedPage(
+            originX: 8_000,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .towardLaterFrames,
+            retainedPageGeneration: 102,
+            retainedFrameRange: 400...799,
+            contentOffsetX: -8_500,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: false,
+            now: 200.1
+        )
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "scene-b-host",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 102,
+                retainedFrameRange: 400...799,
+                ledger: ledger,
+                now: 200.11
+            )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+
+        // Scene A's host still owns generation 101. Its representable has no
+        // reason to reconfigure merely because Scene B emitted in between.
+        ledger.recordRetainedPage(
+            originX: 4_000,
+            width: 4_000,
+            residentViewportCount: 4,
+            direction: .stationary,
+            retainedPageGeneration: 101,
+            retainedFrameRange: 0...399,
+            contentOffsetX: -4_600,
+            viewportWidth: 1_000,
+            contentWidth: 100_000,
+            isInteractionActive: true,
+            now: 200.2
         )
         XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 101)
+        XCTAssertEqual(
+            ledger.snapshot.placedGeneration,
+            ledger.snapshot.rasterGeneration
+        )
+
+        // Scene B's representable update may arrive after Scene A's body has
+        // already become the current joint row. That delayed ack must not hide
+        // the still-live matching Scene A host.
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: "waveform_panel",
+                hostID: "scene-b-host",
+                installationPermitted: true,
+                configurationAccepted: true,
+                retainedPageGeneration: 102,
+                retainedFrameRange: 400...799,
+                ledger: ledger,
+                now: 200.25
+            )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 101)
+
+        WaveformRetainedPageInstallationTelemetry.removeIfWaveformSurface(
+            surfaceRole: "waveform_panel",
+            hostID: "scene-b-host",
+            ledger: ledger,
+            now: 200.27
+        )
+        XCTAssertFalse(ledger.snapshot.placedStale)
+        XCTAssertEqual(ledger.snapshot.installedRetainedPageGeneration, 101)
+
+        WaveformRetainedPageInstallationTelemetry.removeIfWaveformSurface(
+            surfaceRole: "waveform_panel",
+            hostID: "scene-a-host",
+            ledger: ledger,
+            now: 200.3
+        )
+        XCTAssertTrue(ledger.snapshot.placedStale)
+        XCTAssertFalse(ledger.snapshot.hasInstalledRetainedPage)
+        XCTAssertEqual(ledger.snapshot.reason, "retained_page_host_removed")
     }
 
     /// `renderer=none` has to be reachable, otherwise a blank lane stays
@@ -1467,8 +1730,15 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         snapshot.windowWidth = 4_000
         snapshot.residentViewportCount = 8
         snapshot.refillDirection = "earlier"
+        snapshot.retainedPageGeneration = 8
+        snapshot.retainedFrameLower = 100
+        snapshot.retainedFrameUpper = 500
         snapshot.rasterGeneration = 7
         snapshot.placedGeneration = 6
+        snapshot.hasInstalledRetainedPage = true
+        snapshot.installedRetainedPageGeneration = 7
+        snapshot.installedRetainedFrameLower = 0
+        snapshot.installedRetainedFrameUpper = 399
         snapshot.uncoveredViewportRatio = 0.25
         snapshot.isInteractionActive = true
         snapshot.projectFrame = 36_905
@@ -1483,6 +1753,13 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         XCTAssertEqual(fields["raster_generation"], .int(7))
         XCTAssertEqual(fields["placed_generation"], .int(6))
         XCTAssertEqual(fields["placed_stale"], .bool(true))
+        XCTAssertEqual(fields["installed_retained_page_valid"], .bool(true))
+        XCTAssertEqual(
+            fields["installed_retained_page_generation"],
+            .int(7)
+        )
+        XCTAssertEqual(fields["installed_retained_frame_lower"], .int(0))
+        XCTAssertEqual(fields["installed_retained_frame_upper"], .int(399))
         XCTAssertEqual(fields["uncovered_viewport_ratio"], .double(0.25))
         XCTAssertEqual(fields["interaction_active"], .bool(true))
         XCTAssertEqual(fields["project_frame"], .int(36_905))
@@ -1524,6 +1801,145 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
                 "direction: retainedPageResolution.refillDirection,"
             ),
             "the record must carry the direction the page was placed with"
+        )
+        let hostSource = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        guard let makeStart = hostSource.range(
+            of: "func makeUIViewController("
+        ) else {
+            return XCTFail("missing retained host make function")
+        }
+        guard let updateStart = hostSource.range(
+            of: "func updateUIViewController("
+        ) else {
+            return XCTFail("missing retained host update function")
+        }
+        guard let dismantleStart = hostSource.range(
+            of: "static func dismantleUIViewController("
+        ) else {
+            return XCTFail("missing retained host dismantle function")
+        }
+        guard let hostedRootStart = hostSource.range(
+            of: "private func hostedRoot("
+        ) else {
+            return XCTFail("missing retained host root factory")
+        }
+        let makeBody = String(
+            hostSource[makeStart.lowerBound..<updateStart.lowerBound]
+        )
+        let updateBody = String(
+            hostSource[updateStart.lowerBound..<dismantleStart.lowerBound]
+        )
+        let dismantleBody = String(
+            hostSource[dismantleStart.lowerBound..<hostedRootStart.lowerBound]
+        )
+        let initialAckPattern = #"WaveformRetainedPageInstallationTelemetry\s*\.acknowledgeIfWaveformSurface\(\s*surfaceRole: surfaceRole,\s*hostID: controller\.retainedInstallationTelemetryHostID,\s*installationPermitted: true,\s*configurationAccepted: configurationResult\.accepted,\s*retainedPageGeneration: resolution\.generation,\s*retainedFrameRange: resolution\.frameRange\s*\)"#
+        let updateAckPattern = #"WaveformRetainedPageInstallationTelemetry\s*\.acknowledgeIfWaveformSurface\(\s*surfaceRole: surfaceRole,\s*hostID: controller\.retainedInstallationTelemetryHostID,\s*installationPermitted: permitsRetainedPageInstall,\s*configurationAccepted: configurationResult\.accepted,\s*retainedPageGeneration: resolution\.generation,\s*retainedFrameRange: resolution\.frameRange\s*\)"#
+        let removePattern = #"WaveformRetainedPageInstallationTelemetry\.removeIfWaveformSurface\(\s*surfaceRole: controller\.surfaceRole,\s*hostID: controller\.retainedInstallationTelemetryHostID\s*\)"#
+        func matchCount(_ pattern: String, in source: String) throws -> Int {
+            try NSRegularExpression(pattern: pattern).numberOfMatches(
+                in: source,
+                range: NSRange(source.startIndex..., in: source)
+            )
+        }
+        guard let pinchBranchStart = updateBody.range(
+            of: "if requiresPinchCommitMaterialization {"
+        ),
+        let ordinaryBranchStart = updateBody.range(
+            of: "\n        CATransaction.commit()\n"
+                + "        WaveformRetainedPageInstallationTelemetry",
+            range: pinchBranchStart.upperBound..<updateBody.endIndex
+        ),
+        let ordinaryBranchEnd = updateBody.range(
+            of: "// IMPORTANT!! Never overwrite a physical drag's live",
+            range: ordinaryBranchStart.upperBound..<updateBody.endIndex
+        ) else {
+            return XCTFail("missing retained host update acknowledgement branches")
+        }
+        let pinchBranch = String(
+            updateBody[
+                pinchBranchStart.lowerBound..<ordinaryBranchStart.lowerBound
+            ]
+        )
+        let ordinaryBranch = String(
+            updateBody[
+                ordinaryBranchStart.lowerBound..<ordinaryBranchEnd.lowerBound
+            ]
+        )
+        func assertCommitPrecedesAck(
+            in source: String,
+            branchName: String,
+            file: StaticString = #filePath,
+            line: UInt = #line
+        ) throws {
+            guard let commit = source.range(of: "CATransaction.commit()"),
+                  let acknowledgement = source.range(
+                    of: "WaveformRetainedPageInstallationTelemetry"
+                  ) else {
+                return XCTFail(
+                    "missing \(branchName) commit or acknowledgement",
+                    file: file,
+                    line: line
+                )
+            }
+            XCTAssertLessThan(
+                source.distance(
+                    from: source.startIndex,
+                    to: commit.lowerBound
+                ),
+                source.distance(
+                    from: source.startIndex,
+                    to: acknowledgement.lowerBound
+                ),
+                "\(branchName) must acknowledge only after transaction commit",
+                file: file,
+                line: line
+            )
+        }
+        XCTAssertEqual(
+            try matchCount(initialAckPattern, in: makeBody),
+            1,
+            "initial host configuration must acknowledge its exact packet"
+        )
+        XCTAssertEqual(
+            try matchCount(updateAckPattern, in: pinchBranch),
+            1,
+            "pinch-commit must acknowledge its exact packet once"
+        )
+        XCTAssertEqual(
+            try matchCount(updateAckPattern, in: ordinaryBranch),
+            1,
+            "ordinary update must acknowledge its exact packet once"
+        )
+        try assertCommitPrecedesAck(in: pinchBranch, branchName: "pinch commit")
+        try assertCommitPrecedesAck(in: ordinaryBranch, branchName: "ordinary update")
+        XCTAssertEqual(
+            try matchCount(removePattern, in: dismantleBody),
+            1,
+            "dismantle must remove the exact waveform host lifetime"
+        )
+
+        guard let installGuard = updateBody.range(
+            of: "guard permitsRetainedPageInstall else"
+        ),
+        let rootReplacement = updateBody.range(
+            of: "controller.updateRootView("
+        ) else {
+            return XCTFail(
+                "missing blocked-install guard or retained root replacement"
+            )
+        }
+        XCTAssertLessThan(
+            updateBody.distance(
+                from: updateBody.startIndex,
+                to: installGuard.lowerBound
+            ),
+            updateBody.distance(
+                from: updateBody.startIndex,
+                to: rootReplacement.lowerBound
+            ),
+            "blocked pinch must return before replacing the retained host root"
         )
     }
 

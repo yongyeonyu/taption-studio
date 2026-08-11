@@ -92,12 +92,21 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertTrue(first.cacheDiagnostics.memoryCacheMiss)
         XCTAssertTrue(first.cacheDiagnostics.diskCacheMiss)
         XCTAssertGreaterThan(first.cacheDiagnostics.diskWriteBytes, 0)
-        XCTAssertTrue(first.cacheDiagnostics.completedResultStored)
+        XCTAssertTrue(first.cacheDiagnostics.persistenceWriteOwner)
+        XCTAssertTrue(first.cacheDiagnostics.memoryResultStored)
+        XCTAssertTrue(first.cacheDiagnostics.diskResultStored)
+        XCTAssertEqual(
+            first.cacheDiagnostics.automationFields()[
+                "completed_result_stored"
+            ],
+            .bool(true)
+        )
         XCTAssertGreaterThanOrEqual(
             first.cacheDiagnostics.inFlightExtractionCount,
             1
         )
         XCTAssertFalse(first.cacheDiagnostics.cacheWorkMainThread)
+        XCTAssertTrue(first.cacheDiagnostics.cacheWorkMeasured)
         XCTAssertEqual(second.waveform.waveform, [0.1, 0.9, 0.2])
         XCTAssertTrue(second.cacheHit)
         XCTAssertEqual(second.cacheSource, "memory")
@@ -105,6 +114,7 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertGreaterThan(second.cacheDiagnostics.memoryResidentBytes, 0)
         XCTAssertGreaterThan(second.cacheDiagnostics.memoryEntryCount, 0)
         XCTAssertFalse(second.cacheDiagnostics.cacheWorkMainThread)
+        XCTAssertTrue(second.cacheDiagnostics.cacheWorkMeasured)
         XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
         XCTAssertFalse(first.cacheDiagnostics.staleResultRejected)
         XCTAssertFalse(second.cacheDiagnostics.staleResultRejected)
@@ -158,11 +168,18 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertTrue(second.cacheDiagnostics.diskCacheHit)
         XCTAssertGreaterThan(second.cacheDiagnostics.diskReadBytes, 0)
         XCTAssertFalse(second.cacheDiagnostics.cacheWorkMainThread)
+        XCTAssertEqual(
+            second.cacheDiagnostics.automationFields()[
+                "completed_result_stored"
+            ],
+            .bool(false)
+        )
 
         await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
     }
 
     func testDetachedLoaderSharesInflightWaveformExtractionForSameFile() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("mp4")
@@ -208,7 +225,10 @@ final class WaveformAsyncLoaderTests: XCTestCase {
             return WaveformPeakResult(waveform: [0.9, 0.1, 0.7], duration: 4)
         }
 
-        await Task.yield()
+        while await WaveformAsyncPeakMemoizer.shared
+            .inFlightWaiterCountForTesting() < 2 {
+            await Task.yield()
+        }
         await pause.resume()
 
         let first = await firstTask.value
@@ -226,6 +246,616 @@ final class WaveformAsyncLoaderTests: XCTestCase {
             ),
             1
         )
+        XCTAssertEqual(
+            [first, second].filter {
+                $0.cacheDiagnostics.persistenceWriteOwner
+            }.count,
+            1
+        )
+        XCTAssertEqual(
+            [first, second].filter {
+                $0.cacheDiagnostics.memoryResultStored
+            }.count,
+            1
+        )
+        XCTAssertEqual(
+            [first, second].filter {
+                $0.cacheDiagnostics.diskResultStored
+            }.count,
+            1
+        )
+        XCTAssertEqual(
+            first.cacheDiagnostics.sharedExtractionID,
+            second.cacheDiagnostics.sharedExtractionID
+        )
+        XCTAssertFalse(first.cacheDiagnostics.sharedExtractionID.isEmpty)
+    }
+
+    func testCancelledJoinedWaiterReturnsBeforeSharedExtractionCompletes() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-prompt-cancel".utf8).write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let counter = InvocationCounter()
+        let pause = AsyncPause()
+        let firstRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let secondRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let extractor: @Sendable (URL) async -> WaveformPeakResult = { _ in
+            await counter.increment()
+            await pause.wait()
+            return WaveformPeakResult(
+                waveform: [0.2, 0.8, 0.4],
+                duration: 4
+            )
+        }
+
+        let firstTask = WaveformAsyncLoader.load(
+            request: firstRequest,
+            extractor: extractor
+        )
+        while await pause.waiterCount() < 1 {
+            await Task.yield()
+        }
+        let secondTask = WaveformAsyncLoader.load(
+            request: secondRequest,
+            extractor: extractor
+        )
+        while await WaveformAsyncPeakMemoizer.shared
+            .inFlightWaiterCountForTesting() < 2 {
+            await Task.yield()
+        }
+
+        let firstResultBox = AsyncWaveformResultBox()
+        let firstCompleted = expectation(
+            description: "cancelled waiter completes promptly"
+        )
+        Task {
+            await firstResultBox.set(await firstTask.value)
+            firstCompleted.fulfill()
+        }
+        firstTask.cancel()
+        await fulfillment(of: [firstCompleted], timeout: 1)
+
+        let first = await firstResultBox.value()
+        let invocationCountBeforeRelease = await counter.currentValue()
+        let remainingWaiterCount = await WaveformAsyncPeakMemoizer.shared
+            .inFlightWaiterCountForTesting()
+        XCTAssertTrue(try XCTUnwrap(first).isCancelled)
+        XCTAssertEqual(invocationCountBeforeRelease, 1)
+        XCTAssertEqual(remainingWaiterCount, 1)
+
+        await pause.resume()
+        let second = await secondTask.value
+        XCTAssertFalse(second.isCancelled)
+        XCTAssertEqual(second.waveform.waveform, [0.2, 0.8, 0.4])
+        XCTAssertTrue(second.cacheDiagnostics.persistenceWriteOwner)
+    }
+
+    func testPurgedExtractionReturnsStaleRejectionWithoutStorage() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-purge-stale".utf8).write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let counter = InvocationCounter()
+        let pause = AsyncPause()
+        let request = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let task = WaveformAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            await pause.wait()
+            return WaveformPeakResult(
+                waveform: [0.9, 0.9, 0.9],
+                duration: 4
+            )
+        }
+        while await pause.waiterCount() < 1 {
+            await Task.yield()
+        }
+
+        let staleResultBox = AsyncWaveformResultBox()
+        let staleCompleted = expectation(
+            description: "purge rejects a non-cooperative extraction promptly"
+        )
+        Task {
+            await staleResultBox.set(await task.value)
+            staleCompleted.fulfill()
+        }
+        await WaveformAsyncLoader.purgeMemoryCaches()
+        await fulfillment(of: [staleCompleted], timeout: 1)
+        let staleBoxValue = await staleResultBox.value()
+        let stale = try XCTUnwrap(staleBoxValue)
+
+        XCTAssertTrue(stale.isCancelled)
+        XCTAssertEqual(stale.cacheSource, "stale_rejected")
+        XCTAssertTrue(stale.cacheDiagnostics.staleResultRejected)
+        XCTAssertFalse(stale.cacheDiagnostics.persistenceWriteOwner)
+        XCTAssertFalse(stale.cacheDiagnostics.memoryResultStored)
+        XCTAssertFalse(stale.cacheDiagnostics.diskResultStored)
+
+        await pause.resume()
+        let retry = await WaveformAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            return WaveformPeakResult(
+                waveform: [0.1, 0.7, 0.3],
+                duration: 4
+            )
+        }.value
+        let invocationCount = await counter.currentValue()
+        XCTAssertFalse(retry.isCancelled)
+        XCTAssertEqual(retry.waveform.waveform, [0.1, 0.7, 0.3])
+        XCTAssertEqual(invocationCount, 2)
+    }
+
+    func testPurgeGivesEverySharedWaiterOneStaleVerdict() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-shared-purge".utf8).write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let pause = AsyncPause()
+        let counter = InvocationCounter()
+        let extractor: @Sendable (URL) async -> WaveformPeakResult = { _ in
+            await counter.increment()
+            await pause.wait()
+            return WaveformPeakResult(waveform: [0.4, 0.8], duration: 4)
+        }
+        func request() -> WaveformAsyncLoadRequest {
+            WaveformAsyncLoadRequest(
+                requestID: UUID(),
+                url: tempURL,
+                sourceID: tempURL.lastPathComponent,
+                durationHint: 4,
+                fps: 30
+            )
+        }
+        let firstTask = WaveformAsyncLoader.load(
+            request: request(),
+            extractor: extractor
+        )
+        while await pause.waiterCount() < 1 {
+            await Task.yield()
+        }
+        let secondTask = WaveformAsyncLoader.load(
+            request: request(),
+            extractor: extractor
+        )
+        while await WaveformAsyncPeakMemoizer.shared
+            .inFlightWaiterCountForTesting() < 2 {
+            await Task.yield()
+        }
+
+        await WaveformAsyncLoader.purgeMemoryCaches()
+        let first = await firstTask.value
+        let second = await secondTask.value
+
+        XCTAssertTrue(first.isCancelled)
+        XCTAssertTrue(second.isCancelled)
+        XCTAssertEqual(first.cacheSource, "stale_rejected")
+        XCTAssertEqual(second.cacheSource, "stale_rejected")
+        XCTAssertEqual(
+            first.cacheDiagnostics.sharedExtractionID,
+            second.cacheDiagnostics.sharedExtractionID
+        )
+        XCTAssertFalse(first.cacheDiagnostics.sharedExtractionID.isEmpty)
+        XCTAssertFalse(first.cacheDiagnostics.persistenceWriteOwner)
+        XCTAssertFalse(second.cacheDiagnostics.persistenceWriteOwner)
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 1)
+
+        await pause.resume()
+    }
+
+    func testSharedProgressFollowsActiveWaitersAfterCreatorCancels() async {
+        let memoizer = WaveformAsyncPeakMemoizer { 1_024 }
+        let pause = AsyncPause()
+        let emitter = SharedProgressEmitter()
+        let firstRecorder = SynchronousProgressRecorder()
+        let secondRecorder = SynchronousProgressRecorder()
+        let first = await memoizer.extractionTask(
+            for: "progress-fanout",
+            progressHandler: { _ in firstRecorder.recordWaveform() },
+            progressFractionHandler: { _ in
+                firstRecorder.recordFraction()
+            }
+        ) { progress, fraction in
+            guard let progress else {
+                XCTFail("progressive extraction must receive a handler")
+                return WaveformPeakResult(waveform: [], duration: 1)
+            }
+            await emitter.install(progress: progress, fraction: fraction)
+            await pause.wait()
+            return WaveformPeakResult(waveform: [0.5], duration: 1)
+        }
+        while !(await emitter.isReady()) {
+            await Task.yield()
+        }
+        let second = await memoizer.extractionTask(
+            for: "progress-fanout",
+            progressHandler: { _ in secondRecorder.recordWaveform() },
+            progressFractionHandler: { _ in
+                secondRecorder.recordFraction()
+            }
+        ) { _, _ in
+            XCTFail("joined waiter must not create another extraction")
+            return WaveformPeakResult(waveform: [1], duration: 1)
+        }
+
+        await memoizer.cancelWaiter(for: first)
+        await emitter.emit()
+        while secondRecorder.waveformCount < 1
+                || secondRecorder.fractionCount < 1 {
+            await Task.yield()
+        }
+
+        XCTAssertEqual(firstRecorder.waveformCount, 0)
+        XCTAssertEqual(firstRecorder.fractionCount, 0)
+        XCTAssertEqual(secondRecorder.waveformCount, 1)
+        XCTAssertEqual(secondRecorder.fractionCount, 1)
+
+        await memoizer.cancelWaiter(for: second)
+        await pause.resume()
+    }
+
+    func testSharedProgressStaysOrderedWhenExtractionReturnsImmediately() async {
+        let memoizer = WaveformAsyncPeakMemoizer { 1_024 }
+        let recorder = OrderedProgressRecorder()
+        let shared = await memoizer.extractionTask(
+            for: "ordered-progress-\(UUID().uuidString)",
+            progressHandler: { waveform in
+                recorder.recordWaveformCount(waveform.waveform.count)
+            },
+            progressFractionHandler: recorder.recordFraction
+        ) { progress, fraction in
+            guard let progress else {
+                XCTFail("progressive extraction must receive a handler")
+                return WaveformPeakResult(waveform: [], duration: 1)
+            }
+            for step in 1...9 {
+                progress(
+                    WaveformPeakResult(
+                        waveform: [Float](repeating: 0.5, count: step),
+                        duration: 1
+                    )
+                )
+                fraction(Double(step) / 10)
+            }
+            return WaveformPeakResult(waveform: [0.5], duration: 1)
+        }
+
+        _ = await shared.task.value
+
+        XCTAssertEqual(recorder.waveformCounts, Array(1...9))
+        XCTAssertEqual(
+            recorder.fractions,
+            (1...9).map { Double($0) / 10 }
+        )
+        await memoizer.cancelWaiter(for: shared)
+    }
+
+    func testSharedExtractionPreservesNilHeavyProgressForParallelDecode() async {
+        let memoizer = WaveformAsyncPeakMemoizer { 1_024 }
+        let recorder = OptionalProgressHandlerRecorder()
+        let shared = await memoizer.extractionTask(
+            for: "parallel-progress-eligibility-\(UUID().uuidString)",
+            progressHandler: nil,
+            progressFractionHandler: { _ in }
+        ) { progress, _ in
+            recorder.record(progress == nil)
+            return WaveformPeakResult(waveform: [0.5], duration: 1)
+        }
+
+        _ = await shared.task.value
+
+        XCTAssertTrue(recorder.sawNilHandler)
+    }
+
+    func testRelayCancellationCannotOwnSharedPersistence() async throws {
+        let memoizer = WaveformAsyncPeakMemoizer { 1_024 }
+        let pause = AsyncPause()
+        let key = "relay-owner-race-\(UUID().uuidString)"
+        let diskURL = try XCTUnwrap(
+            WaveformPeakDiskCache.files.fileURL(for: key)
+        )
+        defer { try? FileManager.default.removeItem(at: diskURL) }
+        let first = await memoizer.extractionTask(for: key) {
+            await pause.wait()
+            return WaveformPeakResult(waveform: [0.2, 0.8], duration: 1)
+        }
+        while await pause.waiterCount() < 1 {
+            await Task.yield()
+        }
+        let second = await memoizer.extractionTask(for: key) {
+            XCTFail("joined waiter must not start another extraction")
+            return WaveformPeakResult(waveform: [1], duration: 1)
+        }
+
+        // Reproduce the exact production ordering: the cancellation handler
+        // removes the relay waiter before the loader can re-enter the actor to
+        // remove its waiter-set entry.
+        await memoizer.cancelCompletionRelayWaiterForTesting(for: first)
+        await pause.resume()
+        _ = await first.task.value
+        let persistenceOwner = await memoizer
+            .persistenceOwnerWaiterIDForTesting(for: second)
+        let stored = await memoizer.result(for: key)
+
+        XCTAssertEqual(persistenceOwner, second.waiterID)
+        XCTAssertNotNil(stored)
+    }
+
+    func testPurgeEpochRejectsLateDiskPromotion() async {
+        let memoizer = WaveformAsyncPeakMemoizer { 1_024 }
+        let lookup = await memoizer.lookup(for: "late-disk-promotion")
+
+        await memoizer.shedMemory(.purgeAll)
+        let promotion = await memoizer.promotePersistedResultIfCurrent(
+            WaveformPeakResult(waveform: [0.3, 0.7], duration: 1),
+            for: "late-disk-promotion",
+            expectedPurgeEpoch: lookup.purgeEpoch
+        )
+        let snapshot = await memoizer.cacheSnapshotForTesting()
+
+        XCTAssertFalse(promotion.accepted)
+        XCTAssertTrue(promotion.diagnostics.staleResultRejected)
+        XCTAssertEqual(snapshot.entryCount, 0)
+        XCTAssertEqual(snapshot.residentBytes, 0)
+    }
+
+    func testStagingSweepRemovesOnlyOrphanedProcessSessions() throws {
+        WaveformPeakDiskCache.removeAll()
+        let directory = try XCTUnwrap(WaveformPeakDiskCache.files.directoryURL)
+        let stagingRoot = directory.appendingPathComponent(
+            ".staging",
+            isDirectory: true
+        )
+        let orphanSession = stagingRoot.appendingPathComponent(
+            "orphan-session",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(
+            at: orphanSession,
+            withIntermediateDirectories: true
+        )
+        try Data(repeating: 0xAB, count: 32).write(
+            to: orphanSession.appendingPathComponent("orphan.stage")
+        )
+
+        let first = WaveformPeakDiskCache.prepareStore(
+            WaveformPeakResult(waveform: [0.2, 0.8], duration: 1),
+            for: "active-stage-one",
+            extractionID: UUID()
+        )
+        let second = WaveformPeakDiskCache.prepareStore(
+            WaveformPeakResult(waveform: [0.4, 0.6], duration: 1),
+            for: "active-stage-two",
+            extractionID: UUID()
+        )
+        defer {
+            WaveformPeakDiskCache.discard(first)
+            WaveformPeakDiskCache.discard(second)
+            WaveformPeakDiskCache.removeAll()
+        }
+
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: orphanSession.path)
+        )
+        let sessions = try FileManager.default.contentsOfDirectory(
+            at: stagingRoot,
+            includingPropertiesForKeys: nil
+        )
+        XCTAssertEqual(sessions.count, 1)
+        let activeStages = try FileManager.default.contentsOfDirectory(
+            at: try XCTUnwrap(sessions.first),
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )
+        XCTAssertEqual(activeStages.count, 2)
+        XCTAssertTrue(
+            try activeStages.allSatisfy {
+                try $0.resourceValues(forKeys: [.isDirectoryKey])
+                    .isDirectory == true
+            }
+        )
+    }
+
+    func testPurgeEpochRejectsLateDerivedDiskCommit() async throws {
+        WaveformPeakDiskCache.removeAll()
+        defer { WaveformPeakDiskCache.removeAll() }
+        let memoizer = WaveformAsyncPeakMemoizer { 1_024 }
+        let key = "late-derived-disk-commit"
+        let epoch = memoizer.purgeEpochSnapshot()
+        let preparedStore = WaveformPeakDiskCache.prepareStore(
+            WaveformPeakResult(waveform: [0.2, 0.8], duration: 1),
+            for: key,
+            extractionID: UUID()
+        )
+
+        await memoizer.shedMemory(.purgeAll)
+        let committed = await memoizer
+            .commitPreparedDerivedResultIfCurrent(
+                preparedStore,
+                expectedPurgeEpoch: epoch
+            )
+
+        XCTAssertFalse(committed)
+        XCTAssertNil(WaveformPeakDiskCache.load(for: key))
+    }
+
+    func testRepeatedJoinedCancellationLeavesOneCompletionWaiter() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-cancel-stress".utf8).write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let pause = AsyncPause()
+        let counter = InvocationCounter()
+        let baseRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let extractor: @Sendable (URL) async -> WaveformPeakResult = { _ in
+            await counter.increment()
+            await pause.wait()
+            return WaveformPeakResult(waveform: [0.2, 0.8], duration: 4)
+        }
+        let baseTask = WaveformAsyncLoader.load(
+            request: baseRequest,
+            extractor: extractor
+        )
+        while await WaveformAsyncPeakMemoizer.shared
+            .pendingCompletionWaiterCountForTesting() < 1 {
+            await Task.yield()
+        }
+
+        for _ in 0..<50 {
+            let joined = WaveformAsyncLoader.load(
+                request: WaveformAsyncLoadRequest(
+                    requestID: UUID(),
+                    url: tempURL,
+                    sourceID: tempURL.lastPathComponent,
+                    durationHint: 4,
+                    fps: 30
+                ),
+                extractor: extractor
+            )
+            while await WaveformAsyncPeakMemoizer.shared
+                .inFlightWaiterCountForTesting() < 2 {
+                await Task.yield()
+            }
+            joined.cancel()
+            let joinedResult = await joined.value
+            XCTAssertTrue(joinedResult.isCancelled)
+        }
+
+        let remainingWaiterCount = await WaveformAsyncPeakMemoizer.shared
+            .inFlightWaiterCountForTesting()
+        let remainingCompletionCount = await WaveformAsyncPeakMemoizer.shared
+            .pendingCompletionWaiterCountForTesting()
+        let extractionCount = await counter.currentValue()
+        XCTAssertEqual(remainingWaiterCount, 1)
+        XCTAssertEqual(remainingCompletionCount, 1)
+        XCTAssertEqual(extractionCount, 1)
+
+        await pause.resume()
+        let baseResult = await baseTask.value
+        XCTAssertFalse(baseResult.isCancelled)
+    }
+
+    func testCorruptDiskPayloadIsDecodeFailureNotIOFailure() throws {
+        let key = "corrupt-disk-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformPeakDiskCache.files.fileURL(for: key))
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("not-a-waveform-cache".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let lookup = WaveformPeakDiskCache.loadWithDiagnostics(for: key)
+
+        XCTAssertNil(lookup.result)
+        XCTAssertTrue(lookup.diagnostics.diskDecodeFailed)
+        XCTAssertFalse(lookup.diagnostics.diskIOFailed)
+        XCTAssertEqual(lookup.diagnostics.diskFailedOperationCount, 1)
+    }
+
+    func testUnreadableDiskEntryCountsOneIOFailure() throws {
+        let key = "unreadable-disk-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformPeakDiskCache.files.fileURL(for: key))
+        try FileManager.default.createDirectory(
+            at: url,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let lookup = WaveformPeakDiskCache.loadWithDiagnostics(for: key)
+
+        XCTAssertNil(lookup.result)
+        XCTAssertTrue(lookup.diagnostics.diskIOFailed)
+        XCTAssertFalse(lookup.diagnostics.diskDecodeFailed)
+        XCTAssertEqual(lookup.diagnostics.diskFailedOperationCount, 1)
+    }
+
+    func testCancelledWaveformResultResumesColdCutScanWaiter() async {
+        let model = ContentViewModel(previewMode: false)
+        let metadataRequestID = UUID()
+        let waveformRequestID = UUID()
+        model.metadataRequestID = metadataRequestID
+        model.waveformRequestID = waveformRequestID
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "cancelled-waveform.mp4"
+        )
+        model.waveformLoadState = .loading(requestID: waveformRequestID)
+        let waitTask = Task { @MainActor in
+            await model.waitForWaveformReadinessForCutScan(
+                requestID: metadataRequestID,
+                sourceName: "cancelled-waveform.mp4",
+                totalFrames: 300
+            )
+        }
+        while model.cutBoundaryWaveformReadinessWaiter == nil {
+            await Task.yield()
+        }
+
+        var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+        diagnostics.staleResultRejected = true
+        model.applyWaveformLoadResult(
+            WaveformAsyncLoadResult(
+                requestID: waveformRequestID,
+                waveform: WaveformPeakResult(waveform: [], duration: 10),
+                cache: .empty,
+                elapsedMilliseconds: 1,
+                isCancelled: true,
+                cacheHit: false,
+                cacheSource: "stale_rejected",
+                cacheDiagnostics: diagnostics
+            ),
+            filename: "cancelled-waveform.mp4"
+        )
+        await waitTask.value
+
+        XCTAssertNil(model.cutBoundaryWaveformReadinessWaiter)
+        XCTAssertEqual(
+            model.waveformLoadState,
+            .cancelled(requestID: waveformRequestID)
+        )
+        XCTAssertTrue(model.waveformPeaks.isEmpty)
+        XCTAssertTrue(model.waveformCache.isEmpty)
     }
 
     func testCancelledSharedInflightWaveformDoesNotPopulateCache() async throws {
@@ -332,6 +962,12 @@ final class WaveformAsyncLoaderTests: XCTestCase {
             "disk_pruned_file_count",
             "in_flight_extraction_count",
             "stale_result_rejected",
+            "persistence_write_owner",
+            "memory_result_stored",
+            "disk_result_stored",
+            "disk_decode_failed",
+            "shared_extraction_id",
+            "cache_work_measured",
             "cache_work_main_thread"
         ] {
             XCTAssertTrue(
@@ -525,6 +1161,123 @@ final class WaveformAsyncLoaderTests: XCTestCase {
             }
         }
         try file.write(from: buffer)
+    }
+}
+
+private actor AsyncWaveformResultBox {
+    private var result: WaveformAsyncLoadResult?
+
+    func set(_ result: WaveformAsyncLoadResult) {
+        self.result = result
+    }
+
+    func value() -> WaveformAsyncLoadResult? {
+        result
+    }
+}
+
+private actor SharedProgressEmitter {
+    private var progress:
+        (@Sendable (WaveformPeakResult) -> Void)?
+    private var fraction: (@Sendable (Double) -> Void)?
+
+    func install(
+        progress: @escaping @Sendable (WaveformPeakResult) -> Void,
+        fraction: @escaping @Sendable (Double) -> Void
+    ) {
+        self.progress = progress
+        self.fraction = fraction
+    }
+
+    func isReady() -> Bool {
+        progress != nil && fraction != nil
+    }
+
+    func emit() {
+        progress?(WaveformPeakResult(waveform: [0.25], duration: 1))
+        fraction?(0.5)
+    }
+}
+
+private final class SynchronousProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedWaveformCount = 0
+    private var storedFractionCount = 0
+
+    func recordWaveform() {
+        lock.lock()
+        storedWaveformCount += 1
+        lock.unlock()
+    }
+
+    func recordFraction() {
+        lock.lock()
+        storedFractionCount += 1
+        lock.unlock()
+    }
+
+    var waveformCount: Int {
+        lock.lock()
+        let value = storedWaveformCount
+        lock.unlock()
+        return value
+    }
+
+    var fractionCount: Int {
+        lock.lock()
+        let value = storedFractionCount
+        lock.unlock()
+        return value
+    }
+}
+
+private final class OrderedProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedWaveformCounts: [Int] = []
+    private var storedFractions: [Double] = []
+
+    func recordWaveformCount(_ count: Int) {
+        lock.lock()
+        storedWaveformCounts.append(count)
+        lock.unlock()
+    }
+
+    func recordFraction(_ fraction: Double) {
+        lock.lock()
+        storedFractions.append(fraction)
+        lock.unlock()
+    }
+
+    var waveformCounts: [Int] {
+        lock.lock()
+        let values = storedWaveformCounts
+        lock.unlock()
+        return values
+    }
+
+    var fractions: [Double] {
+        lock.lock()
+        let values = storedFractions
+        lock.unlock()
+        return values
+    }
+}
+
+private final class OptionalProgressHandlerRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedSawNilHandler = false
+
+    func record(_ sawNilHandler: Bool) {
+        lock.lock()
+        storedSawNilHandler = sawNilHandler
+        lock.unlock()
+    }
+
+    var sawNilHandler: Bool {
+        lock.lock()
+        let value = storedSawNilHandler
+        lock.unlock()
+        return value
     }
 }
 

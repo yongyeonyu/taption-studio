@@ -145,6 +145,49 @@ struct TimelineSegmentMaterializationWindowCacheTests {
         #expect(resolved == packetRange)
     }
 
+    @Test func sameGenerationWithDifferentPacketRangeIsARefill() {
+        let first = TimelineRetainedContentLayerResolution(
+            window: TimelineRetainedContentLayerWindow(
+                originX: 1_000,
+                width: 4_000
+            ),
+            totalFrames: 108_000,
+            residentViewportCount: 4,
+            refillDirection: .stationary,
+            refillTrackerOwnerID: "owner",
+            generation: 7,
+            frameRange: 3_600...18_000
+        )
+        let inconsistentCandidate =
+            TimelineRetainedContentLayerResolution(
+                window: TimelineRetainedContentLayerWindow(
+                    originX: 2_000,
+                    width: 4_000
+                ),
+                totalFrames: 108_000,
+                residentViewportCount: 4,
+                refillDirection: .stationary,
+                refillTrackerOwnerID: "owner",
+                generation: 7,
+                frameRange: 7_200...21_600
+            )
+
+        #expect(
+            SubtitleSegmentMaterializationWindowCache
+                .didRefillRetainedPage(
+                    previous: first,
+                    candidate: inconsistentCandidate
+                )
+        )
+        #expect(
+            !SubtitleSegmentMaterializationWindowCache
+                .didRefillRetainedPage(
+                    previous: first,
+                    candidate: first
+                )
+        )
+    }
+
     private func layout(offsetX: CGFloat) -> TimelineViewportLayout {
         TimelineViewportLayout(
             viewportWidth: 1_000,

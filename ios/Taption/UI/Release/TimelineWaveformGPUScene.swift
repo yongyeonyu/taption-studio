@@ -2246,10 +2246,17 @@ nonisolated struct WaveformSurfaceStateSnapshot: Equatable, Sendable {
     /// Every distinct page is a full Canvas re-raster: `DetailedWaveformView`
     /// keys its Canvas on the window's own render signature.
     var rasterGeneration: UInt64 = 0
-    /// Generation of the last page built while rebuilds were actually allowed,
-    /// i.e. with no physical interaction holding the retained host frozen. That
-    /// is the newest page the host can be presenting.
+    /// Candidate raster generation last acknowledged by the retained host
+    /// after it accepted and installed the matching immutable page packet.
     var placedGeneration: UInt64 = 0
+    /// Immutable packet identity the retained host actually installed. These
+    /// fields deliberately stay on the prior packet while an active pinch
+    /// rejects a candidate update; drag refills and pressure contractions
+    /// advance them because those updates are allowed to install.
+    var hasInstalledRetainedPage = false
+    var installedRetainedPageGeneration: UInt64 = 0
+    var installedRetainedFrameLower = -1
+    var installedRetainedFrameUpper = -1
     var projectFrame = -1
     var contentOffsetX: CGFloat = .nan
     var viewportWidth: CGFloat = .nan
@@ -2262,7 +2269,12 @@ nonisolated struct WaveformSurfaceStateSnapshot: Equatable, Sendable {
     /// The atomicity violation: a page was re-placed while the visible raster
     /// could not follow it.
     var placedStale: Bool {
-        placedGeneration != rasterGeneration
+        guard rasterGeneration > 0 else { return false }
+        return placedGeneration != rasterGeneration
+            || !hasInstalledRetainedPage
+            || installedRetainedPageGeneration != retainedPageGeneration
+            || installedRetainedFrameLower != retainedFrameLower
+            || installedRetainedFrameUpper != retainedFrameUpper
     }
 
     /// Everything that must force a record regardless of the sampling rate.
@@ -2278,6 +2290,10 @@ nonisolated struct WaveformSurfaceStateSnapshot: Equatable, Sendable {
             String(retainedFrameUpper),
             String(rasterGeneration),
             String(placedGeneration),
+            hasInstalledRetainedPage ? "installed" : "not_installed",
+            String(installedRetainedPageGeneration),
+            String(installedRetainedFrameLower),
+            String(installedRetainedFrameUpper),
             uncoveredViewportRatio > 0 ? "uncovered" : "covered",
             residentViewportCount.isFinite
                 ? String(format: "%.0f", Double(residentViewportCount))
@@ -2368,6 +2384,18 @@ nonisolated enum WaveformSurfaceStatePolicy {
             "raster_generation": .int(Int(clamping: snapshot.rasterGeneration)),
             "placed_generation": .int(Int(clamping: snapshot.placedGeneration)),
             "placed_stale": .bool(snapshot.placedStale),
+            "installed_retained_page_valid": .bool(
+                snapshot.hasInstalledRetainedPage
+            ),
+            "installed_retained_page_generation": .int(
+                Int(clamping: snapshot.installedRetainedPageGeneration)
+            ),
+            "installed_retained_frame_lower": .int(
+                snapshot.installedRetainedFrameLower
+            ),
+            "installed_retained_frame_upper": .int(
+                snapshot.installedRetainedFrameUpper
+            ),
             "uncovered_viewport_ratio": .double(snapshot.uncoveredViewportRatio),
             "interaction_active": .bool(snapshot.isInteractionActive),
             "project_frame": .int(snapshot.projectFrame),
@@ -2388,6 +2416,12 @@ nonisolated enum WaveformSurfaceStatePolicy {
 /// `TimelineStaticSurfaceRebuildKeyTracker`: the retained lane writes from a
 /// SwiftUI body and the scene writes from its main-actor presentation path.
 nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
+    private struct InstalledRetainedPagePacket: Equatable {
+        let generation: UInt64
+        let frameLower: Int
+        let frameUpper: Int
+    }
+
     static let shared = WaveformSurfaceStateLedger(
         presentationLedger: .shared
     )
@@ -2400,6 +2434,15 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
     private var emittedCount = 0
     private var lastPageOriginX: CGFloat = .nan
     private var lastPageWidth: CGFloat = .nan
+    private var lastRetainedPageGeneration: UInt64 = 0
+    private var lastRetainedFrameLower = -1
+    private var lastRetainedFrameUpper = -1
+    /// Every mounted waveform host owns its last accepted immutable packet.
+    /// The public snapshot remains the most recently sampled scene, while this
+    /// map prevents another Scene's candidate/ack pair from erasing the fact
+    /// that an older packet is still installed in its original live host.
+    private var installedRetainedPagesByHostID:
+        [String: InstalledRetainedPagePacket] = [:]
 
     init(
         presentationLedger: WaveformPresentedFrameTelemetryLedger? = nil
@@ -2447,9 +2490,9 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
         )
     }
 
-    /// The retained ruler/waveform page this lane just resolved. Called from
-    /// the lane's rebuild closure, which is also the only place the page can
-    /// change.
+    /// The retained ruler/waveform page this lane just resolved. This records a
+    /// candidate only; the generic retained host separately acknowledges the
+    /// exact packet it actually installs.
     func recordRetainedPage(
         originX: CGFloat,
         width: CGFloat,
@@ -2464,15 +2507,21 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
         now: TimeInterval = CACurrentMediaTime()
     ) {
         lock.lock()
-        let pageChanged = lastPageOriginX != originX || lastPageWidth != width
+        let frameLower = retainedFrameRange?.lowerBound ?? -1
+        let frameUpper = retainedFrameRange?.upperBound ?? -1
+        let pageChanged =
+            lastPageOriginX != originX
+            || lastPageWidth != width
+            || lastRetainedPageGeneration != retainedPageGeneration
+            || lastRetainedFrameLower != frameLower
+            || lastRetainedFrameUpper != frameUpper
         lastPageOriginX = originX
         lastPageWidth = width
+        lastRetainedPageGeneration = retainedPageGeneration
+        lastRetainedFrameLower = frameLower
+        lastRetainedFrameUpper = frameUpper
         if pageChanged {
             current.rasterGeneration &+= 1
-        }
-        if !isInteractionActive {
-            // Rebuilds are allowed, so the host can install this page.
-            current.placedGeneration = current.rasterGeneration
         }
         current.windowOriginX = originX
         current.windowWidth = width
@@ -2480,8 +2529,9 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
         current.refillDirection = WaveformSurfaceStatePolicy
             .directionName(direction)
         current.retainedPageGeneration = retainedPageGeneration
-        current.retainedFrameLower = retainedFrameRange?.lowerBound ?? -1
-        current.retainedFrameUpper = retainedFrameRange?.upperBound ?? -1
+        current.retainedFrameLower = frameLower
+        current.retainedFrameUpper = frameUpper
+        _ = restoreCurrentCandidateInstallationLocked()
         current.contentOffsetX = contentOffsetX
         current.viewportWidth = viewportWidth
         current.contentWidth = contentWidth
@@ -2496,12 +2546,132 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
             )
         if pageChanged {
             current.reason = isInteractionActive
-                ? "page_replaced_during_interaction"
-                : "page_replaced"
+                ? "page_resolved_during_interaction"
+                : "page_resolved"
         }
         let pending = preparedEmissionLocked(now: now)
         lock.unlock()
         emit(pending)
+    }
+
+    /// Actual retained-host installation acknowledgement. A stale or delayed
+    /// host may report an older packet after a newer candidate was resolved;
+    /// preserve that installed identity but never mark the candidate placed
+    /// unless generation and exact frame interval both match.
+    func recordInstalledRetainedPage(
+        hostID: String,
+        retainedPageGeneration: UInt64,
+        retainedFrameRange: ClosedRange<Int>,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        lock.lock()
+        let installedPacket = InstalledRetainedPagePacket(
+            generation: retainedPageGeneration,
+            frameLower: retainedFrameRange.lowerBound,
+            frameUpper: retainedFrameRange.upperBound
+        )
+        installedRetainedPagesByHostID[hostID] = installedPacket
+        let previousInstalledGeneration =
+            current.installedRetainedPageGeneration
+        let previousInstalledFrameLower =
+            current.installedRetainedFrameLower
+        let previousInstalledFrameUpper =
+            current.installedRetainedFrameUpper
+        let previouslyInstalled = current.hasInstalledRetainedPage
+        let candidateMatches =
+            current.retainedPageGeneration == retainedPageGeneration
+            && current.retainedFrameLower == retainedFrameRange.lowerBound
+            && current.retainedFrameUpper == retainedFrameRange.upperBound
+        let installationChanged =
+            !previouslyInstalled
+            || previousInstalledGeneration != retainedPageGeneration
+            || previousInstalledFrameLower != retainedFrameRange.lowerBound
+            || previousInstalledFrameUpper != retainedFrameRange.upperBound
+        let wasPlacedStale = current.placedStale
+        let currentCandidateHasLiveHost =
+            restoreCurrentCandidateInstallationLocked()
+        if candidateMatches {
+            if installationChanged || wasPlacedStale {
+                current.reason = "retained_page_installed"
+            }
+        } else if !currentCandidateHasLiveHost, installationChanged {
+            setCurrentInstalledPacketLocked(installedPacket)
+            current.reason = "retained_page_install_mismatch"
+        }
+        let pending = preparedEmissionLocked(now: now)
+        lock.unlock()
+        emit(pending)
+    }
+
+    /// Removes only the packet owned by the dismantled host. If that packet is
+    /// the current candidate, no historical installation may keep the row
+    /// falsely placed after the UIViewController has left the hierarchy.
+    func removeInstalledRetainedPage(
+        hostID: String,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        lock.lock()
+        guard let removedPacket = installedRetainedPagesByHostID.removeValue(
+            forKey: hostID
+        ) else {
+            lock.unlock()
+            return
+        }
+        if !restoreCurrentCandidateInstallationLocked(),
+           current.hasInstalledRetainedPage,
+           currentInstalledPacketLocked() == removedPacket,
+           !installedRetainedPagesByHostID.values.contains(removedPacket) {
+            current.hasInstalledRetainedPage = false
+            current.installedRetainedPageGeneration = 0
+            current.installedRetainedFrameLower = -1
+            current.installedRetainedFrameUpper = -1
+            current.reason = "retained_page_host_removed"
+        }
+        let pending = preparedEmissionLocked(now: now)
+        lock.unlock()
+        emit(pending)
+    }
+
+    private func currentInstalledPacketLocked()
+        -> InstalledRetainedPagePacket {
+        InstalledRetainedPagePacket(
+            generation: current.installedRetainedPageGeneration,
+            frameLower: current.installedRetainedFrameLower,
+            frameUpper: current.installedRetainedFrameUpper
+        )
+    }
+
+    private func currentCandidatePacketLocked()
+        -> InstalledRetainedPagePacket {
+        InstalledRetainedPagePacket(
+            generation: current.retainedPageGeneration,
+            frameLower: current.retainedFrameLower,
+            frameUpper: current.retainedFrameUpper
+        )
+    }
+
+    private func setCurrentInstalledPacketLocked(
+        _ packet: InstalledRetainedPagePacket
+    ) {
+        current.hasInstalledRetainedPage = true
+        current.installedRetainedPageGeneration = packet.generation
+        current.installedRetainedFrameLower = packet.frameLower
+        current.installedRetainedFrameUpper = packet.frameUpper
+    }
+
+    /// A delayed callback from another Scene must not replace the installed
+    /// truth for the candidate currently represented by this joint row.
+    @discardableResult
+    private func restoreCurrentCandidateInstallationLocked() -> Bool {
+        let candidatePacket = currentCandidatePacketLocked()
+        guard installedRetainedPagesByHostID.values.contains(
+            candidatePacket
+        ) else {
+            return false
+        }
+        setCurrentInstalledPacketLocked(candidatePacket)
+        current.placedGeneration = current.rasterGeneration
+        return true
     }
 
     private func preparedEmissionLocked(
@@ -2532,6 +2702,51 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
             WaveformSurfaceStatePolicy.eventName,
             fields: pending.1
         )
+    }
+}
+
+/// Production seam invoked only after the retained host accepts a page root.
+/// Updates acknowledge after their disabled-actions transaction commits; the
+/// initial mount acknowledges after its first accepted configure + settle.
+/// The generic host renders several lanes, so only the waveform role may
+/// mutate waveform installation diagnostics.
+nonisolated enum WaveformRetainedPageInstallationTelemetry {
+    static let waveformSurfaceRole = "waveform_panel"
+
+    static func acknowledgeIfWaveformSurface(
+        surfaceRole: String,
+        hostID: String,
+        installationPermitted: Bool,
+        configurationAccepted: Bool,
+        retainedPageGeneration: UInt64,
+        retainedFrameRange: ClosedRange<Int>,
+        ledger: WaveformSurfaceStateLedger = .shared,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        guard !hostID.isEmpty,
+              installationPermitted,
+              configurationAccepted,
+              surfaceRole == waveformSurfaceRole else {
+            return
+        }
+        ledger.recordInstalledRetainedPage(
+            hostID: hostID,
+            retainedPageGeneration: retainedPageGeneration,
+            retainedFrameRange: retainedFrameRange,
+            now: now
+        )
+    }
+
+    static func removeIfWaveformSurface(
+        surfaceRole: String,
+        hostID: String,
+        ledger: WaveformSurfaceStateLedger = .shared,
+        now: TimeInterval = CACurrentMediaTime()
+    ) {
+        guard !hostID.isEmpty, surfaceRole == waveformSurfaceRole else {
+            return
+        }
+        ledger.removeInstalledRetainedPage(hostID: hostID, now: now)
     }
 }
 

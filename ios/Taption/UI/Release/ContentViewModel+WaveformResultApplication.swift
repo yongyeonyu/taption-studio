@@ -40,13 +40,27 @@ extension ContentViewModel {
             waveformProgressApplicationState.reset(for: result.requestID)
             if result.isCancelled {
                 waveformLoadState = .cancelled(requestID: result.requestID)
+                resumePendingCutBoundaryWaveformReadinessWaiter()
+                var cancellationFields =
+                    result.cacheDiagnostics.automationFields()
+                cancellationFields["filename"] = .string(filename)
+                cancellationFields["request_id"] = .string(
+                    result.requestID.uuidString
+                )
+                cancellationFields["elapsed_ms"] = .int(
+                    result.elapsedMilliseconds
+                )
+                cancellationFields["cache_source"] = .string(
+                    result.cacheSource
+                )
+                cancellationFields["status"] = .string(
+                    result.cacheSource == "stale_rejected"
+                        ? "stale_rejected"
+                        : "cancelled"
+                )
                 logAutomation(
                     "waveform_load_cancelled",
-                    fields: [
-                        "filename": .string(filename),
-                        "elapsed_ms": .int(result.elapsedMilliseconds),
-                        "status": .string("cancelled")
-                    ]
+                    fields: cancellationFields
                 )
                 return
             }
@@ -97,6 +111,9 @@ extension ContentViewModel {
             )
             var loadedFields = result.cacheDiagnostics.automationFields()
             loadedFields["filename"] = .string(filename)
+            loadedFields["request_id"] = .string(
+                result.requestID.uuidString
+            )
             loadedFields["peak_count"] = .int(waveformPeaks.count)
             loadedFields["source_peak_count"] = .int(
                 result.waveform.waveform.count

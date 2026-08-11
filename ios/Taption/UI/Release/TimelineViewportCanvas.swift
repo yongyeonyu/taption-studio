@@ -1131,14 +1131,16 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineRenderClockStore.clock
     }
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
-    @StateObject private var retainedPageResolutionOwner =
-        TimelineRetainedPageResolutionOwner()
     /// The sole retained-page motion stream for this canvas. It arms the shared
     /// settle/capacity hold, while shipping page placement stays symmetric so
     /// a direction remembered from the previous gesture cannot drain the next
     /// gesture's reverse runway.
     @State private var retainedPageRefillDirectionTracker =
         WaveformRetainedPageRefillDirectionTracker()
+    @State private var adaptiveRetainedPageCapacityGeneration = 0
+    @State private var retainedPageResolutionConsumerID = UUID().uuidString
+    @StateObject private var retainedPageResolutionOwner:
+        TimelineRetainedPageResolutionOwner
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -1195,6 +1197,14 @@ struct TimelineViewportCanvas<Content: View>: View {
             @escaping (Bool) -> Void = { _ in },
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
+        let retainedPageResolutionOwner = playTimePublisher.map {
+            TimelineRetainedPageResolutionOwnerRegistry.shared.owner(
+                for: $0
+            )
+        } ?? TimelineRetainedPageResolutionOwner()
+        self._retainedPageResolutionOwner = StateObject(
+            wrappedValue: retainedPageResolutionOwner
+        )
         self.videoState = videoState
         // The retained subtitle/clip/waveform hosts are materialized during
         // this first body evaluation. Seed both local anchors now instead of
@@ -1405,6 +1415,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     }
 
     var body: some View {
+        let _ = adaptiveRetainedPageCapacityGeneration
         GeometryReader { proxy in
             let laneViewportWidth = TimelineLaneProjectionContract.resolvedViewportWidth(
                 canonicalWidth: canonicalLaneViewportWidth,
@@ -1488,9 +1499,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                 displayScale: displayScale,
                 frameXCache: frameXCache
             )
-            let residentViewportCount =
-                AdaptiveRetainedPageCapacityPolicy
-                    .currentResidentViewportCount()
             // Physical build-54 evidence at 100% zoom: a page left biased
             // 8:1 after one drag had only one viewport of reverse runway. The
             // next 1.80-viewport drag held that raster in place and exposed
@@ -1508,30 +1516,21 @@ struct TimelineViewportCanvas<Content: View>: View {
                     )
                     return .stationary
                 }()
-            let retainedPageWindow =
-                TimelineRetainedContentLayerGeometry.residentWindow(
-                    contentOffsetX: baseLayout.contentOffsetX,
-                    contentWidth: baseLayout.contentWidth,
-                    viewportWidth: baseLayout.viewportWidth,
-                    residentViewportCount: residentViewportCount,
-                    direction: retainedPageDirection
-                )
-            let retainedPageFrameRange =
-                TimelineRetainedContentLayerGeometry.frameRange(
-                    for: retainedPageWindow,
-                    contentWidth: baseLayout.contentWidth,
-                    totalFrames: totalFrames
-                )
-            let retainedPageResolution = retainedPageResolutionOwner.resolve(
-                window: retainedPageWindow,
-                totalFrames: totalFrames,
-                residentViewportCount: residentViewportCount,
-                refillDirection: retainedPageDirection,
-                refillTrackerOwnerID:
-                    retainedPageRefillDirectionTracker.settleHoldOwnerKey,
-                frameRange: retainedPageFrameRange,
+            let retainedPageResolution =
+                retainedPageResolutionOwner.resolve(
+                scopeID: [
+                    videoState.sourceName,
+                    String(totalFrames),
+                    String(videoState.normalizedFPS),
+                    String(Int(videoState.resolution.width)),
+                    String(Int(videoState.resolution.height))
+                ].joined(separator: "|"),
+                consumerID: retainedPageResolutionConsumerID,
+                contentOffsetX: baseLayout.contentOffsetX,
                 contentWidth: baseLayout.contentWidth,
-                viewportWidth: baseLayout.viewportWidth
+                viewportWidth: baseLayout.viewportWidth,
+                totalFrames: totalFrames,
+                refillDirection: retainedPageDirection
             )
             let layout = baseLayout.withRetainedPageResolution(
                 retainedPageResolution
@@ -2138,6 +2137,23 @@ struct TimelineViewportCanvas<Content: View>: View {
                     )
                 }
             }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .taptionAdaptiveCacheBudgetDidChange
+            )
+        ) { _ in
+            adaptiveRetainedPageCapacityGeneration &+= 1
+        }
+        .onAppear {
+            retainedPageResolutionOwner.registerConsumer(
+                retainedPageResolutionConsumerID
+            )
+        }
+        .onDisappear {
+            retainedPageResolutionOwner.unregisterConsumer(
+                retainedPageResolutionConsumerID
+            )
         }
     }
 

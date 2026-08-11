@@ -1,5 +1,7 @@
+import Combine
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import Testing
 
 @testable import Taption
@@ -8,6 +10,15 @@ import Testing
 /// deterministic, byte-capped capacity source for every retained timeline page.
 struct AdaptiveRetainedPageCapacityPolicyTests {
     private typealias Policy = AdaptiveRetainedPageCapacityPolicy
+
+    @MainActor
+    private final class CapacitySource {
+        var value: CGFloat
+
+        init(_ value: CGFloat) {
+            self.value = value
+        }
+    }
 
     private static let megabyte = 1_024 * 1_024
 
@@ -504,15 +515,71 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
                 #expect(calls == sharedCalls)
             }
             if sharedResolutionReads > 0 {
-                #expect(source.contains("minimumResidentViewportCount"))
+                #expect(
+                    source.contains("minimumResidentViewportCount")
+                        || source.contains(
+                            "retainedPageResolution: TimelineRetainedContentLayerResolution?"
+                        )
+                )
             }
         }
     }
 
-    /// PERF-001: one canvas resolve must publish one immutable packet. The
-    /// waveform/content host, subtitle GPU page and subtitle materialization
-    /// window may not resample capacity or derive a different frame interval.
+    /// Two independently mounted canvases for the same media scope must receive
+    /// the exact same retained page while it still owns the visible runway.
+    @MainActor
     @Test func oneImmutableRetainedPagePacketFeedsEveryLane() throws {
+        let capacity = CapacitySource(10)
+        let owner = TimelineRetainedPageResolutionOwner {
+            capacity.value
+        }
+        let waveformPacket = owner.resolve(
+            scopeID: "same-media",
+            consumerID: "waveform",
+            contentOffsetX: -12_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let subtitlePacket = owner.resolve(
+            scopeID: "same-media",
+            consumerID: "subtitle",
+            contentOffsetX: -12_020,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        #expect(waveformPacket == subtitlePacket)
+        #expect(waveformPacket.generation > 0)
+        #expect(waveformPacket.frameRange == subtitlePacket.frameRange)
+        #expect(waveformPacket.refillTrackerOwnerID
+            == subtitlePacket.refillTrackerOwnerID)
+
+        capacity.value = 4
+        let contractedWaveformPacket = owner.resolve(
+            scopeID: "same-media",
+            consumerID: "waveform",
+            contentOffsetX: -12_020,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let contractedSubtitlePacket = owner.resolve(
+            scopeID: "same-media",
+            consumerID: "subtitle",
+            contentOffsetX: -12_020,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        #expect(contractedWaveformPacket == contractedSubtitlePacket)
+        #expect(contractedWaveformPacket.generation
+            > waveformPacket.generation)
+        #expect(contractedWaveformPacket.residentViewportCount == 4)
+        #expect(contractedWaveformPacket.window.width == 4_000)
+
         let canvas = try retainedCapacityLaneSourceText(
             "Taption/UI/Release/TimelineViewportCanvas.swift"
         )
@@ -529,9 +596,17 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
             "Taption/UI/Release/WaveformPanelView.swift"
         )
 
-        #expect(canvas.contains("retainedPageResolutionOwner.resolve("))
+        #expect(
+            canvas.contains(
+                "TimelineRetainedPageResolutionOwnerRegistry.shared.owner("
+            )
+        )
+        #expect(canvas.contains("taptionAdaptiveCacheBudgetDidChange"))
+        #expect(canvas.contains("@StateObject private var retainedPageResolutionOwner"))
+        #expect(host.contains("@Published private(set) var publishedGeneration"))
         #expect(host.contains("let generation: UInt64"))
         #expect(host.contains("let frameRange: ClosedRange<Int>"))
+        #expect(host.contains("requiresRetainedPageRefresh"))
         #expect(
             subtitle.contains(
                 "retainedPageResolution: layout.retainedPageResolution"
@@ -539,6 +614,483 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
         )
         #expect(materialization.contains("retainedPageResolution.frameRange"))
         #expect(waveform.contains("retainedPageResolution.generation"))
+    }
+
+    @MainActor
+    @Test func newlyResolvedPacketPublishesToSiblingCanvasObservers() async {
+        let owner = TimelineRetainedPageResolutionOwner { 10 }
+        let packet = owner.resolve(
+            scopeID: "published-media",
+            contentOffsetX: -12_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+
+        #expect(owner.publishedGeneration == packet.generation)
+    }
+
+    /// The two canvases receive the same input on separate SwiftUI body passes.
+    /// At the ordinary 0.25-viewport refill boundary, pixel rounding can put one
+    /// pass just outside the safety strip while the other remains inside it.
+    /// A follower must reconcile to the writer's still-covered page instead of
+    /// publishing a fresh generation on every main turn.
+    @MainActor
+    @Test func phaseShiftedSiblingAnchorsConvergeWithoutPacketPingPong() {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        owner.registerConsumer("waveform")
+        owner.registerConsumer("subtitle")
+        let writer = owner.resolve(
+            scopeID: "phase-shifted-media",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let followerOffset: CGFloat = -11_251
+        #expect(
+            !WaveformRetainedPagePlan.canReuseWindow(
+                WaveformRetainedPageWindow(
+                    originX: writer.window.originX,
+                    width: writer.window.width
+                ),
+                contentOffsetX: followerOffset,
+                viewportWidth: 1_000,
+                contentWidth: 30_000
+            )
+        )
+
+        for _ in 0..<8 {
+            let writerPacket = owner.resolve(
+                scopeID: "phase-shifted-media",
+                consumerID: "waveform",
+                contentOffsetX: -10_000,
+                contentWidth: 30_000,
+                viewportWidth: 1_000,
+                totalFrames: 108_000
+            )
+            let followerPacket = owner.resolve(
+                scopeID: "phase-shifted-media",
+                consumerID: "subtitle",
+                contentOffsetX: followerOffset,
+                contentWidth: 30_000,
+                viewportWidth: 1_000,
+                totalFrames: 108_000
+            )
+            #expect(writerPacket == writer)
+            #expect(followerPacket == writer)
+        }
+
+        let pressureCapacity = CapacitySource(10)
+        let pressureOwner = TimelineRetainedPageResolutionOwner {
+            pressureCapacity.value
+        }
+        pressureOwner.registerConsumer("waveform")
+        pressureOwner.registerConsumer("subtitle")
+        _ = pressureOwner.resolve(
+            scopeID: "pressure-media",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        pressureCapacity.value = 4
+        let contractedWriter = pressureOwner.resolve(
+            scopeID: "pressure-media",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        #expect(contractedWriter.residentViewportCount == 4)
+        for _ in 0..<8 {
+            let followerPacket = pressureOwner.resolve(
+                scopeID: "pressure-media",
+                consumerID: "subtitle",
+                contentOffsetX: followerOffset,
+                contentWidth: 30_000,
+                viewportWidth: 1_000,
+                totalFrames: 108_000
+            )
+            let writerPacket = pressureOwner.resolve(
+                scopeID: "pressure-media",
+                consumerID: "waveform",
+                contentOffsetX: -10_000,
+                contentWidth: 30_000,
+                viewportWidth: 1_000,
+                totalFrames: 108_000
+            )
+            #expect(followerPacket == contractedWriter)
+            #expect(writerPacket == contractedWriter)
+        }
+    }
+
+    @MainActor
+    @Test func survivingFollowerReplacesAnUnmountedWriterAtNormalSafety() {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        owner.registerConsumer("waveform")
+        owner.registerConsumer("subtitle")
+        let writer = owner.resolve(
+            scopeID: "unmounted-writer-media",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let followerOffset: CGFloat = -11_251
+        let reconciledFollower = owner.resolve(
+            scopeID: "unmounted-writer-media",
+            consumerID: "subtitle",
+            contentOffsetX: followerOffset,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        #expect(reconciledFollower == writer)
+
+        owner.unregisterConsumer("waveform")
+        let promotedFollower = owner.resolve(
+            scopeID: "unmounted-writer-media",
+            consumerID: "subtitle",
+            contentOffsetX: followerOffset,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        #expect(promotedFollower.generation > writer.generation)
+        #expect(
+            WaveformRetainedPagePlan.canReuseWindow(
+                WaveformRetainedPageWindow(
+                    originX: promotedFollower.window.originX,
+                    width: promotedFollower.window.width
+                ),
+                contentOffsetX: followerOffset,
+                viewportWidth: 1_000,
+                contentWidth: 30_000
+            )
+        )
+    }
+
+    @MainActor
+    @Test func writerThatMovesScopeCannotLeaveRelaxedRunwayBehind() {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        owner.registerConsumer("waveform")
+        owner.registerConsumer("subtitle")
+        let originalWriter = owner.resolve(
+            scopeID: "scope-a",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        _ = owner.resolve(
+            scopeID: "scope-a",
+            consumerID: "subtitle",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        _ = owner.resolve(
+            scopeID: "scope-b",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let followerOffset: CGFloat = -11_251
+        let promotedFollower = owner.resolve(
+            scopeID: "scope-a",
+            consumerID: "subtitle",
+            contentOffsetX: followerOffset,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        #expect(promotedFollower.generation > originalWriter.generation)
+        #expect(
+            WaveformRetainedPagePlan.canReuseWindow(
+                WaveformRetainedPageWindow(
+                    originX: promotedFollower.window.originX,
+                    width: promotedFollower.window.width
+                ),
+                contentOffsetX: followerOffset,
+                viewportWidth: 1_000,
+                contentWidth: 30_000
+            )
+        )
+    }
+
+    @MainActor
+    @Test func writerUnmountPublishesBeforeFollowerInput() async {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        owner.registerConsumer("waveform")
+        owner.registerConsumer("subtitle")
+        _ = owner.resolve(
+            scopeID: "unmount-publication-media",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        _ = owner.resolve(
+            scopeID: "unmount-publication-media",
+            consumerID: "subtitle",
+            contentOffsetX: -11_251,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+
+        var publicationCount = 0
+        let publication = owner.objectWillChange.sink {
+            publicationCount += 1
+        }
+        owner.unregisterConsumer("waveform")
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+
+        #expect(publicationCount == 1)
+        publication.cancel()
+    }
+
+    @MainActor
+    @Test func writerScopeExitPublishesWhenDestinationPacketIsCached() async {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        owner.registerConsumer("scope-b-seeder")
+        owner.registerConsumer("waveform")
+        owner.registerConsumer("subtitle")
+        let cachedDestination = owner.resolve(
+            scopeID: "scope-b",
+            consumerID: "scope-b-seeder",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        _ = owner.resolve(
+            scopeID: "scope-a",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        _ = owner.resolve(
+            scopeID: "scope-a",
+            consumerID: "subtitle",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+
+        var publicationCount = 0
+        let publication = owner.objectWillChange.sink {
+            publicationCount += 1
+        }
+        let reusedDestination = owner.resolve(
+            scopeID: "scope-b",
+            consumerID: "waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+
+        #expect(reusedDestination == cachedDestination)
+        #expect(publicationCount == 1)
+        publication.cancel()
+    }
+
+    @MainActor
+    @Test func unresolvedLifecycleConsumerCannotActAsLiveWriter() {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        let speculativeWriter = owner.resolve(
+            scopeID: "speculative-media",
+            consumerID: "speculative-waveform",
+            contentOffsetX: -10_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        owner.registerConsumer("subtitle")
+        let followerOffset: CGFloat = -11_251
+        let mountedPacket = owner.resolve(
+            scopeID: "speculative-media",
+            consumerID: "subtitle",
+            contentOffsetX: followerOffset,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        #expect(mountedPacket.generation > speculativeWriter.generation)
+        #expect(
+            WaveformRetainedPagePlan.canReuseWindow(
+                WaveformRetainedPageWindow(
+                    originX: mountedPacket.window.originX,
+                    width: mountedPacket.window.width
+                ),
+                contentOffsetX: followerOffset,
+                viewportWidth: 1_000,
+                contentWidth: 30_000
+            )
+        )
+    }
+
+    @MainActor
+    @Test func retainedPageOwnersAreSharedWithinOneSessionOnly() {
+        let registry = TimelineRetainedPageResolutionOwnerRegistry()
+        let firstSession = NSObject()
+        let secondSession = NSObject()
+        let firstOwner = registry.owner(for: firstSession)
+        let sameSessionOwner = registry.owner(for: firstSession)
+        let secondOwner = registry.owner(for: secondSession)
+
+        #expect(firstOwner === sameSessionOwner)
+        #expect(firstOwner !== secondOwner)
+
+        let firstPacket = firstOwner.resolve(
+            scopeID: "same-media",
+            contentOffsetX: -2_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let secondPacket = secondOwner.resolve(
+            scopeID: "same-media",
+            contentOffsetX: -20_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        _ = firstOwner.resolve(
+            scopeID: "same-media",
+            contentOffsetX: -20_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+        let unchangedSecondPacket = secondOwner.resolve(
+            scopeID: "same-media",
+            contentOffsetX: -20_000,
+            contentWidth: 30_000,
+            viewportWidth: 1_000,
+            totalFrames: 108_000
+        )
+
+        #expect(firstPacket.refillTrackerOwnerID
+            != secondPacket.refillTrackerOwnerID)
+        #expect(
+            firstPacket.generation != secondPacket.generation,
+            "process-wide telemetry cannot disambiguate equal generations"
+        )
+        #expect(unchangedSecondPacket == secondPacket)
+    }
+
+    @MainActor
+    @Test func subpointGeometryChangeCreatesANewImmutablePacket() {
+        let owner = TimelineRetainedPageResolutionOwner { 4 }
+        let initial = owner.resolve(
+            scopeID: "long-media",
+            contentOffsetX: -10_000,
+            contentWidth: 2_000_000,
+            viewportWidth: 1_000,
+            totalFrames: 7_200_000
+        )
+        let changed = owner.resolve(
+            scopeID: "long-media",
+            contentOffsetX: -10_000,
+            contentWidth: 2_000_000.4,
+            viewportWidth: 1_000.4,
+            totalFrames: 7_200_000
+        )
+
+        #expect(changed.generation > initial.generation)
+        #expect(changed.frameRange != initial.frameRange
+            || changed.window != initial.window)
+        #expect(
+            changed.frameRange
+                == TimelineRetainedContentLayerGeometry.frameRange(
+                    for: changed.window,
+                    contentWidth: 2_000_000.4,
+                    totalFrames: 7_200_000
+                )
+        )
+    }
+
+    @Test func pressureContractionOverridesActivePinchDeferral() throws {
+        #expect(
+            TimelineRetainedPageUpdatePolicy.permitsInstall(
+                pinchInputIsActive: true,
+                currentResidentViewportCount: 10,
+                candidateResidentViewportCount: 4
+            )
+        )
+        #expect(
+            !TimelineRetainedPageUpdatePolicy.permitsInstall(
+                pinchInputIsActive: true,
+                currentResidentViewportCount: 4,
+                candidateResidentViewportCount: 10
+            )
+        )
+        #expect(
+            !TimelineRetainedPageUpdatePolicy.permitsInstall(
+                pinchInputIsActive: true,
+                currentResidentViewportCount: 4,
+                candidateResidentViewportCount: 4
+            )
+        )
+        #expect(
+            TimelineRetainedPageUpdatePolicy.permitsInstall(
+                pinchInputIsActive: false,
+                currentResidentViewportCount: 4,
+                candidateResidentViewportCount: 10
+            )
+        )
+        let host = try retainedCapacityLaneSourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        #expect(
+            host.contains(
+                "TimelineRetainedPageUpdatePolicy.permitsInstall("
+            )
+        )
     }
 
     private static let capacityBand: [CGFloat] = [4, 5, 6, 7, 8, 9, 10]

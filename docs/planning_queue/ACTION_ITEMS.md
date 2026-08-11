@@ -9,12 +9,12 @@ item when its outcome is complete. Git retains completed history.
 
 ### RB-001 — Close timeline and waveform synchronization
 
-- The waveform-delay implementation and sealed waveform runtime are integrated
-  into `main`; the topic branch and dedicated worktree are retired. Do not
-  recreate or re-merge that implementation as unfinished work.
-- Complete the remaining candidate proof that waveform, ruler, playhead, clips
-  and subtitle segments consume one frame-to-X presentation packet during
-  direct-touch and trackpad movement in normal and edit modes.
+- The source implementation and focused simulator proof are complete and
+  integrated into `main`. Do not recreate or re-merge that implementation as
+  unfinished work.
+- Complete the remaining installed-candidate proof in `PV-006` that waveform,
+  ruler, playhead, clips and subtitle segments consume one frame-to-X
+  presentation packet during direct-touch and trackpad movement.
 - Closure requires zero relative presentation drift, no disappearing/fading or
   resolution substitution, focused source/test proof and representative
   physical motion evidence from the installed merged candidate. Installation
@@ -118,6 +118,26 @@ item when its outcome is complete. Git retains completed history.
   fixture closes the algorithm contract but does not close physical-device,
   real-footage or long-video performance.
 
+### PV-006 — Validate retained-page and waveform-cache performance on iPad
+
+- On the installed candidate, exercise settled playback, rapid bidirectional
+  direct-touch and trackpad drag, pinch release and a memory-pressure
+  contraction with representative long media. Verify no blank lane, stale
+  raster, frame drift or visible resolution downgrade.
+- Join `waveform_surface_state` and `materialization_window_resolve` by
+  `retained_page_generation`, `retained_frame_lower` and
+  `retained_frame_upper`. The ruler/waveform host, subtitle GPU page and
+  subtitle materialization interval must report the same capacity and packet
+  boundary, including immediate contraction under pressure and stable capacity
+  during ordinary interaction.
+- Preserve cold extraction, memory-hit and disk-hit `waveform_loaded` rows.
+  Confirm `cache_work_main_thread=false`, bounded
+  `in_flight_extraction_count`, resident and eviction bytes, mapped-read and
+  atomic-write latency, prune counts, I/O failure status and actual stale-result
+  rejection. A shared extraction must persist its result once per extraction.
+- Retain the current-session device log and motion recording. Installation and
+  version/SHA readback alone do not close this physical behavior gate.
+
 ## Bug
 
 ### BUG-002 — Physically close similar-speaker A/B quality
@@ -171,28 +191,9 @@ item when its outcome is complete. Git retains completed history.
 
 ## Performance
 
-### PERF-001 — Adaptive retained-page capacity and I/O throughput
-
-- The remaining gate is representative physical-device drag/playback A/B
-  evidence against `docs/quality_validation/VALIDATION.md`. Exercise settled
-  playback, rapid bidirectional drag, pinch release and a memory-pressure
-  contraction; verify no blank lane, stale raster, frame drift or visible
-  resolution downgrade.
-- Join `waveform_surface_state` and `materialization_window_resolve` by
-  `retained_page_generation`, `retained_frame_lower` and
-  `retained_frame_upper`. The ruler/waveform host, subtitle GPU page and
-  subtitle materialization interval must report the same capacity and packet
-  boundary for each resolve, including immediate contraction under pressure
-  and stable capacity during an ordinary interaction.
-- Preserve cold extraction, memory-hit and disk-hit `waveform_loaded` rows.
-  Confirm `cache_work_main_thread=false`, bounded
-  `in_flight_extraction_count`, resident bytes, eviction bytes/latency,
-  mapped-read and atomic-write bytes/latency, prune counts, I/O failure status
-  and actual stale-result rejection. A shared extraction must write its cache
-  result once rather than once per waiter.
-- Close only after the focused PERF-001 tests remain green and the physical
-  comparison meets the memory, I/O and interaction gates without trading
-  visible synchronization or stale-result rejection for throughput.
+No implementation-only performance outcome remains open. Physical performance
+gates belong under Physical verification; the current retained-page and
+waveform-cache gate is `PV-006`.
 
 ## Feature
 

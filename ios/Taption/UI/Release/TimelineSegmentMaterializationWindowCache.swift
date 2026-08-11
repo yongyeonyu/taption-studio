@@ -14,7 +14,8 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
     private var lastCenterFrame: Int?
     private var lastDirection = SubtitleSegmentMaterializationDirection.stationary
     private var retainedMovementRange: ClosedRange<Int>?
-    private var lastRetainedPageGeneration: UInt64?
+    private var lastRetainedPageResolution:
+        TimelineRetainedContentLayerResolution?
     private var lastRetainedPacketRange: ClosedRange<Int>?
 
     /// `maximumWindowViewportSpans` defaults to the live tier/byte-budget
@@ -58,11 +59,13 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
                 max(lowerFrame, retainedPageResolution.frameRange.upperBound)
             )
             let resolvedRange = lowerFrame...upperFrame
-            let didRefill = lastRetainedPageGeneration
-                != retainedPageResolution.generation
+            let didRefill = Self.didRefillRetainedPage(
+                previous: lastRetainedPageResolution,
+                candidate: retainedPageResolution
+            )
             let evictedRange = didRefill ? lastRetainedPacketRange : nil
             retainedMovementRange = resolvedRange
-            lastRetainedPageGeneration = retainedPageResolution.generation
+            lastRetainedPageResolution = retainedPageResolution
             lastRetainedPacketRange = resolvedRange
             TimelineDragPerformanceTrace.end(
                 trace,
@@ -105,7 +108,7 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
             return resolvedRange
         }
 
-        lastRetainedPageGeneration = nil
+        lastRetainedPageResolution = nil
         lastRetainedPacketRange = nil
 
         let resolvedRange: ClosedRange<Int>
@@ -161,5 +164,12 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
             ]
         )
         return resolvedRange
+    }
+
+    nonisolated static func didRefillRetainedPage(
+        previous: TimelineRetainedContentLayerResolution?,
+        candidate: TimelineRetainedContentLayerResolution
+    ) -> Bool {
+        previous != candidate
     }
 }

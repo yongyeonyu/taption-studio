@@ -1078,58 +1078,265 @@ nonisolated struct TimelineRetainedContentLayerResolution: Equatable, Sendable {
     }
 }
 
-/// Stable generation owner for the one retained-page packet sampled by a
-/// `TimelineViewportCanvas`. It publishes no SwiftUI state: resolving a packet
-/// cannot schedule another body pass on the input path.
+/// Stable generation owner for the one retained-page packet shared by every
+/// timeline canvas for the same media scope. A newly resolved packet publishes
+/// one coalesced next-turn invalidation so sibling canvases cannot keep hosting
+/// an older generation. Publication is deferred out of the resolving body pass
+/// to avoid SwiftUI's state-during-update violation.
 @MainActor
 final class TimelineRetainedPageResolutionOwner: ObservableObject {
-    private struct Identity: Equatable {
-        let window: TimelineRetainedContentLayerWindow
-        let totalFrames: Int
-        let residentViewportCount: CGFloat
-        let refillDirection: SubtitleSegmentMaterializationDirection
-        let refillTrackerOwnerID: String
-        let frameRange: ClosedRange<Int>
+    private struct ScopeState {
+        let resolution: TimelineRetainedContentLayerResolution
         let contentWidth: CGFloat
         let viewportWidth: CGFloat
+        let writerConsumerID: String
     }
 
-    private var lastIdentity: Identity?
+    private static let maximumScopeCount = 4
+    /// The waveform installation ledger is process-wide, so packet generations
+    /// must also be process-unique. Per-owner counters let two Scene sessions
+    /// produce the same generation and frame range, allowing one host's late
+    /// acknowledgement to validate another session's candidate.
+    private static var processGeneration: UInt64 = 0
+    /// A sibling canvas may be one input callback behind the canvas that
+    /// resolved the shared page. Keep a small final strip before allowing that
+    /// follower to take ownership; using the normal 0.25-viewport refill strip
+    /// here lets two phase-shifted canvases repeatedly recenter the same page.
+    private static let followerRefreshSafetyViewportCount: CGFloat = 0.05
+    private let residentViewportCountProvider: @MainActor () -> CGFloat
+    private let ownerID = UUID().uuidString
+    @Published private(set) var publishedGeneration: UInt64 = 0
+    private var scopeStates: [String: ScopeState] = [:]
+    private var scopeAccessOrder: [String] = []
+    private var mountedConsumerIDs: Set<String> = []
+    private var consumerScopeIDs: [String: String] = [:]
     private var generation: UInt64 = 0
+    private var publicationScheduled = false
+
+    init(
+        residentViewportCountProvider: @escaping @MainActor () -> CGFloat = {
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
+        }
+    ) {
+        self.residentViewportCountProvider = residentViewportCountProvider
+    }
 
     func resolve(
-        window: TimelineRetainedContentLayerWindow,
-        totalFrames: Int,
-        residentViewportCount: CGFloat,
-        refillDirection: SubtitleSegmentMaterializationDirection,
-        refillTrackerOwnerID: String,
-        frameRange: ClosedRange<Int>,
+        scopeID: String,
+        consumerID: String = "default",
+        contentOffsetX: CGFloat,
         contentWidth: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        totalFrames: Int,
+        refillDirection: SubtitleSegmentMaterializationDirection = .stationary
     ) -> TimelineRetainedContentLayerResolution {
-        let identity = Identity(
-            window: window,
-            totalFrames: max(1, totalFrames),
-            residentViewportCount: residentViewportCount,
-            refillDirection: refillDirection,
-            refillTrackerOwnerID: refillTrackerOwnerID,
-            frameRange: frameRange,
-            contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+        let resolvedScopeID = scopeID.isEmpty ? "unknown" : scopeID
+        let resolvedConsumerID = consumerID.isEmpty ? "unknown" : consumerID
+        let previousScopeID = consumerScopeIDs.updateValue(
+            resolvedScopeID,
+            forKey: resolvedConsumerID
         )
-        if lastIdentity != identity {
-            generation &+= 1
-            lastIdentity = identity
+        if mountedConsumerIDs.contains(resolvedConsumerID),
+           let previousScopeID,
+           previousScopeID != resolvedScopeID,
+           scopeStates[previousScopeID]?.writerConsumerID
+                == resolvedConsumerID {
+            // The mounted writer moved to another media scope. Wake any lane
+            // still displaying the old scope so it can take ownership using
+            // the ordinary safety boundary rather than inheriting the relaxed
+            // follower runway from a writer that is no longer there.
+            schedulePublication()
         }
-        return TimelineRetainedContentLayerResolution(
+        let resolvedTotalFrames = max(1, totalFrames)
+        let residentViewportCount = residentViewportCountProvider()
+        if let state = scopeStates[resolvedScopeID],
+           state.resolution.totalFrames == resolvedTotalFrames,
+           abs(state.resolution.residentViewportCount - residentViewportCount)
+                <= 0.000_1,
+           abs(state.contentWidth - contentWidth) <= 0.000_1,
+           abs(state.viewportWidth - viewportWidth) <= 0.000_1 {
+            let existingWindow = WaveformRetainedPageWindow(
+                originX: state.resolution.window.originX,
+                width: state.resolution.window.width
+            )
+            let writerCanReuse = WaveformRetainedPagePlan.canReuseWindow(
+                existingWindow,
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            )
+            let writerIsActive =
+                mountedConsumerIDs.contains(state.writerConsumerID)
+                && consumerScopeIDs[state.writerConsumerID]
+                    == resolvedScopeID
+            let followerCanReconcile =
+                writerIsActive
+                &&
+                state.writerConsumerID != resolvedConsumerID
+                && WaveformRetainedPagePlan.canReuseWindow(
+                    existingWindow,
+                    contentOffsetX: contentOffsetX,
+                    viewportWidth: viewportWidth,
+                    contentWidth: contentWidth,
+                    refreshSafetyViewportCount:
+                        Self.followerRefreshSafetyViewportCount
+                )
+            if writerCanReuse {
+                if !writerIsActive {
+                    scopeStates[resolvedScopeID] = ScopeState(
+                        resolution: state.resolution,
+                        contentWidth: state.contentWidth,
+                        viewportWidth: state.viewportWidth,
+                        writerConsumerID: resolvedConsumerID
+                    )
+                }
+                touchScope(resolvedScopeID)
+                return state.resolution
+            }
+            if followerCanReconcile {
+                touchScope(resolvedScopeID)
+                return state.resolution
+            }
+        }
+
+        let window = TimelineRetainedContentLayerGeometry.residentWindow(
+            contentOffsetX: contentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            residentViewportCount: residentViewportCount,
+            direction: refillDirection
+        )
+        let frameRange = TimelineRetainedContentLayerGeometry.frameRange(
+            for: window,
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+        )
+        Self.processGeneration &+= 1
+        generation = Self.processGeneration
+        let resolution = TimelineRetainedContentLayerResolution(
             window: window,
-            totalFrames: identity.totalFrames,
+            totalFrames: resolvedTotalFrames,
             residentViewportCount: residentViewportCount,
             refillDirection: refillDirection,
-            refillTrackerOwnerID: refillTrackerOwnerID,
+            refillTrackerOwnerID: ownerID,
             generation: generation,
             frameRange: frameRange
         )
+        scopeStates[resolvedScopeID] = ScopeState(
+            resolution: resolution,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            writerConsumerID: resolvedConsumerID
+        )
+        touchScope(resolvedScopeID)
+        while scopeAccessOrder.count > Self.maximumScopeCount {
+            scopeStates.removeValue(forKey: scopeAccessOrder.removeFirst())
+        }
+        schedulePublication()
+        return resolution
+    }
+
+    func registerConsumer(_ consumerID: String) {
+        let resolvedConsumerID = consumerID.isEmpty ? "unknown" : consumerID
+        guard mountedConsumerIDs.insert(resolvedConsumerID).inserted else {
+            return
+        }
+        if let scopeID = consumerScopeIDs[resolvedConsumerID],
+           scopeStates[scopeID]?.writerConsumerID == resolvedConsumerID {
+            schedulePublication()
+        }
+    }
+
+    func unregisterConsumer(_ consumerID: String) {
+        let resolvedConsumerID = consumerID.isEmpty ? "unknown" : consumerID
+        let wasMounted = mountedConsumerIDs.remove(resolvedConsumerID) != nil
+        consumerScopeIDs.removeValue(forKey: resolvedConsumerID)
+        guard wasMounted else {
+            return
+        }
+        if scopeStates.values.contains(where: {
+            $0.writerConsumerID == resolvedConsumerID
+        }) {
+            // Wake any surviving sibling immediately. Its next resolve either
+            // adopts the still-safe page as the writer or recenters at the
+            // ordinary 0.25-viewport boundary; it must never inherit the
+            // vanished writer's relaxed follower runway until later input.
+            schedulePublication()
+        }
+    }
+
+    private func schedulePublication() {
+        guard !publicationScheduled else { return }
+        publicationScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.publicationScheduled = false
+            self.publishedGeneration = self.generation
+        }
+    }
+
+    private func touchScope(_ scopeID: String) {
+        scopeAccessOrder.removeAll { $0 == scopeID }
+        scopeAccessOrder.append(scopeID)
+    }
+}
+
+/// Session-scoped owner lookup. `playTimePublisher` is created once by one
+/// editor session and shared by all of its lanes, while every Scene owns a
+/// different publisher. Weak keys prevent a closed Scene from leaving packet
+/// state resident in the process.
+@MainActor
+final class TimelineRetainedPageResolutionOwnerRegistry {
+    private final class Entry {
+        weak var sessionToken: AnyObject?
+        let owner: TimelineRetainedPageResolutionOwner
+
+        init(
+            sessionToken: AnyObject,
+            owner: TimelineRetainedPageResolutionOwner
+        ) {
+            self.sessionToken = sessionToken
+            self.owner = owner
+        }
+    }
+
+    static let shared = TimelineRetainedPageResolutionOwnerRegistry()
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func owner(for sessionToken: AnyObject) -> TimelineRetainedPageResolutionOwner {
+        entries = entries.filter { $0.value.sessionToken != nil }
+        let identifier = ObjectIdentifier(sessionToken)
+        if let existing = entries[identifier],
+           existing.sessionToken === sessionToken {
+            return existing.owner
+        }
+        let owner = TimelineRetainedPageResolutionOwner()
+        entries[identifier] = Entry(
+            sessionToken: sessionToken,
+            owner: owner
+        )
+        return owner
+    }
+}
+
+nonisolated enum TimelineRetainedPageUpdatePolicy {
+    static func permitsInstall(
+        pinchInputIsActive: Bool,
+        currentResidentViewportCount: CGFloat,
+        candidateResidentViewportCount: CGFloat
+    ) -> Bool {
+        !pinchInputIsActive || shouldInstallWhilePinching(
+            currentResidentViewportCount: currentResidentViewportCount,
+            candidateResidentViewportCount: candidateResidentViewportCount
+        )
+    }
+
+    static func shouldInstallWhilePinching(
+        currentResidentViewportCount: CGFloat,
+        candidateResidentViewportCount: CGFloat
+    ) -> Bool {
+        candidateResidentViewportCount
+            < currentResidentViewportCount - 0.000_1
     }
 }
 
@@ -1421,15 +1628,26 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         // a mixed row whose host geometry said `total_frames=1` while the
         // content page already carried the real project frame count.
         controller.didMaterialize(identity: materializationIdentity)
-        controller.configure(
+        let configurationResult = controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             residentWindow: resolution.window,
             totalFrames: resolution.totalFrames,
             refillDirection: resolution.refillDirection,
-            refillTrackerOwnerID: resolution.refillTrackerOwnerID
+            refillTrackerOwnerID: resolution.refillTrackerOwnerID,
+            retainedPageGeneration: resolution.generation,
+            residentViewportCount: resolution.residentViewportCount
         )
         controller.settle(contentOffsetX: restingContentOffsetX)
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: surfaceRole,
+                hostID: controller.retainedInstallationTelemetryHostID,
+                installationPermitted: true,
+                configurationAccepted: configurationResult.accepted,
+                retainedPageGeneration: resolution.generation,
+                retainedFrameRange: resolution.frameRange
+            )
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] snapshot, frameInput in
             controller?.applyLive(snapshot: snapshot, frameInput: frameInput)
         }
@@ -1458,8 +1676,17 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         // that stale committed page underneath the new live transform. The
         // coordinator preserves the existing GPU base until the newest
         // gesture releases, then exactly one current-width page materializes.
-        guard !TimelinePinchSurfaceCoordinator.shared
-            .isAcceptingPinchInput else {
+        let pinchInputIsActive = TimelinePinchSurfaceCoordinator.shared
+            .isAcceptingPinchInput
+        let permitsRetainedPageInstall =
+            TimelineRetainedPageUpdatePolicy.permitsInstall(
+                pinchInputIsActive: pinchInputIsActive,
+                currentResidentViewportCount:
+                    controller.retainedResidentViewportCount,
+                candidateResidentViewportCount:
+                    retainedPageResolution.residentViewportCount
+            )
+        guard permitsRetainedPageInstall else {
             return
         }
         let requiresPinchCommitMaterialization =
@@ -1474,8 +1701,12 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
                 currentIdentity: materializationIdentity,
                 materializedIdentity: controller.materializedIdentity
             )
+        let requiresRetainedPageRefresh =
+            controller.retainedPageGeneration
+                != retainedPageResolution.generation
         guard ordinarilyRefreshesMaterializedContent
-                || requiresPinchCommitMaterialization else {
+                || requiresPinchCommitMaterialization
+                || requiresRetainedPageRefresh else {
             return
         }
         let resolution = retainedPageResolution
@@ -1498,24 +1729,45 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         // As in initial mounting, page layout may synchronously publish its
         // final layer placement. Give that row the new frame identity first.
         controller.didMaterialize(identity: materializationIdentity)
-        let zoomGeometryChanged = controller.configure(
+        let configurationResult = controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             residentWindow: resolution.window,
             totalFrames: resolution.totalFrames,
             refillDirection: resolution.refillDirection,
-            refillTrackerOwnerID: resolution.refillTrackerOwnerID
+            refillTrackerOwnerID: resolution.refillTrackerOwnerID,
+            retainedPageGeneration: resolution.generation,
+            residentViewportCount: resolution.residentViewportCount
         )
+        let zoomGeometryChanged = configurationResult.zoomGeometryChanged
         if requiresPinchCommitMaterialization {
             // Commit is the one allowed layout/materialization after a
             // transform-only gesture. Anchor the newly crisp page to the exact
             // same frame before removing the transient scale.
             controller.completeTimelinePinchCommitMaterialization()
             CATransaction.commit()
+            WaveformRetainedPageInstallationTelemetry
+                .acknowledgeIfWaveformSurface(
+                    surfaceRole: surfaceRole,
+                    hostID: controller.retainedInstallationTelemetryHostID,
+                    installationPermitted: permitsRetainedPageInstall,
+                    configurationAccepted: configurationResult.accepted,
+                    retainedPageGeneration: resolution.generation,
+                    retainedFrameRange: resolution.frameRange
+                )
             settlingTickOnMaterializedGeometry()
             return
         }
         CATransaction.commit()
+        WaveformRetainedPageInstallationTelemetry
+            .acknowledgeIfWaveformSurface(
+                surfaceRole: surfaceRole,
+                hostID: controller.retainedInstallationTelemetryHostID,
+                installationPermitted: permitsRetainedPageInstall,
+                configurationAccepted: configurationResult.accepted,
+                retainedPageGeneration: resolution.generation,
+                retainedFrameRange: resolution.frameRange
+            )
         // IMPORTANT!! Never overwrite a physical drag's live CALayer offset
         // with the release-persisted SwiftUI viewport. Build 634 device input
         // logs showed target 48100/48213 while both visible lanes were reset to
@@ -1600,6 +1852,10 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         _ controller: TimelineRetainedContentHostingController<Content>,
         coordinator: ()
     ) {
+        WaveformRetainedPageInstallationTelemetry.removeIfWaveformSurface(
+            surfaceRole: controller.surfaceRole,
+            hostID: controller.retainedInstallationTelemetryHostID
+        )
         TimelinePinchSurfaceCoordinator.shared.unregisterSurface(controller)
         TimelineRetainedLaneFrameSyncLedger.shared
             .unregisterMountedLane(role: controller.surfaceRole)
@@ -1702,10 +1958,15 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     /// A geometry change with an unchanged offset still has to be re-placed.
     private var requiresGeometryTransformRefresh = false
     private let presentationOwnerID = UUID().uuidString
+    var retainedInstallationTelemetryHostID: String {
+        presentationOwnerID
+    }
     private var pageRasterGeneration: UInt64 = 1
     private var liveGeometryGeneration: UInt64 = 0
     private var refillDirection = "unknown"
     private var refillTrackerOwnerID = "unknown"
+    private(set) var retainedPageGeneration: UInt64 = 0
+    private(set) var retainedResidentViewportCount: CGFloat = 0
     var surfaceRole = ""
     private var timelinePinchBaseContentWidth: CGFloat?
     private var timelinePinchScaleX: CGFloat = 1
@@ -1841,8 +2102,10 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         residentWindow: TimelineRetainedContentLayerWindow,
         totalFrames: Int,
         refillDirection: SubtitleSegmentMaterializationDirection,
-        refillTrackerOwnerID: String
-    ) -> Bool {
+        refillTrackerOwnerID: String,
+        retainedPageGeneration: UInt64,
+        residentViewportCount: CGFloat
+    ) -> (accepted: Bool, zoomGeometryChanged: Bool) {
         guard contentWidth.isFinite,
               viewportWidth.isFinite,
               contentWidth > 0,
@@ -1850,7 +2113,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
               residentWindow.originX.isFinite,
               residentWindow.width.isFinite,
               residentWindow.width > 0 else {
-            return false
+            return (false, false)
         }
         let zoomGeometryChanged =
             abs(self.contentWidth - contentWidth) > 0.000_1
@@ -1865,6 +2128,8 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             refillDirection
         )
         self.refillTrackerOwnerID = refillTrackerOwnerID
+        self.retainedPageGeneration = retainedPageGeneration
+        retainedResidentViewportCount = max(0, residentViewportCount)
         // The hosted root was just rebuilt for this width, so the page is
         // current by construction and the stale-content transform returns to
         // identity on the very next placement.
@@ -1877,7 +2142,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         if geometryChanged {
             view.setNeedsLayout()
         }
-        return zoomGeometryChanged
+        return (true, zoomGeometryChanged)
     }
 
     func settle(contentOffsetX: CGFloat) {

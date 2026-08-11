@@ -6,6 +6,7 @@ nonisolated struct WaveformDiskCachePruneResult: Equatable, Sendable {
     var removedByteCount = 0
     var residentFileCount = 0
     var residentByteCount = 0
+    var failedOperationCount = 0
 }
 
 /// The on-disk layout every waveform-family cache shares:
@@ -33,11 +34,17 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
 
     /// Marks an entry as most recently used. `prune(in:)` orders by
     /// modification date, so a cache hit must refresh it.
-    func touch(_ url: URL) {
-        try? FileManager.default.setAttributes(
-            [.modificationDate: Date()],
-            ofItemAtPath: url.path
-        )
+    @discardableResult
+    func touch(_ url: URL) -> Bool {
+        do {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date()],
+                ofItemAtPath: url.path
+            )
+            return true
+        } catch {
+            return false
+        }
     }
 
     func removeAll() {
@@ -47,25 +54,42 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
 
     @discardableResult
     func prune(in directory: URL) -> WaveformDiskCachePruneResult {
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return WaveformDiskCachePruneResult()
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [
+                    .contentModificationDateKey,
+                    .fileSizeKey
+                ],
+                options: [.skipsHiddenFiles]
+            )
+        } catch {
+            return WaveformDiskCachePruneResult(
+                failedOperationCount: 1
+            )
         }
 
-        var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
-            guard url.pathExtension == fileExtension,
-                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            else {
-                return nil
+        var result = WaveformDiskCachePruneResult()
+        var entries: [(url: URL, modifiedAt: Date, size: Int)] = []
+        for url in files where url.pathExtension == fileExtension {
+            do {
+                let values = try url.resourceValues(
+                    forKeys: [.contentModificationDateKey, .fileSizeKey]
+                )
+                entries.append(
+                    (
+                        url,
+                        values.contentModificationDate ?? .distantPast,
+                        values.fileSize ?? 0
+                    )
+                )
+            } catch {
+                result.failedOperationCount += 1
             }
-            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
         }
         entries.sort { $0.modifiedAt > $1.modifiedAt }
 
-        var result = WaveformDiskCachePruneResult()
         var totalBytes = 0
         for (index, entry) in entries.enumerated() {
             let entryBytes = max(0, entry.size)
@@ -76,6 +100,10 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
                 if (try? FileManager.default.removeItem(at: entry.url)) != nil {
                     result.removedFileCount += 1
                     result.removedByteCount += entryBytes
+                } else {
+                    result.failedOperationCount += 1
+                    result.residentFileCount += 1
+                    result.residentByteCount += entryBytes
                 }
             } else {
                 result.residentFileCount += 1
