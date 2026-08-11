@@ -21,6 +21,19 @@ extension ContentViewModel {
                 )
             }
             guard waveformRequestID == result.requestID else {
+                var rejectionFields = result.cacheDiagnostics.automationFields()
+                rejectionFields["filename"] = .string(filename)
+                rejectionFields["request_id"] = .string(
+                    result.requestID.uuidString
+                )
+                rejectionFields["active_request_id"] = .string(
+                    waveformRequestID.uuidString
+                )
+                rejectionFields["stale_result_rejected"] = .bool(true)
+                logAutomation(
+                    "waveform_cache_result_rejected",
+                    fields: rejectionFields
+                )
                 return
             }
             waveformLoadTask = nil
@@ -82,25 +95,32 @@ extension ContentViewModel {
                 fps: videoState.normalizedFPS,
                 speechRanges: waveformSpeechRanges
             )
-            logAutomation(
-                "waveform_loaded",
-                fields: [
-                    "filename": .string(filename),
-                    "peak_count": .int(waveformPeaks.count),
-                    "source_peak_count": .int(result.waveform.waveform.count),
-                    "cache_level_count": .int(waveformCache.levels.count),
-                    "duration": .double(waveformCache.descriptor.duration),
-                    "elapsed_ms": .int(result.elapsedMilliseconds),
-                    "main_actor_apply_elapsed_ms": .double(
-                        (mainActorApplyElapsedMS * 100).rounded() / 100
-                    ),
-                    "async": .bool(true),
-                    "cache_hit": .bool(result.cacheHit),
-                    "cache_source": .string(result.cacheSource),
-                    "state": .string(waveformLoadState.accessibilityValue),
-                    "status": .string(result.waveform.waveform.isEmpty ? "empty" : "ok")
-                ]
+            var loadedFields = result.cacheDiagnostics.automationFields()
+            loadedFields["filename"] = .string(filename)
+            loadedFields["peak_count"] = .int(waveformPeaks.count)
+            loadedFields["source_peak_count"] = .int(
+                result.waveform.waveform.count
             )
+            loadedFields["cache_level_count"] = .int(
+                waveformCache.levels.count
+            )
+            loadedFields["duration"] = .double(
+                waveformCache.descriptor.duration
+            )
+            loadedFields["elapsed_ms"] = .int(result.elapsedMilliseconds)
+            loadedFields["main_actor_apply_elapsed_ms"] = .double(
+                (mainActorApplyElapsedMS * 100).rounded() / 100
+            )
+            loadedFields["async"] = .bool(true)
+            loadedFields["cache_hit"] = .bool(result.cacheHit)
+            loadedFields["cache_source"] = .string(result.cacheSource)
+            loadedFields["state"] = .string(
+                waveformLoadState.accessibilityValue
+            )
+            loadedFields["status"] = .string(
+                result.waveform.waveform.isEmpty ? "empty" : "ok"
+            )
+            logAutomation("waveform_loaded", fields: loadedFields)
             // Promote the timeline waveform into source ("producer") domain so
             // the next trim re-slices instead of re-decoding.
             MainActorStallProbe.measure("waveform_source_peak_promote") {

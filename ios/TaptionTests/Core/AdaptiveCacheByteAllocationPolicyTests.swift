@@ -57,20 +57,23 @@ struct AdaptiveCacheByteAllocationPolicyTests {
         let memoizer = WaveformAsyncPeakMemoizer {
             200
         }
-        await memoizer.store(
+        _ = await memoizer.store(
             WaveformPeakResult(
                 waveform: Array(repeating: 0.5, count: 10),
                 duration: 1
             ),
             for: "a"
         )
-        await memoizer.store(
+        let secondStore = await memoizer.store(
             WaveformPeakResult(
                 waveform: Array(repeating: 0.5, count: 10),
                 duration: 1
             ),
             for: "b"
         )
+        #expect(secondStore.memoryEvictedEntryCount == 1)
+        #expect(secondStore.memoryEvictedBytes > 0)
+        #expect(secondStore.memoryResidentBytes <= 200)
 
         let evicted = await memoizer.result(for: "a")
         let retained = await memoizer.result(for: "b")
@@ -80,7 +83,7 @@ struct AdaptiveCacheByteAllocationPolicyTests {
         #expect(snapshot.entryCount == 1)
         #expect(snapshot.residentBytes <= 200)
 
-        await memoizer.store(
+        _ = await memoizer.store(
             WaveformPeakResult(
                 waveform: Array(repeating: 1, count: 100),
                 duration: 1
@@ -91,5 +94,44 @@ struct AdaptiveCacheByteAllocationPolicyTests {
         #expect(oversized == nil)
         snapshot = await memoizer.cacheSnapshotForTesting()
         #expect(snapshot.residentBytes <= 200)
+    }
+
+    @Test func waveformPeakOwnerRejectsCompletionAfterItsWaiterWasCancelled() async {
+        let memoizer = WaveformAsyncPeakMemoizer {
+            1_024
+        }
+        let sharedTask = await memoizer.extractionTask(for: "stale") {
+            WaveformPeakResult(waveform: [0.25, 0.75], duration: 1)
+        }
+        await memoizer.cancelWaiter(for: sharedTask)
+
+        let diagnostics = await memoizer.storeCompletedResult(
+            WaveformPeakResult(waveform: [0.25, 0.75], duration: 1),
+            for: sharedTask
+        )
+        let stored = await memoizer.result(for: "stale")
+
+        #expect(diagnostics.staleResultRejected)
+        #expect(diagnostics.inFlightExtractionCount == 0)
+        #expect(stored == nil)
+    }
+
+    @Test func waveformPeakOwnerReportsAJoinedInFlightExtraction() async {
+        let memoizer = WaveformAsyncPeakMemoizer {
+            1_024
+        }
+        let first = await memoizer.extractionTask(for: "joined") {
+            WaveformPeakResult(waveform: [0.5], duration: 1)
+        }
+        let second = await memoizer.extractionTask(for: "joined") {
+            WaveformPeakResult(waveform: [1], duration: 1)
+        }
+
+        #expect(first.joinedExistingExtraction == false)
+        #expect(second.joinedExistingExtraction)
+        #expect(second.inFlightExtractionCount == 1)
+
+        await memoizer.cancelWaiter(for: first)
+        await memoizer.cancelWaiter(for: second)
     }
 }

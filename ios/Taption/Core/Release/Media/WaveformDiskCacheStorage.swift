@@ -1,6 +1,13 @@
 import CryptoKit
 import Foundation
 
+nonisolated struct WaveformDiskCachePruneResult: Equatable, Sendable {
+    var removedFileCount = 0
+    var removedByteCount = 0
+    var residentFileCount = 0
+    var residentByteCount = 0
+}
+
 /// The on-disk layout every waveform-family cache shares:
 /// `Caches/<folderName>/<sha256(key)>.<fileExtension>`, pruned newest-first to
 /// `maximumStoredFiles` entries and `maximumStoredBytes` total. Each cache
@@ -38,13 +45,14 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
         try? FileManager.default.removeItem(at: directoryURL)
     }
 
-    func prune(in directory: URL) {
+    @discardableResult
+    func prune(in directory: URL) -> WaveformDiskCachePruneResult {
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
             options: [.skipsHiddenFiles]
         ) else {
-            return
+            return WaveformDiskCachePruneResult()
         }
 
         var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
@@ -57,13 +65,24 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
         }
         entries.sort { $0.modifiedAt > $1.modifiedAt }
 
+        var result = WaveformDiskCachePruneResult()
         var totalBytes = 0
         for (index, entry) in entries.enumerated() {
-            totalBytes += max(0, entry.size)
-            if index >= maximumStoredFiles || totalBytes > maximumStoredBytes {
-                try? FileManager.default.removeItem(at: entry.url)
+            let entryBytes = max(0, entry.size)
+            totalBytes += entryBytes
+            let exceedsFileLimit = index >= maximumStoredFiles
+            let exceedsByteLimit = totalBytes > maximumStoredBytes
+            if exceedsFileLimit || exceedsByteLimit {
+                if (try? FileManager.default.removeItem(at: entry.url)) != nil {
+                    result.removedFileCount += 1
+                    result.removedByteCount += entryBytes
+                }
+            } else {
+                result.residentFileCount += 1
+                result.residentByteCount += entryBytes
             }
         }
+        return result
     }
 
     private static func hashedFilename(for key: String) -> String {

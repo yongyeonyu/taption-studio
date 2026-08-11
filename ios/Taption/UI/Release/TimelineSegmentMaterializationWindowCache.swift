@@ -14,6 +14,8 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
     private var lastCenterFrame: Int?
     private var lastDirection = SubtitleSegmentMaterializationDirection.stationary
     private var retainedMovementRange: ClosedRange<Int>?
+    private var lastRetainedPageGeneration: UInt64?
+    private var lastRetainedPacketRange: ClosedRange<Int>?
 
     /// `maximumWindowViewportSpans` defaults to the live tier/byte-budget
     /// runway; callers that must be deterministic (tests, diagnostics harness)
@@ -41,6 +43,70 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
             lastDirection = .towardEarlierFrames
         }
         lastCenterFrame = centerFrame
+
+        // PERF-001: the canvas already resolved one immutable retained-page
+        // packet for every lane. Reusing its canonical frame interval here is
+        // the atomic cross-lane path; only tests/legacy layouts without a
+        // packet continue through the independent prefetch policy below.
+        if let retainedPageResolution = layout.retainedPageResolution {
+            let lowerFrame = min(
+                resolvedTotalFrames,
+                max(0, retainedPageResolution.frameRange.lowerBound)
+            )
+            let upperFrame = min(
+                resolvedTotalFrames,
+                max(lowerFrame, retainedPageResolution.frameRange.upperBound)
+            )
+            let resolvedRange = lowerFrame...upperFrame
+            let didRefill = lastRetainedPageGeneration
+                != retainedPageResolution.generation
+            let evictedRange = didRefill ? lastRetainedPacketRange : nil
+            retainedMovementRange = resolvedRange
+            lastRetainedPageGeneration = retainedPageResolution.generation
+            lastRetainedPacketRange = resolvedRange
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: [
+                    "visible_lower_frame": .int(visibleRange.lowerBound),
+                    "visible_upper_frame": .int(visibleRange.upperBound),
+                    "materialized_lower_frame": .int(resolvedRange.lowerBound),
+                    "materialized_upper_frame": .int(resolvedRange.upperBound),
+                    "movement_in_flight": .bool(isMovementInFlight),
+                    "resident_page_refilled": .bool(didRefill),
+                    "resident_page_reused": .bool(!didRefill),
+                    "resident_viewport_span_count": .double(
+                        Double(resolvedRange.count)
+                            / Double(max(1, visibleRange.count))
+                    ),
+                    "resident_viewport_target_span_count": .double(
+                        Double(retainedPageResolution.residentViewportCount)
+                    ),
+                    "retained_page_generation": .int(
+                        Int(clamping: retainedPageResolution.generation)
+                    ),
+                    "retained_frame_lower": .int(resolvedRange.lowerBound),
+                    "retained_frame_upper": .int(resolvedRange.upperBound),
+                    "retained_page_packet": .bool(true),
+                    "evicted_lower_frame": .int(
+                        evictedRange?.lowerBound ?? -1
+                    ),
+                    "evicted_upper_frame": .int(
+                        evictedRange?.upperBound ?? -1
+                    ),
+                    "refilled_lower_frame": .int(
+                        didRefill ? resolvedRange.lowerBound : -1
+                    ),
+                    "refilled_upper_frame": .int(
+                        didRefill ? resolvedRange.upperBound : -1
+                    ),
+                    "cache_shedding_level": .int(cacheSheddingLevel.rawValue)
+                ]
+            )
+            return resolvedRange
+        }
+
+        lastRetainedPageGeneration = nil
+        lastRetainedPacketRange = nil
 
         let resolvedRange: ClosedRange<Int>
         let resolution = SubtitleSegmentPanPrefetchWindowPolicy.movementWindow(
@@ -75,6 +141,10 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
                 "resident_viewport_target_span_count": .double(
                     resolvedMaximumWindowViewportSpans
                 ),
+                "retained_page_generation": .int(0),
+                "retained_frame_lower": .int(resolvedRange.lowerBound),
+                "retained_frame_upper": .int(resolvedRange.upperBound),
+                "retained_page_packet": .bool(false),
                 "evicted_lower_frame": .int(
                     resolution.evictedRange?.lowerBound ?? -1
                 ),

@@ -283,12 +283,15 @@ private final class SubtitleTimelineGPUResidentPageCache: ObservableObject {
         clippedTimelineLayerCount: Int,
         hitTestOverlayPreserved: Bool,
         isEnabled: Bool,
+        retainedPageResolution: TimelineRetainedContentLayerResolution? = nil,
         residentViewportCount: CGFloat =
             AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
     ) -> SegmentTimelineViewportLayerClipDiagnostics {
+        let resolvedResidentViewportCount = retainedPageResolution?
+            .residentViewportCount ?? residentViewportCount
         let padding = isEnabled
             ? SegmentTimelineGPUResidentPagePolicy.paddingViewportCount(
-                residentViewportCount: residentViewportCount
+                residentViewportCount: resolvedResidentViewportCount
             )
             : 0
         let candidate = SegmentTimelineViewportLayerClipDiagnostics(
@@ -298,10 +301,24 @@ private final class SubtitleTimelineGPUResidentPageCache: ObservableObject {
             sourceFullWidthTimelineLayerCount: sourceFullWidthTimelineLayerCount,
             clippedTimelineLayerCount: clippedTimelineLayerCount,
             hitTestOverlayPreserved: hitTestOverlayPreserved,
-            viewportPaddingCount: padding
+            viewportPaddingCount: padding,
+            retainedLayerOriginX: isEnabled
+                ? retainedPageResolution?.window.originX
+                : nil
         )
         guard isEnabled else {
             reset()
+            return candidate
+        }
+
+        // The shipping canvas path already owns page reuse and generation.
+        // Returning its exact origin/capacity prevents this diagnostic layer
+        // from independently recentering a second page inside the shared clip.
+        if retainedPageResolution != nil {
+            retainedOriginX = candidate.layerOriginX
+            retainedLayerWidth = candidate.layerWidth
+            retainedViewportWidth = viewportWidth
+            retainedContentWidth = contentWidth
             return candidate
         }
 
@@ -2552,7 +2569,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
                     retainedPresentationProven: TimelineRenderSpinePolicy
                         .retainedPlayheadPresentationProven
-                ) > 0
+                ) > 0,
+                retainedPageResolution: layout.retainedPageResolution
             )
             // 668: the clipping window's origin is subtracted from every rect
             // this page draws and added back as the layer's own offset, so

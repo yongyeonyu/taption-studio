@@ -173,46 +173,26 @@ item when its outcome is complete. Git retains completed history.
 
 ### PERF-001 — Adaptive retained-page capacity and I/O throughput
 
-- The deterministic 4–10 viewport policy already exists in
-  `AdaptiveRetainedPageCapacityPolicy.swift`, including byte-budget scaling,
-  shedding contraction and the shared interaction/settle hold. It is consumed
-  through several independent call sites rather than one immutable packet:
-  `WaveformPanelView.swift` resolves the waveform page,
-  `TimelineTrackHostView.swift` resolves the retained content layer,
-  `SubtitleFrameTrackView.swift` resolves subtitle diagnostics, and
-  `TimelineSegmentMaterializationWindowCache.swift` resolves the subtitle
-  materialization range through `SubtitleSegmentPanPrefetchWindowPolicy`.
-  Verify that all four surfaces sample the same capacity, generation and frame
-  interval for one resolve; a policy existing in source is not proof of atomic
-  cross-lane residency.
-- Audit `WaveformRetainedRenderWindowCache`/
-  `WaveformRetainedRenderWindowPolicy` and the retained content-layer window in
-  `TimelineTrackHostView.swift` for geometry replacement when capacity changes.
-  A capacity change must be held during interaction, contracted immediately
-  under pressure, and adopted only at an allowed generation boundary without a
-  blank or resolution downgrade.
-- The peak cache already has bounded pieces but still needs end-to-end evidence:
-  `WaveformAsyncPeakMemoizer` in `WaveformAsyncLoader.swift` uses an 8-entry
-  LRU plus a live byte limit; `WaveformPeakDiskCache` uses 24 files/96 MiB and
-  performs mapped reads, atomic writes and pruning. Confirm these operations
-  remain on utility/background work, never the input callback, and measure
-  resident bytes, hit/miss source, eviction, read/write duration and failed or
-  stale-result rejection. Existing `waveform_loaded` rows expose peak count,
-  elapsed time and cache source, but not the full byte/queue/I/O story.
-- `TimelineSegmentMaterializationWindowCache` and
-  `TimelineWaveformGPUScene` already expose range/refill and drawable
-  back-pressure traces; extend the performance evidence only where needed to
-  join those records with cache bytes, queue depth, refill/eviction latency and
-  the retained page generation. `TimelineRetainedLaneResidencyProbe` is a
-  DEBUG/accessibility diagnostic, not a shipping throughput proof.
-- Focused proof owners/tests: `AdaptiveRetainedPageCapacityPolicyTests`,
-  `TimelineSegmentMaterializationWindowCacheTests`,
-  `WaveformRetainedRenderWindowPolicyTests`,
-  `WaveformAsyncLoaderTests`, `WaveformPeakPersistenceCapTests` and
-  `TimelineRetainedLaneResidencyProbeTests`, followed by representative
-  physical drag/playback memory and I/O evidence against the gates in
-  `docs/quality_validation/VALIDATION.md`. Never trade visible synchronization
-  or stale-result rejection for throughput.
+- The remaining gate is representative physical-device drag/playback A/B
+  evidence against `docs/quality_validation/VALIDATION.md`. Exercise settled
+  playback, rapid bidirectional drag, pinch release and a memory-pressure
+  contraction; verify no blank lane, stale raster, frame drift or visible
+  resolution downgrade.
+- Join `waveform_surface_state` and `materialization_window_resolve` by
+  `retained_page_generation`, `retained_frame_lower` and
+  `retained_frame_upper`. The ruler/waveform host, subtitle GPU page and
+  subtitle materialization interval must report the same capacity and packet
+  boundary for each resolve, including immediate contraction under pressure
+  and stable capacity during an ordinary interaction.
+- Preserve cold extraction, memory-hit and disk-hit `waveform_loaded` rows.
+  Confirm `cache_work_main_thread=false`, bounded
+  `in_flight_extraction_count`, resident bytes, eviction bytes/latency,
+  mapped-read and atomic-write bytes/latency, prune counts, I/O failure status
+  and actual stale-result rejection. A shared extraction must write its cache
+  result once rather than once per waiter.
+- Close only after the focused PERF-001 tests remain green and the physical
+  comparison meets the memory, I/O and interaction gates without trading
+  visible synchronization or stale-result rejection for throughput.
 
 ## Feature
 

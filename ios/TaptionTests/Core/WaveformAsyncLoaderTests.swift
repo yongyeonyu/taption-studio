@@ -89,10 +89,25 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(first.waveform.waveform, [0.1, 0.9, 0.2])
         XCTAssertFalse(first.cacheHit)
         XCTAssertEqual(first.cacheSource, "extracted")
+        XCTAssertTrue(first.cacheDiagnostics.memoryCacheMiss)
+        XCTAssertTrue(first.cacheDiagnostics.diskCacheMiss)
+        XCTAssertGreaterThan(first.cacheDiagnostics.diskWriteBytes, 0)
+        XCTAssertTrue(first.cacheDiagnostics.completedResultStored)
+        XCTAssertGreaterThanOrEqual(
+            first.cacheDiagnostics.inFlightExtractionCount,
+            1
+        )
+        XCTAssertFalse(first.cacheDiagnostics.cacheWorkMainThread)
         XCTAssertEqual(second.waveform.waveform, [0.1, 0.9, 0.2])
         XCTAssertTrue(second.cacheHit)
         XCTAssertEqual(second.cacheSource, "memory")
+        XCTAssertTrue(second.cacheDiagnostics.memoryCacheHit)
+        XCTAssertGreaterThan(second.cacheDiagnostics.memoryResidentBytes, 0)
+        XCTAssertGreaterThan(second.cacheDiagnostics.memoryEntryCount, 0)
+        XCTAssertFalse(second.cacheDiagnostics.cacheWorkMainThread)
         XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
+        XCTAssertFalse(first.cacheDiagnostics.staleResultRejected)
+        XCTAssertFalse(second.cacheDiagnostics.staleResultRejected)
     }
 
     func testDetachedLoaderReusesPersistedWaveformAfterMemoryCacheReset() async throws {
@@ -139,6 +154,10 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(second.waveform.waveform, [0.1, 0.9, 0.2])
         XCTAssertTrue(second.cacheHit)
         XCTAssertEqual(second.cacheSource, "disk")
+        XCTAssertTrue(second.cacheDiagnostics.memoryCacheMiss)
+        XCTAssertTrue(second.cacheDiagnostics.diskCacheHit)
+        XCTAssertGreaterThan(second.cacheDiagnostics.diskReadBytes, 0)
+        XCTAssertFalse(second.cacheDiagnostics.cacheWorkMainThread)
 
         await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
     }
@@ -200,6 +219,13 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(first.waveform.waveform, second.waveform.waveform)
         XCTAssertEqual(first.cache.descriptor.sourceID, tempURL.lastPathComponent)
         XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
+        XCTAssertGreaterThanOrEqual(
+            max(
+                first.cacheDiagnostics.inFlightExtractionCount,
+                second.cacheDiagnostics.inFlightExtractionCount
+            ),
+            1
+        )
     }
 
     func testCancelledSharedInflightWaveformDoesNotPopulateCache() async throws {
@@ -280,6 +306,40 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(result.cache.descriptor.sourceID, "no_audio.mp4")
         XCTAssertEqual(result.cache.descriptor.duration, 12, accuracy: 0.0001)
         XCTAssertEqual(result.cache.descriptor.fps, 24, accuracy: 0.0001)
+    }
+
+    /// PERF-001 requires one request-scoped record that can distinguish a
+    /// memory hit, disk hit/miss, eviction, I/O cost and stale rejection while
+    /// proving the cache work stayed off the input/main callback.
+    func testPeakCacheTelemetryContractIsCarriedByLoadResult() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/Core/Release/Media/WaveformAsyncLoader.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        for requiredField in [
+            "memory_resident_bytes",
+            "memory_evicted_bytes",
+            "memory_entry_count",
+            "disk_read_bytes",
+            "disk_read_elapsed_ms",
+            "disk_write_bytes",
+            "disk_write_elapsed_ms",
+            "disk_pruned_file_count",
+            "in_flight_extraction_count",
+            "stale_result_rejected",
+            "cache_work_main_thread"
+        ] {
+            XCTAssertTrue(
+                source.contains(requiredField),
+                "missing request-scoped PERF-001 field: \(requiredField)"
+            )
+        }
+        XCTAssertTrue(source.contains("let cacheDiagnostics:"))
     }
 
     // MARK: - rev430 atomic D: shared peak codec + canonical media identity

@@ -1131,6 +1131,8 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineRenderClockStore.clock
     }
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
+    @StateObject private var retainedPageResolutionOwner =
+        TimelineRetainedPageResolutionOwner()
     /// The sole retained-page motion stream for this canvas. It arms the shared
     /// settle/capacity hold, while shipping page placement stays symmetric so
     /// a direction remembered from the previous gesture cannot drain the next
@@ -1506,22 +1508,31 @@ struct TimelineViewportCanvas<Content: View>: View {
                     )
                     return .stationary
                 }()
-            let retainedPageResolution =
-                TimelineRetainedContentLayerResolution(
-                    window:
-                        TimelineRetainedContentLayerGeometry.residentWindow(
-                            contentOffsetX: baseLayout.contentOffsetX,
-                            contentWidth: baseLayout.contentWidth,
-                            viewportWidth: baseLayout.viewportWidth,
-                            residentViewportCount: residentViewportCount,
-                            direction: retainedPageDirection
-                        ),
-                    totalFrames: max(1, totalFrames),
+            let retainedPageWindow =
+                TimelineRetainedContentLayerGeometry.residentWindow(
+                    contentOffsetX: baseLayout.contentOffsetX,
+                    contentWidth: baseLayout.contentWidth,
+                    viewportWidth: baseLayout.viewportWidth,
                     residentViewportCount: residentViewportCount,
-                    refillDirection: retainedPageDirection,
-                    refillTrackerOwnerID:
-                        retainedPageRefillDirectionTracker.settleHoldOwnerKey
+                    direction: retainedPageDirection
                 )
+            let retainedPageFrameRange =
+                TimelineRetainedContentLayerGeometry.frameRange(
+                    for: retainedPageWindow,
+                    contentWidth: baseLayout.contentWidth,
+                    totalFrames: totalFrames
+                )
+            let retainedPageResolution = retainedPageResolutionOwner.resolve(
+                window: retainedPageWindow,
+                totalFrames: totalFrames,
+                residentViewportCount: residentViewportCount,
+                refillDirection: retainedPageDirection,
+                refillTrackerOwnerID:
+                    retainedPageRefillDirectionTracker.settleHoldOwnerKey,
+                frameRange: retainedPageFrameRange,
+                contentWidth: baseLayout.contentWidth,
+                viewportWidth: baseLayout.viewportWidth
+            )
             let layout = baseLayout.withRetainedPageResolution(
                 retainedPageResolution
             )

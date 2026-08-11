@@ -2237,6 +2237,11 @@ nonisolated struct WaveformSurfaceStateSnapshot: Equatable, Sendable {
     var windowWidth: CGFloat = .nan
     var residentViewportCount: CGFloat = .nan
     var refillDirection = "unknown"
+    /// Generation and canonical frame interval of the immutable packet shared
+    /// by the ruler, waveform, subtitle raster and subtitle materialization.
+    var retainedPageGeneration: UInt64 = 0
+    var retainedFrameLower = -1
+    var retainedFrameUpper = -1
     /// Generation of the retained waveform page this lane most recently BUILT.
     /// Every distinct page is a full Canvas re-raster: `DetailedWaveformView`
     /// keys its Canvas on the window's own render signature.
@@ -2268,6 +2273,9 @@ nonisolated struct WaveformSurfaceStateSnapshot: Equatable, Sendable {
             renderer.rawValue,
             reason,
             refillDirection,
+            String(retainedPageGeneration),
+            String(retainedFrameLower),
+            String(retainedFrameUpper),
             String(rasterGeneration),
             String(placedGeneration),
             uncoveredViewportRatio > 0 ? "uncovered" : "covered",
@@ -2352,6 +2360,11 @@ nonisolated enum WaveformSurfaceStatePolicy {
             "window_width": number(snapshot.windowWidth),
             "resident_viewport_count": number(snapshot.residentViewportCount),
             "refill_direction": .string(snapshot.refillDirection),
+            "retained_page_generation": .int(
+                Int(clamping: snapshot.retainedPageGeneration)
+            ),
+            "retained_frame_lower": .int(snapshot.retainedFrameLower),
+            "retained_frame_upper": .int(snapshot.retainedFrameUpper),
             "raster_generation": .int(Int(clamping: snapshot.rasterGeneration)),
             "placed_generation": .int(Int(clamping: snapshot.placedGeneration)),
             "placed_stale": .bool(snapshot.placedStale),
@@ -2442,6 +2455,8 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
         width: CGFloat,
         residentViewportCount: CGFloat,
         direction: SubtitleSegmentMaterializationDirection?,
+        retainedPageGeneration: UInt64 = 0,
+        retainedFrameRange: ClosedRange<Int>? = nil,
         contentOffsetX: CGFloat,
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
@@ -2464,6 +2479,9 @@ nonisolated final class WaveformSurfaceStateLedger: @unchecked Sendable {
         current.residentViewportCount = residentViewportCount
         current.refillDirection = WaveformSurfaceStatePolicy
             .directionName(direction)
+        current.retainedPageGeneration = retainedPageGeneration
+        current.retainedFrameLower = retainedFrameRange?.lowerBound ?? -1
+        current.retainedFrameUpper = retainedFrameRange?.upperBound ?? -1
         current.contentOffsetX = contentOffsetX
         current.viewportWidth = viewportWidth
         current.contentWidth = contentWidth

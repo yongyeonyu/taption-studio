@@ -111,6 +111,40 @@ struct TimelineSegmentMaterializationWindowCacheTests {
         #expect(firstDrag == settled)
     }
 
+    @Test func immutableRetainedPagePacketOwnsTheMaterializedFrameInterval() {
+        let cache = SubtitleSegmentMaterializationWindowCache()
+        let packetRange = 31_250...47_500
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: 30_000,
+            contentOffsetX: -12_000,
+            playheadContentX: 15_000,
+            playheadScreenX: 3_000,
+            isPlayheadVisible: false,
+            retainedPageResolution: TimelineRetainedContentLayerResolution(
+                window: TimelineRetainedContentLayerWindow(
+                    originX: 8_000,
+                    width: 6_000
+                ),
+                totalFrames: 108_000,
+                residentViewportCount: 6,
+                refillDirection: .towardLaterFrames,
+                refillTrackerOwnerID: "perf-001-test",
+                generation: 17,
+                frameRange: packetRange
+            )
+        )
+
+        let resolved = cache.resolve(
+            layout: layout,
+            totalFrames: 108_000,
+            isMovementInFlight: true,
+            maximumWindowViewportSpans: 4
+        )
+
+        #expect(resolved == packetRange)
+    }
+
     private func layout(offsetX: CGFloat) -> TimelineViewportLayout {
         TimelineViewportLayout(
             viewportWidth: 1_000,

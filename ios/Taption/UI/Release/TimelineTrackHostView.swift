@@ -1050,6 +1050,87 @@ nonisolated struct TimelineRetainedContentLayerResolution: Equatable, Sendable {
     let residentViewportCount: CGFloat
     let refillDirection: SubtitleSegmentMaterializationDirection
     let refillTrackerOwnerID: String
+    /// One monotonic identity for this complete packet. Every lane receives
+    /// the same value instead of inventing its own raster/materialization
+    /// generation from a separately sampled capacity.
+    let generation: UInt64
+    /// Canonical frame interval covered by `window`, derived once with the
+    /// same frame-to-X transform as the canvas.
+    let frameRange: ClosedRange<Int>
+
+    init(
+        window: TimelineRetainedContentLayerWindow,
+        totalFrames: Int,
+        residentViewportCount: CGFloat,
+        refillDirection: SubtitleSegmentMaterializationDirection,
+        refillTrackerOwnerID: String,
+        generation: UInt64 = 0,
+        frameRange: ClosedRange<Int>? = nil
+    ) {
+        let resolvedTotalFrames = max(1, totalFrames)
+        self.window = window
+        self.totalFrames = resolvedTotalFrames
+        self.residentViewportCount = residentViewportCount
+        self.refillDirection = refillDirection
+        self.refillTrackerOwnerID = refillTrackerOwnerID
+        self.generation = generation
+        self.frameRange = frameRange ?? 0...resolvedTotalFrames
+    }
+}
+
+/// Stable generation owner for the one retained-page packet sampled by a
+/// `TimelineViewportCanvas`. It publishes no SwiftUI state: resolving a packet
+/// cannot schedule another body pass on the input path.
+@MainActor
+final class TimelineRetainedPageResolutionOwner: ObservableObject {
+    private struct Identity: Equatable {
+        let window: TimelineRetainedContentLayerWindow
+        let totalFrames: Int
+        let residentViewportCount: CGFloat
+        let refillDirection: SubtitleSegmentMaterializationDirection
+        let refillTrackerOwnerID: String
+        let frameRange: ClosedRange<Int>
+        let contentWidth: CGFloat
+        let viewportWidth: CGFloat
+    }
+
+    private var lastIdentity: Identity?
+    private var generation: UInt64 = 0
+
+    func resolve(
+        window: TimelineRetainedContentLayerWindow,
+        totalFrames: Int,
+        residentViewportCount: CGFloat,
+        refillDirection: SubtitleSegmentMaterializationDirection,
+        refillTrackerOwnerID: String,
+        frameRange: ClosedRange<Int>,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> TimelineRetainedContentLayerResolution {
+        let identity = Identity(
+            window: window,
+            totalFrames: max(1, totalFrames),
+            residentViewportCount: residentViewportCount,
+            refillDirection: refillDirection,
+            refillTrackerOwnerID: refillTrackerOwnerID,
+            frameRange: frameRange,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
+        if lastIdentity != identity {
+            generation &+= 1
+            lastIdentity = identity
+        }
+        return TimelineRetainedContentLayerResolution(
+            window: window,
+            totalFrames: identity.totalFrames,
+            residentViewportCount: residentViewportCount,
+            refillDirection: refillDirection,
+            refillTrackerOwnerID: refillTrackerOwnerID,
+            generation: generation,
+            frameRange: frameRange
+        )
+    }
 }
 
 nonisolated enum TimelineRetainedContentLayerGeometry {
@@ -1131,6 +1212,34 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
             originX: window.originX,
             width: max(1, window.width)
         )
+    }
+
+    static func frameRange(
+        for window: TimelineRetainedContentLayerWindow,
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> ClosedRange<Int> {
+        let resolvedTotalFrames = max(1, totalFrames)
+        guard window.originX.isFinite,
+              window.width.isFinite,
+              window.width > 0,
+              contentWidth.isFinite,
+              contentWidth > 0 else {
+            return 0...resolvedTotalFrames
+        }
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+        )
+        let lower = transform.contentFrame(
+            atContentX: window.originX,
+            rounding: .down
+        )
+        let upper = transform.contentFrame(
+            atContentX: window.originX + window.width,
+            rounding: .up
+        )
+        return min(lower, upper)...max(lower, upper)
     }
 
     static func hostTranslationX(

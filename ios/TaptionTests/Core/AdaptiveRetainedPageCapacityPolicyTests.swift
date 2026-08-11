@@ -509,6 +509,38 @@ struct AdaptiveRetainedPageCapacityPolicyTests {
         }
     }
 
+    /// PERF-001: one canvas resolve must publish one immutable packet. The
+    /// waveform/content host, subtitle GPU page and subtitle materialization
+    /// window may not resample capacity or derive a different frame interval.
+    @Test func oneImmutableRetainedPagePacketFeedsEveryLane() throws {
+        let canvas = try retainedCapacityLaneSourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        let host = try retainedCapacityLaneSourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let subtitle = try retainedCapacityLaneSourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        let materialization = try retainedCapacityLaneSourceText(
+            "Taption/UI/Release/TimelineSegmentMaterializationWindowCache.swift"
+        )
+        let waveform = try retainedCapacityLaneSourceText(
+            "Taption/UI/Release/WaveformPanelView.swift"
+        )
+
+        #expect(canvas.contains("retainedPageResolutionOwner.resolve("))
+        #expect(host.contains("let generation: UInt64"))
+        #expect(host.contains("let frameRange: ClosedRange<Int>"))
+        #expect(
+            subtitle.contains(
+                "retainedPageResolution: layout.retainedPageResolution"
+            )
+        )
+        #expect(materialization.contains("retainedPageResolution.frameRange"))
+        #expect(waveform.contains("retainedPageResolution.generation"))
+    }
+
     private static let capacityBand: [CGFloat] = [4, 5, 6, 7, 8, 9, 10]
 
     private static let heldValues: [CGFloat?] =

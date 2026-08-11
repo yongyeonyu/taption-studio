@@ -670,6 +670,8 @@ struct WaveformPanelView: View {
             width: window.width,
             residentViewportCount: residentViewportCount,
             direction: retainedPageResolution.refillDirection,
+            retainedPageGeneration: retainedPageResolution.generation,
+            retainedFrameRange: retainedPageResolution.frameRange,
             contentOffsetX: layout.contentOffsetX,
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,

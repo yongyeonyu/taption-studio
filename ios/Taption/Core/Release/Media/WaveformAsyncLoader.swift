@@ -18,6 +18,118 @@ nonisolated enum WaveformMemoryCacheSheddingPolicy {
     }
 }
 
+/// End-to-end evidence carried with one peak-cache lookup/extraction. Keeping
+/// this value on the load result joins memory residency, queue depth and disk
+/// I/O with the existing `waveform_loaded` row without logging from the input
+/// callback or adding an unbounded event stream.
+nonisolated struct WaveformPeakCacheDiagnostics: Equatable, Sendable {
+    var memoryCacheHit = false
+    var memoryCacheMiss = false
+    var memorySnapshotRecorded = false
+    var memoryResidentBytes = 0
+    var memoryEntryCount = 0
+    var memoryEvictedBytes = 0
+    var memoryEvictedEntryCount = 0
+    var memoryEvictionElapsedMilliseconds = 0
+    var diskCacheHit = false
+    var diskCacheMiss = false
+    var diskReadBytes = 0
+    var diskReadElapsedMilliseconds = 0
+    var diskWriteBytes = 0
+    var diskWriteElapsedMilliseconds = 0
+    var diskPrunedFileCount = 0
+    var diskPrunedBytes = 0
+    var diskIOFailed = false
+    var diskWriteRejected = false
+    var inFlightExtractionCount = 0
+    var joinedExistingExtraction = false
+    var staleResultRejected = false
+    var completedResultStored = false
+    var cacheWorkMainThread = false
+    var cacheTaskPriorityRawValue = -1
+
+    static let empty = WaveformPeakCacheDiagnostics()
+
+    static func executionSample() -> WaveformPeakCacheDiagnostics {
+        var result = WaveformPeakCacheDiagnostics()
+        result.cacheWorkMainThread = Thread.isMainThread
+        result.cacheTaskPriorityRawValue = Int(Task.currentPriority.rawValue)
+        return result
+    }
+
+    func merging(_ other: WaveformPeakCacheDiagnostics) -> Self {
+        var result = self
+        result.memoryCacheHit = memoryCacheHit || other.memoryCacheHit
+        result.memoryCacheMiss = memoryCacheMiss || other.memoryCacheMiss
+        if other.memorySnapshotRecorded {
+            result.memorySnapshotRecorded = true
+            result.memoryResidentBytes = other.memoryResidentBytes
+            result.memoryEntryCount = other.memoryEntryCount
+        }
+        result.memoryEvictedBytes += other.memoryEvictedBytes
+        result.memoryEvictedEntryCount += other.memoryEvictedEntryCount
+        result.memoryEvictionElapsedMilliseconds +=
+            other.memoryEvictionElapsedMilliseconds
+        result.diskCacheHit = diskCacheHit || other.diskCacheHit
+        result.diskCacheMiss = diskCacheMiss || other.diskCacheMiss
+        result.diskReadBytes += other.diskReadBytes
+        result.diskReadElapsedMilliseconds += other.diskReadElapsedMilliseconds
+        result.diskWriteBytes += other.diskWriteBytes
+        result.diskWriteElapsedMilliseconds += other.diskWriteElapsedMilliseconds
+        result.diskPrunedFileCount += other.diskPrunedFileCount
+        result.diskPrunedBytes += other.diskPrunedBytes
+        result.diskIOFailed = diskIOFailed || other.diskIOFailed
+        result.diskWriteRejected = diskWriteRejected
+            || other.diskWriteRejected
+        result.inFlightExtractionCount = max(
+            inFlightExtractionCount,
+            other.inFlightExtractionCount
+        )
+        result.joinedExistingExtraction = joinedExistingExtraction
+            || other.joinedExistingExtraction
+        result.staleResultRejected = staleResultRejected
+            || other.staleResultRejected
+        result.completedResultStored = completedResultStored
+            || other.completedResultStored
+        result.cacheWorkMainThread = cacheWorkMainThread
+            || other.cacheWorkMainThread
+        if other.cacheTaskPriorityRawValue >= 0 {
+            result.cacheTaskPriorityRawValue = other.cacheTaskPriorityRawValue
+        }
+        return result
+    }
+
+    func automationFields() -> [String: AutomationLogValue] {
+        [
+            "memory_cache_hit": .bool(memoryCacheHit),
+            "memory_cache_miss": .bool(memoryCacheMiss),
+            "memory_resident_bytes": .int(memoryResidentBytes),
+            "memory_entry_count": .int(memoryEntryCount),
+            "memory_evicted_bytes": .int(memoryEvictedBytes),
+            "memory_evicted_entry_count": .int(memoryEvictedEntryCount),
+            "memory_eviction_elapsed_ms": .int(
+                memoryEvictionElapsedMilliseconds
+            ),
+            "disk_cache_hit": .bool(diskCacheHit),
+            "disk_cache_miss": .bool(diskCacheMiss),
+            "disk_read_bytes": .int(diskReadBytes),
+            "disk_read_elapsed_ms": .int(diskReadElapsedMilliseconds),
+            "disk_write_bytes": .int(diskWriteBytes),
+            "disk_write_elapsed_ms": .int(diskWriteElapsedMilliseconds),
+            "disk_pruned_file_count": .int(diskPrunedFileCount),
+            "disk_pruned_bytes": .int(diskPrunedBytes),
+            "disk_io_failed": .bool(diskIOFailed),
+            "disk_write_rejected": .bool(diskWriteRejected),
+            "in_flight_extraction_count": .int(inFlightExtractionCount),
+            "joined_existing_extraction": .bool(joinedExistingExtraction),
+            "stale_result_rejected": .bool(staleResultRejected),
+            "completed_result_stored": .bool(completedResultStored),
+            "cache_work_main_thread": .bool(cacheWorkMainThread),
+            "cache_task_priority_raw": .int(cacheTaskPriorityRawValue)
+        ]
+    }
+}
+
 actor WaveformAsyncPeakMemoizer {
     static let shared = WaveformAsyncPeakMemoizer()
     private static let maxEntries = 8
@@ -28,12 +140,20 @@ actor WaveformAsyncPeakMemoizer {
         let extractionID: UUID
         let waiterID: UUID
         let task: Task<WaveformPeakResult, Never>
+        let inFlightExtractionCount: Int
+        let joinedExistingExtraction: Bool
+    }
+
+    struct Lookup: Sendable {
+        let result: WaveformPeakResult?
+        let diagnostics: WaveformPeakCacheDiagnostics
     }
 
     private struct InFlightExtraction {
         let id: UUID
         let task: Task<WaveformPeakResult, Never>
         var waiterIDs: Set<UUID>
+        var didStoreResult: Bool
     }
 
     private var storage: [String: WaveformPeakResult] = [:]
@@ -52,33 +172,69 @@ actor WaveformAsyncPeakMemoizer {
         self.byteLimitProvider = byteLimitProvider
     }
 
-    func result(for key: String) -> WaveformPeakResult? {
-        enforceByteLimit()
-        guard let result = storage[key] else {
-            return nil
+    func lookup(for key: String) -> Lookup {
+        var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+        let eviction = enforceByteLimit()
+        diagnostics.memoryEvictedEntryCount = eviction.count
+        diagnostics.memoryEvictedBytes = eviction.bytes
+        diagnostics.memoryEvictionElapsedMilliseconds = eviction.elapsedMilliseconds
+        if let result = storage[key] {
+            touch(key)
+            diagnostics.memoryCacheHit = true
+            diagnostics.memorySnapshotRecorded = true
+            diagnostics.memoryResidentBytes = residentByteCount
+            diagnostics.memoryEntryCount = storage.count
+            diagnostics.inFlightExtractionCount = inFlight.count
+            return Lookup(result: result, diagnostics: diagnostics)
         }
-        touch(key)
-        return result
+        diagnostics.memoryCacheMiss = true
+        diagnostics.memorySnapshotRecorded = true
+        diagnostics.memoryResidentBytes = residentByteCount
+        diagnostics.memoryEntryCount = storage.count
+        diagnostics.inFlightExtractionCount = inFlight.count
+        return Lookup(result: nil, diagnostics: diagnostics)
     }
 
-    func store(_ result: WaveformPeakResult, for key: String) {
-        guard !result.waveform.isEmpty else { return }
+    func result(for key: String) -> WaveformPeakResult? {
+        lookup(for: key).result
+    }
+
+    @discardableResult
+    func store(
+        _ result: WaveformPeakResult,
+        for key: String
+    ) -> WaveformPeakCacheDiagnostics {
+        var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+        guard !result.waveform.isEmpty else { return diagnostics }
         let cost = Self.byteCount(result: result, key: key)
         let byteLimit = max(0, byteLimitProvider())
         removeStoredValue(for: key)
-        guard cost <= byteLimit else { return }
+        guard cost <= byteLimit else {
+            diagnostics.memorySnapshotRecorded = true
+            diagnostics.memoryResidentBytes = residentByteCount
+            diagnostics.memoryEntryCount = storage.count
+            return diagnostics
+        }
         storage[key] = result
         entryCosts[key] = cost
         residentByteCount += cost
         touch(key)
-        enforceByteLimit(byteLimit: byteLimit)
+        let eviction = enforceByteLimit(byteLimit: byteLimit)
+        diagnostics.memorySnapshotRecorded = true
+        diagnostics.memoryResidentBytes = residentByteCount
+        diagnostics.memoryEntryCount = storage.count
+        diagnostics.memoryEvictedEntryCount = eviction.count
+        diagnostics.memoryEvictedBytes = eviction.bytes
+        diagnostics.memoryEvictionElapsedMilliseconds = eviction.elapsedMilliseconds
+        diagnostics.inFlightExtractionCount = inFlight.count
+        return diagnostics
     }
 
     func shedMemory(_ level: AdaptiveCacheSheddingLevel) {
         // A live byte-cap reduction may keep the same pressure-stage label and
         // therefore arrives as `.none`. Enforce the concrete cap before any
         // optional stage-based shedding.
-        enforceByteLimit()
+        _ = enforceByteLimit()
         let removalCount = WaveformMemoryCacheSheddingPolicy.removalCount(
             entryCount: accessOrder.count,
             level: level
@@ -107,7 +263,9 @@ actor WaveformAsyncPeakMemoizer {
                 key: key,
                 extractionID: existing.id,
                 waiterID: waiterID,
-                task: existing.task
+                task: existing.task,
+                inFlightExtractionCount: inFlight.count,
+                joinedExistingExtraction: true
             )
         }
         let extractionID = UUID()
@@ -117,13 +275,16 @@ actor WaveformAsyncPeakMemoizer {
         inFlight[key] = InFlightExtraction(
             id: extractionID,
             task: task,
-            waiterIDs: [waiterID]
+            waiterIDs: [waiterID],
+            didStoreResult: false
         )
         return SharedTask(
             key: key,
             extractionID: extractionID,
             waiterID: waiterID,
-            task: task
+            task: task,
+            inFlightExtractionCount: inFlight.count,
+            joinedExistingExtraction: false
         )
     }
 
@@ -140,12 +301,40 @@ actor WaveformAsyncPeakMemoizer {
         existing.task.cancel()
     }
 
-    func storeCompletedResult(_ result: WaveformPeakResult, for sharedTask: SharedTask) {
-        guard let existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
-            return
+    @discardableResult
+    func storeCompletedResult(
+        _ result: WaveformPeakResult,
+        for sharedTask: SharedTask
+    ) -> WaveformPeakCacheDiagnostics {
+        guard var existing = inFlight[sharedTask.key],
+              existing.id == sharedTask.extractionID,
+              existing.waiterIDs.contains(sharedTask.waiterID) else {
+            var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+            diagnostics.staleResultRejected = true
+            diagnostics.inFlightExtractionCount = inFlight.count
+            return diagnostics
         }
-        store(result, for: sharedTask.key)
-        inFlight.removeValue(forKey: sharedTask.key)
+        var diagnostics: WaveformPeakCacheDiagnostics
+        if existing.didStoreResult {
+            diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+            diagnostics.memorySnapshotRecorded = true
+            diagnostics.memoryResidentBytes = residentByteCount
+            diagnostics.memoryEntryCount = storage.count
+        } else {
+            diagnostics = store(result, for: sharedTask.key)
+            diagnostics.completedResultStored = true
+            existing.didStoreResult = true
+        }
+        existing.waiterIDs.remove(sharedTask.waiterID)
+        if existing.waiterIDs.isEmpty {
+            inFlight.removeValue(forKey: sharedTask.key)
+        } else {
+            inFlight[sharedTask.key] = existing
+        }
+        diagnostics.inFlightExtractionCount = inFlight.count
+        diagnostics.joinedExistingExtraction =
+            sharedTask.joinedExistingExtraction
+        return diagnostics
     }
 
     private func touch(_ key: String) {
@@ -153,28 +342,42 @@ actor WaveformAsyncPeakMemoizer {
         accessOrder.append(key)
     }
 
-    private func enforceByteLimit(byteLimit: Int? = nil) {
+    private func enforceByteLimit(
+        byteLimit: Int? = nil
+    ) -> (count: Int, bytes: Int, elapsedMilliseconds: Int) {
+        let start = DiagnosticsClock.now()
         let limit = byteLimit
             ?? max(0, byteLimitProvider())
+        var removedCount = 0
+        var removedBytes = 0
         while accessOrder.count > Self.maxEntries
                 || residentByteCount > max(0, limit),
               let oldest = accessOrder.first {
-            removeStoredValue(for: oldest)
+            removedBytes += removeStoredValue(for: oldest)
+            removedCount += 1
         }
+        return (
+            removedCount,
+            removedBytes,
+            DiagnosticsClock.elapsedMillisecondsInt(since: start)
+        )
     }
 
+    @discardableResult
     private func removeStoredValue(
         for key: String,
         removesAccessOrder: Bool = true
-    ) {
+    ) -> Int {
         storage.removeValue(forKey: key)
+        let removedBytes = entryCosts.removeValue(forKey: key) ?? 0
         residentByteCount = max(
             0,
-            residentByteCount - (entryCosts.removeValue(forKey: key) ?? 0)
+            residentByteCount - removedBytes
         )
         if removesAccessOrder {
             accessOrder.removeAll { $0 == key }
         }
+        return removedBytes
     }
 
     private static func byteCount(
@@ -190,9 +393,20 @@ actor WaveformAsyncPeakMemoizer {
     }
 }
 
-private struct WaveformCachedPeakResult: Sendable {
+private nonisolated struct WaveformCachedPeakResult: Sendable {
     let waveform: WaveformPeakResult
     let source: String
+    let cacheDiagnostics: WaveformPeakCacheDiagnostics
+}
+
+private nonisolated struct WaveformCachedPeakLookup: Sendable {
+    let cached: WaveformCachedPeakResult?
+    let diagnostics: WaveformPeakCacheDiagnostics
+
+    static let unavailable = WaveformCachedPeakLookup(
+        cached: nil,
+        diagnostics: .empty
+    )
 }
 
 /// Shared little-endian binary codec for a `WaveformPeakResult`: a `TPWFPEAK2`
@@ -330,24 +544,64 @@ nonisolated enum WaveformPeakDiskCache {
     /// of media and re-decoded everything longer on every launch.
     static let maximumPeakCount = WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
 
-    static func load(for key: String) -> WaveformPeakResult? {
-        guard let url = files.fileURL(for: key),
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              let result = WaveformPeakBinaryCodec.decode(
-                  data,
-                  expectedKey: key,
-                  schema: schema,
-                  maximumPeakCount: maximumPeakCount
-              )
-        else {
-            return nil
-        }
-
-        files.touch(url)
-        return result
+    struct Lookup: Sendable {
+        let result: WaveformPeakResult?
+        let diagnostics: WaveformPeakCacheDiagnostics
     }
 
-    static func store(_ result: WaveformPeakResult, for key: String) {
+    static func loadWithDiagnostics(for key: String) -> Lookup {
+        let start = DiagnosticsClock.now()
+        var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+        guard let url = files.fileURL(for: key) else {
+            diagnostics.diskCacheMiss = true
+            diagnostics.diskIOFailed = true
+            diagnostics.diskReadElapsedMilliseconds =
+                DiagnosticsClock.elapsedMillisecondsInt(since: start)
+            return Lookup(result: nil, diagnostics: diagnostics)
+        }
+        do {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            diagnostics.diskReadBytes = data.count
+            guard let result = WaveformPeakBinaryCodec.decode(
+                data,
+                expectedKey: key,
+                schema: schema,
+                maximumPeakCount: maximumPeakCount
+            ) else {
+                diagnostics.diskCacheMiss = true
+                diagnostics.diskIOFailed = true
+                diagnostics.diskReadElapsedMilliseconds =
+                    DiagnosticsClock.elapsedMillisecondsInt(since: start)
+                return Lookup(result: nil, diagnostics: diagnostics)
+            }
+            files.touch(url)
+            diagnostics.diskCacheHit = true
+            diagnostics.diskReadElapsedMilliseconds =
+                DiagnosticsClock.elapsedMillisecondsInt(since: start)
+            return Lookup(result: result, diagnostics: diagnostics)
+        } catch {
+            // A missing entry is a normal cache miss, while any other mapped
+            // read failure remains visible in the same bounded result row.
+            diagnostics.diskCacheMiss = true
+            diagnostics.diskIOFailed = (error as NSError).code
+                != NSFileReadNoSuchFileError
+            diagnostics.diskReadElapsedMilliseconds =
+                DiagnosticsClock.elapsedMillisecondsInt(since: start)
+            return Lookup(result: nil, diagnostics: diagnostics)
+        }
+    }
+
+    static func load(for key: String) -> WaveformPeakResult? {
+        loadWithDiagnostics(for: key).result
+    }
+
+    @discardableResult
+    static func store(
+        _ result: WaveformPeakResult,
+        for key: String
+    ) -> WaveformPeakCacheDiagnostics {
+        let start = DiagnosticsClock.now()
+        var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
         // Never refuse a payload without saying so. The previous silent
         // `return nil` is why a 96,000-peak bound survived unnoticed while every
         // long source re-decoded on each launch.
@@ -364,7 +618,10 @@ nonisolated enum WaveformPeakDiskCache {
                     cap: maximumPeakCount
                 )
             )
-            return
+            diagnostics.diskWriteRejected = true
+            diagnostics.diskWriteElapsedMilliseconds =
+                DiagnosticsClock.elapsedMillisecondsInt(since: start)
+            return diagnostics
         }
         guard let url = files.fileURL(for: key),
               let directory = files.directoryURL,
@@ -375,16 +632,26 @@ nonisolated enum WaveformPeakDiskCache {
                   maximumPeakCount: maximumPeakCount
               )
         else {
-            return
+            diagnostics.diskWriteRejected = true
+            diagnostics.diskWriteElapsedMilliseconds =
+                DiagnosticsClock.elapsedMillisecondsInt(since: start)
+            return diagnostics
         }
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
-            files.prune(in: directory)
+            diagnostics.diskWriteBytes = data.count
+            let pruneResult = files.prune(in: directory)
+            diagnostics.diskPrunedFileCount = pruneResult.removedFileCount
+            diagnostics.diskPrunedBytes = pruneResult.removedByteCount
         } catch {
             try? FileManager.default.removeItem(at: url)
+            diagnostics.diskIOFailed = true
         }
+        diagnostics.diskWriteElapsedMilliseconds =
+            DiagnosticsClock.elapsedMillisecondsInt(since: start)
+        return diagnostics
     }
 
     static func removeAll() {
@@ -508,6 +775,27 @@ nonisolated struct WaveformAsyncLoadResult: Equatable, Sendable {
     let isCancelled: Bool
     let cacheHit: Bool
     let cacheSource: String
+    let cacheDiagnostics: WaveformPeakCacheDiagnostics
+
+    init(
+        requestID: UUID,
+        waveform: WaveformPeakResult,
+        cache: WaveformLowResolutionCache,
+        elapsedMilliseconds: Int,
+        isCancelled: Bool,
+        cacheHit: Bool,
+        cacheSource: String,
+        cacheDiagnostics: WaveformPeakCacheDiagnostics = .empty
+    ) {
+        self.requestID = requestID
+        self.waveform = waveform
+        self.cache = cache
+        self.elapsedMilliseconds = elapsedMilliseconds
+        self.isCancelled = isCancelled
+        self.cacheHit = cacheHit
+        self.cacheSource = cacheSource
+        self.cacheDiagnostics = cacheDiagnostics
+    }
 }
 
 nonisolated enum WaveformAsyncLoadProgressNotification {
@@ -553,7 +841,8 @@ enum WaveformAsyncLoader {
                 )
             }
 
-            if let cached = await cachedWaveform(for: request) {
+            let cacheLookup = await cachedWaveformLookup(for: request)
+            if let cached = cacheLookup.cached {
                 let cachedResult = makeResult(
                     requestID: request.requestID,
                     sourceID: request.sourceID,
@@ -562,7 +851,8 @@ enum WaveformAsyncLoader {
                     waveform: cached.waveform,
                     elapsedMilliseconds: elapsedMilliseconds(since: start),
                     cacheHit: true,
-                    cacheSource: cached.source
+                    cacheSource: cached.source,
+                    cacheDiagnostics: cached.cacheDiagnostics
                 )
                 guard request.refreshesCachedResult else {
                     return cachedResult
@@ -599,7 +889,8 @@ enum WaveformAsyncLoader {
                     durationHint: request.durationHint,
                     fps: request.fps,
                     waveform: waveform,
-                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    cacheDiagnostics: cacheLookup.diagnostics
                 )
             }
 
@@ -629,15 +920,23 @@ enum WaveformAsyncLoader {
                     startedAt: start
                 )
             }
-            await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
-            WaveformPeakDiskCache.store(waveform, for: sharedTask.key)
+            let memoryStoreDiagnostics = await WaveformAsyncPeakMemoizer.shared
+                .storeCompletedResult(waveform, for: sharedTask)
+            let diskStoreDiagnostics = memoryStoreDiagnostics
+                .completedResultStored
+                ? WaveformPeakDiskCache.store(waveform, for: sharedTask.key)
+                : .empty
             return makeResult(
                 requestID: request.requestID,
                 sourceID: request.sourceID,
                 durationHint: request.durationHint,
                 fps: request.fps,
                 waveform: waveform,
-                elapsedMilliseconds: elapsedMilliseconds(since: start)
+                elapsedMilliseconds: elapsedMilliseconds(since: start),
+                cacheDiagnostics: cacheLookup.diagnostics
+                    .merging(extractionDiagnostics(for: sharedTask))
+                    .merging(memoryStoreDiagnostics)
+                    .merging(diskStoreDiagnostics)
             )
         }
     }
@@ -653,11 +952,12 @@ enum WaveformAsyncLoader {
     ) -> Task<WaveformAsyncLoadResult?, Never> {
         Task(priority: .utility) {
             let start = DiagnosticsClock.now()
-            guard !Task.isCancelled,
-                  let cached = await cachedWaveform(for: request),
-                  !Task.isCancelled else {
+            guard !Task.isCancelled else {
                 return nil
             }
+            let cacheLookup = await cachedWaveformLookup(for: request)
+            guard let cached = cacheLookup.cached,
+                  !Task.isCancelled else { return nil }
             return makeResult(
                 requestID: request.requestID,
                 sourceID: request.sourceID,
@@ -666,7 +966,8 @@ enum WaveformAsyncLoader {
                 waveform: cached.waveform,
                 elapsedMilliseconds: elapsedMilliseconds(since: start),
                 cacheHit: true,
-                cacheSource: cached.source
+                cacheSource: cached.source,
+                cacheDiagnostics: cached.cacheDiagnostics
             )
         }
     }
@@ -693,13 +994,15 @@ enum WaveformAsyncLoader {
                 return cancelledResult(for: request, startedAt: start)
             }
 
-            if let cached = await cachedWaveform(for: request) {
+            let cacheLookup = await cachedWaveformLookup(for: request)
+            if let cached = cacheLookup.cached {
                 let cachedResult = makeResult(
                     for: request,
                     waveform: cached.waveform,
                     elapsedMilliseconds: elapsedMilliseconds(since: start),
                     cacheHit: true,
-                    cacheSource: cached.source
+                    cacheSource: cached.source,
+                    cacheDiagnostics: cached.cacheDiagnostics
                 )
                 guard request.refreshesCachedResult else {
                     return cachedResult
@@ -724,7 +1027,8 @@ enum WaveformAsyncLoader {
                 return makeResult(
                     for: request,
                     waveform: waveform,
-                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    cacheDiagnostics: cacheLookup.diagnostics
                 )
             }
 
@@ -745,12 +1049,20 @@ enum WaveformAsyncLoader {
                 await WaveformAsyncPeakMemoizer.shared.cancelWaiter(for: sharedTask)
                 return cancelledResult(for: request, startedAt: start)
             }
-            await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
-            WaveformPeakDiskCache.store(waveform, for: sharedTask.key)
+            let memoryStoreDiagnostics = await WaveformAsyncPeakMemoizer.shared
+                .storeCompletedResult(waveform, for: sharedTask)
+            let diskStoreDiagnostics = memoryStoreDiagnostics
+                .completedResultStored
+                ? WaveformPeakDiskCache.store(waveform, for: sharedTask.key)
+                : .empty
             return makeResult(
                 for: request,
                 waveform: waveform,
-                elapsedMilliseconds: elapsedMilliseconds(since: start)
+                elapsedMilliseconds: elapsedMilliseconds(since: start),
+                cacheDiagnostics: cacheLookup.diagnostics
+                    .merging(extractionDiagnostics(for: sharedTask))
+                    .merging(memoryStoreDiagnostics)
+                    .merging(diskStoreDiagnostics)
             )
         }
     }
@@ -834,7 +1146,8 @@ enum WaveformAsyncLoader {
         waveform: WaveformPeakResult,
         elapsedMilliseconds: Int,
         cacheHit: Bool = false,
-        cacheSource: String = "extracted"
+        cacheSource: String = "extracted",
+        cacheDiagnostics: WaveformPeakCacheDiagnostics = .empty
     ) -> WaveformAsyncLoadResult {
         makeResult(
             requestID: request.requestID,
@@ -844,7 +1157,8 @@ enum WaveformAsyncLoader {
             waveform: waveform,
             elapsedMilliseconds: elapsedMilliseconds,
             cacheHit: cacheHit,
-            cacheSource: cacheSource
+            cacheSource: cacheSource,
+            cacheDiagnostics: cacheDiagnostics
         )
     }
 
@@ -856,7 +1170,8 @@ enum WaveformAsyncLoader {
         waveform: WaveformPeakResult,
         elapsedMilliseconds: Int,
         cacheHit: Bool = false,
-        cacheSource: String = "extracted"
+        cacheSource: String = "extracted",
+        cacheDiagnostics: WaveformPeakCacheDiagnostics = .empty
     ) -> WaveformAsyncLoadResult {
         let duration = durationHint.flatMap { $0 > 0 ? $0 : nil } ?? waveform.duration
         let cache = WaveformLowResolutionCache.build(
@@ -872,7 +1187,8 @@ enum WaveformAsyncLoader {
             elapsedMilliseconds: max(0, elapsedMilliseconds),
             isCancelled: false,
             cacheHit: cacheHit,
-            cacheSource: cacheSource
+            cacheSource: cacheSource,
+            cacheDiagnostics: cacheDiagnostics
         )
     }
 
@@ -920,35 +1236,71 @@ enum WaveformAsyncLoader {
         }
     }
 
-    private nonisolated static func cachedWaveform(
+    private nonisolated static func extractionDiagnostics(
+        for sharedTask: WaveformAsyncPeakMemoizer.SharedTask
+    ) -> WaveformPeakCacheDiagnostics {
+        var diagnostics = WaveformPeakCacheDiagnostics.executionSample()
+        diagnostics.inFlightExtractionCount =
+            sharedTask.inFlightExtractionCount
+        diagnostics.joinedExistingExtraction =
+            sharedTask.joinedExistingExtraction
+        return diagnostics
+    }
+
+    private nonisolated static func cachedWaveformLookup(
         for request: WaveformAsyncLoadRequest
-    ) async -> WaveformCachedPeakResult? {
+    ) async -> WaveformCachedPeakLookup {
         guard let cacheKey = cacheKey(for: request.url) else {
-            return nil
+            return .unavailable
         }
-        return await cachedWaveform(for: cacheKey)
+        return await cachedWaveformLookup(for: cacheKey)
     }
 
-    private nonisolated static func cachedWaveform(
+    private nonisolated static func cachedWaveformLookup(
         for request: WaveformAsyncAssetLoadRequest
-    ) async -> WaveformCachedPeakResult? {
+    ) async -> WaveformCachedPeakLookup {
         guard let cacheKey = resolvedCacheKey(for: request) else {
-            return nil
+            return .unavailable
         }
-        return await cachedWaveform(for: cacheKey)
+        return await cachedWaveformLookup(for: cacheKey)
     }
 
-    private nonisolated static func cachedWaveform(
+    private nonisolated static func cachedWaveformLookup(
         for cacheKey: String
-    ) async -> WaveformCachedPeakResult? {
-        if let cached = await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey) {
-            return WaveformCachedPeakResult(waveform: cached, source: "memory")
+    ) async -> WaveformCachedPeakLookup {
+        let memoryLookup = await WaveformAsyncPeakMemoizer.shared.lookup(
+            for: cacheKey
+        )
+        if let cached = memoryLookup.result {
+            return WaveformCachedPeakLookup(
+                cached: WaveformCachedPeakResult(
+                    waveform: cached,
+                    source: "memory",
+                    cacheDiagnostics: memoryLookup.diagnostics
+                ),
+                diagnostics: memoryLookup.diagnostics
+            )
         }
-        guard let persisted = WaveformPeakDiskCache.load(for: cacheKey) else {
-            return nil
+        let diskLookup = WaveformPeakDiskCache.loadWithDiagnostics(for: cacheKey)
+        let lookupDiagnostics = memoryLookup.diagnostics
+            .merging(diskLookup.diagnostics)
+        guard let persisted = diskLookup.result else {
+            return WaveformCachedPeakLookup(
+                cached: nil,
+                diagnostics: lookupDiagnostics
+            )
         }
-        await WaveformAsyncPeakMemoizer.shared.store(persisted, for: cacheKey)
-        return WaveformCachedPeakResult(waveform: persisted, source: "disk")
+        let memoryStoreDiagnostics = await WaveformAsyncPeakMemoizer.shared
+            .store(persisted, for: cacheKey)
+        let diagnostics = lookupDiagnostics.merging(memoryStoreDiagnostics)
+        return WaveformCachedPeakLookup(
+            cached: WaveformCachedPeakResult(
+                waveform: persisted,
+                source: "disk",
+                cacheDiagnostics: diagnostics
+            ),
+            diagnostics: diagnostics
+        )
     }
 
     private nonisolated static func resolvedCacheKey(
