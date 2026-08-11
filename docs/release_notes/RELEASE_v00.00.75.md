@@ -32,10 +32,14 @@
   The named checkpoint command reached exit status 0, but its result-bundle
   summary could not be retained after the disk filled; a clean evidence retry
   was blocked while linking for the same capacity reason. The serialized
-  Release device build remains pending this cut.
-- Candidate source revision will be recorded after the source commit is
-  created. No app source may change before the physical install.
-- iPad build, install, launch and installed-app readback are pending.
+  Release device build passed.
+- Candidate source revision:
+  `9a5486f29dc30820343c0553de1cb1a2d094679e`; embedded build tag:
+  `main@9a5486f29dc3`. No app source changed before the physical install.
+- USB-connected iPad build, install, launch and installed-app readback passed:
+  `00.00.75 (76)` on iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2
+  (`23F84`). Current-session app and input logs were preserved in the handoff
+  cycle.
 - Physical 240 Hz latency, trackpad haptics, gesture behavior and all-theme
   visual inspection remain unproved until directly observed on representative
   media; installation alone does not close these gates.
