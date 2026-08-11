@@ -1,8 +1,8 @@
-# Taption 00.00.70 (71)
+# Taption 00.00.71 (72)
 
-- Release app version: `00.00.70`
-- Document version: `00.00.70-ios`
-- App build number: `71`
+- Release app version: `00.00.71`
+- Document version: `00.00.71-ios`
+- TestFlight build number: `72`
 - Engine contract: `01.09.00`
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
 - Cut-analysis runtime: `TaptionCutAnalysisRuntimeV1_1`
@@ -26,18 +26,25 @@
   Avatar template export continues to use the system Files destination picker.
 - Kept the clip-boundary delete control anchored to its canonical seam while
   slowly scrubbing across a clip boundary.
+- Optimized the review-source `TaptionCutAnalysisKit` gradual-transition scan,
+  cancellation and frame/FPS timestamp truth. This candidate continues to ship
+  the immutable `TaptionCutAnalysisRuntimeV1_1`; adopting the optimized source
+  requires a separately sealed runtime and app-reference change.
 
 ## Evidence status
 
+- Candidate-specific version agreement and documentation validation passed.
 - Package tests passed: `TaptionCoreEngine` 87/87,
-  `TaptionSubtitlePolicy` 13/13, `TaptionSpeechPolicy` 5/5 and
-  `TaptionAvatarPolicy` 9/9.
-- Focused iPad-simulator validation passed 333/333 with no failures or skips;
-  its xcresult zero-execution gate confirmed all 333 tests ran.
-- Documentation validation and generated localization consistency passed.
-- Version agreement, signed device build, installation and installed
-  version/source readback are required for this candidate.
+  `TaptionSubtitlePolicy` 14/14, `TaptionSpeechPolicy` 5/5,
+  `TaptionAvatarPolicy` 9/9 and `TaptionCutAnalysisKit` 112/112.
+- The iPad-simulator release checkpoint passed 1/1; its xcresult
+  zero-execution gate confirmed that the selected test executed.
+- Serialized archive, export, upload acceptance and App Store Connect processing
+  are separate distribution evidence and must be reported independently.
 - Physical iPad interaction remains required for clip-boundary playback,
   long-press subtitle movement, Canvas adjustment, fullscreen playback, Auto
-  Caption completion and final 30:70/model boundary evidence. A successful
-  install and launch alone do not prove those behaviors.
+  Caption completion and final 30:70/model boundary evidence.
+- The optimized cut-analysis source is not the app's active v1.1 binary, and no
+  v1.2 runtime or physical-device performance claim is made by this candidate.
+- This upload is for internal TestFlight testing. Public-release blockers in
+  `docs/planning_queue/ACTION_ITEMS.md` remain open.
