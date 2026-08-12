@@ -1,16 +1,23 @@
 import CoreGraphics
+import TaptionCoreEngine
 
-/// Which axes a canvas adjustment drag may move along.
 nonisolated enum VideoCanvasAdjustmentDragAxis {
     case horizontal
     case vertical
     case both
     case none
+
+    fileprivate var packaged: TaptionCoreEngine.PackagedVideoCanvasAdjustmentDragAxis {
+        switch self {
+        case .horizontal: .horizontal
+        case .vertical: .vertical
+        case .both: .both
+        case .none: .none
+        }
+    }
 }
 
-/// Snaps each movable axis first to the container centre and then to the nearest
-/// grid line. Centre flags stay separate so the caller only highlights a centre
-/// guide when the content is actually centred.
+/// App-local DTO seam over the reusable package snap calculation.
 nonisolated enum VideoCanvasCenterSnapPolicy {
     nonisolated struct HapticTarget: Equatable, Sendable {
         var horizontal: CGFloat?
@@ -29,9 +36,6 @@ nonisolated enum VideoCanvasCenterSnapPolicy {
                 || gridSnappedHorizontal || gridSnappedVertical
         }
 
-        /// Identifies the concrete centre/grid lines currently holding the
-        /// gesture. Moving directly from one snapped line to another must emit
-        /// a fresh detent even though `snappedAny` stays true throughout.
         var hapticTarget: HapticTarget? {
             guard snappedAny else { return nil }
             return HapticTarget(
@@ -45,75 +49,33 @@ nonisolated enum VideoCanvasCenterSnapPolicy {
         }
     }
 
-    nonisolated static let defaultSnapWidth: CGFloat = 8
-    nonisolated static let defaultGridSpacing: CGFloat = 10
-    nonisolated static let defaultGridSnapWidth: CGFloat = 2
+    static let defaultSnapWidth =
+        TaptionCoreEngine.PackagedVideoCanvasCenterSnapPolicy.defaultSnapWidth
+    static let defaultGridSpacing =
+        TaptionCoreEngine.PackagedVideoCanvasCenterSnapPolicy.defaultGridSpacing
+    static let defaultGridSnapWidth =
+        TaptionCoreEngine.PackagedVideoCanvasCenterSnapPolicy.defaultGridSnapWidth
 
-    nonisolated static func snap(
+    static func snap(
         candidate: CGPoint,
         axis: VideoCanvasAdjustmentDragAxis,
         snapWidth: CGFloat = defaultSnapWidth,
         gridSpacing: CGFloat = defaultGridSpacing,
         gridSnapWidth: CGFloat = defaultGridSnapWidth
     ) -> Result {
-        var position = candidate
-        var snappedHorizontal = false
-        var snappedVertical = false
-        var gridSnappedHorizontal = false
-        var gridSnappedVertical = false
-
-        func snapCoordinate(_ value: CGFloat) -> (
-            value: CGFloat,
-            centered: Bool,
-            gridded: Bool
-        ) {
-            if abs(value) <= max(0, snapWidth) {
-                return (0, true, false)
-            }
-            guard gridSpacing.isFinite,
-                  gridSpacing > 0,
-                  gridSnapWidth.isFinite,
-                  gridSnapWidth >= 0 else {
-                return (value, false, false)
-            }
-            let gridValue = (value / gridSpacing).rounded() * gridSpacing
-            if abs(value - gridValue) <= gridSnapWidth {
-                return (gridValue, false, true)
-            }
-            return (value, false, false)
-        }
-
-        func snapHorizontal() {
-            let result = snapCoordinate(candidate.x)
-            position.x = result.value
-            snappedHorizontal = result.centered
-            gridSnappedHorizontal = result.gridded
-        }
-
-        func snapVertical() {
-            let result = snapCoordinate(candidate.y)
-            position.y = result.value
-            snappedVertical = result.centered
-            gridSnappedVertical = result.gridded
-        }
-
-        switch axis {
-        case .horizontal:
-            snapHorizontal()
-        case .vertical:
-            snapVertical()
-        case .both:
-            snapHorizontal()
-            snapVertical()
-        case .none:
-            break
-        }
+        let packaged = TaptionCoreEngine.PackagedVideoCanvasCenterSnapPolicy.snap(
+            candidate: candidate,
+            axis: axis.packaged,
+            snapWidth: snapWidth,
+            gridSpacing: gridSpacing,
+            gridSnapWidth: gridSnapWidth
+        )
         return Result(
-            position: position,
-            snappedHorizontal: snappedHorizontal,
-            snappedVertical: snappedVertical,
-            gridSnappedHorizontal: gridSnappedHorizontal,
-            gridSnappedVertical: gridSnappedVertical
+            position: packaged.position,
+            snappedHorizontal: packaged.snappedHorizontal,
+            snappedVertical: packaged.snappedVertical,
+            gridSnappedHorizontal: packaged.gridSnappedHorizontal,
+            gridSnappedVertical: packaged.gridSnappedVertical
         )
     }
 }

@@ -2,6 +2,7 @@ import Combine
 import SwiftUI
 import UIKit
 import QuartzCore
+import TaptionCoreEngine
 
 /// The one scalar frame ↔ content-space mapping shared by every timeline lane.
 ///
@@ -9,61 +10,43 @@ import QuartzCore
 /// materializes a per-frame coordinate table, and scroll offset remains a
 /// separate viewport concern so panning cannot invalidate it.
 nonisolated struct TimelineFrameXTransform: Equatable, Sendable {
+    private let packaged: TaptionCoreEngine.PackagedTimelineFrameXTransform
+
     let contentWidth: CGFloat
     let totalFrames: Int
-    private let frameToContentScale: CGFloat
-    private let contentToFrameScale: CGFloat
 
     init(contentWidth: CGFloat, totalFrames: Int) {
-        let safeContentWidth = contentWidth.isFinite ? max(0, contentWidth) : 0
-        let safeTotalFrames = max(1, totalFrames)
-        self.contentWidth = safeContentWidth
-        self.totalFrames = safeTotalFrames
-        frameToContentScale = safeContentWidth / CGFloat(safeTotalFrames)
-        contentToFrameScale = safeContentWidth > 0
-            ? CGFloat(safeTotalFrames) / safeContentWidth
-            : 0
+        packaged = .init(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        self.contentWidth = packaged.contentWidth
+        self.totalFrames = packaged.totalFrames
     }
 
-    var pointsPerFrame: CGFloat {
-        frameToContentScale
-    }
+    var pointsPerFrame: CGFloat { packaged.pointsPerFrame }
 
     func contentX(forFrame frame: Int) -> CGFloat {
-        frameToContentScale
-            * CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: totalFrames))
+        packaged.contentX(forFrame: frame)
     }
 
     func contentX(forFrame frame: Double) -> CGFloat {
-        guard frame.isFinite else { return 0 }
-        let clampedFrame = min(max(0, frame), Double(totalFrames))
-        return frameToContentScale * CGFloat(clampedFrame)
+        packaged.contentX(forFrame: frame)
     }
 
-    /// Unit-width position used by overview lanes that persist frame fractions.
-    ///
-    /// Divide in `Double` rather than multiplying by a precomputed `CGFloat`
-    /// scale so existing serialized/snapshot fraction precision stays exact.
     func normalizedPosition(forFrame frame: Int) -> Double {
-        let clampedFrame = FrameClockSync.clampedFrame(
-            frame,
-            totalFrames: totalFrames
-        )
-        return Double(clampedFrame) / Double(totalFrames)
+        packaged.normalizedPosition(forFrame: frame)
     }
 
     func unclampedContentX(forFrame frame: Int) -> CGFloat {
-        frameToContentScale * CGFloat(frame)
+        packaged.unclampedContentX(forFrame: frame)
     }
 
     func contentFrame(
         atContentX contentX: CGFloat,
         rounding rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero
     ) -> Int {
-        guard contentX.isFinite, self.contentWidth > 0 else { return 0 }
-        let clampedX = min(max(0, contentX), self.contentWidth)
-        let frame = Int((clampedX * contentToFrameScale).rounded(rule))
-        return FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        packaged.contentFrame(atContentX: contentX, rounding: rule)
     }
 
     func viewportFrame(
@@ -71,20 +54,19 @@ nonisolated struct TimelineFrameXTransform: Equatable, Sendable {
         contentOffsetX: CGFloat,
         rounding rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero
     ) -> Int {
-        guard viewportX.isFinite, contentOffsetX.isFinite else { return 0 }
-        return contentFrame(
-            atContentX: viewportX - contentOffsetX,
+        packaged.viewportFrame(
+            atViewportX: viewportX,
+            contentOffsetX: contentOffsetX,
             rounding: rule
         )
     }
 
     func contentDelta(forFrameDelta frameDelta: Int) -> CGFloat {
-        frameToContentScale * CGFloat(frameDelta)
+        packaged.contentDelta(forFrameDelta: frameDelta)
     }
 
     func frameDelta(forContentDelta contentDelta: CGFloat) -> CGFloat {
-        guard contentDelta.isFinite else { return 0 }
-        return contentDelta * contentToFrameScale
+        packaged.frameDelta(forContentDelta: contentDelta)
     }
 }
 

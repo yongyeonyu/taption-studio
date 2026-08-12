@@ -109,6 +109,15 @@ struct TaptionBottomMenuKitTests {
         )
     }
 
+    @Test func statusMessageAndPhoneToastPoliciesStayInThePackage() {
+        #expect(!BottomMenuStatusMessagePolicy.shouldEnqueue("  \n"))
+        #expect(BottomMenuStatusMessagePolicy.severity(for: "Export 42%") == .progress)
+        #expect(BottomMenuStatusMessagePolicy.severity(for: "Export failed") == .failure)
+        #expect(BottomMenuStatusMessagePolicy.coalescingKey(for: "Export 42%") == "Export #%")
+        #expect(PhoneStatusToastPolicy.visibleDuration(for: "Export 42%") == 1.6)
+        #expect(PhoneStatusToastPolicy.visibleDuration(for: "Export failed") == 6)
+    }
+
     @Test func packageCoreStaysIndependentOfAppAndAppleUIFrameworks() throws {
         let sourceRoot = Self.packageRoot
             .appendingPathComponent("Sources/TaptionBottomMenuKit")

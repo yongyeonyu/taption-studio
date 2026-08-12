@@ -14,7 +14,8 @@ defines the facts that must agree and when a new label is justified.
 - Candidate metadata and gates:
   `docs/release_notes/RELEASE_v<version>.md`
 
-`EngineVersion.current` is independent from the app version.
+`TaptionCoreEngineVersion.current` is independent from the app version;
+`EngineVersion.current` is the app-side forwarding adapter.
 `docs/release_notes/` contains only the note matching `AppVersion.current`;
 older candidates remain in Git history.
 

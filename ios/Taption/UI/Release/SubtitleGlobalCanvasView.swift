@@ -2,12 +2,13 @@ import Combine
 import QuartzCore
 import SwiftUI
 import UIKit
+import TaptionCoreEngine
 
 nonisolated enum SubtitleGlobalCanvasMarkerHitPolicy {
-    static let horizontalHitRadius: CGFloat = 18
+    static let horizontalHitRadius = GlobalCanvasMarkerHitPolicy.horizontalHitRadius
 
     static func markerBandHeight(canvasHeight: CGFloat) -> CGFloat {
-        max(12, min(18, canvasHeight * 0.3))
+        GlobalCanvasMarkerHitPolicy.markerBandHeight(canvasHeight: canvasHeight)
     }
 
     static func marker(
@@ -16,28 +17,13 @@ nonisolated enum SubtitleGlobalCanvasMarkerHitPolicy {
         totalFrames: Int,
         markers: [TimelineMarker]
     ) -> TimelineMarker? {
-        guard canvasSize.width > 0,
-              totalFrames > 0,
-              location.y <= markerBandHeight(canvasHeight: canvasSize.height) + 3
-        else {
-            return nil
-        }
-        let transform = TimelineFrameXTransform(
-            contentWidth: canvasSize.width,
-            totalFrames: totalFrames
-        )
-        let eligibleMarkers = markers.filter {
-            $0.frame >= 0 && $0.frame <= totalFrames
-        }
-        guard let nearest = eligibleMarkers.min(by: {
-                abs(transform.contentX(forFrame: $0.frame) - location.x)
-                    < abs(transform.contentX(forFrame: $1.frame) - location.x)
-            })
-        else {
-            return nil
-        }
-        let markerX = transform.contentX(forFrame: nearest.frame)
-        return abs(markerX - location.x) <= horizontalHitRadius ? nearest : nil
+        guard let frame = GlobalCanvasMarkerHitPolicy.nearestMarkerFrame(
+            at: location,
+            canvasSize: canvasSize,
+            totalFrames: totalFrames,
+            markerFrames: markers.map(\.frame)
+        ) else { return nil }
+        return markers.first { $0.frame == frame }
     }
 }
 

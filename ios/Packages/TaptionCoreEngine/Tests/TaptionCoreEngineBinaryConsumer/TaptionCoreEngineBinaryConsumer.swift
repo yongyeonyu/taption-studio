@@ -20,6 +20,29 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     _ = PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 29.97, displayFPS: 120)
     let rate = FrameTimeQuantizer.rate(for: 29.97)
     _ = FrameTimeQuantizer.frame(for: 1, rate: rate)
+    let xTransform = PackagedTimelineFrameXTransform(
+        contentWidth: 100,
+        totalFrames: 100
+    )
+    _ = xTransform.contentFrame(atContentX: 50)
+    _ = GlobalCanvasPresentationGeometry.playheadX(
+        playheadFrame: 50,
+        canvasBounds: CGRect(x: 0, y: 0, width: 100, height: 20),
+        totalFrames: 100
+    )
+    _ = GlobalCanvasMarkerHitPolicy.nearestMarkerFrame(
+        at: CGPoint(x: 50, y: 0),
+        canvasSize: CGSize(width: 100, height: 20),
+        totalFrames: 100,
+        markerFrames: [50]
+    )
+    _ = PackagedVideoCanvasCenterSnapPolicy.snap(
+        candidate: CGPoint(x: 5, y: 5),
+        axis: .both
+    )
+    _ = PackagedTimelineTrackpadSurfaceLayout(
+        totalSize: CGSize(width: 360, height: 240)
+    )
     let intervals = TimelineIntervalIndex([(id: 1, start: 0, end: 10)])
     _ = intervals.first(containing: 5)
     _ = InteractionFrameBudgetPolicy.budgetMilliseconds(displayFPS: 120)

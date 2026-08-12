@@ -3,6 +3,22 @@ import Testing
 @testable import TaptionThemeKit
 
 struct TaptionThemeKitTests {
+    @Test func boundaryHandlePolicyUsesCatalogRolesAndStableGeometry() {
+        let colors = EditorThemePaletteCatalog.bundled.subtitleBoundaryHandleColors(
+            themeID: "blue",
+            onLightSurface: false
+        )
+        let moving = PackagedSubtitleBoundaryHandleVisualState.resolve(
+            kind: .arrow,
+            isSelected: false,
+            isMovingMode: true,
+            colors: colors
+        )
+        #expect(moving.fill == colors.moving)
+        #expect(moving.emphasis == .moving)
+        #expect(PackagedSubtitleBoundaryArrowMetrics.visibleWidth == 24)
+        #expect(PackagedSubtitleBoundaryArrowMetrics.headToNeckWidthRatio == 0.5)
+    }
     private static let themeIDs = [
         "blue", "orange", "green", "yellow", "violet-noir",
         "arctic-blue", "rose-paper", "sage-studio", "warm-sand",

@@ -111,6 +111,29 @@ struct TaptionCoreEnginePublicAPIContractTests {
     }
 
     @Test func interactionAndPresentationPoliciesAreAvailableToClients() {
+        let transform = PackagedTimelineFrameXTransform(
+            contentWidth: 100,
+            totalFrames: 100
+        )
+        #expect(transform.contentFrame(atContentX: 50) == 50)
+        #expect(
+            GlobalCanvasPresentationGeometry.playheadX(
+                playheadFrame: 50,
+                canvasBounds: CGRect(x: 0, y: 0, width: 100, height: 20),
+                totalFrames: 100
+            ) == 50
+        )
+        #expect(
+            PackagedVideoCanvasCenterSnapPolicy.snap(
+                candidate: CGPoint(x: 5, y: 21),
+                axis: .both
+            ).position == CGPoint(x: 0, y: 20)
+        )
+        #expect(
+            PackagedTimelineTrackpadSurfaceLayout(
+                totalSize: CGSize(width: 360, height: 240)
+            ).mainTrackpadSize.width > 0
+        )
         #expect(
             String(reflecting: WaveformRasterSafeWindowPolicy.self)
                 .contains("TaptionWaveformRuntime.WaveformRasterSafeWindowPolicy"),

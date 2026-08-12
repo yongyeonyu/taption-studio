@@ -1,4 +1,5 @@
 import Foundation
+import TaptionBottomMenuKit
 
 /// Phase 1 toasts: on iPhone the persistent footer status log is replaced by
 /// transient toasts on the EXISTING center-toast lane
@@ -7,9 +8,9 @@ import Foundation
 /// footer log's severity classification so failures linger and progress ticks
 /// stay brief.
 nonisolated enum PhoneStatusToastPresentation {
-    static let progressVisibleDuration: TimeInterval = 1.6
-    static let infoVisibleDuration: TimeInterval = 2.6
-    static let failureVisibleDuration: TimeInterval = 6
+    static let progressVisibleDuration = PhoneStatusToastPolicy.progressVisibleDuration
+    static let infoVisibleDuration = PhoneStatusToastPolicy.infoVisibleDuration
+    static let failureVisibleDuration = PhoneStatusToastPolicy.failureVisibleDuration
 
     /// Same admission rule as the iPad footer log: idle/sample text and blank
     /// messages never earn a toast.
@@ -18,13 +19,6 @@ nonisolated enum PhoneStatusToastPresentation {
     }
 
     static func visibleDuration(for message: String) -> TimeInterval {
-        switch BottomMenuStatusPresentation.severity(for: message) {
-        case .progress:
-            return progressVisibleDuration
-        case .info:
-            return infoVisibleDuration
-        case .failure:
-            return failureVisibleDuration
-        }
+        PhoneStatusToastPolicy.visibleDuration(for: message)
     }
 }

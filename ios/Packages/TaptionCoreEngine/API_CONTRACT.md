@@ -30,6 +30,7 @@ performance improvements do not require a version bump.
 - `FrameRoundingMode`, `FrameTimeRate`, `FrameTimeQuantizer`: exact rational
   frame-rate and Foundation-time conversion. CoreMedia conversion remains in
   the app adapter.
+- `PackagedTimelineFrameXTransform`: the shared linear frame ↔ content-space mapping, explicitly named to avoid colliding with the app compatibility adapter.
 - `TimelineIntervalIndex`: immutable frame-domain overlap and point queries.
 - `InteractionFrameBudgetPolicy`: synchronous work, presentation and stall
   budget calculations.
@@ -81,6 +82,16 @@ performance improvements do not require a version bump.
   enablement cause. UIKit recognizer questions — touch type, scroll-view
   failure requirement, owned scroll types and event admission — remain in the
   app.
+- `PackagedTimelineTrackpadSurfaceLayout`,
+  `PackagedLandscapeEditingZoomWidgetMetrics`: the
+  shared touch-widget/control-rail geometry.
+- `PackagedVideoCanvasAdjustmentDragAxis`,
+  `PackagedVideoCanvasCenterSnapPolicy`: free two-axis
+  video-canvas movement with centre/grid snap and stable haptic targets.
+- `GlobalCanvasPresentationGeometry`, `GlobalCanvasMarkerHitPolicy`,
+  `GlobalCanvasFrameSyncDiagnosticPolicy`: frame-exact global overview box,
+  playhead, marker hit and diagnostic-sampling decisions. Marker identity,
+  drawing and logging remain in the app.
 - `BottomMenuStatusLineLayout`, `BottomMenuStatusStripPlacementPolicy`: status
   log row metrics and footer-band placement. Copy, severity, coalescing and
   rendering remain in the app.
@@ -138,6 +149,10 @@ mechanical integrity gate. Regeneration requires an explicit contract change:
 review the source and public API, update the appropriate contract version when
 required, deliberately replace the exact artifact and locks, and run the full
 waveform validation surface. Normal app builds never regenerate it.
+
+The sealed runtime has its own `TaptionWaveformRuntimeVersion` source. This
+keeps an unchanged waveform XCFramework on its verified contract while the
+larger source package can advance for unrelated public APIs.
 
 ## Full-engine XCFramework distribution
 

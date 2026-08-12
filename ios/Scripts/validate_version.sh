@@ -5,10 +5,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_FILE="$ROOT_DIR/taption.xcodeproj/project.pbxproj"
 APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
 ENGINE_VERSION_FILE="$ROOT_DIR/Taption/Core/Engine/EngineVersion.swift"
+ENGINE_PACKAGE_VERSION_FILE="$ROOT_DIR/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift"
 
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
 APP_BUILD="$(sed -n 's/.*static let initialBuildNumber = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
-ENGINE_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ENGINE_VERSION_FILE" | head -n 1)"
+ENGINE_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ENGINE_PACKAGE_VERSION_FILE" | head -n 1)"
 MARKETING_VERSIONS="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 BUILD_VERSIONS="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 RELEASE_DOC="$ROOT_DIR/../docs/release_notes/RELEASE_v${APP_VERSION}.md"
@@ -96,15 +97,20 @@ if ! grep -Fxq "## Evidence status" "$RELEASE_DOC"; then
 fi
 
 # Engine contract version (C-1). Independent of the shipped app version, but
-# still a single source of truth: the literal must live only in
-# Taption/Core/Engine/EngineVersion.swift so no surface can drift from it.
+# still a single source of truth: the literal lives in the public package and
+# Taption/Core/Engine/EngineVersion.swift must forward it.
 if [[ ! -f "$ENGINE_VERSION_FILE" ]]; then
   echo "Missing EngineVersion.swift: $ENGINE_VERSION_FILE" >&2
   exit 1
 fi
 
+if [[ ! -f "$ENGINE_PACKAGE_VERSION_FILE" ]]; then
+  echo "Missing TaptionCoreEngineVersion.swift: $ENGINE_PACKAGE_VERSION_FILE" >&2
+  exit 1
+fi
+
 if [[ -z "$ENGINE_VERSION" ]]; then
-  echo "EngineVersion.current not found" >&2
+  echo "TaptionCoreEngineVersion.current not found" >&2
   exit 1
 fi
 
@@ -113,10 +119,15 @@ if [[ ! "$ENGINE_VERSION" =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{2}$ ]]; then
   exit 1
 fi
 
-ENGINE_VERSION_LITERAL_COUNT="$(grep -rF "\"$ENGINE_VERSION\"" "$ROOT_DIR/Taption" --include='*.swift' | wc -l | tr -d ' ')"
+ENGINE_VERSION_LITERAL_COUNT="$(grep -rF "\"$ENGINE_VERSION\"" "$ROOT_DIR/Packages/TaptionCoreEngine" --include='*.swift' | wc -l | tr -d ' ')"
 if [[ "$ENGINE_VERSION_LITERAL_COUNT" != "1" ]]; then
-  echo "EngineVersion literal must appear exactly once under Taption/ (found $ENGINE_VERSION_LITERAL_COUNT)" >&2
-  grep -rnF "\"$ENGINE_VERSION\"" "$ROOT_DIR/Taption" --include='*.swift' >&2
+  echo "Engine version literal must appear exactly once under Packages/TaptionCoreEngine (found $ENGINE_VERSION_LITERAL_COUNT)" >&2
+  grep -rnF "\"$ENGINE_VERSION\"" "$ROOT_DIR/Packages/TaptionCoreEngine" --include='*.swift' >&2
+  exit 1
+fi
+
+if ! grep -Fq 'static let current = TaptionCoreEngineVersion.current' "$ENGINE_VERSION_FILE"; then
+  echo "EngineVersion.current must forward TaptionCoreEngineVersion.current" >&2
   exit 1
 fi
 

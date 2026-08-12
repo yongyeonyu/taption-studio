@@ -11,7 +11,7 @@ REPOSITORY_ROOT="$(cd "$IOS_ROOT/.." && pwd)"
 PACKAGE_ROOT="$IOS_ROOT/Packages/TaptionCoreEngine"
 MODULE_NAME="TaptionWaveformRuntime"
 OUTPUT_DIRECTORY="$PACKAGE_ROOT/Binaries"
-VERSION_SOURCE="$PACKAGE_ROOT/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift"
+VERSION_SOURCE="$PACKAGE_ROOT/Sources/TaptionCoreEngine/Waveform/TaptionWaveformRuntimeVersion.swift"
 BINARY_CONSUMER="$PACKAGE_ROOT/Tests/TaptionCoreEngineBinaryConsumer/TaptionWaveformRuntimeBinaryConsumer.swift"
 VERIFY_BINARY_CONSUMER=0
 VERIFY_EXISTING=0
@@ -73,7 +73,7 @@ METADATA_PATH="$OUTPUT_DIRECTORY/$MODULE_NAME.lock.plist"
 
 CONTRACT_VERSION="$(sed -nE 's/.*static let current = "([^"]+)".*/\1/p' "$VERSION_SOURCE" | head -n 1)"
 if [[ -z "$CONTRACT_VERSION" ]]; then
-  echo "Unable to read TaptionCoreEngineVersion.current." >&2
+  echo "Unable to read TaptionWaveformRuntimeVersion.current." >&2
   exit 1
 fi
 

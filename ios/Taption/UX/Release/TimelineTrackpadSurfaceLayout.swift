@@ -1,43 +1,50 @@
 import CoreGraphics
+import TaptionCoreEngine
 
-nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
-    static let specialAreaStrokeOpacity: CGFloat = 0.88
-    static let toolButtonSize: CGFloat = 28
-    /// One shared visual gap owns button-to-button, toolbar-to-card, top,
-    /// trailing and bottom spacing in the control rail.
-    static let controlMargin: CGFloat = 5
-    static let toolButtonSpacing: CGFloat = controlMargin
-    static let toolButtonCount = 4
-    static let controlColumnTopInset: CGFloat = controlMargin
-    /// Owner: the zoom + special-control stack keeps the same margin from
-    /// the trailing edge as it does from the top edge.
-    static let controlColumnTrailingInset: CGFloat = controlColumnTopInset
-    static let controlColumnSpacing: CGFloat = controlMargin
-    static let specialAreaBottomInset: CGFloat = controlMargin
-    static let specialAreaRowCount = 3
-    static let compactSpecialAreaHeight: CGFloat = 168
-    static let minimumMainTrackpadWidth: CGFloat = 72
-    static let topPlaybackBorderBottomExtension: CGFloat = 10
-    static let topPlaybackTransportLiftExtension: CGFloat = 10
-    static let phoneTopPlaybackTransportLaneHeight: CGFloat = 64
+/// App-local compatibility value that delegates geometry to the package while
+/// keeping package imports out of every rendering file.
+nonisolated struct TimelineTrackpadSurfaceLayout: Equatable, Sendable {
+    static let specialAreaStrokeOpacity =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity
+    static let toolButtonSize =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.toolButtonSize
+    static let controlMargin =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.controlMargin
+    static let toolButtonSpacing =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.toolButtonSpacing
+    static let toolButtonCount =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.toolButtonCount
+    static let controlColumnTopInset =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.controlColumnTopInset
+    static let controlColumnTrailingInset =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.controlColumnTrailingInset
+    static let controlColumnSpacing =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.controlColumnSpacing
+    static let specialAreaBottomInset =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.specialAreaBottomInset
+    static let specialAreaRowCount =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.specialAreaRowCount
+    static let compactSpecialAreaHeight =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.compactSpecialAreaHeight
+    static let minimumMainTrackpadWidth =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.minimumMainTrackpadWidth
+    static let topPlaybackBorderBottomExtension =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.topPlaybackBorderBottomExtension
+    static let topPlaybackTransportLiftExtension =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
+    static let phoneTopPlaybackTransportLaneHeight =
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight
 
     static var controlColumnWidth: CGFloat {
-        // All four zoom tools share the 28pt box now (the fit button's old
-        // 32.2pt one-off is gone with it).
-        (CGFloat(toolButtonCount) * toolButtonSize)
-            + (CGFloat(max(0, toolButtonCount - 1)) * toolButtonSpacing)
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.controlColumnWidth
     }
 
     static var controlColumnOuterWidth: CGFloat {
-        controlColumnWidth + controlColumnTrailingInset
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.controlColumnOuterWidth
     }
 
     static var compactControlColumnHeight: CGFloat {
-        controlColumnTopInset
-            + toolButtonSize
-            + controlColumnSpacing
-            + compactSpecialAreaHeight
-            + specialAreaBottomInset
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.compactControlColumnHeight
     }
 
     let totalSize: CGSize
@@ -49,85 +56,59 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     let dividerFrame: CGRect
 
     init(totalSize: CGSize, stretchesSpecialArea: Bool = true) {
-        let width = max(1, totalSize.width)
-        let height = max(0, totalSize.height)
-        let controlOuterWidth = min(Self.controlColumnOuterWidth, max(0, width - Self.minimumMainTrackpadWidth))
-        let visibleControlWidth = max(
-            0,
-            controlOuterWidth - min(Self.controlColumnTrailingInset, controlOuterWidth)
+        let packaged = TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout(
+            totalSize: totalSize,
+            stretchesSpecialArea: stretchesSpecialArea
         )
-        let mainWidth = max(0, width - controlOuterWidth)
-        let toolbarHeight = Self.toolButtonSize
-        let specialAreaY = Self.controlColumnTopInset + toolbarHeight + Self.controlColumnSpacing
-        let maxSpecialAreaHeight = max(0, height - specialAreaY)
-        let specialAreaHeight = min(
-            Self.specialAreaHeight(for: height, stretches: stretchesSpecialArea),
-            maxSpecialAreaHeight
-        )
-
-        self.totalSize = CGSize(width: width, height: height)
-        self.mainTrackpadFrame = CGRect(x: 0, y: 0, width: mainWidth, height: height)
-        self.mainTrackpadSize = CGSize(width: mainWidth, height: height)
-        self.controlColumnFrame = CGRect(x: mainWidth, y: 0, width: controlOuterWidth, height: height)
-        self.zoomToolbarFrame = CGRect(
-            x: mainWidth,
-            y: Self.controlColumnTopInset,
-            width: visibleControlWidth,
-            height: toolbarHeight
-        )
-        self.specialAreaFrame = CGRect(
-            x: mainWidth,
-            y: specialAreaY,
-            width: visibleControlWidth,
-            height: specialAreaHeight
-        )
-        self.dividerFrame = .zero
+        self.totalSize = packaged.totalSize
+        mainTrackpadFrame = packaged.mainTrackpadFrame
+        mainTrackpadSize = packaged.mainTrackpadSize
+        controlColumnFrame = packaged.controlColumnFrame
+        zoomToolbarFrame = packaged.zoomToolbarFrame
+        specialAreaFrame = packaged.specialAreaFrame
+        dividerFrame = packaged.dividerFrame
     }
 
-    static func specialAreaHeight(for totalHeight: CGFloat, stretches: Bool = true) -> CGFloat {
-        let availableHeight = max(0, totalHeight - controlColumnTopInset - toolButtonSize - controlColumnSpacing - specialAreaBottomInset)
-        return stretches ? availableHeight : min(compactSpecialAreaHeight, availableHeight)
+    static func specialAreaHeight(
+        for totalHeight: CGFloat,
+        stretches: Bool = true
+    ) -> CGFloat {
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.specialAreaHeight(
+            for: totalHeight,
+            stretches: stretches
+        )
     }
 
-    static func bottomBorderExtension(isPlaybackWidgetAtTop: Bool) -> CGFloat {
-        isPlaybackWidgetAtTop ? topPlaybackBorderBottomExtension : 0
+    static func bottomBorderExtension(
+        isPlaybackWidgetAtTop: Bool
+    ) -> CGFloat {
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.bottomBorderExtension(
+            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+        )
     }
 
-    static func transportLiftExtension(isPlaybackWidgetAtTop: Bool) -> CGFloat {
-        isPlaybackWidgetAtTop ? topPlaybackTransportLiftExtension : 0
+    static func transportLiftExtension(
+        isPlaybackWidgetAtTop: Bool
+    ) -> CGFloat {
+        TaptionCoreEngine.PackagedTimelineTrackpadSurfaceLayout.transportLiftExtension(
+            isPlaybackWidgetAtTop: isPlaybackWidgetAtTop
+        )
     }
 }
 
-/// Owner (07-29): "편집 모드 들어갔을 때 줌 위젯이 스페셜 위젯의 가로폭만큼 키워줘.
-/// 지금은 작네."
-///
-/// In edit mode the zoom toolbar and the special (trackpad) widget share one
-/// column: both landscape-editing frame slots span `controlMinX…50`
-/// (`EditorFrameLayout.landscapeEditingPercentRects`), so their SLOT widths
-/// are already a single shared token (`landscapeEditingControlRailWidth`).
-/// The rendered zoom row, however, used to cap its buttons at 24pt and center
-/// the leftover — visibly narrower than the special widget below it. This
-/// policy sizes the four buttons from the slot itself so the rendered row
-/// fills the special widget's full width; change the shared rail width and
-/// both widgets move together.
 nonisolated enum LandscapeEditingZoomWidgetMetrics {
-    static let horizontalPadding: CGFloat = 2
-    static let buttonSpacing: CGFloat = 3
-    static let minimumButtonSize: CGFloat = 14
-    static let verticalInset: CGFloat = 2
+    static let horizontalPadding =
+        TaptionCoreEngine.PackagedLandscapeEditingZoomWidgetMetrics.horizontalPadding
+    static let buttonSpacing =
+        TaptionCoreEngine.PackagedLandscapeEditingZoomWidgetMetrics.buttonSpacing
+    static let minimumButtonSize =
+        TaptionCoreEngine.PackagedLandscapeEditingZoomWidgetMetrics.minimumButtonSize
+    static let verticalInset =
+        TaptionCoreEngine.PackagedLandscapeEditingZoomWidgetMetrics.verticalInset
 
-    /// Square button side that makes `toolButtonCount` buttons plus spacing
-    /// span the full slot width, clamped by the slot height. When the height
-    /// clamp wins, the buttons stay square and the row still distributes them
-    /// across the full width (flexible cells in the view).
     static func buttonSize(slotSize: CGSize) -> CGFloat {
-        let buttonCount = CGFloat(TimelineTrackpadSurfaceLayout.toolButtonCount)
-        let widthDriven = (
-            slotSize.width
-                - horizontalPadding * 2
-                - buttonSpacing * (buttonCount - 1)
-        ) / buttonCount
-        let heightDriven = slotSize.height - verticalInset * 2
-        return max(minimumButtonSize, min(widthDriven, heightDriven))
+        TaptionCoreEngine.PackagedLandscapeEditingZoomWidgetMetrics.buttonSize(
+            slotSize: slotSize
+        )
     }
 }

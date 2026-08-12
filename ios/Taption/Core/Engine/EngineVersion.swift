@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 /// Taption Engine contract version.
 ///
@@ -13,14 +14,13 @@ import Foundation
 /// shipped app version that governs installs, build numbers and release notes;
 /// the two are deliberately independent.
 ///
-/// Single source of truth: read `EngineVersion.current` instead of repeating the
-/// literal. `Scripts/validate_version.sh` fails when the literal appears more
-/// than once under `Taption/`.
+/// Single source of truth: the public package owns the literal and this app
+/// adapter forwards it. `Scripts/validate_version.sh` enforces that wiring.
 enum EngineVersion {
     /// Bump when an engine boundary contract changes: a layer is added or
     /// removed, a public engine type moves between layers, or the UI-free
     /// import rule changes.
-    static let current = "01.09.00"
+    static let current = TaptionCoreEngineVersion.current
 
     static let contractTag = "engine-v\(current)"
 

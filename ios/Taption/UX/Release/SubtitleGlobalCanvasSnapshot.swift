@@ -1,6 +1,7 @@
 import CoreGraphics
 import Combine
 import Foundation
+import TaptionCoreEngine
 
 enum SubtitleGlobalCanvasLane: String, Equatable, Sendable {
     case silence
@@ -411,25 +412,44 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
 /// 52.7 frames on 30 min @ 30 fps and 210.9 frames on 60 min @ 60 fps at a
 /// 1024 pt mini-map. Centred playback hid it because the inset is symmetric.
 nonisolated enum SubtitleGlobalCanvasFrameGeometry {
-    /// Viewport-box stroke width. The stroke is centred on its path, so the
-    /// path is inset by half of it and the painted band's *outer* edge lands on
-    /// the frame-exact edge.
-    static let viewportBoxLineWidth: CGFloat = 2
-    static let playheadLineWidth: CGFloat = 1.5
-    /// Visibility floor only: past roughly 100x zoom the true window is
-    /// sub-pixel wide on the mini-map. Never consumed by the playhead.
-    static let minimumViewportBoxWidth: CGFloat = 2
+    static let viewportBoxLineWidth =
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.viewportBoxLineWidth
+    static let playheadLineWidth =
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.playheadLineWidth
+    static let minimumViewportBoxWidth =
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.minimumViewportBoxWidth
 
-    struct ViewportBox: Equatable, Sendable {
-        /// Stroke path rect (inset inward by half the stroke where it fits).
+    nonisolated struct ViewportBox: Equatable, Sendable {
         let pathRect: CGRect
-        /// Outer edges of the painted band — what the owner actually sees.
         let paintedMinX: CGFloat
         let paintedMaxX: CGFloat
-        /// Frame-exact edges before any cosmetic clamp.
         let baseMinX: CGFloat
         let baseMaxX: CGFloat
         let isMinimumWidthClamped: Bool
+
+        fileprivate init(
+            _ packaged: TaptionCoreEngine.GlobalCanvasPresentationGeometry
+                .ViewportBox
+        ) {
+            pathRect = packaged.pathRect
+            paintedMinX = packaged.paintedMinX
+            paintedMaxX = packaged.paintedMaxX
+            baseMinX = packaged.baseMinX
+            baseMaxX = packaged.baseMaxX
+            isMinimumWidthClamped = packaged.isMinimumWidthClamped
+        }
+
+        fileprivate var packaged: TaptionCoreEngine
+            .GlobalCanvasPresentationGeometry.ViewportBox {
+            .init(
+                pathRect: pathRect,
+                paintedMinX: paintedMinX,
+                paintedMaxX: paintedMaxX,
+                baseMinX: baseMinX,
+                baseMaxX: baseMaxX,
+                isMinimumWidthClamped: isMinimumWidthClamped
+            )
+        }
     }
 
     static func x(
@@ -437,8 +457,11 @@ nonisolated enum SubtitleGlobalCanvasFrameGeometry {
         canvasWidth: CGFloat,
         totalFrames: Int
     ) -> CGFloat {
-        transform(canvasWidth: canvasWidth, totalFrames: totalFrames)
-            .contentX(forFrame: frame)
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.x(
+            forFrame: frame,
+            canvasWidth: canvasWidth,
+            totalFrames: totalFrames
+        )
     }
 
     static func frame(
@@ -446,33 +469,35 @@ nonisolated enum SubtitleGlobalCanvasFrameGeometry {
         canvasWidth: CGFloat,
         totalFrames: Int
     ) -> Int {
-        transform(canvasWidth: canvasWidth, totalFrames: totalFrames)
-            .contentFrame(atContentX: x)
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.frame(
+            atCanvasX: x,
+            canvasWidth: canvasWidth,
+            totalFrames: totalFrames
+        )
     }
 
-    /// Unit-width position of a frame. Used only to hand a live pinch scale to
-    /// `TimelinePinchGlobalViewportProjectionPolicy`, which is defined on unit
-    /// ranges; the projected range is converted straight back to frames.
     static func unitPosition(forFrame frame: Int, totalFrames: Int) -> Double {
-        transform(canvasWidth: 1, totalFrames: totalFrames)
-            .normalizedPosition(forFrame: frame)
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.unitPosition(
+            forFrame: frame,
+            totalFrames: totalFrames
+        )
     }
 
     static func frame(atUnitPosition position: Double, totalFrames: Int) -> Int {
-        transform(canvasWidth: 1, totalFrames: totalFrames)
-            .contentFrame(atContentX: CGFloat(position))
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.frame(
+            atUnitPosition: position,
+            totalFrames: totalFrames
+        )
     }
 
-    /// Playhead X for contract 15-2. Depends on the playhead frame alone, so a
-    /// minimum-width clamp or stroke inset on the box cannot move the red line.
     static func playheadX(
         playheadFrame: Int,
         canvasBounds: CGRect,
         totalFrames: Int
     ) -> CGFloat {
-        canvasBounds.minX + x(
-            forFrame: playheadFrame,
-            canvasWidth: canvasBounds.width,
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry.playheadX(
+            playheadFrame: playheadFrame,
+            canvasBounds: canvasBounds,
             totalFrames: totalFrames
         )
     }
@@ -483,66 +508,31 @@ nonisolated enum SubtitleGlobalCanvasFrameGeometry {
         canvasBounds: CGRect,
         totalFrames: Int
     ) -> ViewportBox {
-        let baseMinX = canvasBounds.minX + x(
-            forFrame: startFrame,
-            canvasWidth: canvasBounds.width,
-            totalFrames: totalFrames
-        )
-        let baseMaxX = max(
-            baseMinX,
-            canvasBounds.minX + x(
-                forFrame: endFrame,
-                canvasWidth: canvasBounds.width,
+        ViewportBox(
+            TaptionCoreEngine.GlobalCanvasPresentationGeometry.viewportBox(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                canvasBounds: canvasBounds,
                 totalFrames: totalFrames
             )
         )
-        let baseWidth = baseMaxX - baseMinX
-        let clampedWidth = max(minimumViewportBoxWidth, baseWidth)
-        var rect = CGRect(
-            x: baseMinX,
-            y: canvasBounds.minY + 2,
-            width: clampedWidth,
-            height: max(1, canvasBounds.height - 5)
-        )
-        let strokeInset = viewportBoxLineWidth / 2
-        let insetsStroke = rect.width > viewportBoxLineWidth * 2
-        if insetsStroke {
-            rect = rect.insetBy(dx: strokeInset, dy: 0).intersection(canvasBounds)
-        }
-        let appliedInset = insetsStroke ? strokeInset : 0
-        return ViewportBox(
-            pathRect: rect,
-            paintedMinX: rect.minX - appliedInset,
-            paintedMaxX: rect.maxX + appliedInset,
-            baseMinX: baseMinX,
-            baseMaxX: baseMaxX,
-            isMinimumWidthClamped: clampedWidth > baseWidth
-        )
     }
 
-    /// `global_playhead_delta` — the drawn red line round-tripped back into the
-    /// frame domain minus the frame the surface was asked to present. Target 0.
     static func playheadDeltaFrames(
         drawnX: CGFloat,
         playheadFrame: Int,
         canvasBounds: CGRect,
         totalFrames: Int
     ) -> Int {
-        let recovered = frame(
-            atCanvasX: drawnX - canvasBounds.minX,
-            canvasWidth: canvasBounds.width,
-            totalFrames: totalFrames
-        )
-        return recovered - FrameClockSync.clampedFrame(
-            playheadFrame,
-            totalFrames: max(1, totalFrames)
-        )
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry
+            .playheadDeltaFrames(
+                drawnX: drawnX,
+                playheadFrame: playheadFrame,
+                canvasBounds: canvasBounds,
+                totalFrames: totalFrames
+            )
     }
 
-    /// `global_viewport_box_delta` — the painted band's outer edges round-tripped
-    /// back into the frame domain minus the published window. Target 0; it can
-    /// only be non-zero while `isMinimumWidthClamped` is true, which is the
-    /// deliberate sub-pixel visibility floor rather than a domain error.
     static func viewportBoxDeltaFrames(
         box: ViewportBox,
         startFrame: Int,
@@ -550,59 +540,35 @@ nonisolated enum SubtitleGlobalCanvasFrameGeometry {
         canvasBounds: CGRect,
         totalFrames: Int
     ) -> Int {
-        let recoveredStart = frame(
-            atCanvasX: box.paintedMinX - canvasBounds.minX,
-            canvasWidth: canvasBounds.width,
-            totalFrames: totalFrames
-        )
-        let recoveredEnd = frame(
-            atCanvasX: box.paintedMaxX - canvasBounds.minX,
-            canvasWidth: canvasBounds.width,
-            totalFrames: totalFrames
-        )
-        let clamped = FrameClockSync.clampedFrame(
-            startFrame,
-            totalFrames: max(1, totalFrames)
-        )
-        let clampedEnd = FrameClockSync.clampedFrame(
-            endFrame,
-            totalFrames: max(1, totalFrames)
-        )
-        return max(
-            abs(recoveredStart - clamped),
-            abs(recoveredEnd - clampedEnd)
-        )
-    }
-
-    private static func transform(
-        canvasWidth: CGFloat,
-        totalFrames: Int
-    ) -> TimelineFrameXTransform {
-        TimelineFrameXTransform(
-            contentWidth: max(0, canvasWidth),
-            totalFrames: max(1, totalFrames)
-        )
+        TaptionCoreEngine.GlobalCanvasPresentationGeometry
+            .viewportBoxDeltaFrames(
+                box: box.packaged,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                canvasBounds: canvasBounds,
+                totalFrames: totalFrames
+            )
     }
 }
 
-/// Sampling gate for the contract-15 diagnostic. A violation must be visible
-/// immediately, but a healthy overview repaints on every playback tick and
-/// every pinch input frame, so the healthy path is rate limited instead of
-/// logging per frame.
 nonisolated enum SubtitleGlobalCanvasFrameSyncDiagnosticPolicy {
-    static let healthySampleInterval: Double = 1.0
-    static let violationSampleInterval: Double = 0.25
+    static let healthySampleInterval =
+        TaptionCoreEngine.GlobalCanvasFrameSyncDiagnosticPolicy
+            .healthySampleInterval
+    static let violationSampleInterval =
+        TaptionCoreEngine.GlobalCanvasFrameSyncDiagnosticPolicy
+            .violationSampleInterval
 
     static func shouldLog(
         isViolation: Bool,
         now: Double,
         lastLoggedAt: Double?
     ) -> Bool {
-        guard let lastLoggedAt else { return true }
-        let interval = isViolation
-            ? violationSampleInterval
-            : healthySampleInterval
-        return now - lastLoggedAt >= interval
+        TaptionCoreEngine.GlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+            isViolation: isViolation,
+            now: now,
+            lastLoggedAt: lastLoggedAt
+        )
     }
 }
 

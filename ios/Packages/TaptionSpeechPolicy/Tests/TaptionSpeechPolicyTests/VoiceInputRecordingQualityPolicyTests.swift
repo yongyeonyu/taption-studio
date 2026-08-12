@@ -3,7 +3,7 @@ import TaptionSpeechPolicy
 
 struct VoiceInputRecordingQualityPolicyTests {
     @Test func exposesTheFrozenPublicContractVersion() {
-        #expect(TaptionSpeechPolicyVersion.current == "01.00.00")
+        #expect(TaptionSpeechPolicyVersion.current == "01.01.00")
     }
 
     @Test func classifiesClippingBeforeLowVolume() {
@@ -32,5 +32,59 @@ struct VoiceInputRecordingQualityPolicyTests {
         #expect(monitor.warning == .lowVolume)
         monitor.reset()
         #expect(monitor.warning == .ok)
+    }
+
+    @Test func regionalSTT2SelectionFailsClosedUntilEveryProofExists() {
+        let catalog = PackagedWhisperRecognitionSTT2RegionalCatalog(
+            defaultFallbackModelID: "large_multilingual",
+            requiredAcceptanceProofKeys: ["license", "checksum"],
+            appLanguageSelection: [
+                .init(
+                    appLanguageCode: "ko",
+                    preferredSlotID: "ko-specialized",
+                    fallbackModelID: "large_multilingual"
+                )
+            ],
+            candidateSlots: [
+                .init(
+                    id: "ko-specialized",
+                    languageCode: "ko",
+                    status: "candidate",
+                    selectedModelID: "ko-v1",
+                    downloadEnabled: true,
+                    releaseCandidate: true,
+                    proof: ["license": "ok"]
+                )
+            ]
+        )
+        let blocked = PackagedWhisperRecognitionSTT2SelectionPlanner.plan(
+            appLanguageCode: "ko",
+            catalog: catalog
+        )
+        #expect(blocked.choice == .fallback)
+        #expect(blocked.reason == "missing_acceptance_proof")
+
+        let acceptedCatalog = PackagedWhisperRecognitionSTT2RegionalCatalog(
+            defaultFallbackModelID: catalog.defaultFallbackModelID,
+            requiredAcceptanceProofKeys: catalog.requiredAcceptanceProofKeys,
+            appLanguageSelection: catalog.appLanguageSelection,
+            candidateSlots: [
+                .init(
+                    id: "ko-specialized",
+                    languageCode: "ko",
+                    status: "candidate",
+                    selectedModelID: "ko-v1",
+                    downloadEnabled: true,
+                    releaseCandidate: true,
+                    proof: ["license": "ok", "checksum": "abc"]
+                )
+            ]
+        )
+        #expect(
+            PackagedWhisperRecognitionSTT2SelectionPlanner.plan(
+                appLanguageCode: "ko",
+                catalog: acceptedCatalog
+            ).choice == .regional
+        )
     }
 }

@@ -1,0 +1,93 @@
+import CoreGraphics
+import Testing
+import TaptionCoreEngine
+
+struct ExpandedGeometryPoliciesTests {
+    @Test func frameTransformRoundTripsAndClamps() {
+        let transform = PackagedTimelineFrameXTransform(
+            contentWidth: 1_000,
+            totalFrames: 10_000
+        )
+        #expect(transform.contentX(forFrame: 2_500) == 250)
+        #expect(transform.contentFrame(atContentX: 250) == 2_500)
+        #expect(transform.contentFrame(atContentX: 2_000) == 10_000)
+        #expect(transform.normalizedPosition(forFrame: 2_500) == 0.25)
+    }
+
+    @Test func globalCanvasKeepsPlayheadIndependentFromViewportClamp() {
+        let bounds = CGRect(x: 3, y: 0, width: 1_024, height: 20)
+        let box = GlobalCanvasPresentationGeometry.viewportBox(
+            startFrame: 4_000,
+            endFrame: 4_001,
+            canvasBounds: bounds,
+            totalFrames: 100_000
+        )
+        #expect(box.isMinimumWidthClamped)
+        let x = GlobalCanvasPresentationGeometry.playheadX(
+            playheadFrame: 40_000,
+            canvasBounds: bounds,
+            totalFrames: 100_000
+        )
+        #expect(
+            GlobalCanvasPresentationGeometry.playheadDeltaFrames(
+                drawnX: x,
+                playheadFrame: 40_000,
+                canvasBounds: bounds,
+                totalFrames: 100_000
+            ) == 0
+        )
+    }
+
+    @Test func markerHitFiltersBoundsAndDistance() {
+        let size = CGSize(width: 100, height: 40)
+        #expect(
+            GlobalCanvasMarkerHitPolicy.nearestMarkerFrame(
+                at: CGPoint(x: 50, y: 4),
+                canvasSize: size,
+                totalFrames: 100,
+                markerFrames: [-1, 50, 101]
+            ) == 50
+        )
+        #expect(
+            GlobalCanvasMarkerHitPolicy.nearestMarkerFrame(
+                at: CGPoint(x: 50, y: 40),
+                canvasSize: size,
+                totalFrames: 100,
+                markerFrames: [50]
+            ) == nil
+        )
+    }
+
+    @Test func canvasSnapIsFreeUntilCenterOrGridOwnsAnAxis() {
+        let free = PackagedVideoCanvasCenterSnapPolicy.snap(
+            candidate: CGPoint(x: 13, y: -26.5),
+            axis: .both
+        )
+        #expect(free.position == CGPoint(x: 13, y: -26.5))
+        #expect(free.hapticTarget == nil)
+
+        let snapped = PackagedVideoCanvasCenterSnapPolicy.snap(
+            candidate: CGPoint(x: 5, y: 21.4),
+            axis: .both
+        )
+        #expect(snapped.position == CGPoint(x: 0, y: 20))
+        #expect(snapped.hapticTarget?.horizontal == 0)
+        #expect(snapped.hapticTarget?.vertical == 20)
+    }
+
+    @Test func trackpadLayoutKeepsOneSharedRightRailWidth() {
+        let layout = PackagedTimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(width: 360, height: 240),
+            stretchesSpecialArea: false
+        )
+        #expect(layout.zoomToolbarFrame.width == layout.specialAreaFrame.width)
+        #expect(
+            layout.mainTrackpadSize.width
+                == 360 - PackagedTimelineTrackpadSurfaceLayout.controlColumnOuterWidth
+        )
+        #expect(
+            layout.specialAreaFrame.height
+                == PackagedTimelineTrackpadSurfaceLayout.compactSpecialAreaHeight
+        )
+    }
+}

@@ -3,18 +3,6 @@ import SwiftUI
 import TaptionBottomMenuKit
 import TaptionCoreEngine
 
-/// The three-slot status log is sized by `BottomMenuStatusPresentation`'s own
-/// visible-entry rule, which the package layout type deliberately does not
-/// know: it owns row metrics, not how many rows this app shows.
-extension BottomMenuStatusLineLayout {
-    /// Height of a full three-slot group.
-    var stackHeight: CGFloat {
-        stackHeight(
-            forLineCount: BottomMenuStatusPresentation.maximumVisibleEntryCount
-        )
-    }
-}
-
 /// Owner 10-step items 7+8: an owner report of "홈/파일/… 눌러도 안 열림" was not
 /// answerable from the log, because no bottom-menu tap left a trace at all —
 /// only the effects some items happen to have. One bounded row per tap names the
@@ -185,13 +173,66 @@ enum BottomMenuItemPresentation {
 }
 
 nonisolated enum BottomMenuStatusPresentation {
-    /// Row metrics live in the package
-    /// (`TaptionCoreEngine.BottomMenuStatusLineLayout`); the three-slot
-    /// `stackHeight` convenience is added back above.
-    typealias Layout = BottomMenuStatusLineLayout
+    enum Severity: String, Equatable, Sendable {
+        case progress
+        case info
+        case failure
+
+        fileprivate init(_ packaged: BottomMenuStatusSeverity) {
+            switch packaged {
+            case .progress: self = .progress
+            case .info: self = .info
+            case .failure: self = .failure
+            }
+        }
+
+        fileprivate var packaged: BottomMenuStatusSeverity {
+            switch self {
+            case .progress: .progress
+            case .info: .info
+            case .failure: .failure
+            }
+        }
+    }
+
+    /// App-local compatibility surface. Package row metrics stay hidden behind
+    /// this adapter so app tests and consumers do not need transitive imports.
+    struct Layout: Equatable, Sendable {
+        let fontSize: CGFloat
+        let lineHeight: CGFloat
+        let lineSpacing: CGFloat
+
+        init(fontSize: CGFloat, lineHeight: CGFloat, lineSpacing: CGFloat) {
+            self.fontSize = fontSize
+            self.lineHeight = lineHeight
+            self.lineSpacing = lineSpacing
+        }
+
+        var stackHeight: CGFloat {
+            stackHeight(
+                forLineCount: BottomMenuStatusPresentation.maximumVisibleEntryCount
+            )
+        }
+
+        func stackHeight(forLineCount lineCount: Int) -> CGFloat {
+            packaged.stackHeight(forLineCount: lineCount)
+        }
+
+        fileprivate var packaged: BottomMenuStatusLineLayout {
+            .init(
+                fontSize: fontSize,
+                lineHeight: lineHeight,
+                lineSpacing: lineSpacing
+            )
+        }
+    }
 
     static let maximumVisibleEntryCount = 3
     static let portraitMaximumVisibleEntryCount = 1
+    private static let suppressedIdleMessages: Set<String> = [
+        "Sample iPad UI inside the red frame.",
+        "iPad preview sample."
+    ]
 
     static func maximumVisibleEntryCount(isPortraitMode: Bool) -> Int {
         isPortraitMode ? portraitMaximumVisibleEntryCount : maximumVisibleEntryCount
@@ -206,8 +247,8 @@ nonisolated enum BottomMenuStatusPresentation {
     /// 11.5pt rows already fill 34.5pt of it), so density is bought with dwell
     /// time and per-entry detail instead: an entry now stays legible long
     /// enough to read while the next ones arrive.
-    static let visibleDuration: TimeInterval = 8
-    static let rapidDuplicateInterval: TimeInterval = 0.75
+    static let visibleDuration = BottomMenuStatusMessagePolicy.visibleDuration
+    static let rapidDuplicateInterval = BottomMenuStatusMessagePolicy.rapidDuplicateInterval
     static let fontSize: CGFloat = 11
     /// Owner 668 screenshot fix ("바로 위 경계선과 하단 화면 라인 사이 중앙에
     /// 텍스트 3줄"): the phone footer band is only 42pt
@@ -346,11 +387,6 @@ nonisolated enum BottomMenuStatusPresentation {
         BottomMenuStatusStripPlacementPolicy.stripCenterX(bandWidth: bandWidth)
     }
 
-    private static let suppressedIdleMessages = [
-        "Sample iPad UI inside the red frame.",
-        "iPad preview sample."
-    ]
-
     /// `HH:mm:ss` for an entry's insertion instant, in the device's own time
     /// zone. Purely numeric, so it carries no localizable copy.
     static func timestampLabel(forInsertedAt insertedAt: TimeInterval) -> String {
@@ -367,9 +403,10 @@ nonisolated enum BottomMenuStatusPresentation {
     }
 
     static func shouldEnqueue(_ statusMessage: String) -> Bool {
-        let trimmed = statusMessage.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty
-            && !suppressedIdleMessages.contains(trimmed)
+        BottomMenuStatusMessagePolicy.shouldEnqueue(
+            statusMessage,
+            suppressedMessages: suppressedIdleMessages
+        )
     }
 
     // MARK: - Severity and coalescing
@@ -379,43 +416,20 @@ nonisolated enum BottomMenuStatusPresentation {
     /// still only three rows tall. Rather than let them silently push each
     /// other off, entries are classified: progress lines *replace themselves*
     /// instead of stacking, and failures are protected from eviction.
-    enum Severity: String, Equatable {
-        /// Repeating progress for one long-running operation.
-        case progress
-        /// Routine completion / state change.
-        case info
-        /// Something went wrong and the user may need to act.
-        case failure
-    }
-
     /// Failures dwell twice as long as routine lines — they are the ones a user
     /// is most likely to have missed.
-    static let failureVisibleDuration: TimeInterval = 16
+    static let failureVisibleDuration = BottomMenuStatusMessagePolicy.failureVisibleDuration
 
     static func visibleDuration(for severity: Severity) -> TimeInterval {
-        severity == .failure ? failureVisibleDuration : visibleDuration
+        BottomMenuStatusMessagePolicy.visibleDuration(for: severity.packaged)
     }
-
-    private static let failureMarkers = [
-        "failed", "failure", "error", "unavailable", "denied",
-        "cannot", "can't", "couldn't", "not supported", "unsupported",
-        "no audio", "missing"
-    ]
 
     /// Classification is a *presentation* policy applied to the English source
     /// string before localization, deliberately not a parameter at the ~280
     /// `statusMessage` assignment sites: it works for every existing caller
     /// without touching any of them, and stays unit-testable in isolation.
     static func severity(for statusMessage: String) -> Severity {
-        let lowered = statusMessage.lowercased()
-        if failureMarkers.contains(where: { lowered.contains($0) }) {
-            return .failure
-        }
-        // Matches both a filled "42%" and the "{percent}%" template.
-        if statusMessage.contains("%") {
-            return .progress
-        }
-        return .info
+        Severity(BottomMenuStatusMessagePolicy.severity(for: statusMessage))
     }
 
     /// Identity of the operation a progress line belongs to: the message with
@@ -426,29 +440,10 @@ nonisolated enum BottomMenuStatusPresentation {
         for statusMessage: String,
         replacements: [String: String] = [:]
     ) -> String? {
-        guard severity(for: statusMessage) == .progress else { return nil }
-        // A templated message is already its own identity — every tick of one
-        // operation posts the identical template and differs only in the
-        // substitutions.
-        guard replacements.isEmpty else { return statusMessage }
-        // A pre-filled message (the ~280 legacy `statusMessage` callers) needs
-        // its numbers erased before two ticks look alike. Collapse each whole
-        // digit run to one placeholder so "4 draft rows" and "91 draft rows"
-        // still identify the same operation.
-        var key = ""
-        var previousWasNumber = false
-        for character in statusMessage {
-            if character.isNumber {
-                if !previousWasNumber {
-                    key.append("#")
-                }
-                previousWasNumber = true
-            } else {
-                key.append(character)
-                previousWasNumber = false
-            }
-        }
-        return key
+        BottomMenuStatusMessagePolicy.coalescingKey(
+            for: statusMessage,
+            replacements: replacements
+        )
     }
 }
 
