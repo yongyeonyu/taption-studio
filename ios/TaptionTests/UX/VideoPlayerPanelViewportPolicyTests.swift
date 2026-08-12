@@ -216,9 +216,15 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
         #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)
         #expect(VideoVolumeSliderLayoutMetrics.interactionExclusionWidth == 44)
-        #expect(VideoVolumeSliderLayoutMetrics.trailingControlCenterInset == 28)
+        #expect(VideoVolumeSliderLayoutMetrics.trailingControlCenterInset == 22)
         #expect(
-            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 44) == 6
+            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 44) == 0
+        )
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 30) == 7
+        )
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 28) == 8
         )
         #expect(
             VideoVolumeSliderLayoutMetrics.trackHeight(compact: false)

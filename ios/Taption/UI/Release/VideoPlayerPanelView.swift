@@ -509,7 +509,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         tapRecognizer.delegate = self
         // A drag always wins. A stationary stage touch reaches this tap only
         // after the pan has failed, so one physical sequence cannot both
-        // scroll and toggle playback.
+        // scroll and toggle playback. The tap owner is re-resolved in
+        // `gestureRecognizerShouldBegin` because SwiftUI may replace the stage
+        // while this recognizer is waiting for the pan decision.
         tapRecognizer.require(toFail: recognizer)
         window.addGestureRecognizer(tapRecognizer)
         installedWindow = window
@@ -914,6 +916,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     }
 
     @objc private func handleWindowTap(_ recognizer: UITapGestureRecognizer) {
+        defer { claimedTapStage = nil }
         guard recognizer.state == .ended,
               let stage = claimedTapStage else { return }
         // Keyboard-preserving mode and normal mode share this exact route.
@@ -940,8 +943,17 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(
         _ gestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        if gestureRecognizer === tapGestureRecognizer {
-            return claimedTapStage?.isOwnershipEnabled == true
+        if gestureRecognizer === tapGestureRecognizer,
+           let recognizer = gestureRecognizer as? UITapGestureRecognizer,
+           let window = installedWindow {
+            // SwiftUI can replace a stage between touch-down and recognition.
+            // Resolve the current live owner again at touch-up instead of
+            // trusting a weak reference to the retired stage instance.
+            let stage = claimingStage(
+                forWindowPoint: recognizer.location(in: window)
+            )
+            claimedTapStage = stage
+            return stage?.isOwnershipEnabled == true
         }
         guard gestureRecognizer === panGestureRecognizer,
               let recognizer = gestureRecognizer as? UIPanGestureRecognizer,
@@ -1034,6 +1046,11 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
     ) -> Bool {
         PencilInputPolicy.noteTouches([touch])
         let isTapCandidate = gestureRecognizer === tapGestureRecognizer
+        if isTapCandidate {
+            // A refused or cancelled touch may not leave a sibling stage armed
+            // for the next physical tap.
+            claimedTapStage = nil
+        }
         guard VideoSurfaceDragOwnershipPolicy.ownsTouchType(
                   touch.type,
                   isTapCandidate: isTapCandidate
@@ -1362,23 +1379,22 @@ struct VideoPlayerPanelView: View {
                 )
                 let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea
                     || !videoCanvasDisplaySettings.isCustomAdjustIdentity
-                let videoPlayerHostRect = isCanvasAdjustModeActive
-                    ? localVideoContainerRect
-                    : canvasGuideRect
-                let videoPlayerRenderTargetRect = isCanvasAdjustModeActive
-                    ? adjustedVideoContentRect
-                    : nil
-                let videoPlayerRenderSettings = isCanvasAdjustModeActive
-                    ? VideoCanvasDisplaySettings(
-                        resolutionPreset: activeVideoCanvasDisplaySettings.resolutionPreset,
-                        aspectRatioPreset: activeVideoCanvasDisplaySettings.aspectRatioPreset,
-                        fitMethod: .stretch,
-                        customWidth: activeVideoCanvasDisplaySettings.customWidth,
-                        customHeight: activeVideoCanvasDisplaySettings.customHeight,
-                        customAspectWidth: activeVideoCanvasDisplaySettings.customAspectWidth,
-                        customAspectHeight: activeVideoCanvasDisplaySettings.customAspectHeight
-                    )
-                    : activeVideoCanvasDisplaySettings
+                // Keep one stable player host and resolve the visible video into
+                // an explicit target rect in both normal and adjustment modes.
+                // Switching back to a guide-sized host after adjustment made
+                // AVPlayerLayer apply aspect-fit a second time, which restored
+                // black margins even though the committed settings were correct.
+                let videoPlayerHostRect = localVideoContainerRect
+                let videoPlayerRenderTargetRect = adjustedVideoContentRect
+                let videoPlayerRenderSettings = VideoCanvasDisplaySettings(
+                    resolutionPreset: activeVideoCanvasDisplaySettings.resolutionPreset,
+                    aspectRatioPreset: activeVideoCanvasDisplaySettings.aspectRatioPreset,
+                    fitMethod: .stretch,
+                    customWidth: activeVideoCanvasDisplaySettings.customWidth,
+                    customHeight: activeVideoCanvasDisplaySettings.customHeight,
+                    customAspectWidth: activeVideoCanvasDisplaySettings.customAspectWidth,
+                    customAspectHeight: activeVideoCanvasDisplaySettings.customAspectHeight
+                )
                 let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
                 let _ = EditorTopChromePresentation.controlsTopInset(
                     forPanelHeight: proxy.size.height

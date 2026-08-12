@@ -267,8 +267,10 @@ final class SystemVolumeBridge {
 nonisolated enum VideoVolumeSliderLayoutMetrics {
     static let trailingInset: CGFloat = 6
     /// One vertical centreline for the video help, close, volume and fullscreen
-    /// controls. Each host subtracts half of its own touch target from this.
-    static let trailingControlCenterInset: CGFloat = 28
+    /// controls. A 22pt inset keeps the 44pt interaction lane on-screen while
+    /// placing every visible control wholly inside the trailing video margin.
+    /// Each host subtracts half of its own touch target from this.
+    static let trailingControlCenterInset: CGFloat = 22
     static let interactionExclusionWidth: CGFloat = 44
     /// Phase 2 (batch 2026-08-04 #10): visible glyph circle of the phone
     /// volume corner toggle (its hit target is the shared 44pt minimum).
