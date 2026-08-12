@@ -30,6 +30,8 @@ nonisolated struct SubtitleTimingCommitProfile: Equatable, Sendable {
     let revision: Int
     let didSetMilliseconds: Double
     let timelineSpliceMilliseconds: Double
+    let presentationPublishMilliseconds: Double
+    let followUpMilliseconds: Double
     let timelineSpliceInstalled: Bool
 }
 
@@ -148,6 +150,82 @@ final class WaveformPresentationStore: ObservableObject {
         publishLedger.reset()
     }
 }
+
+#if DEBUG
+/// Fixed-slot attribution for the physical D2/D3/D4 scrub budget probe.
+/// It is launch-gated to the interaction-performance plan and appends only
+/// scalars, so the measurement does not add logging, locks or dictionaries to
+/// the input callback it is diagnosing.
+struct EditingLatencyScrubStageSnapshot {
+    let preflightMilliseconds: [Double]
+    let liveSurfaceMilliseconds: [Double]
+    let seekDecisionMilliseconds: [Double]
+    let seekDispatchMilliseconds: [Double]
+    let finalizationMilliseconds: [Double]
+    let totalMilliseconds: [Double]
+}
+
+struct EditingLatencyScrubStageProbe {
+    static let isEnabled: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        let plan = environment["TAPTION_BETA_DEVICE_TEST_PLAN"]
+        return environment["TAPTION_BETA_DEVICE_TEST"] == "1"
+            && (plan == "interaction_performance"
+                || plan == "interaction_subtitle_performance")
+    }()
+
+    private var preflightMilliseconds: [Double] = []
+    private var liveSurfaceMilliseconds: [Double] = []
+    private var seekDecisionMilliseconds: [Double] = []
+    private var seekDispatchMilliseconds: [Double] = []
+    private var finalizationMilliseconds: [Double] = []
+    private var totalMilliseconds: [Double] = []
+
+    mutating func reset() {
+        preflightMilliseconds.removeAll(keepingCapacity: true)
+        liveSurfaceMilliseconds.removeAll(keepingCapacity: true)
+        seekDecisionMilliseconds.removeAll(keepingCapacity: true)
+        seekDispatchMilliseconds.removeAll(keepingCapacity: true)
+        finalizationMilliseconds.removeAll(keepingCapacity: true)
+        totalMilliseconds.removeAll(keepingCapacity: true)
+        preflightMilliseconds.reserveCapacity(64)
+        liveSurfaceMilliseconds.reserveCapacity(64)
+        seekDecisionMilliseconds.reserveCapacity(64)
+        seekDispatchMilliseconds.reserveCapacity(64)
+        finalizationMilliseconds.reserveCapacity(64)
+        totalMilliseconds.reserveCapacity(64)
+    }
+
+    @inline(__always)
+    mutating func record(
+        preflight: Double,
+        liveSurface: Double,
+        seekDecision: Double,
+        seekDispatch: Double,
+        finalization: Double,
+        total: Double
+    ) {
+        guard Self.isEnabled else { return }
+        preflightMilliseconds.append(preflight)
+        liveSurfaceMilliseconds.append(liveSurface)
+        seekDecisionMilliseconds.append(seekDecision)
+        seekDispatchMilliseconds.append(seekDispatch)
+        finalizationMilliseconds.append(finalization)
+        totalMilliseconds.append(total)
+    }
+
+    var snapshot: EditingLatencyScrubStageSnapshot {
+        EditingLatencyScrubStageSnapshot(
+            preflightMilliseconds: preflightMilliseconds,
+            liveSurfaceMilliseconds: liveSurfaceMilliseconds,
+            seekDecisionMilliseconds: seekDecisionMilliseconds,
+            seekDispatchMilliseconds: seekDispatchMilliseconds,
+            finalizationMilliseconds: finalizationMilliseconds,
+            totalMilliseconds: totalMilliseconds
+        )
+    }
+}
+#endif
 
 @MainActor
 final class ContentViewModel: ObservableObject {
@@ -365,6 +443,14 @@ final class ContentViewModel: ObservableObject {
     @Published var nleTimelineClips: [AISSProjectMappedClip] {
         didSet {
             guard nleTimelineClips != oldValue else { return }
+            nleTimelineClipsRevision = nleTimelineClipsRevision == Int.max
+                ? 1
+                : nleTimelineClipsRevision + 1
+            var maximumEndFrame = 0
+            for clip in nleTimelineClips where clip.timelineEndFrame > maximumEndFrame {
+                maximumEndFrame = clip.timelineEndFrame
+            }
+            nleTimelineTotalFramesCache = maximumEndFrame
             trackpadSegmentBoundaryIndexCache = nil
             nleSyncedClipIndex = nil
             playbackBoundaryNavigationCache = nil
@@ -390,14 +476,12 @@ final class ContentViewModel: ObservableObject {
             advanceSubtitleSourceRevision()
             let timelineEditScript = pendingSubtitleTimelineEditScript
                 ?? Self.timelineSpliceEditScript(before: oldValue, after: subtitles)
-            pendingSubtitleTimelineEditScript = nil
-            let profilesTimingCommit: Bool
-            if case .timingOnly = timelineEditScript {
-                profilesTimingCommit = true
-            } else {
-                profilesTimingCommit = false
-            }
-            let didSetStartedAt = profilesTimingCommit
+            #if DEBUG
+            let profilesCommit = EditingLatencyScrubStageProbe.isEnabled
+            #else
+            let profilesCommit = false
+            #endif
+            let didSetStartedAt = profilesCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
             // D1: hold the cache being invalidated so the commit-side splice
@@ -407,13 +491,14 @@ final class ContentViewModel: ObservableObject {
             // seam; installTimelineTimingSpliceAfterCommit is fail-open.
             let previousTimelineCache = timelineCache
             invalidateSubtitleCaches()
-            let timelineSpliceStartedAt = profilesTimingCommit
+            let timelineSpliceStartedAt = profilesCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
             let preparedProjectOpenPresentation =
                 pendingPreparedProjectOpenTimelinePresentation
             pendingPreparedProjectOpenTimelinePresentation = nil
             let timelineSpliceInstalled: Bool
+            let presentationReplacementRange: Range<Int>?
             if let preparedProjectOpenPresentation {
                 let normalizedFPS = canvasVideoState.normalizedFPS
                 let signature = TimelineCacheSignature(
@@ -428,13 +513,18 @@ final class ContentViewModel: ObservableObject {
                     .replacingSignature(signature)
                 pendingTimelineCacheRebuildReason = nil
                 timelineSpliceInstalled = true
+                presentationReplacementRange = nil
             } else {
-                timelineSpliceInstalled = installTimelineTimingSpliceAfterCommit(
+                let spliceResult = installTimelineTimingSpliceAfterCommit(
                     previousTimelineCache: previousTimelineCache,
                     editScript: timelineEditScript
                 )
+                timelineSpliceInstalled = spliceResult.installed
+                presentationReplacementRange = spliceResult
+                    .presentationReplacementRange
             }
-            let timelineSpliceFinishedAt = profilesTimingCommit
+            pendingSubtitleTimelineEditScript = nil
+            let timelineSpliceFinishedAt = profilesCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
             // Presentation is the first post-cache responsibility of this
@@ -444,12 +534,19 @@ final class ContentViewModel: ObservableObject {
             // Gesture owners stage source-backed edits before assigning this
             // property, so every didSet is already canonical and publishes
             // exactly once. There is no transient document to suppress.
+            let presentationPublishStartedAt = profilesCommit
+                ? ProcessInfo.processInfo.systemUptime
+                : 0
             publishCommittedSubtitlePresentation(
                 revision: subtitleSourceRevision,
                 editScript: timelineEditScript,
                 timelineSpliceInstalled: timelineSpliceInstalled,
+                presentationReplacementRange: presentationReplacementRange,
                 preparedSnapshot: preparedProjectOpenPresentation?.snapshot
             )
+            let presentationPublishFinishedAt = profilesCommit
+                ? ProcessInfo.processInfo.systemUptime
+                : 0
             recordCorrectionSuggestionsFromLocalEdit(
                 before: oldValue,
                 after: subtitles,
@@ -461,16 +558,25 @@ final class ContentViewModel: ObservableObject {
                 editScript: timelineEditScript
             )
             invalidatePreparedBilingualTrackIfNeeded()
-            if profilesTimingCommit {
+            if profilesCommit {
+                let didSetFinishedAt = ProcessInfo.processInfo.systemUptime
                 latestSubtitleTimingCommitProfile = SubtitleTimingCommitProfile(
                     revision: subtitleSourceRevision,
                     didSetMilliseconds: max(
                         0,
-                        (ProcessInfo.processInfo.systemUptime - didSetStartedAt) * 1_000
+                        (didSetFinishedAt - didSetStartedAt) * 1_000
                     ),
                     timelineSpliceMilliseconds: max(
                         0,
                         (timelineSpliceFinishedAt - timelineSpliceStartedAt) * 1_000
+                    ),
+                    presentationPublishMilliseconds: max(
+                        0,
+                        (presentationPublishFinishedAt - presentationPublishStartedAt) * 1_000
+                    ),
+                    followUpMilliseconds: max(
+                        0,
+                        (didSetFinishedAt - presentationPublishFinishedAt) * 1_000
                     ),
                     timelineSpliceInstalled: timelineSpliceInstalled
                 )
@@ -558,6 +664,7 @@ final class ContentViewModel: ObservableObject {
     var editingLatencySelectedSubtitlePublishCount = 0
     var editingLatencySelectedNLEClipPublishCount = 0
     var editingLatencyOverviewDeferredSelectionSuppressedCount = 0
+    var editingLatencyScrubStageProbe = EditingLatencyScrubStageProbe()
     #endif
     @Published var videoState: VideoPresentationState {
         didSet {
@@ -631,11 +738,18 @@ final class ContentViewModel: ObservableObject {
     }
     @Published var waveformSpeechRanges: [WaveformSpeechRange] {
         didSet {
+            waveformSpeechRangesRevision = waveformSpeechRangesRevision == Int.max
+                ? 1
+                : waveformSpeechRangesRevision + 1
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
     @Published var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore {
         didSet {
+            timelineCutBoundaryCandidatesRevision =
+                timelineCutBoundaryCandidatesRevision == Int.max
+                    ? 1
+                    : timelineCutBoundaryCandidatesRevision + 1
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
@@ -916,6 +1030,7 @@ final class ContentViewModel: ObservableObject {
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
         let timelineSubtitles: [SubtitleSegment]
+        let timelinePresentationSegments: [TimelineSnapshot.Segment]
         let displayedSubtitleFrameIndex: FrameClockSegmentIndex
         let timelineSubtitleFrameIndex: FrameClockSegmentIndex
         let playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot
@@ -929,6 +1044,7 @@ final class ContentViewModel: ObservableObject {
                 timelineDurationFrameTime: timelineDurationFrameTime,
                 editorSubtitles: editorSubtitles,
                 timelineSubtitles: timelineSubtitles,
+                timelinePresentationSegments: timelinePresentationSegments,
                 displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
                 timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
                 playbackBoundarySnapshot: playbackBoundarySnapshot,
@@ -965,7 +1081,9 @@ final class ContentViewModel: ObservableObject {
                   let playbackSnapshot = playbackBoundarySnapshot.replacingText(
                     segmentID: segmentID,
                     with: text
-                  ) else {
+                  ),
+                  timelinePresentationSegments.indices.contains(displayOffset),
+                  timelinePresentationSegments[displayOffset].id == segmentID else {
                 return nil
             }
             var displayed = displayedSubtitles
@@ -974,6 +1092,16 @@ final class ContentViewModel: ObservableObject {
             editor[displayOffset] = editor[displayOffset].updatingText(text)
             var timeline = timelineSubtitles
             timeline[displayOffset] = timeline[displayOffset].updatingText(text)
+            var presentation = timelinePresentationSegments
+            let previousPresentation = presentation[displayOffset]
+            presentation[displayOffset] = TimelineSnapshot.Segment(
+                id: previousPresentation.id,
+                startFrame: previousPresentation.startFrame,
+                endFrame: previousPresentation.endFrame,
+                isGap: previousPresentation.isGap,
+                text: text,
+                textTone: previousPresentation.textTone
+            )
             return TimelineCache(
                 signature: TimelineCacheSignature(
                     sourceFingerprint: sourceFingerprint,
@@ -985,6 +1113,7 @@ final class ContentViewModel: ObservableObject {
                 timelineDurationFrameTime: timelineDurationFrameTime,
                 editorSubtitles: editor,
                 timelineSubtitles: timeline,
+                timelinePresentationSegments: presentation,
                 displayedSubtitleFrameIndex: displayedFrameIndex,
                 timelineSubtitleFrameIndex: timelineFrameIndex,
                 playbackBoundarySnapshot: playbackSnapshot,
@@ -1271,6 +1400,10 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopSegmentID: UUID?
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var subtitleSourceRevision = 0
+    var waveformSpeechRangesRevision = 0
+    var nleTimelineClipsRevision = 0
+    var timelineCutBoundaryCandidatesRevision = 0
+    var nleTimelineTotalFramesCache = 0
     var timelineCache: TimelineCache?
     var pendingPreparedProjectOpenTimelinePresentation:
         PreparedProjectOpenTimelinePresentation?
@@ -1812,9 +1945,9 @@ final class ContentViewModel: ObservableObject {
 
     /// `@Published` emits before `subtitles` is assigned, while the timeline
     /// splice and editor-row derived caches are installed from this property's
-    /// `didSet`. A second SwiftUI invalidation still only schedules a later view
-    /// transaction, so it is not sufficient for the retained Core Animation
-    /// subtitle surface that owns shipping pixels.
+    /// `didSet`. The retained Core Animation subtitle surface therefore receives
+    /// the post-cache packet directly; the already-emitted Published transaction
+    /// reconciles SwiftUI afterward without a duplicate root invalidation.
     ///
     /// Resolve the post-cache timeline rows and hand them directly to every
     /// mounted retained surface before returning. SwiftUI then reconciles the
@@ -1823,6 +1956,7 @@ final class ContentViewModel: ObservableObject {
         revision: Int,
         editScript: TimelineSpliceEditScript,
         timelineSpliceInstalled: Bool,
+        presentationReplacementRange: Range<Int>?,
         preparedSnapshot: TimelineSnapshot?
     ) {
         guard subtitleSourceRevision == revision else { return }
@@ -1839,46 +1973,50 @@ final class ContentViewModel: ObservableObject {
                 clips: preparedSnapshot.clips
             )
         } else {
-            snapshot = TimelineSnapshot.build(
+            snapshot = TimelineSnapshot(
                 documentVersion: UInt64(max(1, revision)),
-                subtitles: cache.timelineSubtitles,
-                clips: [],
                 totalFrames: cache.timelineTotalFrames,
-                fps: normalizedFPS
+                fps: normalizedFPS,
+                segments: cache.timelinePresentationSegments,
+                clips: []
             )
         }
         let packet = SubtitleTimelineCommittedPresentationPacket(
             revision: revision,
             mutationID: mutationID,
             mutationKind: editScript.committedPresentationMutationKind,
+            presentationReplacementRange: presentationReplacementRange,
             selectedSegmentID: selectedSubtitleID,
             createdUptime: ProcessInfo.processInfo.systemUptime,
             snapshot: snapshot
         )
         let publishSummary = committedSubtitlePresentationCoordinator.publish(packet)
-        objectWillChange.send()
+        let timelineCacheRevision = cache.signature.sourceFingerprint
+        let snapshotDocumentVersion = snapshot.documentVersion
+        let timelineSegmentCount = snapshot.segments.count
+        let timelineTotalFrames = snapshot.totalFrames
+        let selectedSegmentID = selectedSubtitleID
+        // AutomationLogger performs encoding and disk I/O on its utility
+        // queue. Enqueue in publication order and avoid accumulating MainActor
+        // tasks that can wake on a subsequent input frame. The retained-surface
+        // coordinator owns detailed consumer timing; this event carries the
+        // cross-owner revision and synchronous-visibility contract.
         logAutomation(
             "subtitle_committed_presentation_published",
             fields: [
                 "mutation_id": .string(mutationID),
                 "mutation_kind": .string(packet.mutationKind),
                 "subtitles_revision": .int(revision),
-                "timeline_cache_revision": .int(cache.signature.sourceFingerprint),
-                "snapshot_document_version": .string(String(snapshot.documentVersion)),
-                "timeline_segment_count": .int(snapshot.segments.count),
-                "timeline_total_frames": .int(snapshot.totalFrames),
+                "timeline_cache_revision": .int(timelineCacheRevision),
+                "snapshot_document_version": .string(String(snapshotDocumentVersion)),
+                "timeline_segment_count": .int(timelineSegmentCount),
+                "timeline_total_frames": .int(timelineTotalFrames),
                 "selected_segment_id": .string(
-                    selectedSubtitleID?.uuidString ?? ""
+                    selectedSegmentID?.uuidString ?? ""
                 ),
                 "timeline_splice_installed": .bool(timelineSpliceInstalled),
                 "mounted_consumer_count": .int(publishSummary.consumerCount),
                 "applied_consumer_count": .int(publishSummary.appliedConsumerCount),
-                "maximum_surface_apply_ms": .double(
-                    publishSummary.maximumConsumerMilliseconds
-                ),
-                "synchronous_publish_ms": .double(
-                    publishSummary.elapsedMilliseconds
-                ),
                 "all_mounted_consumers_applied": .bool(
                     publishSummary.allMountedConsumersApplied
                 ),
@@ -2142,6 +2280,11 @@ final class ContentViewModel: ObservableObject {
                 timelineDurationFrameTime: timelineDurationFrameTime,
                 editorSubtitles: rows,
                 timelineSubtitles: timelineSubtitles,
+                timelinePresentationSegments:
+                    TimelineSnapshot.presentationSegments(
+                        from: timelineSubtitles,
+                        normalizedFPS: normalizedFPS
+                    ),
                 displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
                 timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
                 playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
@@ -2218,9 +2361,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     var nleTimelineTotalFrames: Int {
-        // `.lazy` avoids allocating an intermediate [Int] on every access; this is
-        // read repeatedly per drag/seek tick. Behavior-identical to map().max().
-        nleTimelineClips.lazy.map(\.timelineEndFrame).max() ?? 0
+        nleTimelineTotalFramesCache
     }
 
     var canvasVideoState: VideoPresentationState {

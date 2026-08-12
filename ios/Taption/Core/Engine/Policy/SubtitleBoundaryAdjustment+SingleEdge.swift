@@ -33,7 +33,8 @@ extension SubtitleBoundaryAdjustment {
         playheadFrame: Int? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
-        allowExactGapAttachment: Bool = false
+        allowExactGapAttachment: Bool = false,
+        inferredMaxEndFrame: Int? = nil
     ) -> ResolvedFrameAdjustment {
         let ranges = sourceRanges
         guard rows.indices.contains(index) else {
@@ -53,7 +54,7 @@ extension SubtitleBoundaryAdjustment {
             currentDurationFrames: currentEndFrame - currentStartFrame,
             comfortMinimumFrames: minimumFrames
         )
-        let inferredTotalFrames = maxEndFrame(ranges)
+        let inferredTotalFrames = inferredMaxEndFrame ?? maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
         let snapCandidates = enableMagnetSnapping
             ? snapCandidates(

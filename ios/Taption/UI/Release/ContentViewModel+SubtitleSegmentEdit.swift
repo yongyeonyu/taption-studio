@@ -505,12 +505,24 @@ extension ContentViewModel {
             rippleApplied = true
         }
         updated.remove(at: index)
-        subtitles = updated
+        let beforeRange = rippleApplied
+            ? index..<before.count
+            : index..<(index + 1)
+        if rippleApplied {
+            subtitles = updated
+        } else {
+            commitSubtitles(
+                updated,
+                replacingBeforeRange: beforeRange
+            )
+        }
         clearSubtitleTransientState(for: segmentID)
         registerSubtitleEdit(
             before: before,
-            beforeRange: index..<before.count,
-            afterRange: index..<subtitles.count
+            beforeRange: beforeRange,
+            afterRange: rippleApplied
+                ? index..<subtitles.count
+                : index..<index
         )
         statusMessage = AppUIStrings.subtitleRowDeletedMessage
         logAutomation(
@@ -682,24 +694,44 @@ extension ContentViewModel {
         leftText rawLeftText: String,
         rightText rawRightText: String
     ) {
-        guard let index = subtitles.firstIndex(where: { $0.id == segmentID && !$0.isGap }) else {
+        guard let index = subtitleIndex(for: segmentID),
+              subtitles.indices.contains(index),
+              !subtitles[index].isGap else {
             statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
             return
         }
 
         let fps = canvasVideoState.normalizedFPS
+        let frameRate = FrameTimeQuantizer.rate(for: fps)
         let current = subtitles[index]
-        let startFrame = FrameClockSync.frame(for: current.start, fps: fps, mode: .nearest)
-        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: current.end, fps: fps, mode: .nearest))
-        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        let startFrame = FrameTimeQuantizer.frame(for: current.start, rate: frameRate, mode: .nearest)
+        let endFrame = max(
+            startFrame + 1,
+            FrameTimeQuantizer.frame(for: current.end, rate: frameRate, mode: .nearest)
+        )
+        let minimumFrames = max(
+            1,
+            FrameTimeQuantizer.frame(for: 0.1, rate: frameRate, mode: .ceil)
+        )
         guard endFrame - startFrame >= minimumFrames * 2 else {
             statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
             return
         }
 
-        let leftText = splitTextWithoutLeadingDash(rawLeftText)
-        let isLeadingSplit = leftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let isTrailingSplit = rawRightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isAlreadyNormalizedSingleLine = !rawLeftText.isEmpty
+            && !rawLeftText.contains("\r")
+            && !rawLeftText.contains("\n")
+            && rawLeftText.first?.isWhitespace == false
+            && rawLeftText.last?.isWhitespace == false
+            && !rawLeftText.hasPrefix("-")
+        let leftText = isAlreadyNormalizedSingleLine
+            ? rawLeftText
+            : splitTextWithoutLeadingDash(rawLeftText)
+        let sharesRawText = rawRightText == rawLeftText
+        let isLeadingSplit = leftText.isEmpty
+        let isTrailingSplit = sharesRawText
+            ? isLeadingSplit
+            : rawRightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         if isLeadingSplit {
             let totalFrames = endFrame - startFrame
@@ -714,8 +746,8 @@ extension ContentViewModel {
                 )
                 let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                     index: nextPersistentIndex,
-                    start: FrameClockSync.time(for: splitFrame, fps: fps),
-                    end: FrameClockSync.time(for: endFrame, fps: fps),
+                    start: FrameTimeQuantizer.time(for: splitFrame, rate: frameRate),
+                    end: FrameTimeQuantizer.time(for: endFrame, rate: frameRate),
                     text: rawRightText,
                     speaker: current.speaker,
                     speakerLineAssignments: current.speakerLineAssignments,
@@ -766,8 +798,8 @@ extension ContentViewModel {
                 let left = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                     id: current.id,
                     index: current.index,
-                    start: FrameClockSync.time(for: startFrame, fps: fps),
-                    end: FrameClockSync.time(for: leftEndFrame, fps: fps),
+                    start: FrameTimeQuantizer.time(for: startFrame, rate: frameRate),
+                    end: FrameTimeQuantizer.time(for: leftEndFrame, rate: frameRate),
                     text: leftText,
                     speaker: current.speaker,
                     speakerLineAssignments: current.speakerLineAssignments,
@@ -783,8 +815,8 @@ extension ContentViewModel {
                 )
                 let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                     index: nextPersistentIndex + 1,
-                    start: FrameClockSync.time(for: silenceEndFrame, fps: fps),
-                    end: FrameClockSync.time(for: endFrame, fps: fps),
+                    start: FrameTimeQuantizer.time(for: silenceEndFrame, rate: frameRate),
+                    end: FrameTimeQuantizer.time(for: endFrame, rate: frameRate),
                     text: AppUIStrings.newSubtitleText,
                     speaker: current.speaker,
                     speakerLineAssignments: current.speakerLineAssignments,
@@ -824,7 +856,9 @@ extension ContentViewModel {
         }
 
         let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
-        var rightText = splitTextWithoutLeadingDash(rawRightText)
+        var rightText = sharesRawText
+            ? leftText
+            : splitTextWithoutLeadingDash(rawRightText)
         guard !leftText.isEmpty else {
             statusMessage = AppUIStrings.subtitleSplitUnavailableMessage
             return
@@ -834,56 +868,68 @@ extension ContentViewModel {
         }
 
         let before = subtitles
-        let nextPersistentIndex = nextSubtitlePersistentIndex(in: before)
-        let left = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
+        let nextPersistentIndex = nextSubtitlePersistentIndex()
+        let rawLeft = SubtitleSegment(
             id: current.id,
             index: current.index,
-            start: FrameClockSync.time(for: startFrame, fps: fps),
-            end: FrameClockSync.time(for: splitFrame, fps: fps),
+            start: FrameTimeQuantizer.time(for: startFrame, rate: frameRate),
+            end: FrameTimeQuantizer.time(for: splitFrame, rate: frameRate),
             text: leftText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
             isGap: false,
             source: current.source
-        ))
-        let right = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
+        )
+        let rawRight = SubtitleSegment(
             index: nextPersistentIndex,
-            start: FrameClockSync.time(for: splitFrame, fps: fps),
-            end: FrameClockSync.time(for: endFrame, fps: fps),
+            start: FrameTimeQuantizer.time(for: splitFrame, rate: frameRate),
+            end: FrameTimeQuantizer.time(for: endFrame, rate: frameRate),
             text: rightText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             speakerAvatarLinePerformances: current.speakerAvatarLinePerformances,
             isGap: false,
             source: current.source
-        ))
-
-        var updated = before
-        updated[index] = left
-        updated.insert(right, at: index + 1)
-        commitSubtitles(
-            updated,
-            replacingBeforeRange: index..<(index + 1)
         )
+        // Reusing identical text keeps the already-computed avatar line
+        // performance exact and removes analysis work from the input frame.
+        // Text-changing splits retain the previous semantic behavior.
+        let left = leftText == current.text
+            ? rawLeft
+            : preanalyzingSpeakerAvatarPerformance(in: rawLeft)
+        let right = rightText == current.text
+            ? rawRight
+            : preanalyzingSpeakerAvatarPerformance(in: rawRight)
+        // Build the count-changing document once at its final capacity. Copying
+        // `before`, mutating one element and then inserting into an exact-size
+        // COW buffer moved the 1,000-caption tail twice on the split callback.
+        var updated: [SubtitleSegment] = []
+        updated.reserveCapacity(before.count + 1)
+        updated.append(contentsOf: before[..<index])
+        updated.append(left)
+        updated.append(right)
+        updated.append(contentsOf: before[(index + 1)..<before.endIndex])
+        let beforeRange = index..<(index + 1)
+        commitSubtitles(updated, replacingBeforeRange: beforeRange)
+        // The model now owns the committed array. Release this function's
+        // second full reference before history/dirty-state publication; only
+        // the exact replacement rows are needed from here.
+        updated.removeAll(keepingCapacity: false)
         selectedSubtitleID = right.id
         registerSubtitleEdit(
             before: before,
-            beforeRange: index..<(index + 1),
-            afterRange: index..<(index + 2)
+            beforeRange: beforeRange,
+            inserted: [left, right]
         )
-        statusMessage = AppUIStrings.subtitleSplitMessage
-        logAutomation(
-            "subtitle_segment_split",
-            fields: [
-                "segment_id": .string(segmentID.uuidString),
-                "start_frame": .int(startFrame),
-                "split_frame": .int(splitFrame),
-                "end_frame": .int(endFrame),
-                "left_text_length": .int(leftText.count),
-                "right_text_length": .int(rightText.count),
-                "status": .string("ok")
-            ]
-        )
+        if statusMessage != AppUIStrings.subtitleSplitMessage {
+            statusMessage = AppUIStrings.subtitleSplitMessage
+        }
+        // `subtitles` already published the ordered, revision-stamped
+        // `subtitle_committed_presentation_published` record. Do not enqueue a
+        // second split-only diagnostic from this input callback: Dispatch work
+        // allocation occasionally made an otherwise bounded split miss the
+        // 240 Hz tail budget. The committed packet retains the exact resulting
+        // frame ranges and is the canonical cross-surface evidence.
     }
 }

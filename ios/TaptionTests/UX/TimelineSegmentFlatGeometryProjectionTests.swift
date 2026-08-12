@@ -176,6 +176,36 @@ struct TimelineSegmentFlatGeometryProjectionTests {
         }
     }
 
+    @Test func boundedReplacementKeepsAllFrameColumnsAligned() {
+        var segments = (0..<6).map { index in
+            Self.segment(
+                startFrame: index * 100,
+                endFrame: index * 100 + 60,
+                isGap: index.isMultiple(of: 2)
+            )
+        }
+        var buffer = TimelineSegmentFlatGeometryBuffer()
+        buffer.rebuild(segments: segments, documentVersion: 1)
+        let replacement = [
+            Self.segment(startFrame: 200, endFrame: 225),
+            Self.segment(startFrame: 225, endFrame: 260, isGap: true)
+        ]
+        segments.replaceSubrange(2..<3, with: replacement)
+
+        let didReplace = buffer.replaceSubrange(
+            2..<3,
+            with: segments[2..<4],
+            documentVersion: 2
+        )
+        #expect(didReplace)
+        #expect(buffer.describes(segmentCount: segments.count, documentVersion: 2))
+        for index in segments.indices {
+            #expect(buffer.startFrame(at: index) == segments[index].startFrame)
+            #expect(buffer.endFrame(at: index) == segments[index].endFrame)
+            #expect(buffer.isGap(at: index) == segments[index].isGap)
+        }
+    }
+
     // MARK: - 2. Visible-window computation
 
     /// Production projects only the prepared visible range. Off-screen columns
@@ -319,6 +349,8 @@ struct TimelineSegmentFlatGeometryProjectionTests {
                 "flatGeometry.project(indices: candidateRange, using: projection)"
             )
         )
+        #expect(host.contains("let densityStripVisibleCandidateCount"))
+        #expect(host.contains("frameRange: projectFrame...projectFrame"))
         #expect(host.contains("if !flatGeometry.describes("))
         #expect(host.contains("flatGeometry.startFrame(at: index)"))
         #expect(host.contains("flatGeometry.endFrame(at: index)"))

@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import QuartzCore
 
 struct SubtitleFrameTrackGestureCallbacks {
     let onCancelSubtitleSelectionMove: () -> Void
@@ -169,6 +170,94 @@ struct SubtitleBoundaryDragAdjustmentSummary {
     }
 }
 
+#if DEBUG
+struct SelectionMoveLatencyStageSnapshot {
+    let preflightMilliseconds: [Double]
+    let policyMilliseconds: [Double]
+    let snapPauseMilliseconds: [Double]
+    let cursorMilliseconds: [Double]
+    let livePublishMilliseconds: [Double]
+    let presentationStateMilliseconds: [Double]
+    let diagnosticsMilliseconds: [Double]
+    let totalMilliseconds: [Double]
+}
+
+/// Fixed-slot attribution for the physical E9 selection-move budget probe.
+/// Launch gating and preallocated scalar arrays keep the probe observational;
+/// it performs no logging, locking or dictionary construction per input tick.
+struct SelectionMoveLatencyStageProbe {
+    static let isEnabled: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["TAPTION_BETA_DEVICE_TEST"] == "1"
+            && environment["TAPTION_BETA_DEVICE_TEST_PLAN"]
+                == "interaction_performance"
+    }()
+
+    private var preflightMilliseconds: [Double] = []
+    private var policyMilliseconds: [Double] = []
+    private var snapPauseMilliseconds: [Double] = []
+    private var cursorMilliseconds: [Double] = []
+    private var livePublishMilliseconds: [Double] = []
+    private var presentationStateMilliseconds: [Double] = []
+    private var diagnosticsMilliseconds: [Double] = []
+    private var totalMilliseconds: [Double] = []
+
+    mutating func reset() {
+        preflightMilliseconds.removeAll(keepingCapacity: true)
+        policyMilliseconds.removeAll(keepingCapacity: true)
+        snapPauseMilliseconds.removeAll(keepingCapacity: true)
+        cursorMilliseconds.removeAll(keepingCapacity: true)
+        livePublishMilliseconds.removeAll(keepingCapacity: true)
+        presentationStateMilliseconds.removeAll(keepingCapacity: true)
+        diagnosticsMilliseconds.removeAll(keepingCapacity: true)
+        totalMilliseconds.removeAll(keepingCapacity: true)
+        preflightMilliseconds.reserveCapacity(32)
+        policyMilliseconds.reserveCapacity(32)
+        snapPauseMilliseconds.reserveCapacity(32)
+        cursorMilliseconds.reserveCapacity(32)
+        livePublishMilliseconds.reserveCapacity(32)
+        presentationStateMilliseconds.reserveCapacity(32)
+        diagnosticsMilliseconds.reserveCapacity(32)
+        totalMilliseconds.reserveCapacity(32)
+    }
+
+    @inline(__always)
+    mutating func record(
+        preflight: Double,
+        policy: Double,
+        snapPause: Double,
+        cursor: Double,
+        livePublish: Double,
+        presentationState: Double,
+        diagnostics: Double,
+        total: Double
+    ) {
+        guard Self.isEnabled else { return }
+        preflightMilliseconds.append(preflight)
+        policyMilliseconds.append(policy)
+        snapPauseMilliseconds.append(snapPause)
+        cursorMilliseconds.append(cursor)
+        livePublishMilliseconds.append(livePublish)
+        presentationStateMilliseconds.append(presentationState)
+        diagnosticsMilliseconds.append(diagnostics)
+        totalMilliseconds.append(total)
+    }
+
+    var snapshot: SelectionMoveLatencyStageSnapshot {
+        SelectionMoveLatencyStageSnapshot(
+            preflightMilliseconds: preflightMilliseconds,
+            policyMilliseconds: policyMilliseconds,
+            snapPauseMilliseconds: snapPauseMilliseconds,
+            cursorMilliseconds: cursorMilliseconds,
+            livePublishMilliseconds: livePublishMilliseconds,
+            presentationStateMilliseconds: presentationStateMilliseconds,
+            diagnosticsMilliseconds: diagnosticsMilliseconds,
+            totalMilliseconds: totalMilliseconds
+        )
+    }
+}
+#endif
+
 @MainActor
 final class SubtitleFrameTrackGestureManager: ObservableObject {
     // Callbacks
@@ -265,6 +354,9 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var lastSelectionMoveDiagnosticUptime: TimeInterval = 0
     var selectionMoveContext: SubtitleBoundaryDragContext?
     var selectionMovePreviewContext: SubtitleSelectionMovePreviewContext?
+    #if DEBUG
+    var selectionMoveLatencyStageProbe = SelectionMoveLatencyStageProbe()
+    #endif
 
     // Long Press & Drag Selection
     @Published var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?

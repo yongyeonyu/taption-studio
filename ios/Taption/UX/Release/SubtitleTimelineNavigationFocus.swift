@@ -2,6 +2,17 @@ import Foundation
 
 enum SubtitleTimelineNavigationFocus {
     static func focusedSubtitleID(
+        in frameIndex: FrameClockSegmentIndex,
+        frame: Int,
+        allowEdgeFallback: Bool = true
+    ) -> UUID? {
+        frameIndex.focusedSegmentID(
+            currentFrame: frame,
+            allowEdgeFallback: allowEdgeFallback
+        )
+    }
+
+    static func focusedSubtitleID(
         in subtitles: [SubtitleSegment],
         frame: Int,
         fps: Double,

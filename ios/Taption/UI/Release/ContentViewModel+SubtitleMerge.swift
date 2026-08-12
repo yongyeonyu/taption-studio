@@ -167,19 +167,33 @@ extension ContentViewModel {
             source: primary.source ?? secondary.source
         ))
 
+        let selectedIDs = Set([left.id, right.id])
+        let affectedOffsets = before.indices.filter {
+            selectedIDs.contains(before[$0].id)
+        }
+        guard let lowerOffset = affectedOffsets.min(),
+              let upperOffset = affectedOffsets.max() else {
+            return
+        }
+        let beforeRange = lowerOffset..<(upperOffset + 1)
         syncVoiceScriptRecordingState(
             replacing: primary.id,
             removing: removedSegmentIDs
         )
-        subtitles = renumberedSubtitles(
+        let updated = renumberedSubtitles(
             replacing: Set([left.id, right.id]),
             with: merged
         )
+        commitSubtitles(updated, replacingBeforeRange: beforeRange)
         selectedSubtitleID = merged.id
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = merged.id
         }
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: beforeRange,
+            afterRange: lowerOffset..<(lowerOffset + beforeRange.count - 1)
+        )
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
         var fields: [String: AutomationLogValue] = [
             "left_segment_id": .string(leftSegmentID.uuidString),
@@ -271,13 +285,17 @@ extension ContentViewModel {
             )
             removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
         } else {
-            guard let keepIndex = before.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) else {
+            guard let keepIndex = subtitleIndex(for: proposal.keepSegmentID),
+                  before.indices.contains(keepIndex),
+                  !before[keepIndex].isGap else {
                 return
             }
             let coveredIDs = Set(proposal.coveredSegmentIDs)
             guard coveredIDs.contains(where: { id in
                 id != proposal.keepSegmentID
-                    && before.contains(where: { $0.id == id && !$0.isGap })
+                    && subtitleIndex(for: id).map {
+                        before.indices.contains($0) && !before[$0].isGap
+                    } == true
             }) else {
                 return
             }
@@ -297,15 +315,22 @@ extension ContentViewModel {
                 source: keep.source
             )
             let affectedIDs = coveredIDs.union([keep.id])
-            let affectedOffsets = before.indices.filter {
-                affectedIDs.contains(before[$0].id)
+            let affectedOffsets = affectedIDs.compactMap { segmentID in
+                subtitleIndex(for: segmentID)
             }
             let lowerBound = affectedOffsets.min() ?? keepIndex
             let upperBound = (affectedOffsets.max() ?? keepIndex) + 1
             let affectedRange = lowerBound..<upperBound
             if affectedOffsets.count == affectedRange.count {
-                var updated = before
-                updated.replaceSubrange(affectedRange, with: [retained])
+                // Materialize the smaller post-delete document once at its
+                // final capacity. Copy-on-write followed by replaceSubrange
+                // first copied the 1,000-caption source buffer and then shifted
+                // its suffix inside the input callback.
+                var updated: [SubtitleSegment] = []
+                updated.reserveCapacity(before.count - affectedRange.count + 1)
+                updated.append(contentsOf: before[..<affectedRange.lowerBound])
+                updated.append(retained)
+                updated.append(contentsOf: before[affectedRange.upperBound...])
                 if SubtitleTimelineRows.areSortedByStartTime(updated) {
                     commitSubtitles(
                         updated,
@@ -413,20 +438,40 @@ extension ContentViewModel {
         before: [SubtitleSegment],
         removedSegmentIDs: [UUID]
     ) {
-        syncVoiceScriptRecordingState(
-            replacing: proposal.keepSegmentID,
-            removing: removedSegmentIDs
-        )
-        selectedSubtitleID = proposal.keepSegmentID
+        if removedSegmentIDs.contains(where: { segmentID in
+            voiceScriptState.recordedSegmentIDs.contains(segmentID)
+                || voiceScriptState.recordingArtifactsBySegmentID[segmentID] != nil
+                || voiceScriptState.archivedRecordingArtifactsBySegmentID[segmentID] != nil
+                || voiceScriptState.recordingSegmentID == segmentID
+                || voiceScriptState.selectedSegmentID == segmentID
+        }) {
+            syncVoiceScriptRecordingState(
+                replacing: proposal.keepSegmentID,
+                removing: removedSegmentIDs
+            )
+        }
+        if selectedSubtitleID != proposal.keepSegmentID {
+            selectedSubtitleID = proposal.keepSegmentID
+        }
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = proposal.keepSegmentID
         }
-        statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
-        var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+        if statusMessage != AppUIStrings.subtitleSegmentOverwriteAppliedMessage {
+            statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
+        }
+        // Boundary overwrites are a high-frequency commit path. Keep the
+        // behavior-relevant fields but avoid serializing the proposal's full
+        // duplicate ID payload on the input frame; long-press diagnostics keep
+        // their full record for interaction audits.
+        var fields = proposal.presentation == .boundary
+            ? [String: AutomationLogValue]()
+            : AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
         fields["keep_segment_id"] = .string(proposal.keepSegmentID.uuidString)
         fields["deleted_segment_id"] = .string(proposal.deleteSegmentID.uuidString)
-        fields["deleted_segment_ids"] = .string(AutomationLogger.idList(removedSegmentIDs))
-        fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
+        if proposal.presentation != .boundary {
+            fields["deleted_segment_ids"] = .string(AutomationLogger.idList(removedSegmentIDs))
+            fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
+        }
         fields["deleted_segment_count"] = .int(proposal.coveredSegmentIDs.count)
         fields["selection_count"] = .int(proposal.selectionCount)
         fields["target"] = .string(proposal.target.rawValue)

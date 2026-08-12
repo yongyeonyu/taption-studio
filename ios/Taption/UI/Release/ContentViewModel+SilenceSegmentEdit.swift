@@ -294,7 +294,8 @@ extension ContentViewModel {
         // invoking the general sort + persistent-index reconciliation path.
         // This keeps the D1 timeline splice warm and publishes exactly once.
         var updated = before
-        if let existingIndex = updated.firstIndex(where: { $0.id == silence.id }) {
+        let existingIndex = updated.firstIndex(where: { $0.id == silence.id })
+        if let existingIndex {
             updated.remove(at: existingIndex)
         }
         let insertionIndex = SubtitleTimelineRows.insertionIndex(
@@ -302,9 +303,18 @@ extension ContentViewModel {
             in: updated
         )
         updated.insert(newSegment, at: insertionIndex)
-        subtitles = updated
+        let beforeRange = existingIndex.map { $0..<($0 + 1) }
+            ?? insertionIndex..<insertionIndex
+        commitSubtitles(
+            updated,
+            replacingBeforeRange: beforeRange
+        )
         selectedSubtitleID = newSegment.id
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: beforeRange,
+            afterRange: insertionIndex..<(insertionIndex + 1)
+        )
         statusMessage = AppUIStrings.silenceSegmentAddedMessage
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)

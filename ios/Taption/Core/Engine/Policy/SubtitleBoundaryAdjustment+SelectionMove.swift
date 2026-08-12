@@ -105,6 +105,18 @@ extension SubtitleBoundaryAdjustment {
         cursorBoundaryFrames.reserveCapacity((context.rows.count * 2) + 2)
         for (offset, segment) in context.rows.enumerated() where !selectedIDs.contains(segment.id) {
             guard let range = context.ranges[segment.id] else { continue }
+            cursorBoundaryFrames.insert(
+                FrameClockSync.clampedFrame(range.startFrame, totalFrames: resolvedTotalFrames)
+            )
+            cursorBoundaryFrames.insert(
+                FrameClockSync.clampedFrame(range.endFrame, totalFrames: resolvedTotalFrames)
+            )
+            // Gap rows are derived presentation intervals, not persisted edit
+            // units. Keep their boundaries available for cursor/magnet feedback,
+            // but do not pack them into collision propagation. Counting both
+            // subtitle rows and derived gaps fills the entire project duration
+            // and turns a one-frame selection move into a full-track rewrite.
+            guard !segment.isGap else { continue }
             unselectedUnits.append(
                 SelectionMoveUnit(
                     kind: .subtitle(segment.id),
@@ -113,12 +125,6 @@ extension SubtitleBoundaryAdjustment {
                     originalEndFrame: range.endFrame,
                     durationFrames: max(1, range.endFrame - range.startFrame)
                 )
-            )
-            cursorBoundaryFrames.insert(
-                FrameClockSync.clampedFrame(range.startFrame, totalFrames: resolvedTotalFrames)
-            )
-            cursorBoundaryFrames.insert(
-                FrameClockSync.clampedFrame(range.endFrame, totalFrames: resolvedTotalFrames)
             )
         }
         unselectedUnits.sort { lhs, rhs in
@@ -533,7 +539,8 @@ extension SubtitleBoundaryAdjustment {
         movedBlockStart: Int
     ) -> (units: [SelectionMoveUnit], selectionBlockIndex: Int?) {
         var units = rows.enumerated().compactMap { offset, segment -> SelectionMoveUnit? in
-            guard !selectedIDs.contains(segment.id),
+            guard !segment.isGap,
+                  !selectedIDs.contains(segment.id),
                   let range = ranges[segment.id] else {
                 return nil
             }

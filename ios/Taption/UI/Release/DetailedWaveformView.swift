@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import os
 
@@ -59,6 +60,7 @@ struct DetailedWaveformView: View {
     @Environment(\.displayScale) private var displayScale
     @StateObject private var speechOverlayMergeCache = WaveformSpeechOverlayMergeCache()
     @StateObject private var columnRenderCache = WaveformColumnRenderCache()
+    @StateObject private var columnPathCache = WaveformColumnPathCache()
 
     var body: some View {
         let mergedSpeechRanges = speechOverlayMergeCache.mergedRanges(
@@ -127,7 +129,8 @@ struct DetailedWaveformView: View {
                     )
                 }
                 guard let layout,
-                      let waveformRect else {
+                      let waveformRect,
+                      let renderSignature else {
                     return
                 }
                 drawSpeechOverlayBands(
@@ -139,6 +142,7 @@ struct DetailedWaveformView: View {
                 )
                 drawWaveformColumns(
                     columns,
+                    renderSignature: renderSignature,
                     visibleStart: layout.sampleStart,
                     visibleEnd: layout.sampleEnd,
                     playheadClipRange: playheadClipRange,
@@ -203,6 +207,7 @@ struct DetailedWaveformView: View {
 
     private func drawWaveformColumns(
         _ columns: [WaveformCacheColumn],
+        renderSignature: WaveformColumnRenderSignature,
         visibleStart: TimeInterval,
         visibleEnd: TimeInterval,
         playheadClipRange: WaveformClipHighlightRange?,
@@ -214,22 +219,160 @@ struct DetailedWaveformView: View {
         }
 
         let columnCellWidth = rect.width / CGFloat(max(1, columns.count))
+        let visibleDuration = max(0.001, visibleEnd - visibleStart)
+        let waveformPath = columnPathCache.path(
+            columns: columns,
+            renderSignature: renderSignature,
+            rect: rect,
+            displayScale: displayScale,
+            settings: editorInterfaceSettings
+        )
+
+        // One fill per visual role keeps the same device-pixel column geometry
+        // without asking SwiftUI to resolve the palette and encode thousands
+        // of individual draw commands on every live playhead frame.
+        let inactiveOpacity = TimelineWaveformVisualStylePolicy.opacity(
+            isPlayheadClip: false,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
+        guard let activeColumnRange = activeColumnRange(
+            playheadClipRange: playheadClipRange,
+            visibleStart: visibleStart,
+            visibleDuration: visibleDuration,
+            columnCount: columns.count
+        ) else {
+            context.fill(
+                waveformPath,
+                with: .color(
+                    editorInterfaceSettings.palette.inactiveWaveformAccent
+                        .opacity(inactiveOpacity)
+                )
+            )
+            return
+        }
+
+        let activeMinX = rect.minX + CGFloat(activeColumnRange.lowerBound) * columnCellWidth
+        let activeMaxX = rect.minX + CGFloat(activeColumnRange.upperBound) * columnCellWidth
+        if activeMinX > rect.minX {
+            var leadingContext = context
+            leadingContext.clip(to: Path(CGRect(
+                x: rect.minX,
+                y: rect.minY,
+                width: activeMinX - rect.minX,
+                height: rect.height
+            )))
+            leadingContext.fill(
+                waveformPath,
+                with: .color(
+                    editorInterfaceSettings.palette.inactiveWaveformAccent
+                        .opacity(inactiveOpacity)
+                )
+            )
+        }
+        if activeMaxX < rect.maxX {
+            var trailingContext = context
+            trailingContext.clip(to: Path(CGRect(
+                x: activeMaxX,
+                y: rect.minY,
+                width: rect.maxX - activeMaxX,
+                height: rect.height
+            )))
+            trailingContext.fill(
+                waveformPath,
+                with: .color(
+                    editorInterfaceSettings.palette.inactiveWaveformAccent
+                        .opacity(inactiveOpacity)
+                )
+            )
+        }
+        var activeContext = context
+        activeContext.clip(to: Path(CGRect(
+            x: activeMinX,
+            y: rect.minY,
+            width: max(0, activeMaxX - activeMinX),
+            height: rect.height
+        )))
+        let activeOpacity = TimelineWaveformVisualStylePolicy.opacity(
+            isPlayheadClip: true,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
+        activeContext.fill(
+            waveformPath,
+            with: .color(
+                editorInterfaceSettings.palette.waveformAccent
+                    .opacity(activeOpacity)
+            )
+        )
+    }
+
+    private func activeColumnRange(
+        playheadClipRange: WaveformClipHighlightRange?,
+        visibleStart: TimeInterval,
+        visibleDuration: TimeInterval,
+        columnCount: Int
+    ) -> Range<Int>? {
+        guard let playheadClipRange,
+              columnCount > 0 else { return nil }
+        let startFraction = (playheadClipRange.start - visibleStart) / visibleDuration
+        let endFraction = (playheadClipRange.end - visibleStart) / visibleDuration
+        let first = max(
+            0,
+            min(columnCount, Int(ceil(Double(columnCount) * startFraction - 0.5)))
+        )
+        let end = max(
+            first,
+            min(columnCount, Int(ceil(Double(columnCount) * endFraction - 0.5)))
+        )
+        guard first < end else { return nil }
+        return first..<end
+    }
+}
+
+@MainActor
+private final class WaveformColumnPathCache: ObservableObject {
+    private struct Signature: Equatable {
+        let render: WaveformColumnRenderSignature
+        let rect: CGRect
+        let displayScale: CGFloat
+        let columnWidthMultiplier: Double
+        let waveformFloor: Double
+        let waveformHeightScale: Double
+    }
+
+    private var signature: Signature?
+    private var cachedPath = Path()
+
+    func path(
+        columns: [WaveformCacheColumn],
+        renderSignature: WaveformColumnRenderSignature,
+        rect: CGRect,
+        displayScale: CGFloat,
+        settings: EditorInterfaceSettings
+    ) -> Path {
+        let nextSignature = Signature(
+            render: renderSignature,
+            rect: rect,
+            displayScale: displayScale,
+            columnWidthMultiplier: settings.waveformColumnWidthMultiplier,
+            waveformFloor: settings.waveformFloor,
+            waveformHeightScale: settings.waveformHeightScale
+        )
+        if nextSignature == signature {
+            return cachedPath
+        }
+
+        let columnCellWidth = rect.width / CGFloat(max(1, columns.count))
         let physicalPixel = 1 / max(displayScale, 1)
         let columnWidth = max(
             physicalPixel,
-            columnCellWidth
-                * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)
+            columnCellWidth * CGFloat(settings.waveformColumnWidthMultiplier)
         )
-        let visibleDuration = max(0.001, visibleEnd - visibleStart)
-
+        var path = Path()
         for (index, column) in columns.enumerated() {
-            let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
-            let amplitude = editorInterfaceSettings.waveformAmplitude(forPeak: Double(column.peak), availableHeight: rect.height)
-            // The stored peak is one magnitude, not independent upper/lower
-            // channels. Render one continuous column mirrored around the
-            // center baseline so both halves always have identical amplitude.
-            // Silent columns remain one physical pixel high through the final
-            // frame.
+            let amplitude = settings.waveformAmplitude(
+                forPeak: Double(column.peak),
+                availableHeight: rect.height
+            )
             let symmetricColumnRect = DetailedWaveformLayout.symmetricColumnRect(
                 x: rect.minX + (CGFloat(index) + 0.5) * columnCellWidth
                     - columnWidth * 0.5,
@@ -238,32 +381,16 @@ struct DetailedWaveformView: View {
                 in: rect,
                 displayScale: displayScale
             )
-            let columnRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
-                symmetricColumnRect,
-                displayScale: displayScale
+            path.addRect(
+                TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                    symmetricColumnRect,
+                    displayScale: displayScale
+                )
             )
-            let columnTime = visibleStart
-                + visibleDuration * ((Double(index) + 0.5) / Double(max(1, columns.count)))
-            let color = waveformColumnColor(
-                peak: peak,
-                isPlayheadClip: playheadClipRange?.contains(columnTime) == true
-            )
-            context.fill(Path(columnRect), with: .color(color))
         }
-    }
-
-    private func waveformColumnColor(
-        peak _: CGFloat,
-        isPlayheadClip: Bool
-    ) -> Color {
-        let opacity = TimelineWaveformVisualStylePolicy.opacity(
-            isPlayheadClip: isPlayheadClip,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
-        if isPlayheadClip {
-            return editorInterfaceSettings.palette.waveformAccent.opacity(opacity)
-        }
-        return editorInterfaceSettings.palette.inactiveWaveformAccent.opacity(opacity)
+        signature = nextSignature
+        cachedPath = path
+        return path
     }
 }
 

@@ -292,15 +292,16 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
         _ lineIndex: Int
     ) -> Void
 
-    @State private var localizedActiveSubtitleText: String?
-    @State private var localizedActiveSubtitleSegment: SubtitleSegment?
+    @State private var localizedActiveSubtitlePresentation:
+        LocalizedActiveSubtitlePresentation?
     @State private var localizedProjectFrame: Int?
 
     var body: some View {
-        let hasLocalizedTransaction = localizedActiveSubtitleText != nil
-        let displayedActiveSubtitleText = localizedActiveSubtitleText ?? activeSubtitleText
-        let displayedActiveSubtitleSegment = hasLocalizedTransaction
-            ? localizedActiveSubtitleSegment
+        let displayedActiveSubtitleText =
+            localizedActiveSubtitlePresentation?.text ?? activeSubtitleText
+        let displayedActiveSubtitleSegment =
+            localizedActiveSubtitlePresentation != nil
+            ? localizedActiveSubtitlePresentation?.segment
             : activeSubtitleSegment
         let displayedProjectFrame = localizedProjectFrame ?? currentProjectFrame
 
@@ -341,14 +342,12 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
             if transaction.presentationSource == .playback {
                 guard isPlaying else { return }
             }
-            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
-                resetLocalizedActiveSubtitle()
-                return
-            }
-            if localizedActiveSubtitleText != transaction.activeSubtitleText ||
-                localizedActiveSubtitleSegment != transaction.activeSubtitleSegment {
-                localizedActiveSubtitleText = transaction.activeSubtitleText
-                localizedActiveSubtitleSegment = transaction.activeSubtitleSegment
+            let presentation = LocalizedActiveSubtitlePresentation(
+                text: transaction.activeSubtitleText,
+                segment: transaction.activeSubtitleSegment
+            )
+            if localizedActiveSubtitlePresentation != presentation {
+                localizedActiveSubtitlePresentation = presentation
             }
         }
         .onReceive(playTimePublisher) { position in
@@ -366,11 +365,17 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
             // value in place so the manual choice wins immediately instead of
             // leaving the previous automatic animation visible until the next
             // boundary.
-            guard localizedActiveSubtitleSegment?.id == updatedSegment?.id else {
+            guard localizedActiveSubtitlePresentation != nil else { return }
+            guard localizedActiveSubtitlePresentation?.segment?.id
+                == updatedSegment?.id else {
+                resetLocalizedActiveSubtitle()
                 return
             }
-            localizedActiveSubtitleSegment = updatedSegment
-            localizedActiveSubtitleText = activeSubtitleText
+            localizedActiveSubtitlePresentation =
+                LocalizedActiveSubtitlePresentation(
+                    text: activeSubtitleText,
+                    segment: updatedSegment
+                )
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying {
@@ -380,9 +385,13 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     }
 
     private func resetLocalizedActiveSubtitle() {
-        localizedActiveSubtitleText = nil
-        localizedActiveSubtitleSegment = nil
+        localizedActiveSubtitlePresentation = nil
     }
+}
+
+private struct LocalizedActiveSubtitlePresentation: Equatable {
+    let text: String
+    let segment: SubtitleSegment?
 }
 
 struct VideoWidgetEditingDismissOverlay: View {

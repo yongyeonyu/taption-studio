@@ -74,7 +74,8 @@ struct NLEClipStripTimelineLayoutTests {
             to: "    func scriptEditableSegmentIndex"
         )
 
-        #expect(body.contains("objectWillChange.send()"))
+        #expect(body.contains("committedSubtitlePresentationCoordinator.publish(packet)"))
+        #expect(!body.contains("objectWillChange.send()"))
         #expect(!body.contains("DispatchQueue.main.async"))
         #expect(!body.contains("Task"))
     }

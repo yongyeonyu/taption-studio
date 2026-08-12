@@ -2135,6 +2135,64 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    func testRetainedFrameTelemetrySkipsDiagnosticAssemblyInsideInputTransaction() {
+        XCTAssertFalse(
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: true,
+                isInteractionActive: true
+            )
+        )
+        XCTAssertFalse(
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: false,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertTrue(
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: true,
+                isInteractionActive: false
+            )
+        )
+        let ledger = WaveformPresentedFrameTelemetryLedger()
+        ledger.recordPixelSurface(
+            .retainedSwiftUIPage,
+            reason: "retained_page_shipping_owner",
+            now: 1
+        )
+        let trace = WaveformRetainedHostPresentationTrace(
+            projectFrame: 450,
+            presentationGeneration: 9,
+            totalFrames: 1_000,
+            viewportWidth: 1_000,
+            pageContentWidth: 10_000,
+            pageOriginX: 4_000,
+            pageWidth: 2_000,
+            pageRasterGeneration: 8,
+            liveContentWidth: 10_000,
+            liveContentOffsetX: -4_500,
+            effectiveContentTranslationX: -500
+        )
+
+        ledger.recordRetainedHostPresentation(
+            trace,
+            presentationHeld: false,
+            pinchActive: false,
+            allowsDiagnosticEmission: false,
+            now: 2
+        )
+        XCTAssertEqual(ledger.loggedRecordCount, 0)
+
+        ledger.recordRetainedHostPresentation(
+            trace,
+            presentationHeld: false,
+            pinchActive: false,
+            now: 3
+        )
+        XCTAssertEqual(ledger.loggedRecordCount, 1)
+        XCTAssertEqual(ledger.snapshot?.projectFrame, 450)
+    }
+
     func testPresentedFrameTelemetryResetsItsBoundedBudgetPerGesture() {
         let ledger = WaveformPresentedFrameTelemetryLedger()
         ledger.recordPixelSurface(.metalScene, reason: "gpu_scene_ready", now: 0)

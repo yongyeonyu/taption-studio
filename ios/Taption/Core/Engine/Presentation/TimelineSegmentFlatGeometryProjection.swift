@@ -85,6 +85,31 @@ nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
         maxX = [CGFloat](repeating: 0, count: count)
     }
 
+    /// Replaces one proven document-cadence span while preserving every
+    /// untouched POD column. The retained subtitle surface uses this for
+    /// split/merge/overwrite commits whose producer supplied an exact range.
+    mutating func replaceSubrange(
+        _ range: Range<Int>,
+        with segments: ArraySlice<TimelineSnapshot.Segment>,
+        documentVersion: UInt64
+    ) -> Bool {
+        guard range.lowerBound >= 0,
+              range.upperBound <= count else {
+            return false
+        }
+        let starts = segments.map { Self.clampedInt32($0.startFrame) }
+        let ends = segments.map { Self.clampedInt32($0.endFrame) }
+        let gaps = segments.map(\.isGap)
+        let projected = [CGFloat](repeating: 0, count: segments.count)
+        startFrames.replaceSubrange(range, with: starts)
+        endFrames.replaceSubrange(range, with: ends)
+        isGapFlags.replaceSubrange(range, with: gaps)
+        minX.replaceSubrange(range, with: projected)
+        maxX.replaceSubrange(range, with: projected)
+        self.documentVersion = documentVersion
+        return true
+    }
+
     /// Whether these columns still describe `segments`.
     ///
     /// Fail-closed alignment check for the render path: a buffer that does not

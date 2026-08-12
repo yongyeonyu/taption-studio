@@ -1814,9 +1814,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                             lineOpacity: playheadLineOpacity,
                             visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                             isPlayheadSnapped: isPlayheadSnapped,
-                            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                            sourceName: videoState.sourceName,
-                            localizesPlaybackBoundary: followsPlaybackCentered
+                            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                         )
                         .zIndex(101)
                     }
@@ -1828,9 +1826,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         lineOpacity: playheadLineOpacity,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                         isPlayheadSnapped: isPlayheadSnapped,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                        sourceName: videoState.sourceName,
-                        localizesPlaybackBoundary: followsPlaybackCentered
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )
                     .zIndex(100)
                 }
@@ -2288,10 +2284,6 @@ private struct TimelineViewportLocalizedPlayheadView: View {
     let visualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
-    let sourceName: String
-    let localizesPlaybackBoundary: Bool
-
-    @State private var localizedActiveSubtitleText: String?
 
     var body: some View {
         TimelineViewportPlayheadView(
@@ -2303,33 +2295,6 @@ private struct TimelineViewportLocalizedPlayheadView: View {
             isPlayheadSnapped: isPlayheadSnapped,
             whiteModeEnabled: whiteModeEnabled
         )
-        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            guard transaction.sourceName == sourceName else { return }
-            #if DEBUG
-            guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
-                .playhead,
-                transaction: transaction
-            ) else { return }
-            #endif
-            if transaction.presentationSource == .playback {
-                guard localizesPlaybackBoundary else { return }
-            }
-            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
-                localizedActiveSubtitleText = nil
-                return
-            }
-            if localizedActiveSubtitleText != transaction.activeSubtitleText {
-                localizedActiveSubtitleText = transaction.activeSubtitleText
-            }
-        }
-        .onChange(of: sourceName) { _, _ in
-            localizedActiveSubtitleText = nil
-        }
-        .onChange(of: localizesPlaybackBoundary) { _, isActive in
-            if !isActive {
-                localizedActiveSubtitleText = nil
-            }
-        }
     }
 }
 

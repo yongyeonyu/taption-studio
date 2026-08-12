@@ -1512,6 +1512,179 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    @Test func boundedCommittedReplacementKeepsSurfaceColumnsExact() {
+        let ids = (0..<5).map { _ in UUID() }
+        let initialSegments = ids.enumerated().map { offset, id in
+            TimelineSnapshot.Segment(
+                id: id,
+                startFrame: offset * 100,
+                endFrame: offset * 100 + 60,
+                isGap: false,
+                text: "S\(offset)"
+            )
+        }
+        let initialSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: initialSegments,
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 1
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        let insertedID = UUID()
+        var nextSegments = initialSegments
+        nextSegments.replaceSubrange(
+            2..<3,
+            with: [
+                .init(
+                    id: ids[2],
+                    startFrame: 200,
+                    endFrame: 225,
+                    isGap: false,
+                    text: "S2-left"
+                ),
+                .init(
+                    id: insertedID,
+                    startFrame: 225,
+                    endFrame: 260,
+                    isGap: false,
+                    text: "S2-right"
+                )
+            ]
+        )
+        let nextSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: nextSegments,
+            clips: []
+        )
+        let summary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "subtitle-r2",
+                mutationKind: "replacement",
+                presentationReplacementRange: 2..<3,
+                selectedSegmentID: insertedID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: nextSnapshot
+            )
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.lastSnapshotForTesting == nextSnapshot)
+        #expect(host.visibilityOrderedSegmentsForTesting == nextSegments)
+        #expect(host.flatGeometrySegmentCountForTesting == nextSegments.count)
+    }
+
+    @Test func boundedCommittedReplacementIgnoresIndependentAnchorTextTone() {
+        let ids = (0..<5).map { _ in UUID() }
+        var initialSegments = ids.enumerated().map { offset, id in
+            TimelineSnapshot.Segment(
+                id: id,
+                startFrame: offset * 100,
+                endFrame: offset * 100 + 60,
+                isGap: false,
+                text: "S\(offset)"
+            )
+        }
+        // The unsaved-change surface may already carry this tone while the
+        // cache-backed committed packet deliberately carries `.normal`.
+        initialSegments[1] = TimelineSnapshot.Segment(
+            id: ids[1],
+            startFrame: 100,
+            endFrame: 160,
+            isGap: false,
+            text: "S1",
+            textTone: .warning
+        )
+        let initialSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: initialSegments,
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 1
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        var nextSegments = ids.enumerated().map { offset, id in
+            TimelineSnapshot.Segment(
+                id: id,
+                startFrame: offset * 100,
+                endFrame: offset * 100 + 60,
+                isGap: false,
+                text: "S\(offset)"
+            )
+        }
+        let insertedID = UUID()
+        nextSegments.replaceSubrange(
+            2..<3,
+            with: [
+                .init(
+                    id: ids[2],
+                    startFrame: 200,
+                    endFrame: 225,
+                    isGap: false,
+                    text: "S2-left"
+                ),
+                .init(
+                    id: insertedID,
+                    startFrame: 225,
+                    endFrame: 260,
+                    isGap: false,
+                    text: "S2-right"
+                )
+            ]
+        )
+        let nextSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: nextSegments,
+            clips: []
+        )
+        let summary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "subtitle-r2",
+                mutationKind: "replacement",
+                presentationReplacementRange: 2..<3,
+                selectedSegmentID: insertedID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: nextSnapshot
+            )
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.lastSnapshotForTesting == nextSnapshot)
+        #expect(host.visibilityOrderedSegmentsForTesting.count == nextSegments.count)
+        // The local document replacement was used: independent tone outside
+        // the replacement survives until its owning SwiftUI transaction.
+        #expect(host.visibilityOrderedSegmentsForTesting[1].textTone == .warning)
+        #expect(host.flatGeometrySegmentCountForTesting == nextSegments.count)
+    }
+
     /// A project-open/bulk replacement may prepare exact frame columns for the
     /// full document, but it must not allocate one retained CALayer tree per
     /// off-screen subtitle before the synchronous coordinator returns.

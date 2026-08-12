@@ -105,15 +105,10 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
     ) -> TimelineSnapshot {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let resolvedTotalFrames = max(0, totalFrames)
-        let segmentRows = subtitles.map { segment in
-            Segment(
-                id: segment.id,
-                startFrame: FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .floor),
-                endFrame: FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .ceil),
-                isGap: segment.isGap,
-                text: segment.text
-            )
-        }
+        let segmentRows = presentationSegments(
+            from: subtitles,
+            normalizedFPS: normalizedFPS
+        )
         let clipRows = clips.map { clip in
             Clip(
                 id: clip.id,
@@ -129,6 +124,43 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
             segments: segmentRows,
             clips: clipRows
         )
+    }
+
+    /// Builds the immutable presentation row once at document/cache cadence.
+    /// Incremental timeline-cache splices retain this column and patch only
+    /// their changed neighborhood, so a local subtitle commit never has to
+    /// quantize every displayed row again inside the input callback.
+    nonisolated static func presentationSegment(
+        from segment: SubtitleSegment,
+        normalizedFPS: Double
+    ) -> Segment {
+        Segment(
+            id: segment.id,
+            startFrame: FrameClockSync.frame(
+                for: segment.start,
+                fps: normalizedFPS,
+                mode: .floor
+            ),
+            endFrame: FrameClockSync.frame(
+                for: segment.end,
+                fps: normalizedFPS,
+                mode: .ceil
+            ),
+            isGap: segment.isGap,
+            text: segment.text
+        )
+    }
+
+    nonisolated static func presentationSegments(
+        from subtitles: [SubtitleSegment],
+        normalizedFPS: Double
+    ) -> [Segment] {
+        subtitles.map {
+            presentationSegment(
+                from: $0,
+                normalizedFPS: normalizedFPS
+            )
+        }
     }
 }
 

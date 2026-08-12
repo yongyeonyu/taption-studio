@@ -1042,8 +1042,7 @@ extension ContentViewModel {
             registerSubtitleEdit(
                 before: before,
                 beforeRange: changedRange,
-                afterRange: changedRange,
-                afterIndexByID: directAdjustment.indexByID
+                afterRange: changedRange
             )
             scheduleTabTimingLookupContextPrewarm(
                 revision: subtitleSourceRevision,

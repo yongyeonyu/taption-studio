@@ -16,6 +16,34 @@ import Foundation
 // rebuild, keeping behavior identical in all unhandled cases (the same
 // fail-open contract as `TimelineCache.replacingText`).
 extension ContentViewModel.TimelineCache {
+    private func presentationSegments(
+        replacing range: Range<Int>,
+        with rows: [SubtitleSegment],
+        normalizedFPS: Double
+    ) -> [TimelineSnapshot.Segment]? {
+        guard range.lowerBound >= 0,
+              range.upperBound <= timelinePresentationSegments.count else {
+            return nil
+        }
+        let replacement = TimelineSnapshot.presentationSegments(
+            from: rows,
+            normalizedFPS: normalizedFPS
+        )
+        let resultCount = timelinePresentationSegments.count
+            - range.count
+            + replacement.count
+        // Count-changing subtitle commits used to make the retained array
+        // unique at its old capacity and then grow it for the replacement.
+        // Build once at the final size so split/delete never copy this 2,000-
+        // row presentation column twice inside the input callback.
+        var result: [TimelineSnapshot.Segment] = []
+        result.reserveCapacity(resultCount)
+        result.append(contentsOf: timelinePresentationSegments[..<range.lowerBound])
+        result.append(contentsOf: replacement)
+        result.append(contentsOf: timelinePresentationSegments[range.upperBound...])
+        return result
+    }
+
     /// Single-segment convenience over `replacingTimings(changedSpan:...)`.
     func replacingTiming(
         segmentID: UUID,
@@ -55,6 +83,7 @@ extension ContentViewModel.TimelineCache {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: editorSubtitles,
             timelineSubtitles: timelineSubtitles,
+            timelinePresentationSegments: timelinePresentationSegments,
             displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
             timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
             playbackBoundarySnapshot: playbackBoundarySnapshot,
@@ -123,6 +152,7 @@ extension ContentViewModel.TimelineCache {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: rows,
+            timelinePresentationSegments: timelinePresentationSegments,
             displayedSubtitleFrameIndex: displayedFrameIndex,
             timelineSubtitleFrameIndex: timelineFrameIndex,
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
@@ -416,6 +446,13 @@ extension ContentViewModel.TimelineCache {
             )
         }
 
+        guard let presentationSegments = presentationSegments(
+            replacing: anchorRowOffset..<neighborhoodEndExclusive,
+            with: newNeighborhood,
+            normalizedFPS: normalizedFPS
+        ) else {
+            return nil
+        }
         return ContentViewModel.TimelineCache(
             signature: ContentViewModel.TimelineCacheSignature(
                 sourceFingerprint: sourceFingerprint,
@@ -427,6 +464,7 @@ extension ContentViewModel.TimelineCache {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: rows,
+            timelinePresentationSegments: presentationSegments,
             displayedSubtitleFrameIndex: displayedFrameIndex,
             timelineSubtitleFrameIndex: timelineFrameIndex,
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
@@ -536,14 +574,20 @@ extension ContentViewModel.TimelineCache {
             )
         } ?? rawWindow
 
+        let correctedApplyEnd = max(afterEnd, windowLower)
+        let correctedReplacement = correctedWindow[
+            0..<(correctedApplyEnd - windowLower)
+        ]
+        // Allocate the immutable post-edit document at its final count. A
+        // mutable copy of the exact-capacity old array followed by a growing
+        // replaceSubrange could copy the 1,000-caption buffer twice.
         var displayedAfter: [SubtitleSegment] = []
         displayedAfter.reserveCapacity(afterCount)
-        displayedAfter.append(contentsOf: displayedSubtitles[0..<windowLower])
-        let correctedApplyEnd = max(afterEnd, windowLower)
-        for position in windowLower..<correctedApplyEnd {
-            displayedAfter.append(correctedWindow[position - windowLower])
-        }
-        displayedAfter.append(contentsOf: displayedSubtitles[beforeRange.upperBound..<beforeCount])
+        displayedAfter.append(contentsOf: displayedSubtitles[..<windowLower])
+        displayedAfter.append(contentsOf: correctedReplacement)
+        displayedAfter.append(
+            contentsOf: displayedSubtitles[beforeRange.upperBound...]
+        )
         guard displayedAfter.count == afterCount else { return nil }
         var indexByID: [UUID: Int] = [:]
         var requiresGlobalIndexRefresh = false
@@ -564,10 +608,35 @@ extension ContentViewModel.TimelineCache {
             }
         }
 
-        let recomputedTotalFrames = max(
-            max(1, rawCanvasTotalFrames),
-            FrameClockSync.maxUpperFrame(for: displayedAfter, fps: normalizedFPS)
-        )
+        let videoEnvelopeFrames = max(1, rawCanvasTotalFrames)
+        let recomputedTotalFrames: Int
+        if overlappingSubtitleIDs.isEmpty,
+           afterEnd < afterCount {
+            // A clean, start-ordered document cannot have its maximum end
+            // before an untouched suffix without overlapping that suffix.
+            // Structural middle edits therefore retain the cached extent; only
+            // the small replacement neighborhood can exceed it.
+            var replacementMaximumUpperFrame = 0
+            for position in windowLower..<correctedApplyEnd {
+                replacementMaximumUpperFrame = max(
+                    replacementMaximumUpperFrame,
+                    FrameClockSync.segmentFrameRange(
+                        for: displayedAfter[position],
+                        fps: normalizedFPS
+                    ).upperBound
+                )
+            }
+            guard max(videoEnvelopeFrames, replacementMaximumUpperFrame)
+                <= timelineTotalFrames else {
+                return nil
+            }
+            recomputedTotalFrames = timelineTotalFrames
+        } else {
+            recomputedTotalFrames = max(
+                videoEnvelopeFrames,
+                FrameClockSync.maxUpperFrame(for: displayedAfter, fps: normalizedFPS)
+            )
+        }
         guard recomputedTotalFrames == timelineTotalFrames else { return nil }
 
         // Row neighborhood in the BEFORE row domain.
@@ -677,8 +746,17 @@ extension ContentViewModel.TimelineCache {
             )
         }
 
-        var rows = timelineSubtitles
-        rows.replaceSubrange(anchorRowOffset..<endRowExclusive, with: newNeighborhood)
+        let rowResultCount = timelineSubtitles.count
+            - (endRowExclusive - anchorRowOffset)
+            + newNeighborhood.count
+        // Gap rows make this column roughly twice the caption count. Construct
+        // its count-changing splice directly at final capacity as well; suffix
+        // gap-index repair can then mutate the already-unique buffer in place.
+        var rows: [SubtitleSegment] = []
+        rows.reserveCapacity(rowResultCount)
+        rows.append(contentsOf: timelineSubtitles[..<anchorRowOffset])
+        rows.append(contentsOf: newNeighborhood)
+        rows.append(contentsOf: timelineSubtitles[endRowExclusive...])
         let suffixRowStart = anchorRowOffset + newNeighborhood.count
 
         // Positional index fixup for SYNTHESIZED suffix gap rows (fresh builds
@@ -809,6 +887,13 @@ extension ContentViewModel.TimelineCache {
             )
         }
 
+        guard let presentationSegments = presentationSegments(
+            replacing: anchorRowOffset..<endRowExclusive,
+            with: newNeighborhood,
+            normalizedFPS: normalizedFPS
+        ) else {
+            return nil
+        }
         return ContentViewModel.TimelineCache(
             signature: ContentViewModel.TimelineCacheSignature(
                 sourceFingerprint: sourceFingerprint,
@@ -820,6 +905,7 @@ extension ContentViewModel.TimelineCache {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: rows,
+            timelinePresentationSegments: presentationSegments,
             displayedSubtitleFrameIndex: displayedFrameIndex,
             timelineSubtitleFrameIndex: timelineFrameIndex,
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
@@ -872,11 +958,111 @@ enum TimelineSpliceEditScript: Equatable {
 }
 
 extension ContentViewModel {
+    struct TimelineCacheSpliceInstallResult {
+        let installed: Bool
+        let presentationReplacementRange: Range<Int>?
+    }
+
     /// Default bound on how wide a replaced middle may be before the splice
     /// declines in favor of the full rebuild (ripple-deletes and renumber
     /// sweeps rewrite most of the document — splicing them would just be a
     /// worse rebuild).
     nonisolated static let timelineSpliceMaximumReplacementWidth = 64
+
+    /// Resolves the exact changed middle in the already-ordered presentation
+    /// row domain. Canonical subtitle ranges cannot be reused directly because
+    /// synthesized gap rows own independent offsets.
+    nonisolated static func timelinePresentationReplacementRange(
+        before previousSegments: [TimelineSnapshot.Segment]?,
+        after nextSegments: [TimelineSnapshot.Segment],
+        editScript: TimelineSpliceEditScript
+    ) -> Range<Int>? {
+        guard editScript != .unsupported, let previousSegments else {
+            return nil
+        }
+        let sharedLimit = min(previousSegments.count, nextSegments.count)
+        var prefixCount = 0
+        while prefixCount < sharedLimit,
+              previousSegments[prefixCount] == nextSegments[prefixCount] {
+            prefixCount += 1
+        }
+        var suffixCount = 0
+        while suffixCount < sharedLimit - prefixCount,
+              previousSegments[previousSegments.count - 1 - suffixCount]
+                == nextSegments[nextSegments.count - 1 - suffixCount] {
+            suffixCount += 1
+        }
+        let beforeRange = prefixCount..<(previousSegments.count - suffixCount)
+        let afterCount = nextSegments.count - prefixCount - suffixCount
+        guard max(beforeRange.count, afterCount)
+                <= timelineSpliceMaximumReplacementWidth * 2 else {
+            return nil
+        }
+        return beforeRange
+    }
+
+    /// Resolves the exact presentation-row splice from the canonical range
+    /// already supplied by a structural edit. This mirrors
+    /// `TimelineCache.replacingSegments`' row neighborhood and avoids comparing
+    /// the unchanged prefix/suffix of a 2,000-row presentation document.
+    nonisolated static func timelinePresentationReplacementRange(
+        previousCache: TimelineCache,
+        after rawSubtitles: [SubtitleSegment],
+        canonicalBeforeRange beforeRange: Range<Int>
+    ) -> Range<Int>? {
+        let previousSubtitles = previousCache.displayedSubtitles
+        guard beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= previousSubtitles.count else {
+            return nil
+        }
+        let suffixLength = previousSubtitles.count - beforeRange.upperBound
+        let afterEnd = rawSubtitles.count - suffixLength
+        guard afterEnd >= beforeRange.lowerBound else { return nil }
+
+        var leftRealIndex: Int?
+        var scan = beforeRange.lowerBound - 1
+        while scan >= 0 {
+            if !rawSubtitles[scan].isGap {
+                leftRealIndex = scan
+                break
+            }
+            scan -= 1
+        }
+        var rightRealAfterIndex: Int?
+        scan = afterEnd
+        while scan < rawSubtitles.count {
+            if !rawSubtitles[scan].isGap {
+                rightRealAfterIndex = scan
+                break
+            }
+            scan += 1
+        }
+
+        let lowerBound: Int
+        if let leftRealIndex {
+            guard previousSubtitles.indices.contains(leftRealIndex),
+                  let rowOffset = previousCache.timelineSubtitleFrameIndex
+                    .sortedOffset(id: previousSubtitles[leftRealIndex].id) else {
+                return nil
+            }
+            lowerBound = rowOffset
+        } else {
+            lowerBound = 0
+        }
+        let upperBound: Int
+        if let rightRealAfterIndex {
+            guard rawSubtitles.indices.contains(rightRealAfterIndex),
+                  let rowOffset = previousCache.timelineSubtitleFrameIndex
+                    .sortedOffset(id: rawSubtitles[rightRealAfterIndex].id) else {
+                return nil
+            }
+            upperBound = rowOffset
+        } else {
+            upperBound = previousCache.timelinePresentationSegments.count
+        }
+        guard lowerBound <= upperBound else { return nil }
+        return lowerBound..<upperBound
+    }
 
     nonisolated static func timelineSpliceContentEqualIgnoringIndex(
         _ lhs: SubtitleSegment,
@@ -1103,13 +1289,16 @@ extension ContentViewModel {
     func installTimelineTimingSpliceAfterCommit(
         previousTimelineCache: TimelineCache?,
         editScript: TimelineSpliceEditScript
-    ) -> Bool {
+    ) -> TimelineCacheSpliceInstallResult {
         guard let previousTimelineCache else {
             noteTimelineCacheRebuildReason(
                 .subtitleEditWithoutWarmCache,
                 overridesPending: true
             )
-            return false
+            return TimelineCacheSpliceInstallResult(
+                installed: false,
+                presentationReplacementRange: nil
+            )
         }
         // The C129 playback deferral owns `playbackTimelineCacheSnapshot`, not
         // this commit's visible cache. Skipping the splice while it is armed
@@ -1126,7 +1315,10 @@ extension ContentViewModel {
                 .subtitleDocumentEmptied,
                 overridesPending: true
             )
-            return false
+            return TimelineCacheSpliceInstallResult(
+                installed: false,
+                presentationReplacementRange: nil
+            )
         }
 
         guard let spliced = Self.splicedTimelineCache(
@@ -1142,10 +1334,48 @@ extension ContentViewModel {
                 Self.timelineCacheRebuildReason(forDeclined: editScript),
                 overridesPending: true
             )
-            return false
+            return TimelineCacheSpliceInstallResult(
+                installed: false,
+                presentationReplacementRange: nil
+            )
         }
         timelineCache = spliced
         clearPendingTimelineCacheRebuildReason()
-        return true
+        let previousPresentation = previousTimelineCache
+            .timelinePresentationSegments
+        let nextPresentation = spliced.timelinePresentationSegments
+        let presentationReplacementRange: Range<Int>?
+        switch editScript {
+        case .unchanged:
+            presentationReplacementRange = 0..<0
+        case .textOnly(let offset):
+            let segmentID = after[offset].id
+            presentationReplacementRange = previousTimelineCache
+                .timelineSubtitleFrameIndex.sortedOffset(id: segmentID)
+                .map { $0..<$0 + 1 }
+        case .timingOnly(let span):
+            presentationReplacementRange = Self
+                .timelinePresentationReplacementRange(
+                    before: previousPresentation,
+                    after: nextPresentation,
+                    editScript: editScript
+                )
+        case .replacement(let beforeRange),
+             .replacementWithIndexNormalization(let beforeRange):
+            presentationReplacementRange = Self
+                .timelinePresentationReplacementRange(
+                    previousCache: previousTimelineCache,
+                    after: after,
+                    canonicalBeforeRange: beforeRange
+                )
+        case .indexOnly:
+            presentationReplacementRange = 0..<0
+        case .unsupported:
+            presentationReplacementRange = nil
+        }
+        return TimelineCacheSpliceInstallResult(
+            installed: true,
+            presentationReplacementRange: presentationReplacementRange
+        )
     }
 }

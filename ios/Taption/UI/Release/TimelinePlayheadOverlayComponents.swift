@@ -262,9 +262,13 @@ nonisolated struct TimelinePlayheadClipIndex: Sendable {
     private let syncedIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex
     private let strictInteriorIndex: TimelineIntervalIndex<String>
     private let clipsByID: [String: AISSProjectMappedClip]
+    private let cachedMergeEligibleSeamFrames: [Int]
 
     init(clips: [AISSProjectMappedClip]) {
         syncedIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
+        cachedMergeEligibleSeamFrames =
+            NLEClipCutBoundaryMergeDisplayPolicy.mergeEligibleSeamFrames(in: clips)
+                .sorted()
         var byID: [String: AISSProjectMappedClip] = [:]
         byID.reserveCapacity(clips.count)
         for clip in clips {
@@ -293,6 +297,45 @@ nonisolated struct TimelinePlayheadClipIndex: Sendable {
         strictInteriorIndex.first(containing: frame) != nil
     }
 
+    func mergeEligibleSeamFrames() -> [Int] {
+        cachedMergeEligibleSeamFrames
+    }
+
+    func nearestMergeEligibleSeamFrame(
+        at frame: Int,
+        toleranceFrames: Int
+    ) -> Int? {
+        guard !cachedMergeEligibleSeamFrames.isEmpty else { return nil }
+        var lowerBound = cachedMergeEligibleSeamFrames.startIndex
+        var upperBound = cachedMergeEligibleSeamFrames.endIndex
+        while lowerBound < upperBound {
+            let middle = lowerBound + (upperBound - lowerBound) / 2
+            if cachedMergeEligibleSeamFrames[middle] < frame {
+                lowerBound = middle + 1
+            } else {
+                upperBound = middle
+            }
+        }
+        let insertionIndex = lowerBound
+        var best: Int?
+        if insertionIndex < cachedMergeEligibleSeamFrames.endIndex {
+            best = cachedMergeEligibleSeamFrames[insertionIndex]
+        }
+        if insertionIndex > cachedMergeEligibleSeamFrames.startIndex {
+            let candidate = cachedMergeEligibleSeamFrames[
+                cachedMergeEligibleSeamFrames.index(before: insertionIndex)
+            ]
+            if best.map({ abs(frame - candidate) <= abs(frame - $0) }) ?? true {
+                best = candidate
+            }
+        }
+        guard let best,
+              abs(frame - best) <= max(0, toleranceFrames) else {
+            return nil
+        }
+        return best
+    }
+
     func splittableClipID(_ id: String, at frame: Int) -> String? {
         guard let clip = clipsByID[id],
               clip.timelineEndFrame - clip.timelineStartFrame >= 2,
@@ -302,6 +345,23 @@ nonisolated struct TimelinePlayheadClipIndex: Sendable {
             return nil
         }
         return id
+    }
+}
+
+@MainActor
+private final class TimelinePlayheadClipIndexOwner: ObservableObject {
+    private var retainedRevision = Int.min
+    private var index = TimelinePlayheadClipIndex(clips: [])
+
+    func resolve(
+        clips: [AISSProjectMappedClip],
+        revision: Int
+    ) -> TimelinePlayheadClipIndex {
+        if retainedRevision != revision {
+            index = TimelinePlayheadClipIndex(clips: clips)
+            retainedRevision = revision
+        }
+        return index
     }
 }
 
@@ -346,7 +406,7 @@ struct TimelinePlayheadOverlayView: View {
     let timelineSubtitles: [SubtitleSegment]
     let timelineSubtitlesRevision: Int
     let nleTimelineClips: [AISSProjectMappedClip]
-    let nleTimelineClipIndex: TimelinePlayheadClipIndex
+    let nleTimelineClipsRevision: Int
     let selectedNLEClipID: String?
     let currentPlayheadVisualState: PlayheadVisualState
     let showsBridgeLine: Bool
@@ -395,6 +455,7 @@ struct TimelinePlayheadOverlayView: View {
         bridgeRenderClockStore.clock
     }
     @StateObject private var subtitleIndexOwner = TimelinePlayheadSubtitleIndexOwner()
+    @StateObject private var clipIndexOwner = TimelinePlayheadClipIndexOwner()
     /// Publishes exactly twice per cut (disarm + re-arm), so the just-created
     /// seam's priority ✕ copy disappears and comes back on schedule. Never a
     /// per-input-frame publisher.
@@ -626,13 +687,12 @@ struct TimelinePlayheadOverlayView: View {
         // detent armed everywhere and then silently no-op'd. The arm now
         // shows only where a join can actually happen (same tolerance as
         // the commit path).
-        // NOTE (review C4): this arm gate and the commit path must keep
-        // feeding the SAME joinability inputs. timelineFPS currently only
-        // affects the overwrite branch (join requires allowsMerge, fps-
-        // independent) — if clipMergeProposal ever uses fps for merge,
-        // thread the model's primary timeline fps here too.
-        let joinableBoundaryTarget = NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
-            atFrame: positionFrame,
+        // The clip index resolves the exact same-source continuation seams
+        // once per clip snapshot. A live playhead frame only performs the
+        // nearest-frame lookup instead of rescanning all clips and their
+        // lineage strings inside the SwiftUI transaction.
+        let joinableBoundaryFrame = resolvedClipIndex.nearestMergeEligibleSeamFrame(
+            at: positionFrame,
             toleranceFrames: max(
                 6,
                 FrameTimeQuantizer.frame(
@@ -640,9 +700,7 @@ struct TimelinePlayheadOverlayView: View {
                     fps: videoState.normalizedFPS,
                     mode: .nearest
                 )
-            ),
-            in: nleTimelineClips,
-            timelineFPS: videoState.normalizedFPS
+            )
         )
         let priorityBoundaryTargets = cutBoundaryDeletePriorityTargets(
             playheadX: positionBridge.xPosition,
@@ -681,10 +739,10 @@ struct TimelinePlayheadOverlayView: View {
                 allowsClipActions: PlayheadClipSliceAvailabilityPolicy.allowsClipActions(
                     hasSplittableClipTarget: clipTarget != nil,
                     hasClipStrictlyUnderPlayhead: hasClipUnderPlayhead(playheadFrame: positionFrame),
-                    joinableBoundaryFrame: joinableBoundaryTarget?.boundaryFrame,
+                    joinableBoundaryFrame: joinableBoundaryFrame,
                     playheadFrame: positionFrame
                 ),
-                allowsClipBoundaryDelete: joinableBoundaryTarget != nil,
+                allowsClipBoundaryDelete: joinableBoundaryFrame != nil,
                 allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
                 onBeginSliceDrag: onBeginSliceDrag,
                 onSliceDragActivityChanged: onSliceDragActivityChanged,
@@ -760,8 +818,8 @@ struct TimelinePlayheadOverlayView: View {
         ) / 2
         let reach = handleHalfWidth
             + NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize
-        return NLEClipCutBoundaryMergeDisplayPolicy
-            .mergeEligibleSeamFrames(in: nleTimelineClips)
+        return resolvedClipIndex
+            .mergeEligibleSeamFrames()
             .compactMap { seamFrame in
                 // Build 663: the seam a cut JUST created sits exactly under the
                 // fixed-center playhead. Mounting its ✕ copy there (and carving
@@ -811,9 +869,9 @@ struct TimelinePlayheadOverlayView: View {
             // through clip diamonds; the split commit still requires a
             // splittable target.
             let anchorClipID = clipTarget?.clipID
-                ?? nleTimelineClipIndex.syncedClipID(at: playheadFrame)
+                ?? resolvedClipIndex.syncedClipID(at: playheadFrame)
             guard let anchorClipID,
-                  let clip = nleTimelineClipIndex.clip(id: anchorClipID) else {
+                  let clip = resolvedClipIndex.clip(id: anchorClipID) else {
                 return nil
             }
             return PlayheadSelectionBeanAnchor(
@@ -933,7 +991,7 @@ struct TimelinePlayheadOverlayView: View {
            let clipID = splittableClipID(selectedClipID, playheadFrame: playheadFrame) {
             return PlayheadClipSliceTarget(clipID: clipID, splitFrame: playheadFrame)
         }
-        guard let syncedClipID = nleTimelineClipIndex.syncedClipID(at: playheadFrame),
+        guard let syncedClipID = resolvedClipIndex.syncedClipID(at: playheadFrame),
               let clipID = splittableClipID(syncedClipID, playheadFrame: playheadFrame) else {
             return nil
         }
@@ -941,11 +999,11 @@ struct TimelinePlayheadOverlayView: View {
     }
 
     private func splittableClipID(_ clipID: String, playheadFrame: Int) -> String? {
-        nleTimelineClipIndex.splittableClipID(clipID, at: playheadFrame)
+        resolvedClipIndex.splittableClipID(clipID, at: playheadFrame)
     }
 
     private func hasClipUnderPlayhead(playheadFrame: Int) -> Bool {
-        nleTimelineClipIndex.hasClipStrictlyContaining(frame: playheadFrame)
+        resolvedClipIndex.hasClipStrictlyContaining(frame: playheadFrame)
     }
 
     private func playheadSliceTargets(
@@ -959,6 +1017,13 @@ struct TimelinePlayheadOverlayView: View {
             subtitles: timelineSubtitles,
             revision: timelineSubtitlesRevision,
             fps: videoState.normalizedFPS
+        )
+    }
+
+    private var resolvedClipIndex: TimelinePlayheadClipIndex {
+        clipIndexOwner.resolve(
+            clips: nleTimelineClips,
+            revision: nleTimelineClipsRevision
         )
     }
 }
@@ -1004,16 +1069,19 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
             if transaction.presentationSource == .playback {
                 guard isPlaying else { return }
             }
-            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
-                localizedActiveSubtitleText = nil
-                return
-            }
             if localizedActiveSubtitleText != transaction.activeSubtitleText {
                 localizedActiveSubtitleText = transaction.activeSubtitleText
             }
         }
         .onChange(of: sourceName) { _, _ in
             localizedActiveSubtitleText = nil
+        }
+        .onChange(of: activeSubtitleText) { _, updatedText in
+            guard let localizedActiveSubtitleText,
+                  localizedActiveSubtitleText != updatedText else {
+                return
+            }
+            self.localizedActiveSubtitleText = nil
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying {

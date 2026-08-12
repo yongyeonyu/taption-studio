@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import QuartzCore
 import TaptionCoreEngine
 import UIKit
 
@@ -306,7 +307,7 @@ extension ContentViewModel {
         guard targetFrame != silentVideoState.currentFrame || finished else { return }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         selectedSubtitleID = nil
-        previewTimelinePosition(toFrame: targetFrame)
+        let preparedTargetState = previewTimelinePosition(toFrame: targetFrame)
         let now = ProcessInfo.processInfo.systemUptime
         let interval =
             TimelineLiveSurfacePresentationPolicy
@@ -323,7 +324,8 @@ extension ContentViewModel {
             toFrame: targetFrame,
             exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
             usesScrubCoalescing: !finished,
-            finishesScrubCoalescing: finished
+            finishesScrubCoalescing: finished,
+            preparedTargetState: preparedTargetState
         )
         if finished {
             logAutomation(
@@ -401,6 +403,14 @@ extension ContentViewModel {
         usesGlobalCanvasOverviewSeekThrottle: Bool = false,
         seekCompletionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
+        #if DEBUG
+        let measuresScrubStages = EditingLatencyScrubStageProbe.isEnabled
+        let scrubStageStarted = measuresScrubStages ? CACurrentMediaTime() : 0
+        var scrubStagePreflightEnded = scrubStageStarted
+        var scrubStageLiveSurfaceEnded = scrubStageStarted
+        var scrubStageSeekDecisionEnded = scrubStageStarted
+        var scrubStageSeekDispatchEnded = scrubStageStarted
+        #endif
         let beginsTimelineScrub =
             !finished && activeTimelineScrubPreviewFrame == nil
         // ABSOLUTE DEFAULT CONTRACT: every drag input frame drives the active
@@ -455,7 +465,12 @@ extension ContentViewModel {
             timelineNavigationScrubTelemetry.recordIntermediateTick(targetFrame: targetFrame)
             completedScrubTelemetry = nil
         }
-        presentTimelineLiveSurfaceFrame(
+        #if DEBUG
+        if measuresScrubStages {
+            scrubStagePreflightEnded = CACurrentMediaTime()
+        }
+        #endif
+        let preparedTargetState = presentTimelineLiveSurfaceFrame(
             targetFrame: targetFrame,
             finished: finished,
             beginsTimelineScrub: beginsTimelineScrub,
@@ -463,6 +478,11 @@ extension ContentViewModel {
                 ? .globalCanvas
                 : .timelineTrackpad
         )
+        #if DEBUG
+        if measuresScrubStages {
+            scrubStageLiveSurfaceEnded = CACurrentMediaTime()
+        }
+        #endif
 
         let now = ProcessInfo.processInfo.systemUptime
         let interval =
@@ -515,6 +535,12 @@ extension ContentViewModel {
         let didPerformSeek =
             (shouldSeek || primesTerminalScrubSeek)
             && !skipsIntermediatePlayerSeek
+        var releaseSeekCoalescedPreviewCount: Int?
+        #if DEBUG
+        if measuresScrubStages {
+            scrubStageSeekDecisionEnded = CACurrentMediaTime()
+        }
+        #endif
         #if DEBUG
         if didPerformSeek {
             editingLatencyScrubSeekCompletionCount += 1
@@ -524,34 +550,7 @@ extension ContentViewModel {
             let coalescedPreviewCount = timelineNavigationCoalescedPreviewCount
             timelineNavigationCoalescedPreviewCount = 0
             if finished {
-                logAutomation(
-                    "timeline_drag_preview_updated",
-                    fields: {
-                        [
-                            "raw_frame": .int(rawFrame),
-                            "target_frame": .int(targetFrame),
-                            "finished": .bool(true),
-                            "timeline_is_expanded": .bool(timelineIsExpanded),
-                            "bypasses_vad_snapping": .bool(bypassesVADSnapping),
-                            "preview_frame_active": .bool(false),
-                            "will_seek": .bool(true),
-                            "seek_coalesced": .bool(false),
-                            "coalesced_preview_count": .int(coalescedPreviewCount),
-                            "exact_seek": .bool(exactSeek),
-                            "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
-                            "minimum_preview_frame_delta": .int(minimumFrameDelta),
-                            "preview_seek_profile": .string(
-                                usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
-                            ),
-                            "document_commit_count": .int(0),
-                            "autosave_count": .int(0),
-                            "undo_record_count": .int(0),
-                            "index_rebuild_count": .int(0),
-                            "video_decode_count": .int(0),
-                            "cut_analysis_count": .int(0)
-                        ]
-                    }
-                )
+                releaseSeekCoalescedPreviewCount = coalescedPreviewCount
             }
             seek(
                 toFrame: targetFrame,
@@ -560,51 +559,20 @@ extension ContentViewModel {
                 usesScrubCoalescing: !finished,
                 finishesScrubCoalescing: finished,
                 primesTerminalScrubSeek: primesTerminalScrubSeek,
+                preparedTargetState: preparedTargetState,
                 completionHandler: seekCompletionHandler
             )
-            if finished {
-                logAutomation(
-                    "timeline_drag_seek_performed",
-                    fields: [
-                        "target_frame": .int(targetFrame),
-                        "finished": .bool(true),
-                        "exact_seek": .bool(exactSeek),
-                        "bypasses_vad_snapping": .bool(bypassesVADSnapping),
-                        "coalesced_preview_count": .int(coalescedPreviewCount),
-                        "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
-                        "minimum_preview_frame_delta": .int(minimumFrameDelta),
-                        "preview_seek_profile": .string(
-                            usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
-                        )
-                    ]
-                )
-            } else {
+            if !finished {
                 timelineNavigationScrubTelemetry.recordIntermediateSeek()
             }
         } else {
             seekCompletionHandler?(false)
         }
-        if let completedScrubTelemetry {
-            logAutomation(
-                "timeline_drag_preview_batch_flushed",
-                fields: [
-                    "intermediate_tick_count": .int(completedScrubTelemetry.intermediateTickCount),
-                    "intermediate_seek_count": .int(completedScrubTelemetry.intermediateSeekCount),
-                    "intermediate_coalesced_count": .int(completedScrubTelemetry.intermediateCoalescedCount),
-                    "first_target_frame": .int(completedScrubTelemetry.firstTargetFrame),
-                    "last_target_frame": .int(completedScrubTelemetry.lastTargetFrame),
-                    "minimum_target_frame": .int(completedScrubTelemetry.minimumTargetFrame),
-                    "maximum_target_frame": .int(completedScrubTelemetry.maximumTargetFrame),
-                    "final_target_frame": .int(completedScrubTelemetry.finalTargetFrame),
-                    "replaced_diagnostic_record_count": .int(
-                        completedScrubTelemetry.replacedDiagnosticRecordCount
-                    ),
-                    "document_commit_count": .int(0),
-                    "autosave_count": .int(0),
-                    "undo_record_count": .int(0)
-                ]
-            )
+        #if DEBUG
+        if measuresScrubStages {
+            scrubStageSeekDispatchEnded = CACurrentMediaTime()
         }
+        #endif
         // Every intermediate navigation tick keeps the root selection stable.
         // The leaf visual transaction above updates the video subtitle,
         // timeline highlight, playhead badge and subtitle editor immediately;
@@ -620,11 +588,32 @@ extension ContentViewModel {
             )
         }
         if finished {
-            logAutomation(
-                "timeline_navigation_scrubbed",
-                fields: ["target_frame": .int(targetFrame)]
+            scheduleTimelineScrubReleaseDiagnostics(
+                rawFrame: rawFrame,
+                targetFrame: targetFrame,
+                timelineIsExpanded: timelineIsExpanded,
+                bypassesVADSnapping: bypassesVADSnapping,
+                exactSeek: exactSeek,
+                minimumPreviewInterval: interval,
+                minimumFrameDelta: minimumFrameDelta,
+                usesGlobalCanvasOverviewSeekThrottle: usesGlobalCanvasOverviewSeekThrottle,
+                seekCoalescedPreviewCount: releaseSeekCoalescedPreviewCount,
+                completedScrubTelemetry: completedScrubTelemetry
             )
         }
+        #if DEBUG
+        if measuresScrubStages {
+            let finishedUptime = CACurrentMediaTime()
+            editingLatencyScrubStageProbe.record(
+                preflight: max(0, scrubStagePreflightEnded - scrubStageStarted) * 1_000,
+                liveSurface: max(0, scrubStageLiveSurfaceEnded - scrubStagePreflightEnded) * 1_000,
+                seekDecision: max(0, scrubStageSeekDecisionEnded - scrubStageLiveSurfaceEnded) * 1_000,
+                seekDispatch: max(0, scrubStageSeekDispatchEnded - scrubStageSeekDecisionEnded) * 1_000,
+                finalization: max(0, finishedUptime - scrubStageSeekDispatchEnded) * 1_000,
+                total: max(0, finishedUptime - scrubStageStarted) * 1_000
+            )
+        }
+        #endif
     }
 
     /// Performance-critical input-frame fan-out.
@@ -639,11 +628,11 @@ extension ContentViewModel {
         finished: Bool,
         beginsTimelineScrub: Bool,
         source: ActiveSubtitleVisualTransactionSource
-    ) {
+    ) -> VideoPresentationState {
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         let activeSubtitleIDBeforePresentation = lastPlaybackActiveSubtitleID
-        previewTimelinePosition(toFrame: targetFrame)
-        guard beginsTimelineScrub else { return }
+        let targetState = previewTimelinePosition(toFrame: targetFrame)
+        guard beginsTimelineScrub else { return targetState }
         let boundaryTransactionAlreadyPublished =
             activeSubtitleIDBeforePresentation != lastPlaybackActiveSubtitleID
         guard !boundaryTransactionAlreadyPublished else {
@@ -651,7 +640,7 @@ extension ContentViewModel {
             // boundary overlay through syncPlaybackActiveSubtitleIfNeeded.
             // Publishing a second "started" row here made selection/highlight
             // process the same finger sample twice.
-            return
+            return targetState
         }
 
         // UIKit sends `.began` before the first moving `.changed` frame. When
@@ -661,6 +650,99 @@ extension ContentViewModel {
             currentFrame: targetFrame,
             source: source
         )
+        return targetState
+    }
+
+    /// Release diagnostics are not part of the visible commit. Queue their
+    /// dictionary construction after the exact final frame, selection and
+    /// retained-surface transaction return from the input callback so they do
+    /// not consume the 240 Hz Tier-A budget.
+    private func scheduleTimelineScrubReleaseDiagnostics(
+        rawFrame: Int,
+        targetFrame: Int,
+        timelineIsExpanded: Bool,
+        bypassesVADSnapping: Bool,
+        exactSeek: Bool,
+        minimumPreviewInterval: TimeInterval,
+        minimumFrameDelta: Int,
+        usesGlobalCanvasOverviewSeekThrottle: Bool,
+        seekCoalescedPreviewCount: Int?,
+        completedScrubTelemetry: TimelineScrubTelemetrySummary?
+    ) {
+        guard shouldEmitAutomationLog else { return }
+        let logger = automationLogger
+        DispatchQueue.main.async {
+            let previewSeekProfile = usesGlobalCanvasOverviewSeekThrottle
+                ? "global_canvas_overview"
+                : "default"
+            let minimumPreviewIntervalMS = Int(
+                (minimumPreviewInterval * 1_000).rounded()
+            )
+            if let seekCoalescedPreviewCount {
+                logger(
+                    "timeline_drag_preview_updated",
+                    [
+                        "raw_frame": .int(rawFrame),
+                        "target_frame": .int(targetFrame),
+                        "finished": .bool(true),
+                        "timeline_is_expanded": .bool(timelineIsExpanded),
+                        "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                        "preview_frame_active": .bool(false),
+                        "will_seek": .bool(true),
+                        "seek_coalesced": .bool(false),
+                        "coalesced_preview_count": .int(seekCoalescedPreviewCount),
+                        "exact_seek": .bool(exactSeek),
+                        "minimum_preview_interval_ms": .int(minimumPreviewIntervalMS),
+                        "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                        "preview_seek_profile": .string(previewSeekProfile),
+                        "document_commit_count": .int(0),
+                        "autosave_count": .int(0),
+                        "undo_record_count": .int(0),
+                        "index_rebuild_count": .int(0),
+                        "video_decode_count": .int(0),
+                        "cut_analysis_count": .int(0)
+                    ]
+                )
+                logger(
+                    "timeline_drag_seek_performed",
+                    [
+                        "target_frame": .int(targetFrame),
+                        "finished": .bool(true),
+                        "exact_seek": .bool(exactSeek),
+                        "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                        "coalesced_preview_count": .int(seekCoalescedPreviewCount),
+                        "minimum_preview_interval_ms": .int(minimumPreviewIntervalMS),
+                        "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                        "preview_seek_profile": .string(previewSeekProfile)
+                    ]
+                )
+            }
+            if let completedScrubTelemetry {
+                logger(
+                    "timeline_drag_preview_batch_flushed",
+                    [
+                        "intermediate_tick_count": .int(completedScrubTelemetry.intermediateTickCount),
+                        "intermediate_seek_count": .int(completedScrubTelemetry.intermediateSeekCount),
+                        "intermediate_coalesced_count": .int(completedScrubTelemetry.intermediateCoalescedCount),
+                        "first_target_frame": .int(completedScrubTelemetry.firstTargetFrame),
+                        "last_target_frame": .int(completedScrubTelemetry.lastTargetFrame),
+                        "minimum_target_frame": .int(completedScrubTelemetry.minimumTargetFrame),
+                        "maximum_target_frame": .int(completedScrubTelemetry.maximumTargetFrame),
+                        "final_target_frame": .int(completedScrubTelemetry.finalTargetFrame),
+                        "replaced_diagnostic_record_count": .int(
+                            completedScrubTelemetry.replacedDiagnosticRecordCount
+                        ),
+                        "document_commit_count": .int(0),
+                        "autosave_count": .int(0),
+                        "undo_record_count": .int(0)
+                    ]
+                )
+            }
+            logger(
+                "timeline_navigation_scrubbed",
+                ["target_frame": .int(targetFrame)]
+            )
+        }
     }
 
     private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
@@ -701,9 +783,9 @@ extension ContentViewModel {
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "snap_candidate_lookup")
         let signature = PlayheadSnapCandidateIndex.Signature(
             subtitleFingerprint: subtitleSourceRevision,
-            speechRangeFingerprint: Self.waveformSpeechRangeFingerprint(for: waveformSpeechRanges),
-            clipBoundaryFingerprint: Self.nleClipBoundaryFingerprint(for: nleTimelineClips),
-            cutCandidateFingerprint: Self.cutCandidateFingerprint(for: timelineCutBoundaryCandidates),
+            speechRangeFingerprint: waveformSpeechRangesRevision,
+            clipBoundaryFingerprint: nleTimelineClipsRevision,
+            cutCandidateFingerprint: timelineCutBoundaryCandidatesRevision,
             fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
         )
         if let cached = playheadSnapCandidateCache,
@@ -747,34 +829,4 @@ extension ContentViewModel {
         }
     }
 
-    static func waveformSpeechRangeFingerprint(for ranges: [WaveformSpeechRange]) -> Int {
-        var hasher = Hasher()
-        hasher.combine(ranges.count)
-        for range in ranges {
-            hasher.combine(range.start.bitPattern)
-            hasher.combine(range.end.bitPattern)
-        }
-        return hasher.finalize()
-    }
-
-    static func nleClipBoundaryFingerprint(for clips: [AISSProjectMappedClip]) -> Int {
-        var hasher = Hasher()
-        hasher.combine(clips.count)
-        for clip in clips {
-            hasher.combine(clip.id)
-            hasher.combine(clip.timelineStartFrame)
-            hasher.combine(clip.timelineEndFrame)
-        }
-        return hasher.finalize()
-    }
-
-    static func cutCandidateFingerprint(for store: TimelineCutBoundaryCandidateStore) -> Int {
-        var hasher = Hasher()
-        hasher.combine(store.candidates.count)
-        for candidate in store.candidates {
-            hasher.combine(candidate.frame)
-            hasher.combine(candidate.kind)
-        }
-        return hasher.finalize()
-    }
 }

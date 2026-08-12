@@ -83,7 +83,8 @@ extension SubtitleBoundaryAdjustment {
                 playheadFrame: playheadFrame,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                allowExactGapAttachment: (behavior == .singleEdge)
+                allowExactGapAttachment: (behavior == .singleEdge),
+                inferredMaxEndFrame: context?.maxEndFrame
             )
         }
         if behavior == .diamondMove {

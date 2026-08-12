@@ -182,7 +182,10 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
     static func orderedForVisibility(
         _ segments: [TimelineSnapshot.Segment]
     ) -> [TimelineSnapshot.Segment] {
-        segments.sorted { lhs, rhs in
+        func sortsBefore(
+            _ lhs: TimelineSnapshot.Segment,
+            _ rhs: TimelineSnapshot.Segment
+        ) -> Bool {
             let lhsStart = min(lhs.startFrame, lhs.endFrame)
             let rhsStart = min(rhs.startFrame, rhs.endFrame)
             if lhsStart != rhsStart {
@@ -191,6 +194,12 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
             return max(lhs.startFrame, lhs.endFrame)
                 < max(rhs.startFrame, rhs.endFrame)
         }
+        guard segments.count > 1 else { return segments }
+        for index in 1..<segments.count
+        where sortsBefore(segments[index], segments[index - 1]) {
+            return segments.sorted(by: sortsBefore)
+        }
+        return segments
     }
 
     /// Returns only segments intersecting the current frame window. `segments`

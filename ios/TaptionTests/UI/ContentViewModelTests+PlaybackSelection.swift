@@ -25,6 +25,15 @@ extension ContentViewModelTests {
                 selectionSyncPolicy: "deferred_global_canvas_overview"
             )
         )
+
+        let model = ContentViewModel(previewMode: false)
+        model.isTimelineNavigationSubtitleSelectionDeferralActive = true
+        #expect(
+            !model.shouldLogPlaybackActiveSubtitleSync(
+                isBoundaryTransaction: true,
+                selectionSyncPolicy: "deferred_global_canvas_overview"
+            )
+        )
     }
 
     /// Owner (2026-07-29): a silence row highlights like any other row, so a

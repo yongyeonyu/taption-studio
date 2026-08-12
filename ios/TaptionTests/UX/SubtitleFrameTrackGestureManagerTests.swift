@@ -326,6 +326,22 @@ struct SubtitleFrameTrackGestureManagerTests {
             totalFrames: totalFrames
         )
         #expect(prepared != nil)
+        #expect(
+            prepared?.unselectedUnits.count
+                == realRows.count - selectedRows.count
+        )
+
+        let localDelta = SubtitleBoundaryAdjustment.movedSelectionFrameRangeDelta(
+            from: timelineRows,
+            selection: selection,
+            targetStartFrame: selection.startFrame + 1,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context,
+            previewContext: prepared,
+            enableMagnetSnapping: false
+        )
+        #expect(Set(localDelta.keys) == Set(selectedRows.map(\.id)))
 
         for targetStartFrame in [
             0,
@@ -1620,7 +1636,12 @@ struct SubtitleFrameTrackGestureManagerTests {
             endFrame: 180
         )
 
-        manager.beginSelectionMove(selection, subtitles: subtitles, videoState: videoState)
+        manager.beginSelectionMove(
+            selection,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 240
+        )
         let previewStartFrame = manager.updateSelectionMove(
             selection,
             targetStartFrame: 120,
@@ -1651,6 +1672,57 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetStartFrame == 120)
         #expect(manager.boundaryDragPreviewFrameRanges == nil)
         #expect(manager.segmentMoveInsertionCursorRange == nil)
+    }
+
+    @Test func selectionMovePreparesForEditableTimelineLongerThanVideoPresentation() throws {
+        let manager = SubtitleFrameTrackGestureManager()
+        let previous = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 5.0, end: 6.0, text: "Next")
+        let subtitles = [previous, current, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 8,
+            currentFrame: 0,
+            totalFrames: 240,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "selection-move-short-presentation.mp4"
+        )
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: current.id,
+            selectedSegmentIDs: [current.id, next.id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 90,
+            endFrame: 180
+        )
+
+        manager.beginSelectionMove(
+            selection,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 900
+        )
+
+        let previewContext = try #require(manager.selectionMovePreviewContext)
+        #expect(manager.selectionMoveContext?.totalFrames == 900)
+        #expect(previewContext.resolvedTotalFrames == 900)
+        #expect(previewContext.matches(selection: selection, totalFrames: 900))
+
+        let previewStartFrame = manager.updateSelectionMove(
+            selection,
+            targetStartFrame: 600,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 900,
+            enableMagnetSnapping: false
+        )
+
+        #expect(previewStartFrame == 600)
+        #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.startFrame == 600)
+        #expect(manager.boundaryDragPreviewFrameRanges?[next.id]?.startFrame == 660)
+        manager.cancelSelectionMove()
     }
 
     @Test func beginBoundaryDragInvokesPreservationCallbackBeforeUserNavigation() {

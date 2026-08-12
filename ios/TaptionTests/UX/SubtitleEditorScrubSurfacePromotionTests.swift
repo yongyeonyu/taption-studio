@@ -563,6 +563,31 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         // The @MainActor bus is consumed in this same turn. Reintroducing an
         // asynchronous main-queue hop causes the physical boundary hitch.
         #expect(fixture.host.restsVisibleForTesting)
+        #expect(
+            fixture.host.focusedSubtitleIDForTesting
+                == fixture.segments[1].id
+        )
+        #expect(fixture.host.focusedVisibleRowCountForTesting == 1)
+        #expect(fixture.host.collectionSelectionCountForTesting == 0)
+
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            PlaybackActiveSubtitleVisualTransaction(
+                currentFrame: 60,
+                sourceName: sourceName,
+                presentationSource: .timelineTrackpad,
+                isFinal: false,
+                previousSubtitleID: fixture.segments[1].id,
+                activeSubtitleID: fixture.segments[2].id,
+                activeSubtitleText: fixture.segments[2].text,
+                activeSubtitleSegment: fixture.segments[2]
+            )
+        )
+        #expect(
+            fixture.host.focusedSubtitleIDForTesting
+                == fixture.segments[2].id
+        )
+        #expect(fixture.host.focusedVisibleRowCountForTesting == 1)
+        #expect(fixture.host.collectionSelectionCountForTesting == 0)
 
         #expect(fixture.host.accessibilityIdentifier == nil)
         #expect((fixture.host.accessibilityValue ?? "").isEmpty)

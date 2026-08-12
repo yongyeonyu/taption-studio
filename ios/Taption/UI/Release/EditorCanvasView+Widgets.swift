@@ -50,7 +50,7 @@ extension EditorCanvasView {
                     timelineSubtitles: timelineSubtitles,
                     timelineSubtitlesRevision: subtitleSourceRevision,
                     nleTimelineClips: nleTimelineClips,
-                    nleTimelineClipIndex: TimelinePlayheadClipIndex(clips: nleTimelineClips),
+                    nleTimelineClipsRevision: nleTimelineClipsRevision,
                     selectedNLEClipID: selectedNLEClipID,
                     currentPlayheadVisualState: currentPlayheadVisualState,
                     showsBridgeLine: !isPlayheadSliceDragActive,

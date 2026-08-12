@@ -805,7 +805,7 @@ final class TimelineRenderClockInstanceLifecycleTests: XCTestCase {
             timelineSubtitles: [],
             timelineSubtitlesRevision: 0,
             nleTimelineClips: [],
-            nleTimelineClipIndex: TimelinePlayheadClipIndex(clips: []),
+            nleTimelineClipsRevision: 0,
             selectedNLEClipID: nil,
             currentPlayheadVisualState: .normal,
             showsBridgeLine: false,

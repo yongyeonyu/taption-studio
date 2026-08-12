@@ -1292,6 +1292,7 @@ extension ContentViewModel {
         usesScrubCoalescing: Bool = false,
         finishesScrubCoalescing: Bool = false,
         primesTerminalScrubSeek: Bool = false,
+        preparedTargetState: VideoPresentationState? = nil,
         seekSettleReason: String = "discrete_seek",
         completionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
@@ -1306,17 +1307,30 @@ extension ContentViewModel {
         if isPlayheadSnapped {
             isPlayheadSnapped = false
         }
-        let targetState = TimelinePlayerSync.synchronizedTimelineState(
-            from: videoState,
-            targetFrame: frame
-        )
+        // Timeline scrub already derived and synchronously presented this exact
+        // state before it reaches the decoder queue. Reuse that value instead
+        // of repeating frame/time/envelope normalization in the same input
+        // callback. Discrete seeks keep the original derivation path.
+        let reusedPreparedTargetState =
+            preparedTargetState?.currentFrame == max(0, frame)
+        let targetState: VideoPresentationState
+        if reusedPreparedTargetState, let preparedTargetState {
+            targetState = preparedTargetState
+        } else {
+            targetState = TimelinePlayerSync.synchronizedTimelineState(
+                from: videoState,
+                targetFrame: frame
+            )
+        }
         let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         lastExplicitSeekUptime = ProcessInfo.processInfo.systemUptime
         lastExplicitSeekFrame = targetState.currentFrame
         let frameWasAlreadyPresented =
             lastLivePlaybackPositionPublishFrame == targetState.currentFrame
-        silentVideoState = targetState
+        if silentVideoState != targetState {
+            silentVideoState = targetState
+        }
         if !usesScrubCoalescing {
             // A-2 contract 4: a discrete seek (timeline tap, transport jump,
             // `<<`/`>>`, scrub release) opens exactly one settle window, which
@@ -1406,7 +1420,9 @@ extension ContentViewModel {
         }
         resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)
-        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        if !reusedPreparedTargetState {
+            _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        }
         if targetState != videoState {
             // Scrub release: the caller ran previewTimelinePosition(toFrame:) first,
             // which committed this exact target via the same
@@ -1443,9 +1459,8 @@ extension ContentViewModel {
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
         let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
-            in: timelineSubtitles,
+            in: timelineSubtitleFrameIndex,
             frame: targetFrame,
-            fps: videoState.normalizedFPS,
             allowEdgeFallback: allowEdgeFallback
         )
         guard selectedSubtitleID != focusedSubtitleID || isSelectedSubtitleLoopPlaybackActive else {
@@ -1454,23 +1469,23 @@ extension ContentViewModel {
         selectedSubtitleID = focusedSubtitleID
     }
 
-    func previewTimelinePosition(toFrame frame: Int) {
+    @discardableResult
+    func previewTimelinePosition(toFrame frame: Int) -> VideoPresentationState {
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame
         )
-        _ = syncSelectedNLEClipWithPlayhead(targetState.currentFrame)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         if activeTimelineScrubPreviewFrame != nil {
-            guard targetState != silentVideoState else { return }
+            guard targetState != silentVideoState else { return targetState }
             silentVideoState = targetState
             publishLivePlaybackPosition(
                 targetState,
                 reason: "timeline_scrub_preview"
             )
-            return
+            return targetState
         }
-        guard targetState != videoState else { return }
+        guard targetState != videoState else { return targetState }
         videoState = targetState
         // IMPORTANT!! A committed/release frame must reach the same narrow
         // position publisher used by every in-progress drag input. Several
@@ -1482,6 +1497,7 @@ extension ContentViewModel {
             targetState,
             reason: "timeline_scrub_commit"
         )
+        return targetState
     }
 
     func setPlaybackActive(_ playing: Bool) {

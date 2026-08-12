@@ -406,6 +406,25 @@ final class VideoPlaybackUXController {
     ) {
         guard let player else { return }
         let request = ScrubSeekRequest(time: time, tolerance: tolerance)
+        // Keep decoder state arbitration off the input callback. AVPlayer seek
+        // completions arrive on their own queue and briefly own
+        // `scrubSeekLock`; taking that same lock on every touch sample made the
+        // main actor wait for decoder bookkeeping. Serial submission preserves
+        // input order while the synchronous caller only posts the newest frame.
+        scrubSeekQueue.async { [weak self] in
+            self?.performScrubSeek(
+                on: player,
+                request: request,
+                primesTerminalSeek: primesTerminalSeek
+            )
+        }
+    }
+
+    private func performScrubSeek(
+        on player: AVPlayer,
+        request: ScrubSeekRequest,
+        primesTerminalSeek: Bool
+    ) {
         let shouldPausePlayer: Bool
         let shouldIssueSeek: Bool
         var shouldCancelActiveSeek = false
@@ -599,9 +618,7 @@ final class VideoPlaybackUXController {
         tolerance: CMTime,
         completionHandler: @escaping @Sendable (Bool) -> Void
     ) {
-        #if DEBUG
         let terminalRequestUptime = ProcessInfo.processInfo.systemUptime
-        #endif
         guard let player else {
             #if DEBUG
             scrubSeekLock.lock()
@@ -622,6 +639,26 @@ final class VideoPlaybackUXController {
             return
         }
         let request = ScrubSeekRequest(time: time, tolerance: tolerance)
+        scrubSeekQueue.async { [weak self] in
+            guard let self else {
+                completionHandler(false)
+                return
+            }
+            self.performFinishScrubSeek(
+                on: player,
+                request: request,
+                terminalRequestUptime: terminalRequestUptime,
+                completionHandler: completionHandler
+            )
+        }
+    }
+
+    private func performFinishScrubSeek(
+        on player: AVPlayer,
+        request: ScrubSeekRequest,
+        terminalRequestUptime: TimeInterval,
+        completionHandler: @escaping @Sendable (Bool) -> Void
+    ) {
         let shouldPausePlayer: Bool
         var shouldIssueSeek = false
         let shouldCancelActiveSeek: Bool
@@ -907,6 +944,15 @@ final class VideoPlaybackUXController {
     }
 
     func resetScrubSeekCoalescing() {
+        // Drain every already-posted input decision before invalidating the
+        // generation. A stale decision can then enqueue only an old-generation
+        // decoder submission, which the submission guard drops.
+        scrubSeekQueue.sync {
+            resetScrubSeekCoalescingOnSubmissionQueue()
+        }
+    }
+
+    private func resetScrubSeekCoalescingOnSubmissionQueue() {
         let terminalCompletion: ScrubSeekCompletionBox?
         scrubSeekLock.lock()
         terminalCompletion = terminalScrubSeek?.completion

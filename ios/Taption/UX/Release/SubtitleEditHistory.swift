@@ -136,7 +136,13 @@ struct SubtitleEditHistory: Equatable, Codable {
 
     init(limit: Int? = nil) {
         if let limit {
-            self.limit = max(1, limit)
+            let resolvedLimit = max(1, limit)
+            self.limit = resolvedLimit
+            // Undo registration is part of the synchronous edit callback.
+            // Reserve the bounded stack once so edits 1/2/4/8/... do not
+            // intermittently grow and copy the entry buffer on an input frame.
+            undoEntries.reserveCapacity(resolvedLimit)
+            redoEntries.reserveCapacity(resolvedLimit)
         } else {
             self.limit = nil
         }
@@ -244,6 +250,42 @@ struct SubtitleEditHistory: Equatable, Codable {
         )
     }
 
+    /// Exact structural-edit registration for an owner that already retains
+    /// the replacement rows. This avoids retaining/passing a second full
+    /// post-edit document after `subtitles` has synchronously committed it.
+    mutating func registerChange(
+        before: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        inserted: [SubtitleSegment],
+        beforeNLE: NLETimelineEditSnapshot? = nil,
+        afterNLE: NLETimelineEditSnapshot? = nil
+    ) {
+        guard beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count else {
+            return
+        }
+        let delta = SubtitleEditHistoryDelta(
+            prefixCount: beforeRange.lowerBound,
+            removed: Array(before[beforeRange]),
+            inserted: inserted
+        )
+        guard delta.removed != delta.inserted
+                || beforeNLE != afterNLE else {
+            return
+        }
+        registerChange(
+            delta: delta,
+            beforeNLE: beforeNLE,
+            afterNLE: afterNLE,
+            beforeMarkers: nil,
+            afterMarkers: nil,
+            beforeSourceOverlays: nil,
+            afterSourceOverlays: nil,
+            beforeSubtitleStyle: nil,
+            afterSubtitleStyle: nil
+        )
+    }
+
     mutating func undo(current: [SubtitleSegment]) -> [SubtitleSegment]? {
         undo(current: current, currentNLE: nil)?.subtitles
     }
@@ -293,8 +335,11 @@ struct SubtitleEditHistory: Equatable, Codable {
     }
 
     mutating func reset() {
-        undoEntries.removeAll()
-        redoEntries.removeAll()
+        // A project/test reset begins another editing session with the same
+        // bounded history. Keep its storage so the first edits stay allocation
+        // stable instead of rebuilding the buffers on the input frame.
+        undoEntries.removeAll(keepingCapacity: true)
+        redoEntries.removeAll(keepingCapacity: true)
     }
 
     private mutating func registerChange(
@@ -308,6 +353,11 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeSubtitleStyle: SubtitleStyleSettings? = nil,
         afterSubtitleStyle: SubtitleStyleSettings? = nil
     ) {
+        if let limit, undoEntries.count >= limit {
+            // Trim before append so a full bounded buffer never expands to
+            // `limit + 1` and reallocates merely to discard its oldest entry.
+            undoEntries.removeFirst(undoEntries.count - limit + 1)
+        }
         undoEntries.append(
             SubtitleEditHistoryEntry(
                 delta: delta,
@@ -321,8 +371,7 @@ struct SubtitleEditHistory: Equatable, Codable {
                 afterSubtitleStyle: afterSubtitleStyle
             )
         )
-        trimUndoEntries()
-        redoEntries.removeAll()
+        redoEntries.removeAll(keepingCapacity: true)
     }
 
     private mutating func trimUndoEntries() {
@@ -345,7 +394,14 @@ struct SubtitleEditHistory: Equatable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         undoEntries = try container.decodeIfPresent([SubtitleEditHistoryEntry].self, forKey: .undoEntries) ?? []
         redoEntries = try container.decodeIfPresent([SubtitleEditHistoryEntry].self, forKey: .redoEntries) ?? []
-        limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+        limit = try container.decodeIfPresent(Int.self, forKey: .limit).map { max(1, $0) }
+        if let limit {
+            // Persisted projects may restore a partially filled exact-capacity
+            // array. Pay for the bounded capacity during decode, not on the
+            // first user edit after opening the project.
+            undoEntries.reserveCapacity(limit)
+            redoEntries.reserveCapacity(limit)
+        }
     }
 
     func encode(to encoder: Encoder) throws {

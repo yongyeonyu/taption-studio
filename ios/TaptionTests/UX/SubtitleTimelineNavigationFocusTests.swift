@@ -60,4 +60,34 @@ struct SubtitleTimelineNavigationFocusTests {
         ) == gap.id)
     }
 
+    @Test func residentIndexMatchesContainingGapAndEdgeFocusRules() {
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 4, end: 5, text: "Second")
+        let rows = [first, second]
+        let index = FrameClockSegmentIndex(subtitles: rows, fps: 30)
+
+        for frame in [0, 30, 45, 60, 90, 120, 149, 150, 9_999] {
+            #expect(
+                SubtitleTimelineNavigationFocus.focusedSubtitleID(
+                    in: index,
+                    frame: frame
+                ) == SubtitleTimelineNavigationFocus.focusedSubtitleID(
+                    in: rows,
+                    frame: frame,
+                    fps: 30
+                )
+            )
+        }
+        #expect(SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: index,
+            frame: 0,
+            allowEdgeFallback: false
+        ) == nil)
+        #expect(SubtitleTimelineNavigationFocus.focusedSubtitleID(
+            in: index,
+            frame: 150,
+            allowEdgeFallback: false
+        ) == nil)
+    }
+
 }

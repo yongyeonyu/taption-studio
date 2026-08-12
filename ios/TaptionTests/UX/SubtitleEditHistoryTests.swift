@@ -131,6 +131,31 @@ struct SubtitleEditHistoryTests {
         #expect(history.undo(current: after) == before)
         #expect(history.redo(current: before) == after)
     }
+
+    @Test func exactInsertedRowsRoundTripWithoutPostEditDocument() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let replacement = SubtitleSegment(
+            id: first.id,
+            index: first.index,
+            start: 0,
+            end: 0.5,
+            text: first.text
+        )
+        let inserted = SubtitleSegment(index: 2, start: 0.5, end: 1, text: "Second")
+        let before = [first]
+        let after = [replacement, inserted]
+        var history = SubtitleEditHistory()
+
+        history.registerChange(
+            before: before,
+            beforeRange: 0..<1,
+            inserted: [replacement, inserted]
+        )
+
+        #expect(history.storedSubtitleCount == 3)
+        #expect(history.undo(current: after) == before)
+        #expect(history.redo(current: before) == after)
+    }
     @Test func markerOnlyChangeUndoesAndRedoesTheMarkerDocument() {
         var history = SubtitleEditHistory()
         let subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "A")]

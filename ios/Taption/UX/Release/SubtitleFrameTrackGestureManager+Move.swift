@@ -849,7 +849,8 @@ extension SubtitleFrameTrackGestureManager {
     func beginSelectionMove(
         _ selection: SubtitleSegmentSelectionActionState,
         subtitles: [SubtitleSegment],
-        videoState: VideoPresentationState
+        videoState: VideoPresentationState,
+        totalFrames: Int? = nil
     ) {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
@@ -871,18 +872,22 @@ extension SubtitleFrameTrackGestureManager {
         lastPublishedDimmedSegmentIDs = []
         selectionMoveFrameSmoother.reset(anchorFrame: selection.startFrame)
         selectionMoveOriginalSubtitles = subtitles
+        let resolvedTotalFrames = max(videoState.totalFrames, totalFrames ?? 0)
         selectionMoveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: resolvedTotalFrames
         )
         selectionMovePreviewContext = selectionMoveContext.flatMap {
             SubtitleBoundaryAdjustment.selectionMovePreviewContext(
                 from: $0,
                 selection: selection,
-                totalFrames: videoState.totalFrames
+                totalFrames: resolvedTotalFrames
             )
         }
+        #if DEBUG
+        selectionMoveLatencyStageProbe.reset()
+        #endif
         lastSelectionMoveDiagnosticSignature = nil
         lastSelectionMoveDiagnosticUptime = 0
         segmentMovePauseLock.reset()
@@ -894,7 +899,7 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorRange(segmentMoveInsertionCursorRange(
             selection: selection,
             targetStartFrame: selection.startFrame,
-            totalFrames: videoState.totalFrames,
+            totalFrames: resolvedTotalFrames,
             targetCursorFrame: initialCursorFrame
         ))
         var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
@@ -902,7 +907,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["source_real_count"] = .int(subtitles.filter { !$0.isGap }.count)
         fields["source_gap_count"] = .int(subtitles.filter(\.isGap).count)
         fields["fps"] = .double(videoState.normalizedFPS)
-        fields["total_frames"] = .int(videoState.totalFrames)
+        fields["total_frames"] = .int(resolvedTotalFrames)
         fields["active_selection_move_key"] = .string(activeSelectionMoveDragKey ?? "")
         fields["initial_cursor_frame"] = .int(initialCursorFrame)
         fields.merge(AutomationLogger.rangeFields(prefix: "initial_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
@@ -919,7 +924,16 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
+        #if DEBUG
+        let measuresSelectionMoveStages = SelectionMoveLatencyStageProbe.isEnabled
+        let stageStarted = measuresSelectionMoveStages ? CACurrentMediaTime() : 0
+        #endif
         let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
+        #if DEBUG
+        let stagePreflightEnded = measuresSelectionMoveStages
+            ? CACurrentMediaTime()
+            : stageStarted
+        #endif
         let source = selectionMoveOriginalSubtitles ?? subtitles
         let requestedMovedFrameRangeDelta = SubtitleBoundaryAdjustment.movedSelectionFrameRangeDelta(
             from: source,
@@ -932,6 +946,11 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        #if DEBUG
+        let stagePolicyEnded = measuresSelectionMoveStages
+            ? CACurrentMediaTime()
+            : stagePreflightEnded
+        #endif
         let requestedSelectionSpan = selectionMoveSelectedSpan(
             selection: selection,
             previewFrameRangeDelta: requestedMovedFrameRangeDelta
@@ -974,6 +993,11 @@ extension SubtitleFrameTrackGestureManager {
                 previewFrameRangeDelta: movedFrameRangeDelta,
                 enableMagnetSnapping: enableMagnetSnapping
             )
+        #if DEBUG
+        let stageSnapPauseEnded = measuresSelectionMoveStages
+            ? CACurrentMediaTime()
+            : stagePolicyEnded
+        #endif
         applyBoundarySnapFeedback(
             activeSnapFeedback
         )
@@ -984,7 +1008,17 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             enableMagnetSnapping: enableMagnetSnapping
         )
+        #if DEBUG
+        let stageCursorEnded = measuresSelectionMoveStages
+            ? CACurrentMediaTime()
+            : stageSnapPauseEnded
+        #endif
         applyBoundaryPreviewFrameRanges(movedFrameRangeDelta)
+        #if DEBUG
+        let stageLivePublishEnded = measuresSelectionMoveStages
+            ? CACurrentMediaTime()
+            : stageCursorEnded
+        #endif
         dragPreviewClock.scheduleBoundaryFrameRanges(movedFrameRangeDelta)
         applySegmentMoveInsertionCursorFrame(insertionCursorFrame)
         let movedSelectionSpan = selectionMoveSelectedSpan(
@@ -1001,6 +1035,11 @@ extension SubtitleFrameTrackGestureManager {
                 endFrame: selectionMaxEnd
             )
         )
+        #if DEBUG
+        let stagePresentationStateEnded = measuresSelectionMoveStages
+            ? CACurrentMediaTime()
+            : stageLivePublishEnded
+        #endif
         let diagnosticUptime = ProcessInfo.processInfo.systemUptime
         if lastSelectionMoveDiagnosticUptime == 0
             || diagnosticUptime - lastSelectionMoveDiagnosticUptime >= 0.125 {
@@ -1064,6 +1103,24 @@ extension SubtitleFrameTrackGestureManager {
                 )
             }
         }
+        #if DEBUG
+        if measuresSelectionMoveStages {
+            let stageFinished = CACurrentMediaTime()
+            selectionMoveLatencyStageProbe.record(
+                preflight: max(0, stagePreflightEnded - stageStarted) * 1_000,
+                policy: max(0, stagePolicyEnded - stagePreflightEnded) * 1_000,
+                snapPause: max(0, stageSnapPauseEnded - stagePolicyEnded) * 1_000,
+                cursor: max(0, stageCursorEnded - stageSnapPauseEnded) * 1_000,
+                livePublish: max(0, stageLivePublishEnded - stageCursorEnded) * 1_000,
+                presentationState: max(
+                    0,
+                    stagePresentationStateEnded - stageLivePublishEnded
+                ) * 1_000,
+                diagnostics: max(0, stageFinished - stagePresentationStateEnded) * 1_000,
+                total: max(0, stageFinished - stageStarted) * 1_000
+            )
+        }
+        #endif
         return selectionMinStart
     }
 

@@ -198,17 +198,155 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
 }
 
 @MainActor
-private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
+private final class SubtitleEditorScrubTranscriptRowBackgroundView: UIView {
     var presentation: SubtitleEditorScrubTranscriptRowPresentation? {
         didSet {
-            isOpaque = presentation != nil
+            updateAppearance()
+            setNeedsLayout()
+        }
+    }
+    var showsFocusChrome = false {
+        didSet {
+            guard oldValue != showsFocusChrome else { return }
+            updateChromeAppearance()
+        }
+    }
+
+    private let rowOverlayLayer = CALayer()
+    private let chromeFillLayer = CALayer()
+    private let chromeStrokeLayer = CAShapeLayer()
+    private let leadingAccentLayer = CALayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = true
+        layer.addSublayer(rowOverlayLayer)
+        layer.addSublayer(chromeFillLayer)
+        layer.addSublayer(chromeStrokeLayer)
+        layer.addSublayer(leadingAccentLayer)
+        chromeStrokeLayer.fillColor = UIColor.clear.cgColor
+        chromeStrokeLayer.lineJoin = .miter
+        chromeStrokeLayer.contentsScale = UIScreen.main.scale
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard presentation != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rowOverlayLayer.frame = CGRect(
+            x: bounds.minX,
+            y: bounds.minY,
+            width: max(
+                0,
+                bounds.width
+                    - SubtitleEditorPanelLayoutMetrics
+                        .rowContentTrailingPadding
+            ),
+            height: bounds.height
+        )
+        let chromeFrame = SubtitleEditorScrubTranscriptFollowPolicy
+            .selectionChromeFrame(in: bounds)
+        chromeFillLayer.frame = chromeFrame
+        chromeStrokeLayer.frame = bounds
+        chromeStrokeLayer.path = UIBezierPath(rect: chromeFrame).cgPath
+        leadingAccentLayer.frame = CGRect(
+            x: chromeFrame.minX,
+            y: chromeFrame.minY,
+            width: SubtitleEditorPanelLayoutMetrics
+                .selectionLeadingAccentWidth,
+            height: chromeFrame.height
+        )
+        CATransaction.commit()
+    }
+
+    private func updateAppearance() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.backgroundColor = presentation?.panelBackgroundColor.cgColor
+        rowOverlayLayer.backgroundColor = presentation?.rowOverlayColor?.cgColor
+        rowOverlayLayer.isHidden = presentation?.rowOverlayColor == nil
+        updateChromeAppearance(disablesActions: false)
+        CATransaction.commit()
+    }
+
+    private func updateChromeAppearance(disablesActions: Bool = true) {
+        if disablesActions {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        defer {
+            if disablesActions {
+                CATransaction.commit()
+            }
+        }
+        guard let presentation else {
+            chromeFillLayer.isHidden = true
+            chromeStrokeLayer.isHidden = true
+            leadingAccentLayer.isHidden = true
+            return
+        }
+
+        chromeFillLayer.isHidden = true
+        chromeStrokeLayer.isHidden = true
+        leadingAccentLayer.isHidden = true
+        if presentation.isRowReorderAffected {
+            chromeFillLayer.backgroundColor = UIColor.black.cgColor
+            chromeFillLayer.isHidden = false
+            chromeStrokeLayer.strokeColor =
+                presentation.rowReorderStrokeColor.cgColor
+            chromeStrokeLayer.lineWidth = 2
+            chromeStrokeLayer.isHidden = false
+        } else if showsFocusChrome && presentation.drawsSelectionChrome {
+            if let fillColor = presentation.selectionAppearance.fillColor {
+                chromeFillLayer.backgroundColor = fillColor.cgColor
+                chromeFillLayer.isHidden = false
+            }
+            if presentation.selectionAppearance.usesLeadingAccent {
+                leadingAccentLayer.backgroundColor =
+                    presentation.selectionAppearance.strokeColor.cgColor
+                leadingAccentLayer.isHidden = false
+            } else {
+                chromeStrokeLayer.strokeColor =
+                    presentation.selectionAppearance.strokeColor.cgColor
+                chromeStrokeLayer.lineWidth =
+                    SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
+                chromeStrokeLayer.isHidden = false
+            }
+        } else if let overlapStroke =
+                    presentation.unselectedOverlapStrokeColor {
+            chromeStrokeLayer.strokeColor = overlapStroke.cgColor
+            chromeStrokeLayer.lineWidth =
+                SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
+            chromeStrokeLayer.isHidden = false
+        }
+    }
+}
+
+@MainActor
+private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
+    enum Scope {
+        case content
+        case focusControls
+    }
+
+    private let scope: Scope
+    var presentation: SubtitleEditorScrubTranscriptRowPresentation? {
+        didSet {
             setNeedsDisplay()
         }
     }
     var showsFocusChrome = false {
         didSet {
             guard oldValue != showsFocusChrome else { return }
-            setNeedsDisplay()
+            if scope == .focusControls {
+                setNeedsDisplay()
+            }
         }
     }
 
@@ -239,9 +377,12 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
     )
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(scope: Scope) {
+        self.scope = scope
+        super.init(frame: .zero)
         isUserInteractionEnabled = false
+        isOpaque = false
+        backgroundColor = .clear
         contentMode = .redraw
     }
 
@@ -255,77 +396,40 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             return
         }
         context.saveGState()
-        presentation.panelBackgroundColor.setFill()
-        context.fill(rect)
-        if let rowOverlayColor = presentation.rowOverlayColor {
-            rowOverlayColor.setFill()
-            // The shipping row's background stops short of the trailing
-            // padding; filling the whole cell left a one-point band of
-            // alternating fill that appeared only while scrubbing.
-            context.fill(
-                CGRect(
-                    x: rect.minX,
-                    y: rect.minY,
-                    width: max(
-                        0,
-                        rect.width
-                            - SubtitleEditorPanelLayoutMetrics
-                                .rowContentTrailingPadding
-                    ),
-                    height: rect.height
-                )
-            )
-        }
-
-        let chromeFrame = SubtitleEditorScrubTranscriptFollowPolicy
-            .selectionChromeFrame(
-                in: rect
-            )
-        if presentation.isRowReorderAffected {
-            UIColor.black.setFill()
-            context.fill(chromeFrame)
-            stroke(
-                chromeFrame,
-                color: presentation.rowReorderStrokeColor,
-                lineWidth: 2
-            )
-        } else if showsFocusChrome && presentation.drawsSelectionChrome {
-            presentation.selectionAppearance.fillColor?.setFill()
-            if presentation.selectionAppearance.fillColor != nil {
-                context.fill(chromeFrame)
-            }
-            if presentation.selectionAppearance.usesLeadingAccent {
-                presentation.selectionAppearance.strokeColor.setFill()
-                context.fill(
-                    CGRect(
-                        x: chromeFrame.minX,
-                        y: chromeFrame.minY,
-                        width: SubtitleEditorPanelLayoutMetrics
-                            .selectionLeadingAccentWidth,
-                        height: chromeFrame.height
-                    )
-                )
-            } else {
-                stroke(
-                    chromeFrame,
-                    color: presentation.selectionAppearance.strokeColor,
-                    lineWidth:
-                        SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
-                )
-            }
-        } else if let overlapStroke =
-                    presentation.unselectedOverlapStrokeColor {
-            stroke(
-                chromeFrame,
-                color: overlapStroke,
-                lineWidth:
-                    SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
-            )
-        }
-
         let contentLeading =
             SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding
         var contentX = contentLeading
+        let textStackHeight =
+            presentation.lineHeight
+                * CGFloat(max(1, presentation.textLines.count))
+            + SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+                * CGFloat(max(0, presentation.textLines.count - 1))
+        let textStackY = max(0, (rect.height - textStackHeight) / 2)
+        let deleteFrame = SubtitleEditorSilenceAddControlSlot.deleteControlFrame(
+            inRow: CGRect(origin: .zero, size: rect.size)
+        )
+
+        if scope == .focusControls {
+            if presentation.speakerLaneWidth > 0 {
+                drawSpeakerBadges(
+                    presentation,
+                    x: contentX
+                        + (presentation.timeColumnWidth > 0
+                            ? presentation.timeColumnWidth + 16
+                            : 0),
+                    stackY: textStackY
+                )
+            }
+            drawDeleteControl(
+                presentation,
+                in: deleteFrame,
+                enabled: showsFocusChrome
+                    && presentation.drawsSelectionChrome
+            )
+            context.restoreGState()
+            return
+        }
+
         if presentation.timeColumnWidth > 0 {
             drawTimePair(
                 presentation,
@@ -339,19 +443,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             contentX += presentation.timeColumnWidth + 16
         }
 
-        let textStackHeight =
-            presentation.lineHeight
-                * CGFloat(max(1, presentation.textLines.count))
-            + SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
-                * CGFloat(max(0, presentation.textLines.count - 1))
-        let textStackY = max(0, (rect.height - textStackHeight) / 2)
-
         if presentation.speakerLaneWidth > 0 {
-            drawSpeakerBadges(
-                presentation,
-                x: contentX,
-                stackY: textStackY
-            )
             contentX += presentation.speakerLaneWidth + 12
         }
 
@@ -360,15 +452,6 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         // and every gap in the lane is the shared reduced trailing spacing.
         // The anchor is resolved by the shared slot so this drawing pass and
         // the host's gap-add hit test cannot drift apart.
-        let deleteFrame = SubtitleEditorSilenceAddControlSlot.deleteControlFrame(
-            inRow: CGRect(origin: .zero, size: rect.size)
-        )
-        drawDeleteControl(
-            presentation,
-            in: deleteFrame,
-            enabled: showsFocusChrome && presentation.drawsSelectionChrome
-        )
-
         // Fixed two-slot marker/warning cluster.  A lone icon is always drawn
         // in the slot nearest Del; with both, the marker leads the warning.
         // The shipping row reads this identical pure policy.
@@ -904,14 +987,23 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
 
 @MainActor
 private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
-    private let drawingView = SubtitleEditorScrubTranscriptRowDrawingView()
+    private let rowBackgroundView =
+        SubtitleEditorScrubTranscriptRowBackgroundView()
+    private let drawingView = SubtitleEditorScrubTranscriptRowDrawingView(
+        scope: .content
+    )
+    private let focusControlsView = SubtitleEditorScrubTranscriptRowDrawingView(
+        scope: .focusControls
+    )
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = true
         backgroundColor = .clear
         contentView.isOpaque = true
+        contentView.addSubview(rowBackgroundView)
         contentView.addSubview(drawingView)
+        contentView.addSubview(focusControlsView)
     }
 
     required init?(coder: NSCoder) {
@@ -922,30 +1014,39 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
         presentation: SubtitleEditorScrubTranscriptRowPresentation,
         selected: Bool
     ) {
+        rowBackgroundView.presentation = presentation
         drawingView.presentation = presentation
-        isSelected = selected
-        drawingView.showsFocusChrome =
-            selected && presentation.drawsSelectionChrome
+        focusControlsView.presentation = presentation
+        setFocusChrome(selected)
+    }
+
+    /// This visual-only transcript does not accept collection selection input.
+    /// Updating its focus layer directly avoids UICollectionView selection
+    /// bookkeeping in the 240 Hz subtitle-boundary path.
+    func setFocusChrome(_ focused: Bool) {
+        let resolvedFocus = focused
+            && (drawingView.presentation?.drawsSelectionChrome ?? false)
+        rowBackgroundView.showsFocusChrome = resolvedFocus
+        focusControlsView.showsFocusChrome = resolvedFocus
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        isSelected = false
-        drawingView.showsFocusChrome = false
+        setFocusChrome(false)
+        rowBackgroundView.presentation = nil
         drawingView.presentation = nil
+        focusControlsView.presentation = nil
     }
 
-    override var isSelected: Bool {
-        didSet {
-            drawingView.showsFocusChrome =
-                isSelected
-                && (drawingView.presentation?.drawsSelectionChrome ?? false)
-        }
+    var showsFocusChromeForTesting: Bool {
+        rowBackgroundView.showsFocusChrome
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        rowBackgroundView.frame = contentView.bounds
         drawingView.frame = contentView.bounds
+        focusControlsView.frame = contentView.bounds
     }
 }
 
@@ -1058,6 +1159,21 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     var contentOffsetYForTesting: CGFloat {
         collectionView.contentOffset.y
+    }
+
+    var focusedSubtitleIDForTesting: UUID? {
+        activeSubtitleID
+    }
+
+    var focusedVisibleRowCountForTesting: Int {
+        collectionView.visibleCells.lazy
+            .compactMap { $0 as? SubtitleEditorScrubTranscriptCell }
+            .filter(\.showsFocusChromeForTesting)
+            .count
+    }
+
+    var collectionSelectionCountForTesting: Int {
+        collectionView.indexPathsForSelectedItems?.count ?? 0
     }
 
     var rowReorderAffectedIDsForTesting: Set<UUID> {
@@ -1508,23 +1624,37 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// the shipping list — only the painted focus row moves here.
     private func applyMirroredSelection(_ nextID: UUID?) {
         let previousIndex = activeSubtitleID.flatMap { indexByID[$0] }
+        let nextIndex = nextID.flatMap { indexByID[$0] }
         activeSubtitleID = nextID
-        if let previousIndex,
-           presentations.indices.contains(previousIndex),
-           previousIndex != nextID.flatMap({ indexByID[$0] }) {
-            collectionView.deselectItem(
-                at: IndexPath(item: previousIndex, section: 0),
-                animated: false
-            )
-        }
-        if let nextID, let nextIndex = indexByID[nextID] {
-            collectionView.selectItem(
-                at: IndexPath(item: nextIndex, section: 0),
-                animated: false,
-                scrollPosition: []
-            )
-        }
+        updateVisibleFocusChrome(
+            previousIndex: previousIndex,
+            nextIndex: nextIndex
+        )
         updateExposureMask()
+    }
+
+    /// Only the old/new visible cells can change at one boundary. An offscreen
+    /// destination receives the same focus truth from `activeSubtitleID` when
+    /// collection centering materializes it.
+    private func updateVisibleFocusChrome(
+        previousIndex: Int?,
+        nextIndex: Int?
+    ) {
+        if let previousIndex,
+           previousIndex != nextIndex,
+           presentations.indices.contains(previousIndex),
+           let cell = collectionView.cellForItem(
+               at: IndexPath(item: previousIndex, section: 0)
+           ) as? SubtitleEditorScrubTranscriptCell {
+            cell.setFocusChrome(false)
+        }
+        if let nextIndex,
+           presentations.indices.contains(nextIndex),
+           let cell = collectionView.cellForItem(
+               at: IndexPath(item: nextIndex, section: 0)
+           ) as? SubtitleEditorScrubTranscriptCell {
+            cell.setFocusChrome(true)
+        }
     }
 
     /// The transparent window this surface currently opens onto the live
@@ -2049,20 +2179,21 @@ final class SubtitleEditorScrubTranscriptHostView:
         from transaction: PlaybackActiveSubtitleVisualTransaction,
         forceCenter: Bool = false
     ) {
-        lastFocusedRowSelectionMilliseconds = 0
-        lastFocusedRowCenterOffsetMilliseconds = 0
-        lastFocusedRowExposureMaskMilliseconds = 0
+        let recordsBoundaryDiagnostics =
+            transaction.presentationSource == .playback
+        if recordsBoundaryDiagnostics {
+            lastFocusedRowSelectionMilliseconds = 0
+            lastFocusedRowCenterOffsetMilliseconds = 0
+            lastFocusedRowExposureMaskMilliseconds = 0
+        }
         guard let nextID = transaction.activeSubtitleID
                 ?? transaction.activeSubtitleSegment?.id else {
             let previousIndex = activeSubtitleID.flatMap { indexByID[$0] }
             activeSubtitleID = nil
-            if let previousIndex,
-               presentations.indices.contains(previousIndex) {
-                collectionView.deselectItem(
-                    at: IndexPath(item: previousIndex, section: 0),
-                    animated: false
-                )
-            }
+            updateVisibleFocusChrome(
+                previousIndex: previousIndex,
+                nextIndex: nil
+            )
             if alpha == 0 {
                 alpha = 1
             }
@@ -2074,11 +2205,17 @@ final class SubtitleEditorScrubTranscriptHostView:
 
         if activeSubtitleID == nextID {
             if forceCenter {
-                centerRow(at: nextIndex)
+                centerRow(
+                    at: nextIndex,
+                    recordsBoundaryDiagnostics: recordsBoundaryDiagnostics
+                )
             }
             let wasVisible = alpha > 0
             if !wasVisible {
-                centerRow(at: nextIndex)
+                centerRow(
+                    at: nextIndex,
+                    recordsBoundaryDiagnostics: recordsBoundaryDiagnostics
+                )
                 alpha = 1
                 logPresentationGeometry(focusedIndex: nextIndex)
             }
@@ -2088,27 +2225,29 @@ final class SubtitleEditorScrubTranscriptHostView:
         let previousID = activeSubtitleID
         let previousIndex = previousID.flatMap { indexByID[$0] } ?? nextIndex
         activeSubtitleID = nextID
-        let selectionStarted = ProcessInfo.processInfo.systemUptime
-        MainActorStallProbe.measure("subtitle_editor_retained_selection") {
-            if presentations.indices.contains(previousIndex),
-               previousIndex != nextIndex {
-                collectionView.deselectItem(
-                    at: IndexPath(item: previousIndex, section: 0),
-                    animated: false
+        if recordsBoundaryDiagnostics {
+            let selectionStarted = ProcessInfo.processInfo.systemUptime
+            MainActorStallProbe.measure("subtitle_editor_retained_selection") {
+                updateVisibleFocusChrome(
+                    previousIndex: previousIndex,
+                    nextIndex: nextIndex
                 )
             }
-            collectionView.selectItem(
-                at: IndexPath(item: nextIndex, section: 0),
-                animated: false,
-                scrollPosition: []
+            lastFocusedRowSelectionMilliseconds = max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - selectionStarted) * 1_000
+            )
+        } else {
+            updateVisibleFocusChrome(
+                previousIndex: previousIndex,
+                nextIndex: nextIndex
             )
         }
-        lastFocusedRowSelectionMilliseconds = max(
-            0,
-            (ProcessInfo.processInfo.systemUptime - selectionStarted) * 1_000
-        )
         let wasVisible = alpha > 0
-        centerRow(at: nextIndex)
+        centerRow(
+            at: nextIndex,
+            recordsBoundaryDiagnostics: recordsBoundaryDiagnostics
+        )
         if !wasVisible {
             alpha = 1
             logPresentationGeometry(focusedIndex: nextIndex)
@@ -2203,13 +2342,10 @@ final class SubtitleEditorScrubTranscriptHostView:
                 self.indexByID[$0]
             }
             self.activeSubtitleID = nil
-            if let previousIndex,
-               self.presentations.indices.contains(previousIndex) {
-                self.collectionView.deselectItem(
-                    at: IndexPath(item: previousIndex, section: 0),
-                    animated: false
-                )
-            }
+            self.updateVisibleFocusChrome(
+                previousIndex: previousIndex,
+                nextIndex: nil
+            )
             self.pendingHandoffHide = nil
         }
         pendingHandoffHide = workItem
@@ -2220,7 +2356,10 @@ final class SubtitleEditorScrubTranscriptHostView:
         )
     }
 
-    private func centerRow(at index: Int) {
+    private func centerRow(
+        at index: Int,
+        recordsBoundaryDiagnostics: Bool = false
+    ) {
         guard presentations.indices.contains(index),
               rowMidpointOffsets.indices.contains(index) else { return }
         let rowCenterY = flowLayout.sectionInset.top
@@ -2240,25 +2379,36 @@ final class SubtitleEditorScrubTranscriptHostView:
         // for several display frames and compounds when 240 Hz samples cross
         // consecutive subtitle boundaries. Translate the retained transcript
         // immediately; surrounding rows move as one continuous list.
-        let offsetStarted = ProcessInfo.processInfo.systemUptime
-        MainActorStallProbe.measure("subtitle_editor_retained_center_offset") {
-            if abs(collectionView.contentOffset.y - targetY) > 0.01 {
-                UIView.performWithoutAnimation {
+        if recordsBoundaryDiagnostics {
+            let offsetStarted = ProcessInfo.processInfo.systemUptime
+            MainActorStallProbe.measure("subtitle_editor_retained_center_offset") {
+                if abs(collectionView.contentOffset.y - targetY) > 0.01 {
                     collectionView.setContentOffset(target, animated: false)
                 }
             }
+            lastFocusedRowCenterOffsetMilliseconds = max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - offsetStarted) * 1_000
+            )
+            let maskStarted = ProcessInfo.processInfo.systemUptime
+            MainActorStallProbe.measure("subtitle_editor_retained_exposure_mask") {
+                updateExposureMaskIfNeeded()
+            }
+            lastFocusedRowExposureMaskMilliseconds = max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - maskStarted) * 1_000
+            )
+        } else {
+            if abs(collectionView.contentOffset.y - targetY) > 0.01 {
+                collectionView.setContentOffset(target, animated: false)
+            }
+            updateExposureMaskIfNeeded()
         }
-        lastFocusedRowCenterOffsetMilliseconds = max(
-            0,
-            (ProcessInfo.processInfo.systemUptime - offsetStarted) * 1_000
-        )
-        let maskStarted = ProcessInfo.processInfo.systemUptime
-        MainActorStallProbe.measure("subtitle_editor_retained_exposure_mask") {
+    }
+
+    private func updateExposureMaskIfNeeded() {
+        if usesEditModeRowPresentation || layer.mask != nil {
             updateExposureMask()
         }
-        lastFocusedRowExposureMaskMilliseconds = max(
-            0,
-            (ProcessInfo.processInfo.systemUptime - maskStarted) * 1_000
-        )
     }
 }

@@ -2497,7 +2497,10 @@ private final class TimelineRetainedContentHostingController<Content: View>:
                         WaveformRetainedPageSettleHold
                             .isRetainedPageHoldActive()
                             || pinchActive,
-                    pinchActive: pinchActive
+                    pinchActive: pinchActive,
+                    allowsDiagnosticEmission:
+                        TimelineInputFramePresentationTransaction.shared
+                            .activeGeneration == nil
                 )
         }
         #if DEBUG
@@ -2794,6 +2797,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
     private var videoPreviewCompletedFrame = -1
     private var videoPreviewCompletionCount: UInt64 = 0
     private var videoPreviewCancelledCompletionCount: UInt64 = 0
+    private var videoPreviewLaneIsMounted = false
     // MARK: - A-2 contract 3, playback boundary-crossing window
     private var boundaryCrossingWindowIsOpen = false
     private var boundaryCrossingWindowFrame = -1
@@ -2847,6 +2851,9 @@ final class TimelineRetainedLaneFrameSyncLedger {
     func registerMountedLane(role: String) {
         guard !role.isEmpty else { return }
         mountedLaneRoles.insert(role)
+        if role == TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole {
+            videoPreviewLaneIsMounted = true
+        }
     }
 
     func unregisterMountedLane(role: String) {
@@ -2854,6 +2861,9 @@ final class TimelineRetainedLaneFrameSyncLedger {
         mountedLaneRoles.remove(role)
         lanes[role] = nil
         laneUptimes[role] = nil
+        if role == TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole {
+            videoPreviewLaneIsMounted = false
+        }
     }
 
     /// Contract 3 (A-2). The video preview joins the per-lane comparison as a
@@ -2869,10 +2879,13 @@ final class TimelineRetainedLaneFrameSyncLedger {
     func recordVideoPreviewSeekRequest(frame: Int, isPlaying: Bool) {
         videoPreviewRequestCount &+= 1
         videoPreviewRequestedFrame = frame
-        videoPreviewSampleUptime = ProcessInfo.processInfo.systemUptime
-        registerMountedLane(
-            role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
-        )
+        let now = ProcessInfo.processInfo.systemUptime
+        videoPreviewSampleUptime = now
+        if !videoPreviewLaneIsMounted {
+            registerMountedLane(
+                role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
+            )
+        }
         record(
             role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole,
             projectFrame: frame,
@@ -2884,7 +2897,8 @@ final class TimelineRetainedLaneFrameSyncLedger {
             // fourth lane, but it must not compare that new request against
             // the retained lanes' previous input. The first retained-lane
             // callback below schedules the existing end-of-tick comparison.
-            schedulesEvaluation: false
+            schedulesEvaluation: false,
+            sampleUptime: now
         )
     }
 
@@ -3237,10 +3251,11 @@ final class TimelineRetainedLaneFrameSyncLedger {
         clockInstanceID: UInt64 = 0,
         presentationGeneration: UInt64 = 0,
         participatesInTranslationComparison: Bool = true,
-        schedulesEvaluation: Bool = true
+        schedulesEvaluation: Bool = true,
+        sampleUptime: TimeInterval? = nil
     ) {
         guard !role.isEmpty else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = sampleUptime ?? ProcessInfo.processInfo.systemUptime
         // One hash lookup, same as the previous plain assignment: the `default:`
         // subscript yields the slot in place, and the sample carries its own
         // two-tick frame history forward for the A-2 boundary window.
@@ -3294,6 +3309,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
         laneRecordCounts.removeAll(keepingCapacity: true)
         laneUptimes.removeAll(keepingCapacity: true)
         mountedLaneRoles.removeAll(keepingCapacity: true)
+        videoPreviewLaneIsMounted = false
         evaluationScheduleUptime = 0
         maxEvaluationLatencyMs = 0
         evaluationCount = 0
@@ -4190,6 +4206,44 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     }
 }
 
+nonisolated enum TimelineActiveSubtitleHostRenderPolicy {
+    /// An intermediate scrub transaction is immediately followed by the same
+    /// input callback's narrow position publish. That publish drives the
+    /// retained render clock after the active subtitle ID has been installed,
+    /// so rendering here as well projects the same frame twice. Playback and
+    /// terminal scrub transactions do not have that guarantee and keep the
+    /// immediate render path.
+    static func requiresImmediateRender(
+        presentationSource: ActiveSubtitleVisualTransactionSource,
+        isFinal: Bool
+    ) -> Bool {
+        !presentationSource.isTimelineScrub || isFinal
+    }
+}
+
+nonisolated enum TimelineRetainedTextAuditDiagnosticPolicy {
+    /// A live input publish can change the visible-node window every frame.
+    /// Building the full retained-text audit in that synchronous transaction
+    /// makes diagnostics part of the 240 Hz presentation budget. Forced
+    /// lifecycle audits and the first idle render still capture the exact
+    /// post-gesture state because the suppressed key is not cached.
+    static func shouldEvaluate(
+        force: Bool,
+        isInputPresentationActive: Bool
+    ) -> Bool {
+        force || !isInputPresentationActive
+    }
+}
+
+nonisolated enum TimelineRetainedHostLifecycleDiagnosticPolicy {
+    static func shouldEvaluate(
+        force: Bool,
+        isInteractionActive: Bool
+    ) -> Bool {
+        force || !isInteractionActive
+    }
+}
+
 @MainActor
 final class TimelineSegmentSurfaceHostUIView: UIView,
     TimelinePinchGeometrySurfaceParticipant,
@@ -4251,7 +4305,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     /// normal/editing handoff proves actual retained-host coexistence.
     private static var hostRegistry: [String: HostRegistryEntry] = [:]
 
-    private struct SubtitleSnapshotDifference {
+    private nonisolated struct SubtitleSnapshotDifference: Sendable {
         let mismatchCount: Int
         let mismatchIDs: [UUID]
         let firstIncomingRange: SubtitleBoundaryFrameRange?
@@ -6429,6 +6483,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var visibilityGeneration = 0
     private var isPinchActive = false
     private var isCommitMaterializationPending = false
+    /// A committed packet already publishes its post-cache pixels before the
+    /// input callback returns. Whole-document retained-text auditing is
+    /// diagnostic follow-up and must not run inside that same 240 Hz budget.
+    private var isApplyingCommittedSubtitlePresentation = false
     /// Cadence at which subtitle blocks are allowed to re-run CoreText line
     /// breaking. Bumped at gesture begin and at gesture commit only, so the
     /// wrapped lines a block presents are the settled ones and no input frame
@@ -6593,6 +6651,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     var lastSnapshotForTesting: TimelineSnapshot? {
         lastSnapshot
+    }
+
+    var visibilityOrderedSegmentsForTesting: [TimelineSnapshot.Segment] {
+        visibilityOrderedSegments
+    }
+
+    var flatGeometrySegmentCountForTesting: Int {
+        flatGeometry.count
     }
 
     var lastLivePresentationGenerationForTesting: UInt64 {
@@ -6777,6 +6843,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         if renderClockInstanceID > 0 {
             diagnosticRenderClockInstanceID = renderClockInstanceID
         }
+        guard TimelineRetainedHostLifecycleDiagnosticPolicy.shouldEvaluate(
+            force: force,
+            isInteractionActive:
+                BackgroundAnalysisInteractionGate.shared
+                    .isInteractionActive
+                || TimelineInputFramePresentationTransaction.shared
+                    .activeGeneration != nil
+        ) else {
+            return
+        }
         let resolvedFrameInput = frameInput ?? lastFrameInput
         let editorMode = config?.editorModeDiagnosticValue ?? "unconfigured"
         let key = HostLifecycleDiagnosticKey(
@@ -6950,6 +7026,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         force: Bool
     ) {
         guard let frameInput else { return }
+        guard TimelineRetainedTextAuditDiagnosticPolicy.shouldEvaluate(
+            force: force,
+            isInputPresentationActive:
+                TimelineInputFramePresentationTransaction.shared
+                    .activeGeneration != nil
+                || BackgroundAnalysisInteractionGate.shared
+                    .isInteractionActive
+                || isApplyingCommittedSubtitlePresentation
+        ) else {
+            return
+        }
         let editorMode = config?.editorModeDiagnosticValue ?? "unconfigured"
         let key = TextAuditDiagnosticKey(
             editorMode: editorMode,
@@ -7146,6 +7233,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             liveSelectedSegmentID = nil
             liveSelectedSegmentOverridesConfig = false
         }
+        guard TimelineActiveSubtitleHostRenderPolicy.requiresImmediateRender(
+            presentationSource: transaction.presentationSource,
+            isFinal: transaction.isFinal
+        ) else {
+            // `publishLivePlaybackPosition` follows in this same input callback
+            // and renders the retained host once with `resolvedID` already
+            // installed. Keep all visible lanes frame-exact without paying for
+            // a duplicate geometry projection at every crossed boundary.
+            return
+        }
         renderCurrentGeometryIfNeeded()
         guard previousID != resolvedID || transaction.isFinal else { return }
         let elapsedMilliseconds = max(
@@ -7213,19 +7310,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 TimelineSegmentVectorSurfacePlan.orderedForVisibility(
                     snapshot.segments
                 )
-            let keepsSegmentStructure =
-                lastSnapshot?.segments.elementsEqual(
-                    snapshot.segments,
-                    by: { $0.id == $1.id }
-                ) == true
-            if !keepsSegmentStructure {
-                reconcileNodesForDocumentChange(
-                    snapshot: snapshot,
-                    nextSegments: nextVisibilityOrderedSegments
-                )
-            }
+            reconcileNodesForDocumentChange(
+                snapshot: snapshot,
+                nextSegments: nextVisibilityOrderedSegments
+            )
             visibilityOrderedSegments = nextVisibilityOrderedSegments
-            visibilityOrderedSegmentIDs = nextVisibilityOrderedSegments.map(\.id)
             rebuildDocumentGeometryColumns(snapshot: snapshot)
             requiresDocumentGeometryRebuild = false
         }
@@ -7256,21 +7345,128 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         livePreviewVisualKind = .none
         liveSharpSegmentIDs = []
         liveDimmedSegmentIDs = []
-        var runs: [ClosedRange<Int>] = []
-        runs.reserveCapacity(visibilityOrderedSegments.count)
+        rebuildDocumentSubtitleFrameRuns()
+        densityStripBandFrameSpan = 0
+        densityStripBands = []
+    }
+
+    private func rebuildDocumentSubtitleFrameRuns() {
+        var mergedRuns: [ClosedRange<Int>] = []
+        mergedRuns.reserveCapacity(visibilityOrderedSegments.count)
         for segment in visibilityOrderedSegments where !segment.isGap {
             let lower = min(segment.startFrame, segment.endFrame)
             let upper = max(segment.startFrame, segment.endFrame)
-            runs.append(lower...upper)
+            if let previous = mergedRuns.last,
+               lower <= previous.upperBound {
+                mergedRuns[mergedRuns.count - 1] =
+                    previous.lowerBound...max(previous.upperBound, upper)
+            } else {
+                mergedRuns.append(lower...upper)
+            }
         }
         // Merge only exact touches/overlaps here. Visual coalescing is the
         // band span's job and must follow zoom, not the document.
-        documentSubtitleFrameRuns = SubtitleDensityStripPolicy.mergedFrameRanges(
-            frameRanges: runs,
-            mergeGapFrames: 0
+        documentSubtitleFrameRuns = mergedRuns
+    }
+
+    /// Applies a producer-proven local document replacement without rebuilding
+    /// every subtitle row. Future viewport lookups remain exact because IDs,
+    /// frame columns, index lookup and density runs all advance together before
+    /// the committed packet returns.
+    private func applyBoundedCommittedDocumentReplacement(
+        snapshot: TimelineSnapshot,
+        beforeRange: Range<Int>
+    ) -> Bool {
+        func matches(
+            _ lhs: TimelineSnapshot.Segment,
+            _ rhs: TimelineSnapshot.Segment
+        ) -> Bool {
+            // Text tone is owned by the unsaved-change presentation that
+            // SwiftUI reconciles after this synchronous document packet. It
+            // does not participate in row identity or visibility ordering.
+            // Requiring it at the two splice anchors made a local split/delete
+            // fall back to a 2,000-row rebuild whenever that independent tone
+            // transaction was still mounted on the retained surface.
+            lhs.id == rhs.id
+                && lhs.startFrame == rhs.startFrame
+                && lhs.endFrame == rhs.endFrame
+                && lhs.isGap == rhs.isGap
+                && lhs.text == rhs.text
+        }
+        guard subtitleBlocksPresented,
+              !requiresDocumentGeometryRebuild,
+              let previousSnapshot = lastSnapshot,
+              previousSnapshot.documentVersion != snapshot.documentVersion,
+              previousSnapshot.segments.count == visibilityOrderedSegments.count,
+              flatGeometry.describes(
+                segmentCount: visibilityOrderedSegments.count,
+                documentVersion: previousSnapshot.documentVersion
+              ),
+              beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= visibilityOrderedSegments.count else {
+            return false
+        }
+        let suffixCount = visibilityOrderedSegments.count - beforeRange.upperBound
+        let afterUpperBound = snapshot.segments.count - suffixCount
+        guard afterUpperBound >= beforeRange.lowerBound else { return false }
+        let afterRange = beforeRange.lowerBound..<afterUpperBound
+        let prefixAnchorMatches = beforeRange.lowerBound == 0
+            || matches(
+                visibilityOrderedSegments[beforeRange.lowerBound - 1],
+                snapshot.segments[afterRange.lowerBound - 1]
+            )
+        let suffixAnchorMatches = suffixCount == 0
+            || matches(
+                visibilityOrderedSegments[beforeRange.upperBound],
+                snapshot.segments[afterRange.upperBound]
+            )
+        guard prefixAnchorMatches, suffixAnchorMatches else {
+            return false
+        }
+        let replacement = snapshot.segments[afterRange]
+
+        let replacementIDs = Set(replacement.map(\.id))
+        let removedResidentIDs = visibilityOrderedSegments[beforeRange]
+            .lazy
+            .map(\.id)
+            .filter { !replacementIDs.contains($0) && self.nodesBySegmentID[$0] != nil }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for segmentID in removedResidentIDs {
+            guard let node = nodesBySegmentID.removeValue(forKey: segmentID)
+            else { continue }
+            node.hide()
+            reusableNodes.append(node)
+        }
+        CATransaction.commit()
+
+        let removedIDs = visibilityOrderedSegments[beforeRange].map(\.id)
+        visibilityOrderedSegments.replaceSubrange(beforeRange, with: replacement)
+        visibilityOrderedSegmentIDs.replaceSubrange(
+            beforeRange,
+            with: replacement.map(\.id)
         )
+        guard flatGeometry.replaceSubrange(
+            beforeRange,
+            with: replacement,
+            documentVersion: snapshot.documentVersion
+        ) else {
+            requiresDocumentGeometryRebuild = true
+            return false
+        }
+        for segmentID in removedIDs {
+            segmentIndexByID.removeValue(forKey: segmentID)
+        }
+        if beforeRange.lowerBound < visibilityOrderedSegments.count {
+            for index in beforeRange.lowerBound..<visibilityOrderedSegments.count {
+                segmentIndexByID[visibilityOrderedSegments[index].id] = index
+            }
+        }
+        rebuildDocumentSubtitleFrameRuns()
         densityStripBandFrameSpan = 0
         densityStripBands = []
+        lastSnapshot = snapshot
+        return true
     }
 
     /// The render clock updates the same vector nodes while playback advances
@@ -7527,7 +7723,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // must never overwrite the exact touch frame after that callback.
     }
 
-    private static func subtitleSnapshotDifference(
+    private nonisolated static func subtitleSnapshotDifference(
         incoming: TimelineSnapshot,
         canonical: TimelineSnapshot
     ) -> SubtitleSnapshotDifference {
@@ -7637,7 +7833,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
     }
 
-    private static func subtitleSegmentsMatch(
+    private nonisolated static func subtitleSegmentsMatch(
         _ incoming: TimelineSnapshot.Segment,
         _ canonical: TimelineSnapshot.Segment
     ) -> Bool {
@@ -7733,7 +7929,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
     }
 
-    private static func rangeDiagnosticValue(
+    private nonisolated static func rangeDiagnosticValue(
         _ range: SubtitleBoundaryFrameRange?
     ) -> String {
         guard let range else { return "missing" }
@@ -8219,80 +8415,108 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 clips: packet.snapshot.clips
             )
         }
+        let usedBoundedDocumentReplacement = packet.presentationReplacementRange
+            .map {
+                applyBoundedCommittedDocumentReplacement(
+                    snapshot: presentationSnapshot,
+                    beforeRange: $0
+                )
+            } ?? false
+        isApplyingCommittedSubtitlePresentation = true
         applyFrame(
             snapshot: presentationSnapshot,
             frameInput: frameInput,
             committedSubtitleRevision: packet.revision,
             source: .committedPacket
         )
+        isApplyingCommittedSubtitlePresentation = false
         let elapsedMilliseconds = max(
             0,
             ProcessInfo.processInfo.systemUptime - startedAt
         ) * 1_000
-        let changed = Self.subtitleSnapshotDifference(
-            incoming: previousSnapshot ?? .empty,
-            canonical: packet.snapshot
-        )
         let canonicalGeometryMatches = subtitleBlocksPresented
             ? surfaceGeometryMatches(snapshot: packet.snapshot)
             : visibleNodeCount == 0 && visibilityOrderedSegments.isEmpty
         let applied = lastCommittedSubtitleRevision == packet.revision
             && lastSnapshot?.documentVersion == packet.snapshot.documentVersion
             && canonicalGeometryMatches
-        AutomationLogger.shared.log(
-            "subtitle_segment_surface_commit_applied",
-            fields: [
-                "mutation_id": .string(packet.mutationID),
-                "mutation_kind": .string(packet.mutationKind),
-                "subtitles_revision": .int(packet.revision),
-                "selected_segment_id": .string(
-                    packet.selectedSegmentID?.uuidString ?? ""
-                ),
-                "previous_subtitles_revision": .int(previousRevision),
-                "snapshot_document_version": .string(
-                    String(packet.snapshot.documentVersion)
-                ),
-                "previous_snapshot_document_version": .string(
-                    previousSnapshot.map { String($0.documentVersion) }
-                        ?? "missing"
-                ),
-                "timeline_segment_count": .int(packet.snapshot.segments.count),
-                "changed_segment_count": .int(changed.mismatchCount),
-                "changed_segment_ids": .string(
-                    changed.mismatchIDs.prefix(8)
-                        .map(\.uuidString)
-                        .joined(separator: ",")
-                ),
-                "first_previous_range": .string(
-                    Self.rangeDiagnosticValue(changed.firstIncomingRange)
-                ),
-                "first_committed_range": .string(
-                    Self.rangeDiagnosticValue(changed.firstCanonicalRange)
-                ),
-                "visible_node_count": .int(visibleNodeCount),
-                "fixed_text_node_count": .int(fixedTextNodeCount),
-                "fixed_arrow_node_count": .int(fixedArrowNodeCount),
-                "fixed_diamond_node_count": .int(fixedDiamondNodeCount),
-                "subtitle_blocks_presented": .bool(subtitleBlocksPresented),
-                "canonical_geometry_matches":
-                    .bool(canonicalGeometryMatches),
-                "surface_apply_ms": .double(elapsedMilliseconds),
-                "packet_age_ms": .double(
-                    max(
-                        0,
-                        ProcessInfo.processInfo.systemUptime
-                            - packet.createdUptime
-                    ) * 1_000
-                ),
-                "publication_phase": .string(
-                    "inside_subtitles_did_set_before_callback_return"
-                ),
-                "presentation_source":
-                    .string(SnapshotInputSource.committedPacket.rawValue),
-                "applied_synchronously": .bool(applied),
-                "status": .string(applied ? "presented" : "rejected")
-            ]
-        )
+        let previousSnapshotForDiagnostic = previousSnapshot ?? .empty
+        let mutationID = packet.mutationID
+        let mutationKind = packet.mutationKind
+        let revision = packet.revision
+        let selectedSegmentID = packet.selectedSegmentID
+        let snapshot = packet.snapshot
+        let previousSnapshotDocumentVersion = previousSnapshot.map {
+            String($0.documentVersion)
+        } ?? "missing"
+        let diagnosticVisibleNodeCount = visibleNodeCount
+        let diagnosticFixedTextNodeCount = fixedTextNodeCount
+        let diagnosticFixedArrowNodeCount = fixedArrowNodeCount
+        let diagnosticFixedDiamondNodeCount = fixedDiamondNodeCount
+        let diagnosticSubtitleBlocksPresented = subtitleBlocksPresented
+        let diagnosticUsedBoundedDocumentReplacement =
+            usedBoundedDocumentReplacement
+        let packetAgeMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - packet.createdUptime
+        ) * 1_000
+        Task.detached(priority: .utility) {
+            let changed = Self.subtitleSnapshotDifference(
+                incoming: previousSnapshotForDiagnostic,
+                canonical: snapshot
+            )
+            AutomationLogger.shared.log(
+                "subtitle_segment_surface_commit_applied",
+                fields: [
+                    "mutation_id": .string(mutationID),
+                    "mutation_kind": .string(mutationKind),
+                    "subtitles_revision": .int(revision),
+                    "selected_segment_id": .string(
+                        selectedSegmentID?.uuidString ?? ""
+                    ),
+                    "previous_subtitles_revision": .int(previousRevision),
+                    "snapshot_document_version": .string(
+                        String(snapshot.documentVersion)
+                    ),
+                    "previous_snapshot_document_version": .string(
+                        previousSnapshotDocumentVersion
+                    ),
+                    "timeline_segment_count": .int(snapshot.segments.count),
+                    "changed_segment_count": .int(changed.mismatchCount),
+                    "changed_segment_ids": .string(
+                        changed.mismatchIDs.prefix(8)
+                            .map(\.uuidString)
+                            .joined(separator: ",")
+                    ),
+                    "first_previous_range": .string(
+                        Self.rangeDiagnosticValue(changed.firstIncomingRange)
+                    ),
+                    "first_committed_range": .string(
+                        Self.rangeDiagnosticValue(changed.firstCanonicalRange)
+                    ),
+                    "visible_node_count": .int(diagnosticVisibleNodeCount),
+                    "fixed_text_node_count": .int(diagnosticFixedTextNodeCount),
+                    "fixed_arrow_node_count": .int(diagnosticFixedArrowNodeCount),
+                    "fixed_diamond_node_count": .int(diagnosticFixedDiamondNodeCount),
+                    "subtitle_blocks_presented": .bool(
+                        diagnosticSubtitleBlocksPresented
+                    ),
+                    "bounded_document_replacement": .bool(
+                        diagnosticUsedBoundedDocumentReplacement
+                    ),
+                    "canonical_geometry_matches":
+                        .bool(canonicalGeometryMatches),
+                    "surface_apply_ms": .double(elapsedMilliseconds),
+                    "packet_age_ms": .double(packetAgeMilliseconds),
+                    "publication_phase": .string(
+                        "post_commit_utility_diagnostic"
+                    ),
+                    "presentation_source": .string("committed_packet"),
+                    "applied_synchronously": .bool(applied),
+                    "status": .string(applied ? "presented" : "rejected")
+                ]
+            )
+        }
         return SubtitleTimelineCommittedPresentationReceipt(
             applied: applied,
             revision: packet.revision,
@@ -8535,20 +8759,39 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             != visibilityOrderedSegments.count {
             rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
-        flatGeometry.project(indices: candidateRange, using: projection)
         let legibleBlockWidth = SubtitleSegmentArrowVisibilityPolicy
             .minimumSegmentWidthForArrows(
                 arrowWidth: config.arrowWidth,
                 arrowInteriorInset: config.arrowInset
             )
+        let densityStripVisibleCandidateCount = candidateRange?.count ?? 0
         let stripDecision = SubtitleDensityStripActivationPolicy.resolve(
-            visibleNodeCount: candidateRange?.count ?? 0,
+            visibleNodeCount: densityStripVisibleCandidateCount,
             viewportWidth: frameInput.viewportWidth,
             contentWidth: contentWidth,
             legibleBlockWidth: legibleBlockWidth,
             wasActive: usesDensityStrip
         )
         usesDensityStrip = stripDecision.usesDensityStrip
+        let liveWholeSegmentMoveReplacementSegmentIDs =
+            self.liveWholeSegmentMoveReplacementSegmentIDs
+        // The density texture already owns every canonical subtitle pixel. Its
+        // retained block pass therefore needs only subtitles intersecting the
+        // exact playhead frame, unless a live preview also needs replacement
+        // blocks. Keep the full visible count above for the density decision,
+        // then narrow the presentation pass with the existing allocation-free
+        // binary search. A 1,000-cue fit-to-view scrub is O(log n + overlaps),
+        // not a scan of the entire document on every input sample.
+        if usesDensityStrip,
+           livePreviewSegmentIndices.isEmpty,
+           liveWholeSegmentMoveReplacementSegmentIDs.isEmpty {
+            candidateRange = TimelineSegmentVectorSurfacePlan
+                .visibleSegmentIndexRange(
+                    segments: visibilityOrderedSegments,
+                    frameRange: projectFrame...projectFrame
+                )
+        }
+        flatGeometry.project(indices: candidateRange, using: projection)
         applyDensityStrip(
             isActive: usesDensityStrip,
             snapshot: snapshot,
@@ -8580,8 +8823,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: config,
             selectedSegmentID: effectiveSelectedSegmentID
         )
-        let liveWholeSegmentMoveReplacementSegmentIDs =
-            self.liveWholeSegmentMoveReplacementSegmentIDs
         if let candidateRange {
             for index in candidateRange {
                 // IMPORTANT!! The scan reads the POD columns only. Loading
@@ -9343,8 +9584,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         snapshot _: TimelineSnapshot,
         nextSegments: [TimelineSnapshot.Segment]
     ) {
-        let nextIDs = Set(nextSegments.map(\.id))
-        let removedIDs = nodesBySegmentID.keys.filter { !nextIDs.contains($0) }
+        var retainedResidentIDs = Set<UUID>()
+        retainedResidentIDs.reserveCapacity(nodesBySegmentID.count)
+        for segment in nextSegments
+        where nodesBySegmentID[segment.id] != nil {
+            retainedResidentIDs.insert(segment.id)
+        }
+        let removedIDs = nodesBySegmentID.keys.filter {
+            !retainedResidentIDs.contains($0)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for segmentID in removedIDs {

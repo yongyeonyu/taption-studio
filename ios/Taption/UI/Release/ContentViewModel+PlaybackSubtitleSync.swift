@@ -573,7 +573,9 @@ extension ContentViewModel {
         selectionSyncPolicy: String
     ) -> Bool {
         PlaybackActiveSubtitleSyncDiagnosticPolicy.shouldLog(
-            isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            isInteractionActive:
+                BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                || isTimelineNavigationSubtitleSelectionDeferralActive,
             isBoundaryTransaction: isBoundaryTransaction,
             isPlaying: isPlaying,
             selectionSyncPolicy: selectionSyncPolicy

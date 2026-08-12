@@ -36,6 +36,36 @@ struct SubtitleUnsavedChangeStateTests {
         #expect(incremental.hasTextChange(for: added.id))
     }
 
+    @Test func exactStructuralSpliceRefreshMatchesFullRefreshAndClearsRemovedIDs() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 4, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 5, end: 6, text: "Third")
+        let right = SubtitleSegment(index: 4, start: 3, end: 4, text: "Second")
+        let baseline = SubtitleSavedChangeBaseline([first, second, third])
+        let previous = baseline.changes(
+            in: [first.updatingText("First edited"), second, third]
+        )
+        let after = [
+            first.updatingText("First edited"),
+            second.updatingTiming(start: 2, end: 3),
+            right,
+            third
+        ]
+
+        let incremental = baseline.changes(
+            from: [first.updatingText("First edited"), second, third],
+            to: after,
+            updating: previous,
+            beforeRange: 1..<2,
+            afterRange: 1..<3
+        )
+
+        #expect(incremental == baseline.changes(in: after))
+        #expect(incremental.hasTextChange(for: first.id))
+        #expect(incremental.hasTimingHighlight(for: second.id))
+        #expect(incremental.hasTextChange(for: right.id))
+    }
+
     @Test func textAndTimingChangesAreTrackedSeparatelyFromSavedBaseline() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
@@ -137,5 +167,23 @@ struct SubtitleUnsavedChangeStateTests {
 
         #expect(changed.isEmpty)
         #expect(!changed.hasTimingHighlight(for: first.id))
+    }
+
+    @Test func exactInsertedRowsMatchFullStructuralRefresh() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let baseline = SubtitleSavedChangeBaseline([first, second])
+        let left = first.updatingTiming(start: 0, end: 0.5)
+        let right = SubtitleSegment(index: 3, start: 0.5, end: 1, text: first.text)
+        let after = [left, right, second]
+
+        let incremental = baseline.changes(
+            from: [first, second],
+            updating: .empty,
+            beforeRange: 0..<1,
+            inserted: [left, right]
+        )
+
+        #expect(incremental == baseline.changes(in: after))
     }
 }

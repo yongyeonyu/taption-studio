@@ -233,6 +233,18 @@ struct PlayheadVisualStateTests {
         )
     }
 
+    @MainActor
+    @Test func playheadDiagnosticsStayOutsideInputPresentationTransaction() {
+        let transaction = TimelineInputFramePresentationTransaction.shared
+        transaction.perform {
+            #expect(
+                !PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
+                    isInteractionActive: transaction.activeGeneration != nil
+                )
+            )
+        }
+    }
+
     @Test func timeFrameWidgetPlacementStaysLeftOfPlayheadWhenSpaceAllows() {
         // Owner 07-18: the time/frame badge hugs the LEFT side of the
         // playhead tail.

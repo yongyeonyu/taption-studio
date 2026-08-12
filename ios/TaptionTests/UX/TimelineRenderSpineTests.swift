@@ -521,6 +521,72 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    func testIntermediateScrubDefersDuplicateRetainedHostRender() {
+        XCTAssertFalse(
+            TimelineActiveSubtitleHostRenderPolicy.requiresImmediateRender(
+                presentationSource: .timelineTrackpad,
+                isFinal: false
+            )
+        )
+        XCTAssertFalse(
+            TimelineActiveSubtitleHostRenderPolicy.requiresImmediateRender(
+                presentationSource: .globalCanvas,
+                isFinal: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineActiveSubtitleHostRenderPolicy.requiresImmediateRender(
+                presentationSource: .timelineTrackpad,
+                isFinal: true
+            )
+        )
+        XCTAssertTrue(
+            TimelineActiveSubtitleHostRenderPolicy.requiresImmediateRender(
+                presentationSource: .playback,
+                isFinal: false
+            )
+        )
+    }
+
+    func testRetainedTextAuditStaysOutsideLiveInputPresentation() {
+        XCTAssertFalse(
+            TimelineRetainedTextAuditDiagnosticPolicy.shouldEvaluate(
+                force: false,
+                isInputPresentationActive: true
+            )
+        )
+        XCTAssertTrue(
+            TimelineRetainedTextAuditDiagnosticPolicy.shouldEvaluate(
+                force: false,
+                isInputPresentationActive: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineRetainedTextAuditDiagnosticPolicy.shouldEvaluate(
+                force: true,
+                isInputPresentationActive: true
+            )
+        )
+        XCTAssertFalse(
+            TimelineRetainedHostLifecycleDiagnosticPolicy.shouldEvaluate(
+                force: false,
+                isInteractionActive: true
+            )
+        )
+        XCTAssertTrue(
+            TimelineRetainedHostLifecycleDiagnosticPolicy.shouldEvaluate(
+                force: false,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineRetainedHostLifecycleDiagnosticPolicy.shouldEvaluate(
+                force: true,
+                isInteractionActive: true
+            )
+        )
+    }
+
     /// The packet generation a POD-consuming retained lane is driven by must be
     /// readable from the clock DURING that lane's callback, and must equal the
     /// generation the packet-consuming Metal scene received in the same tick.

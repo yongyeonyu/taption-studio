@@ -261,16 +261,23 @@ extension ContentViewModel {
 
         editingLatencyVideoStatePublishCount = 0
         editingLatencyMidScrubVideoStatePublishCount = 0
+        editingLatencyScrubStageProbe.reset()
+        // Mirror the shipped touch surface. Product drag input holds this
+        // gate from touch-down through finger-up so background analysis and
+        // bounded diagnostics do not compete with the input callback.
+        PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
         outcomes.append(await executeEditingLatencyCase(
             caseID: "D2",
             name: "Timeline navigation scrub drag",
             startState: "paused_triangle_zoom",
             inputCount: 36,
             additionalFieldsProvider: {
-                [
+                var fields = self.editingLatencyScrubStageFields()
+                fields.merge([
                     "mid_scrub_video_state_publish_count": .int(self.editingLatencyMidScrubVideoStatePublishCount),
                     "step1_mid_scrub_publish_contract_passed": .bool(self.editingLatencyMidScrubVideoStatePublishCount == 0)
-                ]
+                ], uniquingKeysWith: { _, new in new })
+                return fields
             },
             configuration: configuration,
             proofLogger: proofLogger
@@ -281,9 +288,11 @@ extension ContentViewModel {
                 timelineIsExpanded: true
             )
         })
+        PerformanceInteractionIntervalRecorder.shared.end(.scrub)
 
         editingLatencyVideoStatePublishCount = 0
         editingLatencyMidScrubVideoStatePublishCount = 0
+        editingLatencyScrubStageProbe.reset()
         // This runner drives the view model directly. Mirror the shipped
         // timeline gesture's touch-down/release lifecycle so non-real-time
         // analysis yields during the measured D3 scrub.
@@ -294,10 +303,12 @@ extension ContentViewModel {
             startState: "paused_global_canvas",
             inputCount: 36,
             additionalFieldsProvider: {
-                [
+                var fields = self.editingLatencyScrubStageFields()
+                fields.merge([
                     "mid_scrub_video_state_publish_count": .int(self.editingLatencyMidScrubVideoStatePublishCount),
                     "step1_mid_scrub_publish_contract_passed": .bool(self.editingLatencyMidScrubVideoStatePublishCount == 0)
-                ]
+                ], uniquingKeysWith: { _, new in new })
+                return fields
             },
             configuration: configuration,
             proofLogger: proofLogger
@@ -312,11 +323,13 @@ extension ContentViewModel {
         })
         PerformanceInteractionIntervalRecorder.shared.end(.scrub)
 
+        PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
         scrubTimelineNavigation(
             toFrame: middleRange.lowerBound,
             finished: false,
             timelineIsExpanded: true
         )
+        editingLatencyScrubStageProbe.reset()
         let releasePublishStart = editingLatencyVideoStatePublishCount
         outcomes.append(await executeEditingLatencyCase(
             caseID: "D4",
@@ -324,10 +337,12 @@ extension ContentViewModel {
             startState: "active_mid_scrub",
             inputCount: 1,
             additionalFieldsProvider: {
-                [
+                var fields = self.editingLatencyScrubStageFields()
+                fields.merge([
                     "release_video_state_publish_count": .int(max(0, self.editingLatencyVideoStatePublishCount - releasePublishStart)),
                     "single_release_commit_contract_passed": .bool(max(0, self.editingLatencyVideoStatePublishCount - releasePublishStart) <= 1)
-                ]
+                ], uniquingKeysWith: { _, new in new })
+                return fields
             },
             configuration: configuration,
             proofLogger: proofLogger
@@ -338,6 +353,7 @@ extension ContentViewModel {
                 timelineIsExpanded: true
             )
         })
+        PerformanceInteractionIntervalRecorder.shared.end(.scrub)
 
         let editMoveManager = SubtitleFrameTrackGestureManager()
         editMoveManager.beginSegmentMove(segmentID: middle.id, subtitles: sourceRows, videoState: videoState)
@@ -466,12 +482,31 @@ extension ContentViewModel {
             endFrame: selectionEnd
         )
         let selectionManager = SubtitleFrameTrackGestureManager()
-        selectionManager.beginSelectionMove(selection, subtitles: sourceRows, videoState: videoState)
+        selectionManager.beginSelectionMove(
+            selection,
+            subtitles: sourceRows,
+            videoState: videoState,
+            totalFrames: totalFrames
+        )
         outcomes.append(await executeEditingLatencyCase(
             caseID: "E9",
             name: "Multi-select move",
             startState: "three_rows_selected",
             inputCount: 24,
+            additionalFieldsProvider: {
+                var fields: [String: AutomationLogValue] = [
+                    "selection_move_selected_count": .int(
+                        selection.selectedSegmentIDs.count
+                    ),
+                    "selection_move_preview_range_count": .int(
+                        selectionManager.boundaryDragPreviewFrameRanges?.count ?? 0
+                    )
+                ]
+                fields.merge(
+                    self.editingLatencySelectionMoveStageFields(selectionManager)
+                ) { _, new in new }
+                return fields
+            },
             configuration: configuration,
             proofLogger: proofLogger
         ) { index in
@@ -653,6 +688,7 @@ extension ContentViewModel {
             self.updateSubtitleText(for: middle.id, to: middle.text + " latency")
         })
 
+        updateSubtitleText(for: middle.id, to: middle.text + " undo")
         outcomes.append(await executeEditingLatencyCase(
             caseID: "F3",
             name: "Undo after edit",
@@ -662,7 +698,6 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         ) { _ in
-            self.updateSubtitleText(for: middle.id, to: middle.text + " undo")
             _ = self.undoSubtitleEdit()
         })
 
@@ -776,6 +811,59 @@ extension ContentViewModel {
             openCaseCount: openCaseCount,
             highSignalCaseCount: highSignalCaseCount
         )
+    }
+
+    private func editingLatencyScrubStageFields() -> [String: AutomationLogValue] {
+        let snapshot = editingLatencyScrubStageProbe.snapshot
+        var fields: [String: AutomationLogValue] = [:]
+        func append(_ name: String, samples: [Double]) {
+            let summary = EditingLatencyDistributionSummary.make(samplesMS: samples)
+            fields["scrub_stage_\(name)_p50_ms"] = .double(summary.p50Milliseconds)
+            fields["scrub_stage_\(name)_p95_ms"] = .double(summary.p95Milliseconds)
+            fields["scrub_stage_\(name)_max_ms"] = .double(summary.maximumMilliseconds)
+        }
+        append("preflight", samples: snapshot.preflightMilliseconds)
+        append("live_surface", samples: snapshot.liveSurfaceMilliseconds)
+        append("seek_decision", samples: snapshot.seekDecisionMilliseconds)
+        append("seek_dispatch", samples: snapshot.seekDispatchMilliseconds)
+        append("finalization", samples: snapshot.finalizationMilliseconds)
+        append("total", samples: snapshot.totalMilliseconds)
+        fields["scrub_stage_sample_count"] = .int(snapshot.totalMilliseconds.count)
+        return fields
+    }
+
+    private func editingLatencySelectionMoveStageFields(
+        _ manager: SubtitleFrameTrackGestureManager
+    ) -> [String: AutomationLogValue] {
+        let snapshot = manager.selectionMoveLatencyStageProbe.snapshot
+        var fields: [String: AutomationLogValue] = [:]
+        func append(_ name: String, samples: [Double]) {
+            let summary = EditingLatencyDistributionSummary.make(samplesMS: samples)
+            fields["selection_move_stage_\(name)_p50_ms"] = .double(
+                summary.p50Milliseconds
+            )
+            fields["selection_move_stage_\(name)_p95_ms"] = .double(
+                summary.p95Milliseconds
+            )
+            fields["selection_move_stage_\(name)_max_ms"] = .double(
+                summary.maximumMilliseconds
+            )
+        }
+        append("preflight", samples: snapshot.preflightMilliseconds)
+        append("policy", samples: snapshot.policyMilliseconds)
+        append("snap_pause", samples: snapshot.snapPauseMilliseconds)
+        append("cursor", samples: snapshot.cursorMilliseconds)
+        append("live_publish", samples: snapshot.livePublishMilliseconds)
+        append(
+            "presentation_state",
+            samples: snapshot.presentationStateMilliseconds
+        )
+        append("diagnostics", samples: snapshot.diagnosticsMilliseconds)
+        append("total", samples: snapshot.totalMilliseconds)
+        fields["selection_move_stage_sample_count"] = .int(
+            snapshot.totalMilliseconds.count
+        )
+        return fields
     }
 
     private func executeEditingLatencyCase(

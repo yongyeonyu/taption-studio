@@ -79,6 +79,34 @@ extension ContentViewModelTests {
         withExtendedLifetime(token) {}
     }
 
+    @Test func splitSubtitleUsesWarmPersistentIndexHighWaterMark() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 4, start: 0, end: 2, text: "First")
+        let second = SubtitleSegment(index: 17, start: 2, end: 4, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [first, second]
+        _ = model.timelineDerivedState()
+
+        model.splitSubtitleSegment(
+            segmentID: first.id,
+            splitFrame: 30,
+            leftText: first.text,
+            rightText: first.text
+        )
+
+        #expect(model.subtitles.map(\.index) == [4, 18, 17])
+        #expect(model.timelineCache?.displayedSubtitleFrameIndex
+            .nextPersistentSegmentIndex() == 19)
+    }
+
     @Test func deleteSubtitlePublishesCommittedRowsBeforeCommandReturns() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
@@ -717,7 +745,7 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 0)
     }
 
-    @Test func timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation() {
+    @Test func timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation() async {
         var events: [(event: String, fields: [String: AutomationLogValue])] = []
         let segment = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Stable")
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -737,6 +765,11 @@ extension ContentViewModelTests {
         model.scrubTimelineNavigation(toFrame: 30, finished: false, bypassesVADSnapping: true)
         model.scrubTimelineNavigation(toFrame: 30, finished: false, bypassesVADSnapping: true)
         model.scrubTimelineNavigation(toFrame: 32, finished: true, bypassesVADSnapping: true)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
 
         let previewEvents = events.filter { $0.event == "timeline_drag_preview_updated" }
         let seekEvents = events.filter { $0.event == "timeline_drag_seek_performed" }
@@ -876,6 +909,7 @@ extension ContentViewModelTests {
                 sourceMediaFrameCount: 60
             )
         ]
+        #expect(model.nleTimelineTotalFrames == 60)
 
         model.scrubWaveform(toFrame: 58, finished: true)
 
@@ -893,6 +927,7 @@ extension ContentViewModelTests {
                 sourceMediaFrameCount: 120
             )
         ]
+        #expect(model.nleTimelineTotalFrames == 120)
         model.scrubWaveform(toFrame: 58, finished: true)
 
         #expect(model.videoState.currentFrame == 58)

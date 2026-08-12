@@ -863,6 +863,7 @@ struct ContentView: View {
             hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
+            nleTimelineClipsRevision: model.nleTimelineClipsRevision,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
             subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,

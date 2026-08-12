@@ -11,9 +11,31 @@ struct SubtitleTimelineCommittedPresentationPacket {
     let revision: Int
     let mutationID: String
     let mutationKind: String
+    /// Exact changed span in the already-ordered presentation row domain.
+    /// `nil` means the producer cannot prove a bounded replacement and the
+    /// retained surface must take its full document-cadence rebuild path.
+    let presentationReplacementRange: Range<Int>?
     let selectedSegmentID: UUID?
     let createdUptime: TimeInterval
     let snapshot: TimelineSnapshot
+
+    init(
+        revision: Int,
+        mutationID: String,
+        mutationKind: String,
+        presentationReplacementRange: Range<Int>? = nil,
+        selectedSegmentID: UUID?,
+        createdUptime: TimeInterval,
+        snapshot: TimelineSnapshot
+    ) {
+        self.revision = revision
+        self.mutationID = mutationID
+        self.mutationKind = mutationKind
+        self.presentationReplacementRange = presentationReplacementRange
+        self.selectedSegmentID = selectedSegmentID
+        self.createdUptime = createdUptime
+        self.snapshot = snapshot
+    }
 }
 
 struct SubtitleTimelineCommittedPresentationReceipt {

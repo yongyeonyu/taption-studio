@@ -192,19 +192,6 @@ extension SubtitleFrameTrackGestureManager {
             speechRanges: speechRanges,
             cutCandidates: cutCandidates
         )
-        let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
-            from: source,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: smoothedTargetFrame,
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames,
-            dragContext: boundaryDragContext,
-            realRowsContext: boundaryDragRealRowsContext,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
         let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
             from: source,
             segmentID: segmentID,
@@ -220,6 +207,20 @@ extension SubtitleFrameTrackGestureManager {
             candidateCache: snapCandidateCache,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: requestedSnapFeedback?.snapFrame ?? smoothedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            dragContext: boundaryDragContext,
+            realRowsContext: boundaryDragRealRowsContext,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            targetFrameIsAlreadySnapped: true
         )
         let requestedPauseSignature = boundaryDragPauseSignature(
             segmentID: segmentID,
@@ -283,7 +284,8 @@ extension SubtitleFrameTrackGestureManager {
                 dragContext: boundaryDragContext,
                 realRowsContext: boundaryDragRealRowsContext,
                 enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                targetFrameIsAlreadySnapped: true
             )
         }
         let adjustedFrameRangesStarted = ProcessInfo.processInfo.systemUptime
@@ -561,40 +563,42 @@ extension SubtitleFrameTrackGestureManager {
             speechRanges: speechRanges,
             cutCandidates: cutCandidates
         )
+        let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            requestedFrame: smoothedTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            cutCandidates: cutCandidates,
+            context: boundaryDragContext,
+            candidateCache: snapCandidateCache,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            targetFrame: smoothedTargetFrame,
+            targetFrame: requestedSnapFeedback?.snapFrame ?? smoothedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             dragContext: boundaryDragContext,
             realRowsContext: boundaryDragRealRowsContext,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            targetFrameIsAlreadySnapped: true
         )
         let requestedPauseSignature = boundaryDragPauseSignature(
             segmentID: segmentID,
             edge: edge,
             requestedFrame: smoothedTargetFrame,
             proposal: requestedProposal,
-            snapFeedback: SubtitleBoundarySnapFeedback.resolve(
-                from: source,
-                segmentID: segmentID,
-                edge: edge,
-                behavior: behavior,
-                requestedFrame: smoothedTargetFrame,
-                fps: videoState.normalizedFPS,
-                totalFrames: totalFrames,
-                playheadFrame: playheadFrame,
-                speechRanges: speechRanges,
-                cutCandidates: cutCandidates,
-                context: boundaryDragContext,
-                candidateCache: snapCandidateCache,
-                enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
-            )
+            snapFeedback: requestedSnapFeedback
         )
         let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
             requestedFrame: smoothedTargetFrame,
@@ -682,7 +686,8 @@ extension SubtitleFrameTrackGestureManager {
                 dragContext: boundaryDragContext,
                 realRowsContext: boundaryDragRealRowsContext,
                 enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                targetFrameIsAlreadySnapped: true
             )
         let overwriteCommitPlan: SubtitleSegmentUXCommitPlan? = {
             guard behavior == .singleEdgeMove else { return nil }
@@ -1358,7 +1363,8 @@ extension SubtitleFrameTrackGestureManager {
                 dragContext: dragContext,
                 realRowsContext: realRowsContext,
                 enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+                targetFrameIsAlreadySnapped: true
               ) != nil else {
             return candidateTargetFrame
         }
@@ -1403,7 +1409,8 @@ extension SubtitleFrameTrackGestureManager {
             dragContext: dragContext,
             realRowsContext: realRowsContext,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            targetFrameIsAlreadySnapped: true
         )
 
         // Do not let drag smoothing keep a stale overwrite proposal alive when

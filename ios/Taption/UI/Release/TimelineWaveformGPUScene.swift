@@ -1739,6 +1739,15 @@ nonisolated enum WaveformPresentedFrameTelemetryPolicy {
 /// device-acknowledged Metal geometry into one bounded event. Updates on the
 /// hot path only copy value types under one lock; dictionaries and formatted
 /// strings are created only for rows that pass the state/cadence/cap gates.
+nonisolated enum WaveformPresentedFrameDiagnosticPolicy {
+    static func shouldAssemble(
+        allowsDiagnosticEmission: Bool,
+        isInteractionActive: Bool
+    ) -> Bool {
+        allowsDiagnosticEmission && !isInteractionActive
+    }
+}
+
 nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
     Sendable {
     static let shared = WaveformPresentedFrameTelemetryLedger()
@@ -1782,11 +1791,23 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
     func recordPixelSurface(
         _ surface: WaveformPresentedPixelSurface,
         reason: String,
+        allowsDiagnosticEmission: Bool = true,
         now: TimeInterval = CACurrentMediaTime()
     ) {
+        let shouldAssembleDiagnostic =
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: allowsDiagnosticEmission,
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+            )
         lock.lock()
         pixelSurface = surface
         surfaceReason = reason
+        guard shouldAssembleDiagnostic else {
+            lock.unlock()
+            return
+        }
         let pending = preparedEmissionLocked(
             now: now,
             trigger: "pixel_surface_changed",
@@ -1802,8 +1823,16 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         _ page: WaveformContentPagePresentationTrace,
         presentationHeld: Bool,
         pinchActive: Bool,
+        allowsDiagnosticEmission: Bool = true,
         now: TimeInterval = CACurrentMediaTime()
     ) {
+        let shouldAssembleDiagnostic =
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: allowsDiagnosticEmission,
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+            )
         lock.lock()
         currentContentPage = page
         if !placedContentPage.isValid || !presentationHeld {
@@ -1813,6 +1842,10 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
             active: presentationHeld,
             pinchActive: pinchActive
         )
+        guard shouldAssembleDiagnostic else {
+            lock.unlock()
+            return
+        }
         let pending = preparedEmissionLocked(
             now: now,
             trigger: "content_page_state_changed",
@@ -1828,14 +1861,26 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         _ trace: WaveformRetainedHostPresentationTrace,
         presentationHeld: Bool,
         pinchActive: Bool,
+        allowsDiagnosticEmission: Bool = true,
         now: TimeInterval = CACurrentMediaTime()
     ) {
+        let shouldAssembleDiagnostic =
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: allowsDiagnosticEmission,
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+            )
         lock.lock()
         retainedHost = trace
         updateGestureStateLocked(
             active: presentationHeld,
             pinchActive: pinchActive
         )
+        guard shouldAssembleDiagnostic else {
+            lock.unlock()
+            return
+        }
         let pending = preparedEmissionLocked(
             now: now,
             trigger: "retained_host_presented",
@@ -1851,12 +1896,24 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
         _ trace: WaveformMetalPresentationTrace,
         presentationPhase: String,
         visibleAtSubmission: Bool,
+        allowsDiagnosticEmission: Bool = true,
         now: TimeInterval = CACurrentMediaTime()
     ) {
+        let shouldAssembleDiagnostic =
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: allowsDiagnosticEmission,
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+            )
         lock.lock()
         metalFrame = trace
         metalPresentationPhase = presentationPhase
         metalVisibleAtSubmission = visibleAtSubmission
+        guard shouldAssembleDiagnostic else {
+            lock.unlock()
+            return
+        }
         let pending = preparedEmissionLocked(
             now: now,
             trigger: "metal_frame_presented",
@@ -1871,11 +1928,23 @@ nonisolated final class WaveformPresentedFrameTelemetryLedger: @unchecked
     func recordGestureState(
         active: Bool,
         pinchActive: Bool,
+        allowsDiagnosticEmission: Bool = true,
         now: TimeInterval = CACurrentMediaTime()
     ) {
+        let shouldAssembleDiagnostic =
+            WaveformPresentedFrameDiagnosticPolicy.shouldAssemble(
+                allowsDiagnosticEmission: allowsDiagnosticEmission,
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+            )
         lock.lock()
         let wasActive = isGestureActive
         updateGestureStateLocked(active: active, pinchActive: pinchActive)
+        guard shouldAssembleDiagnostic else {
+            lock.unlock()
+            return
+        }
         let trigger: String
         if active && !wasActive {
             trigger = "gesture_begin"

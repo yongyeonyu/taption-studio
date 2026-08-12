@@ -519,18 +519,16 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         #expect(index.splittableClipID("a", at: seamFrame) == nil)
         #expect(index.splittableClipID("b", at: seamFrame) == nil)
 
-        let target = NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
-            atFrame: seamFrame,
-            toleranceFrames: 6,
-            in: clips,
-            timelineFPS: 30
+        let joinableBoundaryFrame = index.nearestMergeEligibleSeamFrame(
+            at: seamFrame,
+            toleranceFrames: 6
         )
-        #expect(target?.boundaryFrame == seamFrame)
+        #expect(joinableBoundaryFrame == seamFrame)
         #expect(
             PlayheadClipSliceAvailabilityPolicy.allowsClipActions(
                 hasSplittableClipTarget: false,
                 hasClipStrictlyUnderPlayhead: false,
-                joinableBoundaryFrame: target?.boundaryFrame,
+                joinableBoundaryFrame: joinableBoundaryFrame,
                 playheadFrame: seamFrame
             )
         )
@@ -570,22 +568,20 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         ]
         let gapFrame = 118
         let index = TimelinePlayheadClipIndex(clips: clips)
-        let target = NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
-            atFrame: gapFrame,
-            toleranceFrames: 23,
-            in: clips,
-            timelineFPS: 30
+        let joinableBoundaryFrame = index.nearestMergeEligibleSeamFrame(
+            at: gapFrame,
+            toleranceFrames: 23
         )
 
         #expect(!index.hasClipStrictlyContaining(frame: gapFrame))
         // The tolerance still finds the a|b seam for the arm gate...
-        #expect(target?.boundaryFrame == 100)
+        #expect(joinableBoundaryFrame == 100)
         // ...but the raise availability does not widen off the seam frame.
         #expect(
             !PlayheadClipSliceAvailabilityPolicy.allowsClipActions(
                 hasSplittableClipTarget: false,
                 hasClipStrictlyUnderPlayhead: false,
-                joinableBoundaryFrame: target?.boundaryFrame,
+                joinableBoundaryFrame: joinableBoundaryFrame,
                 playheadFrame: gapFrame
             )
         )

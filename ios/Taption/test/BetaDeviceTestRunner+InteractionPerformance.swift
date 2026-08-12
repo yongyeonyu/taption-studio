@@ -34,7 +34,11 @@ extension ContentViewModel {
         let middleRange = FrameClockSync.segmentFrameRange(for: middle, fps: fps)
         let nextRange = FrameClockSync.segmentFrameRange(for: next, fps: fps)
         let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
-        let commitSampleCount = 12
+        // Nearest-rank p95 over 12 samples is the maximum, not a tail
+        // percentile. Twenty-four matches the preview lanes and leaves one
+        // separately reported maximum outside the actual p95 rank.
+        let commitSampleCount = 24
+        let commitSetupSettleNanoseconds: UInt64 = 100_000_000
         var assertionFailureCount =
             prepared.usedPairedSubtitle
                 && sourceRows.count == 1_000
@@ -114,11 +118,25 @@ extension ContentViewModel {
 
         var splitSamples: [Double] = []
         splitSamples.reserveCapacity(commitSampleCount)
+        var splitDidSetSamples: [Double] = []
+        var splitSpliceSamples: [Double] = []
+        var splitPresentationSamples: [Double] = []
+        var splitFollowUpSamples: [Double] = []
         var splitResultCount = 0
         for _ in 0..<commitSampleCount {
             subtitles = sourceRows
+            // Test setup assigns the canonical source directly, bypassing the
+            // edit/undo owner that normally restores dirty UUID membership.
+            // Reconcile it outside the timed callback so newly generated split
+            // IDs from previous samples cannot accumulate as phantom work.
+            refreshSubtitleUnsavedChanges()
             _ = timelineDerivedState()
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            // The reset above publishes a full fixture replacement plus dirty
+            // state reconciliation. Drain that setup-only SwiftUI transaction
+            // before timing the next discrete user commit; otherwise its
+            // retained-surface work is incorrectly charged to the following
+            // split/delete callback.
+            try? await Task.sleep(nanoseconds: commitSetupSettleNanoseconds)
             let started = ProcessInfo.processInfo.systemUptime
             splitSubtitleSegment(
                 segmentID: middle.id,
@@ -127,8 +145,23 @@ extension ContentViewModel {
                 rightText: middle.text
             )
             splitSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+            if let profile = latestSubtitleTimingCommitProfile {
+                splitDidSetSamples.append(profile.didSetMilliseconds)
+                splitSpliceSamples.append(profile.timelineSpliceMilliseconds)
+                splitPresentationSamples.append(profile.presentationPublishMilliseconds)
+                splitFollowUpSamples.append(profile.followUpMilliseconds)
+            }
             splitResultCount = subtitles.count
         }
+        logInteractionSubtitleCommitStages(
+            caseID: "S2",
+            totalSamples: splitSamples,
+            didSetSamples: splitDidSetSamples,
+            spliceSamples: splitSpliceSamples,
+            presentationSamples: splitPresentationSamples,
+            followUpSamples: splitFollowUpSamples,
+            proofLogger: proofLogger
+        )
         if !logSamples(
             caseID: "S2",
             name: "Split a subtitle in one document commit",
@@ -152,16 +185,36 @@ extension ContentViewModel {
         )
         var overwriteSamples: [Double] = []
         overwriteSamples.reserveCapacity(commitSampleCount)
+        var overwriteDidSetSamples: [Double] = []
+        var overwriteSpliceSamples: [Double] = []
+        var overwritePresentationSamples: [Double] = []
+        var overwriteFollowUpSamples: [Double] = []
         var overwriteResultCount = 0
         for _ in 0..<commitSampleCount {
             subtitles = sourceRows
+            refreshSubtitleUnsavedChanges()
             _ = timelineDerivedState()
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            try? await Task.sleep(nanoseconds: commitSetupSettleNanoseconds)
             let started = ProcessInfo.processInfo.systemUptime
             deleteCoveredSubtitleSegment(overwriteProposal)
             overwriteSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+            if let profile = latestSubtitleTimingCommitProfile {
+                overwriteDidSetSamples.append(profile.didSetMilliseconds)
+                overwriteSpliceSamples.append(profile.timelineSpliceMilliseconds)
+                overwritePresentationSamples.append(profile.presentationPublishMilliseconds)
+                overwriteFollowUpSamples.append(profile.followUpMilliseconds)
+            }
             overwriteResultCount = subtitles.count
         }
+        logInteractionSubtitleCommitStages(
+            caseID: "S3",
+            totalSamples: overwriteSamples,
+            didSetSamples: overwriteDidSetSamples,
+            spliceSamples: overwriteSpliceSamples,
+            presentationSamples: overwritePresentationSamples,
+            followUpSamples: overwriteFollowUpSamples,
+            proofLogger: proofLogger
+        )
         if !logSamples(
             caseID: "S3",
             name: "Overwrite a covered subtitle",
@@ -226,7 +279,8 @@ extension ContentViewModel {
         selectionManager.beginSelectionMove(
             selection,
             subtitles: sourceTimelineRows,
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: totalFrames
         )
         var selectionMoveSamples: [Double] = []
         selectionMoveSamples.reserveCapacity(24)
@@ -265,6 +319,10 @@ extension ContentViewModel {
                 "fixture_subtitle_count": .int(sourceRows.count),
                 "timeline_row_count": .int(sourceTimelineRows.count),
                 "commit_sample_count": .int(commitSampleCount),
+                "setup_restores_dirty_state": .bool(true),
+                "setup_settle_ms": .double(
+                    Double(commitSetupSettleNanoseconds) / 1_000_000
+                ),
                 "preview_sample_count": .int(24),
                 "frame_budget_ms": .double(frameBudgetMS),
                 "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
@@ -4345,6 +4403,32 @@ extension ContentViewModel {
         fields["status"] = .string(sorted.isEmpty ? "failed" : "ok")
         logAutomation(event, fields: fields)
         proofLogger.log(event, fields: fields)
+    }
+
+    private func logInteractionSubtitleCommitStages(
+        caseID: String,
+        totalSamples: [Double],
+        didSetSamples: [Double],
+        spliceSamples: [Double],
+        presentationSamples: [Double],
+        followUpSamples: [Double],
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        func p95(_ samples: [Double]) -> Double {
+            Self.interactionPerformancePercentile(samples.sorted(), percentile: 0.95)
+        }
+        let fields: [String: AutomationLogValue] = [
+            "case_id": .string(caseID),
+            "sample_count": .int(totalSamples.count),
+            "total_p95_ms": .double(p95(totalSamples)),
+            "did_set_p95_ms": .double(p95(didSetSamples)),
+            "timeline_splice_p95_ms": .double(p95(spliceSamples)),
+            "presentation_publish_p95_ms": .double(p95(presentationSamples)),
+            "follow_up_p95_ms": .double(p95(followUpSamples)),
+            "status": .string(didSetSamples.count == totalSamples.count ? "ok" : "incomplete")
+        ]
+        logAutomation("interaction_performance_subtitle_commit_stages", fields: fields)
+        proofLogger.log("interaction_performance_subtitle_commit_stages", fields: fields)
     }
 
     private static func interactionPerformanceElapsedMS(since start: TimeInterval) -> Double {

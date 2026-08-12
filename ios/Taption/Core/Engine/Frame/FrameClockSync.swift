@@ -45,6 +45,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     private let prefixMaxUpperBound: [Int]
     private let firstEntry: Entry?
     private let lastEntry: Entry?
+    /// Monotonic high-water mark for persistent subtitle indices. Structural
+    /// edits may delete the previous maximum, but retaining the high-water mark
+    /// keeps future IDs unique without a full subtitle scan on an input frame.
+    private let maximumSegmentIndex: Int
     /// Exact sorted offsets keep ID lookups O(1) without duplicating every
     /// `Entry` (including subtitle text) in a second dictionary. Timing-only
     /// splices preserve IDs and offsets, so they can retain this map unchanged.
@@ -55,6 +59,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
               lhs.prefixMaxUpperBound == rhs.prefixMaxUpperBound,
               lhs.firstEntry == rhs.firstEntry,
               lhs.lastEntry == rhs.lastEntry,
+              lhs.maximumSegmentIndex == rhs.maximumSegmentIndex,
               lhs.sortedOffsetsByID == rhs.sortedOffsetsByID else {
             return false
         }
@@ -92,6 +97,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         var previousEntry: Entry?
         var latestEntry: Entry?
         var maxUpper = Int.min
+        var maximumSegmentIndex = 0
 
         for (sourceOrder, segment) in subtitles.enumerated() {
             let range = frameRanges[sourceOrder]
@@ -104,6 +110,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
+            maximumSegmentIndex = max(maximumSegmentIndex, entry.segmentIndex)
             // The overwhelmingly common cold-cache shape is already ordered.
             // Build its ID and prefix sidecars in this same cache-hot pass;
             // previously both required another complete walk over entries.
@@ -150,6 +157,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         lastEntry = latestEntry
 
+        self.maximumSegmentIndex = maximumSegmentIndex
         sortedOffsetsByID = offsetMap
     }
 
@@ -303,6 +311,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             prefixMaxUpperBound: prefix,
             firstEntry: sortedEntries.first,
             lastEntry: resolvedLastEntry,
+            maximumSegmentIndex: max(
+                maximumSegmentIndex,
+                replacements.map(\.segmentIndex).max() ?? 0
+            ),
             sortedOffsetsByID: offsetMap
         )
     }
@@ -328,8 +340,40 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let prefixCount = replacingOffsets.lowerBound
-        var entries = Array(entriesByLowerBound[0..<prefixCount])
-        entries.reserveCapacity(prefixCount + newSegments.count + suffixSegments.count)
+        let resultCount = prefixCount + newSegments.count + suffixSegments.count
+        // Allocate each result buffer at its final size before copying the
+        // retained prefix. Building an exact-size prefix Array and then growing
+        // it to the document size copied the first half of both dense indexes a
+        // second time on every middle split/delete commit.
+        var entries: [Entry] = []
+        entries.reserveCapacity(resultCount)
+        entries.append(contentsOf: entriesByLowerBound[..<prefixCount])
+        var prefix: [Int] = []
+        prefix.reserveCapacity(resultCount)
+        prefix.append(contentsOf: prefixMaxUpperBound[..<prefixCount])
+        var maxUpper = prefixCount > 0 ? prefix[prefixCount - 1] : Int.min
+        var resolvedMaximumSegmentIndex = maximumSegmentIndex
+        let countDelta = newSegments.count - replacingOffsets.count
+        // `Dictionary.mapValues` preserves the existing hash table while
+        // shifting suffix offsets in one dense pass. Mutating every suffix key
+        // separately forced a full COW table copy plus O(tail) UUID rehashes on
+        // each split/delete input frame.
+        var offsetMap = sortedOffsetsByID.mapValues { previousOffset in
+            previousOffset >= replacingOffsets.upperBound
+                ? previousOffset + countDelta
+                : previousOffset
+        }
+        var removedFirstIDs: [UUID] = []
+        removedFirstIDs.reserveCapacity(replacingOffsets.count)
+        for previous in entriesByLowerBound[replacingOffsets] {
+            if offsetMap[previous.id] == previous.sourceOrder {
+                offsetMap.removeValue(forKey: previous.id)
+                removedFirstIDs.append(previous.id)
+            }
+        }
+        let previousLastOffset = lastEntry.flatMap { sortedOffsetsByID[$0.id] }
+        var resolvedLastEntry = previousLastOffset.map { $0 < prefixCount }
+            == true ? lastEntry : nil
         for segment in newSegments {
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
             let entry = Entry(
@@ -341,6 +385,22 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
+            resolvedMaximumSegmentIndex = max(
+                resolvedMaximumSegmentIndex,
+                entry.segmentIndex
+            )
+            maxUpper = max(maxUpper, entry.upperBound)
+            prefix.append(maxUpper)
+            if offsetMap[entry.id].map({ $0 <= entry.sourceOrder }) != true {
+                offsetMap[entry.id] = entry.sourceOrder
+            }
+            if let currentLatest = resolvedLastEntry {
+                if Self.latestEndOrder(currentLatest, entry) {
+                    resolvedLastEntry = entry
+                }
+            } else {
+                resolvedLastEntry = entry
+            }
         }
         let previousSuffix = entriesByLowerBound[replacingOffsets.upperBound...]
         for (segment, previous) in zip(suffixSegments, previousSuffix) {
@@ -361,6 +421,15 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
+            maxUpper = max(maxUpper, entry.upperBound)
+            prefix.append(maxUpper)
+            if let currentLatest = resolvedLastEntry {
+                if Self.latestEndOrder(currentLatest, entry) {
+                    resolvedLastEntry = entry
+                }
+            } else {
+                resolvedLastEntry = entry
+            }
         }
         // The preserved prefix and suffix are already ordered. Validate only
         // the rebuilt middle plus its two joins.
@@ -375,25 +444,28 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 return nil
             }
         }
-        var prefix = Array(prefixMaxUpperBound[0..<prefixCount])
-        prefix.reserveCapacity(entries.count)
-        var maxUpper = prefixCount > 0 ? prefix[prefixCount - 1] : Int.min
-        for position in prefixCount..<entries.count {
-            maxUpper = max(maxUpper, entries[position].upperBound)
-            prefix.append(maxUpper)
+        if let previousLastOffset,
+           replacingOffsets.contains(previousLastOffset) {
+            // The unique maximum was removed. This uncommon end-of-document
+            // replacement needs one exact fallback scan; middle edits retain
+            // the old maximum in their suffix and finish in the append pass.
+            resolvedLastEntry = entries.max(by: Self.latestEndOrder)
         }
-        var offsetMap: [UUID: Int] = [:]
-        offsetMap.reserveCapacity(entries.count)
-        for (offset, entry) in entries.enumerated() {
-            if offsetMap[entry.id] == nil {
-                offsetMap[entry.id] = offset
+        // If the removed range owned the first occurrence of a legacy duplicate
+        // ID and no replacement reused it, restore the first surviving offset.
+        // This is bounded by replacement width and avoids hashing every suffix
+        // entry on the normal unique-ID path.
+        for removedID in removedFirstIDs where offsetMap[removedID] == nil {
+            if let survivingOffset = entries.firstIndex(where: { $0.id == removedID }) {
+                offsetMap[removedID] = survivingOffset
             }
         }
         return FrameClockSegmentIndex(
             entriesByLowerBound: entries,
             prefixMaxUpperBound: prefix,
             firstEntry: entries.first,
-            lastEntry: entries.max(by: Self.latestEndOrder),
+            lastEntry: resolvedLastEntry,
+            maximumSegmentIndex: resolvedMaximumSegmentIndex,
             sortedOffsetsByID: offsetMap
         )
     }
@@ -403,12 +475,14 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         prefixMaxUpperBound: [Int],
         firstEntry: Entry?,
         lastEntry: Entry?,
+        maximumSegmentIndex: Int,
         sortedOffsetsByID: [UUID: Int]
     ) {
         self.entriesByLowerBound = entriesByLowerBound
         self.prefixMaxUpperBound = prefixMaxUpperBound
         self.firstEntry = firstEntry
         self.lastEntry = lastEntry
+        self.maximumSegmentIndex = maximumSegmentIndex
         self.sortedOffsetsByID = sortedOffsetsByID
     }
 
@@ -434,6 +508,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             prefixMaxUpperBound: prefixMaxUpperBound,
             firstEntry: firstEntry?.id == segmentID ? replacement : firstEntry,
             lastEntry: lastEntry?.id == segmentID ? replacement : lastEntry,
+            maximumSegmentIndex: maximumSegmentIndex,
             sortedOffsetsByID: sortedOffsetsByID
         )
     }
@@ -446,12 +521,82 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         entriesByLowerBound.count
     }
 
+    @inline(__always)
+    func nextPersistentSegmentIndex() -> Int {
+        maximumSegmentIndex == Int.max ? Int.max : maximumSegmentIndex + 1
+    }
+
     func activeSegmentID(currentFrame: Int) -> UUID? {
         activeEntry(currentFrame: currentFrame)?.id
     }
 
     func activeSegmentProjection(currentFrame: Int) -> FrameClockSegmentProjection? {
         activeEntry(currentFrame: currentFrame)?.projection
+    }
+
+    /// Returns the same timeline-navigation focus as the legacy full-array
+    /// scan, using the resident frame index. The common containing/gap paths
+    /// are O(log n); no subtitle sort or frame-range projection is rebuilt on
+    /// a scrub-release input frame.
+    func focusedSegmentID(
+        currentFrame: Int,
+        allowEdgeFallback: Bool = true
+    ) -> UUID? {
+        guard let firstEntry,
+              let finalEntry = entriesByLowerBound.last else {
+            return nil
+        }
+
+        let frame = max(0, currentFrame)
+        if frame < firstEntry.lowerBound {
+            return allowEdgeFallback ? firstEntry.id : nil
+        }
+        // Preserve SubtitleTimelineNavigationFocus's historical edge rule:
+        // the final row in start order owns frames beyond its end even when an
+        // earlier overlapping row happens to extend farther.
+        if frame >= finalEntry.upperBound {
+            return allowEdgeFallback ? finalEntry.id : nil
+        }
+        if let active = activeEntry(currentFrame: frame) {
+            return active.id
+        }
+
+        let rightOffset = upperBound(forLowerBound: frame)
+        let rightEntry = rightOffset < entriesByLowerBound.count
+            ? entriesByLowerBound[rightOffset]
+            : nil
+
+        var leftEntry: Entry?
+        if rightOffset > 0 {
+            let maxUpper = prefixMaxUpperBound[rightOffset - 1]
+            // Prefix maxima are monotonic. Their lower bound is the first row
+            // that reached this ending frame, which is also the legacy scan's
+            // winner when multiple left rows are equally near.
+            var low = 0
+            var high = rightOffset
+            while low < high {
+                let middle = (low + high) >> 1
+                if prefixMaxUpperBound[middle] < maxUpper {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
+            }
+            leftEntry = entriesByLowerBound[low]
+        }
+
+        switch (leftEntry, rightEntry) {
+        case let (left?, right?):
+            let leftDistance = frame - max(left.lowerBound, left.upperBound - 1)
+            let rightDistance = right.lowerBound - frame
+            return leftDistance <= rightDistance ? left.id : right.id
+        case let (left?, nil):
+            return left.id
+        case let (nil, right?):
+            return right.id
+        case (nil, nil):
+            return nil
+        }
     }
 
     func segment(id: UUID) -> SubtitleSegment? {
@@ -469,6 +614,17 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     /// Exact positional lookup in the ordered storage.
     func sortedOffset(id: UUID) -> Int? {
         sortedOffsetsByID[id]
+    }
+
+    /// Canonical source-array offset for an ID. Unlike `sortedOffset`, this
+    /// remains correct for a legacy document whose source order is not start-
+    /// time order.
+    func sourceOffset(id: UUID) -> Int? {
+        guard let sortedOffset = sortedOffsetsByID[id],
+              entriesByLowerBound.indices.contains(sortedOffset) else {
+            return nil
+        }
+        return entriesByLowerBound[sortedOffset].sourceOrder
     }
 
     private func activeEntry(currentFrame: Int) -> Entry? {

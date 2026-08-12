@@ -99,6 +99,18 @@ extension ContentViewModel {
     }
 
     func subtitleIndex(for segmentID: UUID) -> Int? {
+        if let cache = subtitleIndexByIDCache,
+           cache.signature == subtitleSourceRevision {
+            return cache.indexByID[segmentID]
+        }
+        if let timelineCache,
+           timelineCache.signature.sourceFingerprint == subtitleSourceRevision,
+           let sourceOffset = timelineCache.displayedSubtitleFrameIndex
+            .sourceOffset(id: segmentID),
+           subtitles.indices.contains(sourceOffset),
+           subtitles[sourceOffset].id == segmentID {
+            return sourceOffset
+        }
         return resolvedSubtitleIndexByIDCache().indexByID[segmentID]
     }
 
@@ -320,15 +332,16 @@ extension ContentViewModel {
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
-        subtitleEditHistoryFocusTarget = nil
+        if subtitleEditHistoryFocusTarget != nil {
+            subtitleEditHistoryFocusTarget = nil
+        }
         refreshSubtitleUnsavedChanges()
     }
 
     func registerSubtitleEdit(
         before: [SubtitleSegment],
         beforeRange: Range<Int>,
-        afterRange: Range<Int>,
-        afterIndexByID: [UUID: Int]? = nil
+        afterRange: Range<Int>
     ) {
         // The reprojection can renumber/reorder rows beyond the edited range,
         // so the range-splice fast path is only sound for legacy documents.
@@ -356,15 +369,69 @@ extension ContentViewModel {
         if canRedoSubtitleEdit != nextCanRedo {
             canRedoSubtitleEdit = nextCanRedo
         }
-        subtitleEditHistoryFocusTarget = nil
-        var changedSegmentIDs = Set(before[beforeRange.clamped(to: before.indices)].map(\.id))
-        changedSegmentIDs.formUnion(
-            subtitles[afterRange.clamped(to: subtitles.indices)].map(\.id)
-        )
+        if subtitleEditHistoryFocusTarget != nil {
+            subtitleEditHistoryFocusTarget = nil
+        }
         refreshSubtitleUnsavedChanges(
-            changedSegmentIDs: changedSegmentIDs,
-            indexByID: afterIndexByID
+            before: before,
+            beforeRange: beforeRange,
+            afterRange: afterRange
         )
+    }
+
+    /// Bounded structural registration for callers that already own the exact
+    /// replacement rows. Keeping only those rows across the document commit
+    /// reduces split/delete live-array ownership without changing undo or dirty
+    /// publication semantics.
+    func registerSubtitleEdit(
+        before: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        inserted: [SubtitleSegment]
+    ) {
+        if usesSourceSubtitleStructure,
+           latestSourceSubtitleProjection != nil {
+            registerSubtitleEdit(before: before)
+            return
+        }
+        let afterRange = beforeRange.lowerBound..<(beforeRange.lowerBound + inserted.count)
+        guard beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count,
+              afterRange.upperBound <= subtitles.count,
+              subtitles[afterRange].elementsEqual(inserted) else {
+            registerSubtitleEdit(before: before)
+            return
+        }
+        syncWhisperProgressiveProtectedRanges(
+            afterUserEditFrom: before,
+            beforeRange: beforeRange,
+            afterRange: afterRange
+        )
+        subtitleEditHistory.registerChange(
+            before: before,
+            beforeRange: beforeRange,
+            inserted: inserted
+        )
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo {
+            canUndoSubtitleEdit = nextCanUndo
+        }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo {
+            canRedoSubtitleEdit = nextCanRedo
+        }
+        if subtitleEditHistoryFocusTarget != nil {
+            subtitleEditHistoryFocusTarget = nil
+        }
+        let nextChanges = savedSubtitleBaseline.changes(
+            from: before,
+            updating: unsavedSubtitleChanges,
+            beforeRange: beforeRange,
+            inserted: inserted
+        )
+        if unsavedSubtitleChanges != nextChanges {
+            unsavedSubtitleChanges = nextChanges
+        }
+        scheduleAutosaveBackupIfNeeded()
     }
 
     func registerSubtitleEdit(
@@ -479,14 +546,35 @@ extension ContentViewModel {
         changedSegmentIDs: Set<UUID>,
         indexByID: [UUID: Int]? = nil
     ) {
-        unsavedSubtitleChanges = savedSubtitleBaseline.changes(
+        let nextChanges = savedSubtitleBaseline.changes(
             in: subtitles,
             updating: unsavedSubtitleChanges,
             changedSegmentIDs: changedSegmentIDs,
             indexByID: indexByID
         )
+        if unsavedSubtitleChanges != nextChanges {
+            unsavedSubtitleChanges = nextChanges
+        }
         // A subtitle-only edit cannot change these independent dirty axes.
         // Preserve their already-published values and only reschedule backup.
+        scheduleAutosaveBackupIfNeeded()
+    }
+
+    private func refreshSubtitleUnsavedChanges(
+        before: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>
+    ) {
+        let nextChanges = savedSubtitleBaseline.changes(
+            from: before,
+            to: subtitles,
+            updating: unsavedSubtitleChanges,
+            beforeRange: beforeRange,
+            afterRange: afterRange
+        )
+        if unsavedSubtitleChanges != nextChanges {
+            unsavedSubtitleChanges = nextChanges
+        }
         scheduleAutosaveBackupIfNeeded()
     }
 
@@ -539,6 +627,12 @@ extension ContentViewModel {
     /// save/export time; interactive insert/delete/split must not rewrite every
     /// unchanged row merely to close an index gap.
     func nextSubtitlePersistentIndex(in segments: [SubtitleSegment]? = nil) -> Int {
+        if segments == nil,
+           !subtitles.isEmpty,
+           let timelineCache,
+           timelineCache.signature.sourceFingerprint == subtitleSourceRevision {
+            return timelineCache.displayedSubtitleFrameIndex.nextPersistentSegmentIndex()
+        }
         let source = segments ?? subtitles
         var maximumIndex = 0
         for segment in source where segment.index > maximumIndex {

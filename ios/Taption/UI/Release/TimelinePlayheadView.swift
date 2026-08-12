@@ -520,7 +520,11 @@ struct PlayheadUnifiedOverlayView: View {
     ) {
         guard showTime,
               PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
-                isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+                    || TimelineInputFramePresentationTransaction.shared
+                        .activeGeneration != nil
               ) else {
             return
         }
@@ -1445,7 +1449,11 @@ struct PlayheadInteractiveSliceOverlay: View {
     ) {
         guard !isPlaying,
               PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
-                isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                isInteractionActive:
+                    BackgroundAnalysisInteractionGate.shared
+                        .isInteractionActive
+                    || TimelineInputFramePresentationTransaction.shared
+                        .activeGeneration != nil
               ),
               let anchor else {
             return

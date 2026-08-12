@@ -343,6 +343,37 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.proposedEndFrame == 120)
     }
 
+    @Test func contextBackedPreSnappedMergeProposalPreservesCoveredRowOrder() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let current = SubtitleSegment(index: 3, start: 2.0, end: 4.0, text: "Current")
+        let rows = [first, second, current]
+        let context = SubtitleBoundaryAdjustment.dragContext(
+            from: rows,
+            fps: 30,
+            totalFrames: 150
+        )
+
+        let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: rows,
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdge,
+            targetFrame: 0,
+            fps: 30,
+            totalFrames: 150,
+            dragContext: context,
+            realRowsContext: context,
+            enableMagnetSnapping: true,
+            targetFrameIsAlreadySnapped: true
+        )
+
+        #expect(proposal?.coveredSegmentIDs == [first.id, second.id])
+        #expect(proposal?.selectedSegmentIDs == [first.id, second.id, current.id])
+        #expect(proposal?.proposedStartFrame == 0)
+        #expect(proposal?.proposedEndFrame == 120)
+    }
+
     @Test func subtitleMergeProposalBecomesMergeOnlyForBlankManualAddRow() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let blankAddRow = SubtitleSegment(

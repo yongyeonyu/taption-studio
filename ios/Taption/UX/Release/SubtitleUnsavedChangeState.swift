@@ -180,6 +180,145 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             metadataChangedIDs: metadataChangedIDs
         )
     }
+
+    /// Applies one exact structural splice without materializing a UUID set,
+    /// index dictionary, filtered subtitle array or compact-map result. The
+    /// commit owner already knows both ranges; walking those one-to-three rows
+    /// directly keeps dirty-state publication inside the input callback while
+    /// removing several small tail-latency allocations.
+    func changes(
+        from before: [SubtitleSegment],
+        to after: [SubtitleSegment],
+        updating previous: SubtitleUnsavedChangeSet,
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>,
+        timingTolerance: TimeInterval = 0.0005
+    ) -> SubtitleUnsavedChangeSet {
+        guard beforeRange.lowerBound == afterRange.lowerBound,
+              beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count,
+              afterRange.upperBound <= after.count else {
+            return changes(in: after, timingTolerance: timingTolerance)
+        }
+        let boundedBeforeRange = beforeRange.clamped(to: before.indices)
+        let boundedAfterRange = afterRange.clamped(to: after.indices)
+        var timingChangedIDs = previous.timingChangedIDs
+        var timingHighlightedIDs = previous.timingHighlightedIDs
+        var textChangedIDs = previous.textChangedIDs
+        var metadataChangedIDs = previous.metadataChangedIDs
+
+        for segment in before[boundedBeforeRange] {
+            timingChangedIDs.remove(segment.id)
+            timingHighlightedIDs.remove(segment.id)
+            textChangedIDs.remove(segment.id)
+            metadataChangedIDs.remove(segment.id)
+        }
+        for segment in after[boundedAfterRange] {
+            timingChangedIDs.remove(segment.id)
+            timingHighlightedIDs.remove(segment.id)
+            textChangedIDs.remove(segment.id)
+            metadataChangedIDs.remove(segment.id)
+        }
+
+        let tolerance = max(0, timingTolerance)
+        for segment in after[boundedAfterRange] where !segment.isGap {
+            guard let baseline = snapshotsByID[segment.id] else {
+                timingChangedIDs.insert(segment.id)
+                timingHighlightedIDs.insert(segment.id)
+                textChangedIDs.insert(segment.id)
+                continue
+            }
+            if abs(segment.start - baseline.start) > tolerance
+                || abs(segment.end - baseline.end) > tolerance {
+                timingChangedIDs.insert(segment.id)
+            }
+            let baselineDuration = baseline.end - baseline.start
+            let currentDuration = segment.end - segment.start
+            if abs(currentDuration - baselineDuration) > tolerance {
+                timingHighlightedIDs.insert(segment.id)
+            }
+            if segment.text != baseline.text {
+                textChangedIDs.insert(segment.id)
+            }
+            if segment.speaker != baseline.speaker
+                || segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                metadataChangedIDs.insert(segment.id)
+            }
+        }
+
+        return SubtitleUnsavedChangeSet(
+            timingChangedIDs: timingChangedIDs,
+            timingHighlightedIDs: timingHighlightedIDs,
+            textChangedIDs: textChangedIDs,
+            metadataChangedIDs: metadataChangedIDs
+        )
+    }
+
+    /// Equivalent bounded dirty-state update when the structural owner already
+    /// retains the inserted rows and has released its full post-edit buffer.
+    func changes(
+        from before: [SubtitleSegment],
+        updating previous: SubtitleUnsavedChangeSet,
+        beforeRange: Range<Int>,
+        inserted: [SubtitleSegment],
+        timingTolerance: TimeInterval = 0.0005
+    ) -> SubtitleUnsavedChangeSet {
+        guard beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count else {
+            return previous
+        }
+        let boundedBeforeRange = beforeRange.clamped(to: before.indices)
+        var timingChangedIDs = previous.timingChangedIDs
+        var timingHighlightedIDs = previous.timingHighlightedIDs
+        var textChangedIDs = previous.textChangedIDs
+        var metadataChangedIDs = previous.metadataChangedIDs
+
+        for segment in before[boundedBeforeRange] {
+            timingChangedIDs.remove(segment.id)
+            timingHighlightedIDs.remove(segment.id)
+            textChangedIDs.remove(segment.id)
+            metadataChangedIDs.remove(segment.id)
+        }
+        for segment in inserted {
+            timingChangedIDs.remove(segment.id)
+            timingHighlightedIDs.remove(segment.id)
+            textChangedIDs.remove(segment.id)
+            metadataChangedIDs.remove(segment.id)
+        }
+
+        let tolerance = max(0, timingTolerance)
+        for segment in inserted where !segment.isGap {
+            guard let baseline = snapshotsByID[segment.id] else {
+                timingChangedIDs.insert(segment.id)
+                timingHighlightedIDs.insert(segment.id)
+                textChangedIDs.insert(segment.id)
+                continue
+            }
+            if abs(segment.start - baseline.start) > tolerance
+                || abs(segment.end - baseline.end) > tolerance {
+                timingChangedIDs.insert(segment.id)
+            }
+            let baselineDuration = baseline.end - baseline.start
+            let currentDuration = segment.end - segment.start
+            if abs(currentDuration - baselineDuration) > tolerance {
+                timingHighlightedIDs.insert(segment.id)
+            }
+            if segment.text != baseline.text {
+                textChangedIDs.insert(segment.id)
+            }
+            if segment.speaker != baseline.speaker
+                || segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                metadataChangedIDs.insert(segment.id)
+            }
+        }
+
+        return SubtitleUnsavedChangeSet(
+            timingChangedIDs: timingChangedIDs,
+            timingHighlightedIDs: timingHighlightedIDs,
+            textChangedIDs: textChangedIDs,
+            metadataChangedIDs: metadataChangedIDs
+        )
+    }
 }
 
 private struct SubtitleSavedChangeSnapshot: Equatable, Sendable {

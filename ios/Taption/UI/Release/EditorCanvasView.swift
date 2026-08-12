@@ -81,6 +81,7 @@ struct EditorCanvasView: View {
     let hasUnsavedPersistenceMetadataChanges: Bool
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
+    var nleTimelineClipsRevision: Int = 0
     let isHomeScreen: Bool
     let recentProjects: [RecentProjectEntry]
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?

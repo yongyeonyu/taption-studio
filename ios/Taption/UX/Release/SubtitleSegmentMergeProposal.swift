@@ -120,7 +120,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         dragContext: SubtitleBoundaryDragContext? = nil,
         realRowsContext: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        targetFrameIsAlreadySnapped: Bool = false
     ) -> SubtitleSegmentMergeProposal? {
         resolveForDrag(
             from: subtitles,
@@ -133,7 +134,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             dragContext: dragContext,
             realRowsContext: realRowsContext,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            targetFrameIsAlreadySnapped: targetFrameIsAlreadySnapped
         )
     }
 
@@ -148,7 +150,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         dragContext: SubtitleBoundaryDragContext? = nil,
         realRowsContext: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        targetFrameIsAlreadySnapped: Bool = false
     ) -> SubtitleSegmentMergeProposal? {
         switch behavior {
         case .singleEdgeMove, .diamondMove:
@@ -167,11 +170,10 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 sourceRows = allSourceRows
                 resolvedRealRowsContext = dragContext
             }
-            // Boundary dragging only needs the resulting frame ranges to decide
-            // which neighboring rows are covered. Avoid materializing and copying
-            // every subtitle into `previewSubtitles` on every finger update; the
-            // confirmed action applies the proposal to the full source once.
-            let previewRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+            // The drag policy already exposes a sparse overlay. Consuming its
+            // deleted IDs directly avoids copying the complete frame map and
+            // rescanning every subtitle on each input sample.
+            let adjustment = SubtitleBoundaryAdjustment.resolvedFrameAdjustment(
                 from: sourceRows,
                 segmentID: segmentID,
                 edge: edge,
@@ -180,12 +182,47 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 totalFrames: totalFrames,
                 behavior: behavior,
                 context: resolvedRealRowsContext,
-                enableMagnetSnapping: enableMagnetSnapping,
+                enableMagnetSnapping: enableMagnetSnapping && !targetFrameIsAlreadySnapped,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            let coveredSegmentIDs = sourceRows
-                .map(\.id)
-                .filter { $0 != segmentID && previewRanges[$0] == nil }
+            let coveredSegmentIDs: [UUID]
+            let selectedSegmentIDs: [UUID]
+            let selectedSegments: [SubtitleSegment]
+            if let context = resolvedRealRowsContext,
+               let keepIndex = context.rowIndexByID[segmentID],
+               context.rows.indices.contains(keepIndex) {
+                var coveredRows: [SubtitleSegment] = []
+                switch edge {
+                case .start:
+                    var index = keepIndex - 1
+                    while index >= 0,
+                          adjustment.deletedIDs.contains(context.rows[index].id) {
+                        coveredRows.append(context.rows[index])
+                        index -= 1
+                    }
+                    coveredRows.reverse()
+                    selectedSegments = coveredRows + [context.rows[keepIndex]]
+                case .end:
+                    var index = keepIndex + 1
+                    while context.rows.indices.contains(index),
+                          adjustment.deletedIDs.contains(context.rows[index].id) {
+                        coveredRows.append(context.rows[index])
+                        index += 1
+                    }
+                    selectedSegments = [context.rows[keepIndex]] + coveredRows
+                }
+                coveredSegmentIDs = coveredRows.map(\.id)
+                selectedSegmentIDs = selectedSegments.map(\.id)
+            } else {
+                coveredSegmentIDs = sourceRows.compactMap { row in
+                    adjustment.deletedIDs.contains(row.id) ? row.id : nil
+                }
+                let coveredIDSet = Set(coveredSegmentIDs)
+                selectedSegments = sourceRows.filter {
+                    $0.id == segmentID || coveredIDSet.contains($0.id)
+                }
+                selectedSegmentIDs = selectedSegments.map(\.id)
+            }
             // STRICT OVERWRITE CONTRACT: a silence row may suppress the
             // boundary-only gap-close snap, but it must never suppress a
             // proposal after a real subtitle is fully covered. The gesture
@@ -193,15 +230,10 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             // Returning nil at this point lets `adjustedRows` silently remove
             // the covered real segment with no Merge/Overwrite/Delete popup.
             guard !coveredSegmentIDs.isEmpty,
-                  let keepRange = previewRanges[segmentID] else {
+                  let keepRange = adjustment.changedRanges[segmentID]
+                    ?? resolvedRealRowsContext?.ranges[segmentID] else {
                 return nil
             }
-            let coveredIDSet = Set(coveredSegmentIDs)
-            let selectedSegmentIDs = sourceRows
-                .map(\.id)
-                .filter { $0 == segmentID || coveredIDSet.contains($0) }
-            let selectedIDSet = Set(selectedSegmentIDs)
-            let selectedSegments = sourceRows.filter { selectedIDSet.contains($0.id) }
             return SubtitleSegmentMergeProposal(
                 leftSegmentID: selectedSegmentIDs.first ?? segmentID,
                 rightSegmentID: selectedSegmentIDs.last ?? segmentID,
