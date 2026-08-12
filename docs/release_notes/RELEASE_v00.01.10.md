@@ -25,11 +25,15 @@
 
 ## Evidence status
 
+- Candidate app revision: `de1ebd91018a0e69bf05992ac2055f5ee565404c`.
 - `TaptionBottomMenuKit` package tests: `7/7 PASS`.
 - Focused simulator menu, routing and version-checkpoint tests:
   `84/84 PASS` with the zero-execution gate also passing.
-- Documentation, version checkpoint, Release build, connected-device install,
-  launch and installed version/build readback are rerun from the clean candidate
-  before the handoff verdict.
-- Direct physical tapping of every bottom-menu destination remains a separate
-  device-observation gate unless a connected-device UI lane executes it.
+- Version and documentation validation, signed Release build, connected-device
+  install, launch and installed version/build readback: `PASS`.
+- Final installed target: iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2
+  (`23F84`), `com.taption.studio`, `00.01.10 (111)`.
+- Connected-device menu UI automation did not execute: the XCUITest runner
+  timed out while enabling automation mode on two attempts. Direct physical
+  tapping of every bottom-menu destination therefore remains unproved and is
+  not classified as PASS.
