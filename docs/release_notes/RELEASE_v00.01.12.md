@@ -26,15 +26,20 @@
 
 ## Evidence status
 
-- Candidate app revision: the source/version commit containing this note; its
-  exact SHA is recorded immediately after that commit is created.
+- Installed candidate revision:
+  `4418499741787e9b6f160f97b2487892fbc77ae6`.
 - Package tests: Core `99/99`, Speech `7/7`, Theme `9/9`, Bottom Menu `8/8`
   PASS (`123/123` total).
 - Focused simulator global-canvas, STT2, theme and boundary-policy tests:
   `58/58 PASS`.
 - STT2 regional catalog audit: `PASS`; accepted regional slots remain `0`.
 - Version, documentation and localization validation: `PASS`.
-- Signed Release build, wired iPad install, launch and version/build readback:
-  pending.
+- Signed Release build and strict code-signature verification: `PASS`.
+- Wired install and launch on iPad Pro (12.9-inch) (6th generation), iPadOS
+  26.5.2 (`23F84`): `PASS`.
+- Installed app readback: `com.taption.studio`, `00.01.12 (113)`; embedded
+  provenance SHA matches the installed candidate revision: `PASS`.
+- Current-session device log readback contains fresh `app_launched` events for
+  `00.01.12 (113)`: `PASS`.
 - Physical global-canvas edge rendering and recognition behavior remain
   unproved until observed on the installed candidate.
