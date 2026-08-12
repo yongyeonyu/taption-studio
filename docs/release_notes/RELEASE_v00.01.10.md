@@ -7,7 +7,7 @@
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
 - Cut-analysis runtime: `TaptionCutAnalysisRuntimeV1_1`
 - Avatar policy package: `TaptionAvatarPolicy 01.00.00`
-- Bottom-menu policy package: `TaptionBottomMenuKit 01.00.00`
+- Bottom-menu policy package: `TaptionBottomMenuKit`
 
 ## Changes
 
