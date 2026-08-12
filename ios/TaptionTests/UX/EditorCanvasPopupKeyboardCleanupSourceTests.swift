@@ -1,4 +1,5 @@
 import Foundation
+import TaptionBottomMenuKit
 import Testing
 
 struct EditorCanvasPopupKeyboardCleanupSourceTests {
@@ -620,7 +621,28 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
         // Menu merge: `waveformVAD` is gone as a separate popup route — the VAD,
         // cut and speaker surfaces are tabs of `whisperRecognition` now, so one
-        // route covers them.
+        // route covers them. TaptionBottomMenuKit owns the UI-free route while
+        // this app adapter maps it to concrete popup state.
+        #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .settings)
+                == .popup(.settings, clearsActiveSubtitleSelectionMove: true)
+        )
+        #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .style)
+                == .popup(.subtitleStyle, clearsActiveSubtitleSelectionMove: false)
+        )
+        #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .stt)
+                == .popup(.autoCaption, clearsActiveSubtitleSelectionMove: true)
+        )
+        #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .youTubeChapters)
+                == .popup(.chapterList, clearsActiveSubtitleSelectionMove: true)
+        )
+        #expect(
+            BottomMenuActionPreparationPolicy.phoneMoreMenuPreparation
+                == .popup(.phoneMoreMenu, clearsActiveSubtitleSelectionMove: true)
+        )
         for popup in [
             "settings",
             "subtitleStyle",
@@ -628,9 +650,18 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             "chapterList",
             "phoneMoreMenu"
         ] {
-            #expect(source.contains("preserving: .\(popup)"))
             #expect(source.contains("if popup != .\(popup)"))
         }
+        for mapping in [
+            "case .settings: return .settings",
+            "case .subtitleStyle: return .subtitleStyle",
+            "case .autoCaption: return .whisperRecognition",
+            "case .chapterList: return .chapterList",
+            "case .phoneMoreMenu: return .phoneMoreMenu"
+        ] {
+            #expect(source.contains(mapping))
+        }
+        #expect(source.contains("BottomMenuActionPreparationPolicy.phoneMoreMenuPreparation"))
         #expect(!source.contains("preserving: .waveformVAD"))
         #expect(source.contains("onDismissChapterNavigationList()"))
     }

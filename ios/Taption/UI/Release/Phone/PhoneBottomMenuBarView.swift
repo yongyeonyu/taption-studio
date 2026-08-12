@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionBottomMenuKit
 
 /// Phone bottom bar, Phase 1 of the owner-approved portrait restructure
 /// (batch 2026-08-04 #10): the overflow/exit row is replaced by a tab bar —
@@ -247,32 +248,56 @@ struct PhoneBottomMenuBarView: View {
     /// target spans at least `TaptionControlMetrics.minimumTouchTargetHeight`.
     private var tabBarRow: some View {
         HStack(spacing: 2) {
+            ForEach(PhoneTabBarCatalog.tabActionIDs, id: \.rawValue) { actionID in
+                if actionID != .voice || showsVoiceMenu {
+                    phoneTabItem(actionID)
+                }
+            }
+            moreTabButton
+        }
+    }
+
+    /// The package fixes action order; this adapter keeps localized labels,
+    /// feature gates and concrete closures in the app.
+    @ViewBuilder
+    private func phoneTabItem(_ actionID: PhoneTabBarActionID) -> some View {
+        switch actionID {
+        case .openFiles:
             tabButton(
                 .openFiles,
-                title: uiText(AppUIStrings.openFilesMenuTitle, key: TabTranslationKey.file),
+                title: uiText(
+                    AppUIStrings.openFilesMenuTitle,
+                    key: TabTranslationKey.file
+                ),
                 action: onOpenFiles
             )
-            if showsVoiceMenu {
-                tabButton(
-                    .voice,
-                    title: uiText(AppUIStrings.voiceMenuTitle, key: TabTranslationKey.voice),
-                    isEnabled: isVoiceEnabled,
-                    overrideColor: voiceIndicatorColor,
-                    action: onVoice
-                )
-            }
+        case .voice:
+            tabButton(
+                .voice,
+                title: uiText(
+                    AppUIStrings.voiceMenuTitle,
+                    key: TabTranslationKey.voice
+                ),
+                isEnabled: isVoiceEnabled,
+                overrideColor: voiceIndicatorColor,
+                action: onVoice
+            )
+        case .youTubeChapters:
             tabButton(
                 .youTubeChapters,
                 title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
                 action: onShowChapterList
             )
+        case .style:
             tabButton(
                 .style,
-                title: uiText(AppUIStrings.styleMenuTitle, key: TabTranslationKey.caption),
+                title: uiText(
+                    AppUIStrings.styleMenuTitle,
+                    key: TabTranslationKey.caption
+                ),
                 action: onStyle
             )
-            // The merged 자동 자막 tab owns the analysis run indicator now that
-            // 영상 분석 is one of its tabs instead of a 더보기 row.
+        case .stt:
             tabButton(
                 .stt,
                 title: uiText(AppUIStrings.sttMenuTitle, key: TabTranslationKey.stt),
@@ -281,7 +306,10 @@ struct PhoneBottomMenuBarView: View {
                     : nil,
                 action: onSTTRecognitionMenu
             )
-            moreTabButton
+        case .openVideo, .projectExport, .projectImport, .projectOpen,
+             .save, .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
+             .luma, .exit, .settings, .help:
+            EmptyView()
         }
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionBottomMenuKit
 
 struct PadBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
@@ -281,26 +282,9 @@ struct PadBottomMenuBarView: View {
 
     private var leftMenuGroup: some View {
         HStack(spacing: 14) {
-            // Owner: leftmost-first "Home" (was rightmost "Exit"); the action
-            // still routes handleExitRequest -> the durable save-then-home path.
-            footerButton(
-                .exit,
-                AppUIStrings.editorHomeMenuTitle,
-                translationKey: MainMenuTranslationKey.home,
-                action: onExit
-            )
-            footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, translationKey: MainMenuTranslationKey.file, action: onOpenFiles)
-            footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, translationKey: MainMenuTranslationKey.video, action: onOpenVideo)
-            projectMenu
-            footerButton(
-                .save,
-                AppUIStrings.saveMenuTitle,
-                translationKey: MainMenuTranslationKey.save,
-                overrideColor: selectedMenuID == .save
-                    ? BottomMenuSavePresentation.dirtyColor()
-                    : nil,
-                action: onSaveSRT
-            )
+            ForEach(PadBottomMenuCatalog.leftItemIDs, id: \.rawValue) { itemID in
+                padMenuItem(itemID)
+            }
         }
     }
 
@@ -377,39 +361,99 @@ struct PadBottomMenuBarView: View {
 
     private var rightMenuGroup: some View {
         HStack(spacing: 14) {
-            if showsVoiceMenu {
-                footerButton(
-                    .voice,
-                    AppUIStrings.voiceMenuTitle,
-                    isEnabled: isVoiceEnabled,
-                    overrideColor: voiceIndicatorColor,
-                    showsPremiumBadge: !isPremiumActive,
-                    action: onVoice
-                )
+            ForEach(
+                PadBottomMenuCatalog.visibleRightItemIDs(
+                    showsVoiceMenu: showsVoiceMenu
+                ),
+                id: \.rawValue
+            ) { itemID in
+                padMenuItem(itemID)
             }
-            // Owner 07-29: chapters sits immediately right of 음성 and is
-            // always present — it is the only place the feature is explained,
-            // so it may not be gated on a chapter already existing.
+        }
+    }
+
+    /// Labels and concrete closures stay app-owned; the package owns which
+    /// identities appear and their order.
+    @ViewBuilder
+    private func padMenuItem(_ itemID: BottomMenuItemID) -> some View {
+        switch itemID {
+        case .exit:
+            footerButton(
+                .exit,
+                AppUIStrings.editorHomeMenuTitle,
+                translationKey: MainMenuTranslationKey.home,
+                action: onExit
+            )
+        case .openFiles:
+            footerButton(
+                .openFiles,
+                AppUIStrings.openFilesMenuTitle,
+                translationKey: MainMenuTranslationKey.file,
+                action: onOpenFiles
+            )
+        case .openVideo:
+            footerButton(
+                .openVideo,
+                AppUIStrings.openVideoMenuTitle,
+                translationKey: MainMenuTranslationKey.video,
+                action: onOpenVideo
+            )
+        case .openProject:
+            projectMenu
+        case .save:
+            footerButton(
+                .save,
+                AppUIStrings.saveMenuTitle,
+                translationKey: MainMenuTranslationKey.save,
+                overrideColor: selectedMenuID == .save
+                    ? BottomMenuSavePresentation.dirtyColor()
+                    : nil,
+                action: onSaveSRT
+            )
+        case .voice:
+            footerButton(
+                .voice,
+                AppUIStrings.voiceMenuTitle,
+                isEnabled: isVoiceEnabled,
+                overrideColor: voiceIndicatorColor,
+                showsPremiumBadge: !isPremiumActive,
+                action: onVoice
+            )
+        case .youTubeChapters:
             youTubeChaptersMenu
+        case .style:
             footerButton(
                 .style,
                 AppUIStrings.styleMenuTitle,
                 translationKey: MainMenuTranslationKey.caption,
                 action: onStyle
             )
-            // One entry named 자동 자막. It carries the recognition progress it
-            // always did, plus the clip-analysis progress the retired 영상 분석
-            // button used to show, because both now start from this menu.
+        case .stt:
             STTRecognitionMenuButton(
                 state: whisperRecognitionMenuState,
                 showsSTT2CandidateControls: showsSTT2CandidateControls,
                 selectedMenuID: selectedMenuID,
-                showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
+                showsInlineProgress: BottomMenuProgressPresentation
+                    .showsInlineSTTProgress(isPhone: false),
                 clipAnalysisProgress: clipAnalysisProgress,
                 onPresentMenu: onSTTRecognitionMenu
             )
-            footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
-            footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
+        case .settings:
+            footerButton(
+                .settings,
+                AppUIStrings.settingsMenuTitle,
+                translationKey: MainMenuTranslationKey.settings,
+                action: onSettings
+            )
+        case .help:
+            footerButton(
+                .help,
+                AppUIStrings.helpMenuTitle,
+                translationKey: MainMenuTranslationKey.help,
+                action: onHelp
+            )
+        case .fcpxml, .luma:
+            EmptyView()
         }
     }
 

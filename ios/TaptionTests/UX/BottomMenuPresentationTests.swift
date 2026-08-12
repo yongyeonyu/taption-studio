@@ -1,4 +1,5 @@
 import Foundation
+import TaptionBottomMenuKit
 import TaptionCoreEngine
 import Testing
 @testable import Taption

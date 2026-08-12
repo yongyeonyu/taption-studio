@@ -1,6 +1,7 @@
 import AVKit
 import GameController
 import SwiftUI
+import TaptionBottomMenuKit
 import TaptionCoreEngine
 
 nonisolated struct BetaDeviceTestEditModeProbeEvidence: Sendable {
@@ -752,31 +753,20 @@ struct EditorCanvasView: View {
     }
 
     var bottomMenuSelectionID: BottomMenuItemID? {
-        if hasUnsavedPersistenceMetadataChanges {
-            return .save
-        }
-        if isEditorSettingsPopupPresented {
-            return .settings
-        }
-        if isProjectMenuPopupPresented {
-            return .openProject
-        }
-        if isSubtitleStylePopupPresented {
-            return .style
-        }
-        if isWhisperRecognitionPopupPresented {
-            return .stt
-        }
-        if isChapterNavigationListPresented {
-            return .youTubeChapters
-        }
-        if voiceScriptState.isActive
-            || voiceInputSpeechSessionState != nil
-            || isVoiceInputPanelPresented
-            || voiceInputBoundaryStartFrame != nil {
-            return .voice
-        }
-        return nil
+        BottomMenuSelectionPolicy.selectedItemID(
+            for: BottomMenuSelectionState(
+                hasUnsavedChanges: hasUnsavedPersistenceMetadataChanges,
+                isSettingsPresented: isEditorSettingsPopupPresented,
+                isProjectMenuPresented: isProjectMenuPopupPresented,
+                isSubtitleStylePresented: isSubtitleStylePopupPresented,
+                isAutoCaptionPresented: isWhisperRecognitionPopupPresented,
+                isChapterListPresented: isChapterNavigationListPresented,
+                isVoiceActive: voiceScriptState.isActive
+                    || voiceInputSpeechSessionState != nil
+                    || isVoiceInputPanelPresented
+                    || voiceInputBoundaryStartFrame != nil
+            )
+        )
     }
 
     var body: some View {

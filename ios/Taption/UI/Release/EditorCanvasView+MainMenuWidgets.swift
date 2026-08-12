@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import TaptionBottomMenuKit
 import UIKit
 
 private enum EditorMainMenuPopup: Equatable {
@@ -69,11 +70,11 @@ extension EditorCanvasView {
             statusMessage: statusMessage,
             isPortraitMode: editorUIMode?.isPortrait == true,
             onOpenFiles: {
-                prepareBottomMenuNavigationAction()
+                prepareBottomMenuAction(.openFiles)
                 onOpenFiles()
             },
             onOpenVideo: {
-                prepareBottomMenuNavigationAction()
+                prepareBottomMenuAction(.openVideo)
                 onOpenVideo()
             },
             onOpenProjectFile: {
@@ -82,10 +83,7 @@ extension EditorCanvasView {
             },
             onProjectMenuPopup: {
                 prepareNonTextPopupPresentation("project_menu")
-                prepareBottomMenuPopupAction(
-                    preserving: .projectMenu,
-                    clearsActiveSubtitleSelectionMove: true
-                )
+                prepareBottomMenuAction(.openProject)
                 isProjectMenuPopupPresented = true
             },
             onImportProjectFile: {
@@ -100,10 +98,7 @@ extension EditorCanvasView {
             showsSTT2CandidateControls: showsSTT2CandidateControls,
             onSTTRecognitionMenu: {
                 prepareNonTextPopupPresentation("stt_recognition")
-                prepareBottomMenuPopupAction(
-                    preserving: .whisperRecognition,
-                    clearsActiveSubtitleSelectionMove: true
-                )
+                prepareBottomMenuAction(.stt)
                 onPrewarmWhisperRecognitionModel()
                 autoCaptionMenuInitialTab = .autoCaption
                 isWhisperRecognitionPopupPresented = true
@@ -120,13 +115,13 @@ extension EditorCanvasView {
                 clipAnalysisProgress: clipAnalysisProgress
             ),
             clipAnalysisProgress: clipAnalysisProgress,
-            onVoice: handlePrimaryVoiceToolbarAction,
+            onVoice: {
+                prepareBottomMenuAction(.voice)
+                handlePrimaryVoiceToolbarAction()
+            },
             onSettings: {
                 prepareNonTextPopupPresentation("editor_settings")
-                prepareBottomMenuPopupAction(
-                    preserving: .settings,
-                    clearsActiveSubtitleSelectionMove: true
-                )
+                prepareBottomMenuAction(.settings)
                 editorSettingsInitialCategory = .control
                 onRefreshTemporaryWorkspaceUsage()
                 isEditorSettingsPopupPresented = true
@@ -217,12 +212,12 @@ extension EditorCanvasView {
                     name: .taptionCommitPendingSubtitleTextEdits,
                     object: nil
                 )
-                prepareBottomMenuNavigationAction()
+                prepareBottomMenuAction(.save)
                 persistCurrentTimelineWorkspace()
                 onSaveSRT()
             },
             onExportFCPXML: { mode in
-                prepareBottomMenuNavigationAction()
+                prepareBottomMenuAction(.fcpxml)
                 guard isPremiumActive else {
                     presentPremiumFeaturePrompt(.finalCutProjectExport)
                     return
@@ -231,7 +226,7 @@ extension EditorCanvasView {
                 onExportFCPXML(mode)
             },
             onExportLuma: {
-                prepareBottomMenuNavigationAction()
+                prepareBottomMenuAction(.luma)
                 guard isPremiumActive else {
                     presentPremiumFeaturePrompt(.lumaTools)
                     return
@@ -240,25 +235,18 @@ extension EditorCanvasView {
             },
             onShowChapterList: {
                 prepareNonTextPopupPresentation("chapter_list")
-                prepareBottomMenuPopupAction(
-                    preserving: .chapterList,
-                    clearsActiveSubtitleSelectionMove: true
-                )
+                prepareBottomMenuAction(.youTubeChapters)
                 onShowYouTubeChapterList()
             },
             onStyle: {
                 prepareNonTextPopupPresentation("subtitle_style")
-                prepareBottomMenuPopupAction(
-                    preserving: .subtitleStyle,
-                    clearsActiveSubtitleSelectionMove: false
-                )
+                prepareBottomMenuAction(.style)
                 isSubtitleStylePopupPresented = true
             },
             onPhoneMoreMenu: {
                 prepareNonTextPopupPresentation("phone_more_menu")
-                prepareBottomMenuPopupAction(
-                    preserving: .phoneMoreMenu,
-                    clearsActiveSubtitleSelectionMove: true
+                applyBottomMenuPreparation(
+                    BottomMenuActionPreparationPolicy.phoneMoreMenuPreparation
                 )
                 isPhoneMoreMenuPopupPresented = true
             },
@@ -274,11 +262,11 @@ extension EditorCanvasView {
             locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
             selectedMenuID: bottomMenuSelectionID,
             onHelp: {
-                prepareBottomMenuAuxiliaryAction()
+                prepareBottomMenuAction(.help)
                 onHelp()
             },
             onExit: {
-                prepareBottomMenuAuxiliaryAction()
+                prepareBottomMenuAction(.exit)
                 persistCurrentTimelineWorkspace()
                 onExit()
             }
@@ -310,6 +298,47 @@ extension EditorCanvasView {
             beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
         case .noTarget:
             break
+        }
+    }
+
+    /// TaptionBottomMenuKit owns the action class and popup-preservation rule;
+    /// this adapter performs the app-specific cleanup without moving feature
+    /// execution or popup state into the package.
+    private func prepareBottomMenuAction(_ itemID: BottomMenuItemID) {
+        applyBottomMenuPreparation(
+            BottomMenuActionPreparationPolicy.preparation(for: itemID)
+        )
+    }
+
+    private func applyBottomMenuPreparation(
+        _ preparation: BottomMenuActionPreparation
+    ) {
+        switch preparation {
+        case .navigation:
+            prepareBottomMenuNavigationAction()
+        case .popup(let popupID, let clearsActiveSubtitleSelectionMove):
+            guard let popup = editorMainMenuPopup(for: popupID) else { return }
+            prepareBottomMenuPopupAction(
+                preserving: popup,
+                clearsActiveSubtitleSelectionMove: clearsActiveSubtitleSelectionMove
+            )
+        case .direct:
+            break
+        case .auxiliary:
+            prepareBottomMenuAuxiliaryAction()
+        }
+    }
+
+    private func editorMainMenuPopup(
+        for popupID: BottomMenuPopupID
+    ) -> EditorMainMenuPopup? {
+        switch popupID {
+        case .settings: return .settings
+        case .projectMenu: return .projectMenu
+        case .subtitleStyle: return .subtitleStyle
+        case .autoCaption: return .whisperRecognition
+        case .chapterList: return .chapterList
+        case .phoneMoreMenu: return .phoneMoreMenu
         }
     }
 

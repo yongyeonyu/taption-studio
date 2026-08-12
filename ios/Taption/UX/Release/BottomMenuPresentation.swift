@@ -1,5 +1,6 @@
 import CoreGraphics
 import SwiftUI
+import TaptionBottomMenuKit
 import TaptionCoreEngine
 
 /// The three-slot status log is sized by `BottomMenuStatusPresentation`'s own
@@ -12,25 +13,6 @@ extension BottomMenuStatusLineLayout {
             forLineCount: BottomMenuStatusPresentation.maximumVisibleEntryCount
         )
     }
-}
-
-enum BottomMenuItemID: String, CaseIterable, Equatable {
-    case openFiles
-    case openVideo
-    case openProject
-    /// The merged 자동 자막 menu. It absorbed the standalone 영상 분석 entry
-    /// (`vad`), whose VAD, cut-analysis and speaker settings became tabs of this
-    /// one menu, so exactly one bottom-menu item now opens them.
-    case stt
-    case voice
-    case style
-    case settings
-    case save
-    case fcpxml
-    case luma
-    case youTubeChapters
-    case help
-    case exit
 }
 
 /// Owner 10-step items 7+8: an owner report of "홈/파일/… 눌러도 안 열림" was not
@@ -199,46 +181,6 @@ enum BottomMenuItemPresentation {
             return Color(red: 0.286, green: 0.322, blue: 0.380)
         }
         return SpeakerPalette.color(hex: quietTextHex)
-    }
-}
-
-enum BottomMenuProgressPresentation {
-    static let barHeight: CGFloat = 4
-    static let minimumVisibleFillFraction: CGFloat = 0.22
-    static let progressLayerZIndex: Double = 8
-    static let progressUsesLayoutNeutralOverlay = true
-
-    static func showsInlineSTTProgress(isPhone: Bool) -> Bool {
-        !isPhone
-    }
-
-    static func usesSolidSTTActivityTint(
-        isRecognizing: Bool,
-        showsInlineProgress: Bool
-    ) -> Bool {
-        isRecognizing && !showsInlineProgress
-    }
-
-    static func visibleFillFraction(_ progressFraction: Double) -> CGFloat {
-        guard progressFraction.isFinite else { return minimumVisibleFillFraction }
-        return min(1, max(minimumVisibleFillFraction, CGFloat(progressFraction)))
-    }
-
-    /// Whether the bottom "Video Analysis" (영상 분석) indicator should read as
-    /// running. VAD (speech-region) analysis is a SEPARATE mode from video / cut
-    /// analysis, so a VAD run must NOT light up the video-analysis indicator —
-    /// while VAD is running the video-analysis value is 0 / off
-    /// (owner: "vad 분석시 영상 분석 값은 0으로"). Only an actual clip / cut
-    /// analysis (a published `clipAnalysisProgress`) counts as video analysis.
-    static func videoAnalysisIndicatorActive(
-        isVADSpeechRegionLoading: Bool,
-        clipAnalysisProgress: Double?
-    ) -> Bool {
-        // `isVADSpeechRegionLoading` is intentionally ignored for the truthiness:
-        // it is a parameter only so callers/tests document that a VAD run maps to
-        // the 0/off state and never re-enters this indicator.
-        _ = isVADSpeechRegionLoading
-        return clipAnalysisProgress != nil
     }
 }
 

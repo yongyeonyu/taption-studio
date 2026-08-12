@@ -1,4 +1,5 @@
 import Foundation
+import TaptionBottomMenuKit
 import Testing
 @testable import Taption
 
@@ -72,26 +73,16 @@ struct ChapterMenuDiscoverabilityTests {
     @Test func padFooterPlacesChaptersImmediatelyRightOfVoice() throws {
         let source = try sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
 
-        // It moved out of the left group (it used to trail 저장).
-        let leftGroup = try sourceSlice(
-            in: source,
-            from: "private var leftMenuGroup: some View {",
-            to: "private var youTubeChaptersMenu: some View {"
-        )
-        #expect(!leftGroup.contains("youTubeChaptersMenu"))
-
-        let rightGroup = try sourceSlice(
-            in: source,
-            from: "private var rightMenuGroup: some View {",
-            to: "private func footerButton("
-        )
-        let voice = try #require(rightGroup.range(of: "AppUIStrings.voiceMenuTitle"))
-        let chapters = try #require(rightGroup.range(of: "youTubeChaptersMenu"))
-        let style = try #require(rightGroup.range(of: "AppUIStrings.styleMenuTitle"))
-        #expect(voice.lowerBound < chapters.lowerBound)
-        #expect(chapters.lowerBound < style.lowerBound)
-        // No `if` survived around the mount point.
-        #expect(!rightGroup.contains("if showsYouTubeChapters"))
+        let rightItems = PadBottomMenuCatalog.rightItemIDs
+        let voice = try #require(rightItems.firstIndex(of: .voice))
+        let chapters = try #require(rightItems.firstIndex(of: .youTubeChapters))
+        let style = try #require(rightItems.firstIndex(of: .style))
+        #expect(chapters == voice + 1)
+        #expect(chapters < style)
+        #expect(PadBottomMenuCatalog.visibleRightItemIDs(
+            showsVoiceMenu: false
+        ).contains(.youTubeChapters))
+        #expect(source.contains("PadBottomMenuCatalog.visibleRightItemIDs"))
 
         // One tap opens the list; the copy row that used to sit beside it is
         // gone (owner 07-30: "챕터에 유튜브용 복사 메뉴는 삭제. 중복").
@@ -229,14 +220,19 @@ struct ChapterMenuDiscoverabilityTests {
 
     @Test func chapterSubtitleAutoCaptionAndSettingsReplaceOneAnotherFromTheBottomMenu() throws {
         let source = try sourceText("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
+        #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .youTubeChapters)
+                == .popup(.chapterList, clearsActiveSubtitleSelectionMove: true)
+        )
         #expect(source.contains("case chapterList"))
-        #expect(source.contains("preserving: .chapterList"))
+        #expect(source.contains("prepareBottomMenuAction(.youTubeChapters)"))
+        #expect(source.contains("case .chapterList: return .chapterList"))
         #expect(source.contains("if popup != .chapterList"))
         #expect(source.contains("onDismissChapterNavigationList()"))
 
         let canvas = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
-        #expect(canvas.contains("isChapterNavigationListPresented"))
-        #expect(canvas.contains("return .youTubeChapters"))
+        #expect(canvas.contains("BottomMenuSelectionPolicy.selectedItemID"))
+        #expect(canvas.contains("isChapterListPresented: isChapterNavigationListPresented"))
 
         let content = try sourceText("Taption/ContentView.swift")
         #expect(content.contains(
@@ -264,7 +260,7 @@ struct ChapterMenuDiscoverabilityTests {
         let source = try sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
         let slice = try sourceSlice(
             in: source,
-            from: "private var tabBarRow: some View {",
+            from: "private func phoneTabItem(",
             to: "private func tabButton("
         )
         let voiceTab = try #require(slice.range(of: "AppUIStrings.voiceMenuTitle"))
