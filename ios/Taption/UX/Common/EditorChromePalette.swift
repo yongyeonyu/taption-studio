@@ -103,7 +103,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     /// Presentation family shown on the settings swatch. Split palettes keep
     /// the editor light while drawing the touch and direct-control islands dark.
-    var appearanceFamily: AppearanceFamily {
+    nonisolated var appearanceFamily: AppearanceFamily {
         switch self {
         case .blue, .orange, .green, .yellow, .violetNoir, .blueprintDark:
             return .dark
@@ -120,7 +120,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    var splitArrangement: SplitArrangement? {
+    nonisolated var splitArrangement: SplitArrangement? {
         switch self {
         case .auroraContrast, .fluorescentSplit, .neonSplit, .pastelSkySplit:
             return .lightUpperDarkLower
@@ -133,7 +133,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     /// Split palettes deliberately support both polarities. The upper editor
     /// surface owns this value; the lower direct-control surface is the inverse.
-    var prefersLightAppearance: Bool {
+    nonisolated var prefersLightAppearance: Bool {
         switch splitArrangement {
         case .lightUpperDarkLower:
             return true

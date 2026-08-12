@@ -27,23 +27,26 @@ public struct PackagedWhisperRecognitionSTT2RegionalCatalog: Equatable, Codable,
         public let id: String
         public let languageCode: String
         public let status: String
+        public let commercialUseStatus: String
         public let selectedModelID: String
         public let downloadEnabled: Bool
         public let releaseCandidate: Bool
-        public let proof: [String: String]
+        public let proof: [String: Bool]
 
         public init(
             id: String,
             languageCode: String,
             status: String,
+            commercialUseStatus: String,
             selectedModelID: String,
             downloadEnabled: Bool,
             releaseCandidate: Bool,
-            proof: [String: String]
+            proof: [String: Bool]
         ) {
             self.id = id
             self.languageCode = languageCode
             self.status = status
+            self.commercialUseStatus = commercialUseStatus
             self.selectedModelID = selectedModelID
             self.downloadEnabled = downloadEnabled
             self.releaseCandidate = releaseCandidate
@@ -54,6 +57,7 @@ public struct PackagedWhisperRecognitionSTT2RegionalCatalog: Equatable, Codable,
             case id
             case languageCode = "language_code"
             case status
+            case commercialUseStatus = "commercial_use_status"
             case selectedModelID = "selected_model_id"
             case downloadEnabled = "download_enabled"
             case releaseCandidate = "release_candidate"
@@ -65,6 +69,10 @@ public struct PackagedWhisperRecognitionSTT2RegionalCatalog: Equatable, Codable,
             id = try container.decode(String.self, forKey: .id)
             languageCode = try container.decode(String.self, forKey: .languageCode)
             status = try container.decode(String.self, forKey: .status)
+            commercialUseStatus = try container.decodeIfPresent(
+                String.self,
+                forKey: .commercialUseStatus
+            ) ?? ""
             selectedModelID = try container.decodeIfPresent(
                 String.self,
                 forKey: .selectedModelID
@@ -78,7 +86,7 @@ public struct PackagedWhisperRecognitionSTT2RegionalCatalog: Equatable, Codable,
                 forKey: .releaseCandidate
             ) ?? false
             proof = (try? container.decode(
-                [String: String].self,
+                [String: Bool].self,
                 forKey: .proof
             )) ?? [:]
         }
@@ -164,9 +172,16 @@ public enum PackagedWhisperRecognitionSTT2SelectionPlanner {
         if slot.selectedModelID.isEmpty {
             return fallback(slot: slot, modelID: fallbackModelID, reason: "no_selected_model")
         }
-        if !Set(slot.proof.keys).isSuperset(
-            of: catalog.requiredAcceptanceProofKeys
-        ) {
+        if slot.commercialUseStatus != "accepted" {
+            return fallback(
+                slot: slot,
+                modelID: fallbackModelID,
+                reason: "commercial_use_not_accepted"
+            )
+        }
+        if !catalog.requiredAcceptanceProofKeys.allSatisfy({
+            slot.proof[$0] == true
+        }) {
             return fallback(slot: slot, modelID: fallbackModelID, reason: "missing_acceptance_proof")
         }
         return Plan(

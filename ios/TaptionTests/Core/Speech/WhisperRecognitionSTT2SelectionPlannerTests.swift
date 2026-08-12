@@ -13,10 +13,13 @@ struct WhisperRecognitionSTT2SelectionPlannerTests {
         release: Bool = false,
         download: Bool = false,
         model: String = "",
-        proof: [String: String] = [:]
+        commercialUseStatus: String = "not_selected",
+        proof: [String: Bool] = [:]
     ) -> WhisperRecognitionSTT2RegionalCatalog.CandidateSlot {
         .init(
-            id: id, languageCode: lang, status: "test", selectedModelID: model,
+            id: id, languageCode: lang, status: "test",
+            commercialUseStatus: commercialUseStatus,
+            selectedModelID: model,
             downloadEnabled: download, releaseCandidate: release, proof: proof
         )
     }
@@ -59,11 +62,19 @@ struct WhisperRecognitionSTT2SelectionPlannerTests {
     }
 
     @Test func fullyProvenSlotSelectsRegional() {
-        let proof = ["commercial_use_license": "ok", "model_artifact_checksum": "abc"]
+        let proof = ["commercial_use_license": true, "model_artifact_checksum": true]
         let plan = WhisperRecognitionSTT2SelectionPlanner.plan(
             appLanguageCode: "ko",
             catalog: catalog(slots: [
-                slot(id: "ko_specialized", lang: "ko", release: true, download: true, model: "ko_stt2_v1", proof: proof)
+                slot(
+                    id: "ko_specialized",
+                    lang: "ko",
+                    release: true,
+                    download: true,
+                    model: "ko_stt2_v1",
+                    commercialUseStatus: "accepted",
+                    proof: proof
+                )
             ])
         )
         #expect(plan.choice == .regional)
@@ -72,15 +83,63 @@ struct WhisperRecognitionSTT2SelectionPlannerTests {
     }
 
     @Test func releaseCandidateMissingOneProofKeyFallsBack() {
-        let proof = ["commercial_use_license": "ok"] // checksum missing
+        let proof = ["commercial_use_license": true] // checksum missing
         let plan = WhisperRecognitionSTT2SelectionPlanner.plan(
             appLanguageCode: "ko",
             catalog: catalog(slots: [
-                slot(id: "ko_specialized", lang: "ko", release: true, download: true, model: "ko_stt2_v1", proof: proof)
+                slot(
+                    id: "ko_specialized",
+                    lang: "ko",
+                    release: true,
+                    download: true,
+                    model: "ko_stt2_v1",
+                    commercialUseStatus: "accepted",
+                    proof: proof
+                )
             ])
         )
         #expect(plan.choice == .fallback)
         #expect(plan.reason == "missing_acceptance_proof")
+    }
+
+    @Test func falseProofAndUnacceptedCommercialUseFailClosed() {
+        let falseProof = slot(
+            id: "ko_specialized",
+            lang: "ko",
+            release: true,
+            download: true,
+            model: "ko_stt2_v1",
+            commercialUseStatus: "accepted",
+            proof: [
+                "commercial_use_license": true,
+                "model_artifact_checksum": false
+            ]
+        )
+        let falseProofPlan = WhisperRecognitionSTT2SelectionPlanner.plan(
+            appLanguageCode: "ko",
+            catalog: catalog(slots: [falseProof])
+        )
+        #expect(falseProofPlan.choice == .fallback)
+        #expect(falseProofPlan.reason == "missing_acceptance_proof")
+
+        let unacceptedCommercialUse = slot(
+            id: "ko_specialized",
+            lang: "ko",
+            release: true,
+            download: true,
+            model: "ko_stt2_v1",
+            commercialUseStatus: "pending",
+            proof: [
+                "commercial_use_license": true,
+                "model_artifact_checksum": true
+            ]
+        )
+        let commercialUsePlan = WhisperRecognitionSTT2SelectionPlanner.plan(
+            appLanguageCode: "ko",
+            catalog: catalog(slots: [unacceptedCommercialUse])
+        )
+        #expect(commercialUsePlan.choice == .fallback)
+        #expect(commercialUsePlan.reason == "commercial_use_not_accepted")
     }
 
     @Test func decodesRealisticCatalogAndFailsClosedForEveryLanguage() throws {
@@ -95,9 +154,9 @@ struct WhisperRecognitionSTT2SelectionPlannerTests {
             {"app_language_code": "*", "preferred_slot_id": "multilingual_fallback", "fallback_model_id": "large_multilingual"}
           ],
           "candidate_slots": [
-            {"id": "ko_specialized", "language_code": "ko", "status": "blocked_pending_model_selection", "selected_model_id": "", "download_enabled": false, "release_candidate": false, "proof": {}},
-            {"id": "de_specialized", "language_code": "de", "status": "blocked_pending_model_selection", "selected_model_id": "", "download_enabled": false, "release_candidate": false, "proof": {}},
-            {"id": "multilingual_fallback", "language_code": "*", "status": "verified_internal_fallback", "selected_model_id": "large_multilingual", "download_enabled": false, "release_candidate": false, "proof": {}}
+            {"id": "ko_specialized", "language_code": "ko", "status": "blocked_pending_model_selection", "commercial_use_status": "not_selected", "selected_model_id": "", "download_enabled": false, "release_candidate": false, "proof": {}},
+            {"id": "de_specialized", "language_code": "de", "status": "blocked_pending_model_selection", "commercial_use_status": "not_selected", "selected_model_id": "", "download_enabled": false, "release_candidate": false, "proof": {}},
+            {"id": "multilingual_fallback", "language_code": "*", "status": "verified_internal_fallback", "commercial_use_status": "accepted", "selected_model_id": "large_multilingual", "download_enabled": false, "release_candidate": false, "proof": {}}
           ]
         }
         """

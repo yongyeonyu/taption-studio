@@ -31,7 +31,9 @@ struct EditorAccentThemeRoleTests {
             #expect(theme.silenceLane == theme.accentB)
             #expect(theme.infoAccent == theme.accentB)
             #expect(theme.playheadRestingAccent == theme.playheadMovingAccent)
-            #expect(theme.boundaryHandleColors.arrowSelected == theme.boundaryHandleColors.diamondSelected)
+            // Selected arrows and diamonds intentionally keep separate catalog
+            // roles so adjacent boundary controls remain distinguishable.
+            #expect(theme.boundaryHandleColors.arrowSelected != theme.boundaryHandleColors.diamondSelected)
             #expect(theme.accentA != theme.accentB)
         }
     }

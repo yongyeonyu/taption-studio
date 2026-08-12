@@ -3,7 +3,7 @@ import TaptionSpeechPolicy
 
 struct VoiceInputRecordingQualityPolicyTests {
     @Test func exposesTheFrozenPublicContractVersion() {
-        #expect(TaptionSpeechPolicyVersion.current == "01.01.00")
+        #expect(TaptionSpeechPolicyVersion.current == "01.02.00")
     }
 
     @Test func classifiesClippingBeforeLowVolume() {
@@ -50,10 +50,11 @@ struct VoiceInputRecordingQualityPolicyTests {
                     id: "ko-specialized",
                     languageCode: "ko",
                     status: "candidate",
+                    commercialUseStatus: "accepted",
                     selectedModelID: "ko-v1",
                     downloadEnabled: true,
                     releaseCandidate: true,
-                    proof: ["license": "ok"]
+                    proof: ["license": true]
                 )
             ]
         )
@@ -73,10 +74,11 @@ struct VoiceInputRecordingQualityPolicyTests {
                     id: "ko-specialized",
                     languageCode: "ko",
                     status: "candidate",
+                    commercialUseStatus: "accepted",
                     selectedModelID: "ko-v1",
                     downloadEnabled: true,
                     releaseCandidate: true,
-                    proof: ["license": "ok", "checksum": "abc"]
+                    proof: ["license": true, "checksum": true]
                 )
             ]
         )
@@ -86,5 +88,39 @@ struct VoiceInputRecordingQualityPolicyTests {
                 catalog: acceptedCatalog
             ).choice == .regional
         )
+    }
+
+    @Test func regionalSTT2SelectionRejectsFalseProofAndUnacceptedCommercialUse() {
+        func plan(commercialUseStatus: String, checksumProof: Bool) -> PackagedWhisperRecognitionSTT2SelectionPlanner.Plan {
+            PackagedWhisperRecognitionSTT2SelectionPlanner.plan(
+                appLanguageCode: "ko",
+                catalog: PackagedWhisperRecognitionSTT2RegionalCatalog(
+                    defaultFallbackModelID: "large_multilingual",
+                    requiredAcceptanceProofKeys: ["license", "checksum"],
+                    appLanguageSelection: [
+                        .init(
+                            appLanguageCode: "ko",
+                            preferredSlotID: "ko-specialized",
+                            fallbackModelID: "large_multilingual"
+                        )
+                    ],
+                    candidateSlots: [
+                        .init(
+                            id: "ko-specialized",
+                            languageCode: "ko",
+                            status: "candidate",
+                            commercialUseStatus: commercialUseStatus,
+                            selectedModelID: "ko-v1",
+                            downloadEnabled: true,
+                            releaseCandidate: true,
+                            proof: ["license": true, "checksum": checksumProof]
+                        )
+                    ]
+                )
+            )
+        }
+
+        #expect(plan(commercialUseStatus: "accepted", checksumProof: false).reason == "missing_acceptance_proof")
+        #expect(plan(commercialUseStatus: "pending", checksumProof: true).reason == "commercial_use_not_accepted")
     }
 }

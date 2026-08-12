@@ -38,6 +38,30 @@ struct ExpandedGeometryPoliciesTests {
         )
     }
 
+    @Test func minimumViewportBoxRemainsVisibleAtBothCanvasEdges() {
+        let bounds = CGRect(x: 3, y: 0, width: 1_024, height: 20)
+        let leading = GlobalCanvasPresentationGeometry.viewportBox(
+            startFrame: 0,
+            endFrame: 1,
+            canvasBounds: bounds,
+            totalFrames: 100_000
+        )
+        let trailing = GlobalCanvasPresentationGeometry.viewportBox(
+            startFrame: 99_999,
+            endFrame: 100_000,
+            canvasBounds: bounds,
+            totalFrames: 100_000
+        )
+
+        #expect(leading.isMinimumWidthClamped)
+        #expect(trailing.isMinimumWidthClamped)
+        #expect(leading.pathRect.minX >= bounds.minX)
+        #expect(trailing.pathRect.maxX <= bounds.maxX)
+        #expect(leading.paintedMinX >= bounds.minX)
+        #expect(trailing.paintedMaxX <= bounds.maxX)
+        #expect(leading.pathRect.width == trailing.pathRect.width)
+    }
+
     @Test func markerHitFiltersBoundsAndDistance() {
         let size = CGSize(width: 100, height: 40)
         #expect(

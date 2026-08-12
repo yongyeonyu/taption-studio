@@ -27,15 +27,17 @@ nonisolated struct WhisperRecognitionSTT2RegionalCatalog: Equatable, Codable, Se
         let id: String
         let languageCode: String
         let status: String
+        let commercialUseStatus: String
         let selectedModelID: String
         let downloadEnabled: Bool
         let releaseCandidate: Bool
-        let proof: [String: String]
+        let proof: [String: Bool]
 
         enum CodingKeys: String, CodingKey {
             case id
             case languageCode = "language_code"
             case status
+            case commercialUseStatus = "commercial_use_status"
             case selectedModelID = "selected_model_id"
             case downloadEnabled = "download_enabled"
             case releaseCandidate = "release_candidate"
@@ -46,14 +48,16 @@ nonisolated struct WhisperRecognitionSTT2RegionalCatalog: Equatable, Codable, Se
             id: String,
             languageCode: String,
             status: String,
+            commercialUseStatus: String,
             selectedModelID: String,
             downloadEnabled: Bool,
             releaseCandidate: Bool,
-            proof: [String: String]
+            proof: [String: Bool]
         ) {
             self.id = id
             self.languageCode = languageCode
             self.status = status
+            self.commercialUseStatus = commercialUseStatus
             self.selectedModelID = selectedModelID
             self.downloadEnabled = downloadEnabled
             self.releaseCandidate = releaseCandidate
@@ -65,6 +69,10 @@ nonisolated struct WhisperRecognitionSTT2RegionalCatalog: Equatable, Codable, Se
             id = try container.decode(String.self, forKey: .id)
             languageCode = try container.decode(String.self, forKey: .languageCode)
             status = try container.decode(String.self, forKey: .status)
+            commercialUseStatus = try container.decodeIfPresent(
+                String.self,
+                forKey: .commercialUseStatus
+            ) ?? ""
             selectedModelID = try container.decodeIfPresent(
                 String.self,
                 forKey: .selectedModelID
@@ -78,7 +86,7 @@ nonisolated struct WhisperRecognitionSTT2RegionalCatalog: Equatable, Codable, Se
                 forKey: .releaseCandidate
             ) ?? false
             proof = (try? container.decode(
-                [String: String].self,
+                [String: Bool].self,
                 forKey: .proof
             )) ?? [:]
         }
@@ -89,6 +97,7 @@ nonisolated struct WhisperRecognitionSTT2RegionalCatalog: Equatable, Codable, Se
                 id: id,
                 languageCode: languageCode,
                 status: status,
+                commercialUseStatus: commercialUseStatus,
                 selectedModelID: selectedModelID,
                 downloadEnabled: downloadEnabled,
                 releaseCandidate: releaseCandidate,

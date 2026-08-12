@@ -136,8 +136,8 @@ This is an intentional stronger boundary than source packaging:
 - the builder refuses uncommitted policy source and refuses to overwrite an
   existing runtime;
 - source and every XCFramework file have SHA-256 locks;
-- the artifact embeds the exact policy-source revision and engine contract
-  version;
+- the artifact embeds the exact policy-source revision and waveform-runtime
+  contract version;
 - direct clients are typechecked against iOS device, iOS simulator and macOS
   binary slices;
 - package and architecture tests prove the public symbols resolve to the

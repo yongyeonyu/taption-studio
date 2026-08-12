@@ -97,23 +97,39 @@ public enum GlobalCanvasPresentationGeometry {
             )
         )
         let baseWidth = baseMaxX - baseMinX
-        let clampedWidth = max(minimumViewportBoxWidth, baseWidth)
+        let clampedWidth = min(
+            max(minimumViewportBoxWidth, baseWidth),
+            max(0, canvasBounds.width)
+        )
+        let strokeInset = viewportBoxLineWidth / 2
+        let insetsStroke = clampedWidth > viewportBoxLineWidth * 2
+        let edgeOutset = insetsStroke ? 0 : min(
+            strokeInset,
+            max(0, (canvasBounds.width - clampedWidth) / 2)
+        )
+        let minimumOriginX = canvasBounds.minX + edgeOutset
+        let maximumOriginX = max(
+            minimumOriginX,
+            canvasBounds.maxX - clampedWidth - edgeOutset
+        )
+        let clampedOriginX = min(
+            max(minimumOriginX, baseMinX),
+            maximumOriginX
+        )
         var rect = CGRect(
-            x: baseMinX,
+            x: clampedOriginX,
             y: canvasBounds.minY + 2,
             width: clampedWidth,
             height: max(1, canvasBounds.height - 5)
         )
-        let strokeInset = viewportBoxLineWidth / 2
-        let insetsStroke = rect.width > viewportBoxLineWidth * 2
         if insetsStroke {
             rect = rect.insetBy(dx: strokeInset, dy: 0).intersection(canvasBounds)
         }
-        let appliedInset = insetsStroke ? strokeInset : 0
+        let paintedOutset = insetsStroke ? strokeInset : edgeOutset
         return ViewportBox(
             pathRect: rect,
-            paintedMinX: rect.minX - appliedInset,
-            paintedMaxX: rect.maxX + appliedInset,
+            paintedMinX: rect.minX - paintedOutset,
+            paintedMaxX: rect.maxX + paintedOutset,
             baseMinX: baseMinX,
             baseMaxX: baseMaxX,
             isMinimumWidthClamped: clampedWidth > baseWidth
