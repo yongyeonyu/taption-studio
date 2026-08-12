@@ -22,12 +22,15 @@
 
 ## Evidence status
 
-- Candidate app revision: pending candidate commit.
+- Candidate app revision: `b532a0850706c0dfd95a93c5437e08bbc8c3dcc6`.
 - Focused simulator video-stage, canvas-render, input-ownership, trailing-rail
   and version-checkpoint tests: `7/7 PASS` across the two valid matching result
   bundles. An earlier selector typo executed `0/1` and is not counted.
 - Version and documentation validation: `PASS`.
-- Signed Release build, connected-device install, launch and installed
-  version/build readback: pending candidate commit.
+- Signed Release build, wired iPad install and launch: `PASS`.
+- Installed app readback: `com.taption.studio`, `00.01.11 (112)`; the installed
+  Release artifact provenance records candidate revision
+  `b532a0850706c0dfd95a93c5437e08bbc8c3dcc6`.
+- Device: iPad Pro (12.9-inch) (6th generation), iPadOS 26.5.2 (`23F84`).
 - Direct physical tap playback, control placement and Adjust-mode transition
   remain unproved until observed on the installed candidate.
