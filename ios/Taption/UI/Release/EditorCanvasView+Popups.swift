@@ -1680,14 +1680,10 @@ extension EditorCanvasView {
                         onPreviewFrameJump(frame)
                     },
                     onCancel: { originalFrame, presentationToken in
-                        // The trackpad's single tap dismisses on a debounce, so
-                        // this can arrive after the popup that scheduled it was
-                        // already resolved another way (확인, the OK button, a
-                        // new request) — and even after a new popup reopened on
-                        // the same frame inside that window. Only the
-                        // presentation that scheduled a dismissal may be
-                        // dismissed by it, so the rollback seek can never undo a
-                        // committed jump or close a popup the user just opened.
+                        // The first outside tap cancels immediately. Keep the
+                        // presentation-identity guard so a stale callback can
+                        // never roll back a committed jump or close a popup the
+                        // user just reopened on the same frame.
                         guard VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
                             scheduledPresentation: presentationToken,
                             presentedPresentation: pendingVideoFrameJumpDraft?.presentationToken
@@ -1698,10 +1694,9 @@ extension EditorCanvasView {
                         pendingVideoFrameJumpDraft = nil
                     },
                     onCommit: { frame in
-                        // Idempotent for the same reason the dismissal is
-                        // guarded: whichever tap gesture the platform delivers
-                        // first resolves the popup, and a duplicate must not
-                        // seek a second time.
+                        // Idempotent: whichever explicit action resolves this
+                        // presentation first wins, and a duplicate cannot seek
+                        // a second time.
                         guard pendingVideoFrameJumpDraft != nil else { return }
                         onSeekToFrame(frame)
                         pendingVideoFrameJumpDraft = nil

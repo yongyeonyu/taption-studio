@@ -341,4 +341,25 @@ struct EditorAccentThemePaletteTests {
         let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: json)
         #expect(decoded.accentTheme == .blue)
     }
+
+    @Test func displayPickerShowsTheSelectedThemeNameWithoutAppearanceGroupLabels() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift"
+                ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("Text(uiText(accentThemeDisplayName(settings.accentTheme)))"))
+        #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.darkThemes)"))
+        #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.lightThemes)"))
+        #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.splitThemes)"))
+        #expect(!source.contains("settingsAccentThemeDarkGroupTitle"))
+        #expect(!source.contains("settingsAccentThemeLightGroupTitle"))
+        #expect(!source.contains("settingsAccentThemeSplitGroupTitle"))
+    }
 }

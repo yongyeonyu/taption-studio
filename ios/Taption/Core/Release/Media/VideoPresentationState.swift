@@ -377,6 +377,16 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
         positionY = 0
     }
 
+    /// Restores the currently edited video canvas to the source presentation.
+    /// Custom dimensions remain available as dormant user presets, but none of
+    /// them participates in preview or export after this reset.
+    mutating func resetToSourcePresentation() {
+        resolutionPreset = .source
+        aspectRatioPreset = .source
+        fitMethod = .fit
+        resetCustomAdjust()
+    }
+
     nonisolated func canvasSize(sourceSize: CGSize) -> CGSize {
         let source = sourceSize.width > 0 && sourceSize.height > 0
             ? sourceSize

@@ -1695,7 +1695,6 @@ extension ContentViewModelTests {
                 )
             ],
             isFinal: true,
-            dlTimingProfile: SubtitleDLTimingProfile.forLanguageTag("ko-KR"),
             vadSpeechRanges: [
                 RecognitionTimeRange(start: 0.2, end: 1.0),
                 RecognitionTimeRange(start: 1.5, end: 2.4)

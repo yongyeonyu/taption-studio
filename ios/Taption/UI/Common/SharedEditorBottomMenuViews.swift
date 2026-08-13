@@ -1408,12 +1408,6 @@ struct STTManagedModelRow: View {
         HStack(spacing: 6) {
             Button(action: onSelect) {
                 HStack(spacing: 8) {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.standardIconSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(selectionCheckboxColor)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(appUILocalization.text(title))
                             .font(.system(
@@ -1441,19 +1435,11 @@ struct STTManagedModelRow: View {
                                 weight: .semibold
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .clipShape(
-                                RoundedRectangle(
-                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                                    style: .continuous
-                                )
-                            )
+                            .frame(minWidth: 48, minHeight: 27)
+                            .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.10))
+                            .clipShape(Capsule())
                             .overlay(
-                                RoundedRectangle(
-                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                                    style: .continuous
-                                )
+                                Capsule()
                                     .stroke(
                                         editorInterfaceSettings.palette.accentPrimary.opacity(0.85),
                                         lineWidth: 1
@@ -1538,17 +1524,6 @@ struct STTManagedModelRow: View {
                     lineWidth: 1
                 )
         )
-    }
-
-    /// The checkbox reads as disabled through the shared muted token, so a
-    /// gated row matches every other disabled control in the app.
-    private var selectionCheckboxColor: Color {
-        guard isSelectionEnabled else {
-            return editorInterfaceSettings.palette.mutedText
-        }
-        return isSelected
-            ? editorInterfaceSettings.palette.accentPrimary
-            : editorInterfaceSettings.palette.secondaryText
     }
 
     private func rowAction(

@@ -194,6 +194,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case backgroundWidth
         case backgroundWidthMode
         case backgroundFitPreset
+        case isSpeakerEnabled
         case speakerS1Prefix
         case speakerS2Prefix
         case speakerS3Prefix
@@ -249,6 +250,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var backgroundWidth: Int
     var backgroundWidthMode: SubtitleBackgroundWidthMode
     var backgroundFitPreset: SubtitleBackgroundFitPreset
+    /// Presentation-only speaker chrome gate. Recognition identity remains on
+    /// subtitle segments even while prefixes, avatars and speaker colors are
+    /// hidden, so turning this back on restores the stored appearance.
+    var isSpeakerEnabled: Bool
     var speakerS1Prefix: String
     var speakerS2Prefix: String
     var speakerS3Prefix: String
@@ -311,6 +316,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         backgroundWidth: Int = 0,
         backgroundWidthMode: SubtitleBackgroundWidthMode = .manual,
         backgroundFitPreset: SubtitleBackgroundFitPreset = .fit50,
+        isSpeakerEnabled: Bool = true,
         speakerS1Prefix: String = "",
         speakerS2Prefix: String = "",
         speakerS3Prefix: String = "",
@@ -365,6 +371,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.backgroundWidth = backgroundWidth
         self.backgroundWidthMode = backgroundWidthMode
         self.backgroundFitPreset = backgroundFitPreset
+        self.isSpeakerEnabled = isSpeakerEnabled
         self.speakerS1Prefix = speakerS1Prefix
         self.speakerS2Prefix = speakerS2Prefix
         self.speakerS3Prefix = speakerS3Prefix
@@ -563,6 +570,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     }
 
     nonisolated func speakerColorHex(forSpeakerID rawSpeaker: String?) -> String? {
+        guard isSpeakerEnabled else { return nil }
         guard let index = Self.slotIndex(forSpeakerID: rawSpeaker) else {
             return SpeakerPresentation.colorHex(for: rawSpeaker)
         }
@@ -879,6 +887,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             backgroundWidth: try container.decodeIfPresent(Int.self, forKey: .backgroundWidth) ?? 0,
             backgroundWidthMode: try container.decodeIfPresent(SubtitleBackgroundWidthMode.self, forKey: .backgroundWidthMode) ?? .manual,
             backgroundFitPreset: try container.decodeIfPresent(SubtitleBackgroundFitPreset.self, forKey: .backgroundFitPreset) ?? .fit50,
+            isSpeakerEnabled: try container.decodeIfPresent(Bool.self, forKey: .isSpeakerEnabled) ?? true,
             speakerS1Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS1Prefix) ?? "",
             speakerS2Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS2Prefix) ?? "",
             speakerS3Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS3Prefix) ?? "",
@@ -940,6 +949,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(backgroundWidth, forKey: .backgroundWidth)
         try container.encode(backgroundWidthMode, forKey: .backgroundWidthMode)
         try container.encode(backgroundFitPreset, forKey: .backgroundFitPreset)
+        try container.encode(isSpeakerEnabled, forKey: .isSpeakerEnabled)
         try container.encode(speakerS1Prefix, forKey: .speakerS1Prefix)
         try container.encode(speakerS2Prefix, forKey: .speakerS2Prefix)
         try container.encode(speakerS3Prefix, forKey: .speakerS3Prefix)

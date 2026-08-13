@@ -692,7 +692,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [first])
     }
 
-    @Test func playheadScrubSnapsToVADSpeechRanges() {
+    @Test func standardTimelineScrubSnapsToVADSpeechRanges() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
             currentTime: 0,

@@ -4,6 +4,341 @@ import Testing
 @testable import Taption
 
 struct VideoPreviewProxyCacheTests {
+    @Test func concurrentProxyStoresPublishCompleteSameAndDifferentKeyEntries() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let plan = VideoPreviewProxyPlan(
+            maximumResolution: CGSize(width: 960, height: 540),
+            exportPresetName: AVAssetExportPreset960x540
+        )
+
+        let sharedSource = root.appendingPathComponent("shared-source.mov")
+        try Data(repeating: 1, count: 64).write(to: sharedSource)
+        let sharedOutputs = try (0..<8).map { index in
+            let output = root.appendingPathComponent("shared-proxy-\(index).mp4")
+            try Data(repeating: UInt8(index + 2), count: 128).write(to: output)
+            return output
+        }
+        let sharedResults = ProxyCacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: sharedOutputs.count) { index in
+            do {
+                let url = try VideoPreviewProxyCache.store(
+                    generatedURL: sharedOutputs[index],
+                    sourceURL: sharedSource,
+                    sourceDuration: 20,
+                    plan: plan,
+                    maximumEntryCount: 16,
+                    maximumByteCount: 100_000,
+                    fileManager: FileManager(),
+                    cachesDirectoryURL: caches
+                )
+                sharedResults.append(url)
+            } catch {
+                sharedResults.append(error)
+            }
+        }
+        #expect(sharedResults.errors.isEmpty)
+        #expect(Set(sharedResults.urls.map(\.path)).count == 1)
+        let sharedURL = try #require(sharedResults.urls.first)
+        #expect(VideoPreviewProxyCache.lookup(
+            sourceURL: sharedSource,
+            sourceDuration: 20,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == .hit(sharedURL))
+
+        let sourcesAndOutputs = try (0..<8).map { index in
+            let source = root.appendingPathComponent("source-\(index).mov")
+            let output = root.appendingPathComponent("proxy-\(index).mp4")
+            try Data(repeating: UInt8(index + 10), count: 64).write(to: source)
+            try Data(repeating: UInt8(index + 20), count: 128).write(to: output)
+            return (source, output)
+        }
+        let distinctResults = ProxyCacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: sourcesAndOutputs.count) { index in
+            let pair = sourcesAndOutputs[index]
+            do {
+                let url = try VideoPreviewProxyCache.store(
+                    generatedURL: pair.1,
+                    sourceURL: pair.0,
+                    sourceDuration: 20,
+                    plan: plan,
+                    maximumEntryCount: 16,
+                    maximumByteCount: 100_000,
+                    fileManager: FileManager(),
+                    cachesDirectoryURL: caches
+                )
+                distinctResults.append(url)
+            } catch {
+                distinctResults.append(error)
+            }
+        }
+        #expect(distinctResults.errors.isEmpty)
+        #expect(Set(distinctResults.urls.map(\.path)).count == sourcesAndOutputs.count)
+        #expect(sourcesAndOutputs.allSatisfy { pair in
+            if case .hit = VideoPreviewProxyCache.lookup(
+                sourceURL: pair.0,
+                sourceDuration: 20,
+                plan: plan,
+                cachesDirectoryURL: caches
+            ) { return true }
+            return false
+        })
+        #expect(proxyEntryCount(caches: caches) == 9)
+        #expect(sharedStagingEntries(caches: caches).isEmpty)
+    }
+
+    @Test func concurrentNLEStoresPublishCompleteSameAndDifferentKeyEntries() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let plan = try #require(NLESeekOptimizedPreviewPolicy.plan(
+            sourceSize: CGSize(width: 1920, height: 1080),
+            fps: 60
+        ))
+        let outputs = try (0..<8).map { index in
+            let output = root.appendingPathComponent("nle-proxy-\(index).mp4")
+            try Data(repeating: UInt8(index + 2), count: 128).write(to: output)
+            return output
+        }
+
+        let sharedResults = ProxyCacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: outputs.count) { index in
+            do {
+                let url = try NLESeekOptimizedPreviewCache.store(
+                    generatedURL: outputs[index],
+                    sourceKey: "shared-source",
+                    sourceFPS: 60,
+                    sourceTotalFrames: 120,
+                    plan: plan,
+                    maximumEntryCount: 16,
+                    maximumByteCount: 100_000,
+                    fileManager: FileManager(),
+                    cachesDirectoryURL: caches
+                )
+                sharedResults.append(url)
+            } catch {
+                sharedResults.append(error)
+            }
+        }
+        #expect(sharedResults.errors.isEmpty)
+        #expect(Set(sharedResults.urls.map(\.path)).count == 1)
+        #expect(NLESeekOptimizedPreviewCache.lookup(
+            sourceKey: "shared-source",
+            sourceFPS: 60,
+            sourceTotalFrames: 120,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) != nil)
+
+        let distinctResults = ProxyCacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: outputs.count) { index in
+            do {
+                let url = try NLESeekOptimizedPreviewCache.store(
+                    generatedURL: outputs[index],
+                    sourceKey: "source-\(index)",
+                    sourceFPS: 60,
+                    sourceTotalFrames: 120,
+                    plan: plan,
+                    maximumEntryCount: 16,
+                    maximumByteCount: 100_000,
+                    fileManager: FileManager(),
+                    cachesDirectoryURL: caches
+                )
+                distinctResults.append(url)
+            } catch {
+                distinctResults.append(error)
+            }
+        }
+        #expect(distinctResults.errors.isEmpty)
+        #expect(Set(distinctResults.urls.map(\.path)).count == outputs.count)
+        #expect((0..<outputs.count).allSatisfy { index in
+            NLESeekOptimizedPreviewCache.lookup(
+                sourceKey: "source-\(index)",
+                sourceFPS: 60,
+                sourceTotalFrames: 120,
+                plan: plan,
+                cachesDirectoryURL: caches
+            ) != nil
+        })
+        #expect(nleEntryCount(caches: caches) == 9)
+        #expect(sharedStagingEntries(caches: caches).isEmpty)
+    }
+
+    @Test func concurrentProxyAndNLEStoresShareRootAndRespectTightBounds() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let proxyPlan = VideoPreviewProxyPlan(
+            maximumResolution: CGSize(width: 960, height: 540),
+            exportPresetName: AVAssetExportPreset960x540
+        )
+        let nlePlan = try #require(NLESeekOptimizedPreviewPolicy.plan(
+            sourceSize: CGSize(width: 1920, height: 1080),
+            fps: 60
+        ))
+        let proxySource = root.appendingPathComponent("bounded.mov")
+        let proxyOutput = root.appendingPathComponent("bounded-proxy.mp4")
+        let nleOutput = root.appendingPathComponent("bounded-nle.mp4")
+        try Data(repeating: 1, count: 64).write(to: proxySource)
+        try Data(repeating: 2, count: 128).write(to: proxyOutput)
+        try Data(repeating: 3, count: 128).write(to: nleOutput)
+        let results = ProxyCacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: 2) { index in
+            do {
+                if index == 0 {
+                    results.append(try VideoPreviewProxyCache.store(
+                        generatedURL: proxyOutput,
+                        sourceURL: proxySource,
+                        sourceDuration: 20,
+                        plan: proxyPlan,
+                        maximumEntryCount: 1,
+                        maximumByteCount: 600,
+                        cachesDirectoryURL: caches
+                    ))
+                } else {
+                    results.append(try NLESeekOptimizedPreviewCache.store(
+                        generatedURL: nleOutput,
+                        sourceKey: "nle-bounded",
+                        sourceFPS: 60,
+                        sourceTotalFrames: 120,
+                        plan: nlePlan,
+                        maximumEntryCount: 1,
+                        maximumByteCount: 600,
+                        cachesDirectoryURL: caches
+                    ))
+                }
+            } catch { results.append(error) }
+        }
+
+        #expect(results.errors.isEmpty)
+        #expect(proxyEntryCount(caches: caches) == 1)
+        #expect(nleEntryCount(caches: caches) == 1)
+        #expect(sharedStagingEntries(caches: caches).isEmpty)
+        #expect(proxyCacheByteCount(caches: caches) <= 1_200)
+    }
+
+    @Test func clearWinsAgainstConcurrentProxyStore() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let source = root.appendingPathComponent("clear.mov")
+        let output = root.appendingPathComponent("clear-proxy.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64).write(to: source)
+        try Data(repeating: 2, count: 128).write(to: output)
+        let plan = VideoPreviewProxyPlan(
+            maximumResolution: CGSize(width: 960, height: 540),
+            exportPresetName: AVAssetExportPreset960x540
+        )
+        let copyStarted = DispatchSemaphore(value: 0)
+        let allowCopy = DispatchSemaphore(value: 0)
+        let result = ProxyCacheStoreResultCollector()
+        DispatchQueue.global().async {
+            do {
+                result.append(try VideoPreviewProxyCache.store(
+                    generatedURL: output,
+                    sourceURL: source,
+                    sourceDuration: 20,
+                    plan: plan,
+                    cachesDirectoryURL: caches,
+                    stagingCopy: { input, staged in
+                        copyStarted.signal()
+                        allowCopy.wait()
+                        try FileManager.default.copyItem(at: input, to: staged)
+                    }
+                ))
+            } catch { result.append(error) }
+        }
+        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        _ = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        )
+        allowCopy.signal()
+        let deadline = Date().addingTimeInterval(2)
+        while result.errors.isEmpty, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        #expect(result.urls.isEmpty)
+        #expect(result.errors.first is CancellationError)
+        #expect(VideoPreviewProxyCache.lookup(
+            sourceURL: source,
+            sourceDuration: 20,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == .miss(.missingEntry))
+        #expect(proxyEntryCount(caches: caches) == 0)
+        #expect(sharedStagingEntries(caches: caches).isEmpty)
+    }
+
+    @Test func clearWinsAgainstConcurrentNLEStore() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let output = root.appendingPathComponent("clear-nle.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 2, count: 128).write(to: output)
+        let plan = try #require(NLESeekOptimizedPreviewPolicy.plan(
+            sourceSize: CGSize(width: 1920, height: 1080),
+            fps: 60
+        ))
+        let copyStarted = DispatchSemaphore(value: 0)
+        let allowCopy = DispatchSemaphore(value: 0)
+        let result = ProxyCacheStoreResultCollector()
+        DispatchQueue.global().async {
+            do {
+                result.append(try NLESeekOptimizedPreviewCache.store(
+                    generatedURL: output,
+                    sourceKey: "clear-nle",
+                    sourceFPS: 60,
+                    sourceTotalFrames: 120,
+                    plan: plan,
+                    cachesDirectoryURL: caches,
+                    stagingCopy: { input, staged in
+                        copyStarted.signal()
+                        allowCopy.wait()
+                        try FileManager.default.copyItem(at: input, to: staged)
+                    }
+                ))
+            } catch { result.append(error) }
+        }
+        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        _ = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        )
+        allowCopy.signal()
+        let deadline = Date().addingTimeInterval(2)
+        while result.errors.isEmpty, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        #expect(result.urls.isEmpty)
+        #expect(result.errors.first is CancellationError)
+        #expect(NLESeekOptimizedPreviewCache.lookupResult(
+            sourceKey: "clear-nle",
+            sourceFPS: 60,
+            sourceTotalFrames: 120,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == .miss(.missingEntry))
+        #expect(nleEntryCount(caches: caches) == 0)
+        #expect(sharedStagingEntries(caches: caches).isEmpty)
+    }
+
     @Test func policyUsesTierTargetsAndSkipsAlreadySmallMedia() throws {
         let lowPlan = try #require(VideoPreviewProxyPolicy.plan(
             sourceResolution: CGSize(width: 3840, height: 2160),
@@ -112,6 +447,60 @@ struct VideoPreviewProxyCacheTests {
             plan: otherPlan,
             cachesDirectoryURL: caches
         ) == .miss(.missingEntry))
+    }
+
+    @Test func proxyCacheRejectsOversizeAndPrunesOrphanEntries() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let cacheRoot = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let malformed = cacheRoot.appendingPathComponent(
+            String(repeating: "b", count: 24),
+            isDirectory: true
+        )
+        let staging = cacheRoot.appendingPathComponent(
+            ".staging-abandoned",
+            isDirectory: true
+        )
+        for directory in [malformed, staging] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(repeating: 9, count: 20).write(
+                to: directory.appendingPathComponent("orphan.bin")
+            )
+        }
+        let source = root.appendingPathComponent("source.mov")
+        let generated = root.appendingPathComponent("proxy.mp4")
+        try Data(repeating: 1, count: 32).write(to: source)
+        try Data(repeating: 2, count: 100).write(to: generated)
+        let plan = VideoPreviewProxyPlan(
+            maximumResolution: CGSize(width: 960, height: 540),
+            exportPresetName: AVAssetExportPreset960x540
+        )
+
+        #expect(throws: CocoaError.self) {
+            _ = try VideoPreviewProxyCache.store(
+                generatedURL: generated,
+                sourceURL: source,
+                sourceDuration: 20,
+                plan: plan,
+                maximumByteCount: 100,
+                cachesDirectoryURL: caches
+            )
+        }
+        try Data(repeating: 2, count: 64).write(to: generated)
+        _ = try VideoPreviewProxyCache.store(
+            generatedURL: generated,
+            sourceURL: source,
+            sourceDuration: 20,
+            plan: plan,
+            cachesDirectoryURL: caches
+        )
+
+        #expect(!FileManager.default.fileExists(atPath: malformed.path))
+        #expect(!FileManager.default.fileExists(atPath: staging.path))
     }
 
     @Test func nleSeekPreviewPolicyBoundsResolutionAndGOPDuration() throws {
@@ -417,7 +806,7 @@ struct VideoPreviewProxyCacheTests {
         ) != nil)
 
         let oversized = root.appendingPathComponent("oversized.mp4")
-        try Data(repeating: 9, count: 101).write(to: oversized)
+        try Data(repeating: 9, count: 100).write(to: oversized)
         #expect(throws: CocoaError.self) {
             _ = try NLESeekOptimizedPreviewCache.store(
                 generatedURL: oversized,
@@ -429,6 +818,48 @@ struct VideoPreviewProxyCacheTests {
                 cachesDirectoryURL: caches
             )
         }
+    }
+
+    @Test func nleSeekPreviewNextStorePrunesOrphanAndStagingEntries() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let nleRoot = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            cachesDirectoryURL: caches
+        ).appendingPathComponent("nle-seek", isDirectory: true)
+        let malformed = nleRoot.appendingPathComponent(
+            String(repeating: "c", count: 24),
+            isDirectory: true
+        )
+        let staging = nleRoot.appendingPathComponent(
+            ".staging-abandoned",
+            isDirectory: true
+        )
+        for directory in [malformed, staging] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(repeating: 9, count: 20).write(
+                to: directory.appendingPathComponent("orphan.bin")
+            )
+        }
+        let generated = root.appendingPathComponent("generated.mp4")
+        try Data(repeating: 7, count: 128).write(to: generated)
+        let plan = try #require(NLESeekOptimizedPreviewPolicy.plan(
+            sourceSize: CGSize(width: 1920, height: 1080),
+            fps: 60
+        ))
+
+        _ = try NLESeekOptimizedPreviewCache.store(
+            generatedURL: generated,
+            sourceKey: "source",
+            sourceFPS: 60,
+            sourceTotalFrames: 120,
+            plan: plan,
+            cachesDirectoryURL: caches
+        )
+
+        #expect(!FileManager.default.fileExists(atPath: malformed.path))
+        #expect(!FileManager.default.fileExists(atPath: staging.path))
     }
 
     @Test func nleSeekPreviewTemporaryOutputRemovesCancelledPartialFile()
@@ -716,5 +1147,82 @@ struct VideoPreviewProxyCacheTests {
             throw reader.error ?? CocoaError(.fileReadUnknown)
         }
         return output.copyNextSampleBuffer() != nil
+    }
+
+    private func proxyEntryCount(caches: URL) -> Int {
+        let root = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        return ((try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []).filter {
+            $0.lastPathComponent.count == 24
+        }.count
+    }
+
+    private func nleEntryCount(caches: URL) -> Int {
+        let root = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            cachesDirectoryURL: caches
+        ).appendingPathComponent("nle-seek", isDirectory: true)
+        return ((try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []).filter {
+            $0.lastPathComponent.count == 24
+        }.count
+    }
+
+    private func sharedStagingEntries(caches: URL) -> [URL] {
+        let root = TaptionManagedCacheWorkspace.previewProxyStagingDirectory(
+            cachesDirectoryURL: caches
+        )
+        return (try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+    }
+
+    private func proxyCacheByteCount(caches: URL) -> Int64 {
+        let root = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+        )
+        var total: Int64 = 0
+        while let url = enumerator?.nextObject() as? URL {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true {
+                total += Int64(values?.fileSize ?? 0)
+            }
+        }
+        return total
+    }
+}
+
+private final class ProxyCacheStoreResultCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedURLs: [URL] = []
+    private var storedErrors: [Error] = []
+
+    var urls: [URL] {
+        lock.withLock { storedURLs }
+    }
+
+    var errors: [Error] {
+        lock.withLock { storedErrors }
+    }
+
+    func append(_ url: URL) {
+        lock.withLock { storedURLs.append(url) }
+    }
+
+    func append(_ error: Error) {
+        lock.withLock { storedErrors.append(error) }
     }
 }

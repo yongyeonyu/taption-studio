@@ -2057,7 +2057,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("let playheadClipRange = playheadClipWaveformRange("))
         #expect(waveformSource.contains("playheadClipRange: playheadClipRange"))
         #expect(!waveformRenderSource.contains("selectedClipRange"))
-        #expect(waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
+        #expect(waveformRenderSource.contains("guard let activeColumnRange = activeColumnRange("))
+        #expect(waveformRenderSource.contains("let activeMinX = rect.minX + CGFloat(activeColumnRange.lowerBound)"))
+        #expect(waveformRenderSource.contains("private func activeColumnRange("))
+        #expect(!waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
         // Playback keeps the waveform highlight frozen until pause/stop.
         // The leaf remains isolated so paused scrub updates do not invalidate
         // the whole panel body.
@@ -2071,11 +2074,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("let clipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex("))
         #expect(waveformSource.contains("private func playheadClipWaveformRange("))
         #expect(waveformSource.contains("clipIndex.syncedClipID(at: currentFrame)"))
-        #expect(waveformRenderSource.contains("editorInterfaceSettings.palette.waveformAccent.opacity"))
-        #expect(waveformRenderSource.contains("editorInterfaceSettings.palette.inactiveWaveformAccent.opacity"))
+        #expect(waveformRenderSource.contains("editorInterfaceSettings.palette.waveformAccent\n                    .opacity"))
+        #expect(waveformRenderSource.contains("editorInterfaceSettings.palette.inactiveWaveformAccent\n                        .opacity"))
         #expect(!waveformRenderSource.contains("NLEClipStripVisualStyle.playheadFill"))
         #expect(!waveformRenderSource.contains("isSelectedClip"))
-        #expect(waveformRenderSource.contains("if isPlayheadClip"))
+        #expect(waveformRenderSource.contains("isPlayheadClip: true,"))
         #expect(clipLabelSource.contains("Text(block.displayName)"))
         #expect(clipLabelSource.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
         #expect(!clipLabelSource.contains(".shadow("))
@@ -2183,8 +2186,8 @@ struct NLEClipStripTimelineLayoutTests {
         // raise live through the joinable-boundary term — the strict-interior
         // scan alone must never be the sole clip-action gate again.
         #expect(overlayInteractionSource.contains("allowsClipActions: PlayheadClipSliceAvailabilityPolicy.allowsClipActions("))
-        #expect(overlayInteractionSource.contains("joinableBoundaryFrame: joinableBoundaryTarget?.boundaryFrame"))
-        #expect(overlayInteractionSource.contains("allowsClipBoundaryDelete: joinableBoundaryTarget != nil"))
+        #expect(overlayInteractionSource.contains("joinableBoundaryFrame: joinableBoundaryFrame"))
+        #expect(overlayInteractionSource.contains("allowsClipBoundaryDelete: joinableBoundaryFrame != nil"))
         #expect(overlayInteractionSource.contains("allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil"))
         #expect(!overlayInteractionSource.contains("actionTarget"))
 

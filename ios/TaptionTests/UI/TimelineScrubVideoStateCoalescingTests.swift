@@ -116,11 +116,7 @@ struct TimelineScrubVideoStateCoalescingTests {
         #expect(model.silentVideoState.currentFrame == 60)
         #expect(publishedVideoFrames.isEmpty)
 
-        model.scrubTimelineNavigation(
-            toFrame: 90,
-            finished: false,
-            bypassesVADSnapping: true
-        )
+        model.scrubTimelineNavigation(toFrame: 90, finished: false, bypassesVADSnapping: true)
         #expect(model.videoState.currentFrame == 0)
         #expect(model.silentVideoState.currentFrame == 90)
         #expect(publishedVideoFrames.isEmpty)

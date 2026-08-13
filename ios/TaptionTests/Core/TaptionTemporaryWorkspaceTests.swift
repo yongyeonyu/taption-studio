@@ -3,6 +3,17 @@ import Testing
 @testable import Taption
 
 struct TaptionTemporaryWorkspaceTests {
+    @Test func managedCacheBudgetDropsAggregateDefaultFromNineToSixGiB() {
+        let gibibyte: Int64 = 1_024 * 1_024 * 1_024
+        #expect(AV1EncodedMediaCache.defaultMaximumByteCount == 3 * gibibyte)
+        #expect(VideoPreviewProxyCache.defaultMaximumByteCount == gibibyte)
+        #expect(NLESeekOptimizedPreviewCache.maximumByteCount == 2 * gibibyte)
+        #expect(
+            TaptionManagedCacheBudgetPolicy.aggregateMaximumByteCount
+                == 6 * gibibyte
+        )
+    }
+
     @Test func usageCountsFilesInsideWorkspaceNamespace() throws {
         let baseDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -169,11 +180,12 @@ struct TaptionTemporaryWorkspaceTests {
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents
         )
-        #expect(remaining.byteCount == 17)
+        #expect(remaining == .empty)
+        #expect(FileManager.default.fileExists(atPath: e5rt.path))
         #expect(TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents
-        ) == .empty)
+        ).byteCount == 17)
     }
 
     @Test func managedCacheClearRemovesOnlyStaleCoverageProfileDirectories() throws {

@@ -30,6 +30,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundWidth == 0)
         #expect(style.backgroundWidthMode == .manual)
         #expect(style.backgroundFitPreset == .fit50)
+        #expect(style.isSpeakerEnabled)
         #expect(style.speakerS1Prefix == "")
         #expect(style.speakerS2Prefix == "")
         #expect(style.speakerS3Prefix == "")
@@ -225,6 +226,7 @@ struct SubtitleStyleSettingsTests {
             backgroundWidth: 120,
             backgroundWidthMode: .fit,
             backgroundFitPreset: .fit60,
+            isSpeakerEnabled: false,
             speakerS1Prefix: "[A]",
             speakerS2Prefix: "[B]",
             speakerS3Prefix: "[C]",
@@ -266,6 +268,15 @@ struct SubtitleStyleSettingsTests {
         let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
 
         #expect(restored == original)
+        #expect(!restored.isSpeakerEnabled)
+    }
+
+    @Test func legacyStyleDefaultsSpeakerPresentationToEnabled() throws {
+        let data = try #require("{\"speakerS1Prefix\":\"Host\"}".data(using: .utf8))
+        let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
+
+        #expect(restored.isSpeakerEnabled)
+        #expect(restored.speakerS1Prefix == "Host")
     }
 
     @Test func legacySingleAvatarTokensMigrateToNoAvatar() throws {
@@ -381,5 +392,16 @@ struct SubtitleStyleSettingsTests {
         #expect(style.srtColorMapByHex["#ABCDEF"] == "00")
         #expect(style.srtColorMapByHex["#123456"] == "01")
         #expect(style.srtColorMapByHex["#654321"] == "02")
+    }
+
+    @Test func disabledSpeakerPresentationHidesPresentationColorWithoutDeletingStoredColor() {
+        let style = SubtitleStyleSettings(
+            isSpeakerEnabled: false,
+            speakerS1ColorHex: "#ABCDEF"
+        ).normalized
+
+        #expect(style.speakerColorHex(forSpeakerID: "00") == nil)
+        #expect(style.speakerColorHex(for: 0) == "#ABCDEF")
+        #expect(style.srtColorMapByHex["#ABCDEF"] == "00")
     }
 }

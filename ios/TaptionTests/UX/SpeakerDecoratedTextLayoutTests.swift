@@ -122,6 +122,38 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines[1].textColorHex == "#75C76B")
     }
 
+    @Test func disabledSpeakerPresentationHidesDecorationButKeepsIdentity() {
+        let segment = SubtitleSegment(
+            index: 3,
+            start: 0,
+            end: 1,
+            text: "Identity stays",
+            speaker: "00"
+        )
+        var settings = SubtitleStyleSettings(
+            usesSpeakerColorTags: true,
+            isSpeakerEnabled: false,
+            speakerS1Prefix: "Host:"
+        )
+        settings.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+
+        let lines = SpeakerDecoratedTextLayout.lines(
+            for: segment,
+            settings: settings,
+            isPremiumActive: true
+        )
+
+        #expect(lines.first?.speakerID == "00")
+        #expect(lines.first?.prefixText == nil)
+        #expect(lines.first?.avatarToken == nil)
+        #expect(lines.first?.textColorHex == settings.textColorHex)
+        #expect(settings.speakerS1Prefix == "Host:")
+        #expect(settings.speakerAvatarCharacter(for: 0) != nil)
+    }
+
     @Test func subtitleEditorSpeakerLaneKeepsTextStartStableForSpeakerCounts() {
         let fontSize: CGFloat = 16
         let laneWidth = SubtitleEditorSpeakerLaneLayout.speakerIconLaneWidth(fontSize: fontSize)

@@ -1699,7 +1699,7 @@ struct TimelineTrackpadGesturePolicyTests {
         let classifier = try Self.sourceSlice(
             source,
             from: "private func updateSingleTapCandidateIfNeeded() {",
-            to: "private func cancelPendingSingleTapCandidate()"
+            to: "private func cancelPendingSingleTapCandidate"
         )
         #expect(classifier.contains("case .singleFingerPlayheadDrag:"))
         #expect(
@@ -1758,7 +1758,7 @@ struct TimelineTrackpadGesturePolicyTests {
         let doubleTap = try Self.sourceSlice(
             source,
             from: "private func handlePossibleDoubleTap(",
-            to: "/// Shuttle arbitration"
+            to: "/// Horizontal updates after the stationary long press engaged the shuttle."
         )
         #expect(doubleTap.contains("let isDoubleTap = lastSingleTapTimestamp > 0"))
         #expect(doubleTap.contains("cancelPendingSingleTapCandidate()"))

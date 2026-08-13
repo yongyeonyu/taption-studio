@@ -226,7 +226,7 @@ struct PackagedInteractionAndPresentationPoliciesTests {
 
     // MARK: - Touch-widget trackpad behavior
 
-    @Test func completedDoubleTapRunsIUnlessItsHeldTailBecameShuttle() {
+    @Test func completedDoubleTapRunsI() {
         #expect(TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
             recognizesTap: true,
             didEngageShuttle: false
@@ -234,6 +234,21 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         #expect(!TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
             recognizesTap: true,
             didEngageShuttle: true
+        ))
+    }
+
+    @Test func stationaryLongPressBeginsShuttleWithoutClaimingDoubleTap() {
+        #expect(TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
+            elapsedTime: 0.18,
+            travelDistanceSquared: 4
+        ))
+        #expect(!TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
+            elapsedTime: 0.17,
+            travelDistanceSquared: 4
+        ))
+        #expect(!TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
+            elapsedTime: 0.30,
+            travelDistanceSquared: 13 * 13
         ))
     }
 

@@ -52,6 +52,7 @@ struct SubtitleStylePopupView: View {
     @State var draft: SubtitleStyleSettings
     @State var draftSubtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
     @State var selectedTab: StyleTab = .text
+    @State var selectedEffectTab: SubtitleStyleEffectTab = .border
     @State var importedAvatarPackManifests: [SpeakerAvatarPackManifest] = []
     @State var activeAvatarLibrarySpeakerIndex: Int?
     /// Owner ("화자 부분에 내용이 많은데 스크롤이 되는 영역 축소되야 할 듯"):
@@ -67,7 +68,12 @@ struct SubtitleStylePopupView: View {
     @State var isAvatarPhotoPickerPresented = false
     @State var selectedAvatarPhotoItems: [PhotosPickerItem] = []
     @State var avatarImportMessage: String?
-    @State var avatarReferenceTemplateDocument: SpeakerAvatarReferenceTemplateDocument?
+    /// Keep the exporter document non-optional so the same tap can replace its
+    /// payload and present the system save browser without racing a nil item
+    /// through SwiftUI's exporter update cycle.
+    @State var avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument(
+        pngData: Data()
+    )
     @State var isAvatarReferenceTemplateExporterPresented = false
     @State var customFontLibrarySnapshot = CustomFontLibrarySnapshot()
     @State var isCustomFontImporterPresented = false
@@ -246,10 +252,14 @@ struct SubtitleStylePopupView: View {
                 if showsFixedSpeakerSlots {
                     speakerSlotSelector
                         .frame(height: Self.speakerSlotSelectorRowHeight)
+                    speakerEnabledToggle
                 }
                 tabContentContainer(
                     bottomInset: PopupViewportPolicy.scrollContentBottomInset(
-                        overlaidFooterHeight: isViewportConstrained ? Self.footerBandHeight : 0
+                        overlaidFooterHeight: isViewportConstrained ? Self.footerBandHeight : 0,
+                        baseMargin: isViewportConstrained
+                            ? PopupViewportPolicy.primaryEditorConstrainedPanelInset
+                            : 12
                     )
                 )
                     .frame(height: resolvedTabContentHeight, alignment: .top)
@@ -558,6 +568,8 @@ struct SubtitleStylePopupView: View {
                 speakerPreviewOutputOptionsMenu
                     .padding(8)
                     .zIndex(2)
+                    .disabled(!draft.isSpeakerEnabled)
+                    .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
             }
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
@@ -570,6 +582,7 @@ struct SubtitleStylePopupView: View {
     private var shouldAnimateSpeakerPreview: Bool {
         guard selectedTab == .speaker,
               isPremiumActive,
+              draft.isSpeakerEnabled,
               !accessibilityReduceMotion else { return false }
         let behavior = draft.normalized.speakerAvatarProjectConfiguration
             .behavior(for: selectedSpeakerIndex)
@@ -698,7 +711,7 @@ struct SubtitleStylePopupView: View {
     /// below it (viewport-constrained layouts). The scrolling tab content has to
     /// reserve it, or its last row stays under the footer buttons forever.
     static let footerBandHeight: CGFloat =
-        TaptionControlMetrics.minimumTouchTargetHeight + 16
+        TaptionControlMetrics.minimumTouchTargetHeight + 8
 
     // MARK: - Panel column budget
     //
@@ -741,6 +754,8 @@ struct SubtitleStylePopupView: View {
 
     static let speakerSlotSelectorRowHeight: CGFloat =
         TaptionControlMetrics.minimumTouchTargetHeight
+    static let speakerEnabledToggleRowHeight: CGFloat =
+        TaptionControlMetrics.minimumTouchTargetHeight
 
     /// Everything in the panel column that is not the scrolling tab content:
     /// outer padding, header, tab bar, preview, the inline footer row, and every
@@ -771,8 +786,8 @@ struct SubtitleStylePopupView: View {
                 isCompact: isCompact
             )
         if showsFixedSpeakerSlots {
-            rows += speakerSlotSelectorRowHeight
-            childCount += 1
+            rows += speakerSlotSelectorRowHeight + speakerEnabledToggleRowHeight
+            childCount += 2
         }
         if !isViewportConstrained {
             rows += TaptionControlMetrics.minimumTouchTargetHeight
@@ -1246,6 +1261,20 @@ enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleExportTabTitle
         case .speaker:
             return AppUIStrings.subtitleStyleSpeakerTabTitle
+        }
+    }
+}
+
+enum SubtitleStyleEffectTab: String, CaseIterable {
+    case border
+    case shadow
+
+    var title: String {
+        switch self {
+        case .border:
+            return AppUIStrings.subtitleStyleBorderTabTitle
+        case .shadow:
+            return AppUIStrings.subtitleStyleShadowTitle
         }
     }
 }

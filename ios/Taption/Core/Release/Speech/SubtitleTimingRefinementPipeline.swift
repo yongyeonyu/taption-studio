@@ -1514,6 +1514,12 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                 totalFrames: totalFrames
             )
             : (speechRangeCount: 0, gaps: [])
+        // These counts describe the authoritative VAD evidence consumed by the
+        // final boundary owner. They must remain truthful when no learned
+        // timing profile is installed and the deterministic 30:70 fallback is
+        // the active path.
+        metrics.vadSpeechRangeCount = vadEvidence.speechRangeCount
+        metrics.vadSilenceGapCount = vadEvidence.gaps.count
         if maximumShortGapFrames > 0,
            realOffsets.count > 1,
            !vadEvidence.gaps.isEmpty {

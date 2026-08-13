@@ -87,11 +87,15 @@ extension ContentViewModel {
                     : nil
                 let managedCacheOutputURL: URL?
                 if let sourceURL = prompt.sourceURL {
-                    managedCacheOutputURL = try? AV1EncodedMediaCache.store(
-                        transcodedURL: outputURL,
-                        sourceURL: sourceURL,
-                        sourceDuration: prompt.sourceDuration
-                    )
+                    managedCacheOutputURL = await Task.detached(
+                        priority: .utility
+                    ) {
+                        try? AV1EncodedMediaCache.store(
+                            transcodedURL: outputURL,
+                            sourceURL: sourceURL,
+                            sourceDuration: prompt.sourceDuration
+                        )
+                    }.value
                 } else {
                     managedCacheOutputURL = nil
                 }
@@ -197,11 +201,15 @@ extension ContentViewModel {
                 owner.av1TranscodingProgress = min(max(progress, 0), 0.99)
             }
         }
-        let managedCacheOutputURL = try? AV1EncodedMediaCache.store(
-            transcodedURL: result.outputURL,
-            sourceURL: sourceURL,
-            sourceDuration: prompt.sourceDuration
-        )
+        let managedCacheOutputURL = await Task.detached(
+            priority: .utility
+        ) {
+            try? AV1EncodedMediaCache.store(
+                transcodedURL: result.outputURL,
+                sourceURL: sourceURL,
+                sourceDuration: prompt.sourceDuration
+            )
+        }.value
         let playbackURL = managedCacheOutputURL ?? result.outputURL
         isAV1TranscodingInProgress = false
         av1TranscodingProgress = 1

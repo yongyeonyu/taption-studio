@@ -105,7 +105,8 @@ nonisolated enum NLESeekOptimizedPreviewSourceIdentity {
 nonisolated enum NLESeekOptimizedPreviewCache {
     static let schemaVersion = 2
     static let maximumEntryCount = 4
-    static let maximumByteCount: Int64 = 3 * 1_024 * 1_024 * 1_024
+    static let maximumByteCount =
+        TaptionManagedCacheBudgetPolicy.nleSeekPreviewMaximumByteCount
 
     enum MissReason: String, Equatable, Sendable {
         case missingEntry = "missing_entry"
@@ -160,60 +161,69 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil
     ) -> LookupResult {
-        let directory = entryDirectory(
-            sourceKey: sourceKey,
-            plan: plan,
-            fileManager: fileManager,
-            cachesDirectoryURL: cachesDirectoryURL
-        )
-        let metadataURL = directory.appendingPathComponent("metadata.json")
-        guard fileManager.fileExists(atPath: metadataURL.path) else {
-            try? fileManager.removeItem(at: directory)
-            return .miss(.missingEntry)
+        let sharedRoot = TaptionManagedCacheWorkspace
+            .previewProxyCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        return TaptionManagedCacheTransactionCoordinator.withPreviewProxyRoot(
+            root: sharedRoot
+        ) {
+            let directory = entryDirectory(
+                sourceKey: sourceKey,
+                plan: plan,
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+            let metadataURL = directory.appendingPathComponent("metadata.json")
+            guard fileManager.fileExists(atPath: metadataURL.path) else {
+                try? fileManager.removeItem(at: directory)
+                return .miss(.missingEntry)
+            }
+            guard let data = try? Data(contentsOf: metadataURL),
+                  let metadata = try? JSONDecoder().decode(
+                      Metadata.self,
+                      from: data
+                  ) else {
+                try? fileManager.removeItem(at: directory)
+                return .miss(.unreadableMetadata)
+            }
+            guard metadata.schemaVersion == schemaVersion,
+                  metadata.sourceKey == sourceKey,
+                  metadata.sourceFPSMilliframe == fpsMilliframe(sourceFPS),
+                  metadata.sourceTotalFrames == sourceTotalFrames,
+                  metadata.planLabel == plan.label,
+                  metadata.outputFilename
+                    == "nle-seek-preview-\(plan.label).mp4" else {
+                try? fileManager.removeItem(at: directory)
+                return .miss(.staleSource)
+            }
+            let outputURL = directory.appendingPathComponent(
+                metadata.outputFilename
+            )
+            guard fileManager.fileExists(atPath: outputURL.path) else {
+                try? fileManager.removeItem(at: directory)
+                return .miss(.missingOutput)
+            }
+            let byteCount = (
+                (try? fileManager.attributesOfItem(
+                    atPath: outputURL.path
+                )[.size]) as? NSNumber
+            )?.int64Value ?? 0
+            guard byteCount > 0 else {
+                try? fileManager.removeItem(at: directory)
+                return .miss(.emptyOutput)
+            }
+            guard byteCount == metadata.outputByteCount else {
+                try? fileManager.removeItem(at: directory)
+                return .miss(.corruptOutput)
+            }
+            try? fileManager.setAttributes(
+                [.modificationDate: Date()],
+                ofItemAtPath: directory.path
+            )
+            return .hit(outputURL)
         }
-        guard let data = try? Data(contentsOf: metadataURL),
-              let metadata = try? JSONDecoder().decode(
-                  Metadata.self,
-                  from: data
-              ) else {
-            try? fileManager.removeItem(at: directory)
-            return .miss(.unreadableMetadata)
-        }
-        guard metadata.schemaVersion == schemaVersion,
-              metadata.sourceKey == sourceKey,
-              metadata.sourceFPSMilliframe == fpsMilliframe(sourceFPS),
-              metadata.sourceTotalFrames == sourceTotalFrames,
-              metadata.planLabel == plan.label,
-              metadata.outputFilename
-                == "nle-seek-preview-\(plan.label).mp4" else {
-            try? fileManager.removeItem(at: directory)
-            return .miss(.staleSource)
-        }
-        let outputURL = directory.appendingPathComponent(
-            metadata.outputFilename
-        )
-        guard fileManager.fileExists(atPath: outputURL.path) else {
-            try? fileManager.removeItem(at: directory)
-            return .miss(.missingOutput)
-        }
-        let byteCount = (
-            (try? fileManager.attributesOfItem(
-                atPath: outputURL.path
-            )[.size]) as? NSNumber
-        )?.int64Value ?? 0
-        guard byteCount > 0 else {
-            try? fileManager.removeItem(at: directory)
-            return .miss(.emptyOutput)
-        }
-        guard byteCount == metadata.outputByteCount else {
-            try? fileManager.removeItem(at: directory)
-            return .miss(.corruptOutput)
-        }
-        try? fileManager.setAttributes(
-            [.modificationDate: Date()],
-            ofItemAtPath: directory.path
-        )
-        return .hit(outputURL)
     }
 
     @discardableResult
@@ -228,7 +238,8 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         maximumByteCount: Int64 =
             NLESeekOptimizedPreviewCache.maximumByteCount,
         fileManager: FileManager = .default,
-        cachesDirectoryURL: URL? = nil
+        cachesDirectoryURL: URL? = nil,
+        stagingCopy: ((URL, URL) throws -> Void)? = nil
     ) throws -> URL {
         let generatedByteCount = (
             (try? fileManager.attributesOfItem(
@@ -238,8 +249,22 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         guard generatedByteCount > 0 else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        let outputFilename = "nle-seek-preview-\(plan.label).mp4"
+        let metadata = Metadata(
+            schemaVersion: schemaVersion,
+            sourceKey: sourceKey,
+            sourceFPSMilliframe: fpsMilliframe(sourceFPS),
+            sourceTotalFrames: sourceTotalFrames,
+            planLabel: plan.label,
+            outputFilename: outputFilename,
+            outputByteCount: generatedByteCount
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let metadataData = try encoder.encode(metadata)
         guard maximumByteCount > 0,
-              generatedByteCount <= maximumByteCount else {
+              generatedByteCount <= maximumByteCount,
+              Int64(metadataData.count) <= maximumByteCount - generatedByteCount else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         let root = rootDirectory(
@@ -252,42 +277,61 @@ nonisolated enum NLESeekOptimizedPreviewCache {
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
         )
-        try fileManager.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        let stagingEntry = root.appendingPathComponent(
-            ".staging-\(UUID().uuidString)",
+        let sharedRoot = TaptionManagedCacheWorkspace
+            .previewProxyCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        let stagingRoot = TaptionManagedCacheWorkspace
+            .previewProxyStagingDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        let stagingEntry = stagingRoot.appendingPathComponent(
+            UUID().uuidString,
             isDirectory: true
+        )
+        let generation = TaptionManagedCacheTransactionCoordinator
+            .beginPreviewProxyStore(root: sharedRoot)
+        TaptionManagedCacheTransactionCoordinator
+            .beginPreviewProxyStaging(stagingEntry)
+        defer {
+            TaptionManagedCacheTransactionCoordinator
+                .endPreviewProxyStaging(stagingEntry)
+            try? fileManager.removeItem(at: stagingEntry)
+        }
+        try fileManager.createDirectory(
+            at: stagingRoot,
+            withIntermediateDirectories: true
         )
         try fileManager.createDirectory(
             at: stagingEntry,
             withIntermediateDirectories: true
         )
-        let outputFilename = "nle-seek-preview-\(plan.label).mp4"
         let outputURL = entry.appendingPathComponent(outputFilename)
         let stagingOutputURL = stagingEntry.appendingPathComponent(
             outputFilename
         )
-        do {
+        if let stagingCopy {
+            try stagingCopy(generatedURL, stagingOutputURL)
+        } else {
             try fileManager.copyItem(
                 at: generatedURL,
                 to: stagingOutputURL
             )
-            let metadata = Metadata(
-                schemaVersion: schemaVersion,
-                sourceKey: sourceKey,
-                sourceFPSMilliframe: fpsMilliframe(sourceFPS),
-                sourceTotalFrames: sourceTotalFrames,
-                planLabel: plan.label,
-                outputFilename: outputFilename,
-                outputByteCount: generatedByteCount
-            )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            try encoder.encode(metadata).write(
-                to: stagingEntry.appendingPathComponent("metadata.json"),
-                options: .atomic
+        }
+        try metadataData.write(
+            to: stagingEntry.appendingPathComponent("metadata.json"),
+            options: .atomic
+        )
+        let publishedURL = try TaptionManagedCacheTransactionCoordinator
+            .publishPreviewProxy(
+                root: sharedRoot,
+                generation: generation
+            ) {
+            try fileManager.createDirectory(
+                at: root,
+                withIntermediateDirectories: true
             )
             if fileManager.fileExists(atPath: entry.path) {
                 try fileManager.removeItem(at: entry)
@@ -301,10 +345,9 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 fileManager: fileManager
             )
             return outputURL
-        } catch {
-            try? fileManager.removeItem(at: stagingEntry)
-            throw error
         }
+        guard let publishedURL else { throw CancellationError() }
+        return publishedURL
     }
 
     private static func rootDirectory(
@@ -346,10 +389,41 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         guard let entries = try? fileManager.contentsOfDirectory(
             at: root,
             includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
+            options: []
         ) else { return }
-        let candidates = entries.map { candidate in
-            (
+        let candidates = entries.compactMap { candidate -> (
+            url: URL,
+            modifiedAt: Date,
+            byteCount: Int64
+        )? in
+            if candidate.lastPathComponent.hasPrefix(".staging-") {
+                try? fileManager.removeItem(at: candidate)
+                return nil
+            }
+            guard isManagedEntryDirectory(candidate) else { return nil }
+            let metadataURL = candidate.appendingPathComponent("metadata.json")
+            guard let data = try? Data(contentsOf: metadataURL),
+                  let metadata = try? JSONDecoder().decode(Metadata.self, from: data),
+                  metadata.schemaVersion == schemaVersion,
+                  metadata.outputByteCount > 0 else {
+                if candidate != entry {
+                    try? fileManager.removeItem(at: candidate)
+                }
+                return nil
+            }
+            let outputURL = candidate.appendingPathComponent(metadata.outputFilename)
+            let actualByteCount = (
+                (try? fileManager.attributesOfItem(
+                    atPath: outputURL.path
+                )[.size]) as? NSNumber
+            )?.int64Value ?? 0
+            guard actualByteCount == metadata.outputByteCount else {
+                if candidate != entry {
+                    try? fileManager.removeItem(at: candidate)
+                }
+                return nil
+            }
+            return (
                 url: candidate,
                 modifiedAt: (
                     try? candidate.resourceValues(
@@ -377,6 +451,14 @@ nonisolated enum NLESeekOptimizedPreviewCache {
             entryCount -= 1
             byteCount -= candidate.byteCount
         }
+    }
+
+    private static func isManagedEntryDirectory(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        return name.count == 24
+            && name.unicodeScalars.allSatisfy {
+                (48...57).contains($0.value) || (97...102).contains($0.value)
+            }
     }
 
     private static func directoryByteCount(

@@ -240,6 +240,20 @@ struct TaptionCoreEnginePublicAPIContractTests {
             ) == 50
         )
         #expect(
+            GlobalCanvasPreviewFramePolicy.frame(
+                navigationFocusFrame: 75,
+                currentFrame: 50,
+                totalFrames: 100,
+                followsPlaybackCentered: false
+            ) == 75
+        )
+        #expect(
+            TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
+                elapsedTime: 0.18,
+                travelDistanceSquared: 0
+            )
+        )
+        #expect(
             PackagedVideoCanvasCenterSnapPolicy.snap(
                 candidate: CGPoint(x: 5, y: 21),
                 axis: .both

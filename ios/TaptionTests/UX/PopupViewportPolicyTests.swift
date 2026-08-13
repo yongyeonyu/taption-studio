@@ -53,6 +53,18 @@ struct PopupViewportPolicyTests {
         #expect(compact.flexibleContentHeight(preferred: 366) == 334)
     }
 
+    @Test func chapterPopupUsesTheSharedPrimaryLayoutAndScrollableList() throws {
+        let chapterSource = try sourceText(
+            "Taption/UI/Release/ChapterNavigationListPanelView.swift"
+        )
+
+        #expect(chapterSource.contains("PopupViewportPolicy.primaryEditorLayout("))
+        #expect(chapterSource.contains("ScrollView {"))
+        #expect(chapterSource.contains("width: layout.panelSize.width"))
+        #expect(chapterSource.contains("height: layout.panelSize.height"))
+        #expect(chapterSource.contains("alignment: .center"))
+    }
+
     @Test func preservesPreferredPanelOnLargeViewport() {
         #expect(
             PopupViewportPolicy.panelSize(
@@ -175,6 +187,17 @@ struct PopupViewportPolicyTests {
                 resolvedPanelHeight: 369,
                 minimum: 96
             ) == 215
+        )
+    }
+
+    private func sourceText(_ relativePath: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath),
+            encoding: .utf8
         )
     }
 }

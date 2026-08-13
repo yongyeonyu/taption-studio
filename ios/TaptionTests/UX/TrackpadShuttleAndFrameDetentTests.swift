@@ -67,11 +67,10 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     @Test func repositionAndShuttleCannotShareOneGesture() {
         // Reposition is a 1s HOLD on the rail's play button; the shuttle is a
-        // double-tap tail on the pad face. The double-tap window is an order of
-        // magnitude shorter than the reposition hold, so a finger cannot be in
-        // both arbitrations.
+        // stationary long press on the pad face. They are disjoint hit surfaces,
+        // and the pad action resolves well before the rail can reposition.
         #expect(
-            TimelineTrackpadGesturePolicy.doubleTapInterval
+            TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
                 < WidgetRepositionGesturePolicy.activationHoldSeconds
         )
         // The 자막 분할 presentation waits longer for its 확인 pair, and still
@@ -192,45 +191,47 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
-    @Test func aSlippedDoubleTapDoesNotEngageTheShuttle() {
-        // The whole risk of this entry point: the finger drifts a little at the
-        // end of a tap. Everything inside the double tap's own 24pt tolerance
-        // must stay a simple I-alignment action.
-        // The dead zone is DERIVED from the double-tap recognizer's own
-        // positional tolerance, so a drift the tap already accepted as "the
-        // same spot" can never also mean "shuttle".
+    @Test func stationaryLongPressOwnsShuttleEngagement() {
         #expect(
-            TrackpadShuttleGesturePolicy.engagementDeadZone
-                == TimelineTrackpadGesturePolicy.doubleTapMaximumDistance
+            TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+                elapsedTime: 0.18,
+                travelDistanceSquared: 0
+            )
         )
-        #expect(TrackpadShuttleGesturePolicy.engagementDeadZone == 24)
-
-        var slip: CGFloat = 0
-        while slip < TrackpadShuttleGesturePolicy.engagementDeadZone {
-            #expect(!TrackpadShuttleGesturePolicy.isEngaged(displacement: slip))
-            #expect(!TrackpadShuttleGesturePolicy.isEngaged(displacement: -slip))
-            #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: slip) == 0)
-            slip += 0.5
-        }
-        // Exactly at the bar the shuttle engages at the slowest step, never
-        // faster — a deliberate movement starts at the ladder's first step
-        // (owner 07-30: 1x, since the sub-1x 0.25/0.5 steps were removed),
-        // not mid-ladder.
         #expect(TrackpadShuttleGesturePolicy.isEngaged(
             displacement: TrackpadShuttleGesturePolicy.engagementDeadZone
         ))
-        #expect(TrackpadShuttleGesturePolicy.rate(
-            forDisplacement: TrackpadShuttleGesturePolicy.engagementDeadZone
-        ) == 1)
+        #expect(
+            !TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+                elapsedTime: 0.17,
+                travelDistanceSquared: 0
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+                elapsedTime: 0.18,
+                travelDistanceSquared:
+                    TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone
+                    * TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone
+                    + 0.01
+            )
+        )
+    }
 
-        #expect(
-            TrackpadShuttleGesturePolicy.engagementDeadZone
-                > TimelineTrackpadGesturePolicy.singleFingerPanTranslationThreshold
+    @Test func touchSurfaceWiresLongPressShuttleAndEndsItExactlyOnce() throws {
+        let surface = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
-        #expect(
-            TrackpadShuttleGesturePolicy.engagementDeadZone
-                > TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone
-        )
+        #expect(surface.contains("scheduleSingleFingerPlayheadHoldLock()"))
+        #expect(surface.contains(
+            "TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle("
+        ))
+        #expect(surface.contains("self.isShuttleActive = true"))
+        #expect(surface.contains("self.onShuttleBegan()"))
+        #expect(surface.contains("guard isShuttleActive else { return }"))
+        #expect(surface.contains("onShuttleEnded()"))
+        #expect(surface.contains("activeTouches.count <= 1"))
+        #expect(surface.contains("endShuttleIfNeeded()"))
     }
 
     // MARK: - Invariant 4/5: pan, precise scrub, slice, pinch arbitration
@@ -241,7 +242,8 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone == 12)
         #expect(TimelineTrackpadGesturePolicy.singleFingerPanHighVelocityThreshold == 24)
 
-        // Still: hold quietly -> precise scrub.
+        // The pure decision remains the precise-drag fallback. The touch
+        // surface's scheduled long-press policy claims a stationary hold first.
         #expect(TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: .zero,
             currentPoint: CGPoint(x: 2, y: 0),

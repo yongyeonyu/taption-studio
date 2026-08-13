@@ -424,13 +424,12 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
         } else {
             gapCenterY = (waveformOvalHandleCenterY + trackGeometry.segmentKnobCenterY) / 2
         }
-        let ovalHandleHeight = max(
-            CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
-            min(
-                max(waveformOvalHandleHeight, trackGeometry.segmentBlockHeight),
-                max(44, abs(subtitleTopY - waveformBottomY))
-                    + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
-            )
+        // The playhead slice handle owns only its 44-point gap target. Letting
+        // this transparent hit rectangle expand across the waveform meant a
+        // hold-and-lift on the waveform armed the vertical slice guide instead
+        // of continuing the waveform's horizontal navigation gesture.
+        let ovalHandleHeight = CGFloat(
+            PlayheadVisualState.subtitleTrackHandleTouchTargetSize
         )
         return PlayheadInteractiveSliceLayout(
             ovalHandleCenterY: gapCenterY,

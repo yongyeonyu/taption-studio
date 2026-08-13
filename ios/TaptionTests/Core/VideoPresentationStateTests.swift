@@ -32,6 +32,34 @@ struct VideoPresentationStateTests {
         #expect(VideoCanvasFitMethod.allCases == [.fit, .fill, .stretch, .actual, .custom])
     }
 
+    @Test func resetAdjustRestoresTheSourcePresentationAndNeutralTransform() {
+        var settings = VideoCanvasDisplaySettings(
+            resolutionPreset: .uhd4K,
+            aspectRatioPreset: .ratio9x16,
+            fitMethod: .custom,
+            customWidth: 1234,
+            customHeight: 2345,
+            customAspectWidth: 3,
+            customAspectHeight: 4,
+            linkedScale: 1.7,
+            scaleX: 1.2,
+            scaleY: 0.8,
+            positionX: 84,
+            positionY: -42
+        )
+
+        settings.resetToSourcePresentation()
+
+        #expect(settings.resolutionPreset == .source)
+        #expect(settings.aspectRatioPreset == .source)
+        #expect(settings.fitMethod == .fit)
+        #expect(settings.isCustomAdjustIdentity)
+        #expect(settings.customWidth == 1234)
+        #expect(settings.customHeight == 2345)
+        #expect(settings.customAspectWidth == 3)
+        #expect(settings.customAspectHeight == 4)
+    }
+
     @Test func videoCanvasResolutionSliderUsesStandardSizesForSelectedAspect() {
         let sourceSize = CGSize(width: 3840, height: 2160)
         let settings = VideoCanvasDisplaySettings(aspectRatioPreset: .ratio16x9)

@@ -3,6 +3,346 @@ import Testing
 @testable import Taption
 
 struct AV1EncodedMediaCacheTests {
+    @Test func concurrentSameAndDifferentKeyStoresPublishCompleteEntries() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        let sharedSource = root.appendingPathComponent("shared-source.webm")
+        try Data(repeating: 1, count: 64).write(to: sharedSource)
+        let sharedOutputs = try (0..<8).map { index in
+            let output = root.appendingPathComponent("shared-output-\(index).mp4")
+            try Data(repeating: UInt8(index + 2), count: 128).write(to: output)
+            return output
+        }
+        let sharedResults = AV1CacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: sharedOutputs.count) { index in
+            do {
+                let url = try AV1EncodedMediaCache.store(
+                    transcodedURL: sharedOutputs[index],
+                    sourceURL: sharedSource,
+                    sourceDuration: 20,
+                    maximumEntryCount: 16,
+                    maximumByteCount: 100_000,
+                    fileManager: FileManager(),
+                    cachesDirectoryURL: caches
+                )
+                sharedResults.append(url)
+            } catch {
+                sharedResults.append(error)
+            }
+        }
+        #expect(sharedResults.errors.isEmpty)
+        #expect(sharedResults.urls.count == sharedOutputs.count)
+        #expect(Set(sharedResults.urls.map(\.path)).count == 1)
+        let sharedURL = try #require(sharedResults.urls.first)
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: sharedSource,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .hit(sharedURL)
+        )
+        #expect(managedEntryCount(caches: caches) == 1)
+
+        let sourcesAndOutputs = try (0..<8).map { index in
+            let source = root.appendingPathComponent("source-\(index).webm")
+            let output = root.appendingPathComponent("output-\(index).mp4")
+            try Data(repeating: UInt8(index + 10), count: 64).write(to: source)
+            try Data(repeating: UInt8(index + 20), count: 128).write(to: output)
+            return (source, output)
+        }
+        let distinctResults = AV1CacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: sourcesAndOutputs.count) { index in
+            let pair = sourcesAndOutputs[index]
+            do {
+                let url = try AV1EncodedMediaCache.store(
+                    transcodedURL: pair.1,
+                    sourceURL: pair.0,
+                    sourceDuration: 20,
+                    maximumEntryCount: 16,
+                    maximumByteCount: 100_000,
+                    fileManager: FileManager(),
+                    cachesDirectoryURL: caches
+                )
+                distinctResults.append(url)
+            } catch {
+                distinctResults.append(error)
+            }
+        }
+        #expect(distinctResults.errors.isEmpty)
+        #expect(Set(distinctResults.urls.map(\.path)).count == sourcesAndOutputs.count)
+        #expect(sourcesAndOutputs.allSatisfy { pair in
+            if case .hit = AV1EncodedMediaCache.lookup(
+                sourceURL: pair.0,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) { return true }
+            return false
+        })
+        #expect(managedEntryCount(caches: caches) == 9)
+        #expect(stagingEntries(caches: caches).isEmpty)
+    }
+
+    @Test func concurrentDifferentKeysRespectOneEntryTrimBound() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let pairs = try (0..<8).map { index in
+            let source = root.appendingPathComponent("bounded-source-\(index).webm")
+            let output = root.appendingPathComponent("bounded-output-\(index).mp4")
+            try Data(repeating: UInt8(index + 1), count: 64).write(to: source)
+            try Data(repeating: UInt8(index + 20), count: 128).write(to: output)
+            return (source, output)
+        }
+        let results = AV1CacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
+            do {
+                results.append(try AV1EncodedMediaCache.store(
+                    transcodedURL: pairs[index].1,
+                    sourceURL: pairs[index].0,
+                    sourceDuration: 20,
+                    maximumEntryCount: 1,
+                    maximumByteCount: 10_000,
+                    cachesDirectoryURL: caches
+                ))
+            } catch { results.append(error) }
+        }
+
+        #expect(results.errors.isEmpty)
+        #expect(managedEntryCount(caches: caches) == 1)
+        let hitCount = pairs.filter { pair in
+            if case .hit = AV1EncodedMediaCache.lookup(
+                sourceURL: pair.0,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) { return true }
+            return false
+        }.count
+        #expect(hitCount == 1)
+        #expect(stagingEntries(caches: caches).isEmpty)
+    }
+
+    @Test func concurrentDifferentKeysRespectTightByteBound() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let pairs = try (0..<2).map { index in
+            let source = root.appendingPathComponent("byte-source-\(index).webm")
+            let output = root.appendingPathComponent("byte-output-\(index).mp4")
+            try Data(repeating: UInt8(index + 1), count: 64).write(to: source)
+            try Data(repeating: UInt8(index + 20), count: 128).write(to: output)
+            return (source, output)
+        }
+        let results = AV1CacheStoreResultCollector()
+        DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
+            do {
+                results.append(try AV1EncodedMediaCache.store(
+                    transcodedURL: pairs[index].1,
+                    sourceURL: pairs[index].0,
+                    sourceDuration: 20,
+                    maximumEntryCount: 2,
+                    maximumByteCount: 600,
+                    cachesDirectoryURL: caches
+                ))
+            } catch { results.append(error) }
+        }
+
+        #expect(results.errors.isEmpty)
+        #expect(managedEntryCount(caches: caches) == 1)
+        #expect(pairs.filter { pair in
+            if case .hit = AV1EncodedMediaCache.lookup(
+                sourceURL: pair.0,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) { return true }
+            return false
+        }.count == 1)
+        #expect(stagingEntries(caches: caches).isEmpty)
+        #expect(managedCacheByteCount(caches: caches) <= 600)
+    }
+
+    @Test func clearWinsAgainstStoreCopyWithoutBlockingLookup() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let source = root.appendingPathComponent("clear-source.webm")
+        let output = root.appendingPathComponent("clear-output.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64).write(to: source)
+        try Data(repeating: 2, count: 128).write(to: output)
+        let copyStarted = DispatchSemaphore(value: 0)
+        let allowCopy = DispatchSemaphore(value: 0)
+        let result = AV1CacheStoreResultCollector()
+        DispatchQueue.global().async {
+            do {
+                result.append(try AV1EncodedMediaCache.store(
+                    transcodedURL: output,
+                    sourceURL: source,
+                    sourceDuration: 20,
+                    cachesDirectoryURL: caches,
+                    stagingCopy: { input, staged in
+                        copyStarted.signal()
+                        allowCopy.wait()
+                        try FileManager.default.copyItem(at: input, to: staged)
+                    }
+                ))
+            } catch { result.append(error) }
+        }
+        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .miss(.missingEntry)
+        )
+        _ = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        )
+        allowCopy.signal()
+        let deadline = Date().addingTimeInterval(2)
+        while result.errors.isEmpty, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+
+        #expect(result.urls.isEmpty)
+        #expect(result.errors.first is CancellationError)
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .miss(.missingEntry)
+        )
+        #expect(managedEntryCount(caches: caches) == 0)
+        #expect(stagingEntries(caches: caches).isEmpty)
+    }
+
+    @Test func sameKeyLookupNeverObservesPartialReplacement() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("replacement-source.webm")
+        let oldOutput = root.appendingPathComponent("old.mp4")
+        let newOutput = root.appendingPathComponent("new.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64).write(to: source)
+        try Data(repeating: 2, count: 128).write(to: oldOutput)
+        try Data(repeating: 3, count: 256).write(to: newOutput)
+        let oldURL = try AV1EncodedMediaCache.store(
+            transcodedURL: oldOutput,
+            sourceURL: source,
+            sourceDuration: 20,
+            cachesDirectoryURL: caches
+        )
+        let copyStarted = DispatchSemaphore(value: 0)
+        let allowCopy = DispatchSemaphore(value: 0)
+        let result = AV1CacheStoreResultCollector()
+        DispatchQueue.global().async {
+            do {
+                result.append(try AV1EncodedMediaCache.store(
+                    transcodedURL: newOutput,
+                    sourceURL: source,
+                    sourceDuration: 20,
+                    cachesDirectoryURL: caches,
+                    stagingCopy: { input, staged in
+                        copyStarted.signal()
+                        allowCopy.wait()
+                        try FileManager.default.copyItem(at: input, to: staged)
+                    }
+                ))
+            } catch { result.append(error) }
+        }
+        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .hit(oldURL)
+        )
+        allowCopy.signal()
+        let deadline = Date().addingTimeInterval(2)
+        while result.urls.isEmpty, result.errors.isEmpty, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        let newURL = try #require(result.urls.first)
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .hit(newURL)
+        )
+        #expect((try Data(contentsOf: newURL)).count == 256)
+        #expect(managedEntryCount(caches: caches) == 1)
+        #expect(stagingEntries(caches: caches).isEmpty)
+    }
+
+    @MainActor
+    @Test func blockedStagingCopyDoesNotHoldCacheRootLockOrMainActor() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("responsive-source.webm")
+        let output = root.appendingPathComponent("responsive-output.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64).write(to: source)
+        try Data(repeating: 2, count: 128).write(to: output)
+        let copyStarted = DispatchSemaphore(value: 0)
+        let allowCopy = DispatchSemaphore(value: 0)
+        let result = AV1CacheStoreResultCollector()
+        DispatchQueue.global().async {
+            do {
+                result.append(try AV1EncodedMediaCache.store(
+                    transcodedURL: output,
+                    sourceURL: source,
+                    sourceDuration: 20,
+                    cachesDirectoryURL: caches,
+                    stagingCopy: { input, staged in
+                        copyStarted.signal()
+                        allowCopy.wait()
+                        try FileManager.default.copyItem(at: input, to: staged)
+                    }
+                ))
+            } catch { result.append(error) }
+        }
+        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+
+        var heartbeat = false
+        await Task.yield()
+        heartbeat = true
+        #expect(heartbeat)
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .miss(.missingEntry)
+        )
+        allowCopy.signal()
+        let deadline = Date().addingTimeInterval(2)
+        while result.urls.isEmpty, result.errors.isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(result.errors.isEmpty)
+        #expect(result.urls.count == 1)
+    }
+
     @Test func storedEncodeIsReusedOnlyWhileSourceSignatureMatches() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -111,5 +451,136 @@ struct AV1EncodedMediaCacheTests {
                 continue
             }
         }
+    }
+
+    @Test func storeRejectsOversizeOutputBeforeCreatingCacheEntry() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("source.webm")
+        let encoded = root.appendingPathComponent("encoded.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 32).write(to: source)
+        try Data(repeating: 2, count: 100).write(to: encoded)
+
+        #expect(throws: CocoaError.self) {
+            _ = try AV1EncodedMediaCache.store(
+                transcodedURL: encoded,
+                sourceURL: source,
+                sourceDuration: 20,
+                maximumByteCount: 100,
+                cachesDirectoryURL: caches
+            )
+        }
+        let cacheRoot = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        #expect(
+            ((try? FileManager.default.contentsOfDirectory(
+                at: cacheRoot,
+                includingPropertiesForKeys: nil
+            )) ?? []).isEmpty
+        )
+    }
+
+    @Test func nextStorePrunesMalformedAndAbandonedStagingEntries() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let cacheRoot = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let malformed = cacheRoot.appendingPathComponent(
+            String(repeating: "a", count: 24),
+            isDirectory: true
+        )
+        let staging = cacheRoot.appendingPathComponent(
+            ".staging-abandoned",
+            isDirectory: true
+        )
+        for directory in [malformed, staging] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(repeating: 9, count: 20).write(
+                to: directory.appendingPathComponent("orphan.bin")
+            )
+        }
+        let source = root.appendingPathComponent("source.webm")
+        let encoded = root.appendingPathComponent("encoded.mp4")
+        try Data(repeating: 1, count: 32).write(to: source)
+        try Data(repeating: 2, count: 64).write(to: encoded)
+
+        _ = try AV1EncodedMediaCache.store(
+            transcodedURL: encoded,
+            sourceURL: source,
+            sourceDuration: 20,
+            cachesDirectoryURL: caches
+        )
+
+        #expect(!FileManager.default.fileExists(atPath: malformed.path))
+        #expect(!FileManager.default.fileExists(atPath: staging.path))
+    }
+
+    private func managedEntryCount(caches: URL) -> Int {
+        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        return ((try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []).filter { $0.lastPathComponent.count == 24 }.count
+    }
+
+    private func stagingEntries(caches: URL) -> [URL] {
+        let root = TaptionManagedCacheWorkspace.encodedMediaStagingDirectory(
+            cachesDirectoryURL: caches
+        )
+        return (try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+    }
+
+    private func managedCacheByteCount(caches: URL) -> Int64 {
+        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+        )
+        var total: Int64 = 0
+        while let url = enumerator?.nextObject() as? URL {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true {
+                total += Int64(values?.fileSize ?? 0)
+            }
+        }
+        return total
+    }
+}
+
+private final class AV1CacheStoreResultCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedURLs: [URL] = []
+    private var storedErrors: [Error] = []
+
+    var urls: [URL] {
+        lock.withLock { storedURLs }
+    }
+
+    var errors: [Error] {
+        lock.withLock { storedErrors }
+    }
+
+    func append(_ url: URL) {
+        lock.withLock { storedURLs.append(url) }
+    }
+
+    func append(_ error: Error) {
+        lock.withLock { storedErrors.append(error) }
     }
 }

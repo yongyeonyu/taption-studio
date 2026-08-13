@@ -2653,11 +2653,18 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
 
         private func targetFrame(at location: CGPoint) -> Int {
             if let fixedCenterScrubAnchor {
-                let frameDelta = FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
-                    dragPointsX: location.x - fixedCenterScrubAnchor.x,
-                    contentWidth: layout.contentWidth,
-                    totalFrames: totalFrames
-                )
+                let translationX = location.x - fixedCenterScrubAnchor.x
+                let frameDelta = scrubSurface == .waveformDrag
+                    ? NLEDragSkimmingPolicy.waveformFrameDelta(
+                        fingerTranslationX: translationX,
+                        contentWidth: layout.contentWidth,
+                        totalFrames: totalFrames
+                    )
+                    : FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
+                        dragPointsX: translationX,
+                        contentWidth: layout.contentWidth,
+                        totalFrames: totalFrames
+                    )
                 return FrameClockSync.clampedFrame(
                     fixedCenterScrubAnchor.frame + frameDelta,
                     totalFrames: max(1, totalFrames)

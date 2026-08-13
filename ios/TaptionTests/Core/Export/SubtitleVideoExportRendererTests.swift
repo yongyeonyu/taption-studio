@@ -314,6 +314,33 @@ struct SubtitleVideoExportRendererTests {
         #expect(cue.renderSignature.contains(avatarToken))
     }
 
+    @Test func disabledSpeakerPresentationExportsPlainTextAndKeepsStoredAppearance() {
+        let character = SpeakerAvatarBuiltInPacks.defaultCharacter
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.isSpeakerEnabled = false
+        settings.usesSpeakerColorTags = true
+        settings.speakerS1Prefix = "Host:"
+        settings.setSpeakerAvatarCharacter(character, for: 0)
+        let segment = SubtitleSegment(
+            index: 4,
+            start: 0,
+            end: 1,
+            text: "Plain text",
+            speaker: "00"
+        )
+
+        let cue = SubtitleVideoExportRenderer.renderedCue(for: segment, settings: settings)
+
+        #expect(cue.text == "Plain text")
+        #expect(cue.avatarToken == nil)
+        #expect(cue.speakerColorHex == nil)
+        #expect(cue.textColorHex == settings.textColorHex)
+        #expect(cue.lines.first?.speakerColorHex == nil)
+        #expect(cue.lines.first?.prefixText == nil)
+        #expect(settings.speakerS1Prefix == "Host:")
+        #expect(settings.speakerAvatarCharacter(for: 0) == character)
+    }
+
     @Test func renderedCuePreservesLineSpeakerDecorationsForExportAlignment() {
         let character = SpeakerAvatarBuiltInPacks.defaultCharacter
         let firstSelection = SpeakerAvatarTileSelection(pack: .talking, tile: 3)

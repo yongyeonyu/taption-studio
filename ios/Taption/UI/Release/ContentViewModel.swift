@@ -35,6 +35,11 @@ nonisolated struct SubtitleTimingCommitProfile: Equatable, Sendable {
     let timelineSpliceInstalled: Bool
 }
 
+nonisolated struct SubtitleTimingSpliceOutcome: Equatable, Sendable {
+    let revision: Int
+    let installed: Bool
+}
+
 /// Why one O(document) `buildTimelineCache` pass had to run. The instrumentation
 /// used to record only THAT a rebuild happened, which made "107 rebuilds in one
 /// session" unattributable: a cold project open, a declined splice and a
@@ -524,6 +529,10 @@ final class ContentViewModel: ObservableObject {
                     .presentationReplacementRange
             }
             pendingSubtitleTimelineEditScript = nil
+            latestSubtitleTimingSpliceOutcome = SubtitleTimingSpliceOutcome(
+                revision: subtitleSourceRevision,
+                installed: timelineSpliceInstalled
+            )
             let timelineSpliceFinishedAt = profilesCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
@@ -1403,6 +1412,7 @@ final class ContentViewModel: ObservableObject {
     var pendingPreparedProjectOpenTimelinePresentation:
         PreparedProjectOpenTimelinePresentation?
     var latestSubtitleTimingCommitProfile: SubtitleTimingCommitProfile?
+    var latestSubtitleTimingSpliceOutcome: SubtitleTimingSpliceOutcome?
     /// One-shot classification supplied by bounded structural edit owners.
     /// `subtitles` remains the single side-effect seam; this hint only avoids
     /// comparing all canonical rows to rediscover an already-known splice.

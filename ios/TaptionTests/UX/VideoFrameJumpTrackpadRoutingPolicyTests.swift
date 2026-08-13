@@ -5,8 +5,7 @@ import Testing
 @testable import Taption
 
 /// Owner (build 36): while the 프레임 이동 popup is up, a horizontal trackpad drag
-/// must adjust the frame number, one tap must cancel and two taps must confirm —
-/// the same three claims the 자막 분할 (슬라이스 모드) dialog already makes.
+/// must adjust the frame number and the first outside tap must cancel immediately.
 ///
 /// These are tripwires for a gate that sits on the app's busiest input surface.
 /// A gate that leaked outside the popup, claimed a multi-finger gesture, or
@@ -17,7 +16,7 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
 
     // MARK: - Routing gate
 
-    @Test func routingGateClaimsDragAndBothTapsOnlyWhileTheFrameJumpPopupIsPresented() {
+    @Test func routingGateClaimsDragAndTapOnlyWhileTheFrameJumpPopupIsPresented() {
         #expect(
             VideoFrameJumpTrackpadRoutingPolicy.route(
                 isFrameJumpPopupPresented: true,
@@ -34,7 +33,7 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
             VideoFrameJumpTrackpadRoutingPolicy.route(
                 isFrameJumpPopupPresented: true,
                 input: .doubleTap
-            ) == .confirmFrameJump
+            ) == .shippedTrackpadContract
         )
         // Undo/redo and the tab-timing two-finger taps keep their shipped
         // meaning while the popup is up.
@@ -69,11 +68,6 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
             VideoFrameJumpTrackpadRoutingPolicy
                 .routesTapToFrameJumpCancel(presentation: .videoFrameJump)
         )
-        #expect(
-            VideoFrameJumpTrackpadRoutingPolicy
-                .routesDoubleTapToFrameJumpConfirm(presentation: .videoFrameJump)
-        )
-
         for presentation in [
             TouchWidgetTrackpadPresentation.none,
             .subtitleSplit,
@@ -86,10 +80,6 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
             #expect(
                 !VideoFrameJumpTrackpadRoutingPolicy
                     .routesTapToFrameJumpCancel(presentation: presentation)
-            )
-            #expect(
-                !VideoFrameJumpTrackpadRoutingPolicy
-                    .routesDoubleTapToFrameJumpConfirm(presentation: presentation)
             )
         }
     }
@@ -359,7 +349,7 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         #expect(draft.isPrimedForReplacement)
     }
 
-    // MARK: - Debounced dismissal staleness
+    // MARK: - Cancellation callback staleness
 
     @Test func onlyThePresentationThatScheduledADismissalMayBeDismissedByIt() {
         let live = VideoFrameJumpDraftState(currentFrame: 120, totalFrames: 300, fps: 30)
@@ -371,8 +361,8 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
                 presentedPresentation: live.presentationToken
             )
         )
-        // Nothing is presented any more: the popup was resolved by 확인, by the
-        // OK button or by another request while the dismissal waited.
+        // Nothing is presented any more: the popup was already resolved by
+        // 확인, by the OK button or by another request.
         #expect(
             !VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
                 scheduledPresentation: live.presentationToken,
@@ -392,18 +382,16 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         )
     }
 
-    @Test func aDismissalThatOutlivesItsCommitCannotSeekThePlayheadBack() {
+    @Test func aStaleCancellationAfterCommitCannotSeekThePlayheadBack() {
         var editor = FrameJumpEditorStub()
-        // The popup keeps its own copy of the draft — that copy is what the
-        // scheduled work item captured.
+        // The popup keeps its own copy of the draft, including the presentation
+        // identity carried by the cancellation closure.
         let popupDraft = editor.present(currentFrame: 120)
 
-        // Single tap on the scrim schedules the dismissal, then 확인 (or OK)
-        // commits before the debounce expires. The work item is withdrawn on
-        // commit; this test covers the one dispatch cannot withdraw, because it
-        // had already been dequeued.
+        // Another path commits first. A retained callback from the old popup is
+        // rejected instead of rolling back over that committed jump.
         editor.commit(frame: 240)
-        editor.deliverDebouncedCancel(from: popupDraft)
+        editor.deliverCancelCallback(from: popupDraft)
 
         #expect(editor.seeks == [240])
         #expect(editor.rollbacks.isEmpty)
@@ -415,13 +403,13 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         let stalePopupDraft = editor.present(currentFrame: 120)
         editor.commit(frame: 240)
 
-        // Reopened inside the debounce window, on the same original frame: the
-        // values collide exactly, the presentations do not.
+        // Reopened on the same original frame: the values collide exactly, the
+        // presentations do not.
         let reopened = editor.present(currentFrame: 120)
         #expect(stalePopupDraft.originalFrame == reopened.originalFrame)
         #expect(stalePopupDraft.presentationToken != reopened.presentationToken)
 
-        editor.deliverDebouncedCancel(from: stalePopupDraft)
+        editor.deliverCancelCallback(from: stalePopupDraft)
 
         // The fresh popup is still up and the committed jump still stands.
         let presented = try #require(editor.presented)
@@ -430,23 +418,19 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         #expect(editor.seeks == [240])
     }
 
-    @Test func aStrayDismissalScheduledAfterTheConfirmIsRejected() {
-        // Platform ordering hazard: the `count: 2` handler runs before the
-        // `count: 1` handler, so the popup commits first and the single tap that
-        // follows schedules a dismissal behind the commit — from the popup's own
-        // retained draft, which still looks live to the popup.
+    @Test func aDuplicateCancellationAfterConfirmIsRejected() {
         var editor = FrameJumpEditorStub()
         let popupDraft = editor.present(currentFrame: 120)
         editor.commit(frame: 240)
 
-        editor.deliverDebouncedCancel(from: popupDraft)
+        editor.deliverCancelCallback(from: popupDraft)
 
         #expect(editor.seeks == [240])
         #expect(editor.rollbacks.isEmpty)
         #expect(editor.presented == nil)
     }
 
-    @Test func anUnresolvedPopupStillDismissesOnTheSingleTapDebounce() {
+    @Test func anUnresolvedPopupDismissesOnTheFirstSingleTap() {
         var editor = FrameJumpEditorStub()
         var popupDraft = editor.present(currentFrame: 120)
         // The user dragged and typed before tapping once: the presentation is
@@ -455,7 +439,7 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         popupDraft.step(12)
         popupDraft.enterDigit(7)
 
-        editor.deliverDebouncedCancel(from: popupDraft)
+        editor.deliverCancelCallback(from: popupDraft)
 
         #expect(editor.rollbacks == [120])
         #expect(editor.seeks.isEmpty)
@@ -463,7 +447,7 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
     }
 
     /// The editor half of the frame-jump popup: what is presented, plus the two
-    /// shipped closures whose interaction the bug spans. `deliverDebouncedCancel`
+    /// shipped closures whose interaction the bug spans. `deliverCancelCallback`
     /// runs the same guard `EditorCanvasView+Popups` runs, so these sequences
     /// prove the guard rather than a mock of it.
     private struct FrameJumpEditorStub {
@@ -488,9 +472,9 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
             presented = nil
         }
 
-        /// `onCancel`: the debounced work item's captured payload is the popup's
-        /// retained draft — its original frame and its presentation token.
-        mutating func deliverDebouncedCancel(from popupDraft: VideoFrameJumpDraftState) {
+        /// `onCancel`: its captured payload is the popup's retained draft — its
+        /// original frame and presentation token.
+        mutating func deliverCancelCallback(from popupDraft: VideoFrameJumpDraftState) {
             guard VideoFrameJumpTrackpadRoutingPolicy.allowsDebouncedCancel(
                 scheduledPresentation: popupDraft.presentationToken,
                 presentedPresentation: presented?.presentationToken
@@ -504,7 +488,7 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
 
     // MARK: - Call-site wiring
 
-    @Test func theFrameJumpPopupRoutesEveryClaimedInputThroughTheGate() throws {
+    @Test func theFrameJumpPopupCancelsOnTheFirstOutsideTapWithoutPassthrough() throws {
         let popupSource = try Self.sourceText("Taption/UI/Release/VideoTimelinePopupViews.swift")
         let editorSource = try Self.sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
 
@@ -514,83 +498,26 @@ struct VideoFrameJumpTrackpadRoutingPolicyTests {
         #expect(popupSource.contains(
             "VideoFrameJumpTrackpadRoutingPolicy.routesTapToFrameJumpCancel("
         ))
-        #expect(popupSource.contains(
-            "VideoFrameJumpTrackpadRoutingPolicy.routesDoubleTapToFrameJumpConfirm("
-        ))
         #expect(popupSource.contains("VideoFrameJumpTrackpadRoutingPolicy.targetFrame("))
         // The drag reaches the number through the popup's own step mutation —
         // the same one `<` / `>` run — and therefore through the same clamp and
         // the same live preview.
         #expect(popupSource.contains("mutateDraft { $0.step(stepDelta) }"))
-        // Cancel restores the popup's original frame; confirm runs the OK
-        // button's own commit closure. No new mutation path.
-        #expect(popupSource.contains("let originalFrame = draft.originalFrame"))
-        // The dismissal is stamped with the presentation that scheduled it, so
-        // the editor can reject one that outlived that presentation.
-        #expect(popupSource.contains("let presentationToken = draft.presentationToken"))
+        // The modal scrim owns the tap. It calls the existing cancellation
+        // closure synchronously with the popup's original frame and token, and
+        // never waits for a double-tap window.
         #expect(popupSource.contains(
-            "DispatchWorkItem { cancel(originalFrame, presentationToken) }"
+            ".onTapGesture(count: 1) { cancelFromTrackpadRoute() }"
         ))
-        #expect(popupSource.contains("draft.canCommit, let frame = draft.committedFrame"))
-        #expect(popupSource.contains("onCommit(frame)"))
-        // The double tap is attached first (priority) and the single tap's
-        // dismissal is debounced by exactly one double-tap window — the same
-        // interval the touch widget's own single tap waits — so a confirm can
-        // withdraw a dismissal that has not run yet and can never also cancel.
-        let doubleTapIndex = try #require(
-            popupSource.range(of: ".onTapGesture(count: 2) { confirmFromTrackpadRoute() }")
-        )
-        let singleTapIndex = try #require(
-            popupSource.range(of: ".onTapGesture(count: 1) { cancelFromTrackpadRoute() }")
-        )
-        #expect(doubleTapIndex.lowerBound < singleTapIndex.lowerBound)
-        #expect(popupSource.contains(
-            "deadline: .now() + TimelineTrackpadGesturePolicy.doubleTapInterval"
-        ))
-        let confirmBody = try Self.body(
-            of: "private func confirmFromTrackpadRoute() {",
-            in: popupSource
-        )
-        #expect(confirmBody.contains("cancelPendingTrackpadDismissal()"))
-        let withdrawBody = try Self.body(
-            of: "private func cancelPendingTrackpadDismissal() {",
-            in: popupSource
-        )
-        #expect(withdrawBody.contains("pendingTrackpadCancel?.cancel()"))
-        #expect(withdrawBody.contains("pendingTrackpadCancel = nil"))
-        // Every commit path withdraws a dismissal that has not run yet — the
-        // trackpad's 확인 and the OK button — and teardown withdraws whatever is
-        // left, whichever path removed the popup.
-        let okButtonBody = try Self.body(
-            of: "Button(appUILocalization.text(AppUIStrings.frameJumpOKTitle)) {",
-            in: popupSource
-        )
-        let withdrawIndex = try #require(
-            okButtonBody.range(of: "cancelPendingTrackpadDismissal()")
-        )
-        let commitIndex = try #require(okButtonBody.range(of: "onCommit(frame)"))
-        #expect(withdrawIndex.lowerBound < commitIndex.lowerBound)
-        // Scoped to the 프레임 이동 popup: the same file also hosts the 영상 정보
-        // card, whose own `.onDisappear` sits earlier in the file and would
-        // otherwise be the first match.
-        let frameJumpDeclaration = try #require(
-            popupSource.range(of: "struct VideoFrameJumpPopupView: View {")
-        )
-        let disappearBody = try Self.body(
-            of: ".onDisappear {",
-            in: String(popupSource[frameJumpDeclaration.lowerBound...])
-        )
-        #expect(disappearBody.contains("pendingTrackpadCancel?.cancel()"))
-        // A second tap inside the pending window is the confirm even if the
-        // platform delivered two single taps instead of a double tap.
+        #expect(!popupSource.contains(".onTapGesture(count: 2)"))
         let cancelBody = try Self.body(
             of: "private func cancelFromTrackpadRoute() {",
             in: popupSource
         )
-        #expect(cancelBody.contains(
-            "now - lastTrackpadTapTime <= TimelineTrackpadGesturePolicy.doubleTapInterval"
-        ))
-        #expect(cancelBody.contains("confirmFromTrackpadRoute()"))
+        #expect(cancelBody.contains("onCancel(draft.originalFrame, draft.presentationToken)"))
+        #expect(!cancelBody.contains("DispatchQueue.main.asyncAfter"))
+        #expect(!popupSource.contains("pendingTrackpadCancel"))
+        #expect(!popupSource.contains("confirmFromTrackpadRoute"))
         // Whichever tap resolves the popup first wins; a duplicate must not
         // seek twice.
         #expect(editorSource.contains("guard pendingVideoFrameJumpDraft != nil else { return }"))

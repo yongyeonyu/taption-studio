@@ -1,8 +1,8 @@
 import Combine
 import QuartzCore
 import SwiftUI
-import UIKit
 import TaptionCoreEngine
+import UIKit
 
 nonisolated enum SubtitleGlobalCanvasMarkerHitPolicy {
     static let horizontalHitRadius = GlobalCanvasMarkerHitPolicy.horizontalHitRadius

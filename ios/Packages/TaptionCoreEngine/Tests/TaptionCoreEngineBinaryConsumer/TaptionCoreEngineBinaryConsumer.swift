@@ -36,6 +36,16 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         totalFrames: 100,
         markerFrames: [50]
     )
+    _ = GlobalCanvasPreviewFramePolicy.frame(
+        navigationFocusFrame: 75,
+        currentFrame: 50,
+        totalFrames: 100,
+        followsPlaybackCentered: false
+    )
+    _ = TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
+        elapsedTime: 0.18,
+        travelDistanceSquared: 0
+    )
     _ = PackagedVideoCanvasCenterSnapPolicy.snap(
         candidate: CGPoint(x: 5, y: 5),
         axis: .both

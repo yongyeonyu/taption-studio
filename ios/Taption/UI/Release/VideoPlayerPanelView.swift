@@ -24,6 +24,18 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     static let compactMenuRailControlHeight: CGFloat =
         EditorTopChromePresentation.compactTopMenuBarHeight
 
+    static func topChromeControlVerticalInset(compact: Bool) -> CGFloat {
+        max(
+            0,
+            (
+                EditorTopChromePresentation.topMenuBarHeight
+                    - VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(
+                        compact: compact
+                    )
+            ) / 2
+        )
+    }
+
     /// The loaded source aspect ratio (width / height), or the 16:9 fallback for
     /// an unloaded / zero / non-finite source. ui357-B1 sizes the container to
     /// this so the widget chrome hugs the media's aspect-fit rectangle instead of
@@ -1792,12 +1804,22 @@ struct VideoPlayerPanelView: View {
                                 ),
                                 availableWidth: proxy.size.width
                             )
+                            .padding(
+                                .top,
+                                VideoPlayerPanelViewportPolicy
+                                    .topChromeControlVerticalInset(compact: compact)
+                            )
 
                             VideoCanvasAdjustModeButton(
                                 isEnabled: canAdjustVideoCanvas,
                                 isActive: isCanvasAdjustModeActive,
                                 compact: compact,
                                 onToggle: toggleCanvasAdjustMode
+                            )
+                            .padding(
+                                .top,
+                                VideoPlayerPanelViewportPolicy
+                                    .topChromeControlVerticalInset(compact: compact)
                             )
                         }
                         // When the Canvas card is open its full layout must be
@@ -1960,9 +1982,11 @@ struct VideoPlayerPanelView: View {
         .buttonStyle(.plain)
         .contentShape(Circle())
         .accessibilityLabel(
-            clipDeletionConfirmation == nil
-                ? AppUIStrings.closeVideoButtonTitle
-                : AppUIStrings.deleteNLEClipButtonTitle
+            appUILocalization.text(
+                clipDeletionConfirmation == nil
+                    ? AppUIStrings.closeVideoButtonTitle
+                    : AppUIStrings.deleteNLEClipButtonTitle
+            )
         )
         .accessibilityIdentifier("button.video.close")
     }

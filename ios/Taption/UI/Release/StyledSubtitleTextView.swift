@@ -372,7 +372,7 @@ struct StyledSubtitleTextView: View {
         _ line: SpeakerDecoratedTextLine,
         settings: SubtitleStyleSettings
     ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 8) {
+        HStack(alignment: .center, spacing: compact ? 6 : 8) {
             if let avatarToken = line.avatarToken {
                 SpeakerAvatarBadgeView(
                     token: avatarToken,
@@ -388,9 +388,6 @@ struct StyledSubtitleTextView: View {
                         backgroundCornerRadius(for: settings)
                     )
                 )
-                .alignmentGuide(.firstTextBaseline) { dimensions in
-                    dimensions[.bottom]
-                }
             }
 
             if let prefixText = line.prefixText, !prefixText.isEmpty {

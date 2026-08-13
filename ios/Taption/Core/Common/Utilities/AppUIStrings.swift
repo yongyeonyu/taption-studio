@@ -766,6 +766,7 @@ enum AppUIStrings {
     static let subtitleStyleTextColorTitle = "Text Color"
     static let subtitleStyleBorderWidthTitle = "Border Width"
     static let subtitleStyleBorderColorTitle = "Border Color"
+    static let subtitleStyleBorderTabTitle = "Border"
     static let subtitleStyleShadowTitle = "Shadow"
     static let subtitleStyleShadowXTitle = "Shadow X"
     static let subtitleStyleShadowYTitle = "Shadow Y"

@@ -17,9 +17,8 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onSingleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
     let onDoubleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
-    /// Shuttle claims the held-and-dragged tail of a double tap. A simple
-    /// double tap fires `onDoubleTap` only when the second finger lifts, so it
-    /// can run I alignment without racing the shuttle.
+    /// A stationary one-finger hold claims the shuttle. A simple double tap is
+    /// reserved for the transport `I` action.
     var onShuttleBegan: () -> Void = {}
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
@@ -268,8 +267,8 @@ final class TimelineTrackpadUIView: UIView {
     private var measuredSingleFingerDecisionPoints: [CGPoint] = []
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
-    /// State of the second tap while it arbitrates a simple I-alignment
-    /// action against a held horizontal shuttle.
+    /// The shuttle anchor is latched when the stationary long press fires.
+    /// Subsequent horizontal samples update the existing display-link driver.
     private var shuttleAnchorX: CGFloat?
     private var doubleTapActionLocation: CGPoint?
     private var didDoubleTapShuttleEngage = false
@@ -560,13 +559,6 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // A double tap whose second finger remains down reserves its horizontal
-        // tail for the shuttle. The simple I-alignment action waits for release
-        // and is suppressed if this tail crosses the shuttle dead zone.
-        if suppressedTouchSequence == .doubleTap {
-            handleShuttleMove(touches)
-            return
-        }
         guard suppressedTouchSequence == .none,
               !suppressesMultitouchRemainderUntilAllTouchesLift else {
             return
@@ -593,6 +585,11 @@ final class TimelineTrackpadUIView: UIView {
             measuredSingleFingerDecisionPoints = []
         }
         refreshTouchPoints()
+        if isShuttleActive {
+            handleShuttleMove(editingTouches)
+            currentMoveBeganUptime = nil
+            return
+        }
         if activeTouches.count >= 2 {
             handleTwoFingerMove()
         } else if activeTouches.count == 1 {
@@ -1116,8 +1113,8 @@ final class TimelineTrackpadUIView: UIView {
             cancelPendingSingleTapCandidate()
             finishCurrentMode()
             // Latch the second tap but do not publish its action until release.
-            // A held horizontal drag may still claim the tail as a shuttle.
-            shuttleAnchorX = location.x
+            // Shuttle is a separate one-finger long-press gesture.
+            shuttleAnchorX = nil
             doubleTapActionLocation = location
             didDoubleTapShuttleEngage = false
             isShuttleActive = false
@@ -1126,12 +1123,7 @@ final class TimelineTrackpadUIView: UIView {
         return isDoubleTap
     }
 
-    /// Shuttle arbitration for the held tail of a double tap.
-    ///
-    /// Engagement is deliberately conservative: below
-    /// `TrackpadShuttleGesturePolicy.engagementDeadZone` the sequence behaves
-    /// as a simple I-alignment action, so an involuntary slip
-    /// at the end of a tap cannot start moving the timeline.
+    /// Horizontal updates after the stationary long press engaged the shuttle.
     private func handleShuttleMove(_ touches: Set<UITouch>) {
         guard let shuttleAnchorX else { return }
         // A second finger means the user is starting a different gesture; the
@@ -1144,15 +1136,6 @@ final class TimelineTrackpadUIView: UIView {
             return
         }
         let displacement = touch.location(in: self).x - shuttleAnchorX
-        if !isShuttleActive {
-            guard TrackpadShuttleGesturePolicy.isEngaged(displacement: displacement) else {
-                return
-            }
-            isShuttleActive = true
-            didDoubleTapShuttleEngage = true
-            logTouchMode("shuttle", flush: true)
-            onShuttleBegan()
-        }
         onShuttleChanged(displacement)
     }
 
@@ -1380,7 +1363,9 @@ final class TimelineTrackpadUIView: UIView {
             recordModelCommitCallback()
             panTranslationCarryoverX = 0
         case .singleFingerPlayheadDrag:
-            if didEmitPlayheadDragChange {
+            if isShuttleActive {
+                endShuttleIfNeeded()
+            } else if didEmitPlayheadDragChange {
                 let actualLocation = currentSingleTouchPoint() ?? lastPlayheadDragLocation
                 lastPlayheadDragLocation = actualLocation
                 onPlayheadDragEnded(actualLocation)
@@ -1562,10 +1547,20 @@ final class TimelineTrackpadUIView: UIView {
             guard let self,
                   self.mode == .singleFingerPending,
                   self.activeTouches.count == 1,
-                  let point = self.currentSingleTouchPoint() else {
+                  let point = self.currentSingleTouchPoint(),
+                  TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+                    elapsedTime: CACurrentMediaTime() - self.singleFingerStartTimestamp,
+                    travelDistanceSquared: self.currentSingleFingerTravelDistanceSquared()
+                  ) else {
                 return
             }
-            self.beginPlayheadDragFromSingleFingerPending(at: point, emitCurrentLocation: false)
+            self.mode = .singleFingerPlayheadDrag
+            self.shuttleAnchorX = point.x
+            self.didDoubleTapShuttleEngage = false
+            self.isShuttleActive = true
+            self.setPlayheadMovementModeActive(true)
+            self.logTouchMode("shuttle", flush: true)
+            self.onShuttleBegan()
         }
         singleFingerPlayheadHoldWorkItem = workItem
         DispatchQueue.main.asyncAfter(

@@ -69,10 +69,12 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
         totalFrames: Int,
         followsPlaybackCentered: Bool
     ) -> Int {
-        let frame = followsPlaybackCentered
-            ? currentFrame
-            : navigationFocusFrame ?? currentFrame
-        return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
+        GlobalCanvasPreviewFramePolicy.frame(
+            navigationFocusFrame: navigationFocusFrame,
+            currentFrame: currentFrame,
+            totalFrames: totalFrames,
+            followsPlaybackCentered: followsPlaybackCentered
+        )
     }
 
     static func make(

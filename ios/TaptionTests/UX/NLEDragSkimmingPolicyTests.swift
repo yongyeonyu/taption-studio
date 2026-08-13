@@ -6,8 +6,22 @@ import CoreGraphics
 struct NLEDragSkimmingPolicyTests {
     @Test func movementAndSkimmingSurfacesDoNotUseVADSnapping() {
         #expect(!NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag))
+        #expect(!NLEDragSkimmingPolicy.allowsVADSnapping(for: .waveformDrag))
         #expect(!NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag))
         #expect(!NLEDragSkimmingPolicy.allowsVADSnapping(for: .subtitleSegmentMove))
+    }
+
+    @Test func waveformFingerAndContentTravelUseTheSamePhysicalDirection() {
+        #expect(NLEDragSkimmingPolicy.waveformFrameDelta(
+            fingerTranslationX: 120,
+            contentWidth: 1_200,
+            totalFrames: 600
+        ) == -60)
+        #expect(NLEDragSkimmingPolicy.waveformFrameDelta(
+            fingerTranslationX: -120,
+            contentWidth: 1_200,
+            totalFrames: 600
+        ) == 60)
     }
 
     @Test func boundaryResizeKeepsVADSnappingContract() {

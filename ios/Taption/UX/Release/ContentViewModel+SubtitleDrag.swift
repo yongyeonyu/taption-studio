@@ -1073,6 +1073,9 @@ extension ContentViewModel {
         let timingCommitProfile = latestSubtitleTimingCommitProfile.flatMap { profile in
             profile.revision == subtitleSourceRevision ? profile : nil
         }
+        let timingSpliceOutcome = latestSubtitleTimingSpliceOutcome.flatMap { outcome in
+            outcome.revision == subtitleSourceRevision ? outcome : nil
+        }
         let resultFrameRange = resultSegment.map {
                 FrameClockSync.segmentFrameRange(
                     for: $0,
@@ -1112,7 +1115,7 @@ extension ContentViewModel {
                     timingCommitProfile?.timelineSpliceMilliseconds ?? -1
                 ),
                 "timeline_splice_installed": .bool(
-                    timingCommitProfile?.timelineSpliceInstalled ?? false
+                    timingSpliceOutcome?.installed ?? false
                 ),
                 "presentation_state_ms": .double(
                     max(0, presentationStateReadyAt - modelCommitReadyAt)

@@ -3,6 +3,7 @@ import Foundation
 
 enum NLEDragSkimmingSurface: Sendable {
     case globalCanvasDrag
+    case waveformDrag
     case widgetPlayheadDrag
     case subtitleSegmentMove
     case subtitleBoundaryResize
@@ -13,7 +14,7 @@ enum NLEDragSkimmingPolicy {
         switch surface {
         case .subtitleBoundaryResize:
             return true
-        case .globalCanvasDrag, .widgetPlayheadDrag, .subtitleSegmentMove:
+        case .globalCanvasDrag, .waveformDrag, .widgetPlayheadDrag, .subtitleSegmentMove:
             return false
         }
     }
@@ -25,9 +26,25 @@ enum NLEDragSkimmingPolicy {
         surface: NLEDragSkimmingSurface
     ) -> Int {
         switch surface {
-        case .globalCanvasDrag, .widgetPlayheadDrag, .subtitleSegmentMove, .subtitleBoundaryResize:
+        case .globalCanvasDrag, .waveformDrag, .widgetPlayheadDrag, .subtitleSegmentMove, .subtitleBoundaryResize:
             return layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
         }
+    }
+
+    /// A waveform drag moves the timeline content with the finger. Positive
+    /// finger travel therefore resolves to an earlier project frame beneath
+    /// the fixed playhead. This route deliberately has no direction-setting
+    /// input: waveform travel is always physical and direct.
+    static func waveformFrameDelta(
+        fingerTranslationX: CGFloat,
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> Int {
+        FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
+            dragPointsX: fingerTranslationX,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
     }
 
     static func globalCanvasOverviewFrame(

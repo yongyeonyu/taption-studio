@@ -3,16 +3,17 @@ import Foundation
 import TaptionCoreEngine
 
 /// - `frameJumpValue`: a horizontal drag steps the 프레임 이동 popup's frame number
-/// - `cancelFrameJump`: one-finger single tap dismisses the popup, mutating nothing
-/// - `confirmFrameJump`: one-finger double tap applies through the popup's 확인 path
+/// - `cancelFrameJump`: one-finger single tap immediately dismisses the popup,
+///   mutating nothing
 /// - `shippedTrackpadContract`: everything the touch widget already owns
 typealias VideoFrameJumpTrackpadRoute = TaptionCoreEngine.VideoFrameJumpTrackpadRoute
 
 /// Presentation-scoped routing gate and drag mapping for the 프레임 이동 popup.
 ///
 /// Owner (build 36): while that popup is up, a horizontal trackpad drag must
-/// adjust the frame number, a single tap must cancel and a double tap must
-/// confirm — the same three claims the 자막 분할 dialog already makes.
+/// adjust the frame number and the first single tap outside the card must cancel
+/// immediately. The popup installs no double-tap recognizer, so dismissal never
+/// waits for a second tap and the consumed tap cannot reach the editor below.
 ///
 /// Same shape as `SubtitleSplitTrackpadHandleRoutingPolicy`: a pure
 /// `(isPresented, input) -> route` gate that yields `.shippedTrackpadContract`
@@ -21,7 +22,8 @@ typealias VideoFrameJumpTrackpadRoute = TaptionCoreEngine.VideoFrameJumpTrackpad
 /// already-classified input goes and how many discrete frames a drag is worth;
 /// the mutation itself still runs through the popup's existing
 /// `VideoFrameJumpDraftState.step` path (the same one `<` / `>` use) and the
-/// commit still runs through the popup's 확인 closure. Nothing here can commit.
+/// commit still runs through the popup's explicit 확인 closure. Nothing here can
+/// commit.
 ///
 /// Priority against the other gates is owned by
 /// `TouchWidgetTrackpadPresentationPolicy`; only one popup can be presented at a
@@ -37,7 +39,10 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         isFrameJumpPopupPresented: Bool,
         input: TouchWidgetTrackpadInputKind
     ) -> VideoFrameJumpTrackpadRoute {
-        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
+        if input == .doubleTap {
+            return .shippedTrackpadContract
+        }
+        return TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
             isFrameJumpPopupPresented: isFrameJumpPopupPresented,
             input: input
         )
@@ -49,7 +54,10 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         presentation: TouchWidgetTrackpadPresentation,
         input: TouchWidgetTrackpadInputKind
     ) -> VideoFrameJumpTrackpadRoute {
-        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
+        if input == .doubleTap {
+            return .shippedTrackpadContract
+        }
+        return TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
             presentation: presentation,
             input: input
         )
@@ -67,20 +75,12 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         route(presentation: presentation, input: .tap) == .cancelFrameJump
     }
 
-    static func routesDoubleTapToFrameJumpConfirm(
-        presentation: TouchWidgetTrackpadPresentation
-    ) -> Bool {
-        route(presentation: presentation, input: .doubleTap) == .confirmFrameJump
-    }
-
-    /// Whether a 취소 that one popup presentation scheduled on the single-tap
-    /// debounce may still run.
+    /// Whether a 취소 callback still belongs to the currently presented popup.
     ///
-    /// The dismissal fires one `doubleTapInterval` after the tap, so its work
-    /// item can outlive the presentation that scheduled it: 확인, the OK button
-    /// or another request can resolve the popup first, and a new popup can even
-    /// be opened inside that same window. Only the presentation that scheduled
-    /// a dismissal may be dismissed by it.
+    /// The tap now dismisses immediately, but the presentation token remains the
+    /// editor's final stale-callback guard if another action resolved the popup
+    /// first. Only the presentation that issued a cancellation may be dismissed
+    /// by it.
     ///
     /// Identity, never value: two presentations opened on the same frame carry
     /// identical frame numbers, so a value-equality guard would let a stale

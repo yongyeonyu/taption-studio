@@ -112,7 +112,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         )
     }
 
-    @Test func modelRowWiresTheDownloadGateAndDimsOnlyTheSelectionBlock() throws {
+    @Test func modelRowWiresTheDownloadGateWithoutAnEmptyLeadingSelectionEllipse() throws {
         let popup = try popupBody()
         #expect(popup.contains("WhisperRecognitionMenuPresentation.isModelSelectionEnabled("))
         #expect(!popup.contains("isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectable("))
@@ -122,9 +122,16 @@ struct AutoCaptionMenuOwnerBatchTests {
         // so the Download action of an undownloaded model stays legible.
         #expect(countOccurrences(of: ".opacity(isSelectionEnabled ? 1 : 0.58)", in: row) == 1)
         #expect(row.contains(".disabled(!isSelectionEnabled || (isBusy && !isDownloading))"))
-        // The checkbox itself reads as disabled through the shared muted token.
-        #expect(row.contains("selectionCheckboxColor"))
-        #expect(row.contains("return editorInterfaceSettings.palette.mutedText"))
+        // Slot identity is the only selection marker. An unselected row has no
+        // empty leading ellipse, while selected rows carry STT1/STT2 in a
+        // compact capsule beside the model text.
+        #expect(!row.contains("selectionCheckboxColor"))
+        #expect(!row.contains("checkmark.circle.fill"))
+        #expect(row.contains("if let slotBadge"))
+        #expect(row.contains("Text(slotBadge)"))
+        #expect(row.contains(".clipShape(Capsule())"))
+        #expect(row.contains(".frame(minWidth: 48, minHeight: 27)"))
+        #expect(row.contains(".frame(minHeight: 54)"))
     }
 
     // MARK: - 2. Row command label size

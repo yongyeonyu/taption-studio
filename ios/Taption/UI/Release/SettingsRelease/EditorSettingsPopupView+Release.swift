@@ -101,43 +101,38 @@ extension EditorSettingsPopupView {
 
     var accentThemeRow: AnyView {
         AnyView(
-            menuSettingRow(
-                title: uiText(AppUIStrings.settingsAccentThemeTitle),
-                detail: uiText(AppUIStrings.settingsAccentThemeDetail)
-            ) {
-                VStack(alignment: .leading, spacing: 6) {
-                    accentThemeGroup(
-                        title: uiText(AppUIStrings.settingsAccentThemeDarkGroupTitle),
-                        themes: EditorAccentTheme.darkThemes
-                    )
-                    accentThemeGroup(
-                        title: uiText(AppUIStrings.settingsAccentThemeLightGroupTitle),
-                        themes: EditorAccentTheme.lightThemes
-                    )
-                    accentThemeGroup(
-                        title: uiText(AppUIStrings.settingsAccentThemeSplitGroupTitle),
-                        themes: EditorAccentTheme.splitThemes
-                    )
+            settingCard {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        settingHeader(
+                            title: uiText(AppUIStrings.settingsAccentThemeTitle),
+                            detail: uiText(AppUIStrings.settingsAccentThemeDetail)
+                        )
+                        Text(uiText(accentThemeDisplayName(settings.accentTheme)))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    }
+                    .frame(minWidth: 118, alignment: .leading)
+
+                    Spacer(minLength: 8)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        accentThemeSwatchRow(EditorAccentTheme.darkThemes)
+                        accentThemeSwatchRow(EditorAccentTheme.lightThemes)
+                        accentThemeSwatchRow(EditorAccentTheme.splitThemes)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("picker.settings.accent_theme")
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("picker.settings.accent_theme")
             }
         )
     }
 
-    private func accentThemeGroup(
-        title: String,
-        themes: [EditorAccentTheme]
-    ) -> some View {
+    private func accentThemeSwatchRow(_ themes: [EditorAccentTheme]) -> some View {
         HStack(spacing: 6) {
-            Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .frame(width: 42, alignment: .leading)
-
             ForEach(themes, id: \.self) { theme in
                 accentThemeSwatch(theme)
             }

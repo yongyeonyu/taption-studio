@@ -52,6 +52,8 @@ struct SubtitleStylePopupViewTests {
         )
         #expect(preview.lowerBound < slots.lowerBound)
         #expect(slots.lowerBound < scrollCall.lowerBound)
+        #expect(source.contains("speakerEnabledToggle"))
+        #expect(source.contains("speakerEnabledToggleRowHeight"))
         #expect(!scrollBody.contains("speakerSlotSelector"))
         #expect(!scrollBody.contains("speakerPreviewOutputOptionsMenu"))
         #expect(source.contains("speakerPreviewOutputOptionsMenu"))
@@ -68,6 +70,12 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains(".onChange(of: shouldAnimateSpeakerPreview)"))
         #expect(source.contains("previewAnimationStartDate = Date()"))
         #expect(source.contains(".fileExporter("))
+        #expect(
+            source.contains(
+                "@State var avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument("
+            )
+        )
+        #expect(!source.contains("SpeakerAvatarReferenceTemplateDocument?"))
         #expect(source.contains("TouchWidgetPopupPlacementPolicy("))
         #expect(source.contains("viewport: placement.availableRect.size"))
         #expect(source.contains(".offset(y: -placement.sanitizedKeyboardHeight / 2)"))
@@ -145,6 +153,62 @@ struct SubtitleStylePopupViewTests {
         let tabIDs = SubtitleStylePopupView.availableTabIDs(showsSpeakerSettings: false)
 
         #expect(!tabIDs.contains("speaker"))
+    }
+
+    @Test func backgroundAndEffectTabsDisableTheirOwnedControlsWhenOff() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let background = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView+Background.swift"
+            ),
+            encoding: .utf8
+        )
+        let effect = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView+Effect.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(background.contains("backgroundWidthModeSelector"))
+        #expect(
+            background.contains(
+                "subtitleStyleBackgroundWidthModeManualTitle),\n                mode: .manual"
+            )
+        )
+        #expect(
+            background.contains(
+                "subtitleStyleBackgroundWidthModeFitTitle),\n                mode: .fit"
+            )
+        )
+        #expect(background.contains(".disabled(!draft.isBackgroundEnabled)"))
+        #expect(background.contains("draft.isBackgroundEnabled ? 1 : 0.4"))
+        #expect(effect.contains("CompactPopupSegmentedControl("))
+        #expect(effect.contains("case .border:"))
+        #expect(effect.contains("case .shadow:"))
+        #expect(effect.contains(".disabled(!draft.isShadowEnabled)"))
+        #expect(effect.contains("draft.isShadowEnabled ? 1 : 0.4"))
+    }
+
+    @Test func speakerPresentationToggleDisablesAppearanceControlsWithoutChangingSlotIdentity() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let speaker = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(speaker.contains("isOn: $draft.isSpeakerEnabled"))
+        #expect(speaker.contains(".disabled(!draft.isSpeakerEnabled)"))
+        #expect(speaker.contains("draft.isSpeakerEnabled ? 1 : 0.4"))
+        #expect(speaker.contains("ForEach(Array(SpeakerPresentation.slots.enumerated())"))
     }
 
     @Test func srtColorTagChoiceParticipatesInPopupSaveTransaction() {

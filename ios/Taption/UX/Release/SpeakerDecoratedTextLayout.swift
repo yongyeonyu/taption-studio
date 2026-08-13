@@ -127,7 +127,9 @@ enum SpeakerDecoratedTextLayout {
         return displayLines.enumerated().map { index, line in
             let speakerID = assignments[safe: index] ?? nil
             let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
-            let shouldShowDecoration = speakerID != nil && speakerID != previousSpeakerID
+            let shouldShowDecoration = settings.normalized.isSpeakerEnabled
+                && speakerID != nil
+                && speakerID != previousSpeakerID
             previousSpeakerID = speakerID
             let resolvedAvatar: String? = {
                 if let avatarTokensByLine, avatarTokensByLine.indices.contains(index) {
@@ -234,7 +236,8 @@ enum SpeakerDecoratedTextLayout {
         settings: SubtitleStyleSettings
     ) -> String {
         let normalized = settings.normalized
-        guard normalized.usesSpeakerColorTags,
+        guard normalized.isSpeakerEnabled,
+              normalized.usesSpeakerColorTags,
               let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else {
             return normalized.textColorHex
         }

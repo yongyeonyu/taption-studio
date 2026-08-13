@@ -232,6 +232,49 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
+    @Test func videoChromeSharesOneTrailingGutterCenterline() throws {
+        let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let primaryWidgets = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
+
+        #expect(
+            panel.components(separatedBy: "VideoVolumeSliderLayoutMetrics.trailingPadding(")
+                .count >= 3
+        )
+        #expect(primaryWidgets.contains(
+            "VideoVolumeSliderLayoutMetrics.trailingPadding("
+        ))
+        #expect(primaryWidgets.contains(
+            "forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize"
+        ))
+    }
+
+    @Test func canvasAndAdjustControlsCenterInsideTheTopChromeRail() throws {
+        let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let centerInsetCall = """
+        .topChromeControlVerticalInset(compact: compact)
+        """
+
+        #expect(panel.components(separatedBy: centerInsetCall).count == 3)
+        #expect(
+            VideoPlayerPanelViewportPolicy.topChromeControlVerticalInset(compact: false)
+                == (
+                    EditorTopChromePresentation.topMenuBarHeight
+                        - VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: false)
+                ) / 2
+        )
+        #expect(
+            VideoPlayerPanelViewportPolicy.topChromeControlVerticalInset(compact: true)
+                == (
+                    EditorTopChromePresentation.topMenuBarHeight
+                        - VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: true)
+                ) / 2
+        )
+        #expect(panel.contains("VideoCanvasAdjustModeButton("))
+        #expect(panel.contains("canvasControlsMenu("))
+    }
+
     @Test func squareHandleUsesLayoutHandleColorAndPresentsSharedPlayerFullscreen() throws {
         #expect(VideoFullscreenHandleVisualContract.hitTargetSize >= 44)
         #expect(VideoFullscreenHandleVisualContract.glyphSize == 18)
@@ -252,6 +295,7 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(overlays.contains(".onChange(of: activeSubtitleSegment)"))
         #expect(overlays.contains("localizedActiveSubtitlePresentation?.segment?.id"))
         #expect(overlays.contains("alignment: .bottomTrailing"))
+        #expect(overlays.contains("button.video_panel.exit_fullscreen"))
         #expect(overlays.contains("proxy.safeAreaInsets.bottom"))
         #expect(playerSurface.contains("struct StandaloneLightweightVideoPlayerView"))
         #expect(playerSurface.contains("uiView.playerLayer.player = nil"))

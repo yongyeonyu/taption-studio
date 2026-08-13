@@ -61,8 +61,15 @@ enum SRTSpeakerColorCodec {
             let speakerID = speakerAssignments.indices.contains(offset)
                 ? speakerAssignments[offset]
                 : segment.speaker
-            let colorHex = styleSettings?.normalized.speakerColorHex(forSpeakerID: speakerID)
-                ?? SpeakerPresentation.colorHex(for: speakerID)
+            let colorHex: String?
+            if let styleSettings {
+                let normalizedStyle = styleSettings.normalized
+                colorHex = normalizedStyle.isSpeakerEnabled
+                    ? normalizedStyle.speakerColorHex(forSpeakerID: speakerID)
+                    : nil
+            } else {
+                colorHex = SpeakerPresentation.colorHex(for: speakerID)
+            }
             guard let colorHex else {
                 return line
             }

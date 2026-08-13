@@ -683,7 +683,7 @@ struct VideoCanvasControlsMenuView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(settings.summaryText)
+        .accessibilityLabel(localizedSummaryText)
         .accessibilityIdentifier("button.video.canvas_settings")
         .allowsHitTesting(true)
         .zIndex(1)
@@ -712,7 +712,7 @@ struct VideoCanvasControlsMenuView: View {
             Button {
                 applyAll()
             } label: {
-                Text(AppUIStrings.videoCanvasApplyAllTitle)
+                Text(uiText(AppUIStrings.videoCanvasApplyAllTitle))
                     .font(.system(size: compact ? 10 : 11, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
@@ -748,7 +748,7 @@ struct VideoCanvasControlsMenuView: View {
 
     private var canvasSettingsScrollContent: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 10) {
-                settingsSection(AppUIStrings.videoCanvasResolutionSectionTitle) {
+                settingsSection(uiText(AppUIStrings.videoCanvasResolutionSectionTitle)) {
                     let options = resolutionOptions
                     if !options.isEmpty {
                         Text(resolutionValueText(options: options))
@@ -766,7 +766,7 @@ struct VideoCanvasControlsMenuView: View {
                             }
                         }
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
-                        .accessibilityLabel(AppUIStrings.videoCanvasResolutionSectionTitle)
+                        .accessibilityLabel(uiText(AppUIStrings.videoCanvasResolutionSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_resolution")
                         .onChange(of: resolutionSliderValue) { _, _ in
                             applyResolutionSlider(options: options)
@@ -774,19 +774,19 @@ struct VideoCanvasControlsMenuView: View {
                     }
                 }
 
-                settingsSection(AppUIStrings.videoCanvasAspectSectionTitle) {
+                settingsSection(uiText(AppUIStrings.videoCanvasAspectSectionTitle)) {
                     // Source and Custom stay as explicit choices. The standard
                     // ratios below are a single slider so the menu remains
                     // usable on compact iPad/iPhone layouts.
                     settingsButton(
-                        title: VideoCanvasAspectRatioPreset.source.title,
+                        title: uiText(VideoCanvasAspectRatioPreset.source.title),
                         systemImage: rowIcon(settings.aspectRatioPreset == .source)
                     ) {
                         update { $0.aspectRatioPreset = .source }
                     }
                     HStack(spacing: compact ? 6 : 8) {
                         settingsButton(
-                            title: VideoCanvasAspectRatioPreset.custom.title,
+                            title: uiText(VideoCanvasAspectRatioPreset.custom.title),
                             systemImage: rowIcon(settings.aspectRatioPreset == .custom)
                         ) {
                             update { $0.aspectRatioPreset = .custom }
@@ -812,7 +812,7 @@ struct VideoCanvasControlsMenuView: View {
                             }
                         }
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
-                        .accessibilityLabel(AppUIStrings.videoCanvasAspectSectionTitle)
+                        .accessibilityLabel(uiText(AppUIStrings.videoCanvasAspectSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_aspect")
                         .onChange(of: aspectSliderValue) { _, _ in
                             applyAspectSlider(ratios: ratios)
@@ -824,9 +824,9 @@ struct VideoCanvasControlsMenuView: View {
                     }
                 }
 
-                settingsSection(AppUIStrings.videoCanvasFitSectionTitle) {
+                settingsSection(uiText(AppUIStrings.videoCanvasFitSectionTitle)) {
                     settingsButton(
-                        title: VideoCanvasFitMethod.custom.title,
+                        title: uiText(VideoCanvasFitMethod.custom.title),
                         systemImage: rowIcon(settings.fitMethod == .custom)
                     ) {
                         update { $0.fitMethod = .custom }
@@ -849,7 +849,7 @@ struct VideoCanvasControlsMenuView: View {
                         }
                     }
                     .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
-                    .accessibilityLabel(AppUIStrings.videoCanvasFitSectionTitle)
+                    .accessibilityLabel(uiText(AppUIStrings.videoCanvasFitSectionTitle))
                     .accessibilityIdentifier("slider.video.canvas_fit_method")
                     .onChange(of: fitSliderValue) { _, _ in
                         applyFitSlider(methods: fitMethods)
@@ -858,11 +858,11 @@ struct VideoCanvasControlsMenuView: View {
                     // Owner deleted the numeric custom-adjust menu (adjust now
                     // enters directly from the custom preset); Reset survives as
                     // the only way to undo a non-identity adjust from the menu.
-                    settingsButton(title: AppUIStrings.videoCanvasResetTitle, systemImage: "arrow.counterclockwise") {
-                        // Reset owns only the interactive transform. Resolution,
-                        // aspect ratio and fit method are independent canvas
-                        // choices and must not be silently changed here.
-                        update { $0.resetCustomAdjust() }
+                    settingsButton(
+                        title: uiText(AppUIStrings.videoCanvasResetTitle),
+                        systemImage: "arrow.counterclockwise"
+                    ) {
+                        update { $0.resetToSourcePresentation() }
                     }
                 }
         }
@@ -894,18 +894,34 @@ struct VideoCanvasControlsMenuView: View {
 
     private var canvasSizeEditor: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-            Text(AppUIStrings.videoCanvasCanvasSizeTitle)
+            Text(uiText(AppUIStrings.videoCanvasCanvasSizeTitle))
                 .font(.system(size: compact ? 10 : 11, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
 
             HStack(spacing: compact ? 6 : 8) {
-                numericField(AppUIStrings.videoCanvasWidthTitle, text: $customWidthText)
-                numericField(AppUIStrings.videoCanvasHeightTitle, text: $customHeightText)
+                numericField(
+                    uiText(AppUIStrings.videoCanvasWidthTitle),
+                    accessibilityID: "width",
+                    text: $customWidthText
+                )
+                numericField(
+                    uiText(AppUIStrings.videoCanvasHeightTitle),
+                    accessibilityID: "height",
+                    text: $customHeightText
+                )
             }
 
             HStack(spacing: compact ? 6 : 8) {
-                numericField(AppUIStrings.videoCanvasAspectWidthTitle, text: $customAspectWidthText)
-                numericField(AppUIStrings.videoCanvasAspectHeightTitle, text: $customAspectHeightText)
+                numericField(
+                    uiText(AppUIStrings.videoCanvasAspectWidthTitle),
+                    accessibilityID: "aspect_width",
+                    text: $customAspectWidthText
+                )
+                numericField(
+                    uiText(AppUIStrings.videoCanvasAspectHeightTitle),
+                    accessibilityID: "aspect_height",
+                    text: $customAspectHeightText
+                )
             }
 
             applyEditorButton(action: applyCanvasSizeEditor)
@@ -964,7 +980,7 @@ struct VideoCanvasControlsMenuView: View {
 
     private func editButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(AppUIStrings.videoCanvasEditTitle)
+            Text(uiText(AppUIStrings.videoCanvasEditTitle))
                 .font(.system(size: compact ? 9 : 10, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -992,7 +1008,7 @@ struct VideoCanvasControlsMenuView: View {
 
     private func applyEditorButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(AppUIStrings.videoCanvasApplyTitle)
+            Text(uiText(AppUIStrings.videoCanvasApplyTitle))
                 .font(.system(size: compact ? 10 : 11, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
@@ -1018,7 +1034,12 @@ struct VideoCanvasControlsMenuView: View {
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
     }
 
-    private func numericField(_ title: String, text: Binding<String>, decimal: Bool = false) -> some View {
+    private func numericField(
+        _ title: String,
+        accessibilityID: String,
+        text: Binding<String>,
+        decimal: Bool = false
+    ) -> some View {
         let _ = logKeyboardLifecycleFunction()
         return VStack(alignment: .leading, spacing: 2) {
             Text(title)
@@ -1050,7 +1071,7 @@ struct VideoCanvasControlsMenuView: View {
                             lineWidth: 1
                         )
                 )
-                .accessibilityIdentifier("field.video.canvas_\(title.lowercased().replacingOccurrences(of: " ", with: "_"))")
+                .accessibilityIdentifier("field.video.canvas_\(accessibilityID)")
         }
         .frame(maxWidth: .infinity)
     }
@@ -1087,30 +1108,48 @@ struct VideoCanvasControlsMenuView: View {
 
     private func resolutionValueText(options: [VideoCanvasResolutionOption]) -> String {
         let index = min(max(Int(resolutionSliderValue.rounded()), 0), max(0, options.count - 1))
-        guard options.indices.contains(index) else { return AppUIStrings.videoCanvasResolutionSourceTitle }
+        guard options.indices.contains(index) else {
+            return uiText(AppUIStrings.videoCanvasResolutionSourceTitle)
+        }
         let option = options[index]
-        return "\(option.preset.title) · \(option.dimensionsText)"
+        return "\(uiText(option.preset.title)) · \(option.dimensionsText)"
     }
 
     private func aspectValueText(ratios: [VideoCanvasAspectRatioPreset]) -> String {
         if settings.aspectRatioPreset == .source {
-            return AppUIStrings.videoCanvasAspectSourceTitle
+            return uiText(AppUIStrings.videoCanvasAspectSourceTitle)
         }
         if settings.aspectRatioPreset == .custom {
-            return "\(AppUIStrings.videoCanvasCustomTitle) · \(settings.customAspectWidth):\(settings.customAspectHeight)"
+            return "\(uiText(AppUIStrings.videoCanvasCustomTitle)) · \(settings.customAspectWidth):\(settings.customAspectHeight)"
         }
         let index = min(max(Int(aspectSliderValue.rounded()), 0), max(0, ratios.count - 1))
-        guard ratios.indices.contains(index) else { return VideoCanvasAspectRatioPreset.ratio16x9.title }
-        return ratios[index].title
+        guard ratios.indices.contains(index) else {
+            return uiText(VideoCanvasAspectRatioPreset.ratio16x9.title)
+        }
+        return uiText(ratios[index].title)
     }
 
     private func fitValueText(methods: [VideoCanvasFitMethod]) -> String {
         if settings.fitMethod == .custom {
-            return AppUIStrings.videoCanvasCustomTitle
+            return uiText(AppUIStrings.videoCanvasCustomTitle)
         }
         let index = min(max(Int(fitSliderValue.rounded()), 0), max(0, methods.count - 1))
-        guard methods.indices.contains(index) else { return VideoCanvasFitMethod.fit.title }
-        return methods[index].title
+        guard methods.indices.contains(index) else {
+            return uiText(VideoCanvasFitMethod.fit.title)
+        }
+        return uiText(methods[index].title)
+    }
+
+    private var localizedSummaryText: String {
+        [
+            uiText(settings.resolutionPreset.title),
+            uiText(settings.aspectRatioPreset.title),
+            uiText(settings.fitMethod.title)
+        ].joined(separator: " / ")
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 
     private func applyResolutionSlider(options: [VideoCanvasResolutionOption]) {

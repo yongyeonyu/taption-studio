@@ -104,6 +104,29 @@ public enum TouchWidgetTrackpadTapPolicy {
     }
 }
 
+/// A stationary one-finger hold owns the touch widget's shuttle. A simple
+/// double tap remains the discrete transport `I` command, so the two actions
+/// no longer arbitrate the same second tap.
+public enum TouchWidgetTrackpadLongPressPolicy {
+    public static let shuttleActivationDuration: TimeInterval = 0.18
+    public static let maximumStationaryTravel: CGFloat = 12
+
+    public static func shouldBeginShuttle(
+        elapsedTime: TimeInterval,
+        travelDistanceSquared: CGFloat,
+        activationDuration: TimeInterval = Self.shuttleActivationDuration,
+        maximumStationaryTravel: CGFloat = Self.maximumStationaryTravel
+    ) -> Bool {
+        guard elapsedTime.isFinite,
+              travelDistanceSquared.isFinite,
+              elapsedTime >= activationDuration else {
+            return false
+        }
+        return travelDistanceSquared
+            <= maximumStationaryTravel * maximumStationaryTravel
+    }
+}
+
 /// A fast pinch-in release is a discrete fit-to-screen command. Ordinary
 /// pinches remain continuous zoom and pinch-out can never trigger a fit.
 public enum TouchWidgetTrackpadPinchPolicy {

@@ -57,7 +57,8 @@ nonisolated enum VideoPreviewProxyPolicy {
 nonisolated enum VideoPreviewProxyCache {
     static let schemaVersion = 1
     static let defaultMaximumEntryCount = 3
-    static let defaultMaximumByteCount: Int64 = 2 * 1_024 * 1_024 * 1_024
+    static let defaultMaximumByteCount =
+        TaptionManagedCacheBudgetPolicy.previewProxyMaximumByteCount
 
     enum MissReason: String, Equatable, Sendable {
         case missingSourceMetadata = "missing_source_metadata"
@@ -97,43 +98,55 @@ nonisolated enum VideoPreviewProxyCache {
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil
     ) -> LookupResult {
-        guard let signature = AV1EncodedMediaCache.sourceSignature(
-            sourceURL: sourceURL,
-            sourceDuration: sourceDuration,
-            fileManager: fileManager
-        ) else { return .miss(.missingSourceMetadata) }
-        let entry = entryDirectory(
-            sourceURL: sourceURL,
-            plan: plan,
+        let root = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
         )
-        let metadataURL = entry.appendingPathComponent("metadata.json")
-        guard fileManager.fileExists(atPath: metadataURL.path) else { return .miss(.missingEntry) }
-        guard let data = try? Data(contentsOf: metadataURL),
-              var metadata = try? JSONDecoder().decode(Metadata.self, from: data),
-              metadata.schemaVersion == schemaVersion else {
-            return .miss(.unreadableMetadata)
+        return TaptionManagedCacheTransactionCoordinator.withPreviewProxyRoot(
+            root: root
+        ) {
+            guard let signature = AV1EncodedMediaCache.sourceSignature(
+                sourceURL: sourceURL,
+                sourceDuration: sourceDuration,
+                fileManager: fileManager
+            ) else { return .miss(.missingSourceMetadata) }
+            let entry = entryDirectory(
+                sourceURL: sourceURL,
+                plan: plan,
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+            let metadataURL = entry.appendingPathComponent("metadata.json")
+            guard fileManager.fileExists(atPath: metadataURL.path) else {
+                return .miss(.missingEntry)
+            }
+            guard let data = try? Data(contentsOf: metadataURL),
+                  var metadata = try? JSONDecoder().decode(Metadata.self, from: data),
+                  metadata.schemaVersion == schemaVersion else {
+                return .miss(.unreadableMetadata)
+            }
+            let targetMatches = metadata.maximumWidth == Int(plan.maximumResolution.width)
+                && metadata.maximumHeight == Int(plan.maximumResolution.height)
+            guard metadata.sourceSignature == signature, targetMatches else {
+                try? fileManager.removeItem(at: entry)
+                return .miss(.staleSource)
+            }
+            let outputURL = entry.appendingPathComponent(metadata.outputFilename)
+            guard fileManager.fileExists(atPath: outputURL.path) else {
+                try? fileManager.removeItem(at: entry)
+                return .miss(.missingOutput)
+            }
+            let size = (
+                (try? fileManager.attributesOfItem(atPath: outputURL.path)[.size]) as? NSNumber
+            )?.int64Value ?? 0
+            guard size > 0 else {
+                try? fileManager.removeItem(at: entry)
+                return .miss(.emptyOutput)
+            }
+            metadata.lastAccessedAtMicros = timestampMicros(now)
+            try? write(metadata, to: metadataURL)
+            return .hit(outputURL)
         }
-        let targetMatches = metadata.maximumWidth == Int(plan.maximumResolution.width)
-            && metadata.maximumHeight == Int(plan.maximumResolution.height)
-        guard metadata.sourceSignature == signature, targetMatches else {
-            try? fileManager.removeItem(at: entry)
-            return .miss(.staleSource)
-        }
-        let outputURL = entry.appendingPathComponent(metadata.outputFilename)
-        guard fileManager.fileExists(atPath: outputURL.path) else {
-            try? fileManager.removeItem(at: entry)
-            return .miss(.missingOutput)
-        }
-        let size = ((try? fileManager.attributesOfItem(atPath: outputURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
-        guard size > 0 else {
-            try? fileManager.removeItem(at: entry)
-            return .miss(.emptyOutput)
-        }
-        metadata.lastAccessedAtMicros = timestampMicros(now)
-        try? write(metadata, to: metadataURL)
-        return .hit(outputURL)
     }
 
     @discardableResult
@@ -146,13 +159,41 @@ nonisolated enum VideoPreviewProxyCache {
         maximumEntryCount: Int = defaultMaximumEntryCount,
         maximumByteCount: Int64 = defaultMaximumByteCount,
         fileManager: FileManager = .default,
-        cachesDirectoryURL: URL? = nil
+        cachesDirectoryURL: URL? = nil,
+        stagingCopy: ((URL, URL) throws -> Void)? = nil
     ) throws -> URL {
         guard let signature = AV1EncodedMediaCache.sourceSignature(
             sourceURL: sourceURL,
             sourceDuration: sourceDuration,
             fileManager: fileManager
         ) else { throw CocoaError(.fileReadUnknown) }
+        let generatedByteCount = (
+            (try? fileManager.attributesOfItem(
+                atPath: generatedURL.path
+            )[.size]) as? NSNumber
+        )?.int64Value ?? 0
+        guard generatedByteCount > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let ext = generatedURL.pathExtension.isEmpty ? "mp4" : generatedURL.pathExtension
+        let filename = sourceURL.deletingPathExtension().lastPathComponent + "_proxy_" + plan.label + "." + ext
+        let timestamp = timestampMicros(now)
+        let metadata = Metadata(
+            schemaVersion: schemaVersion,
+            sourceSignature: signature,
+            maximumWidth: Int(plan.maximumResolution.width),
+            maximumHeight: Int(plan.maximumResolution.height),
+            outputFilename: filename,
+            createdAtMicros: timestamp,
+            lastAccessedAtMicros: timestamp
+        )
+        let metadataData = try encoded(metadata)
+        guard maximumEntryCount > 0,
+              maximumByteCount > 0,
+              generatedByteCount <= maximumByteCount,
+              Int64(metadataData.count) <= maximumByteCount - generatedByteCount else {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
         let root = TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
@@ -163,27 +204,56 @@ nonisolated enum VideoPreviewProxyCache {
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
         )
-        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
-        if fileManager.fileExists(atPath: entry.path) { try fileManager.removeItem(at: entry) }
-        try fileManager.createDirectory(at: entry, withIntermediateDirectories: true)
-        let ext = generatedURL.pathExtension.isEmpty ? "mp4" : generatedURL.pathExtension
-        let filename = sourceURL.deletingPathExtension().lastPathComponent + "_proxy_" + plan.label + "." + ext
-        let outputURL = entry.appendingPathComponent(filename)
-        do {
-            try fileManager.copyItem(at: generatedURL, to: outputURL)
-            let timestamp = timestampMicros(now)
-            try write(
-                Metadata(
-                    schemaVersion: schemaVersion,
-                    sourceSignature: signature,
-                    maximumWidth: Int(plan.maximumResolution.width),
-                    maximumHeight: Int(plan.maximumResolution.height),
-                    outputFilename: filename,
-                    createdAtMicros: timestamp,
-                    lastAccessedAtMicros: timestamp
-                ),
-                to: entry.appendingPathComponent("metadata.json")
+        let stagingRoot = TaptionManagedCacheWorkspace
+            .previewProxyStagingDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
             )
+        let stagingEntry = stagingRoot.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+        let generation = TaptionManagedCacheTransactionCoordinator
+            .beginPreviewProxyStore(root: root)
+        TaptionManagedCacheTransactionCoordinator
+            .beginPreviewProxyStaging(stagingEntry)
+        defer {
+            TaptionManagedCacheTransactionCoordinator
+                .endPreviewProxyStaging(stagingEntry)
+            try? fileManager.removeItem(at: stagingEntry)
+        }
+        try fileManager.createDirectory(
+            at: stagingRoot,
+            withIntermediateDirectories: true
+        )
+        try fileManager.createDirectory(
+            at: stagingEntry,
+            withIntermediateDirectories: true
+        )
+        let outputURL = entry.appendingPathComponent(filename)
+        let stagingOutputURL = stagingEntry.appendingPathComponent(filename)
+        if let stagingCopy {
+            try stagingCopy(generatedURL, stagingOutputURL)
+        } else {
+            try fileManager.copyItem(at: generatedURL, to: stagingOutputURL)
+        }
+        try metadataData.write(
+            to: stagingEntry.appendingPathComponent("metadata.json"),
+            options: .atomic
+        )
+        let publishedURL = try TaptionManagedCacheTransactionCoordinator
+            .publishPreviewProxy(
+                root: root,
+                generation: generation
+            ) {
+            try fileManager.createDirectory(
+                at: root,
+                withIntermediateDirectories: true
+            )
+            if fileManager.fileExists(atPath: entry.path) {
+                try fileManager.removeItem(at: entry)
+            }
+            try fileManager.moveItem(at: stagingEntry, to: entry)
             trim(
                 preserving: entry,
                 maximumEntryCount: maximumEntryCount,
@@ -192,10 +262,9 @@ nonisolated enum VideoPreviewProxyCache {
                 cachesDirectoryURL: cachesDirectoryURL
             )
             return outputURL
-        } catch {
-            try? fileManager.removeItem(at: entry)
-            throw error
         }
+        guard let publishedURL else { throw CancellationError() }
+        return publishedURL
     }
 
     private static func entryDirectory(
@@ -226,11 +295,25 @@ nonisolated enum VideoPreviewProxyCache {
         guard let entries = try? fileManager.contentsOfDirectory(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
+            options: []
         ) else { return }
         let candidates = entries.compactMap { entry -> EvictionCandidate? in
-            guard let data = try? Data(contentsOf: entry.appendingPathComponent("metadata.json")),
-                  let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else { return nil }
+            if entry.lastPathComponent.hasPrefix(".staging-") {
+                try? fileManager.removeItem(at: entry)
+                return nil
+            }
+            guard isManagedEntryDirectory(entry),
+                  let data = try? Data(contentsOf: entry.appendingPathComponent("metadata.json")),
+                  let metadata = try? JSONDecoder().decode(Metadata.self, from: data),
+                  metadata.schemaVersion == schemaVersion,
+                  ((try? entry.appendingPathComponent(metadata.outputFilename)
+                      .resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0 else {
+                if entry != preserving,
+                   isManagedEntryDirectory(entry) {
+                    try? fileManager.removeItem(at: entry)
+                }
+                return nil
+            }
             return EvictionCandidate(
                 directoryURL: entry,
                 lastAccessedAtMicros: metadata.lastAccessedAtMicros,
@@ -248,6 +331,14 @@ nonisolated enum VideoPreviewProxyCache {
         }
     }
 
+    private static func isManagedEntryDirectory(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        return name.count == 24
+            && name.unicodeScalars.allSatisfy {
+                (48...57).contains($0.value) || (97...102).contains($0.value)
+            }
+    }
+
     private static func directoryByteCount(_ directory: URL, fileManager: FileManager) -> Int64 {
         let enumerator = fileManager.enumerator(
             at: directory,
@@ -263,9 +354,13 @@ nonisolated enum VideoPreviewProxyCache {
     }
 
     private static func write(_ metadata: Metadata, to url: URL) throws {
+        try encoded(metadata).write(to: url, options: .atomic)
+    }
+
+    private static func encoded(_ metadata: Metadata) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(metadata).write(to: url, options: .atomic)
+        return try encoder.encode(metadata)
     }
 
     private static func timestampMicros(_ date: Date) -> Int64 {

@@ -115,11 +115,25 @@ extension SubtitleStylePopupView {
                 .padding(.top, 4)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    speakerSlotCard(for: selectedSpeakerIndex)
-                    speakerColorMappingNote
+                    VStack(alignment: .leading, spacing: 12) {
+                        speakerSlotCard(for: selectedSpeakerIndex)
+                        speakerColorMappingNote
+                    }
+                    .disabled(!draft.isSpeakerEnabled)
+                    .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
                 }
             }
         }
+    }
+
+    var speakerEnabledToggle: some View {
+        Toggle(
+            uiText(AppUIStrings.subtitleStyleSpeakerTabTitle),
+            isOn: $draft.isSpeakerEnabled
+        )
+        .toggleStyle(.switch)
+        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+        .accessibilityIdentifier("toggle.subtitle_style.speaker")
     }
 
     /// The slot picker that replaced four stacked cards.
@@ -177,9 +191,11 @@ extension SubtitleStylePopupView {
                     )
                 }
                 .buttonStyle(.plain)
+                .disabled(!draft.isSpeakerEnabled)
                 .accessibilityIdentifier("button.subtitle_style.speaker_slot.\(slot.id)")
             }
         }
+        .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
     }
 
     /// One selected speaker, with prefix (and its style button), avatar, shape,
@@ -1424,7 +1440,6 @@ extension SubtitleStylePopupView {
     }
 
     func handleAvatarReferenceTemplateExportResult(_ result: Result<URL, Error>) {
-        defer { avatarReferenceTemplateDocument = nil }
         switch result {
         case .success:
             avatarImportMessage = nil

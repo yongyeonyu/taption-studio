@@ -678,7 +678,7 @@ struct PlayheadVisualStateTests {
         #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
         #expect(layout.segmentBlockHeight == geometry.segmentBlockHeight)
         #expect(layout.subtitleBottomY == geometry.segmentTopY + geometry.segmentBlockHeight)
-        #expect(layout.ovalHandleTouchHeight >= CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
+        #expect(layout.ovalHandleTouchHeight == CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
     }
 
     @Test func interactiveSliceLayoutKeepsTrackHeightAwarePlacementWhenPlaybackWidgetMovesToTop() {
@@ -736,7 +736,7 @@ struct PlayheadVisualStateTests {
         #expect(layout.ovalHandleCenterY <= layout.handleRailMaxY)
         #expect(clipLayout.handleRailMinY == layout.handleRailMinY)
         #expect(clipLayout.handleRailMaxY == layout.handleRailMaxY)
-        #expect(layout.ovalHandleTouchHeight >= CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
+        #expect(layout.ovalHandleTouchHeight == CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
         #expect(layout.segmentTopY == geometry.segmentTopY)
         #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
     }

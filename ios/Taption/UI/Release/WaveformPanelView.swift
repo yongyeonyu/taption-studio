@@ -375,7 +375,8 @@ struct WaveformPanelView: View {
                         onScrubToFrame?(frame, finished)
                     },
                     onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
-                    onPlayheadLongPress: onRequestFrameJump,
+                    onPlayheadLongPress: nil,
+                    scrubSurface: .waveformDrag,
                     activeSubtitleText: activeSubtitleText,
                     diagnosticSurfaceRole: "waveform_panel",
                     canonicalLaneViewportWidth: canonicalLaneViewportWidth,

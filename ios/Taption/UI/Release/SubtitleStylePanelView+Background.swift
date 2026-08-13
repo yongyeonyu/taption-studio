@@ -4,46 +4,59 @@ import SwiftUI
 extension SubtitleStylePopupView {
     var backgroundControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(uiText(AppUIStrings.subtitleStyleBackgroundTitle), isOn: $draft.isBackgroundEnabled)
-                .toggleStyle(.switch)
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-            colorSelector(
-                title: uiText(AppUIStrings.subtitleStyleBackgroundColorTitle),
-                selection: $draft.backgroundColorHex,
-                recommendations: Self.backgroundColorRecommendations
-            )
-            stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
-            stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
-            stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
-            backgroundWidthModeRow
-            if draft.backgroundWidthMode == .manual {
-                stepperRow(
-                    uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),
-                    value: $draft.backgroundWidth,
-                    range: 0...320,
-                    step: 10
-                )
-            } else {
-                backgroundFitRow
+            HStack(spacing: 12) {
+                Text(uiText(AppUIStrings.subtitleStyleBackgroundTitle))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+                Spacer(minLength: 0)
+                backgroundWidthModeSelector
+                    .disabled(!draft.isBackgroundEnabled)
+                Toggle("", isOn: $draft.isBackgroundEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(uiText(AppUIStrings.subtitleStyleBackgroundTitle))
+                    .accessibilityIdentifier("toggle.subtitle_style.background")
             }
+
+            VStack(alignment: .leading, spacing: 10) {
+                colorSelector(
+                    title: uiText(AppUIStrings.subtitleStyleBackgroundColorTitle),
+                    selection: $draft.backgroundColorHex,
+                    recommendations: Self.backgroundColorRecommendations
+                )
+                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
+                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
+                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
+                if draft.backgroundWidthMode == .manual {
+                    stepperRow(
+                        uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),
+                        value: $draft.backgroundWidth,
+                        range: 0...320,
+                        step: 10
+                    )
+                } else {
+                    backgroundFitRow
+                }
+            }
+            .disabled(!draft.isBackgroundEnabled)
+            .opacity(draft.isBackgroundEnabled ? 1 : 0.4)
         }
     }
 
-    var backgroundWidthModeRow: some View {
-        controlRow(title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeTitle)) {
-            HStack(spacing: 6) {
-                backgroundWidthModeButton(
-                    title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle),
-                    mode: .manual,
-                    width: 82
-                )
-                backgroundWidthModeButton(
-                    title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle),
-                    mode: .fit,
-                    width: 82
-                )
-            }
+    var backgroundWidthModeSelector: some View {
+        HStack(spacing: 6) {
+            backgroundWidthModeButton(
+                title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle),
+                mode: .manual,
+                width: 82
+            )
+            backgroundWidthModeButton(
+                title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle),
+                mode: .fit,
+                width: 82
+            )
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(uiText(AppUIStrings.subtitleStyleBackgroundWidthModeTitle))
     }
 
     var backgroundFitRow: some View {

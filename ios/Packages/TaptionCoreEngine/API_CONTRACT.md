@@ -85,9 +85,10 @@ performance improvements do not require a version bump.
 - `TouchWidgetTrackpadInputKind`, `TouchWidgetTrackpadPresentation`,
   `TouchWidgetTrackpadPresentationPolicy`, `SubtitleSplitTrackpadRoute`,
   `SubtitleSplitTrackpadHandleRouting`, `VideoFrameJumpTrackpadRoute`,
-  `VideoFrameJumpTrackpadRouting`: presentation-scoped trackpad routing
-  gates and their drag mappings. Gesture classification, presentation state and
-  every mutation remain in the app.
+  `VideoFrameJumpTrackpadRouting`, `TouchWidgetTrackpadLongPressPolicy`:
+  presentation-scoped trackpad routing gates, drag mappings and the stationary
+  hold threshold that starts shuttle mode. Gesture classification,
+  presentation state and every mutation remain in the app.
 - `VideoSurfaceDragOwnershipGeometry`: video-stage claim geometry, multi-stage
   claim/refusal resolution, claim-point source, begin/end pairing and
   enablement cause. UIKit recognizer questions — touch type, scroll-view
@@ -99,10 +100,11 @@ performance improvements do not require a version bump.
 - `PackagedVideoCanvasAdjustmentDragAxis`,
   `PackagedVideoCanvasCenterSnapPolicy`: free two-axis
   video-canvas movement with centre/grid snap and stable haptic targets.
-- `GlobalCanvasPresentationGeometry`, `GlobalCanvasMarkerHitPolicy`,
-  `GlobalCanvasFrameSyncDiagnosticPolicy`: frame-exact global overview box,
-  playhead, marker hit and diagnostic-sampling decisions. Marker identity,
-  drawing and logging remain in the app.
+- `GlobalCanvasPreviewFramePolicy`, `GlobalCanvasPresentationGeometry`,
+  `GlobalCanvasMarkerHitPolicy`, `GlobalCanvasFrameSyncDiagnosticPolicy`:
+  frame-exact global overview preview selection, box, playhead, marker hit and
+  diagnostic-sampling decisions. Marker identity, drawing and logging remain
+  in the app.
 - `BottomMenuStatusLineLayout`, `BottomMenuStatusStripPlacementPolicy`: status
   log row metrics and footer-band placement. Copy, severity, coalescing and
   rendering remain in the app.

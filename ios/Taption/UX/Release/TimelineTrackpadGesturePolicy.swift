@@ -136,7 +136,8 @@ nonisolated struct TimelineTrackpadTapTiming: Equatable, Sendable {
 }
 
 nonisolated enum TimelineTrackpadGesturePolicy {
-    static let singleFingerPlayheadHoldDelay: TimeInterval = 0.18
+    static let singleFingerPlayheadHoldDelay =
+        TouchWidgetTrackpadLongPressPolicy.shuttleActivationDuration
     static let singleFingerPanTranslationThreshold: CGFloat = 4.5
     /// Travel needed to resume motion after a finger-count change inside an
     /// already-locked sequence. Smaller than the initial threshold because the
@@ -261,6 +262,16 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
             recognizesTap: recognizesTap,
             didEngageShuttle: didEngageShuttle
+        )
+    }
+
+    static func shouldBeginLongPressShuttle(
+        elapsedTime: TimeInterval,
+        travelDistanceSquared: CGFloat
+    ) -> Bool {
+        TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
+            elapsedTime: elapsedTime,
+            travelDistanceSquared: travelDistanceSquared
         )
     }
 

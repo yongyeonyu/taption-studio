@@ -406,7 +406,10 @@ struct SubtitlePrefixStyleTests {
             let inset = PopupViewportPolicy.scrollContentBottomInset(
                 overlaidFooterHeight: isViewportConstrained
                     ? SubtitleStylePopupView.footerBandHeight
-                    : 0
+                    : 0,
+                baseMargin: isViewportConstrained
+                    ? PopupViewportPolicy.primaryEditorConstrainedPanelInset
+                    : 12
             )
 
             #expect(
@@ -420,15 +423,16 @@ struct SubtitlePrefixStyleTests {
         }
     }
 
-    /// S1-S4 is fixed below the preview, while output options are overlaid in
-    /// the preview. Only the fixed speaker row consumes panel height.
-    @Test func fixedSpeakerTabsConsumeOneMeasuredPanelRow() throws {
+    /// S1-S4 and the presentation toggle are fixed below the preview, while
+    /// output options are overlaid in the preview.
+    @Test func fixedSpeakerTabsAndToggleConsumeMeasuredPanelRows() throws {
         let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView.swift")
         let budget = try #require(source.range(of: "static func tabContentReservedHeight("))
         let container = try #require(source.range(of: "func tabContentContainer(", range: budget.upperBound..<source.endIndex))
         let budgetBody = source[budget.lowerBound..<container.lowerBound]
         #expect(budgetBody.contains("showsFixedSpeakerSlots"))
         #expect(budgetBody.contains("speakerSlotSelectorRowHeight"))
+        #expect(budgetBody.contains("speakerEnabledToggleRowHeight"))
         #expect(!budgetBody.contains("showsIconAlignmentRow"))
         #expect(!source[container.lowerBound...].contains("speakerOutputOptionsMenu"))
         #expect(source.contains("speakerPreviewOutputOptionsMenu"))
@@ -438,32 +442,34 @@ struct SubtitlePrefixStyleTests {
     /// footer metrics has to be re-measured here instead of shipping as a clip.
     @Test func expandedSpeakerTabReservesTheMeasuredPanelFurniture() {
         // Regular width, inline footer: 28 padding + 22 header + 50 tabs
-        // + 126 preview + 44 speaker tabs + 44 footer + 6 gaps of 12.
+        // + 126 preview + 44 speaker tabs + 44 speaker toggle + 44 footer
+        // + 7 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
                 isCompact: false,
                 showsFixedSpeakerSlots: true
-            ) == 386
+            ) == 442
         )
         // Compact width, inline footer: 28 padding + 22 + 50 + 92 preview
-        // + 44 speaker tabs + 44 footer + 6 gaps of 12.
+        // + 44 speaker tabs + 44 speaker toggle + 44 footer + 7 gaps of 12.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
                 isCompact: true,
                 showsFixedSpeakerSlots: true
-            ) == 352
+            ) == 408
         )
         // Viewport-constrained: the footer is an overlay, so it is reserved by
         // the content inset instead and must not be counted twice here.
-        // 16 padding + 22 + 50 + 52 preview + 44 speaker tabs + 5 gaps of 6.
+        // 16 padding + 22 + 50 + 52 preview + 44 speaker tabs
+        // + 44 speaker toggle + 6 gaps of 6.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: true,
                 isCompact: true,
                 showsFixedSpeakerSlots: true
-            ) == 214
+            ) == 264
         )
     }
 
@@ -487,6 +493,8 @@ struct SubtitlePrefixStyleTests {
 
         #expect(source.contains("SubtitlePrefixStylePresentation.resolve("))
         #expect(source.contains("prefixSpan("))
+        #expect(source.contains("HStack(alignment: .center, spacing: compact ? 6 : 8)"))
+        #expect(!source.contains(".alignmentGuide(.firstTextBaseline)"))
         #expect(source.contains("SubtitleLongestLineAlignmentPolicy.pinsLineToLeadingEdge("))
         // The body span uses the resolved per-line color so enabled SRT speaker
         // tags affect preview and export without changing the prefix span.

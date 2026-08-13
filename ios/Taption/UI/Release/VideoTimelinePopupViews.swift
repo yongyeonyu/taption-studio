@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import Foundation
-import QuartzCore
 import TaptionCoreEngine
 
 /// Height budget for the 영상 정보 card's scrolling detail list.
@@ -247,13 +246,6 @@ struct VideoFrameJumpPopupView: View {
     /// Frame the current trackpad drag started from. Present only for the life
     /// of one drag, so the mapping always measures from where the finger landed.
     @State private var trackpadDragAnchorFrame: Int?
-    /// Dismissal a single tap has scheduled but not yet run, so a confirm can
-    /// withdraw it.
-    @State private var pendingTrackpadCancel: DispatchWorkItem?
-    /// When the last single tap landed. Self-expiring (unlike the work item's
-    /// mere existence), so a tap long after a dismissal can never be mistaken
-    /// for the second half of a double tap.
-    @State private var lastTrackpadTapTime: CFTimeInterval = 0
 
     /// Which presentation-scoped gate owns the pad right now. The popup routes
     /// its trackpad inputs only while this is `.videoFrameJump`.
@@ -264,8 +256,8 @@ struct VideoFrameJumpPopupView: View {
     var keyboardHeight: CGFloat = 0
     let onPreview: (Int) -> Void
     /// Rolls the preview back and dismisses. Carries the presentation token of
-    /// the popup that asked, because the ask is debounced and can arrive after
-    /// this presentation is gone.
+    /// the popup that asked so the editor can reject a stale callback if another
+    /// action resolved this presentation first.
     let onCancel: (Int, UUID) -> Void
     let onCommit: (Int) -> Void
 
@@ -297,7 +289,6 @@ struct VideoFrameJumpPopupView: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .gesture(trackpadFrameDragGesture)
-                .onTapGesture(count: 2) { confirmFromTrackpadRoute() }
                 .onTapGesture(count: 1) { cancelFromTrackpadRoute() }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -352,10 +343,6 @@ struct VideoFrameJumpPopupView: View {
                     Spacer()
                     Button(appUILocalization.text(AppUIStrings.frameJumpOKTitle)) {
                         if let frame = draft.committedFrame {
-                            // Same withdrawal 확인 performs: a dismissal that is
-                            // still waiting out its debounce must not survive
-                            // the commit it would seek back over.
-                            cancelPendingTrackpadDismissal()
                             onCommit(frame)
                         }
                     }
@@ -378,11 +365,6 @@ struct VideoFrameJumpPopupView: View {
             )
         }
         .onDisappear {
-            // Teardown, whichever path removed the popup (확인, OK, a new
-            // request, a mode change): a dismissal still waiting out its
-            // debounce must not fire into whatever resolved this presentation.
-            // Deliberately read-only — the state box goes away with the view.
-            pendingTrackpadCancel?.cancel()
             // The draft's own presentation token already identifies exactly one
             // 프레임 이동 presentation (it survives every digit/step mutation and
             // is re-minted per request), so it is the ledger's pairing key too.
@@ -424,7 +406,7 @@ struct VideoFrameJumpPopupView: View {
     /// Publishes the dragged frame for one input sample through the popup's own
     /// step mutation — the same path `<` / `>` run, with the same clamp and the
     /// same live preview. Transient draft state only: nothing here commits, so
-    /// 확인 (or the double tap that routes to it) stays the single applied move.
+    /// the explicit 확인 action stays the single applied move.
     private func routeTrackpadDrag(translationX: CGFloat, finished: Bool) {
         guard VideoFrameJumpTrackpadRoutingPolicy.routesDragToFrameJumpValue(
             presentation: trackpadPresentation
@@ -458,76 +440,17 @@ struct VideoFrameJumpPopupView: View {
         }
     }
 
-    /// One tap = 취소: the same dismissal the scrim already performed, now
-    /// expressed through the gate. Mutates nothing and rolls the preview back.
-    ///
-    /// Held for exactly one double-tap window before it runs — the same
-    /// debounce the touch widget already applies to its own single tap
-    /// (`TimelineTrackpadGesturePolicy.doubleTapInterval`, which is also what
-    /// the 슬라이스 모드 pad tap waits). A second tap inside that window is the
-    /// confirm, whether the platform delivered it as a double-tap gesture or as
-    /// two single taps, so the owner's 한번 탭=취소 / 두번탭=확인 holds under
-    /// either arbitration.
-    ///
-    /// The dismissal is stamped with this presentation's token and withdrawn on
-    /// every commit and on teardown, so one that still fires after the popup was
-    /// resolved another way — including after a new popup opened on the same
-    /// frame inside the window — is rejected by the editor instead of seeking
-    /// the playhead back over that result.
+    /// One outside tap immediately rolls the preview back and dismisses. The
+    /// scrim owns the touch, so the same tap never activates the editor below.
+    /// Presentation identity still lets the editor reject a stale dismissal
+    /// if another action resolved this popup first.
     private func cancelFromTrackpadRoute() {
         guard VideoFrameJumpTrackpadRoutingPolicy.routesTapToFrameJumpCancel(
             presentation: trackpadPresentation
         ) else {
             return
         }
-        let now = CACurrentMediaTime()
-        if lastTrackpadTapTime > 0,
-           now - lastTrackpadTapTime <= TimelineTrackpadGesturePolicy.doubleTapInterval {
-            lastTrackpadTapTime = 0
-            confirmFromTrackpadRoute()
-            return
-        }
-        lastTrackpadTapTime = now
-        let originalFrame = draft.originalFrame
-        let presentationToken = draft.presentationToken
-        let cancel = onCancel
-        let workItem = DispatchWorkItem { cancel(originalFrame, presentationToken) }
-        pendingTrackpadCancel = workItem
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + TimelineTrackpadGesturePolicy.doubleTapInterval,
-            execute: workItem
-        )
-    }
-
-    /// Two taps = 확인: the popup's own commit closure with the popup's own
-    /// committed frame, exactly what the OK button runs — including its
-    /// disabled state, so an uncommittable draft stays put (and keeps the
-    /// pending dismissal, which is the only thing left that can resolve it).
-    private func confirmFromTrackpadRoute() {
-        guard VideoFrameJumpTrackpadRoutingPolicy.routesDoubleTapToFrameJumpConfirm(
-            presentation: trackpadPresentation
-        ), draft.canCommit, let frame = draft.committedFrame else {
-            return
-        }
-        cancelPendingTrackpadDismissal()
-        onCommit(frame)
-    }
-
-    /// Withdraws a dismissal the single-tap debounce scheduled but has not run,
-    /// and forgets the tap that scheduled it.
-    ///
-    /// Runs before every commit, so 확인 and the OK button both resolve the
-    /// popup with nothing left that could seek back afterwards.
-    ///
-    /// It cannot cover the reverse ordering, where the platform delivers the
-    /// double-tap handler first and the single tap that follows schedules a
-    /// dismissal behind the commit. That one is caught twice: `onDisappear`
-    /// withdraws it, and the editor rejects it by presentation token even if it
-    /// still runs.
-    private func cancelPendingTrackpadDismissal() {
-        pendingTrackpadCancel?.cancel()
-        pendingTrackpadCancel = nil
-        lastTrackpadTapTime = 0
+        onCancel(draft.originalFrame, draft.presentationToken)
     }
 }
 

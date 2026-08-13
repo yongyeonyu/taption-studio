@@ -405,7 +405,7 @@ struct TimelineTrackpadView: View {
 
     private var shuttleAccessibilityHint: String {
         appUILocalization.text(
-            "Double tap and keep the finger down, then drag sideways to shuttle"
+            "Press and hold, then drag sideways to shuttle"
         )
     }
 
@@ -553,8 +553,8 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    /// Shuttle engagement claims the held tail of a double tap. A completed
-    /// shuttle suppresses the I-alignment action that a simple release owns.
+    /// A stationary one-finger long press starts the shuttle. A completed
+    /// double tap remains the independent `I` alignment action.
     ///
     /// `onUserNavigationStarted()` is the same entry the pan and precise-scrub
     /// paths use and is what pauses playback, so the shuttle cannot leave a
@@ -562,8 +562,8 @@ struct TimelineTrackpadView: View {
     private func beginShuttle(totalFrames resolvedTotalFrames: Int) {
         logTrackpadGestureRoute(gesture: "shuttle")
         // The split gate claims the pad's one-finger taps for 취소/확인 and its
-        // drag for the dialog handle; the shuttle — the HELD tail of a double
-        // tap — has no route there, and letting it run would scrub the split
+        // drag for the dialog handle; the held one-finger shuttle has no route
+        // there, and letting it run would scrub the split
         // divider instead. Withheld exactly like the two-finger slice, and
         // before `begin`, so wake/park stays paired.
         guard !claimsOneFingerTaps else { return }

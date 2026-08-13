@@ -85,4 +85,29 @@ struct SRTSpeakerColorCodecTests {
         #expect(formatted.contains("<font color=\"#654321\">World</font>"))
         #expect(parsed.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "02"])
     }
+
+    @Test func disabledSpeakerPresentationWritesPlainLinesEvenInColorTagMode() {
+        let style = SubtitleStyleSettings(
+            usesSpeakerColorTags: true,
+            isSpeakerEnabled: false,
+            speakerS1ColorHex: "#ABCDEF"
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Hello",
+            speaker: "00"
+        )
+
+        let formatted = SRTExport.contents(
+            for: [segment],
+            speakerColorMode: .speakerColorTags,
+            styleSettings: style
+        )
+
+        #expect(formatted.contains("Hello"))
+        #expect(!formatted.contains("<font color="))
+        #expect(style.speakerS1ColorHex == "#ABCDEF")
+    }
 }
