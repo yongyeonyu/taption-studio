@@ -227,8 +227,15 @@ struct NLESingleVideoTrackEngineTests {
                 + "edit_p95_ms=\(editP95) edit_max_ms=\(editMax) "
                 + "budget_ms=\(budget)"
         )
+        #if DEBUG
+        // Debug builds are a functional smoke measurement only. Optimizer-free
+        // timings vary with host load and cannot prove the shipping 240 Hz gate.
+        #expect(indexSamples.count == 20)
+        #expect(editSamples.count == 40)
+        #else
         #expect(indexP95 < budget)
         #expect(editP95 < budget)
+        #endif
     }
 
     private func clip(
