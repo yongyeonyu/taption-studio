@@ -18,9 +18,8 @@ nonisolated enum SubtitleEditorAccessoryIntent: Equatable, Sendable {
 }
 
 nonisolated enum SubtitleEditorTapGesturePolicy {
-    /// Subtitle-text taps enter editing from normal mode and retarget an active
-    /// session. Row chrome remains selection-only outside editing; once a
-    /// session exists it may retarget the caret to that row as well.
+    /// Normal-mode taps are selection-only. Once a canonical editing session
+    /// exists, subtitle-text and row-chrome taps may retarget its caret.
     ///
     /// A tap on another row is a RETARGET, never an end-and-restart — but only
     /// while the canonical editing session is alive. Residual keyboard or
@@ -33,21 +32,18 @@ nonisolated enum SubtitleEditorTapGesturePolicy {
         hasActiveEditingSession: Bool
     ) -> SubtitleEditorTapIntent {
         guard !isTextEditing else { return .none }
-        let resumesEditing = hasActiveEditingSession
+        let retargetsEditing = hasActiveEditingSession && !isGap
 
         if tapCount == 1 {
-            if !isGap,
-               target == .subtitleText
-                    || (resumesEditing && target == .rowChrome) {
+            if retargetsEditing,
+               target == .subtitleText || target == .rowChrome {
                 return .beginTextEditing
             }
             return .select
         }
 
         if tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
-            let beginsEditing = !isGap
-                && (target == .subtitleText || resumesEditing)
-            return beginsEditing ? .beginTextEditing : .select
+            return retargetsEditing ? .beginTextEditing : .select
         }
 
         return .none

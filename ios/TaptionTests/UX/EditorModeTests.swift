@@ -177,7 +177,7 @@ struct EditorModeTests {
     }
 
     @MainActor
-    @Test func transitionStoreLetsTextTapEnterThenRetarget() {
+    @Test func transitionStoreLetsExplicitEntryRetargetWithinTheSession() {
         let firstID = UUID()
         let secondID = UUID()
         let store = EditorModeTransitionStore()
@@ -185,7 +185,7 @@ struct EditorModeTests {
         #expect(
             store.enterEditing(
                 .editingSubtitleEditor(segmentID: firstID),
-                trigger: .textTap
+                trigger: .pencil
             )
         )
         #expect(

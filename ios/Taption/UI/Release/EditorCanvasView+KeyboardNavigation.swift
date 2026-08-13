@@ -41,10 +41,6 @@ extension EditorCanvasView {
            ) {
             return
         }
-        if admission == .entry(.textTap) {
-            textInputNavigationController
-                .resumeTextEditingAfterExplicitKeyboardHide()
-        }
         guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
             logEditorInteractionTrace(
                 action: "text_editing",

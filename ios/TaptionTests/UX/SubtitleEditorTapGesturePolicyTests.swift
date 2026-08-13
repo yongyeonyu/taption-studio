@@ -2,7 +2,7 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorTapGesturePolicyTests {
-    @Test func singleTapOnSubtitleTextBeginsEditingFromNormalMode() {
+    @Test func singleTapOnSubtitleTextSelectsFromNormalMode() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 1,
@@ -11,10 +11,10 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: false
         )
 
-        #expect(intent == .beginTextEditing)
+        #expect(intent == .select)
     }
 
-    @Test func doubleTapOnSubtitleTextAlsoBeginsEditingFromNormalMode() {
+    @Test func doubleTapOnSubtitleTextSelectsFromNormalMode() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 2,
@@ -23,7 +23,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: false
         )
 
-        #expect(intent == .beginTextEditing)
+        #expect(intent == .select)
     }
 
     @Test func singleTapOnTimeTagSelectsOnly() {
@@ -122,7 +122,7 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .beginTextEditing)
     }
 
-    @Test func normalModeTapTargetTableKeepsChromeAndTimeTagOutOfTextEditing() {
+    @Test func normalModeTapTargetTableNeverStartsTextEditing() {
         #expect(
             SubtitleEditorTapGesturePolicy.intent(
                 target: .subtitleText,
@@ -130,7 +130,7 @@ struct SubtitleEditorTapGesturePolicyTests {
                 isGap: false,
                 isTextEditing: false,
                 hasActiveEditingSession: false
-            ) == .beginTextEditing
+            ) == .select
         )
         #expect(
             SubtitleEditorTapGesturePolicy.intent(

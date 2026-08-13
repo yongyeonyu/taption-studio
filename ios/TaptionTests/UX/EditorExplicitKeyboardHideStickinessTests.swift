@@ -165,11 +165,10 @@ struct EditorExplicitKeyboardHideStickinessTests {
         #expect(clear.lowerBound < earlyReturn.lowerBound)
     }
 
-    /// `be6e52909`: with the keyboard up on a residual hold, tapping a row moves
-    /// the caret to that row. That entry is gated on the CLOCKED value, never on
-    /// the clock-less withhold — folding the two together would block row taps
-    /// forever.
-    @Test func rowTapEntryStaysGatedOnTheClockedSuppressionOnly() throws {
+    /// Within a live editing session, tapping another row moves the caret to
+    /// that row. The retarget is gated on the CLOCKED value, never on the
+    /// clock-less withhold — folding the two together would block retargeting.
+    @Test func activeSessionRetargetStaysGatedOnTheClockedSuppressionOnly() throws {
         let body = try Self.slice(
             of: "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift",
             from: "func beginSubtitleTextEditingCommon(",

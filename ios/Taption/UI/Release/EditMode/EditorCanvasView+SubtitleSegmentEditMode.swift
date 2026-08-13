@@ -14,14 +14,21 @@ extension EditorCanvasView {
 
     func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
-        let admission: SubtitleEditingAdmission = editorMode.isEditing
-            ? .retarget(.sessionContinuation)
-            : .entry(.textTap)
+        guard editorMode.isEditing else {
+            logEditorInteractionTrace(
+                action: "text_editing",
+                phase: "retarget_rejected_without_active_session",
+                source: "timeline-edit",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         beginTimelineSubtitleTextEditing(
             segmentID,
             syncPlayback: false,
             recenterSelection: false,
-            admission: admission
+            admission: .retarget(.sessionContinuation)
         )
     }
 

@@ -411,6 +411,32 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!textTapBody.contains("hasActiveEditingSessionOnAnotherRow"))
     }
 
+    @Test func rowAndBlockCallbacksCannotCreateAnEditingSession() throws {
+        let subtitleEditorSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let subtitleEditorBody = try sourceSlice(
+            subtitleEditorSource,
+            from: "func beginSubtitleEditorTextEditing(_ segmentID: UUID)",
+            to: "func beginSubtitleEditorTextEditing(\n        _ segmentID: UUID,"
+        )
+        let timelineSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift"
+        )
+        let timelineBody = try sourceSlice(
+            timelineSource,
+            from: "func beginTimelineSubtitleTextEditing(_ segmentID: UUID)",
+            to: "func beginTimelineSubtitleTextEditing(\n        _ segmentID: UUID,"
+        )
+
+        for body in [subtitleEditorBody, timelineBody] {
+            #expect(body.contains("guard editorMode.isEditing else"))
+            #expect(body.contains("retarget_rejected_without_active_session"))
+            #expect(body.contains("admission: .retarget(.sessionContinuation)"))
+            #expect(!body.contains(".entry("))
+        }
+    }
+
     @Test func activeEditingSessionMakesTimelineSubtitleTapsDirectEditingTargets() throws {
         let blockSource = try sourceFile("Taption/UI/Release/SegmentTimelineBlockView.swift")
         let trackSource = try sourceFile("Taption/UI/Release/SubtitleFrameTrackView.swift")
@@ -666,7 +692,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(source.contains("onDismissChapterNavigationList()"))
     }
 
-    @Test func deliberateTextTapEntryClearsExplicitHideLatchBeforeAdmission() throws {
+    @Test func commonEditingAdmissionCannotClearAnExplicitHideLatch() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift")
         let body = try sourceSlice(
             source,
@@ -676,13 +702,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
         #expect(body.contains("isExplicitKeyboardHideSuppressionActive"))
         #expect(body.contains(#"phase: "begin_blocked_explicit_keyboard_hide""#))
-        #expect(body.contains("if admission == .entry(.textTap)"))
-        #expect(body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
-        try expect(
-            "resumeTextEditingAfterExplicitKeyboardHide()",
-            before: "guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive",
-            in: body
-        )
+        #expect(!body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
+        #expect(!body.contains(".entry(.textTap)"))
     }
 
     @Test func pencilEntryReassertsSubtitleEditorFocusAcrossLayoutReplacement() throws {

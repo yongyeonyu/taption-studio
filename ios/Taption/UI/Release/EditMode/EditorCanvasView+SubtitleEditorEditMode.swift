@@ -5,14 +5,21 @@ import UIKit
 extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
-        let admission: SubtitleEditingAdmission = editorMode.isEditing
-            ? .retarget(.sessionContinuation)
-            : .entry(.textTap)
+        guard editorMode.isEditing else {
+            logEditorInteractionTrace(
+                action: "text_editing",
+                phase: "retarget_rejected_without_active_session",
+                source: "subtitle-editor-edit",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         beginSubtitleEditorTextEditing(
             segmentID,
             syncPlayback: false,
             recenterSelection: false,
-            admission: admission
+            admission: .retarget(.sessionContinuation)
         )
     }
 
@@ -32,10 +39,8 @@ extension EditorCanvasView {
         ) {
             return
         }
-        // Text-entry intent is the canonical normal -> editing admission. It
-        // must not rewrite zoom merely to pass the normal-mode detail gate;
-        // once the session is published the edit surface owns its interaction
-        // availability at the existing presentation scale.
+        // Explicit Pencil/F2 entry and within-session retargeting stay at the
+        // current presentation zoom. A row callback cannot create a session.
         guard allowsSubtitleTimelineEditingAtCurrentZoom
             || editorModeTransitionStore.canAdmitEditing(admission) else {
             return
@@ -479,7 +484,7 @@ extension EditorCanvasView {
             }
 
             let wasPlayingBeforeEntry = isPlaying
-            // Pencil, F2 and text-tap entry keep the exact presentation zoom.
+            // Pencil and F2 entry keep the exact presentation zoom.
             // The previous detail-window preparation changed scale before the
             // normal host was dismantled, so both outgoing and incoming
             // retained surfaces materialized at different content widths.

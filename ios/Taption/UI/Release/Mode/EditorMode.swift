@@ -14,18 +14,17 @@ nonisolated public enum EditorEditingFocusState: Equatable {
 }
 
 /// The only user intents that may create a subtitle-editing session from
-/// normal mode. A subtitle-text tap also retargets when a session already
+/// normal mode. Row and subtitle-text taps are retarget-only once a session
 /// exists; F2 remains entry-only and the pencil uses its terminal exit path
 /// while editing.
 nonisolated enum SubtitleEditingEntryTrigger: Equatable, Sendable {
     case pencil
     case f2
-    case textTap
 }
 
 /// Retarget causes are non-terminal and require an existing editing session.
-/// A text tap therefore enters from normal mode and moves the caret through
-/// this retarget path while an editing session already exists.
+/// A row or subtitle-text tap moves the caret through this path only while an
+/// editing session already exists.
 nonisolated enum SubtitleEditingRetargetTrigger: Equatable, Sendable {
     case sessionContinuation
 }
@@ -554,7 +553,6 @@ final class EditorModeTransitionStore: ObservableObject {
         switch trigger {
         case .pencil: return "pencil"
         case .f2: return "f2"
-        case .textTap: return "text_tap"
         }
     }
 
