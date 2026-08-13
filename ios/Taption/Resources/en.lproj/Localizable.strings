@@ -582,8 +582,8 @@
 "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. The canvas controls on the left adjust how the picture is fitted." = "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. The canvas controls on the left adjust how the picture is fitted.";
 "helpVideoEditorSlide2" = "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export.";
 "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export." = "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export.";
-"helpVideoEditorSlide3" = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Long-press a row, then drag it up or down to change its order. The list scrolls only at the top or bottom edge. VoiceOver and Switch Control users can use Move Up or Move Down.";
-"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Long-press a row, then drag it up or down to change its order. The list scrolls only at the top or bottom edge. VoiceOver and Switch Control users can use Move Up or Move Down." = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Long-press a row, then drag it up or down to change its order. The list scrolls only at the top or bottom edge. VoiceOver and Switch Control users can use Move Up or Move Down.";
+"helpVideoEditorSlide3" = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback.";
+"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback." = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback.";
 "helpVideoEditorSummary" = "The top band of the screen: the video image, the menu row above it, and the subtitle editor list.";
 "The top band of the screen: the video image, the menu row above it, and the subtitle editor list." = "The top band of the screen: the video image, the menu row above it, and the subtitle editor list.";
 "helpVideoEditorTitle" = "Video Player, Top Menu and Subtitle Editor";
@@ -2180,10 +2180,6 @@
 "Subtitle row added." = "Subtitle row added.";
 "subtitleRowDeletedMessage" = "Subtitle row deleted.";
 "Subtitle row deleted." = "Subtitle row deleted.";
-"subtitleRowReorderedMessage" = "Subtitle row reordered.";
-"Subtitle row reordered." = "Subtitle row reordered.";
-"subtitleRowMovedPositionAnnouncement" = "Subtitle moved to position {position} of {count}.";
-"Subtitle moved to position {position} of {count}." = "Subtitle moved to position {position} of {count}.";
 "subtitleScissorsSelectedMessage" = "Subtitle scissors selected.";
 "Subtitle scissors selected." = "Subtitle scissors selected.";
 "subtitleSearchClearTitle" = "Clear search";

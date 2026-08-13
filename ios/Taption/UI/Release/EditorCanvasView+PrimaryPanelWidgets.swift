@@ -81,7 +81,6 @@ extension EditorCanvasView {
                 }
             },
             onEditText: onEditSubtitleText,
-            onReorderRow: onReorderSubtitleRow,
             onRequestTimeTagEdit: requestSubtitleTimeEdit,
             onDeleteRow: onDeleteSubtitleRow,
             onDeleteSilenceSegment: onDeleteSilenceSegment,

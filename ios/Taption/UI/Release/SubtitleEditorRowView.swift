@@ -84,7 +84,6 @@ struct SubtitleEditorRowView: View, Equatable {
     /// edit mode, so it paints the in-place untruncated text overlay.
     let showsHighlightFullTextOverlay: Bool
     let onSelectRow: (UUID) -> Void
-    let onCancelRowReorder: () -> Void
     let onEditText: (UUID, String) -> Void
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onDeleteRow: (UUID) -> Void
@@ -118,7 +117,6 @@ struct SubtitleEditorRowView: View, Equatable {
     // Owner B2: timeline fps, used to render row time labels as frame numbers
     // when the interface setting selects the frame format.
     let fps: Double
-    let reorderConfiguration: SubtitleEditorRowReorderConfiguration?
 
     @State var draftText: String
     @State var isTextFocused: Bool
@@ -185,7 +183,6 @@ struct SubtitleEditorRowView: View, Equatable {
         usesEditModeRowPresentation: Bool = false,
         showsHighlightFullTextOverlay: Bool = false,
         onSelectRow: @escaping (UUID) -> Void,
-        onCancelRowReorder: @escaping () -> Void = {},
         onEditText: @escaping (UUID, String) -> Void,
         onRequestTimeTagEdit: @escaping (SubtitleSegment) -> Void,
         onDeleteRow: @escaping (UUID) -> Void,
@@ -208,8 +205,7 @@ struct SubtitleEditorRowView: View, Equatable {
         markerForSegment: TimelineMarker? = nil,
         onMarkerFlagTap: @escaping (Int) -> Void = { _ in },
         onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in },
-        fps: Double = FrameClockSync.defaultFPS,
-        reorderConfiguration: SubtitleEditorRowReorderConfiguration? = nil
+        fps: Double = FrameClockSync.defaultFPS
     ) {
         self.segment = segment
         self.accentTheme = accentTheme
@@ -232,7 +228,6 @@ struct SubtitleEditorRowView: View, Equatable {
         self.usesEditModeRowPresentation = usesEditModeRowPresentation
         self.showsHighlightFullTextOverlay = showsHighlightFullTextOverlay
         self.onSelectRow = onSelectRow
-        self.onCancelRowReorder = onCancelRowReorder
         self.onEditText = onEditText
         self.onRequestTimeTagEdit = onRequestTimeTagEdit
         self.onDeleteRow = onDeleteRow
@@ -256,7 +251,6 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onMarkerFlagTap = onMarkerFlagTap
         self.onMarkerFlagDelete = onMarkerFlagDelete
         self.fps = fps
-        self.reorderConfiguration = reorderConfiguration
         _draftText = State(initialValue: segment.text)
         // Pencil entry can materialize this row after the focus UUID was
         // already published. Seed the local binding from that value so the
@@ -292,7 +286,6 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.markerFramesInSegment == rhs.markerFramesInSegment &&
             lhs.markerForSegment == rhs.markerForSegment &&
             lhs.fps == rhs.fps &&
-            lhs.reorderConfiguration?.stateToken == rhs.reorderConfiguration?.stateToken &&
             (lhs.onTabPressed != nil) == (rhs.onTabPressed != nil) &&
             ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController)
     }
@@ -653,10 +646,6 @@ struct SubtitleEditorRowView: View, Equatable {
 
     func handleTimeTagTap() {
         guard allowsContentEditing || allowsTimeTagInteraction else { return }
-        // The time tag is not the subtitle-text drag surface. If movement is
-        // active, leave that mode before preserving the shipped timing-editor
-        // tap route.
-        onCancelRowReorder()
         switch SubtitleEditorTapGesturePolicy.timeTagIntent(
             hasActiveEditingSession: hasAnyActiveEditingSession
         ) {
@@ -669,9 +658,6 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func selectRowIfDisplayMode() {
-        // Tapping row chrome is outside the held subtitle text. End movement
-        // first, then keep the ordinary row-selection/editing intent.
-        onCancelRowReorder()
         guard allowsContentEditing else {
             onSelectRow(segment.id)
             return

@@ -6925,58 +6925,85 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testPadTopActionRailPlacesSubtitleAndVideoControlsAboveContent() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
+        addUIInterruptionMonitor(withDescription: "top-rail-photos-access") { element in
+            for label in ["Allow Access to All Photos", "전체 접근 허용"] {
+                let button = element.buttons[label]
+                if button.exists && button.isHittable {
+                    button.tap()
+                    return true
+                }
+            }
+            return false
+        }
         let app = launchAppWithLocalFixture()
+        // UI interruption monitors run on the next app interaction.
+        app.tap()
 
+        let speakerFilter = app.buttons["menu.subtitle_editor.speaker_filter"]
         let subtitleSearch = app.buttons["button.subtitle_editor.search"]
         let subtitleClose = app.buttons["button.subtitle_editor.close_subtitles"]
-        let firstSubtitleRow = app.otherElements["row.subtitle_segment.1"]
+        let firstSubtitleRow = app.otherElements["row.subtitle_segment.1"].firstMatch
         let canvasSettings = app.buttons["button.video.canvas_settings"]
+        let canvasAdjust = app.buttons["button.video.canvas_adjust"]
         let videoInfo = app.descendants(matching: .any)["button.video.info"]
         let videoClose = app.buttons["button.video.close"]
 
+        XCTAssertTrue(speakerFilter.waitForExistence(timeout: 10), "Missing speaker filter action")
         XCTAssertTrue(subtitleSearch.waitForExistence(timeout: 10), "Missing subtitle search action")
         XCTAssertTrue(subtitleClose.waitForExistence(timeout: 10), "Missing subtitle close action")
         XCTAssertTrue(firstSubtitleRow.waitForExistence(timeout: 10), "Missing first subtitle row")
         XCTAssertTrue(canvasSettings.waitForExistence(timeout: 10), "Missing Canvas action")
+        XCTAssertTrue(canvasAdjust.waitForExistence(timeout: 10), "Missing Adjust action")
         XCTAssertTrue(videoInfo.waitForExistence(timeout: 10), "Missing video source action")
         XCTAssertTrue(videoClose.waitForExistence(timeout: 10), "Missing video close action")
 
         XCTAssertTrue(subtitleSearch.isHittable, "Subtitle search must stay hittable in the top rail")
         XCTAssertTrue(subtitleClose.isHittable, "Subtitle close must stay hittable in the top rail")
         XCTAssertTrue(canvasSettings.isHittable, "Canvas menu must stay hittable in the top rail")
+        XCTAssertTrue(canvasAdjust.isHittable, "Canvas Adjust must stay hittable in the top rail")
         XCTAssertTrue(videoInfo.isHittable, "Video source menu must stay hittable in the top rail")
         XCTAssertTrue(videoClose.isHittable, "Video close must stay hittable in the top rail")
 
-        XCTAssertLessThanOrEqual(
-            subtitleSearch.frame.maxY,
-            firstSubtitleRow.frame.minY + 1,
-            "Subtitle search must sit above the first subtitle row"
+        // The 28pt accessibility hit regions intentionally extend beyond the
+        // 22pt visible chrome. Compare their centers with the content row so
+        // this assertion measures rail placement instead of invisible padding.
+        XCTAssertLessThan(
+            subtitleSearch.frame.midY,
+            firstSubtitleRow.frame.midY,
+            "Subtitle search center must stay above the first subtitle row"
         )
-        XCTAssertLessThanOrEqual(
-            subtitleClose.frame.maxY,
-            firstSubtitleRow.frame.minY + 1,
-            "Subtitle close must sit above the first subtitle row"
+        XCTAssertLessThan(
+            subtitleClose.frame.midY,
+            firstSubtitleRow.frame.midY,
+            "Subtitle close center must stay above the first subtitle row"
         )
         XCTAssertLessThan(
             subtitleSearch.frame.maxX,
             subtitleClose.frame.minX,
             "Subtitle top rail order must be search then close"
         )
-        XCTAssertLessThan(
-            abs(subtitleSearch.frame.midY - canvasSettings.frame.midY),
-            8,
-            "Subtitle and video left actions must share one top rail"
+        let referenceMidY = speakerFilter.frame.midY
+        for (name, element) in [
+            ("subtitle search", subtitleSearch),
+            ("subtitle close", subtitleClose),
+            ("Canvas", canvasSettings),
+            ("Adjust", canvasAdjust),
+            ("video source", videoInfo),
+            ("video close", videoClose)
+        ] {
+            XCTAssertLessThanOrEqual(
+                abs(element.frame.midY - referenceMidY),
+                1,
+                "\(name) must share the speaker-filter pill's vertical center"
+            )
+        }
+        XCTAssertLessThanOrEqual(
+            abs(canvasSettings.frame.height - speakerFilter.frame.height),
+            1,
+            "Canvas and speaker-filter pills must share one visual height"
         )
-        XCTAssertLessThan(
-            abs(videoInfo.frame.midY - canvasSettings.frame.midY),
-            8,
-            "Video source and Canvas actions must share one top rail"
-        )
-        XCTAssertLessThan(
-            abs(videoClose.frame.midY - canvasSettings.frame.midY),
-            8,
-            "Video close and Canvas actions must share one top rail"
-        )
+        // Adjust keeps a 44pt expanded accessibility target; its 22pt visible
+        // height is pinned by VideoPlayerPanelViewportPolicyTests.
     }
 
     @MainActor

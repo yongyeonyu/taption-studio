@@ -153,7 +153,6 @@ struct EditorCanvasView: View {
     let onEditSubtitleText: (UUID, String) -> Void
     // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
     let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
-    var onReorderSubtitleRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void

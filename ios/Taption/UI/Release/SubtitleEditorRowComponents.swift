@@ -352,12 +352,7 @@ extension SubtitleEditorRowView {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .allowsHitTesting(allowsContentEditing)
                             }
-
                         }
-                        .modifier(SubtitleEditorRowReorderAttachmentModifier(
-                            configuration: reorderConfiguration,
-                            segmentID: segment.id
-                        ))
                     }
                 }
                     .frame(

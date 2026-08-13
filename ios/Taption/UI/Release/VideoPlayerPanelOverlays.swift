@@ -29,7 +29,7 @@ nonisolated enum VideoCanvasControlsPopoverLayoutPolicy {
     static let boundaryGap = TouchWidgetPopupPlacementPolicy.keyboardGap
 
     static func buttonHeight(compact: Bool) -> CGFloat {
-        compact ? 22 : 24
+        EditorTopChromePresentation.controlVisualHeight
     }
 
     static func spacing(compact: Bool) -> CGFloat {
@@ -108,9 +108,11 @@ struct VideoCanvasControlsContentHeightPreferenceKey: PreferenceKey {
 }
 
 nonisolated enum EditorCloseIndicatorVisualContract {
-    // Owner: rail controls must not exceed the 32pt top menu bar.
+    // Owner: visible rail chrome matches the speaker-filter pill while the
+    // centered hit target remains larger for reliable input.
     static let hitTargetSize: CGFloat = 28
-    static let redDimDiameter: CGFloat = 24
+    static let visualDiameter = EditorTopChromePresentation.controlVisualHeight
+    static let redDimDiameter: CGFloat = 20
     static let redDimOpacity = 0.50
     static let symbolSize: CGFloat = 13
     static let drawsOuterBorder = false
@@ -149,10 +151,14 @@ struct EditorCloseIndicatorView: View {
                 .foregroundStyle(palette.secondaryText)
         }
         .frame(
+            width: EditorCloseIndicatorVisualContract.visualDiameter,
+            height: EditorCloseIndicatorVisualContract.visualDiameter
+        )
+        .clipShape(Circle())
+        .frame(
             width: EditorCloseIndicatorVisualContract.hitTargetSize,
             height: EditorCloseIndicatorVisualContract.hitTargetSize
         )
-        .clipShape(Circle())
     }
 }
 
@@ -659,7 +665,11 @@ struct VideoCanvasControlsMenuView: View {
             }
             .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
             .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: compact ? 22 : 24)
+            .frame(
+                height: VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(
+                    compact: compact
+                )
+            )
             .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50))
             .clipShape(
                 RoundedRectangle(
@@ -679,7 +689,12 @@ struct VideoCanvasControlsMenuView: View {
             )
             // The visual and layout frame both stay inside the 32pt rail so
             // Canvas and Adjust share one exact baseline.
-            .frame(height: compact ? 22 : 24, alignment: .leading)
+            .frame(
+                height: VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(
+                    compact: compact
+                ),
+                alignment: .leading
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

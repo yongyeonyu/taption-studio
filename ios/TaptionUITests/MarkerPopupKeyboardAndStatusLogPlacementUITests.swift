@@ -3,11 +3,11 @@ import XCTest
 /// Owner batch 2026-08-04, two placement directives proved on a booted
 /// simulator with real media and subtitles:
 ///
-/// 1. "편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘" — the 마커 추가
-///    surfaces (플레이헤드 동작 popup opened by a trackpad double tap, and the
-///    Marker & Memo card it opens) must sit fully ABOVE the software keyboard
-///    while the editor is in edit mode, including while the memo field is
-///    focused.
+/// 1. "편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘" — the Marker
+///    & Memo card must sit fully ABOVE the software keyboard while its memo
+///    field is focused. One-finger touch-widget double tap is reserved for the
+///    transport I action, so this proof enters through the touch widget's
+///    dedicated marker/memo key.
 /// 2. "하단 로그를 원래 있던 메뉴 부분 가운데 아래로 이동" — the status log strip is
 ///    back inside the bottom-menu band, horizontally centered and anchored to
 ///    that band's bottom edge, clear of the menu buttons.
@@ -17,77 +17,45 @@ final class MarkerPopupKeyboardAndStatusLogPlacementUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
     }
 
-    // MARK: - 1. Marker popups above the edit-mode keyboard
+    // MARK: - 1. Marker memo popup above its software keyboard
 
     @MainActor
-    func testMarkerPopupsStayAboveTheKeyboardInEditMode() throws {
-        let app = launchEditorFixture(
-            extraEnvironment: ["AISS_FORCE_TIMELINE_INLINE_EDIT": "1"]
-        )
+    func testMarkerMemoPopupStaysAboveTheKeyboardWhileTyping() throws {
+        let app = launchEditorFixture()
         waitForEditorReady(app)
 
-        let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(
-            keyboard.waitForExistence(timeout: 40),
-            "Harness precondition unmet — edit mode never raised the software keyboard"
+        // One-finger touch-widget double tap is the transport I action. Enter
+        // marker editing through the dedicated marker/memo key instead.
+        let markerMemoKeys = app.descendants(matching: .any).matching(
+            identifier: "button.trackpad.special.marker_memo"
         )
-        // Captured while the edit-mode keyboard is up. Re-querying `keyboard`
-        // later can race the app's own focus churn, so the measured rect is
-        // cached and every later comparison reports which rect it used.
-        let editModeKeyboard = keyboard.frame
+        XCTAssertTrue(
+            waitFor(timeout: 20) {
+                markerMemoKeys.allElementsBoundByIndex.contains(where: \.isHittable)
+            },
+            "Harness precondition unmet — no hittable touch-widget marker/memo key"
+        )
+        guard let markerMemoKey = markerMemoKeys.allElementsBoundByIndex.first(
+            where: \.isHittable
+        ) else { return }
+        markerMemoKey.tap()
 
-        // 플레이헤드 동작 (the 마커 추가 entry point) — one-finger double tap on
-        // the touch widget, exactly the owner's route.
-        let trackpad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
-        XCTAssertTrue(
-            trackpad.waitForExistence(timeout: 20),
-            "Harness precondition unmet — trackpad.timeline missing"
-        )
         let knobPopup = app.descendants(matching: .any)["popup.playhead_knob_action"].firstMatch
-        trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
         XCTAssertTrue(
             knobPopup.waitForExistence(timeout: 10),
-            "Trackpad double tap did not open the 플레이헤드 동작 / 마커 추가 popup"
+            "Touch-widget marker/memo key did not open the playhead action popup"
         )
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        attach(XCUIScreen.main.screenshot(), named: "01-playhead-knob-popup-above-keyboard")
-        guard let knobFrame = popupCardFrame(knobPopup) else {
-            XCTFail("플레이헤드 동작 popup published no measurable card content")
-            return
-        }
-        let knobKeyboard = liveKeyboardFrame(app) ?? editModeKeyboard
-        attachMeasurement(
-            "playhead_knob_popup",
-            lines: [
-                "app=\(rectDescription(app.frame))",
-                "popup=\(rectDescription(knobFrame))",
-                "edit_mode_keyboard=\(rectDescription(editModeKeyboard))",
-                "compared_keyboard=\(rectDescription(knobKeyboard))",
-                "keyboard_live=\(liveKeyboardFrame(app) != nil)",
-                "clearance=\(knobKeyboard.minY - knobFrame.maxY)"
-            ]
-        )
-        XCTAssertTrue(
-            knobFrame.maxY <= knobKeyboard.minY,
-            "플레이헤드 동작 popup runs under the keyboard: popup.maxY=\(knobFrame.maxY) keyboard.minY=\(knobKeyboard.minY)"
-        )
-        XCTAssertTrue(
-            knobFrame.minY >= app.frame.minY,
-            "플레이헤드 동작 popup was pushed off the top of the canvas: \(rectDescription(knobFrame))"
-        )
-
-        // 마커 추가/메모 -> the Marker & Memo card.
         let markerMemoButton = app.descendants(matching: .any)["button.playhead_knob.marker_memo"].firstMatch
         XCTAssertTrue(
             markerMemoButton.waitForExistence(timeout: 10),
-            "플레이헤드 동작 popup is missing its 마커 추가/메모 action"
+            "Playhead action popup is missing its marker/memo action"
         )
         markerMemoButton.tap()
 
         let memoPopup = app.descendants(matching: .any)["popup.timeline_marker.memo"].firstMatch
         XCTAssertTrue(
             memoPopup.waitForExistence(timeout: 10),
-            "마커 추가/메모 did not open the Marker & Memo popup"
+            "Marker/memo action did not open the Marker & Memo popup"
         )
 
         // Focus the memo field and type — the field has to stay visible.
@@ -113,7 +81,10 @@ final class MarkerPopupKeyboardAndStatusLogPlacementUITests: XCTestCase {
             app.keyboards.firstMatch.waitForExistence(timeout: 10),
             "Typing into the memo field did not keep a software keyboard up"
         )
-        let memoKeyboard = liveKeyboardFrame(app) ?? editModeKeyboard
+        guard let memoKeyboard = liveKeyboardFrame(app) else {
+            XCTFail("Memo field keyboard published no measurable frame")
+            return
+        }
         guard let memoFrame = popupCardFrame(memoPopup) else {
             XCTFail("Marker & Memo popup published no measurable card content")
             return

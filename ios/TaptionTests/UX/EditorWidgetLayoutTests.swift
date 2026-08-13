@@ -7,6 +7,11 @@ struct EditorWidgetLayoutTests {
     @Test func topChromePinsDividerFirstAndScalesMenuInsetByPanelHeight() {
         #expect(EditorTopChromePresentation.dividerHeight == 1)
         #expect(EditorTopChromePresentation.interWidgetDividerThickness == 2)
+        #expect(EditorTopChromePresentation.controlVisualHeight == 22)
+        #expect(
+            EditorTopChromePresentation.controlVisualHeight
+                < EditorTopChromePresentation.topMenuBarHeight
+        )
         #expect(EditorTopChromePresentation.controlsTopInsetRatio == 0.01)
         #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 400) == 4)
         #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 200) == 2)

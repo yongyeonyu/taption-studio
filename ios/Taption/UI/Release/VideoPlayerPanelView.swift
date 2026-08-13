@@ -2300,7 +2300,11 @@ private struct VideoCanvasAdjustModeButton: View {
             }
             .foregroundStyle(foregroundColor)
             .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: compact ? 22 : 24)
+            .frame(
+                height: VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(
+                    compact: compact
+                )
+            )
             .background(backgroundColor)
             .clipShape(
                 RoundedRectangle(
@@ -2315,11 +2319,16 @@ private struct VideoCanvasAdjustModeButton: View {
                 )
                     .stroke(borderColor, lineWidth: 1)
             )
-            .frame(height: compact ? 22 : 24, alignment: .leading)
+            .frame(
+                height: VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(
+                    compact: compact
+                ),
+                alignment: .leading
+            )
             // Review A8: the slim visual keeps the flush baseline, but the
             // TOUCH target stays at the 44pt HIG minimum — the shape extends
             // past the frame without affecting layout.
-            .contentShape(Rectangle().inset(by: compact ? -11 : -10))
+            .contentShape(Rectangle().inset(by: -11))
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

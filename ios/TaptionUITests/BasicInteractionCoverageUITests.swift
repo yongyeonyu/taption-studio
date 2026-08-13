@@ -44,10 +44,13 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             ?? repositoryPerformanceFixturePath("taption-perf-30m.srt")
     }
     private func repositoryPerformanceFixturePath(_ name: String) -> String {
+        repositoryFixturePath("Performance/\(name)")
+    }
+    private func repositoryFixturePath(_ name: String) -> String {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Reports/Fixtures/Performance/\(name)")
+            .appendingPathComponent("Reports/Fixtures/\(name)")
             .path
     }
 
@@ -1497,6 +1500,76 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         assertLaneSyncCheckpoint(app, step: "rail-erase-menu")
 
         attachFailureContext(app, step: "rail-final-state")
+    }
+
+    /// A completed one-finger double tap on the touch widget owns the same
+    /// boundary-alignment command as the transport rail's I button. This uses
+    /// the real UIKit touch surface and verifies the visible subtitle boundary,
+    /// not only the packaged tap classifier or source wiring.
+    @MainActor
+    func testTouchWidgetOneFingerDoubleTapRunsTransportIAlignment() throws {
+        let app = launchFixture(
+            extraEnvironment: [
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt")
+            ]
+        )
+        waitForEditorReady(app)
+
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
+        XCTAssertTrue(
+            nextFrame.waitForExistence(timeout: 8),
+            "Harness precondition unmet — next-frame control missing"
+        )
+        for _ in 0..<4 { nextFrame.tap() }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        let endHandleBefore = boundaryHandle(app, edge: "end")
+        let startHandleBefore = boundaryHandle(app, edge: "start")
+        let endXBefore = endHandleBefore.exists ? endHandleBefore.frame.midX : .nan
+        let startXBefore = startHandleBefore.exists ? startHandleBefore.frame.midX : .nan
+        XCTAssertTrue(
+            endXBefore.isFinite || startXBefore.isFinite,
+            "Harness precondition unmet — no boundary handle visible before the touch-widget double tap"
+        )
+        let playheadFrameBefore = currentPlayheadFrame(app)
+
+        let trackpad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 8),
+            "Harness precondition unmet — trackpad.timeline missing"
+        )
+        trackpad.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+        ).doubleTap()
+
+        let boundaryMoved = waitForHarnessCondition(timeout: 5) {
+            let endNow = self.boundaryHandle(app, edge: "end")
+            let startNow = self.boundaryHandle(app, edge: "start")
+            let endMoved = endNow.exists && endXBefore.isFinite
+                && abs(endNow.frame.midX - endXBefore) > 2
+            let startMoved = startNow.exists && startXBefore.isFinite
+                && abs(startNow.frame.midX - startXBefore) > 2
+            return endMoved || startMoved
+        }
+        if !boundaryMoved.satisfied {
+            attachFailureContext(app, step: "touch-widget-double-tap-I")
+        }
+        XCTAssertTrue(
+            boundaryMoved.satisfied,
+            "One-finger touch-widget double tap did not run the transport I boundary alignment"
+        )
+        XCTAssertEqual(
+            currentPlayheadFrame(app),
+            playheadFrameBefore,
+            "I alignment must move the subtitle boundary without moving the playhead"
+        )
+        XCTAssertFalse(
+            app.descendants(matching: .any)["popup.playhead_knob_action"].firstMatch.exists,
+            "One-finger touch-widget double tap must not reopen the former marker popup route"
+        )
     }
 
     /// Owner 682 regression: a vertical drag that starts on the visible video

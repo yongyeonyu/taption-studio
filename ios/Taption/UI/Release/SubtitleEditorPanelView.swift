@@ -37,166 +37,6 @@ private struct SubtitleEditorPlaybackBusOverride: Equatable {
     let followSource: SubtitleEditorScrollFollowSource
 }
 
-struct SubtitleEditorRowReorderConfiguration {
-    let stateToken: Int
-    let allRows: [SubtitleSegment]
-    let visibleRows: [SubtitleSegment]
-    let fps: Double
-    let scrollDriver: SubtitleEditorScrollDriver
-    let coordinator: SubtitleEditorRowReorderCoordinator
-    let onReorder: (UUID, UUID) -> Bool
-}
-
-struct SubtitleEditorRowReorderModifier: ViewModifier {
-    @Environment(\.appUILocalization) private var appUILocalization
-
-    let enabled: Bool
-    let segmentID: UUID
-    let allRows: [SubtitleSegment]
-    let visibleRows: [SubtitleSegment]
-    let fps: Double
-    let scrollDriver: SubtitleEditorScrollDriver
-    let coordinator: SubtitleEditorRowReorderCoordinator
-    let onReorder: (UUID, UUID) -> Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if enabled {
-            content
-                .contentShape(Rectangle())
-                // The long press explicitly enters editor-row movement. The
-                // subsequent drag is resolved in the retained surface's
-                // viewport coordinate space, while ordinary short drags keep
-                // the list's normal scroll behavior.
-                .highPriorityGesture(
-                    LongPressGesture(
-                        minimumDuration: 0.4,
-                        maximumDistance: 18
-                    )
-                    .sequenced(
-                        before: DragGesture(
-                            minimumDistance: 0,
-                            coordinateSpace: .named(
-                                SubtitleEditorScrollCoordinateSpace.name
-                            )
-                        )
-                    )
-                    .onChanged { value in
-                        switch value {
-                        case .first(let isPressed):
-                            guard isPressed else { return }
-                            _ = coordinator.begin(
-                                movingID: segmentID,
-                                allRows: allRows,
-                                visibleRows: visibleRows,
-                                fps: fps,
-                                scrollDriver: scrollDriver
-                            )
-                        case .second(let didLongPress, let drag):
-                            guard didLongPress else { return }
-                            _ = coordinator.begin(
-                                movingID: segmentID,
-                                allRows: allRows,
-                                visibleRows: visibleRows,
-                                fps: fps,
-                                scrollDriver: scrollDriver
-                            )
-                            if let drag {
-                                coordinator.update(viewportY: drag.location.y)
-                            }
-                        }
-                    }
-                    .onEnded { value in
-                        switch value {
-                        case .second(let didLongPress, let drag)
-                            where didLongPress:
-                            if let drag {
-                                coordinator.update(viewportY: drag.location.y)
-                            }
-                            coordinator.finish(commit: onReorder)
-                        default:
-                            coordinator.cancel()
-                        }
-                    }
-                )
-                .accessibilityActions {
-                    if let previous = accessibilityMoveDestination(offset: -1) {
-                        Button(
-                            appUILocalization.text(
-                                AppUIStrings.videoCanvasMoveUpTitle
-                            )
-                        ) {
-                            performAccessibilityMove(to: previous)
-                        }
-                    }
-                    if let next = accessibilityMoveDestination(offset: 1) {
-                        Button(
-                            appUILocalization.text(
-                                AppUIStrings.videoCanvasMoveDownTitle
-                            )
-                        ) {
-                            performAccessibilityMove(to: next)
-                        }
-                    }
-                }
-        } else {
-            content
-        }
-    }
-
-    private func accessibilityMoveDestination(
-        offset: Int
-    ) -> SubtitleEditorRowReorderAccessibilityPolicy.Destination? {
-        SubtitleEditorRowReorderAccessibilityPolicy.destination(
-            visibleRows: visibleRows,
-            movingID: segmentID,
-            offset: offset
-        )
-    }
-
-    private func performAccessibilityMove(
-        to destination: SubtitleEditorRowReorderAccessibilityPolicy.Destination
-    ) {
-        guard onReorder(segmentID, destination.targetID) else {
-            return
-        }
-        let announcement = appUILocalization.text(
-            AppUIStrings.subtitleRowMovedPositionAnnouncement,
-            replacements: [
-                "{position}": String(destination.position),
-                "{count}": String(destination.count)
-            ]
-        )
-        UIAccessibility.post(
-            notification: .announcement,
-            argument: announcement
-        )
-    }
-}
-
-struct SubtitleEditorRowReorderAttachmentModifier: ViewModifier {
-    let configuration: SubtitleEditorRowReorderConfiguration?
-    let segmentID: UUID
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let configuration {
-            content.modifier(SubtitleEditorRowReorderModifier(
-                enabled: true,
-                segmentID: segmentID,
-                allRows: configuration.allRows,
-                visibleRows: configuration.visibleRows,
-                fps: configuration.fps,
-                scrollDriver: configuration.scrollDriver,
-                coordinator: configuration.coordinator,
-                onReorder: configuration.onReorder
-            ))
-        } else {
-            content
-        }
-    }
-}
-
 private enum SubtitleEditorPanelCoordinateSpace {
     static let name = "subtitle_editor_panel"
 }
@@ -252,7 +92,6 @@ struct SubtitleEditorPanelView: View {
     var timelineMarkers: [TimelineMarker] = []
     let onSelectSubtitle: (UUID) -> Void
     let onEditText: (UUID, String) -> Void
-    var onReorderRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onDeleteRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
@@ -331,8 +170,6 @@ struct SubtitleEditorPanelView: View {
     @FocusState private var isSearchFieldFocused: Bool
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
-    @StateObject private var rowReorderCoordinator =
-        SubtitleEditorRowReorderCoordinator()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -447,23 +284,13 @@ struct SubtitleEditorPanelView: View {
                                                 Color.clear
                                                     .frame(height: viewportResolution.topSpacerHeight)
                                                     .contentShape(Rectangle())
-                                                    .onTapGesture {
-                                                        cancelActiveRowReorder()
-                                                    }
                                                     .accessibilityHidden(true)
                                                 ForEach(displayedSubtitles[viewportResolution.range]) { segment in
-                                                    rowView(
-                                                        for: segment,
-                                                        visibleRowsForReorder:
-                                                            displayedSubtitles
-                                                    )
+                                                    rowView(for: segment)
                                                 }
                                                 Color.clear
                                                     .frame(height: viewportResolution.bottomSpacerHeight)
                                                     .contentShape(Rectangle())
-                                                    .onTapGesture {
-                                                        cancelActiveRowReorder()
-                                                    }
                                                     .accessibilityHidden(true)
                                             }
                                         }
@@ -648,10 +475,6 @@ struct SubtitleEditorPanelView: View {
                                             )
                                         }
                                         .onChange(of: subtitlesRevision) { _, _ in
-                                            rowReorderCoordinator
-                                                .canonicalSourceDidChange(
-                                                    rows: displayedSubtitles
-                                                )
                                             guard !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
@@ -724,8 +547,6 @@ struct SubtitleEditorPanelView: View {
                                                 promotionState:
                                                     scrubTranscriptPromotionState,
                                                 scrollDriver: scrollDriver,
-                                                rowReorderCoordinator:
-                                                    rowReorderCoordinator,
                                                 // Owner 2026-08-05 defect #5:
                                                 // the surface that paints the
                                                 // silence "+" answers for it,
@@ -1011,9 +832,6 @@ struct SubtitleEditorPanelView: View {
             }
         }
         .onChange(of: sourceName) { _, _ in
-            rowReorderCoordinator.cancel(
-                canonicalRows: displayedSubtitles
-            )
             playbackBusOverride = nil
             retainedPlaybackHandoffTargetID = nil
             markerPreviewScrubDismissedAnchorID = nil
@@ -1042,16 +860,10 @@ struct SubtitleEditorPanelView: View {
             }
         }
         .onChange(of: speakerFilterProjectionKey) { _, _ in
-            rowReorderCoordinator.cancel(
-                canonicalRows: displayedSubtitles
-            )
             // The old document offset can be far beyond a one-row projection.
             // Publish the new projection at its first result immediately and
             // mirror that offset to the retained transcript in the same turn.
             scrollToContentOffset(0, animated: false)
-        }
-        .onDisappear {
-            rowReorderCoordinator.cancel()
         }
         .coordinateSpace(name: SubtitleEditorPanelCoordinateSpace.name)
         .onPreferenceChange(
@@ -1104,9 +916,6 @@ struct SubtitleEditorPanelView: View {
     }
 
     private var blocksActiveAutoScroll: Bool {
-        if rowReorderCoordinator.isActive {
-            return true
-        }
         return SubtitleEditorPlaybackBusFollowPolicy.blocksActiveAutoScroll(
             parameterSelectedSubtitleID: selectedSubtitleID,
             hasBusOverride: playbackBusOverride != nil
@@ -1404,11 +1213,6 @@ struct SubtitleEditorPanelView: View {
             )
         )
         presentation.isGap = segment.isGap
-        presentation.isRowReorderAffected = rowReorderCoordinator
-            .affectedSubtitleIDs.contains(segment.id)
-        presentation.rowReorderStrokeColor = UIColor(
-            editorInterfaceSettings.palette.destructiveAccent
-        )
         return presentation
     }
 
@@ -1446,7 +1250,6 @@ struct SubtitleEditorPanelView: View {
     @ViewBuilder
     private func rowView(
         for segment: SubtitleSegment,
-        visibleRowsForReorder: [SubtitleSegment],
         forcedSelection: Bool? = nil
     ) -> some View {
         let allowsSpeakerBadgeInteraction =
@@ -1513,15 +1316,7 @@ struct SubtitleEditorPanelView: View {
                 usesEditModeRowPresentation: usesEditModeRowPresentation,
                 showsHighlightFullTextOverlay:
                     segment.id == highlightFullTextOverlaySubtitleID,
-                onSelectRow: { selectedID in
-                    if rowReorderCoordinator.isActive,
-                       selectedID != rowReorderCoordinator.movingSubtitleID {
-                        rowReorderCoordinator.cancel(canonicalRows: subtitles)
-                        return
-                    }
-                    onSelectSubtitle(selectedID)
-                },
-                onCancelRowReorder: cancelActiveRowReorder,
+                onSelectRow: onSelectSubtitle,
                 onEditText: onEditText,
                 onRequestTimeTagEdit: onRequestTimeTagEdit,
                 onDeleteRow: onDeleteRow,
@@ -1543,18 +1338,7 @@ struct SubtitleEditorPanelView: View {
                 markerForSegment: markerForSegment,
                 onMarkerFlagTap: onMarkerFlagTap,
                 onMarkerFlagDelete: onDeleteMarkersInSegment,
-                fps: timelineMarkersFPS,
-                reorderConfiguration: allowsEditing && !segment.isGap
-                    ? SubtitleEditorRowReorderConfiguration(
-                        stateToken: subtitlesRevision,
-                        allRows: subtitles,
-                        visibleRows: visibleRowsForReorder,
-                        fps: timelineMarkersFPS,
-                        scrollDriver: scrollDriver,
-                        coordinator: rowReorderCoordinator,
-                        onReorder: onReorderRow
-                    )
-                    : nil
+                fps: timelineMarkersFPS
             )
             .equatable()
             .allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)
@@ -1583,11 +1367,6 @@ struct SubtitleEditorPanelView: View {
         // that currently owns the overlay.
         .zIndex(segment.id == highlightFullTextOverlaySubtitleID ? 1 : 0)
         .id(segment.id)
-    }
-
-    private func cancelActiveRowReorder() {
-        guard rowReorderCoordinator.isActive else { return }
-        rowReorderCoordinator.cancel(canonicalRows: subtitles)
     }
 
     /// Owner (07-29) 1-E: the highlighted subtitle's markers, capped by
@@ -1768,8 +1547,7 @@ struct SubtitleEditorPanelView: View {
     }
 
     private var usesRetainedPlaybackFollow: Bool {
-        !rowReorderCoordinator.isActive
-            && supportsRetainedPlaybackFollow
+        supportsRetainedPlaybackFollow
             && (isPlaying || retainedPlaybackHandoffTargetID != nil)
     }
 
@@ -1777,7 +1555,6 @@ struct SubtitleEditorPanelView: View {
     /// the caret, the 1-B in-place overlay and keyboard text editing all
     /// render there. The editing row wins over the playhead highlight.
     private var scrubSurfaceExposedRowID: UUID? {
-        guard !rowReorderCoordinator.isActive else { return nil }
         guard SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
             isPromoted: Self.usesPromotedScrubSurface,
             usesEditModeRowPresentation: usesEditModeRowPresentation
@@ -1871,9 +1648,9 @@ struct SubtitleEditorPanelView: View {
             searchToggleButton
             closeSubtitlesButton
         }
-        // Owner: the rail sits inside the slim top menu-bar band, bottom
-        // aligned to the content line together with the video-side controls.
-        .padding(.top, SubtitleEditorPanelLayoutMetrics.topActionRailTopPadding)
+        // Every control shares the exact center line of the unified black rail.
+        // Visible chrome uses the speaker-filter pill as its height reference;
+        // larger invisible hit targets remain centered around the same line.
         // Match the Del column's physical trailing edge, leaving the same
         // clearance for the always-visible scrollbar instead of floating over
         // the split rail.
@@ -1883,7 +1660,10 @@ struct SubtitleEditorPanelView: View {
                 + SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
                 + 2
         )
-        .frame(height: 34, alignment: .center)
+        .frame(
+            height: EditorTopChromePresentation.topMenuBarHeight,
+            alignment: .center
+        )
         .offset(
             y: EditorTopChromePresentation.menuRailVerticalOffset(
                 topReservedHeight: topMenuRailLift
@@ -1920,7 +1700,10 @@ struct SubtitleEditorPanelView: View {
             }
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .padding(.horizontal, 8)
-            .frame(height: 22, alignment: .center)
+            .frame(
+                height: EditorTopChromePresentation.controlVisualHeight,
+                alignment: .center
+            )
             .fixedSize(horizontal: true, vertical: false)
             .contentShape(Rectangle())
             .background(
@@ -2239,8 +2022,8 @@ struct SubtitleEditorPanelView: View {
                         Circle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                     )
                     .frame(
-                        width: EditorCloseIndicatorVisualContract.redDimDiameter,
-                        height: EditorCloseIndicatorVisualContract.redDimDiameter
+                        width: EditorTopChromePresentation.controlVisualHeight,
+                        height: EditorTopChromePresentation.controlVisualHeight
                     )
                 Image(systemName: "magnifyingglass")
                     .font(.system(

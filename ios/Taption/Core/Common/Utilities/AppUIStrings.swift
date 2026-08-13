@@ -523,9 +523,6 @@ enum AppUIStrings {
     static let playheadSliceActionSplitClipTitle = "Clip Split"
     static let segmentBoundaryAdjustedMessage = "Segment boundary adjusted."
     static let subtitleSegmentMovedMessage = "Subtitle segment moved."
-    static let subtitleRowReorderedMessage = "Subtitle row reordered."
-    static let subtitleRowMovedPositionAnnouncement =
-        "Subtitle moved to position {position} of {count}."
     nonisolated static let subtitleEditLogVADResult = "VAD result"
     nonisolated static let subtitleEditLogVADSkipped = "VAD skipped"
     nonisolated static let subtitleEditLogLoRARefined = "LoRA refined"

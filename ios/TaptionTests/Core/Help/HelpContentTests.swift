@@ -186,7 +186,7 @@ struct HelpContentTests {
         #expect(englishText.contains("one-finger double tap"))
         #expect(englishText.contains("two-finger double tap"))
         #expect(englishText.contains("i button"))
-        #expect(englishText.contains("adds a marker"))
+        #expect(!englishText.contains("double tap adds a marker"))
         #expect(englishText.contains("touch widget haptics"))
 
         let korean = try #require(
@@ -198,7 +198,7 @@ struct HelpContentTests {
         #expect(koreanText.contains("한 손가락 더블 탭"))
         #expect(koreanText.contains("두 손가락 더블 탭"))
         #expect(koreanText.contains("I 버튼"))
-        #expect(koreanText.contains("마커를 추가"))
+        #expect(!koreanText.contains("더블 탭하면 마커를 추가"))
         #expect(koreanText.contains("터치 위젯 탭틱"))
     }
 
@@ -214,10 +214,12 @@ struct HelpContentTests {
         )
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
 
-        // TrackpadFrameDetentPolicy — held precise scrub with a per-frame detent.
-        #expect(koreanText.contains("정밀 탐색"))
-        // TrackpadShuttleGesturePolicy — held double-tap tail, 1x…6x ladder.
-        #expect(koreanText.contains("셔틀"))
+        // TrackpadFrameDetentPolicy — one-finger travel settles exactly on the
+        // selected frame.
+        #expect(koreanText.contains("한 손가락으로 문지르면 플레이헤드"))
+        #expect(koreanText.contains("정확히 멈춥니다"))
+        // TrackpadShuttleGesturePolicy — stationary hold, then the 1x…6x ladder.
+        #expect(koreanText.contains("빠른 탐색"))
         #expect(koreanText.contains("6배속"))
         // TimelineTrackpadGesturePolicy — two-finger pinch and vertical slice.
         #expect(koreanText.contains("확대·축소"))
@@ -237,7 +239,8 @@ struct HelpContentTests {
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         ).slides.map(\.description).joined(separator: " ").lowercased()
         #expect(englishText.contains("shuttle"))
-        #expect(englishText.contains("precise scrub"))
+        #expect(englishText.contains("drag with one finger"))
+        #expect(englishText.contains("exact frame"))
         #expect(englishText.contains("three-finger tap"))
         #expect(englishText.contains("split handle"))
     }

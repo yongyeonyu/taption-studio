@@ -172,9 +172,18 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(!surface.contains("case longPress"))
         #expect(surface.contains("completesSingleFingerDoubleTapAction("))
         #expect(surface.contains("didDoubleTapShuttleEngage"))
-        // The action still fires once, on release, and now publishes what the
-        // second tap measured so the device row can carry the same numbers.
-        #expect(surface.contains("onDoubleTap(actionLocation, actionTiming)"))
+        // An ancestor recognizer may cancel raw touch delivery after it has
+        // observed a valid pair. The non-cancelling UIKit recognizer preserves
+        // that completed pair and every route converges on one deduplicated
+        // action emitter.
+        #expect(surface.contains("recognizer.numberOfTapsRequired = 2"))
+        #expect(surface.contains("recognizer.allowedTouchTypes"))
+        #expect(surface.contains("recognizer.cancelsTouchesInView = false"))
+        #expect(surface.contains("suppressedTouchSequence == .none"))
+        #expect(surface.contains("recognizesTapWhilePlayheadMovementForced("))
+        #expect(surface.contains("emitCompletedDoubleTapAction("))
+        #expect(surface.contains("duplicatesRawTouchDelivery"))
+        #expect(surface.contains("onDoubleTap(location, timing)"))
 
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
         // Owner (build 36, 슬라이스 모드): the split claim is now expressed by

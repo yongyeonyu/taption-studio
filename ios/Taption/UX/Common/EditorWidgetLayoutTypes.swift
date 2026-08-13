@@ -39,6 +39,10 @@ nonisolated enum EditorTopChromePresentation {
     /// center vertically inside it and must not exceed it.
     static let topMenuBarHeight: CGFloat = 32
     static let compactTopMenuBarHeight: CGFloat = 34
+    /// The speaker-filter pill is the visual reference for every control in
+    /// the shared black top rail. Hit targets may remain larger, but visible
+    /// chrome must use this height and share the rail's vertical center.
+    static let controlVisualHeight: CGFloat = 22
     static let dividerHeight: CGFloat = 1
     /// Adjacent editor widgets share one two-point divider band.
     static let interWidgetDividerThickness: CGFloat = 2

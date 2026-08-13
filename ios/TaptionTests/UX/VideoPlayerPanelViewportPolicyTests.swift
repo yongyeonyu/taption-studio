@@ -33,7 +33,7 @@ struct VideoPlayerPanelViewportPolicyTests {
             + VideoCanvasControlsPopoverLayoutPolicy.spacing(compact: false)
 
         #expect(regular.width == 326)
-        #expect(regularOffset == 32)
+        #expect(regularOffset == 30)
         #expect(regularOffset + regular.height + 8 == 360)
 
         let compact = VideoCanvasControlsPopoverLayoutPolicy.size(
@@ -87,7 +87,7 @@ struct VideoPlayerPanelViewportPolicyTests {
             compact: false,
             preferredContentHeight: naturalCardHeight
         )
-        #expect(widgetClamped.height == 356)
+        #expect(widgetClamped.height == 358)
 
         // Anchored under the rail button, the WHOLE card stays on the canvas.
         let buttonHeight = VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: false)
@@ -273,6 +273,14 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
         #expect(panel.contains("VideoCanvasAdjustModeButton("))
         #expect(panel.contains("canvasControlsMenu("))
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: false)
+                == EditorTopChromePresentation.controlVisualHeight
+        )
+        #expect(
+            VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: true)
+                == EditorTopChromePresentation.controlVisualHeight
+        )
     }
 
     @Test func squareHandleUsesLayoutHandleColorAndPresentsSharedPlayerFullscreen() throws {

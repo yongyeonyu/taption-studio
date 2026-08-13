@@ -36,26 +36,23 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
             from: "func handleTimeTagTap()",
             to: "func selectRowIfDisplayMode()"
         )
-        #expect(handlerSource.contains("onCancelRowReorder()"))
         #expect(handlerSource.contains("SubtitleEditorTapGesturePolicy.timeTagIntent"))
         #expect(handlerSource.contains("onRequestTimeTagEdit(segment)"))
     }
 
-    @Test func rowChromeAndVirtualizedBlankSpaceCancelMovementWithoutTakingTheTimeTagRoute() throws {
+    @Test func rowChromeKeepsTheOrdinarySelectionRouteWithoutMovementMode() throws {
         let rowSource = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
         let chromeHandler = try sourceSlice(
             rowSource,
             from: "func selectRowIfDisplayMode()",
             to: "func handleSubtitleTextTap(count: Int)"
         )
-        #expect(chromeHandler.contains("onCancelRowReorder()"))
+        #expect(chromeHandler.contains("onSelectRow(segment.id)"))
+        #expect(chromeHandler.contains("SubtitleEditorTapGesturePolicy.intent("))
 
         let panelSource = try sourceFile("Taption/UI/Release/SubtitleEditorPanelView.swift")
-        #expect(panelSource.contains("onCancelRowReorder: cancelActiveRowReorder"))
-        #expect(
-            panelSource.components(separatedBy: "cancelActiveRowReorder()")
-                .count >= 4
-        )
+        #expect(!rowSource.contains("onCancelRowReorder"))
+        #expect(!panelSource.contains("cancelActiveRowReorder"))
     }
 
     @Test func timeTagIntentOutsideEditingSessionRequestsTimeTagEdit() {

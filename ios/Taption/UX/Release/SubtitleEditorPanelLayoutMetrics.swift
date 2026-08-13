@@ -223,16 +223,6 @@ nonisolated enum SubtitleEditorLineWrappingPolicy {
 }
 
 enum SubtitleEditorPanelLayoutMetrics {
-    /// Height reserved above the first subtitle row for the floating
-    /// search/close rail (34pt close hit target + 2pt top padding). The rail
-    /// is lifted into the reserved status strip by `topMenuRailLift`, so the
-    /// same lift is credited back — mirroring the video panel's baselineY
-    /// reservation. Without this the first rows (and their Del column)
-    /// rendered underneath the rail and climbed into the top strip.
-    /// The rail's top padding — SubtitleEditorPanelView applies this same
-    /// constant, so the reservation and the view cannot drift.
-    static let topActionRailTopPadding: CGFloat = 2
-
     static func topActionRailReservation(topMenuRailLift: CGFloat) -> CGFloat {
         // The subtitle list and video stage share one top content line. The
         // filename may wrap inside this band, but it must not push the first

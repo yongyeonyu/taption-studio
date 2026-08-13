@@ -103,7 +103,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     }
 }
 
-final class TimelineTrackpadUIView: UIView {
+final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     // The tap-decision window is asked per presentation
     // (`TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval`), so this
     // surface deliberately keeps no second name for it.
@@ -273,6 +273,22 @@ final class TimelineTrackpadUIView: UIView {
     private var doubleTapActionLocation: CGPoint?
     private var didDoubleTapShuttleEngage = false
     private var isShuttleActive = false
+    private var lastCompletedDoubleTapActionTimestamp: CFTimeInterval = 0
+    private var lastCompletedDoubleTapActionLocation: CGPoint = .zero
+    private lazy var completedDoubleTapRecognizer: UITapGestureRecognizer = {
+        let recognizer = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleCompletedDoubleTapRecognizer(_:))
+        )
+        recognizer.numberOfTouchesRequired = 1
+        recognizer.numberOfTapsRequired = 2
+        recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        recognizer.cancelsTouchesInView = false
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        recognizer.delegate = self
+        return recognizer
+    }()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -300,6 +316,69 @@ final class TimelineTrackpadUIView: UIView {
         isOpaque = false
         isExclusiveTouch = false
         isMultipleTouchEnabled = true
+        addGestureRecognizer(completedDoubleTapRecognizer)
+    }
+
+    @objc private func handleCompletedDoubleTapRecognizer(
+        _ recognizer: UITapGestureRecognizer
+    ) {
+        guard recognizer.state == .ended,
+              suppressedTouchSequence == .none,
+              !isShuttleActive,
+              !forcesPlayheadMovementMode
+                || TimelineTrackpadGesturePolicy.recognizesTapWhilePlayheadMovementForced(
+                    forcesPlayheadMovementMode: true,
+                    presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+                    travelDistanceSquared: 0
+                ) else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        guard TimelineTrackpadGesturePolicy.allowsDoubleTap(
+            currentTime: now,
+            lastMultiTouchInteractionTime: lastMultiTouchInteractionTimestamp
+        ) else {
+            return
+        }
+        let location = recognizer.location(in: self)
+        cancelPendingSingleTapCandidate()
+        emitCompletedDoubleTapAction(
+            at: location,
+            timing: TimelineTrackpadTapTiming(
+                secondsSincePreviousTap: nil,
+                secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: now),
+                decisionWindow: TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
+                    presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+                )
+            ),
+            timestamp: now
+        )
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === completedDoubleTapRecognizer
+            || otherGestureRecognizer === completedDoubleTapRecognizer
+    }
+
+    private func emitCompletedDoubleTapAction(
+        at location: CGPoint,
+        timing: TimelineTrackpadTapTiming,
+        timestamp: CFTimeInterval = CACurrentMediaTime()
+    ) {
+        let duplicatesRawTouchDelivery = lastCompletedDoubleTapActionTimestamp > 0
+            && timestamp - lastCompletedDoubleTapActionTimestamp < 0.1
+            && location.squaredDistance(to: lastCompletedDoubleTapActionLocation)
+                <= Self.doubleTapMaximumDistance * Self.doubleTapMaximumDistance
+        guard !duplicatesRawTouchDelivery else { return }
+        lastCompletedDoubleTapActionTimestamp = timestamp
+        lastCompletedDoubleTapActionLocation = location
+        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+            onDoubleTap(location, timing)
+        }
+        logTouchMode("double_tap", flush: true)
     }
 
     func updateTouchIndicatorAppearance(fillColor: UIColor, strokeColor: UIColor) {
@@ -1186,10 +1265,7 @@ final class TimelineTrackpadUIView: UIView {
         doubleTapActionLocation = nil
         didDoubleTapShuttleEngage = false
         if shouldPerformDoubleTapAction, let actionLocation {
-            TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
-                onDoubleTap(actionLocation, actionTiming)
-            }
-            logTouchMode("double_tap", flush: true)
+            emitCompletedDoubleTapAction(at: actionLocation, timing: actionTiming)
         }
     }
 
@@ -1238,10 +1314,7 @@ final class TimelineTrackpadUIView: UIView {
             for: .scrub,
             source: backgroundAnalysisInteractionGateSource
         )
-        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
-            onDoubleTap(location, timing)
-        }
-        logTouchMode("double_tap", flush: true)
+        emitCompletedDoubleTapAction(at: location, timing: timing)
         return true
     }
 

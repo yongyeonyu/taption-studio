@@ -94,10 +94,17 @@ struct VideoSourceStatusDisplayPolicyTests {
             EditorCloseIndicatorVisualContract.hitTargetSize
                 <= EditorTopChromePresentation.topMenuBarHeight
         )
-        #expect(EditorCloseIndicatorVisualContract.redDimDiameter == 24)
+        #expect(
+            EditorCloseIndicatorVisualContract.visualDiameter
+                == EditorTopChromePresentation.controlVisualHeight
+        )
+        #expect(EditorCloseIndicatorVisualContract.redDimDiameter == 20)
         #expect(EditorCloseIndicatorVisualContract.redDimOpacity == 0.50)
         #expect(EditorCloseIndicatorVisualContract.symbolSize == 13)
-        #expect(EditorCloseIndicatorVisualContract.redDimDiameter < EditorCloseIndicatorVisualContract.hitTargetSize)
+        #expect(
+            EditorCloseIndicatorVisualContract.redDimDiameter
+                < EditorCloseIndicatorVisualContract.visualDiameter
+        )
         #expect(EditorCloseIndicatorVisualContract.drawsOuterBorder == false)
     }
 }

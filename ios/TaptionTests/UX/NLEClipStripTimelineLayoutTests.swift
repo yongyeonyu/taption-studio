@@ -1526,10 +1526,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(overlaySource.contains("!isFitSliderEditing else"))
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(!overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
-        // Owner: the Canvas/조정 buttons shed their 44pt minimum height —
-        // the visible box height (22/24) is the whole footprint now.
+        // Owner: the Canvas/조정 visible boxes share the speaker-filter pill's
+        // canonical top-rail height while their interaction targets stay large.
         #expect(!overlaySource.contains(".frame(minWidth: compact ? 96 : 112"))
-        #expect(overlaySource.contains(".frame(height: compact ? 22 : 24)"))
+        #expect(overlaySource.contains(
+            "EditorTopChromePresentation.controlVisualHeight"
+        ))
         #expect(overlaySource.contains("button.video.canvas_apply_all"))
         #expect(!overlaySource.contains("videoCanvasScaleUpTitle"))
         #expect(!overlaySource.contains("videoCanvasMoveDownTitle"))
@@ -1807,7 +1809,7 @@ struct NLEClipStripTimelineLayoutTests {
         // hit-testing gate: the speaker badge (speaker filter assignment) and,
         // since the owner's build-38 report, the time tag (numeric start/end
         // popup — `SubtitleEditorTimeTagInteractionPolicy`). Everything else,
-        // including text editing, Del and reorder, remains editing-gated.
+        // including text editing and Del, remains editing-gated.
         #expect(rowSource.contains(
             ".allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)"
         ))
@@ -1819,8 +1821,35 @@ struct NLEClipStripTimelineLayoutTests {
         ))
         #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
         #expect(rowSource.contains("row.subtitle_segment."))
-        // Row reorder is an editing action: never reachable read-only.
-        #expect(rowSource.contains("reorderConfiguration: allowsEditing && !segment.isGap"))
+        #expect(!rowSource.contains("SubtitleEditorRowReorder"))
+    }
+
+    @Test func subtitleEditorHasNoRowMovementModeOrPlaybackSuppressionGate() throws {
+        let sources = try [
+            "Taption/ContentView.swift",
+            "Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift",
+            "Taption/UI/Release/EditorCanvasView.swift",
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift",
+            "Taption/UI/Release/SubtitleEditorPanelView.swift",
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift",
+            "Taption/UI/Release/SubtitleEditorRowView.swift",
+            "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
+        ].map(sourceText)
+
+        for source in sources {
+            #expect(!source.contains("SubtitleEditorRowReorder"))
+            #expect(!source.contains("reorderSubtitleEditorRow"))
+            #expect(!source.contains("onReorderSubtitleRow"))
+            #expect(!source.contains("onReorderRow"))
+            #expect(!source.contains("isRowReorderActive"))
+        }
+
+        let panelSource = sources[4]
+        let retainedSource = sources[7]
+        #expect(panelSource.contains("supportsRetainedPlaybackFollow"))
+        #expect(panelSource.contains("usesRetainedPlaybackFollow"))
+        #expect(retainedSource.contains("private func consume("))
+        #expect(retainedSource.contains("transaction.presentationSource == .playback"))
     }
 
     @Test func subtitleEditorMetadataPlacesFilenameLeftAndCountBeforeSearch() throws {

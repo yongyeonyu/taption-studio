@@ -9461,3 +9461,158 @@ immutable source alternative request
 Reject any shortcut that starts with a chat box, provider, downloadable model,
 automatic mutation, live bridge or public release before the deterministic
 owners, schemas, rollback paths and evidence gates exist.
+
+## 118. ShortGPT clean-room audit and bounded applicability
+
+> Research-only source: `RayVentura/ShortGPT`, audited at
+> `3df4e0f7a422bf7386565d498bf4521a2544c614` on 2026-08-13.
+> This section records product patterns, not implementation permission.
+> No ShortGPT source, prompt, Python runtime, Docker image, FFmpeg build,
+> MoviePy, Gradio, TinyDB, yt-dlp, Torch, Whisper, Edge TTS, external asset
+> scraper, provider credential flow, or generated asset URL is copied, linked,
+> bundled, translated, or made a Taption runtime dependency.
+
+### 118.1 Audit disposition
+
+ShortGPT's useful product pattern is a reviewable sequence:
+
+```text
+brief -> draft -> user correction -> explicit approval
+  -> bounded candidate generation -> user asset choice
+  -> validated edit plan -> preview -> explicit apply
+```
+
+Taption already owns the safe end of that sequence through the planned
+immutable snapshot, evidence, typed edit plan, preview, transaction and receipt
+contracts in sections 38–40, 79–82 and AED-001 through AED-006. ShortGPT's
+mutable step counter, floating-point timestamps, best-effort JSON extraction,
+automatic web asset retrieval, direct output publication, and post-hoc API
+wrapping are rejected.
+
+### 118.2 SCG-001 — Brief revision invalidates a draft plan
+
+**Priority:** P1 enhancement to AED-004; no new product surface before FND-001.
+
+A user may generate and correct an editorial brief repeatedly, but every
+revision changes the canonical brief digest. A plan, preview, provider result or
+candidate set bound to an older digest becomes `stale` and cannot apply.
+
+**Owner:** planned `AgenticEditingCoordinator` and
+`TaptionAgentEditingPolicy`; `ContentViewModel` remains presentation/composition
+only.
+
+**Risk:** a chat-like UI can imply that a changed instruction altered the
+project. Provider text may also be mistaken for a committed edit.
+
+**Required proof:**
+
+- equal snapshot plus equal normalized brief yields the same local request ID;
+- changing any result-affecting brief field invalidates earlier draft,
+  candidates and preview;
+- Apply is unavailable until an explicit review accepts a current plan;
+- cancel, provider failure, save/reopen and stale callbacks produce zero
+  project mutation;
+- raw brief/provider text is excluded from diagnostics by default.
+
+### 118.3 SCG-002 — Frame-bound visual candidate briefs
+
+**Priority:** P2; planning only until a new Feature Boundaries entry is approved.
+
+For a selected, evidence-backed source range, produce at most three semantic
+visual-candidate phrases per exact half-open frame range. A candidate is not an
+asset URL, download, import, clip, overlay or edit operation. It is a
+reviewable hint that a user may use to search the existing licensed asset
+library or explicitly import a separately licensed asset.
+
+```swift
+struct VisualCandidateBrief: Codable, Equatable, Sendable {
+    let candidateID: UUID
+    let sourceRange: AgentSourceFrameRange
+    let phrases: [String]       // 1...3 normalized, bounded phrases
+    let rationaleEvidenceIDs: [String]
+    let safetyFlags: [VisualCandidateSafetyFlag]
+    let inputBindingDigest: String
+}
+```
+
+**State/coordinator/runtime/persistence owners:** must be registered first in
+`FEATURE_BOUNDARIES.md`; bridges may only use the canonical media evidence,
+managed project asset store, NLE document transaction and export owners.
+
+**Risk:** remote planning can disclose transcript/context; externally sourced
+media may lack commercial, attribution, geographic or redistribution rights;
+automatic insertion could damage exact timeline truth.
+
+**Required proof:**
+
+- hostile/oversized provider output, non-frame-aligned ranges, duplicate IDs,
+  more than three phrases, missing evidence and stale bindings fail closed;
+- candidate generation changes neither project nor asset library;
+- explicit later import records source/license metadata and remains undoable;
+- selected asset placement uses existing exact frame/NLE transaction semantics;
+- save/reopen/export retain only the approved managed asset, never a provider
+  URL or credential.
+
+### 118.4 SCG-003 — Provider consent and bounded usage receipt
+
+**Priority:** P2; applies only if a separately approved remote planner exists.
+
+Before one remote planning request, show the selected provider/model, exact
+data classes leaving device, upper request budget and an optional cost estimate.
+Persist only a redacted usage receipt after completion; never persist secrets,
+raw prompts, transcript text, provider responses or media bytes in diagnostics.
+
+**Owner:** planned provider adapter plus `AgenticEditingCoordinator`; no global
+API-key singleton or app-wide monkey-patching.
+
+**Risk:** privacy leakage, uncontrolled spend and ambiguous provider billing.
+
+**Required proof:**
+
+- no provider call without the per-request consent packet;
+- mocked usage is bounded, attributed to the request digest and redacted;
+- absent/malformed usage cannot silently become a zero-cost claim;
+- offline/local planning behaves identically without a provider account;
+- cancellation/failure records outcome code only and causes no project mutation.
+
+### 118.5 SCG-004 — Verified stage checkpoints, not a last-step counter
+
+**Priority:** P2 reinforcement for EVD/AED coordinators.
+
+An expensive evidence, planning, preview or artifact stage may resume only when
+its versioned input digest, output digest, schema version and validation result
+all match. An interrupted or partially written stage is discarded or rebuilt;
+it never advances merely because a numeric stage marker was saved.
+
+**Owner:** existing planned `MediaEvidencePipeline`,
+`AgenticEditingCoordinator` and feature-owned cache/persistence owners.
+
+**Required proof:**
+
+- failure injection before and after every staging/publication boundary leaves
+  no visible project mutation;
+- a source, evidence, brief or policy-version change invalidates dependent
+  checkpoints;
+- valid identical checkpoints are reusable and report their cache provenance;
+- cancellation removes only current-run staging and preserves prior verified
+  artifacts.
+
+### 118.6 Explicit exclusions
+
+Do not adopt automatic YouTube ingestion/publication, arbitrary web scraping,
+automatic background-media replacement, automatic time-stretching, float-second
+timeline truth, a parallel TinyDB project document, global API-key storage,
+provider-account usage tracking by monkey patching, or an unreviewed generated
+JSON editing schema. All edits remain exact-frame, typed, previewed, explicitly
+accepted and atomically committed through current Taption owners.
+
+### 118.7 Primary references
+
+- https://github.com/RayVentura/ShortGPT/tree/3df4e0f7a422bf7386565d498bf4521a2544c614
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/LICENSE
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/shortGPT/engine/content_video_engine.py
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/shortGPT/engine/abstract_content_engine.py
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/shortGPT/editing_framework/editing_engine.py
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/shortGPT/gpt/gpt_editing.py
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/shortGPT/prompt_templates/editing_generate_videos.yaml
+- https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/requirements.txt

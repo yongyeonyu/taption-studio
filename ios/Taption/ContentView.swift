@@ -1011,9 +1011,6 @@ struct ContentView: View {
                     movesFollowingSegments: movesFollowingSegments
                 )
             },
-            onReorderSubtitleRow: { movingID, targetID in
-                model.reorderSubtitleEditorRow(movingID: movingID, targetID: targetID)
-            },
             onDeleteSubtitleRow: { segmentID in
                 model.deleteSubtitleRow(for: segmentID)
             },
