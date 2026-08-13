@@ -89,6 +89,10 @@ extension ContentViewModel {
         }
 
         clearPreparedFCPXMLExport(removeFile: true)
+        let sessionID = beginSubtitleVideoExportSession()
+        isSubtitleVideoExportInProgress = true
+        subtitleVideoExportOperation = .fcpxmlIncludeVideo
+        subtitleVideoExportProgress = 0
         pendingSRTSavePurpose = .regular
         pendingSRTSaveAction = nil
         pendingSRTSaveFormat = .plain
@@ -118,9 +122,12 @@ extension ContentViewModel {
                 afterSavingSRTTo: srtURL,
                 videoMode: videoMode,
                 exportDirectoryURL: exportDirectoryURL,
-                subtitles: exportSubtitles
+                subtitles: exportSubtitles,
+                sessionID: sessionID
             )
         } catch {
+            guard ownsSubtitleVideoExportSession(sessionID) else { return }
+            finishFCPXMLExportSession(sessionID)
             pendingSRTSaveFormat = nil
             clearPreparedFCPXMLExport(removeFile: true)
             statusMessage = AppUIStrings.fcpxmlExportFailed(error.localizedDescription)
@@ -223,7 +230,11 @@ extension ContentViewModel {
                         ]
                     )
                     if prompt.options.count == 1, let onlyOption = prompt.options.first, !onlyOption.createsNewTrack {
-                        await self.applyLumaTrackPrompt(prompt, option: onlyOption)
+                        await self.applyLumaTrackPrompt(
+                            prompt,
+                            option: onlyOption,
+                            preparationID: preparationID
+                        )
                         self.finishLumaProjectPreparation(preparationID)
                     } else {
                         self.lumaTrackPrompt = prompt
@@ -269,14 +280,19 @@ extension ContentViewModel {
         let preparationID = beginLumaProjectPreparation()
         lumaProjectPreparationTask = Task { [weak self] in
             guard let self else { return }
-            await self.applyLumaTrackPrompt(prompt, option: option)
+            await self.applyLumaTrackPrompt(
+                prompt,
+                option: option,
+                preparationID: preparationID
+            )
             self.finishLumaProjectPreparation(preparationID)
         }
     }
 
     private func applyLumaTrackPrompt(
         _ prompt: LumaProjectTrackPromptState,
-        option: LumaProjectTrackOption
+        option: LumaProjectTrackOption,
+        preparationID: UUID
     ) async {
         let exportSubtitles = correctedSubtitlesForCurrentFPS()
         let styleSettings = subtitleStyleSettings
@@ -287,6 +303,7 @@ extension ContentViewModel {
                 subtitles: exportSubtitles,
                 styleSettings: styleSettings
             )
+            guard lumaProjectPreparationID == preparationID else { return }
             completePreparedLumaExport(
                 primaryURL: prompt.workingProjectURL,
                 exportURLs: [prompt.workingProjectURL]
@@ -303,6 +320,7 @@ extension ContentViewModel {
                 ]
             )
         } catch {
+            guard lumaProjectPreparationID == preparationID else { return }
             clearPreparedLumaExport(removeFiles: true)
             statusMessage = (error as? LocalizedError)?.errorDescription ?? AppUIStrings.lumaProjectFailed(error.localizedDescription)
             logAutomation(
@@ -315,8 +333,15 @@ extension ContentViewModel {
         }
     }
 
-    func handleLumaExportPickerCompletion(_ result: Result<[URL], Error>) {
-        let preparedURL = lumaPreparedPrimaryURL
+    func handleLumaExportPickerCompletion(
+        _ result: Result<[URL], Error>,
+        preparedURL expectedPreparedURL: URL? = nil
+    ) {
+        if let expectedPreparedURL,
+           expectedPreparedURL != lumaPreparedPrimaryURL {
+            return
+        }
+        let preparedURL = expectedPreparedURL ?? lumaPreparedPrimaryURL
         isLumaExportPickerPresented = false
         switch result {
         case .success(let urls):
@@ -359,10 +384,15 @@ extension ContentViewModel {
                 mode: "fcpxml_sidecar"
             )
             completeSRTSaveSuccess(to: url, mode: "fcpxml_sidecar")
+            let sessionID = beginSubtitleVideoExportSession()
+            isSubtitleVideoExportInProgress = true
+            subtitleVideoExportOperation = .fcpxmlIncludeVideo
+            subtitleVideoExportProgress = 0
             prepareFCPXMLExport(
                 afterSavingSRTTo: url,
                 videoMode: pendingFCPXMLVideoMode ?? .ipad,
-                exportDirectoryURL: fcpxmlExportPreparedDirectoryURL
+                exportDirectoryURL: fcpxmlExportPreparedDirectoryURL,
+                sessionID: sessionID
             )
         case .failure(let error):
             pendingSRTSaveAction = nil
@@ -420,14 +450,17 @@ extension ContentViewModel {
         afterSavingSRTTo srtURL: URL,
         videoMode: FinalCutProjectExportVideoMode,
         exportDirectoryURL: URL? = nil,
-        subtitles: [SubtitleSegment]? = nil
+        subtitles: [SubtitleSegment]? = nil,
+        sessionID: UUID
     ) {
         statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
-        Task { [weak self] in
+        subtitleVideoExportTask = Task { [weak self] in
             guard let self else { return }
             let resolvedVideo = await self.resolveFinalCutProjectExportVideo()
             await MainActor.run {
+                guard self.ownsSubtitleVideoExportSession(sessionID) else { return }
                 guard let resolvedVideo else {
+                    self.finishFCPXMLExportSession(sessionID)
                     self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
                     self.clearPreparedFCPXMLExport(removeFile: true)
                     self.logAutomation(
@@ -481,7 +514,8 @@ extension ContentViewModel {
                             srtURL: srtURL,
                             packagedVideoURL: nil,
                             videoMode: videoMode,
-                            video: resolvedVideo
+                            video: resolvedVideo,
+                            sessionID: sessionID
                         )
                         return
                     }
@@ -503,12 +537,14 @@ extension ContentViewModel {
                             srtURL: srtURL,
                             packagedVideoURL: nil,
                             videoMode: videoMode,
-                            video: resolvedVideo
+                            video: resolvedVideo,
+                            sessionID: sessionID
                         )
                         return
                     }
 
                     guard let sourceVideoURL = resolvedVideo.fileURL else {
+                        self.finishFCPXMLExportSession(sessionID)
                         self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
                         self.clearPreparedFCPXMLExport(removeFile: true)
                         self.logAutomation(
@@ -524,6 +560,7 @@ extension ContentViewModel {
 
                     let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
                     guard FileManager.default.fileExists(atPath: sourceVideoURL.path) else {
+                        self.finishFCPXMLExportSession(sessionID)
                         self.statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
                         self.clearPreparedFCPXMLExport(removeFile: true)
                         self.logAutomation(
@@ -541,10 +578,6 @@ extension ContentViewModel {
                         return
                     }
 
-                    self.isSubtitleVideoExportInProgress = true
-                    self.subtitleVideoExportOperation = .fcpxmlIncludeVideo
-                    self.subtitleVideoExportProgress = 0
-
                     let capturedStyleSettings = self.subtitleStyleSettings
                     self.subtitleVideoExportTask = Task { [weak self] in
                         defer {
@@ -555,7 +588,9 @@ extension ContentViewModel {
 
                         do {
                             let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
-                                self?.subtitleVideoExportProgress = progress
+                                guard let self,
+                                      self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                                self.subtitleVideoExportProgress = progress
                             }
                             let packagedExport = try await Self.prepareRelativeFCPXMLExport(
                                 sourceVideoURL: sourceVideoURL,
@@ -570,35 +605,49 @@ extension ContentViewModel {
                             )
 
                             await MainActor.run {
-                                guard let self else { return }
-                                self.subtitleVideoExportTask = nil
-                                self.isSubtitleVideoExportInProgress = false
-                                self.subtitleVideoExportOperation = nil
-                                self.subtitleVideoExportProgress = 0
+                                guard let self,
+                                      self.ownsSubtitleVideoExportSession(sessionID) else { return }
                                 self.completePreparedFCPXMLExport(
                                     outputURL: packagedExport.0,
                                     srtURL: srtURL,
                                     packagedVideoURL: packagedExport.1,
                                     videoMode: videoMode,
-                                    video: resolvedVideo
+                                    video: resolvedVideo,
+                                    sessionID: sessionID
                                 )
                             }
                         } catch {
                             await MainActor.run {
-                                guard let self else { return }
-                                self.failPreparedFCPXMLExport(videoMode: videoMode, error: error)
+                                guard let self,
+                                      self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                                self.failPreparedFCPXMLExport(
+                                    videoMode: videoMode,
+                                    error: error,
+                                    sessionID: sessionID
+                                )
                             }
                         }
                     }
                 } catch {
-                    self.failPreparedFCPXMLExport(videoMode: videoMode, error: error)
+                    self.failPreparedFCPXMLExport(
+                        videoMode: videoMode,
+                        error: error,
+                        sessionID: sessionID
+                    )
                 }
             }
         }
     }
 
-    func handleFCPXMLExportPickerCompletion(_ result: Result<[URL], Error>) {
-        let preparedURL = fcpxmlExportPreparedURL
+    func handleFCPXMLExportPickerCompletion(
+        _ result: Result<[URL], Error>,
+        preparedURL expectedPreparedURL: URL? = nil
+    ) {
+        if let expectedPreparedURL,
+           expectedPreparedURL != fcpxmlExportPreparedURL {
+            return
+        }
+        let preparedURL = expectedPreparedURL ?? fcpxmlExportPreparedURL
         isFCPXMLExportPickerPresented = false
 
         switch result {
@@ -712,16 +761,18 @@ extension ContentViewModel {
 
         let styleSettings = subtitleStyleSettings
         statusMessage = AppUIStrings.lumaProjectPreparingMessage
+        let preparationID = beginLumaProjectPreparation()
         beginLumaExportProgress()
         let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
-            guard let self, self.subtitleVideoExportOperation == .lumaProjectPackage else { return }
+            guard let self,
+                  self.lumaProjectPreparationID == preparationID,
+                  self.subtitleVideoExportOperation == .lumaProjectPackage else { return }
             // Independent report hops may arrive out of order; the bar only advances.
             self.subtitleVideoExportProgress = max(self.subtitleVideoExportProgress, progress)
         }
         let reportProgress: @Sendable (Double) -> Void = { progress in
             Task { await progressRelay.report(progress) }
         }
-        let preparationID = beginLumaProjectPreparation()
         let preparationTask = Task { [weak self] in
             defer {
                 accessedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
@@ -1135,7 +1186,7 @@ extension ContentViewModel {
         isLumaExportPickerPresented = false
     }
 
-    private func clearPreparedFCPXMLExport(removeFile: Bool) {
+    func clearPreparedFCPXMLExport(removeFile: Bool) {
         if removeFile {
             if let fcpxmlExportPreparedDirectoryURL {
                 try? FileManager.default.removeItem(at: fcpxmlExportPreparedDirectoryURL)
@@ -1164,8 +1215,11 @@ extension ContentViewModel {
         srtURL: URL,
         packagedVideoURL: URL?,
         videoMode: FinalCutProjectExportVideoMode,
-        video: FinalCutProjectExportVideo
+        video: FinalCutProjectExportVideo,
+        sessionID: UUID
     ) {
+        guard ownsSubtitleVideoExportSession(sessionID) else { return }
+        finishFCPXMLExportSession(sessionID)
         fcpxmlExportPreparedURL = outputURL
         fcpxmlExportPreparedExportURLs = [
             outputURL,
@@ -1239,12 +1293,11 @@ extension ContentViewModel {
 
     private func failPreparedFCPXMLExport(
         videoMode: FinalCutProjectExportVideoMode,
-        error: Error
+        error: Error,
+        sessionID: UUID
     ) {
-        subtitleVideoExportTask = nil
-        isSubtitleVideoExportInProgress = false
-        subtitleVideoExportOperation = nil
-        subtitleVideoExportProgress = 0
+        guard ownsSubtitleVideoExportSession(sessionID) else { return }
+        finishFCPXMLExportSession(sessionID)
         clearPreparedFCPXMLExport(removeFile: true)
         if error is CancellationError {
             statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
@@ -1269,5 +1322,14 @@ extension ContentViewModel {
                 "reason": .string(error.localizedDescription)
             ]
         )
+    }
+
+    private func finishFCPXMLExportSession(_ sessionID: UUID) {
+        guard ownsSubtitleVideoExportSession(sessionID) else { return }
+        subtitleVideoExportTask = nil
+        invalidateSubtitleVideoExportSession()
+        isSubtitleVideoExportInProgress = false
+        subtitleVideoExportOperation = nil
+        subtitleVideoExportProgress = 0
     }
 }

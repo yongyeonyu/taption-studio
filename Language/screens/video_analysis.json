@@ -1018,6 +1018,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "waveformVADNeedsVideoMessage",
+      "source": "Load a video with audio before starting VAD.",
+      "eng": "Load a video with audio before starting VAD.",
+      "kor": "VAD를 시작하려면 먼저 오디오가 포함된 영상을 불러오세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "speakerRecognitionNeedsSubtitlesDetail",
       "source": "Create or load subtitles first.",
       "eng": "Create or load subtitles first.",

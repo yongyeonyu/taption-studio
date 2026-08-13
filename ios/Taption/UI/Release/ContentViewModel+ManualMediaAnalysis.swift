@@ -243,6 +243,18 @@ extension ContentViewModel {
         }
 
         func startManualWaveformSpeechRegionDetection(reason: WaveformSpeechRegionReloadReason = .settingsChange) {
+            guard selectedVideoURL != nil || player?.currentItem?.asset != nil else {
+                statusMessage = AppUIStrings.waveformVADNeedsVideoMessage
+                EditorStatusEventCenter.post(AppUIStrings.waveformVADNeedsVideoMessage)
+                logAutomation(
+                    "waveform_speech_region_manual_start_rejected",
+                    fields: [
+                        "status": .string("validation_failed"),
+                        "reason": .string("missing_media")
+                    ]
+                )
+                return
+            }
             waveformSpeechRanges = []
             guard editorInterfaceSettings.waveformVADEnabled else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)

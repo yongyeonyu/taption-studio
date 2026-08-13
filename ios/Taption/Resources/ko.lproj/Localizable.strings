@@ -2700,6 +2700,8 @@
 "Speaker recognition is turned off in Settings." = "화자 인식이 설정에서 꺼져 있습니다.";
 "speakerRecognitionIndeterminateMessage" = "이 오디오에서는 목소리를 구분하지 못했습니다. 화자를 지정하지 않았고 기존 화자 지정도 변경하지 않았습니다.";
 "Speaker recognition couldn't separate the voices in this audio. No speaker was assigned and existing speaker assignments were not changed." = "이 오디오에서는 목소리를 구분하지 못했습니다. 화자를 지정하지 않았고 기존 화자 지정도 변경하지 않았습니다.";
+"waveformVADNeedsVideoMessage" = "VAD를 시작하려면 먼저 오디오가 포함된 영상을 불러오세요.";
+"Load a video with audio before starting VAD." = "VAD를 시작하려면 먼저 오디오가 포함된 영상을 불러오세요.";
 "speakerRecognitionNeedsSubtitlesDetail" = "먼저 자막을 만들거나 불러오세요.";
 "Create or load subtitles first." = "먼저 자막을 만들거나 불러오세요.";
 "speakerRecognitionLimitDetail" = "선택한 인원까지 화자를 인식합니다. 가장 먼저 인식된 목소리가 화자 1이 되고, 이후 처음 등장한 순서대로 번호를 지정합니다.";

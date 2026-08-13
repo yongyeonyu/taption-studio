@@ -17,6 +17,21 @@ actor SubtitleVideoExportProgressRelay {
 
 // MARK: - Export Video Extension
 extension ContentViewModel {
+    @discardableResult
+    func beginSubtitleVideoExportSession() -> UUID {
+        let sessionID = UUID()
+        subtitleVideoExportSessionID = sessionID
+        return sessionID
+    }
+
+    func ownsSubtitleVideoExportSession(_ sessionID: UUID) -> Bool {
+        subtitleVideoExportSessionID == sessionID
+    }
+
+    func invalidateSubtitleVideoExportSession() {
+        subtitleVideoExportSessionID = nil
+    }
+
     func cancelActiveSubtitleVideoExport() {
         guard isSubtitleVideoExportInProgress else { return }
         // The Luma package build shares this progress surface but owns its own
@@ -25,9 +40,17 @@ extension ContentViewModel {
             cancelActiveLumaProjectPackaging()
             return
         }
+        invalidateSubtitleVideoExportSession()
         subtitleVideoExportTask?.cancel()
         subtitleVideoExportTask = nil
         isSubtitleVideoExportInProgress = false
+        if subtitleVideoExportOperation == .fcpxmlIncludeVideo {
+            subtitleVideoExportOperation = nil
+            subtitleVideoExportProgress = 0
+            clearPreparedFCPXMLExport(removeFile: true)
+            statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
+            return
+        }
         clearPreparedSubtitleVideoExport(removeFile: true)
         statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
     }
@@ -86,6 +109,7 @@ extension ContentViewModel {
         }
 
         clearPreparedSubtitleVideoExport(removeFile: true)
+        let sessionID = beginSubtitleVideoExportSession()
         isSubtitleVideoExportPickerPresented = false
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .subtitleOnly
@@ -117,11 +141,12 @@ extension ContentViewModel {
         subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
             do {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
-                    self?.subtitleVideoExportProgress = progress
+                    guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                    self.subtitleVideoExportProgress = progress
                     // The 0…1 tick reached the bar but never the status log,
                     // so a multi-minute burn-in read as "preparing" and then
                     // nothing. Bucketed + coalesced onto one row.
-                    self?.reportBurnedVideoExportProgress(progress)
+                    self.reportBurnedVideoExportProgress(progress)
                 }
                 let renderStartedUptime = ProcessInfo.processInfo.systemUptime
                 let outputURL = try await SubtitleVideoExportRenderer.renderSync(
@@ -134,7 +159,11 @@ extension ContentViewModel {
                 )
 
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else {
+                        try? FileManager.default.removeItem(at: outputURL)
+                        return
+                    }
                     self.subtitleVideoExportTask = nil
                     self.subtitleVideoExportProgress = 1
                     self.copyForcedPreparedExportIfNeeded(sourceURL: outputURL, operation: .subtitleOnly)
@@ -164,13 +193,16 @@ extension ContentViewModel {
                     self.finalizeRenderedVideoExport(
                         outputURL: outputURL,
                         operation: .subtitleOnly,
-                        completedFilename: plan.outputFilename
+                        completedFilename: plan.outputFilename,
+                        sessionID: sessionID
                     )
                 }
             } catch let error as SubtitleVideoExportRenderError {
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
@@ -195,8 +227,10 @@ extension ContentViewModel {
                 }
             } catch {
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
@@ -273,6 +307,7 @@ extension ContentViewModel {
         let canvasSettings = videoCanvasDisplaySettings
 
         clearPreparedSubtitleVideoExport(removeFile: true)
+        let sessionID = beginSubtitleVideoExportSession()
         isSubtitleVideoExportPickerPresented = false
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .videoWithSubtitles
@@ -299,7 +334,8 @@ extension ContentViewModel {
         subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
             do {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
-                    self?.subtitleVideoExportProgress = progress
+                    guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                    self.subtitleVideoExportProgress = progress
                 }
                 let renderStartedUptime = ProcessInfo.processInfo.systemUptime
                 let exportResult = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
@@ -316,7 +352,11 @@ extension ContentViewModel {
                 )
 
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else {
+                        try? FileManager.default.removeItem(at: exportResult.0)
+                        return
+                    }
                     self.subtitleVideoExportTask = nil
                     self.subtitleVideoExportProgress = 1
                     self.copyForcedPreparedExportIfNeeded(sourceURL: exportResult.0, operation: .videoWithSubtitles)
@@ -354,13 +394,16 @@ extension ContentViewModel {
                     self.finalizeRenderedVideoExport(
                         outputURL: exportResult.0,
                         operation: .videoWithSubtitles,
-                        completedFilename: exportResult.1.outputFilename
+                        completedFilename: exportResult.1.outputFilename,
+                        sessionID: sessionID
                     )
                 }
             } catch let error as BurnedSubtitleVideoExportValidationError {
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
@@ -375,8 +418,10 @@ extension ContentViewModel {
                 }
             } catch let error as BurnedSubtitleVideoExportRenderError {
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
@@ -398,8 +443,10 @@ extension ContentViewModel {
                 }
             } catch {
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self,
+                          self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
@@ -416,10 +463,19 @@ extension ContentViewModel {
         }
     }
 
-    func handleSubtitleVideoExportPickerCompletion(_ result: Result<URL, Error>) {
-        let tempURL = subtitleVideoExportPreparedURL
+    func handleSubtitleVideoExportPickerCompletion(
+        _ result: Result<URL, Error>,
+        preparedURL expectedPreparedURL: URL? = nil
+    ) {
+        if let expectedPreparedURL,
+           expectedPreparedURL != subtitleVideoExportPreparedURL {
+            try? FileManager.default.removeItem(at: expectedPreparedURL)
+            return
+        }
+        let tempURL = expectedPreparedURL ?? subtitleVideoExportPreparedURL
         let operation = subtitleVideoExportOperation
         subtitleVideoExportTask = nil
+        invalidateSubtitleVideoExportSession()
         isSubtitleVideoExportInProgress = false
         isSubtitleVideoExportPickerPresented = false
         subtitleVideoExportProgress = 0
@@ -498,14 +554,24 @@ extension ContentViewModel {
     private func finalizeRenderedVideoExport(
         outputURL: URL,
         operation: SubtitleVideoExportProgressOperation,
-        completedFilename: String
+        completedFilename: String,
+        sessionID: UUID
     ) {
-        Task { [weak self] in
-            guard let self else { return }
+        subtitleVideoExportTask = Task { [weak self] in
+            guard let self,
+                  self.ownsSubtitleVideoExportSession(sessionID) else {
+                try? FileManager.default.removeItem(at: outputURL)
+                return
+            }
             do {
                 _ = try await PhotoLibraryVideoSavePipeline.saveVideo(at: outputURL)
                 await MainActor.run {
+                    guard self.ownsSubtitleVideoExportSession(sessionID) else {
+                        try? FileManager.default.removeItem(at: outputURL)
+                        return
+                    }
                     self.subtitleVideoExportTask = nil
+                    self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.isSubtitleVideoExportPickerPresented = false
                     self.subtitleVideoExportPreparedURL = nil
@@ -527,6 +593,10 @@ extension ContentViewModel {
                 }
             } catch {
                 await MainActor.run {
+                    guard self.ownsSubtitleVideoExportSession(sessionID) else {
+                        try? FileManager.default.removeItem(at: outputURL)
+                        return
+                    }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportPreparedURL = outputURL

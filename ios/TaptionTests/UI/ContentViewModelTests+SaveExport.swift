@@ -274,6 +274,77 @@ extension ContentViewModelTests {
         #expect(FileManager.default.fileExists(atPath: packageURL.path) == false)
     }
 
+    @Test func restartedExportSessionRejectsThePreviousSession() {
+        let model = ContentViewModel(previewMode: false)
+        let firstSessionID = model.beginSubtitleVideoExportSession()
+        let secondSessionID = model.beginSubtitleVideoExportSession()
+
+        #expect(model.ownsSubtitleVideoExportSession(firstSessionID) == false)
+        #expect(model.ownsSubtitleVideoExportSession(secondSessionID))
+    }
+
+    @Test func staleExportPickerCallbacksCannotClearANewerPreparedExport() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stale-export-picker-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let staleURL = directory.appendingPathComponent("stale.mov")
+        let currentURL = directory.appendingPathComponent("current.mov")
+        try Data([0x01]).write(to: staleURL)
+        try Data([0x02]).write(to: currentURL)
+        let model = ContentViewModel(previewMode: false)
+        model.subtitleVideoExportPreparedURL = currentURL
+        model.subtitleVideoExportOperation = .subtitleOnly
+        model.isSubtitleVideoExportPickerPresented = true
+        model.statusMessage = "current export"
+
+        model.handleSubtitleVideoExportPickerCompletion(
+            .success(staleURL),
+            preparedURL: staleURL
+        )
+
+        #expect(model.subtitleVideoExportPreparedURL == currentURL)
+        #expect(model.subtitleVideoExportOperation == .subtitleOnly)
+        #expect(model.isSubtitleVideoExportPickerPresented)
+        #expect(model.statusMessage == "current export")
+        #expect(FileManager.default.fileExists(atPath: currentURL.path))
+    }
+
+    @Test func staleThirdPartyPickerCallbacksCannotClearNewerPreparedExports() {
+        let model = ContentViewModel(previewMode: false)
+        let staleFCPXML = URL(fileURLWithPath: "/tmp/stale.fcpxml")
+        let currentFCPXML = URL(fileURLWithPath: "/tmp/current.fcpxml")
+        model.fcpxmlExportPreparedURL = currentFCPXML
+        model.fcpxmlExportPreparedExportURLs = [currentFCPXML]
+        model.isFCPXMLExportPickerPresented = true
+        model.statusMessage = "current FCPXML"
+
+        model.handleFCPXMLExportPickerCompletion(
+            .success([staleFCPXML]),
+            preparedURL: staleFCPXML
+        )
+        #expect(model.fcpxmlExportPreparedURL == currentFCPXML)
+        #expect(model.fcpxmlExportPreparedExportURLs == [currentFCPXML])
+        #expect(model.isFCPXMLExportPickerPresented)
+        #expect(model.statusMessage == "current FCPXML")
+
+        let staleLuma = URL(fileURLWithPath: "/tmp/stale.lfpackage")
+        let currentLuma = URL(fileURLWithPath: "/tmp/current.lfpackage")
+        model.lumaPreparedPrimaryURL = currentLuma
+        model.lumaPreparedExportURLs = [currentLuma]
+        model.isLumaExportPickerPresented = true
+        model.statusMessage = "current Luma"
+
+        model.handleLumaExportPickerCompletion(
+            .success([staleLuma]),
+            preparedURL: staleLuma
+        )
+        #expect(model.lumaPreparedPrimaryURL == currentLuma)
+        #expect(model.lumaPreparedExportURLs == [currentLuma])
+        #expect(model.isLumaExportPickerPresented)
+        #expect(model.statusMessage == "current Luma")
+    }
+
     @Test func srtSaveOffersPlainSpeakerModeAndExportsPlainSRT() async {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [

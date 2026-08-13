@@ -403,6 +403,50 @@ struct TimelineCacheTimingSpliceTests {
         replacementEqualsFreshRebuild(before: before, after: after, beforeRange: count..<count)
     }
 
+    @Test func tailRebuildTracksAnIncreasedSuffixIndex() {
+        let before = [
+            SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "A"),
+            SubtitleSegment(index: 2, start: 4.0, end: 5.0, text: "B"),
+            SubtitleSegment(index: 3, start: 7.0, end: 8.0, text: "C")
+        ]
+        let inserted = SubtitleSegment(index: 2, start: 2.5, end: 3.0, text: "inserted")
+        let after = [
+            before[0],
+            inserted,
+            before[1].updatingIndex(3),
+            before[2].updatingIndex(4)
+        ]
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let spliced = resident.rebuildingTail(
+            replacingOffsets: 1..<1,
+            with: [inserted],
+            suffixSegments: after[2...],
+            fps: fps
+        )
+
+        #expect(spliced == FrameClockSegmentIndex(subtitles: after, fps: fps))
+        #expect(spliced?.nextPersistentSegmentIndex() == 5)
+    }
+
+    @Test func tailRebuildRecomputesWhenItRemovesTheMaximumIndex() {
+        let before = [
+            SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "A"),
+            SubtitleSegment(index: 2, start: 4.0, end: 5.0, text: "B"),
+            SubtitleSegment(index: 9, start: 7.0, end: 8.0, text: "C")
+        ]
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+
+        let spliced = resident.rebuildingTail(
+            replacingOffsets: 2..<3,
+            with: [],
+            suffixSegments: before[3...],
+            fps: fps
+        )
+
+        #expect(spliced == FrameClockSegmentIndex(subtitles: Array(before[..<2]), fps: fps))
+        #expect(spliced?.nextPersistentSegmentIndex() == 3)
+    }
+
     @Test func mergePairMatchesFreshRebuild() {
         // Merge B+C into one segment (delete + retime + text rewrite).
         let before = makeSubtitles()

@@ -114,7 +114,12 @@ struct ContentView: View {
         if let exportURL = model.subtitleVideoExportPreparedURL {
             SubtitleVideoExportPickerView(
                 exportURL: exportURL,
-                onCompletion: model.handleSubtitleVideoExportPickerCompletion
+                onCompletion: { result in
+                    model.handleSubtitleVideoExportPickerCompletion(
+                        result,
+                        preparedURL: exportURL
+                    )
+                }
             )
         }
     }
@@ -126,7 +131,12 @@ struct ContentView: View {
                 exportURLs: model.fcpxmlExportPreparedExportURLs.isEmpty
                     ? [exportURL]
                     : model.fcpxmlExportPreparedExportURLs,
-                onCompletion: model.handleFCPXMLExportPickerCompletion
+                onCompletion: { result in
+                    model.handleFCPXMLExportPickerCompletion(
+                        result,
+                        preparedURL: exportURL
+                    )
+                }
             )
         }
     }
@@ -148,7 +158,12 @@ struct ContentView: View {
                 exportURLs: model.lumaPreparedExportURLs.isEmpty
                     ? [exportURL]
                     : model.lumaPreparedExportURLs,
-                onCompletion: model.handleLumaExportPickerCompletion
+                onCompletion: { result in
+                    model.handleLumaExportPickerCompletion(
+                        result,
+                        preparedURL: exportURL
+                    )
+                }
             )
         }
     }
@@ -1045,7 +1060,6 @@ struct ContentView: View {
             videoCanvasDisplaySettings: model.videoCanvasDisplaySettings,
             waveformPresentationStore: model.waveformPresentationStore,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
-            waveformSpeechRegionDisplayProgress: model.waveformSpeechRegionDisplayProgress,
             waveformSpeechRanges: model.waveformSpeechRanges,
             timelineCutBoundaryCandidates: model.timelineCutBoundaryCandidates,
             timelineMarkers: model.timelineMarkers.markers,

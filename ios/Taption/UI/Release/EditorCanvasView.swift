@@ -176,7 +176,6 @@ struct EditorCanvasView: View {
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let waveformPresentationStore: WaveformPresentationStore
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
-    let waveformSpeechRegionDisplayProgress: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
     let timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
     // Owner-approved commercial-NLE UX candidate: user timeline markers.

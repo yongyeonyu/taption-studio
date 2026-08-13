@@ -139,7 +139,21 @@ struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
     let fileSet: SubtitleAutosaveBackupFileSet
 }
 
+private struct SubtitleAutosaveBackupGenerationPointer: Codable, Equatable, Sendable {
+    static let currentSchemaVersion = 1
+
+    let schemaVersion: Int
+    let generationID: String
+
+    init(generationID: String) {
+        schemaVersion = Self.currentSchemaVersion
+        self.generationID = generationID
+    }
+}
+
 struct SubtitleAutosaveBackupStore: Sendable {
+    private static let accessLock = NSLock()
+
     let baseDirectoryURL: URL
 
     nonisolated init(baseDirectoryURL: URL? = nil) {
@@ -147,7 +161,15 @@ struct SubtitleAutosaveBackupStore: Sendable {
     }
 
     func fileSet(for context: SubtitleAutosaveBackupContext) -> SubtitleAutosaveBackupFileSet {
-        let prefix = "\(context.displayStem)-\(context.stableID).autosave"
+        withExclusiveAccess {
+            publishedFileSet(for: context) ?? legacyFileSet(for: context)
+        }
+    }
+
+    private func legacyFileSet(
+        for context: SubtitleAutosaveBackupContext
+    ) -> SubtitleAutosaveBackupFileSet {
+        let prefix = backupPrefix(for: context)
         return SubtitleAutosaveBackupFileSet(
             srtURL: baseDirectoryURL.appendingPathComponent("\(prefix).srt"),
             metadataURL: baseDirectoryURL.appendingPathComponent("\(prefix).json"),
@@ -161,63 +183,114 @@ struct SubtitleAutosaveBackupStore: Sendable {
         srtContent: String,
         env: SubtitleAutosaveBackupEnvironment
     ) throws -> SubtitleAutosaveBackupFileSet {
-        let fileManager = FileManager.default
-        let fileSet = fileSet(for: context)
-        try fileManager.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        try srtContent.write(to: fileSet.srtURL, atomically: true, encoding: .utf8)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(metadata)
-        try data.write(to: fileSet.metadataURL, options: .atomic)
-        let envData = try encoder.encode(env)
-        try envData.write(to: fileSet.envURL, options: .atomic)
-        return fileSet
+        try withExclusiveAccess {
+            let fileManager = FileManager.default
+            let generationID = UUID().uuidString.lowercased()
+            let generationDirectoryURL = generationsDirectoryURL(for: context)
+                .appendingPathComponent(generationID, isDirectory: true)
+            let fileSet = generationFileSet(at: generationDirectoryURL)
+            try fileManager.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
+            try fileManager.createDirectory(
+                at: generationDirectoryURL,
+                withIntermediateDirectories: true
+            )
+
+            do {
+                let encoder = Self.makeEncoder()
+                let metadataData = try encoder.encode(metadata)
+                let envData = try encoder.encode(env)
+                try srtContent.write(to: fileSet.srtURL, atomically: true, encoding: .utf8)
+                try metadataData.write(to: fileSet.metadataURL, options: .atomic)
+                try envData.write(to: fileSet.envURL, options: .atomic)
+
+                guard try String(contentsOf: fileSet.srtURL, encoding: .utf8) == srtContent,
+                      try Data(contentsOf: fileSet.metadataURL) == metadataData,
+                      try Data(contentsOf: fileSet.envURL) == envData else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+
+                let pointer = SubtitleAutosaveBackupGenerationPointer(
+                    generationID: generationID
+                )
+                let pointerData = try encoder.encode(pointer)
+                try pointerData.write(to: pointerURL(for: context), options: .atomic)
+            } catch {
+                try? fileManager.removeItem(at: generationDirectoryURL)
+                throw error
+            }
+
+            removeLegacyFilesIfPresent(for: context)
+            removeStaleGenerations(for: context, keeping: generationID)
+            return fileSet
+        }
     }
 
     @discardableResult
     func removeBackup(for context: SubtitleAutosaveBackupContext) throws -> Bool {
-        let fileManager = FileManager.default
-        let fileSet = fileSet(for: context)
-        var removed = false
+        try withExclusiveAccess {
+            let fileManager = FileManager.default
+            let fileSet = legacyFileSet(for: context)
+            var removed = false
 
-        if fileManager.fileExists(atPath: fileSet.srtURL.path) {
-            try fileManager.removeItem(at: fileSet.srtURL)
-            removed = true
-        }
-        if fileManager.fileExists(atPath: fileSet.metadataURL.path) {
-            try fileManager.removeItem(at: fileSet.metadataURL)
-            removed = true
-        }
-        if fileManager.fileExists(atPath: fileSet.envURL.path) {
-            try fileManager.removeItem(at: fileSet.envURL)
-            removed = true
-        }
+            for url in [fileSet.srtURL, fileSet.metadataURL, fileSet.envURL]
+            where fileManager.fileExists(atPath: url.path) {
+                try fileManager.removeItem(at: url)
+                removed = true
+            }
+            let pointerURL = pointerURL(for: context)
+            if fileManager.fileExists(atPath: pointerURL.path) {
+                try fileManager.removeItem(at: pointerURL)
+                removed = true
+            }
+            let generationsDirectoryURL = generationsDirectoryURL(for: context)
+            if fileManager.fileExists(atPath: generationsDirectoryURL.path) {
+                try fileManager.removeItem(at: generationsDirectoryURL)
+                removed = true
+            }
 
-        return removed
+            return removed
+        }
     }
 
     func backupMetadata(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupMetadata? {
-        let fileSet = fileSet(for: context)
-        guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
-              FileManager.default.fileExists(atPath: fileSet.srtURL.path) else {
-            return nil
+        try withExclusiveAccess {
+            let pointerExists = FileManager.default.fileExists(atPath: pointerURL(for: context).path)
+            guard let fileSet = pointerExists
+                ? publishedFileSet(for: context)
+                : legacyFileSet(for: context) else {
+                return nil
+            }
+            guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
+                  FileManager.default.fileExists(atPath: fileSet.srtURL.path),
+                  !pointerExists || FileManager.default.fileExists(atPath: fileSet.envURL.path) else {
+                return nil
+            }
+            let decoder = Self.makeDecoder()
+            let data = try Data(contentsOf: fileSet.metadataURL)
+            return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let data = try Data(contentsOf: fileSet.metadataURL)
-        return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
     }
 
     func backup(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupSnapshot? {
-        let fileSet = fileSet(for: context)
-        guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
-              FileManager.default.fileExists(atPath: fileSet.srtURL.path) else {
-            return nil
+        try withExclusiveAccess {
+            let pointerExists = FileManager.default.fileExists(atPath: pointerURL(for: context).path)
+            guard let fileSet = pointerExists
+                ? publishedFileSet(for: context)
+                : legacyFileSet(for: context) else {
+                return nil
+            }
+            guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
+                  FileManager.default.fileExists(atPath: fileSet.srtURL.path),
+                  !pointerExists || FileManager.default.fileExists(atPath: fileSet.envURL.path) else {
+                return nil
+            }
+            return try latestSnapshotIfReadable(
+                context: context,
+                fileSet: fileSet,
+                acceptsLegacyEnvironment: !pointerExists,
+                decoder: Self.makeDecoder()
+            )
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try latestSnapshotIfReadable(metadataURL: fileSet.metadataURL, decoder: decoder)
     }
 
     static func projectContext(for url: URL) -> SubtitleAutosaveBackupContext {
@@ -260,28 +333,24 @@ struct SubtitleAutosaveBackupStore: Sendable {
     }
 
     private func latestSnapshotIfReadable(
-        metadataURL: URL,
+        context: SubtitleAutosaveBackupContext,
+        fileSet: SubtitleAutosaveBackupFileSet,
+        acceptsLegacyEnvironment: Bool,
         decoder: JSONDecoder
     ) throws -> SubtitleAutosaveBackupSnapshot? {
-        guard let context = Self.context(forMetadataURL: metadataURL) else {
-            return nil
-        }
-
-        let autosavePrefix = metadataURL.deletingPathExtension().lastPathComponent
-        let srtURL = baseDirectoryURL.appendingPathComponent("\(autosavePrefix).srt")
-        let envURL = baseDirectoryURL.appendingPathComponent("\(autosavePrefix).env.json")
-        guard FileManager.default.fileExists(atPath: srtURL.path) else {
+        guard FileManager.default.fileExists(atPath: fileSet.srtURL.path) else {
             return nil
         }
 
         do {
-            let metadataData = try Data(contentsOf: metadataURL)
+            let metadataData = try Data(contentsOf: fileSet.metadataURL)
             let metadata = try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: metadataData)
-            let srtContent = try String(contentsOf: srtURL, encoding: .utf8)
+            let srtContent = try String(contentsOf: fileSet.srtURL, encoding: .utf8)
 
             let env: SubtitleAutosaveBackupEnvironment?
-            if FileManager.default.fileExists(atPath: envURL.path) {
-                let envData = try Data(contentsOf: envURL)
+            if FileManager.default.fileExists(atPath: fileSet.envURL.path),
+               !acceptsLegacyEnvironment {
+                let envData = try Data(contentsOf: fileSet.envURL)
                 env = try decoder.decode(SubtitleAutosaveBackupEnvironment.self, from: envData)
             } else {
                 env = nil
@@ -292,34 +361,98 @@ struct SubtitleAutosaveBackupStore: Sendable {
                 metadata: metadata,
                 srtContent: srtContent,
                 env: env,
-                fileSet: SubtitleAutosaveBackupFileSet(
-                    srtURL: srtURL,
-                    metadataURL: metadataURL,
-                    envURL: envURL
-                )
+                fileSet: fileSet
             )
         } catch {
             return nil
         }
     }
 
-    private static func context(forMetadataURL metadataURL: URL) -> SubtitleAutosaveBackupContext? {
-        let autosavePrefix = metadataURL.deletingPathExtension().lastPathComponent
-        guard autosavePrefix.hasSuffix(".autosave") else {
-            return nil
-        }
-
-        let basename = String(autosavePrefix.dropLast(".autosave".count))
-        guard let separatorIndex = basename.lastIndex(of: "-") else {
-            return nil
-        }
-
-        let displayStem = String(basename[..<separatorIndex])
-        let stableID = String(basename[basename.index(after: separatorIndex)...])
-        guard !displayStem.isEmpty, !stableID.isEmpty else {
-            return nil
-        }
-
-        return SubtitleAutosaveBackupContext(displayStem: displayStem, stableID: stableID)
+    private func backupPrefix(for context: SubtitleAutosaveBackupContext) -> String {
+        "\(context.displayStem)-\(context.stableID).autosave"
     }
+
+    private func pointerURL(for context: SubtitleAutosaveBackupContext) -> URL {
+        baseDirectoryURL.appendingPathComponent("\(backupPrefix(for: context)).current.json")
+    }
+
+    private func generationsDirectoryURL(for context: SubtitleAutosaveBackupContext) -> URL {
+        baseDirectoryURL.appendingPathComponent(
+            "\(backupPrefix(for: context)).generations",
+            isDirectory: true
+        )
+    }
+
+    private func generationFileSet(at directoryURL: URL) -> SubtitleAutosaveBackupFileSet {
+        SubtitleAutosaveBackupFileSet(
+            srtURL: directoryURL.appendingPathComponent("backup.srt"),
+            metadataURL: directoryURL.appendingPathComponent("metadata.json"),
+            envURL: directoryURL.appendingPathComponent("environment.json")
+        )
+    }
+
+    private func publishedFileSet(
+        for context: SubtitleAutosaveBackupContext
+    ) -> SubtitleAutosaveBackupFileSet? {
+        let pointerURL = pointerURL(for: context)
+        guard let pointerData = try? Data(contentsOf: pointerURL),
+              let pointer = try? Self.makeDecoder().decode(
+                SubtitleAutosaveBackupGenerationPointer.self,
+                from: pointerData
+              ),
+              pointer.schemaVersion == SubtitleAutosaveBackupGenerationPointer.currentSchemaVersion,
+              UUID(uuidString: pointer.generationID) != nil else {
+            return nil
+        }
+        let generationDirectoryURL = generationsDirectoryURL(for: context)
+            .appendingPathComponent(pointer.generationID, isDirectory: true)
+        return generationFileSet(at: generationDirectoryURL)
+    }
+
+    private func removeLegacyFilesIfPresent(for context: SubtitleAutosaveBackupContext) {
+        let fileManager = FileManager.default
+        let fileSet = legacyFileSet(for: context)
+        for url in [fileSet.srtURL, fileSet.metadataURL, fileSet.envURL]
+        where fileManager.fileExists(atPath: url.path) {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
+    private func removeStaleGenerations(
+        for context: SubtitleAutosaveBackupContext,
+        keeping generationID: String
+    ) {
+        let fileManager = FileManager.default
+        let directoryURL = generationsDirectoryURL(for: context)
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        for url in contents where url.lastPathComponent != generationID {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
+    private func withExclusiveAccess<T>(_ operation: () throws -> T) rethrows -> T {
+        Self.accessLock.lock()
+        defer { Self.accessLock.unlock() }
+        return try operation()
+    }
+
+    private static func makeEncoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    private static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
 }

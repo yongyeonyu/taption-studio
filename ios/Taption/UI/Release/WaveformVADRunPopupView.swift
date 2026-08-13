@@ -29,6 +29,7 @@ struct WaveformVADRunPopupView: View {
 
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
+    let hasLoadedMedia: Bool
     let hasExistingClipSplits: Bool
     let precisionStep: Int
     let subtitleAutoSnapEnabled: Bool
@@ -92,6 +93,7 @@ struct WaveformVADRunPopupView: View {
     init(
         settings: EditorInterfaceSettings,
         loadState: WaveformSpeechRegionLoadState,
+        hasLoadedMedia: Bool = false,
         initialTab: Tab = .autoCaption,
         hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
@@ -127,6 +129,7 @@ struct WaveformVADRunPopupView: View {
         let normalized = settings.normalized
         self.settings = normalized
         self.loadState = loadState
+        self.hasLoadedMedia = hasLoadedMedia
         self.hasExistingClipSplits = hasExistingClipSplits
         self.precisionStep = precisionStep
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
@@ -171,7 +174,9 @@ struct WaveformVADRunPopupView: View {
 
     private var isAnalyzing: Bool { clipAnalysisProgress != nil }
 
-    private var canStartVAD: Bool { settings.waveformVADEnabled && !isLoading }
+    private var canStartVAD: Bool {
+        hasLoadedMedia && settings.waveformVADEnabled && !isLoading
+    }
 
     /// Anything the merged menu can start is currently running, so 정지 is live
     /// on every tab.
@@ -184,7 +189,8 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var canStartCombinedRun: Bool {
-        !isAnyRunActive
+        hasLoadedMedia
+            && !isAnyRunActive
             && !AutoCaptionMenuRunStage.plan(for: appliedSettings).isEmpty
     }
 

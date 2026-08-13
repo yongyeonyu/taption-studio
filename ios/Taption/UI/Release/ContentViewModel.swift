@@ -1078,20 +1078,14 @@ final class ContentViewModel: ObservableObject {
                     segmentID: segmentID,
                     with: text
                   ),
-                  let playbackSnapshot = playbackBoundarySnapshot.replacingText(
-                    segmentID: segmentID,
-                    with: text
-                  ),
                   timelinePresentationSegments.indices.contains(displayOffset),
                   timelinePresentationSegments[displayOffset].id == segmentID else {
                 return nil
             }
             var displayed = displayedSubtitles
             displayed[displayedIndex] = displayed[displayedIndex].updatingText(text)
-            var editor = editorSubtitles
-            editor[displayOffset] = editor[displayOffset].updatingText(text)
-            var timeline = timelineSubtitles
-            timeline[displayOffset] = timeline[displayOffset].updatingText(text)
+            var rows = timelineSubtitles
+            rows[displayOffset] = rows[displayOffset].updatingText(text)
             var presentation = timelinePresentationSegments
             let previousPresentation = presentation[displayOffset]
             presentation[displayOffset] = TimelineSnapshot.Segment(
@@ -1111,12 +1105,14 @@ final class ContentViewModel: ObservableObject {
                 displayedSubtitles: displayed,
                 timelineTotalFrames: timelineTotalFrames,
                 timelineDurationFrameTime: timelineDurationFrameTime,
-                editorSubtitles: editor,
-                timelineSubtitles: timeline,
+                editorSubtitles: rows,
+                timelineSubtitles: rows,
                 timelinePresentationSegments: presentation,
                 displayedSubtitleFrameIndex: displayedFrameIndex,
                 timelineSubtitleFrameIndex: timelineFrameIndex,
-                playbackBoundarySnapshot: playbackSnapshot,
+                playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+                    frameIndex: timelineFrameIndex
+                ),
                 overlappingSubtitleIDs: overlappingSubtitleIDs
             )
         }
@@ -1453,6 +1449,7 @@ final class ContentViewModel: ObservableObject {
     // machine for the guarantee).
     var instantAutosaveCoalescing = SerialAutosaveCoalescingState()
     var subtitleVideoExportTask: Task<Void, Never>?
+    var subtitleVideoExportSessionID: UUID?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveRecognizingSegmentIDs: Set<UUID> = []
     /// R5 — display-only ids of recognized rows flagged low-confidence, for the

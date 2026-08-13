@@ -1468,6 +1468,7 @@ extension EditorCanvasView {
                 WaveformVADRunPopupView(
                     settings: editorInterfaceSettings,
                     loadState: waveformSpeechRegionLoadState,
+                    hasLoadedMedia: isVideoLoaded,
                     initialTab: autoCaptionMenuInitialTab,
                     hasExistingClipSplits: nleTimelineClips.filter {
                         $0.kind == .video || $0.timelineTrackType == "video"
@@ -1652,7 +1653,6 @@ extension EditorCanvasView {
             }
             if editorInterfaceSettings.waveformVADEnabled,
                case .loading(_, let progress) = waveformSpeechRegionLoadState {
-                let displayProgress = max(progress, waveformSpeechRegionDisplayProgress)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(appUILocalization.text(AppUIStrings.settingsWaveformVADTitle))
                         .font(.system(
@@ -1661,7 +1661,7 @@ extension EditorCanvasView {
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                    ProgressView(value: displayProgress, total: 1.0)
+                    ProgressView(value: progress, total: 1.0)
                         .progressViewStyle(.linear)
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
                         .frame(width: 220)

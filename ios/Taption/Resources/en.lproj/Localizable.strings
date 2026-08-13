@@ -2949,6 +2949,8 @@
 "Speaker recognition couldn't separate the voices in this audio. No speaker was assigned and existing speaker assignments were not changed." = "Speaker recognition couldn't separate the voices in this audio. No speaker was assigned and existing speaker assignments were not changed.";
 "speakerRecognitionNeedsAudioMessage" = "Load a video with audio before starting speaker recognition.";
 "Load a video with audio before starting speaker recognition." = "Load a video with audio before starting speaker recognition.";
+"waveformVADNeedsVideoMessage" = "Load a video with audio before starting VAD.";
+"Load a video with audio before starting VAD." = "Load a video with audio before starting VAD.";
 "speakerRecognitionNeedsSubtitlesDetail" = "Create or load subtitles first.";
 "Create or load subtitles first." = "Create or load subtitles first.";
 "speakerRecognitionLimitDetail" = "Recognizes up to the selected number of speakers. The first detected voice is Speaker 1, followed in first-appearance order.";

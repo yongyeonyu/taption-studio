@@ -248,6 +248,7 @@ enum AppUIStrings {
     static let speakerRecognitionCancelledMessage = "Speaker recognition cancelled."
     static let speakerRecognitionNeedsSubtitlesMessage = "Create or load subtitles before starting speaker recognition."
     static let speakerRecognitionNeedsAudioMessage = "Load a video with audio before starting speaker recognition."
+    static let waveformVADNeedsVideoMessage = "Load a video with audio before starting VAD."
     static func speakerRecognitionCompletedMessage(speakerCount: Int) -> String {
         "Speaker recognition completed: \(speakerCount) speakers. Subtitle timing is unchanged."
     }

@@ -45,9 +45,9 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     private let prefixMaxUpperBound: [Int]
     private let firstEntry: Entry?
     private let lastEntry: Entry?
-    /// Monotonic high-water mark for persistent subtitle indices. Structural
-    /// edits may delete the previous maximum, but retaining the high-water mark
-    /// keeps future IDs unique without a full subtitle scan on an input frame.
+    /// Current maximum persistent subtitle index. Count-changing splices rebuild
+    /// their tail and must match a fresh index exactly after deleting or moving
+    /// the previous maximum.
     private let maximumSegmentIndex: Int
     /// Exact sorted offsets keep ID lookups O(1) without duplicating every
     /// `Entry` (including subtitle text) in a second dictionary. Timing-only
@@ -352,7 +352,12 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         prefix.reserveCapacity(resultCount)
         prefix.append(contentsOf: prefixMaxUpperBound[..<prefixCount])
         var maxUpper = prefixCount > 0 ? prefix[prefixCount - 1] : Int.min
-        var resolvedMaximumSegmentIndex = maximumSegmentIndex
+        // Count-changing edits already rebuild the canonical suffix and shift
+        // its ID offsets. Resolve the retained prefix maximum once so deleting
+        // or lowering the previous maximum stays bit-identical to a cold index.
+        var resolvedMaximumSegmentIndex = entries.reduce(0) {
+            max($0, $1.segmentIndex)
+        }
         let countDelta = newSegments.count - replacingOffsets.count
         // `Dictionary.mapValues` preserves the existing hash table while
         // shifting suffix offsets in one dense pass. Mutating every suffix key
@@ -421,6 +426,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
+            resolvedMaximumSegmentIndex = max(
+                resolvedMaximumSegmentIndex,
+                entry.segmentIndex
+            )
             maxUpper = max(maxUpper, entry.upperBound)
             prefix.append(maxUpper)
             if let currentLatest = resolvedLastEntry {

@@ -481,33 +481,40 @@ extension ContentViewModelTests {
         #expect(model.waveformPartialReadyUptime != nil)
     }
 
-    @Test func waveformSpeechRegionDisplayProgressTicksAndCompletesVisibly() async {
+    @Test func waveformSpeechRegionDisplayProgressReportsMeasuredWorkOnly() {
         let model = ContentViewModel(previewMode: false)
         let requestID = UUID()
 
         model.waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
         model.beginWaveformSpeechRegionDisplayProgress(requestID: requestID)
+        #expect(model.waveformSpeechRegionDisplayProgress == 0)
 
-        await waitForViewModelTasks {
-            model.waveformSpeechRegionDisplayProgress > 0
-        }
+        model.updateSpeechRegionLoadProgress(requestID: requestID, progress: 0.35)
+        #expect(model.waveformSpeechRegionDisplayProgress == 0.35)
+        #expect(
+            model.waveformSpeechRegionLoadState
+                == .loading(requestID: requestID, progress: 0.35)
+        )
 
-        #expect(model.waveformSpeechRegionDisplayProgress > 0)
-        #expect(model.waveformSpeechRegionDisplayProgress <= 0.95)
+        model.updateSpeechRegionLoadProgress(requestID: requestID, progress: 0.2)
+        #expect(model.waveformSpeechRegionDisplayProgress == 0.35)
 
         model.finishWaveformSpeechRegionDisplayProgress()
-
-        await waitForViewModelTasks {
-            model.waveformSpeechRegionDisplayProgress >= 1.0
-        }
-
-        #expect(model.waveformSpeechRegionDisplayProgress >= 1.0)
-
-        await waitForViewModelTasks {
-            model.waveformSpeechRegionDisplayProgress == 0
-        }
-
         #expect(model.waveformSpeechRegionDisplayProgress == 0)
+        #expect(model.waveformSpeechRegionDisplayProgressTask == nil)
+    }
+
+    @Test func manualVADWithoutMediaPublishesAnActionableFailureWithoutClearingEvidence() {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.waveformVADEnabled = true
+        let existingRanges = [WaveformSpeechRange(start: 1, end: 2)]
+        model.waveformSpeechRanges = existingRanges
+
+        model.startManualWaveformSpeechRegionDetection()
+
+        #expect(model.statusMessage == AppUIStrings.waveformVADNeedsVideoMessage)
+        #expect(model.waveformSpeechRanges == existingRanges)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
     }
 
     @Test func emptyWaveformResultEnablesFallbackTimelineAndKeepsScrubAvailable() async {

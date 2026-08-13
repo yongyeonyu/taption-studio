@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "86fcc6f4ef3a1d20220ba442",
+  "signature": "4adff11f0ab9339d96eeb85d",
   "languageFields": [
     "eng",
     "kor",
@@ -22082,6 +22082,20 @@
       "source": "Load a video with audio before starting speaker recognition.",
       "eng": "Load a video with audio before starting speaker recognition.",
       "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "video_analysis"
+    },
+    {
+      "variable": "waveformVADNeedsVideoMessage",
+      "source": "Load a video with audio before starting VAD.",
+      "eng": "Load a video with audio before starting VAD.",
+      "kor": "VAD를 시작하려면 먼저 오디오가 포함된 영상을 불러오세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
