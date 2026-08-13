@@ -266,11 +266,6 @@ final class SystemVolumeBridge {
 
 nonisolated enum VideoVolumeSliderLayoutMetrics {
     static let trailingInset: CGFloat = 6
-    /// One vertical centreline for the video help, close, volume and fullscreen
-    /// controls. A 22pt inset keeps the 44pt interaction lane on-screen while
-    /// placing every visible control wholly inside the trailing video margin.
-    /// Each host subtracts half of its own touch target from this.
-    static let trailingControlCenterInset: CGFloat = 22
     static let interactionExclusionWidth: CGFloat = 44
     /// Phase 2 (batch 2026-08-04 #10): visible glyph circle of the phone
     /// volume corner toggle (its hit target is the shared 44pt minimum).
@@ -293,8 +288,40 @@ nonisolated enum VideoVolumeSliderLayoutMetrics {
         trackWidth + (trackSideInset * 2) + (outerPadding * 2)
     }
 
-    static func trailingPadding(forHitTargetSize size: CGFloat) -> CGFloat {
-        max(0, trailingControlCenterInset - max(0, size) / 2)
+    /// Width of the black rail between the rendered video stage and the panel's
+    /// trailing edge. This stays relative to the live layout instead of assuming
+    /// a particular iPad resolution or split ratio.
+    static func trailingMarginWidth(
+        containerWidth: CGFloat,
+        videoMaxX: CGFloat
+    ) -> CGFloat {
+        guard containerWidth.isFinite,
+              videoMaxX.isFinite,
+              containerWidth > 0 else {
+            return interactionExclusionWidth
+        }
+        return max(0, containerWidth - min(max(0, videoMaxX), containerWidth))
+    }
+
+    /// Shared horizontal center for the close, help, volume and fullscreen
+    /// controls. Every positive-width rail uses its exact midpoint. A zero-width
+    /// rail falls back to the legacy 44pt interaction lane.
+    static func trailingControlCenterInset(
+        containerWidth: CGFloat,
+        videoMaxX: CGFloat
+    ) -> CGFloat {
+        let marginWidth = trailingMarginWidth(
+            containerWidth: containerWidth,
+            videoMaxX: videoMaxX
+        )
+        return marginWidth > 0 ? marginWidth / 2 : interactionExclusionWidth / 2
+    }
+
+    static func trailingPadding(
+        forHitTargetSize size: CGFloat,
+        controlCenterInset: CGFloat
+    ) -> CGFloat {
+        controlCenterInset - max(0, size) / 2
     }
 }
 

@@ -113,7 +113,7 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
 
         // Double tap: same gate, and it commits through `confirmSubtitleSplit`,
         // which is the exact closure the dialog's 확인 button runs. Outside the
-        // dialog the same gesture keeps its shipped I-alignment meaning.
+        // dialog the held second tap belongs to fast search.
         let doubleTapClosure = try Self.body(
             of: "onTrackpadDoubleTap: { _ in",
             in: factorySource,
@@ -123,9 +123,7 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
         ))
         #expect(doubleTapClosure.contains("confirmPendingSubtitleSplitFromKeyboard()"))
-        #expect(doubleTapClosure.contains(
-            "requestTrackpadTabTiming(source: \"trackpad_one_finger_double_tap\")"
-        ))
+        #expect(!doubleTapClosure.contains("requestTrackpadTabTiming"))
 
         let keyboardConfirm = try Self.body(
             of: "func confirmPendingSubtitleSplitFromKeyboard() {",
@@ -261,7 +259,7 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
         // The held tail of a double tap has no route inside the dialog; letting
         // the shuttle run would scrub the split divider instead of confirming.
         let shuttle = try Self.body(
-            of: "private func beginShuttle(totalFrames resolvedTotalFrames: Int) {",
+            of: "private func beginShuttle(\n        totalFrames resolvedTotalFrames: Int,",
             in: viewSource,
             terminator: "\n    }"
         )

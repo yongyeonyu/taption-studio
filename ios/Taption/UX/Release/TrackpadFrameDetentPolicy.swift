@@ -136,8 +136,8 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     /// Kept as a vocabulary for the Settings control and playhead-knob shape.
     /// A detail drag itself has no vertical detents: Y must not change its
     /// horizontal frame mapping.
-    static let rates: [CGFloat] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
-    static let defaultRate: CGFloat = 0.5
+    static let rates = TouchWidgetTrackpadPreciseScrubPolicy.rates
+    static let defaultRate = TouchWidgetTrackpadPreciseScrubPolicy.defaultRate
     private static let settingsKey = "editor.trackpad.detailSearchRate"
 
     /// Input snapshots this persisted setting on gesture begin so a setting
@@ -156,7 +156,7 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     }
 
     private static func normalizedRate(_ rate: CGFloat) -> CGFloat {
-        rates.min(by: { abs($0 - rate) < abs($1 - rate) }) ?? defaultRate
+        TouchWidgetTrackpadPreciseScrubPolicy.normalizedRate(rate)
     }
 
     static func rate(forVerticalTranslation translationY: CGFloat) -> CGFloat {
@@ -167,24 +167,20 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     }
 
     static func pointsPerFrame(base: CGFloat, rate: CGFloat) -> CGFloat {
-        let resolvedRate = max(rates.first ?? 0.25, min(1, rate))
-        return base / resolvedRate
+        TouchWidgetTrackpadPreciseScrubPolicy.pointsPerFrame(
+            base: base,
+            rate: rate
+        )
     }
 
     static func label(for rate: CGFloat) -> String {
-        String(format: "x%.1f", Double(max(rates.first ?? 0.1, min(1, rate))))
+        TouchWidgetTrackpadPreciseScrubPolicy.label(for: rate)
     }
 
     static func cornerRadius(for rate: CGFloat, side: CGFloat) -> CGFloat {
-        switch rate {
-        case ..<0.35:
-            return 0
-        case ..<0.65:
-            return side * 0.18
-        case ..<0.95:
-            return side * 0.34
-        default:
-            return side / 2
-        }
+        TouchWidgetTrackpadPreciseScrubPolicy.cornerRadius(
+            for: rate,
+            side: side
+        )
     }
 }

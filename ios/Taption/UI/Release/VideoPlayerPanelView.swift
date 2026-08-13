@@ -1304,6 +1304,7 @@ struct VideoPlayerPanelView: View {
     let onRequestVideoInfo: () -> Void
     let clipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     let allowsVideoClose: Bool
+    let showsContextHelpBadge: Bool
     let onCloseVideo: () -> Void
     let onDeleteNLEClip: () -> Void
     var phoneTopMenuOverlay: AnyView? = nil
@@ -1359,6 +1360,12 @@ struct VideoPlayerPanelView: View {
                     sourceSize: videoState.resolution,
                     horizontalAlignment: videoHorizontalAlignment
                 )
+                let sideWidgetControlCenterInset = isPhone
+                    ? VideoVolumeSliderLayoutMetrics.interactionExclusionWidth / 2
+                    : VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
+                        containerWidth: proxy.size.width,
+                        videoMaxX: safeVideoRect.maxX
+                    )
                 let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
                 let activeVideoCanvasDisplaySettings = liveCanvasAdjustmentPreview ?? videoCanvasDisplaySettings
                 let canvasGuideRect = VideoCanvasDisplayLayout.guideRect(
@@ -1718,7 +1725,8 @@ struct VideoPlayerPanelView: View {
                         .padding(
                             .trailing,
                             VideoVolumeSliderLayoutMetrics.trailingPadding(
-                                forHitTargetSize: VideoFullscreenHandleVisualContract.hitTargetSize
+                                forHitTargetSize: VideoFullscreenHandleVisualContract.hitTargetSize,
+                                controlCenterInset: sideWidgetControlCenterInset
                             )
                         )
                         .padding(.bottom, VideoVolumeSliderLayoutMetrics.trailingInset)
@@ -1772,7 +1780,8 @@ struct VideoPlayerPanelView: View {
                         .padding(
                             .trailing,
                             VideoVolumeSliderLayoutMetrics.trailingPadding(
-                                forHitTargetSize: EditorCloseIndicatorVisualContract.hitTargetSize
+                                forHitTargetSize: EditorCloseIndicatorVisualContract.hitTargetSize,
+                                controlCenterInset: sideWidgetControlCenterInset
                             )
                         )
                         .offset(
@@ -1781,6 +1790,20 @@ struct VideoPlayerPanelView: View {
                             )
                         )
                         .zIndex(70)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if showsContextHelpBadge {
+                        ContextHelpBadgeOverlay(surface: .videoPlayer)
+                            .padding(
+                                .trailing,
+                                VideoVolumeSliderLayoutMetrics.trailingPadding(
+                                    forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize,
+                                    controlCenterInset: sideWidgetControlCenterInset
+                                )
+                            )
+                            .padding(.top, ContextHelpBadgePolicy.videoBadgeTopInset)
+                            .zIndex(71)
                     }
                 }
                 .overlay(alignment: .topLeading) {

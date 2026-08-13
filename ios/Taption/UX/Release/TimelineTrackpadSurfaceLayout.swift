@@ -1,6 +1,63 @@
 import CoreGraphics
 import TaptionCoreEngine
 
+/// App-local compatibility value for package-owned popup geometry.
+nonisolated struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
+    static let keyboardGap =
+        TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy.keyboardGap
+    static let horizontalInset =
+        TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy.horizontalInset
+    static let verticalInset =
+        TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy.verticalInset
+    static let maximumContentWidth =
+        TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy.maximumContentWidth
+    static let splitContentWidthRatio =
+        TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy.splitContentWidthRatio
+    static let keyboardReducedContainerRatio =
+        TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy.keyboardReducedContainerRatio
+
+    let containerSize: CGSize
+    let keyboardHeight: CGFloat
+    private let packaged: TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy
+
+    init(containerSize: CGSize, keyboardHeight: CGFloat) {
+        self.containerSize = containerSize
+        self.keyboardHeight = keyboardHeight
+        packaged = TaptionCoreEngine.PackagedTouchWidgetPopupPlacementPolicy(
+            containerSize: containerSize,
+            keyboardHeight: keyboardHeight
+        )
+    }
+
+    var treatsContainerAsAlreadyKeyboardReduced: Bool {
+        packaged.treatsContainerAsAlreadyKeyboardReduced
+    }
+
+    var sanitizedKeyboardHeight: CGFloat {
+        packaged.sanitizedKeyboardHeight
+    }
+
+    var availableRect: CGRect {
+        packaged.availableRect
+    }
+
+    var contentMaxSize: CGSize {
+        packaged.contentMaxSize
+    }
+
+    func contentMaxSize(for kind: String) -> CGSize {
+        packaged.contentMaxSize(for: kind)
+    }
+
+    var isClampedByKeyboard: Bool {
+        packaged.isClampedByKeyboard
+    }
+
+    func separatedFromKeyboard(contentFrame: CGRect) -> Bool {
+        packaged.separatedFromKeyboard(contentFrame: contentFrame)
+    }
+}
+
 /// App-local compatibility value that delegates geometry to the package while
 /// keeping package imports out of every rendering file.
 nonisolated struct TimelineTrackpadSurfaceLayout: Equatable, Sendable {

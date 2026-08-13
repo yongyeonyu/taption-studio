@@ -381,7 +381,10 @@ nonisolated enum SubtitleSegmentTextSafeAreaPolicy {
         arrowInset: CGFloat,
         arrowWidth: CGFloat
     ) -> CGFloat {
-        let requestedInset = max(minimumEdgeInset, arrowInset + arrowWidth)
+        let requestedInset = max(
+            minimumEdgeInset,
+            arrowInset + arrowWidth + arrowWidth / 2
+        )
         let maximumInset = max(0, (max(1, segmentWidth) - 1) / 2)
         return min(requestedInset, maximumInset)
     }

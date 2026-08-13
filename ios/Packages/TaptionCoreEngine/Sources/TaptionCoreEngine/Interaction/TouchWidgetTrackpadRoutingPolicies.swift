@@ -73,6 +73,97 @@ public enum TouchWidgetTrackpadPresentationPolicy {
     }
 }
 
+/// Popup state that determines which timeline surface may consume trackpad
+/// input. The app owns presentation and accessibility copy; this value owns
+/// only the UI-free routing decision.
+public enum PackagedTouchWidgetPopupInteractionState: Equatable, Sendable {
+    case idle
+    case subtitleSplitPresented
+    case popupPresented
+
+    public var allowsTrackpadGestures: Bool {
+        self != .popupPresented
+    }
+
+    public var allowsSubtitleTrackGestures: Bool {
+        self == .idle
+    }
+
+    public var routesTrackpadToIsolatedSubtitleSplit: Bool {
+        self == .subtitleSplitPresented
+    }
+
+    public var trackpadFrameDestination: PackagedTouchWidgetTrackpadFrameDestination {
+        switch self {
+        case .idle:
+            return .canonicalPlayhead
+        case .subtitleSplitPresented:
+            return .subtitleSplitDivider
+        case .popupPresented:
+            return .none
+        }
+    }
+
+    public var diagnosticName: String {
+        switch self {
+        case .idle:
+            return "idle"
+        case .subtitleSplitPresented:
+            return "subtitle_split_presented"
+        case .popupPresented:
+            return "popup_presented"
+        }
+    }
+}
+
+public enum PackagedTouchWidgetTrackpadFrameDestination: Equatable, Sendable {
+    case canonicalPlayhead
+    case subtitleSplitDivider
+    case none
+
+    public var diagnosticName: String {
+        switch self {
+        case .canonicalPlayhead:
+            return "canonical_playhead"
+        case .subtitleSplitDivider:
+            return "subtitle_split_divider"
+        case .none:
+            return "none"
+        }
+    }
+}
+
+/// The owner that wins one touch-widget gesture after presentation priority is
+/// resolved. Recording this decision lets diagnostics distinguish a canonical
+/// move from a split draft, Home list, or popup suppression.
+public enum PackagedTouchWidgetTrackpadGestureRoute: String, Equatable, Sendable {
+    case canonicalPlayhead = "canonical_playhead"
+    case subtitleSplitDivider = "subtitle_split_divider"
+    case subtitleSplitHandle = "subtitle_split_handle"
+    case subtitleSplitTapAction = "subtitle_split_tap_action"
+    case homeRecentList = "home_recent_list"
+    case suppressedByPopup = "suppressed_by_popup"
+
+    public static func resolve(
+        destination: PackagedTouchWidgetTrackpadFrameDestination,
+        claimsSubtitleSplitHandle: Bool,
+        claimsHomeRecentList: Bool,
+        claimsSubtitleSplitTapAction: Bool = false
+    ) -> PackagedTouchWidgetTrackpadGestureRoute {
+        if claimsSubtitleSplitTapAction { return .subtitleSplitTapAction }
+        if claimsSubtitleSplitHandle { return .subtitleSplitHandle }
+        if claimsHomeRecentList { return .homeRecentList }
+        switch destination {
+        case .canonicalPlayhead:
+            return .canonicalPlayhead
+        case .subtitleSplitDivider:
+            return .subtitleSplitDivider
+        case .none:
+            return .suppressedByPopup
+        }
+    }
+}
+
 public enum SubtitleSplitTrackpadRoute: Equatable, Sendable {
     /// The split dialog's handle consumes the drag.
     case splitHandle
@@ -103,9 +194,9 @@ public enum SubtitleSplitTrackpadHandleRouting {
         case .doubleTap:
             return .confirmSplit
         case .twoFinger:
-            // Undo/redo and the tab-timing double tap keep their shipped
-            // meaning; the two-finger slice is separately withheld while a
-            // draft owns the pad.
+            // Undo/redo and the two-finger boundary-alignment tap keep their
+            // shipped meaning; the two-finger slice is separately withheld
+            // while a draft owns the pad.
             return .shippedTrackpadContract
         }
     }
@@ -146,7 +237,8 @@ public enum VideoFrameJumpTrackpadRoute: Equatable, Sendable {
     case frameJumpValue
     /// One-finger single tap dismisses the popup, mutating nothing.
     case cancelFrameJump
-    /// One-finger double tap applies through the popup's own confirm path.
+    /// Legacy route value retained for source compatibility. The frame-jump
+    /// popup no longer claims a double tap; fast search keeps that gesture.
     case confirmFrameJump
     /// Everything the touch widget already owns.
     case shippedTrackpadContract
@@ -170,7 +262,7 @@ public enum VideoFrameJumpTrackpadRouting {
         case .tap:
             return .cancelFrameJump
         case .doubleTap:
-            return .confirmFrameJump
+            return .shippedTrackpadContract
         case .twoFinger:
             return .shippedTrackpadContract
         }
@@ -236,5 +328,112 @@ public enum VideoFrameJumpTrackpadRouting {
             upperBound: totalFrames,
             pointsPerStep: pointsPerStep
         )
+    }
+}
+
+public enum HomeRecentProjectTrackpadRoute: Equatable, Sendable {
+    case homeRecentSelection
+    case homeRecentOpen
+    case shippedTrackpadContract
+}
+
+public struct HomeRecentProjectTrackpadState: Equatable, Sendable {
+    public let highlightedIndex: Int
+    public let visibleEntryCount: Int
+
+    public init(highlightedIndex: Int, visibleEntryCount: Int) {
+        self.highlightedIndex = highlightedIndex
+        self.visibleEntryCount = visibleEntryCount
+    }
+}
+
+/// UI-free Home recent-list routing and discrete highlight mapping.
+public enum HomeRecentProjectTrackpadRouting {
+    public static let visibleEntryLimit = 5
+    public static let selectionStepDetentMultiplier: CGFloat = 2
+    public static let pointsPerSelectionStep =
+        TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame
+            * selectionStepDetentMultiplier
+
+    public static func route(
+        isHomeRecentListVisible: Bool,
+        input: TouchWidgetTrackpadInputKind
+    ) -> HomeRecentProjectTrackpadRoute {
+        guard isHomeRecentListVisible else { return .shippedTrackpadContract }
+        switch input {
+        case .drag: return .homeRecentSelection
+        case .doubleTap: return .homeRecentOpen
+        case .tap, .twoFinger: return .shippedTrackpadContract
+        }
+    }
+
+    public static func routesDragToHomeRecentSelection(
+        isHomeRecentListVisible: Bool
+    ) -> Bool {
+        route(
+            isHomeRecentListVisible: isHomeRecentListVisible,
+            input: .drag
+        ) == .homeRecentSelection
+    }
+
+    public static func routesDoubleTapToHomeRecentOpen(
+        isHomeRecentListVisible: Bool
+    ) -> Bool {
+        route(
+            isHomeRecentListVisible: isHomeRecentListVisible,
+            input: .doubleTap
+        ) == .homeRecentOpen
+    }
+
+    public static func trackpadState(
+        isHomeRecentListVisible: Bool,
+        entryCount: Int,
+        highlightedIndex: Int,
+        visibleEntryLimit: Int = Self.visibleEntryLimit
+    ) -> HomeRecentProjectTrackpadState? {
+        let visibleCount = min(max(0, entryCount), max(0, visibleEntryLimit))
+        guard isHomeRecentListVisible, visibleCount > 0 else { return nil }
+        return HomeRecentProjectTrackpadState(
+            highlightedIndex: max(0, min(visibleCount - 1, highlightedIndex)),
+            visibleEntryCount: visibleCount
+        )
+    }
+
+    public static func highlightedEntry<Entry>(
+        in entries: [Entry],
+        state: HomeRecentProjectTrackpadState?
+    ) -> Entry? {
+        guard let state,
+              state.highlightedIndex >= 0,
+              state.highlightedIndex < min(entries.count, state.visibleEntryCount) else {
+            return nil
+        }
+        return entries[state.highlightedIndex]
+    }
+
+    public static func selectionStepDelta(
+        translationY: CGFloat,
+        pointsPerStep: CGFloat = Self.pointsPerSelectionStep
+    ) -> Int? {
+        TrackpadFrameDetentMetrics.stepDelta(
+            translation: translationY,
+            pointsPerStep: pointsPerStep
+        )
+    }
+
+    public static func targetIndex(
+        anchorIndex: Int,
+        translationY: CGFloat,
+        visibleEntryCount: Int,
+        pointsPerStep: CGFloat = Self.pointsPerSelectionStep
+    ) -> Int? {
+        guard visibleEntryCount > 0,
+              let steps = selectionStepDelta(
+                  translationY: translationY,
+                  pointsPerStep: pointsPerStep
+              ) else {
+            return nil
+        }
+        return max(0, min(visibleEntryCount - 1, anchorIndex + steps))
     }
 }

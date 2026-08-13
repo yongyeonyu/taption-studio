@@ -49,7 +49,7 @@ nonisolated enum SubtitleSplitTrackpadHandleRoutingPolicy {
         isSplitDialogPresented: Bool,
         input: TouchWidgetTrackpadInputKind
     ) -> SubtitleSplitTrackpadRoute {
-        // Undo/redo and the tab-timing double tap keep their shipped meaning;
+        // Undo/redo and the multi-finger boundary tap keep their shipped meaning;
         // the two-finger slice is separately withheld while a draft owns the
         // pad (`allowsTwoFingerSlice`).
         TaptionCoreEngine.SubtitleSplitTrackpadHandleRouting.route(
@@ -74,8 +74,8 @@ nonisolated enum SubtitleSplitTrackpadHandleRoutingPolicy {
         ) == .cancelSplit
     }
 
-    /// One-finger double tap = 확인. Outside the dialog the same gesture keeps
-    /// its shipped I-alignment meaning.
+    /// One-finger double tap = 확인. Outside the dialog, a held second tap plus
+    /// horizontal travel starts fast search; a plain released pair is inert.
     static func routesDoubleTapToSplitConfirm(isSplitDialogPresented: Bool) -> Bool {
         route(
             isSplitDialogPresented: isSplitDialogPresented,

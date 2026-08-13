@@ -145,7 +145,10 @@ struct SubtitleSegmentBlockTextLayoutUnificationTests {
             arrowInset: arrowInset,
             arrowWidth: arrowWidth
         )
-        #expect(abs(insetAbove - insetBelow) <= 0.5)
+        // When the requested arrow clearance no longer fits, each edge tracks
+        // half of the block-width delta continuously. This is a 1pt movement
+        // over the 2pt fixture span, not the retired 30pt visibility jump.
+        #expect(abs(insetAbove - insetBelow) <= abs(above - below) / 2)
 
         // The retired branch is what a 40 pt step looks like.
         let retiredBelow: CGFloat = 8

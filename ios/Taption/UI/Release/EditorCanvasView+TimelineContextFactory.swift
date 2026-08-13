@@ -252,19 +252,13 @@ extension EditorCanvasView {
                 }
                 cancelSubtitleSplitPopup()
             },
-            // Owner: a completed one-finger double tap runs the same exact
-            // timing-alignment path as the playback pill's `I` button.
-            // While a split draft owns the touch widget, the same gesture keeps
-            // its existing confirm meaning instead (슬라이스 모드: 두 번 탭 = 확인),
-            // committing through the dialog's own confirm path.
+            // Ordinary double-tap-and-hold is fast search. A split draft keeps
+            // its presentation-scoped double-tap confirmation action.
             onTrackpadDoubleTap: { _ in
-                if SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm(
+                guard SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm(
                     isSplitDialogPresented: pendingSubtitleSplitDraft != nil
-                ) {
-                    confirmPendingSubtitleSplitFromKeyboard()
-                } else {
-                    requestTrackpadTabTiming(source: "trackpad_one_finger_double_tap")
-                }
+                ) else { return }
+                confirmPendingSubtitleSplitFromKeyboard()
             },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered:

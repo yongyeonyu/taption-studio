@@ -248,6 +248,7 @@ extension EditorCanvasView {
             onRequestVideoInfo: requestVideoInfo,
             clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
             allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome,
+            showsContextHelpBadge: showsContextHelpBadge,
             onCloseVideo: {
                 _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                 onCloseVideo()
@@ -270,23 +271,6 @@ extension EditorCanvasView {
         .overlay {
             if isPendingSliceDraftInteractionPresented {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
-            }
-        }
-        // Top band `?` — explains the video player, the top menu and the
-        // subtitle editor (`ContextHelpBadgePolicy.Surface.videoPlayer`).
-        // Dropped below `videoBadgeTopInset` so it clears the source-status
-        // row and the close ✕ that `VideoPlayerPanelView` already draws in
-        // its own `.topTrailing` overlay, rather than covering either.
-        .overlay(alignment: .topTrailing) {
-            if showsContextHelpBadge {
-                ContextHelpBadgeOverlay(surface: .videoPlayer)
-                    .padding(
-                        .trailing,
-                        VideoVolumeSliderLayoutMetrics.trailingPadding(
-                            forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize
-                        )
-                    )
-                    .padding(.top, ContextHelpBadgePolicy.videoBadgeTopInset)
             }
         }
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)

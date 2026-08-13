@@ -294,6 +294,27 @@ struct TimelineZoomStateTests {
         #expect(state.isFitToView)
     }
 
+    @Test func trianglePresetPureScaleMatchesTheVisibleDurationCommit() {
+        let totalDuration: TimeInterval = 96
+        let visibleSeconds: TimeInterval = 8
+        let target = TimelineZoomState.triangleZoomScale(
+            totalDuration: totalDuration,
+            visibleSeconds: visibleSeconds
+        )
+        var state = TimelineZoomState(scale: 3)
+
+        state.beginPinch()
+        state.setVisibleDuration(
+            seconds: visibleSeconds,
+            totalDuration: totalDuration,
+            probeSource: "test.trackpad_outward_fling"
+        )
+
+        #expect(target == 12)
+        #expect(state.scale == target)
+        #expect(!state.isPinchInteractionActive)
+    }
+
     @Test func oneFrameRulerScaleFitsEveryFrameTickIntoViewportSpacing() {
         var state = TimelineZoomState()
 

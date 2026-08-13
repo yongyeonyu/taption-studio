@@ -45,43 +45,32 @@ struct TimelineTrackpadTouchPoint: Identifiable, Equatable {
     let position: CGPoint
 }
 
-/// One real UIKit sample from the digitizer. Coalesced samples are consumed in
-/// timestamp order; predicted samples never enter this collection and remain a
-/// presentation-only hint.
-nonisolated struct TimelineTrackpadMeasuredTouchSample: Equatable, Sendable {
-    let timestamp: TimeInterval
-    let location: CGPoint
-}
+typealias TimelineTrackpadMeasuredTouchSample =
+    TouchWidgetTrackpadMeasuredTouchSample
+typealias TimelineTrackpadMeasuredTouchPolicy =
+    TouchWidgetTrackpadMeasuredTouchPolicy
 
-nonisolated enum TimelineTrackpadMeasuredTouchPolicy {
-    static func chronological(
-        _ samples: [TimelineTrackpadMeasuredTouchSample]
-    ) -> [TimelineTrackpadMeasuredTouchSample] {
-        samples.enumerated()
-            .filter { $0.element.timestamp.isFinite }
-            .sorted { lhs, rhs in
-                if lhs.element.timestamp == rhs.element.timestamp {
-                    return lhs.offset < rhs.offset
-                }
-                return lhs.element.timestamp < rhs.element.timestamp
-            }
-            .map(\.element)
-    }
-}
+/// Actual terminal motion measured by the UIKit touch surface. Predicted
+/// samples never enter this value, so a release commits the same geometry the
+/// fingers actually reached.
+typealias TimelineTrackpadPinchReleaseMetrics =
+    TouchWidgetTrackpadPinchReleaseMetrics
 
-/// Predicted UIKit locations may lead the visual preview by roughly one display
-/// frame. They never replace the actual terminal touch used by commit/cancel.
-enum TimelineTrackpadPredictedTouchPolicy {
-    static func previewPoint(
-        actual: CGPoint,
-        coalesced: CGPoint?,
-        predicted: CGPoint?
-    ) -> CGPoint {
-        predicted ?? coalesced ?? actual
-    }
-}
+typealias TimelineTrackpadPinchMotionTracker =
+    TouchWidgetTrackpadPinchMotionTracker
 
-enum TimelineTrackpadPanDirection {
+typealias TimelineTrackpadPinchFlingDestination =
+    TouchWidgetTrackpadPinchFlingDestination
+typealias TimelineTrackpadPinchFlingPolicy =
+    TouchWidgetTrackpadPinchFlingPolicy
+
+typealias TimelineTrackpadPredictedTouchPolicy =
+    TouchWidgetTrackpadPredictedTouchPolicy
+
+/// Source-compatible app seam for package-owned touch-to-viewport geometry.
+/// Keeping the forwarding type local means app owners do not need to import
+/// the package solely because they reference the historical app symbol.
+nonisolated enum TimelineTrackpadPanDirection {
     static let fitToViewNavigationSensitivityMultiplier =
         TouchWidgetTrackpadPanPolicy.fitToViewNavigationSensitivityMultiplier
 
@@ -98,18 +87,6 @@ enum TimelineTrackpadPanDirection {
         TouchWidgetTrackpadPanPolicy.viewportTranslation(
             forTouchTranslation: translationX,
             isInverted: isInverted
-        )
-    }
-
-    static func viewportX(
-        forTouchX touchX: CGFloat,
-        viewportWidth: CGFloat,
-        isInverted: Bool = false
-    ) -> CGFloat {
-        _ = isInverted
-        return TouchWidgetTrackpadPanPolicy.viewportX(
-            forTouchX: touchX,
-            viewportWidth: viewportWidth
         )
     }
 
@@ -169,15 +146,27 @@ enum TimelineTrackpadPanDirection {
 
     static func viewportX(
         forTouchX touchX: CGFloat,
+        viewportWidth: CGFloat,
+        isInverted: Bool = false
+    ) -> CGFloat {
+        TouchWidgetTrackpadPanPolicy.viewportX(
+            forTouchX: touchX,
+            viewportWidth: viewportWidth,
+            isInverted: isInverted
+        )
+    }
+
+    static func viewportX(
+        forTouchX touchX: CGFloat,
         touchWidth: CGFloat,
         viewportWidth: CGFloat,
         isInverted: Bool = false
     ) -> CGFloat {
-        _ = isInverted
-        return TouchWidgetTrackpadPanPolicy.viewportX(
+        TouchWidgetTrackpadPanPolicy.viewportX(
             forTouchX: touchX,
             touchWidth: touchWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            isInverted: isInverted
         )
     }
 }

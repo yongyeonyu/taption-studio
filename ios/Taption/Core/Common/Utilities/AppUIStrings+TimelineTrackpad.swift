@@ -2,7 +2,7 @@ import Foundation
 
 extension AppUIStrings {
     static let timelineTrackpadTitle = "Timeline Trackpad"
-    static let timelineTrackpadHint = "One finger pans, one-finger double tap aligns subtitles, two-finger double tap aligns the nearest subtitle boundary, press and hold to shuttle, or pinch zoom"
+    static let timelineTrackpadHint = "One finger pans; press and hold, then drag for slow search; double-tap and hold, then drag for fast search; two-finger double tap aligns the nearest subtitle boundary; pinch zooms"
     static let timelineTrackpadPlayheadLockedHint = "Playhead move armed. Drag to move the playhead. Pinch zoom paused"
     static let timelineTrackpadSpecialPlaybackTitle = "Play or pause from the touch widget"
     static let timelineTrackpadSpecialRepeatTitle = "Repeat selected subtitle segment"

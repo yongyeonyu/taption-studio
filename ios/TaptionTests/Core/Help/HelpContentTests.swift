@@ -178,14 +178,18 @@ struct HelpContentTests {
         #expect(text.contains("루프") || text.contains("이전") || text.contains("다음"))
     }
 
-    @Test func touchWidgetHelpNamesOneAndTwoFingerDoubleTapShortcuts() async throws {
+    @Test func touchWidgetHelpNamesSlowFastAndBoundarySearchShortcuts() async throws {
         let english = try #require(
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         )
         let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
-        #expect(englishText.contains("one-finger double tap"))
+        #expect(englishText.contains("press and hold"))
+        #expect(englishText.contains("slow search"))
+        #expect(englishText.contains("fast search starts when you double-tap"))
+        #expect(englishText.contains("keep the second touch down"))
+        #expect(englishText.contains("fast search"))
         #expect(englishText.contains("two-finger double tap"))
-        #expect(englishText.contains("i button"))
+        #expect(!englishText.contains("i button"))
         #expect(!englishText.contains("double tap adds a marker"))
         #expect(englishText.contains("touch widget haptics"))
 
@@ -195,9 +199,12 @@ struct HelpContentTests {
                 .first(where: { $0.id == "help-touch-widget" })
         )
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
-        #expect(koreanText.contains("한 손가락 더블 탭"))
+        #expect(koreanText.contains("길게 누른"))
+        #expect(koreanText.contains("저속 탐색"))
+        #expect(koreanText.contains("두 번 탭하고 두 번째 터치를 유지"))
+        #expect(koreanText.contains("빠른 탐색"))
         #expect(koreanText.contains("두 손가락 더블 탭"))
-        #expect(koreanText.contains("I 버튼"))
+        #expect(!koreanText.contains("I 버튼"))
         #expect(!koreanText.contains("더블 탭하면 마커를 추가"))
         #expect(koreanText.contains("터치 위젯 탭틱"))
     }
@@ -218,7 +225,8 @@ struct HelpContentTests {
         // selected frame.
         #expect(koreanText.contains("한 손가락으로 문지르면 플레이헤드"))
         #expect(koreanText.contains("정확히 멈춥니다"))
-        // TrackpadShuttleGesturePolicy — stationary hold, then the 1x…6x ladder.
+        // Long press owns slow search; a held double tap owns the 1x…6x ladder.
+        #expect(koreanText.contains("저속 탐색"))
         #expect(koreanText.contains("빠른 탐색"))
         #expect(koreanText.contains("6배속"))
         // TimelineTrackpadGesturePolicy — two-finger pinch and vertical slice.
@@ -238,7 +246,8 @@ struct HelpContentTests {
         let englishText = try #require(
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         ).slides.map(\.description).joined(separator: " ").lowercased()
-        #expect(englishText.contains("shuttle"))
+        #expect(englishText.contains("slow search"))
+        #expect(englishText.contains("fast search"))
         #expect(englishText.contains("drag with one finger"))
         #expect(englishText.contains("exact frame"))
         #expect(englishText.contains("three-finger tap"))

@@ -3,7 +3,6 @@ import TaptionCoreEngine
 import UIKit
 
 struct TimelineTrackpadView: View {
-    private static let trackpadFitPinchThreshold = 0.12
     static let globalCanvasPanSensitivity: CGFloat = 0.32
     static let trackpadDetailedPinchSensitivity: Double = 0.56
     /// Owner 668: "정밀 탐색 모드 ... 더 느리게 해줘".
@@ -66,7 +65,7 @@ struct TimelineTrackpadView: View {
     @State private var homeRecentSelectionDragAnchor: (index: Int, y: CGFloat)?
     @State private var preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
     @State private var trackpadPinchAnchor:
-        (projectFrame: Int, baseScale: Double, beganUptime: TimeInterval)?
+        (projectFrame: Int, baseScale: Double)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
     @State private var shuttleController = TrackpadShuttleController()
@@ -164,13 +163,16 @@ struct TimelineTrackpadView: View {
                             isOneFingerTap: true,
                             tapTiming: tapTiming
                         )
-                        triggerTrackpadMediumHaptic()
-                        // Owner (screenshot): on Home the double tap opens the
-                        // highlighted 최근 프로젝트 row. Everywhere else it keeps
-                        // its shipped meaning (I alignment / split confirm).
                         if routeDoubleTapToHomeRecentOpenIfNeeded() {
+                            triggerTrackpadMediumHaptic()
                             return
                         }
+                        // The ordinary second tap is the fast-search latch; a
+                        // release without horizontal engagement is inert. Only
+                        // a presentation-scoped exception receives a discrete
+                        // double-tap action.
+                        guard claimsOneFingerTaps else { return }
+                        triggerTrackpadMediumHaptic()
                         let viewportX = TimelineTrackpadPanDirection.viewportX(
                             forTouchX: location.x,
                             touchWidth: touchSurfaceWidth,
@@ -186,8 +188,18 @@ struct TimelineTrackpadView: View {
                             )
                         )
                     },
-                    onShuttleBegan: {
-                        beginShuttle(totalFrames: resolvedTotalFrames)
+                    allowsDoubleTapFastSearch:
+                        !claimsOneFingerTaps && routedHomeRecentList == nil,
+                    onShuttleBegan: { displacement in
+                        beginShuttle(
+                            totalFrames: resolvedTotalFrames,
+                            initialDisplacement: TimelineTrackpadPanDirection.viewportDelta(
+                                forTouchTranslation: displacement,
+                                touchWidth: touchSurfaceWidth,
+                                viewportWidth: layout.viewportWidth,
+                                isInverted: editorInterfaceSettings.invertsTrackpadDirection
+                            )
+                        )
                     },
                     onShuttleChanged: { displacement in
                         // Owner 07-30: the shuttle now follows the same
@@ -248,11 +260,11 @@ struct TimelineTrackpadView: View {
                         }
                         updatePinch(magnification, layout: layout)
                     },
-                    onPinchEnded: { magnification in
+                    onPinchEnded: { metrics in
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
                             return
                         }
-                        finishPinch(magnification, layout: layout)
+                        finishPinch(metrics, layout: layout)
                     },
                     onPlayheadDragBegan: { location in
                         beginPlayheadDrag(
@@ -405,7 +417,7 @@ struct TimelineTrackpadView: View {
 
     private var shuttleAccessibilityHint: String {
         appUILocalization.text(
-            "Press and hold, then drag sideways to shuttle"
+            "Double-tap, keep holding, then drag sideways for fast search"
         )
     }
 
@@ -553,13 +565,16 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    /// A stationary one-finger long press starts the shuttle. A completed
-    /// double tap remains the independent `I` alignment action.
+    /// Holding the second tap and dragging sideways starts fast shuttle search.
+    /// Long press belongs to the separate frame-exact slow-search path.
     ///
     /// `onUserNavigationStarted()` is the same entry the pan and precise-scrub
     /// paths use and is what pauses playback, so the shuttle cannot leave a
     /// playing player behind it (owner Q7: release always stops).
-    private func beginShuttle(totalFrames resolvedTotalFrames: Int) {
+    private func beginShuttle(
+        totalFrames resolvedTotalFrames: Int,
+        initialDisplacement: CGFloat
+    ) {
         logTrackpadGestureRoute(gesture: "shuttle")
         // The split gate claims the pad's one-finger taps for 취소/확인 and its
         // drag for the dialog handle; the held one-finger shuttle has no route
@@ -588,6 +603,10 @@ struct TimelineTrackpadView: View {
             totalFrames: resolvedTotalFrames
         )
         beginSegmentBoundaryHaptics(atFrame: anchorFrame)
+        // Initial engagement and its first visible frame are one input
+        // transaction. A synchronous SwiftUI callback update can no longer
+        // separate begin from the displacement that caused it.
+        shuttleController.update(displacement: initialDisplacement)
     }
 
     /// Release: park the tick, drop every scrap of rate, and commit the exact
@@ -871,8 +890,7 @@ struct TimelineTrackpadView: View {
         )
         trackpadPinchAnchor = (
             projectFrame: projectFrame,
-            baseScale: baseScale,
-            beganUptime: ProcessInfo.processInfo.systemUptime
+            baseScale: baseScale
         )
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
@@ -891,8 +909,7 @@ struct TimelineTrackpadView: View {
         )
         let anchor = trackpadPinchAnchor ?? (
             projectFrame: videoState.currentFrame,
-            baseScale: zoomState.scale,
-            beganUptime: ProcessInfo.processInfo.systemUptime
+            baseScale: zoomState.scale
         )
         TimelinePinchSurfaceCoordinator.shared.update(
             sourceRole: "timeline_trackpad",
@@ -905,17 +922,16 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    private func finishPinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
-        let now = ProcessInfo.processInfo.systemUptime
+    private func finishPinch(
+        _ metrics: TimelineTrackpadPinchReleaseMetrics,
+        layout: TimelineViewportLayout
+    ) {
         let anchor = trackpadPinchAnchor ?? (
             projectFrame: videoState.currentFrame,
-            baseScale: zoomState.scale,
-            beganUptime: now
+            baseScale: zoomState.scale
         )
-        if TouchWidgetTrackpadPinchPolicy.shouldFitToView(
-            finalMagnification: Double(magnification),
-            duration: max(0, now - anchor.beganUptime)
-        ) {
+        switch TimelineTrackpadPinchFlingPolicy.destination(for: metrics) {
+        case .fitToView:
             let targetScale = TimelineZoomState.fitScale
             TimelinePinchSurfaceCoordinator.shared.finish(
                 sourceRole: "timeline_trackpad",
@@ -932,10 +948,41 @@ struct TimelineTrackpadView: View {
             triggerTrackpadMediumHaptic()
             trackpadPinchAnchor = nil
             return
+        case .trianglePreset:
+            let totalDuration = videoState.duration > 0
+                ? videoState.duration
+                : Double(max(totalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+            let visibleSeconds = editorInterfaceSettings.zoomWindowDurationSeconds
+            let targetScale = TimelineZoomState.triangleZoomScale(
+                totalDuration: totalDuration,
+                visibleSeconds: visibleSeconds
+            )
+            TimelinePinchSurfaceCoordinator.shared.finish(
+                sourceRole: "timeline_trackpad",
+                scaleX: pinchScaleX(
+                    for: targetScale,
+                    baseScale: anchor.baseScale,
+                    layout: layout
+                ),
+                projectFrame: anchor.projectFrame,
+                targetScale: targetScale
+            )
+            zoomState.setVisibleDuration(
+                seconds: visibleSeconds,
+                totalDuration: totalDuration,
+                probeSource: "timeline_trackpad_outward_fling"
+            )
+            alignViewportToPlayhead(layout: layout)
+            triggerTrackpadMediumHaptic()
+            trackpadPinchAnchor = nil
+            return
+        case .continuous:
+            break
         }
+        let magnification = metrics.magnification
         let targetScale = zoomState.detailedPinchEndScale(
             magnification: magnification,
-            fitThreshold: Self.trackpadFitPinchThreshold,
+            fitThreshold: 0,
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
         TimelinePinchSurfaceCoordinator.shared.finish(
@@ -950,7 +997,7 @@ struct TimelineTrackpadView: View {
         )
         zoomState.endDetailedPinch(
             magnification: magnification,
-            fitThreshold: Self.trackpadFitPinchThreshold,
+            fitThreshold: 0,
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
         alignViewportToPlayhead(layout: layout)

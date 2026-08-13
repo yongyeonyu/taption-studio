@@ -1,5 +1,7 @@
+import Foundation
 import QuartzCore
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 struct TimelineTrackpadTouchSurface: UIViewRepresentable {
@@ -17,9 +19,10 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onSingleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
     let onDoubleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void
-    /// A stationary one-finger hold claims the shuttle. A simple double tap is
-    /// reserved for the transport `I` action.
-    var onShuttleBegan: () -> Void = {}
+    /// A stationary one-finger hold enters precise slow search. Holding the
+    /// second tap and dragging horizontally claims fast shuttle search.
+    let allowsDoubleTapFastSearch: Bool
+    var onShuttleBegan: (CGFloat) -> Void = { _ in }
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
     let allowsTwoFingerSlice: Bool
@@ -30,7 +33,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
-    let onPinchEnded: (CGFloat) -> Void
+    let onPinchEnded: (TimelineTrackpadPinchReleaseMetrics) -> Void
     let onPlayheadDragBegan: (CGPoint) -> Void
     let onPlayheadDragChanged: (CGPoint) -> Void
     let onPlayheadDragEnded: (CGPoint) -> Void
@@ -66,6 +69,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanEnded = onPanEnded
         view.onSingleTap = onSingleTap
         view.onDoubleTap = onDoubleTap
+        view.allowsDoubleTapFastSearch = allowsDoubleTapFastSearch
         view.onShuttleBegan = onShuttleBegan
         view.onShuttleChanged = onShuttleChanged
         view.onShuttleEnded = onShuttleEnded
@@ -108,6 +112,39 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     // (`TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval`), so this
     // surface deliberately keeps no second name for it.
     private static var doubleTapMaximumDistance: CGFloat { TimelineTrackpadGesturePolicy.doubleTapMaximumDistance }
+    private static let completedDoubleTapDeduplicationWindow: TimeInterval = 0.1
+    /// XCUITest serializes two synthetic contact calls with roughly 0.4 s of
+    /// driver overhead. Widen only that debug automation window; real builds
+    /// and every unconfigured debug run keep the package's 0.35 s contract.
+    private static let xcuiDoubleTapInterval: TimeInterval = {
+        let shipped = TimelineTrackpadGesturePolicy.doubleTapInterval
+        #if DEBUG
+        guard let raw = ProcessInfo.processInfo.environment[
+            "TAPTION_XCUI_TRACKPAD_DOUBLE_TAP_INTERVAL"
+        ],
+        let value = TimeInterval(raw),
+        value.isFinite,
+        value >= shipped,
+        value <= 1 else {
+            return shipped
+        }
+        return value
+        #else
+        return shipped
+        #endif
+    }()
+    /// XCUITest reports the first coordinate tap as `touchesCancelled` on the
+    /// current Simulator runtime. Opt in only for that automation lane so the
+    /// surface receives the completed-tap lifecycle a real finger produces.
+    private static let xcuiCompletesCancelledTapCandidate: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.environment[
+            "TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"
+        ] == "1"
+        #else
+        false
+        #endif
+    }()
     private static let physicalUITouchEventSource = "ui_touch"
     private static let physicalUITouchEventPath = "physical_uikit_callback"
     private static let touchIndicatorDiameter: CGFloat = 30
@@ -176,7 +213,8 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onSingleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void = { _, _ in }
     var onDoubleTap: (CGPoint, TimelineTrackpadTapTiming) -> Void = { _, _ in }
-    var onShuttleBegan: () -> Void = {}
+    var allowsDoubleTapFastSearch = true
+    var onShuttleBegan: (CGFloat) -> Void = { _ in }
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
     var allowsTwoFingerSlice = true
@@ -187,7 +225,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
-    var onPinchEnded: (CGFloat) -> Void = { _ in }
+    var onPinchEnded: (TimelineTrackpadPinchReleaseMetrics) -> Void = { _ in }
     var onPlayheadDragBegan: (CGPoint) -> Void = { _ in }
     var onPlayheadDragChanged: (CGPoint) -> Void = { _ in }
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
@@ -207,6 +245,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     private var panTranslationCarryoverX: CGFloat = 0
     private var pinchStartDistance: CGFloat = 1
     private var lastPinchMagnification: CGFloat = 1
+    private var pinchMotionTracker = TimelineTrackpadPinchMotionTracker()
     private var twoFingerStartCentroid: CGPoint = .zero
     private var twoFingerLatestCentroid: CGPoint = .zero
     private var twoFingerStartTimestamp: CFTimeInterval = 0
@@ -267,12 +306,12 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     private var measuredSingleFingerDecisionPoints: [CGPoint] = []
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
-    /// The shuttle anchor is latched when the stationary long press fires.
-    /// Subsequent horizontal samples update the existing display-link driver.
+    /// The fast-search anchor is the second touch-down of a double tap.
     private var shuttleAnchorX: CGFloat?
     private var doubleTapActionLocation: CGPoint?
     private var didDoubleTapShuttleEngage = false
     private var isShuttleActive = false
+    private var lastFastSearchCompletionTimestamp: CFTimeInterval = 0
     private var lastCompletedDoubleTapActionTimestamp: CFTimeInterval = 0
     private var lastCompletedDoubleTapActionLocation: CGPoint = .zero
     private lazy var completedDoubleTapRecognizer: UITapGestureRecognizer = {
@@ -341,6 +380,10 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             return
         }
         let location = recognizer.location(in: self)
+        let duplicatesCompletedFastSearch = lastFastSearchCompletionTimestamp > 0
+            && now - lastFastSearchCompletionTimestamp
+                <= Self.completedDoubleTapDeduplicationWindow
+        guard !duplicatesCompletedFastSearch else { return }
         cancelPendingSingleTapCandidate()
         emitCompletedDoubleTapAction(
             at: location,
@@ -348,7 +391,8 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 secondsSincePreviousTap: nil,
                 secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: now),
                 decisionWindow: TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
-                    presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+                    presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+                    shippedInterval: Self.xcuiDoubleTapInterval
                 )
             ),
             timestamp: now
@@ -369,7 +413,8 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         timestamp: CFTimeInterval = CACurrentMediaTime()
     ) {
         let duplicatesRawTouchDelivery = lastCompletedDoubleTapActionTimestamp > 0
-            && timestamp - lastCompletedDoubleTapActionTimestamp < 0.1
+            && timestamp - lastCompletedDoubleTapActionTimestamp
+                < Self.completedDoubleTapDeduplicationWindow
             && location.squaredDistance(to: lastCompletedDoubleTapActionLocation)
                 <= Self.doubleTapMaximumDistance * Self.doubleTapMaximumDistance
         guard !duplicatesRawTouchDelivery else { return }
@@ -624,6 +669,23 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         guard !suppressesMultitouchRemainderUntilAllTouchesLift else {
             return
         }
+        if suppressedTouchSequence == .doubleTap, activeTouches.count >= 2 {
+            // A later finger takes priority over the held double-tap tail.
+            // Finish fast search once, consume the pending tap action, then
+            // immediately seed the ordinary two-finger pinch/slice arbiter.
+            recordFastSearchCompletionIfNeeded()
+            endShuttleIfNeeded()
+            cancelPendingSingleTapCandidate()
+            cancelSingleFingerPlayheadHoldLock()
+            doubleTapTiming = nil
+            doubleTapActionLocation = nil
+            didDoubleTapShuttleEngage = false
+            suppressedTouchSequence = .none
+            mode = .none
+            setPlayheadMovementModeActive(false)
+            beginModeIfNeeded()
+            return
+        }
         guard suppressedTouchSequence == .none else {
             return
         }
@@ -638,8 +700,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard suppressedTouchSequence == .none,
-              !suppressesMultitouchRemainderUntilAllTouchesLift else {
+        guard !suppressesMultitouchRemainderUntilAllTouchesLift else {
             return
         }
         // PencilInputPolicy arms mid-gesture, so it cannot be re-asked here without
@@ -648,6 +709,15 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         // written there — tracked-ness rejects its `.direct` moves on its own.
         let editingTouches = touches.filter { activeTouches[$0] != nil }
         guard !editingTouches.isEmpty else { return }
+        if suppressedTouchSequence == .doubleTap {
+            for touch in editingTouches {
+                activeTouches[touch] = touch.location(in: self)
+            }
+            refreshTouchPoints()
+            handleShuttleMove(editingTouches)
+            return
+        }
+        guard suppressedTouchSequence == .none else { return }
         let moveBeganUptime = CACurrentMediaTime()
         currentMoveBeganUptime = moveBeganUptime
         recordDragMove(touches: editingTouches, event: event, at: moveBeganUptime)
@@ -692,7 +762,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         finishEndedTouches(
             touches,
             phase: "cancelled",
-            recognizesTap: false,
+            recognizesTap: Self.xcuiCompletesCancelledTapCandidate,
             event: event
         )
     }
@@ -759,6 +829,9 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         let sample = currentTwoFingerTouchSample()
         pinchStartDistance = max(1, sample.distance)
         lastPinchMagnification = 1
+        pinchMotionTracker.reset(
+            timestamp: currentPinchSampleTimestamp()
+        )
         logTouchMode("pinch")
         emitMeasuredPinchBegan()
     }
@@ -779,6 +852,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         dragSummaryDiagnostic?.recordTwoFingerPending(at: twoFingerStartTimestamp)
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
+        pinchMotionTracker.reset(timestamp: twoFingerStartTimestamp)
         didEmitPlayheadDragChange = false
         logTouchMode("two_finger_pending")
     }
@@ -986,6 +1060,13 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func handleTwoFingerMove() {
+        if mode == .twoFingerPending || mode == .pinch {
+            let actualSample = currentTwoFingerTouchSample()
+            pinchMotionTracker.record(
+                magnification: currentPinchMagnification(distance: actualSample.distance),
+                timestamp: currentPinchSampleTimestamp()
+            )
+        }
         switch mode {
         case .pinch:
             let sample = projectedTwoFingerVisualSample ?? currentTwoFingerTouchSample()
@@ -1096,13 +1177,18 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         if suppressedTouchSequence != .none {
             finishSuppressedTap(
                 editingTouches,
-                recognizesTap: recognizesTap
+                recognizesTap: recognizesTap,
+                phase: phase
             )
             logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
             return
         }
         if recognizesTap,
-           handleSystemDoubleTap(editingTouches, currentTime: now) {
+           handleSystemDoubleTap(
+               editingTouches,
+               currentTime: now,
+               phase: phase
+           ) {
             logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
             return
         }
@@ -1177,7 +1263,8 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         // with, so a presentation that widened it cannot have its 확인 eaten by
         // a narrower test here.
         let decisionWindow = TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
-            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+            shippedInterval: Self.xcuiDoubleTapInterval
         )
         let isDoubleTap = lastSingleTapTimestamp > 0
             && (now - lastSingleTapTimestamp) <= decisionWindow
@@ -1191,9 +1278,10 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             )
             cancelPendingSingleTapCandidate()
             finishCurrentMode()
-            // Latch the second tap but do not publish its action until release.
-            // Shuttle is a separate one-finger long-press gesture.
-            shuttleAnchorX = nil
+            // Latch the second tap. Presentation-scoped taps keep their own
+            // action; the ordinary widget may give its held horizontal tail to
+            // the package-owned fast-search shuttle.
+            shuttleAnchorX = allowsDoubleTapFastSearch ? location.x : nil
             doubleTapActionLocation = location
             didDoubleTapShuttleEngage = false
             isShuttleActive = false
@@ -1202,9 +1290,10 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         return isDoubleTap
     }
 
-    /// Horizontal updates after the stationary long press engaged the shuttle.
+    /// Horizontal updates while the second tap remains held. Small drift stays
+    /// a tap; crossing the package dead zone starts fast search exactly once.
     private func handleShuttleMove(_ touches: Set<UITouch>) {
-        guard let shuttleAnchorX else { return }
+        guard allowsDoubleTapFastSearch, let shuttleAnchorX else { return }
         // A second finger means the user is starting a different gesture; the
         // shuttle yields rather than fighting the two-finger arbitration.
         guard activeTouches.count <= 1,
@@ -1215,6 +1304,18 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             return
         }
         let displacement = touch.location(in: self).x - shuttleAnchorX
+        if !isShuttleActive {
+            guard TouchWidgetTrackpadShuttlePolicy.isEngaged(
+                displacement: displacement
+            ) else {
+                return
+            }
+            isShuttleActive = true
+            didDoubleTapShuttleEngage = true
+            logTouchMode("fast_search", flush: true)
+            onShuttleBegan(displacement)
+            return
+        }
         onShuttleChanged(displacement)
     }
 
@@ -1228,9 +1329,17 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         onShuttleEnded()
     }
 
+    private func recordFastSearchCompletionIfNeeded(
+        timestamp: CFTimeInterval = CACurrentMediaTime()
+    ) {
+        guard didDoubleTapShuttleEngage else { return }
+        lastFastSearchCompletionTimestamp = timestamp
+    }
+
     private func finishSuppressedTap(
         _ touches: Set<UITouch>,
-        recognizesTap: Bool
+        recognizesTap: Bool,
+        phase: String
     ) {
         let shouldPerformDoubleTapAction = suppressedTouchSequence == .doubleTap
             && TimelineTrackpadGesturePolicy.completesSingleFingerDoubleTapAction(
@@ -1240,6 +1349,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         let actionLocation = doubleTapActionLocation
         let actionTiming = doubleTapTiming ?? .notObserved
         doubleTapTiming = nil
+        recordFastSearchCompletionIfNeeded()
         endShuttleIfNeeded()
         cancelPendingSingleTapCandidate()
         for touch in touches {
@@ -1254,6 +1364,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 source: backgroundAnalysisInteractionGateSource
             )
             endKeyboardPreservingTouchIfNeeded()
+            finishTouchLatencySequence(phase: phase)
             resetCurrentMultiFingerTapTracking()
         }
         cancelSingleFingerPlayheadHoldLock()
@@ -1269,7 +1380,11 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private func handleSystemDoubleTap(_ touches: Set<UITouch>, currentTime: CFTimeInterval) -> Bool {
+    private func handleSystemDoubleTap(
+        _ touches: Set<UITouch>,
+        currentTime: CFTimeInterval,
+        phase: String
+    ) -> Bool {
         guard TimelineTrackpadGesturePolicy.allowsDoubleTap(
             currentTime: currentTime,
             lastMultiTouchInteractionTime: lastMultiTouchInteractionTimestamp
@@ -1293,7 +1408,8 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 : nil,
             secondsSinceScrubEnded: secondsSinceHandleScrubEnded(at: currentTime),
             decisionWindow: TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
-                presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+                presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+                shippedInterval: Self.xcuiDoubleTapInterval
             )
         )
         endShuttleIfNeeded()
@@ -1314,6 +1430,9 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             for: .scrub,
             source: backgroundAnalysisInteractionGateSource
         )
+        endKeyboardPreservingTouchIfNeeded()
+        finishTouchLatencySequence(phase: phase)
+        resetCurrentMultiFingerTapTracking()
         emitCompletedDoubleTapAction(at: location, timing: timing)
         return true
     }
@@ -1366,7 +1485,8 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         }
         let previousTapTimestamp = lastSingleTapTimestamp
         let decisionWindow = TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval(
-            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced
+            presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
+            shippedInterval: Self.xcuiDoubleTapInterval
         )
         cancelPendingSingleTapCandidate()
         lastSingleTapTimestamp = now
@@ -1449,7 +1569,12 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             clearTwoFingerDoubleTapCandidate()
             let actualMagnification = currentPinchMagnification()
             lastPinchMagnification = actualMagnification
-            onPinchEnded(actualMagnification)
+            onPinchEnded(
+                pinchMotionTracker.release(
+                    magnification: actualMagnification,
+                    timestamp: currentPinchSampleTimestamp()
+                )
+            )
             recordModelCommitCallback()
             setPlayheadMovementModeActive(false)
         case .twoFingerSlice:
@@ -1621,19 +1746,16 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                   self.mode == .singleFingerPending,
                   self.activeTouches.count == 1,
                   let point = self.currentSingleTouchPoint(),
-                  TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+                  TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch(
                     elapsedTime: CACurrentMediaTime() - self.singleFingerStartTimestamp,
                     travelDistanceSquared: self.currentSingleFingerTravelDistanceSquared()
                   ) else {
                 return
             }
-            self.mode = .singleFingerPlayheadDrag
-            self.shuttleAnchorX = point.x
-            self.didDoubleTapShuttleEngage = false
-            self.isShuttleActive = true
-            self.setPlayheadMovementModeActive(true)
-            self.logTouchMode("shuttle", flush: true)
-            self.onShuttleBegan()
+            self.beginPlayheadDragFromSingleFingerPending(
+                at: point,
+                emitCurrentLocation: false
+            )
         }
         singleFingerPlayheadHoldWorkItem = workItem
         DispatchQueue.main.asyncAfter(
@@ -1719,6 +1841,18 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
 
     private func currentPinchMagnification(distance: CGFloat? = nil) -> CGFloat {
         max(0.05, (distance ?? currentTouchDistance()) / max(1, pinchStartDistance))
+    }
+
+    private func currentPinchSampleTimestamp() -> TimeInterval {
+        var latestTimestamp: TimeInterval?
+        for touch in activeTouches.keys {
+            if let currentLatest = latestTimestamp {
+                latestTimestamp = max(currentLatest, touch.timestamp)
+            } else {
+                latestTimestamp = touch.timestamp
+            }
+        }
+        return latestTimestamp ?? CACurrentMediaTime()
     }
 
     private func currentTouchDistance() -> CGFloat {

@@ -82,21 +82,62 @@ performance improvements do not require a version bump.
 - `TrackpadFrameDetentMetrics`: fixed points-per-frame interval, detent count,
   haptic tick count and the discrete step/clamp mapping. The runtime A/B flag,
   the haptic engine and the zoom-dependent fallback remain in the app.
+- `TouchWidgetTrackpadGesturePolicy`,
+  `TouchWidgetTrackpadSingleFingerGestureDecision`,
+  `TouchWidgetTrackpadTwoFingerGestureDecision`,
+  `TouchWidgetTrackpadTwoFingerDecisionTrace`,
+  `TouchWidgetPlayheadHandleDragIntent`,
+  `TouchWidgetTrackpadPresentationTapDecision` and
+  `TouchWidgetTrackpadTapTiming`: single- and two-finger intent arbitration,
+  presentation tap windows, viewport publication gates and handle-axis
+  classification.
+- `TouchWidgetTrackpadMeasuredTouchSample`,
+  `TouchWidgetTrackpadMeasuredTouchPolicy`,
+  `TouchWidgetTrackpadPinchReleaseMetrics`,
+  `TouchWidgetTrackpadPinchMotionTracker`,
+  `TouchWidgetTrackpadPinchFlingDestination`,
+  `TouchWidgetTrackpadPinchFlingPolicy` and
+  `TouchWidgetTrackpadPredictedTouchPolicy`: measured-sample ordering,
+  allocation-free terminal pinch classification and presentation-only
+  predicted-point selection. Predicted UIKit points can never change the
+  release decision.
 - `TouchWidgetTrackpadInputKind`, `TouchWidgetTrackpadPresentation`,
   `TouchWidgetTrackpadPresentationPolicy`, `SubtitleSplitTrackpadRoute`,
   `SubtitleSplitTrackpadHandleRouting`, `VideoFrameJumpTrackpadRoute`,
-  `VideoFrameJumpTrackpadRouting`, `TouchWidgetTrackpadLongPressPolicy`:
-  presentation-scoped trackpad routing gates, drag mappings and the stationary
-  hold threshold that starts shuttle mode. Gesture classification,
-  presentation state and every mutation remain in the app.
+  `VideoFrameJumpTrackpadRouting`, `TouchWidgetTrackpadLongPressPolicy`,
+  `TouchWidgetTrackpadPanPolicy`, `TouchWidgetTrackpadShuttlePolicy`,
+  `TouchWidgetTrackpadPreciseScrubPolicy`,
+  `TouchWidgetTrackpadShuttleAudioRatePolicy`,
+  `TouchWidgetDraftDismissTarget`, `TouchWidgetDraftDismissPolicy`,
+  `TouchWidgetTrackpadSpecialMode`,
+  `TouchWidgetTrackpadControlColumnPolicy`,
+  `TouchWidgetTrackpadVoiceSurfacePolicy`,
+  `HomeRecentProjectTrackpadRouting` and its route/state values,
+  `PackagedTouchWidgetPopupInteractionState`,
+  `PackagedTouchWidgetTrackpadFrameDestination` and
+  `PackagedTouchWidgetTrackpadGestureRoute`:
+  presentation-scoped trackpad routing gates, drag mappings, the stationary
+  hold threshold that starts frame-exact slow search, draft-dismiss priority,
+  control-column sizing/placement, special-mode selection and Voice-surface
+  visibility/enablement/recording fallback. A held double tap
+  that crosses the shuttle dead zone starts fast search; a plain released
+  double tap is inert except where an active presentation owns it. The
+  frame-jump popup deliberately leaves double tap to that fast-search contract;
+  its drag and single tap remain popup-owned. The
+  deprecated `TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle` spelling
+  remains a source-compatible alias for the renamed slow-search threshold; it
+  does not restore the old long-press shuttle meaning. UIKit sampling,
+  presentation state, display-link scheduling, audio, haptics and every app
+  mutation remain in the app.
 - `VideoSurfaceDragOwnershipGeometry`: video-stage claim geometry, multi-stage
   claim/refusal resolution, claim-point source, begin/end pairing and
   enablement cause. UIKit recognizer questions — touch type, scroll-view
   failure requirement, owned scroll types and event admission — remain in the
   app.
 - `PackagedTimelineTrackpadSurfaceLayout`,
-  `PackagedLandscapeEditingZoomWidgetMetrics`: the
-  shared touch-widget/control-rail geometry.
+  `PackagedLandscapeEditingZoomWidgetMetrics`,
+  `PackagedTouchWidgetPopupPlacementPolicy`: the shared touch-widget/control-rail and
+  keyboard-safe popup geometry.
 - `PackagedVideoCanvasAdjustmentDragAxis`,
   `PackagedVideoCanvasCenterSnapPolicy`: free two-axis
   video-canvas movement with centre/grid snap and stable haptic targets.

@@ -148,13 +148,17 @@ final class TaptionUITests: XCTestCase {
         maxPreloadSegments: String = "40",
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
+        let resolvedLocalVideoPath =
+            extraEnvironment["AISS_PRELOAD_VIDEO_PATH"] ?? localVideoPath
+        let resolvedLocalSrtPath =
+            extraEnvironment["AISS_PRELOAD_SRT_PATH"] ?? localSrtPath
         // Fail fast with the exact missing path instead of a downstream
         // 20s diagnostics timeout (DEX-113: fixture guard fails silently
         // when the host bench file is gone).
         if !usesPhysicalDeviceStagedFixture,
-           !FileManager.default.fileExists(atPath: localVideoPath) {
+           !FileManager.default.fileExists(atPath: resolvedLocalVideoPath) {
             XCTFail(
-                "Local fixture video missing at \(localVideoPath). Restore the bench file or set TAPTION_UI_TEST_BENCH_VIDEO (and TAPTION_UI_TEST_BENCH_SRT) to machine-local copies."
+                "Local fixture video missing at \(resolvedLocalVideoPath). Restore the bench file or set TAPTION_UI_TEST_BENCH_VIDEO (and TAPTION_UI_TEST_BENCH_SRT) to machine-local copies."
             )
         }
         let app = XCUIApplication()
@@ -174,8 +178,8 @@ final class TaptionUITests: XCTestCase {
         if usesPhysicalDeviceStagedFixture {
             app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         } else {
-            app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
-            app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
+            app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = resolvedLocalVideoPath
+            app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = resolvedLocalSrtPath
         }
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
@@ -9143,6 +9147,50 @@ final class TaptionUITests: XCTestCase {
         summary.name = "kpd068-kpd069-kpd070-device-summary"
         summary.lifetime = .keepAlways
         add(summary)
+    }
+
+    @MainActor
+    func testPadVideoSideWidgetsShareTrailingMarginCenterline() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt")
+            ]
+        )
+
+        let controls = [
+            app.buttons["button.video.close"].firstMatch,
+            app.buttons["button.context_help.videoPlayer"].firstMatch,
+            app.descendants(matching: .any)["button.video_panel.mute_toggle"].firstMatch,
+            app.descendants(matching: .any)["slider.video_panel.volume"].firstMatch,
+            app.buttons["button.video_panel.fullscreen"].firstMatch
+        ]
+        for control in controls {
+            XCTAssertTrue(
+                control.waitForExistence(timeout: 12),
+                "Missing video side-rail control: \(control.identifier)"
+            )
+        }
+
+        let expectedCenterX = controls[3].frame.midX
+        let frameSummary = controls
+            .map { "\($0.identifier)=\($0.frame)" }
+            .joined(separator: " | ")
+        for control in controls {
+            XCTAssertEqual(
+                control.frame.midX,
+                expectedCenterX,
+                accuracy: 1,
+                "Video side-rail controls must share the live black-margin midpoint: \(frameSummary)"
+            )
+        }
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "video-side-widget-shared-centerline"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     @MainActor

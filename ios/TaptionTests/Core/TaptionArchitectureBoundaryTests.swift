@@ -29,17 +29,42 @@ struct TaptionArchitectureBoundaryTests {
         "UI/Common/SharedEditorBottomMenuViews.swift",
         "UI/Release/ContentViewModel+SpeakerDiarization.swift",
         "UI/Release/EditorCanvasView+Popups.swift",
+        "UI/Release/TimelineTrackpadTouchPolicies.swift",
+        "UI/Release/TimelineTrackpadTouchSurface.swift",
+        "UI/Release/TimelineTrackpadView.swift",
         "UI/Release/TimelineTrackHostView.swift",
         "UI/Release/TimelineWaveformGPUScene.swift",
+        "UI/Release/TrackpadSpecialTouchAreaView.swift",
+        "UI/Release/TrackpadShuttleController.swift",
         "UI/Release/VideoPlayerPanelView.swift",
         "UI/Release/VideoTimelinePopupViews.swift",
         "UX/Common/EditorChromePalette.swift",
         "UX/Release/BottomMenuPresentation.swift",
         "UX/Release/HomeRecentProjectTrackpadRoutingPolicy.swift",
         "UX/Release/SubtitleSplitTrackpadHandleRoutingPolicy.swift",
+        "UX/Release/TimelineTrackpadGesturePolicy.swift",
+        "UX/Release/TimelineTrackpadSurfaceLayout.swift",
+        "UX/Release/TouchWidgetPopupRouting.swift",
         "UX/Release/TouchWidgetTrackpadPresentationPolicy.swift",
         "UX/Release/TrackpadFrameDetentPolicy.swift",
+        "UX/Release/TrackpadShuttleAudioPolicy.swift",
+        "UX/Release/TrackpadShuttleGesturePolicy.swift",
         "UX/Release/VideoFrameJumpTrackpadRoutingPolicy.swift"
+    ])
+
+    /// Existing direct consumers that predate the packaged touch-widget seam.
+    /// Keeping them separate freezes that debt without describing it as an
+    /// approved boundary or allowing any new path to appear unnoticed.
+    private static let legacyDirectEngineConsumers = Set([
+        "UI/Release/ContentViewModel+PlaybackTimeline.swift",
+        "UI/Release/ContentViewModel.swift",
+        "UI/Release/EditorCanvasView.swift",
+        "UI/Release/SubtitleGlobalCanvasView.swift",
+        "UI/Release/TimelineContexts.swift",
+        "UI/Release/TimelineViewportCanvas.swift",
+        "UX/Release/SubtitleGlobalCanvasSnapshot.swift",
+        "UX/Release/VideoCanvasCenterSnapPolicy.swift",
+        "test/BetaDeviceTestRunner+SpeakerDiarization.swift"
     ])
 
     @Test("TaptionCoreEngine library stays UI and app free")
@@ -82,9 +107,10 @@ struct TaptionArchitectureBoundaryTests {
                 .replacingOccurrences(
                     of: appRoot.standardizedFileURL.path + "/",
                     with: ""
-                )
+            )
             if (source.contains("import TaptionCoreEngine") || source.contains("TaptionCoreEngine."))
-                && !Self.approvedDirectEngineSeams.contains(relativePath) {
+                && !Self.approvedDirectEngineSeams.contains(relativePath)
+                && !Self.legacyDirectEngineConsumers.contains(relativePath) {
                 bypasses.append(relativePath)
             }
         }

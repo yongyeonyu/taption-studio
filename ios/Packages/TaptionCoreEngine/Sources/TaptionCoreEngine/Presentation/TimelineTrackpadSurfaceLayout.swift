@@ -1,5 +1,67 @@
 import CoreGraphics
 
+public struct PackagedTouchWidgetPopupPlacementPolicy: Equatable, Sendable {
+    public static let keyboardGap: CGFloat = 8
+    public static let horizontalInset: CGFloat = 16
+    public static let verticalInset: CGFloat = 8
+    public static let maximumContentWidth: CGFloat = 420
+    public static let splitContentWidthRatio: CGFloat = 0.44
+    public static let keyboardReducedContainerRatio: CGFloat = 0.72
+
+    public let containerSize: CGSize
+    public let keyboardHeight: CGFloat
+
+    public init(containerSize: CGSize, keyboardHeight: CGFloat) {
+        self.containerSize = containerSize
+        self.keyboardHeight = keyboardHeight
+    }
+
+    public var treatsContainerAsAlreadyKeyboardReduced: Bool {
+        let height = max(0, containerSize.height)
+        guard height > 0, keyboardHeight > 0 else { return false }
+        return keyboardHeight >= height * Self.keyboardReducedContainerRatio
+    }
+
+    public var sanitizedKeyboardHeight: CGFloat {
+        if treatsContainerAsAlreadyKeyboardReduced {
+            return 0
+        }
+        return min(max(0, keyboardHeight), max(0, containerSize.height - Self.keyboardGap))
+    }
+
+    public var availableRect: CGRect {
+        let width = max(1, containerSize.width)
+        let height = max(1, containerSize.height - sanitizedKeyboardHeight - Self.keyboardGap)
+        return CGRect(x: 0, y: 0, width: width, height: height)
+    }
+
+    public var contentMaxSize: CGSize {
+        contentMaxSize(for: "default")
+    }
+
+    public func contentMaxSize(for kind: String) -> CGSize {
+        let available = availableRect
+        let maximumWidth = kind == "split"
+            ? available.width * Self.splitContentWidthRatio
+            : Self.maximumContentWidth
+        let width = min(
+            maximumWidth,
+            max(1, available.width - (Self.horizontalInset * 2))
+        )
+        let height = max(1, available.height - (Self.verticalInset * 2))
+        return CGSize(width: width, height: height)
+    }
+
+    public var isClampedByKeyboard: Bool {
+        sanitizedKeyboardHeight > 0
+    }
+
+    public func separatedFromKeyboard(contentFrame: CGRect) -> Bool {
+        let keyboardTop = max(0, containerSize.height - sanitizedKeyboardHeight)
+        return contentFrame.maxY <= keyboardTop - Self.keyboardGap + 0.5
+    }
+}
+
 public struct PackagedTimelineTrackpadSurfaceLayout: Equatable, Sendable {
     public static let specialAreaStrokeOpacity: CGFloat = 0.88
     public static let toolButtonSize: CGFloat = 28
@@ -132,5 +194,107 @@ public enum PackagedLandscapeEditingZoomWidgetMetrics {
         ) / buttonCount
         let heightDriven = slotSize.height - verticalInset * 2
         return max(minimumButtonSize, min(widthDriven, heightDriven))
+    }
+}
+
+public enum TouchWidgetDraftDismissTarget: Equatable, Sendable {
+    case silenceDraft
+    case subtitleSplitDraft
+    case none
+}
+
+/// UI-free priority for the touch widget's transient draft dismiss overlay.
+public enum TouchWidgetDraftDismissPolicy {
+    public static func showsSilenceDraftDismissOverlay(
+        hasSilencePlayheadAddDraft: Bool
+    ) -> Bool {
+        hasSilencePlayheadAddDraft
+    }
+
+    public static func dismissTarget(
+        hasSilencePlayheadAddDraft: Bool,
+        hasSubtitleSplitDraft: Bool
+    ) -> TouchWidgetDraftDismissTarget {
+        if hasSilencePlayheadAddDraft {
+            return .silenceDraft
+        }
+        if hasSubtitleSplitDraft {
+            return .subtitleSplitDraft
+        }
+        return .none
+    }
+}
+
+public enum TouchWidgetTrackpadSpecialMode: Equatable, Sendable {
+    case playback
+    case script(isRecording: Bool)
+}
+
+/// UI-free control-column placement and sizing decisions. The app adapter
+/// translates app-owned orientation and settings enums into primitive inputs.
+public enum TouchWidgetTrackpadControlColumnPolicy {
+    public static func usesFloatingPortraitControlColumn(
+        isPortrait: Bool,
+        keepsTouchWidgetVisibleDuringEditing: Bool
+    ) -> Bool {
+        isPortrait || keepsTouchWidgetVisibleDuringEditing
+    }
+
+    public static func speechPanelWidth(
+        specialAreaWidth: CGFloat,
+        mainTrackpadWidth: CGFloat
+    ) -> CGFloat {
+        min(
+            max(specialAreaWidth, 170),
+            max(120, mainTrackpadWidth - specialAreaWidth - 10)
+        )
+    }
+
+    public static func specialMode(
+        isVoiceScriptStyleMode: Bool,
+        isVoiceSessionRecording: Bool
+    ) -> TouchWidgetTrackpadSpecialMode {
+        isVoiceScriptStyleMode
+            ? .script(isRecording: isVoiceSessionRecording)
+            : .playback
+    }
+
+    public static func showsControlColumnOnLeft(
+        toolColumnIsLeft: Bool,
+        forceRightForLandscapeTextEditing: Bool = false
+    ) -> Bool {
+        !forceRightForLandscapeTextEditing && toolColumnIsLeft
+    }
+}
+
+/// UI-free visibility and enablement decisions for the touch widget's Voice
+/// surface. The app adapter maps its speech-session enum to the optional Bool.
+public enum TouchWidgetTrackpadVoiceSurfacePolicy {
+    public static func isSpecialAreaPopupVisible(
+        voiceScriptIsActive: Bool,
+        hasVoiceSpeechSession: Bool,
+        isVoiceInputPanelVisible: Bool
+    ) -> Bool {
+        voiceScriptIsActive || hasVoiceSpeechSession || isVoiceInputPanelVisible
+    }
+
+    public static func specialAreaRemainsEnabled(
+        isTouchWidgetPopupPresented: Bool,
+        isSpecialAreaPopupVisible: Bool
+    ) -> Bool {
+        !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
+    }
+
+    public static func isVoiceSessionRecording(
+        isSpeechSessionActive: Bool?,
+        hasVoiceScriptRecordingSegment: Bool
+    ) -> Bool {
+        isSpeechSessionActive ?? hasVoiceScriptRecordingSegment
+    }
+
+    public static func showsSpeechPanel(
+        hasVoiceSpeechSession: Bool
+    ) -> Bool {
+        hasVoiceSpeechSession
     }
 }

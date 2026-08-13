@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import TaptionCoreEngine
 
 nonisolated enum TrackpadSpecialTouchAreaStyle {
     /// Owner: the special touch widget reads as a rounded card.
@@ -1074,33 +1075,49 @@ nonisolated struct TimelineTrackpadVoiceSurfacePolicy {
         hasVoiceSpeechSession: Bool,
         isVoiceInputPanelVisible: Bool
     ) -> Bool {
-        voiceScriptIsActive || hasVoiceSpeechSession || isVoiceInputPanelVisible
+        TaptionCoreEngine.TouchWidgetTrackpadVoiceSurfacePolicy
+            .isSpecialAreaPopupVisible(
+                voiceScriptIsActive: voiceScriptIsActive,
+                hasVoiceSpeechSession: hasVoiceSpeechSession,
+                isVoiceInputPanelVisible: isVoiceInputPanelVisible
+            )
     }
 
     nonisolated static func specialAreaRemainsEnabled(
         isTouchWidgetPopupPresented: Bool,
         isSpecialAreaPopupVisible: Bool
     ) -> Bool {
-        !isTouchWidgetPopupPresented || isSpecialAreaPopupVisible
+        TaptionCoreEngine.TouchWidgetTrackpadVoiceSurfacePolicy
+            .specialAreaRemainsEnabled(
+                isTouchWidgetPopupPresented: isTouchWidgetPopupPresented,
+                isSpecialAreaPopupVisible: isSpecialAreaPopupVisible
+            )
     }
 
     nonisolated static func isVoiceSessionRecording(
         speechSessionPhase: VoiceSegmentSpeechInputPhase?,
         hasVoiceScriptRecordingSegment: Bool
     ) -> Bool {
-        if let speechSessionPhase {
-            switch speechSessionPhase {
-            case .requestingPermissions, .listening, .finalizing:
-                return true
-            case .ready, .review, .failed:
-                return false
-            }
+        let isSpeechSessionActive: Bool?
+        switch speechSessionPhase {
+        case .requestingPermissions, .listening, .finalizing:
+            isSpeechSessionActive = true
+        case .ready, .review, .failed:
+            isSpeechSessionActive = false
+        case nil:
+            isSpeechSessionActive = nil
         }
-        return hasVoiceScriptRecordingSegment
+        return TaptionCoreEngine.TouchWidgetTrackpadVoiceSurfacePolicy
+            .isVoiceSessionRecording(
+                isSpeechSessionActive: isSpeechSessionActive,
+                hasVoiceScriptRecordingSegment: hasVoiceScriptRecordingSegment
+            )
     }
 
     nonisolated static func showsSpeechPanel(hasVoiceSpeechSession: Bool) -> Bool {
-        hasVoiceSpeechSession
+        TaptionCoreEngine.TouchWidgetTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+            hasVoiceSpeechSession: hasVoiceSpeechSession
+        )
     }
 }
 
@@ -1157,20 +1174,24 @@ nonisolated enum TouchWidgetDraftDismissTarget: Equatable, Sendable {
 
 nonisolated struct TouchWidgetDraftDismissPolicy {
     nonisolated static func showsSilenceDraftDismissOverlay(hasSilencePlayheadAddDraft: Bool) -> Bool {
-        hasSilencePlayheadAddDraft
+        TaptionCoreEngine.TouchWidgetDraftDismissPolicy
+            .showsSilenceDraftDismissOverlay(
+                hasSilencePlayheadAddDraft: hasSilencePlayheadAddDraft
+            )
     }
 
     nonisolated static func dismissTarget(
         hasSilencePlayheadAddDraft: Bool,
         hasSubtitleSplitDraft: Bool
     ) -> TouchWidgetDraftDismissTarget {
-        if hasSilencePlayheadAddDraft {
-            return .silenceDraft
+        switch TaptionCoreEngine.TouchWidgetDraftDismissPolicy.dismissTarget(
+            hasSilencePlayheadAddDraft: hasSilencePlayheadAddDraft,
+            hasSubtitleSplitDraft: hasSubtitleSplitDraft
+        ) {
+        case .silenceDraft: .silenceDraft
+        case .subtitleSplitDraft: .subtitleSplitDraft
+        case .none: .none
         }
-        if hasSubtitleSplitDraft {
-            return .subtitleSplitDraft
-        }
-        return .none
     }
 }
 
@@ -1179,21 +1200,19 @@ nonisolated struct TimelineTrackpadControlColumnPolicy {
         editorUIMode: EditorUIMode?,
         keepsTouchWidgetVisibleDuringEditing: Bool
     ) -> Bool {
-        editorUIMode?.isPortrait == true
-            || keepsTouchWidgetVisibleDuringEditing
+        TouchWidgetTrackpadControlColumnPolicy.usesFloatingPortraitControlColumn(
+            isPortrait: editorUIMode?.isPortrait == true,
+            keepsTouchWidgetVisibleDuringEditing: keepsTouchWidgetVisibleDuringEditing
+        )
     }
 
     nonisolated static func speechPanelWidth(
         specialAreaWidth: CGFloat,
         mainTrackpadWidth: CGFloat
     ) -> CGFloat {
-        // Owner batch 2026-08-04 #6: the panel now sits opposite the special
-        // control column, so its width must also leave that column's span
-        // free — clamping only against the full trackpad width let a wide
-        // panel still reach under the column on narrow layouts.
-        min(
-            max(specialAreaWidth, 170),
-            max(120, mainTrackpadWidth - specialAreaWidth - 10)
+        TouchWidgetTrackpadControlColumnPolicy.speechPanelWidth(
+            specialAreaWidth: specialAreaWidth,
+            mainTrackpadWidth: mainTrackpadWidth
         )
     }
 
@@ -1201,19 +1220,23 @@ nonisolated struct TimelineTrackpadControlColumnPolicy {
         isVoiceScriptStyleMode: Bool,
         isVoiceSessionRecording: Bool
     ) -> TrackpadSpecialTouchMode {
-        isVoiceScriptStyleMode
-            ? .script(isRecording: isVoiceSessionRecording)
-            : .playback
+        switch TouchWidgetTrackpadControlColumnPolicy.specialMode(
+            isVoiceScriptStyleMode: isVoiceScriptStyleMode,
+            isVoiceSessionRecording: isVoiceSessionRecording
+        ) {
+        case .playback: .playback
+        case let .script(isRecording): .script(isRecording: isRecording)
+        }
     }
 
     nonisolated static func showsControlColumnOnLeft(
         toolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide,
         forceRightForLandscapeTextEditing: Bool = false
     ) -> Bool {
-        if forceRightForLandscapeTextEditing {
-            return false
-        }
-        return toolColumnSide == .left
+        TouchWidgetTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+            toolColumnIsLeft: toolColumnSide == .left,
+            forceRightForLandscapeTextEditing: forceRightForLandscapeTextEditing
+        )
     }
 
 }

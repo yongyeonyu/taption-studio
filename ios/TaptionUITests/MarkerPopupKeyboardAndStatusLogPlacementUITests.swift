@@ -5,8 +5,8 @@ import XCTest
 ///
 /// 1. "편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘" — the Marker
 ///    & Memo card must sit fully ABOVE the software keyboard while its memo
-///    field is focused. One-finger touch-widget double tap is reserved for the
-///    transport I action, so this proof enters through the touch widget's
+///    field is focused. One-finger touch-widget double tap owns fast search,
+///    so this proof enters through the touch widget's
 ///    dedicated marker/memo key.
 /// 2. "하단 로그를 원래 있던 메뉴 부분 가운데 아래로 이동" — the status log strip is
 ///    back inside the bottom-menu band, horizontally centered and anchored to
@@ -24,7 +24,7 @@ final class MarkerPopupKeyboardAndStatusLogPlacementUITests: XCTestCase {
         let app = launchEditorFixture()
         waitForEditorReady(app)
 
-        // One-finger touch-widget double tap is the transport I action. Enter
+        // One-finger touch-widget double tap owns fast search. Enter
         // marker editing through the dedicated marker/memo key instead.
         let markerMemoKeys = app.descendants(matching: .any).matching(
             identifier: "button.trackpad.special.marker_memo"

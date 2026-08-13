@@ -241,10 +241,10 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let moved = try Self.slice(
             surface,
             from: "override func touchesMoved(",
-            to: "// PencilInputPolicy arms mid-gesture"
+            to: "override func touchesEnded("
         )
         #expect(moved.contains("if suppressedTouchSequence == .doubleTap {"))
-        #expect(moved.contains("handleShuttleMove(touches)"))
+        #expect(moved.contains("handleShuttleMove(editingTouches)"))
         #expect(moved.contains("return"))
         let doubleTap = try Self.slice(
             surface,
@@ -354,7 +354,9 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         controller.update(displacement: twoXDisplacement)
         #expect(controller.rate == 2)
         #expect(audio.rateCommands.map(\.rate) == [2])
-        #expect(audio.rateCommands.last?.frame == 100)
+        // Engagement publishes one exact visible frame before the input
+        // callback returns, and audio starts from that same frame.
+        #expect(audio.rateCommands.last?.frame == 101)
         #expect(audio.rateCommands.last?.fps == 30)
 
         // A 240 Hz tick storm at an unchanged speed must not re-issue anything.
@@ -407,13 +409,16 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let twoXDisplacement = TrackpadShuttleGesturePolicy.engagementDeadZone
             + TrackpadShuttleGesturePolicy.stepBandWidth * 2.5
         controller.update(displacement: twoXDisplacement)
-        #expect(audio.rateCommands.map(\.rate) == [2])
+        // The synchronous engagement frame reaches the timeline end, so the
+        // audio must remain parked instead of starting and immediately
+        // issuing a second stop command.
+        #expect(audio.rateCommands.isEmpty)
         // Runs into the last frame and stays there.
         for _ in 0..<60 {
             controller.tickForTesting(deltaTime: 1.0 / 60.0)
         }
         #expect(controller.frame == 99)
-        #expect(audio.rateCommands.map(\.rate) == [2, 0])
+        #expect(audio.rateCommands.isEmpty)
         _ = controller.end()
     }
 

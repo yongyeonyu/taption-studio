@@ -216,19 +216,86 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
         #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)
         #expect(VideoVolumeSliderLayoutMetrics.interactionExclusionWidth == 44)
-        #expect(VideoVolumeSliderLayoutMetrics.trailingControlCenterInset == 22)
-        #expect(
-            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 44) == 0
+        let containerWidth: CGFloat = 600
+        let videoMaxX: CGFloat = 520
+        let centerInset = VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
+            containerWidth: containerWidth,
+            videoMaxX: videoMaxX
         )
         #expect(
-            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 30) == 7
+            VideoVolumeSliderLayoutMetrics.trailingMarginWidth(
+                containerWidth: containerWidth,
+                videoMaxX: videoMaxX
+            ) == 80
+        )
+        #expect(centerInset == 40)
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingPadding(
+                forHitTargetSize: 44,
+                controlCenterInset: centerInset
+            ) == 18
         )
         #expect(
-            VideoVolumeSliderLayoutMetrics.trailingPadding(forHitTargetSize: 28) == 8
+            VideoVolumeSliderLayoutMetrics.trailingPadding(
+                forHitTargetSize: 30,
+                controlCenterInset: centerInset
+            ) == 25
+        )
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingPadding(
+                forHitTargetSize: 28,
+                controlCenterInset: centerInset
+            ) == 26
         )
         #expect(
             VideoVolumeSliderLayoutMetrics.trackHeight(compact: false)
                 > VideoVolumeSliderLayoutMetrics.trackHeight(compact: true)
+        )
+    }
+
+    @Test func videoSideWidgetsShareTheLiveTrailingMarginMidpointAtEveryWidth() {
+        for (containerWidth, videoMaxX) in [
+            (CGFloat(600), CGFloat(520)),
+            (CGFloat(1_024), CGFloat(864)),
+            (CGFloat(1_366), CGFloat(1_126))
+        ] {
+            let marginWidth = VideoVolumeSliderLayoutMetrics.trailingMarginWidth(
+                containerWidth: containerWidth,
+                videoMaxX: videoMaxX
+            )
+            let centerInset = VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
+                containerWidth: containerWidth,
+                videoMaxX: videoMaxX
+            )
+            let expectedCenterX = videoMaxX + marginWidth / 2
+
+            for hitTargetSize in [CGFloat(28), CGFloat(30), CGFloat(44)] {
+                let padding = VideoVolumeSliderLayoutMetrics.trailingPadding(
+                    forHitTargetSize: hitTargetSize,
+                    controlCenterInset: centerInset
+                )
+                let actualCenterX = containerWidth - padding - hitTargetSize / 2
+                #expect(actualCenterX == expectedCenterX)
+            }
+        }
+
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
+                containerWidth: 320,
+                videoMaxX: 310
+            ) == 5
+        )
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingPadding(
+                forHitTargetSize: 44,
+                controlCenterInset: 5
+            ) == -17
+        )
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
+                containerWidth: 320,
+                videoMaxX: 320
+            ) == 22
         )
     }
 
@@ -242,12 +309,11 @@ struct VideoPlayerPanelViewportPolicyTests {
             panel.components(separatedBy: "VideoVolumeSliderLayoutMetrics.trailingPadding(")
                 .count >= 3
         )
-        #expect(primaryWidgets.contains(
-            "VideoVolumeSliderLayoutMetrics.trailingPadding("
-        ))
-        #expect(primaryWidgets.contains(
-            "forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize"
-        ))
+        #expect(panel.contains("videoMaxX: safeVideoRect.maxX"))
+        #expect(panel.contains("showsContextHelpBadge"))
+        #expect(panel.contains("forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize"))
+        #expect(primaryWidgets.contains("showsContextHelpBadge: showsContextHelpBadge"))
+        #expect(!primaryWidgets.contains(".overlay(alignment: .topTrailing)"))
     }
 
     @Test func canvasAndAdjustControlsCenterInsideTheTopChromeRail() throws {

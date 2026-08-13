@@ -1502,69 +1502,77 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         attachFailureContext(app, step: "rail-final-state")
     }
 
-    /// A completed one-finger double tap on the touch widget owns the same
-    /// boundary-alignment command as the transport rail's I button. This uses
-    /// the real UIKit touch surface and verifies the visible subtitle boundary,
-    /// not only the packaged tap classifier or source wiring.
+    /// The second touch of a one-finger double tap may be held and dragged to
+    /// run fast shuttle search. A plain released pair no longer runs transport I.
     @MainActor
-    func testTouchWidgetOneFingerDoubleTapRunsTransportIAlignment() throws {
+    func testTouchWidgetHeldDoubleTapRunsFastSearch() throws {
         let app = launchFixture(
             extraEnvironment: [
                 "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
-                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt")
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt"),
+                "TAPTION_XCUI_TRACKPAD_DOUBLE_TAP_INTERVAL": "0.60",
+                "TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED": "1"
             ]
         )
         waitForEditorReady(app)
 
-        movePlayheadAndSelectSecondRow(app)
-        zoomToTriangleScale(app)
-        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
-        XCTAssertTrue(
-            nextFrame.waitForExistence(timeout: 8),
-            "Harness precondition unmet — next-frame control missing"
+        let playheadFrameBefore = try XCTUnwrap(
+            currentPlayheadFrame(app),
+            "Harness precondition unmet — playhead frame missing"
         )
-        for _ in 0..<4 { nextFrame.tap() }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-
-        let endHandleBefore = boundaryHandle(app, edge: "end")
-        let startHandleBefore = boundaryHandle(app, edge: "start")
-        let endXBefore = endHandleBefore.exists ? endHandleBefore.frame.midX : .nan
-        let startXBefore = startHandleBefore.exists ? startHandleBefore.frame.midX : .nan
-        XCTAssertTrue(
-            endXBefore.isFinite || startXBefore.isFinite,
-            "Harness precondition unmet — no boundary handle visible before the touch-widget double tap"
-        )
-        let playheadFrameBefore = currentPlayheadFrame(app)
 
         let trackpad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
         XCTAssertTrue(
             trackpad.waitForExistence(timeout: 8),
             "Harness precondition unmet — trackpad.timeline missing"
         )
-        trackpad.coordinate(
+        let start = trackpad.coordinate(
             withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
-        ).doubleTap()
-
-        let boundaryMoved = waitForHarnessCondition(timeout: 5) {
-            let endNow = self.boundaryHandle(app, edge: "end")
-            let startNow = self.boundaryHandle(app, edge: "start")
-            let endMoved = endNow.exists && endXBefore.isFinite
-                && abs(endNow.frame.midX - endXBefore) > 2
-            let startMoved = startNow.exists && startXBefore.isFinite
-                && abs(startNow.frame.midX - startXBefore) > 2
-            return endMoved || startMoved
+        )
+        // A short `press` is cancelled by XCUITest on this runtime, which cannot
+        // arm the first completed-tap candidate. Use a real completed tap, then
+        // keep the second contact down after its drag so the fast-search display
+        // clock has time to publish before the release commit.
+        func performFastSearch(toward normalizedX: CGFloat) {
+            let finish = trackpad.coordinate(
+                withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.5)
+            )
+            start.tap()
+            start.press(
+                forDuration: 0.08,
+                thenDragTo: finish,
+                withVelocity: .slow,
+                thenHoldForDuration: 0.20
+            )
         }
-        if !boundaryMoved.satisfied {
-            attachFailureContext(app, step: "touch-widget-double-tap-I")
+
+        performFastSearch(toward: 0.90)
+
+        var playheadMoved = waitForHarnessCondition(timeout: 2) {
+            guard let currentFrame = self.currentPlayheadFrame(app) else {
+                return false
+            }
+            return currentFrame != playheadFrameBefore
+        }
+        // Direction inversion is a persisted owner setting and defaults to
+        // true. At frame zero, one physical direction therefore clamps at the
+        // boundary. Exercise the opposite direction instead of changing the
+        // user's setting merely to make the automation fixture move.
+        if !playheadMoved.satisfied {
+            performFastSearch(toward: 0.10)
+            playheadMoved = waitForHarnessCondition(timeout: 5) {
+                guard let currentFrame = self.currentPlayheadFrame(app) else {
+                    return false
+                }
+                return currentFrame != playheadFrameBefore
+            }
+        }
+        if !playheadMoved.satisfied {
+            attachFailureContext(app, step: "touch-widget-held-double-tap-fast-search")
         }
         XCTAssertTrue(
-            boundaryMoved.satisfied,
-            "One-finger touch-widget double tap did not run the transport I boundary alignment"
-        )
-        XCTAssertEqual(
-            currentPlayheadFrame(app),
-            playheadFrameBefore,
-            "I alignment must move the subtitle boundary without moving the playhead"
+            playheadMoved.satisfied,
+            "Held one-finger double tap did not move the playhead through fast search"
         )
         XCTAssertFalse(
             app.descendants(matching: .any)["popup.playhead_knob_action"].firstMatch.exists,

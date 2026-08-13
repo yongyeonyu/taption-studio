@@ -25,9 +25,9 @@ public enum TouchWidgetTrackpadTapPolicy {
     public static let twoFingerTapMaximumCentroidTravel: CGFloat = 10
     public static let twoFingerTapMaximumDistanceDelta: CGFloat = 8
 
-    /// A simple completed one-finger double tap owns the transport `I`
-    /// alignment. A cancelled gesture or a held double-tap shuttle owns no tap
-    /// action.
+    /// A completed double tap may still perform a presentation-scoped action
+    /// such as split confirmation or opening the highlighted Home item. Once
+    /// its held horizontal tail engages fast search, it owns no tap action.
     public static func completesSingleFingerDoubleTapAction(
         recognizesTap: Bool,
         didEngageShuttle: Bool
@@ -104,17 +104,16 @@ public enum TouchWidgetTrackpadTapPolicy {
     }
 }
 
-/// A stationary one-finger hold owns the touch widget's shuttle. A simple
-/// double tap remains the discrete transport `I` command, so the two actions
-/// no longer arbitrate the same second tap.
+/// A stationary one-finger hold enters frame-exact slow search. Fast shuttle
+/// search belongs to the held horizontal tail of a double tap.
 public enum TouchWidgetTrackpadLongPressPolicy {
-    public static let shuttleActivationDuration: TimeInterval = 0.18
+    public static let slowSearchActivationDuration: TimeInterval = 0.18
     public static let maximumStationaryTravel: CGFloat = 12
 
-    public static func shouldBeginShuttle(
+    public static func shouldBeginSlowSearch(
         elapsedTime: TimeInterval,
         travelDistanceSquared: CGFloat,
-        activationDuration: TimeInterval = Self.shuttleActivationDuration,
+        activationDuration: TimeInterval = Self.slowSearchActivationDuration,
         maximumStationaryTravel: CGFloat = Self.maximumStationaryTravel
     ) -> Bool {
         guard elapsedTime.isFinite,
@@ -124,6 +123,23 @@ public enum TouchWidgetTrackpadLongPressPolicy {
         }
         return travelDistanceSquared
             <= maximumStationaryTravel * maximumStationaryTravel
+    }
+
+    /// Compatibility spelling retained for existing source clients. The
+    /// threshold now admits slow search, not shuttle playback.
+    @available(*, deprecated, renamed: "shouldBeginSlowSearch")
+    public static func shouldBeginShuttle(
+        elapsedTime: TimeInterval,
+        travelDistanceSquared: CGFloat,
+        activationDuration: TimeInterval = Self.slowSearchActivationDuration,
+        maximumStationaryTravel: CGFloat = Self.maximumStationaryTravel
+    ) -> Bool {
+        shouldBeginSlowSearch(
+            elapsedTime: elapsedTime,
+            travelDistanceSquared: travelDistanceSquared,
+            activationDuration: activationDuration,
+            maximumStationaryTravel: maximumStationaryTravel
+        )
     }
 }
 
@@ -322,19 +338,27 @@ public enum TouchWidgetTrackpadPanPolicy {
 
     public static func viewportX(
         forTouchX touchX: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        isInverted: Bool = false
     ) -> CGFloat {
-        max(0, min(max(0, viewportWidth), touchX))
+        _ = isInverted
+        let resolvedWidth = max(0, viewportWidth)
+        return max(0, min(resolvedWidth, touchX))
     }
 
     public static func viewportX(
         forTouchX touchX: CGFloat,
         touchWidth: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        isInverted: Bool = false
     ) -> CGFloat {
+        _ = isInverted
         let scaledTouchX = max(0, min(max(1, touchWidth), touchX))
             * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
-        return viewportX(forTouchX: scaledTouchX, viewportWidth: viewportWidth)
+        return viewportX(
+            forTouchX: scaledTouchX,
+            viewportWidth: viewportWidth
+        )
     }
 
     private static func viewportScale(
@@ -422,5 +446,92 @@ public enum TouchWidgetTrackpadShuttlePolicy {
         currentSignedStep: Int
     ) -> Bool {
         previousSignedStep != currentSignedStep
+    }
+
+    /// Fast search must publish visible movement in the input callback that
+    /// first crosses the engagement dead zone. The display clock continues
+    /// from this single exact frame; later speed-step changes do not add jumps.
+    public static func immediateEngagementFrameAdvance(
+        previousSignedStep: Int,
+        currentSignedStep: Int
+    ) -> Int {
+        guard previousSignedStep == 0, currentSignedStep != 0 else { return 0 }
+        return currentSignedStep < 0 ? -1 : 1
+    }
+}
+
+/// Package-owned numeric policy for the held slow-search mode. Persistence of
+/// the selected rate and visual labels remain in the app adapter.
+public enum TouchWidgetTrackpadPreciseScrubPolicy {
+    public static let rates: [CGFloat] = [
+        0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1
+    ]
+    public static let defaultRate: CGFloat = 0.5
+
+    public static func normalizedRate(_ rate: CGFloat) -> CGFloat {
+        rates.min(by: { abs($0 - rate) < abs($1 - rate) }) ?? defaultRate
+    }
+
+    public static func pointsPerFrame(base: CGFloat, rate: CGFloat) -> CGFloat {
+        let resolvedRate = max(rates.first ?? 0.1, min(1, rate))
+        return base / resolvedRate
+    }
+
+    public static func label(for rate: CGFloat) -> String {
+        String(format: "x%.1f", Double(max(rates.first ?? 0.1, min(1, rate))))
+    }
+
+    public static func cornerRadius(for rate: CGFloat, side: CGFloat) -> CGFloat {
+        switch rate {
+        case ..<0.35: 0
+        case ..<0.65: side * 0.18
+        case ..<0.95: side * 0.34
+        default: side / 2
+        }
+    }
+}
+
+/// Numeric audio admission for fast search. AVFoundation playback and pitch
+/// algorithm selection remain in the app adapter.
+public enum TouchWidgetTrackpadShuttleAudioRatePolicy {
+    public static let maximumAudibleRate =
+        TouchWidgetTrackpadShuttlePolicy.maximumRate
+    public static let supportedRateRange: ClosedRange<Double> =
+        (1.0 / 32.0)...32.0
+
+    public static func isAudible(shuttleRate: Double) -> Bool {
+        shuttleRate.isFinite
+            && shuttleRate > 0
+            && shuttleRate <= maximumAudibleRate
+            && supportedRateRange.contains(shuttleRate)
+    }
+
+    public static var audibleLadderSteps: [Double] {
+        TouchWidgetTrackpadShuttlePolicy.speedSteps.filter {
+            isAudible(shuttleRate: $0)
+        }
+    }
+
+    public static func playerRate(forShuttleRate shuttleRate: Double) -> Float {
+        guard isAudible(shuttleRate: shuttleRate) else { return 0 }
+        return Float(min(shuttleRate, TouchWidgetTrackpadShuttlePolicy.maximumRate))
+    }
+
+    public static var everyAudibleStepIsInsidePitchRange: Bool {
+        TouchWidgetTrackpadShuttlePolicy.speedSteps
+            .filter { $0 <= maximumAudibleRate }
+            .allSatisfy { isAudible(shuttleRate: $0) }
+    }
+
+    public static func effectiveRate(
+        shuttleRate: Double,
+        frame: Int,
+        totalFrames: Int
+    ) -> Double {
+        guard shuttleRate.isFinite else { return 0 }
+        let lastFrame = max(0, max(1, totalFrames) - 1)
+        if shuttleRate > 0, frame >= lastFrame { return 0 }
+        if shuttleRate < 0, frame <= 0 { return 0 }
+        return isAudible(shuttleRate: shuttleRate) ? shuttleRate : 0
     }
 }

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 /// Owner 668 (after using the shipped shuttle on device): "이거 재생도 같이 되면
 /// 좋을 듯" — the shuttle should be AUDIBLE, not just visual.
@@ -29,27 +30,29 @@ nonisolated enum TrackpadShuttleAudioPolicy {
     /// Now that every step is audible, high-speed intelligibility is a
     /// real-use concern handled by `pitchAlgorithm` below, not by narrowing
     /// this cutoff again.
-    static let maximumAudibleRate: Double = TrackpadShuttleGesturePolicy.maximumRate
+    static let maximumAudibleRate =
+        TouchWidgetTrackpadShuttleAudioRatePolicy.maximumAudibleRate
 
     /// Whether a shuttle rate can produce audio at all.
     ///
     /// Forward only: `AVPlayer` documents audio rendering for positive rates
     /// within the pitch algorithm's supported range and no audio for reverse.
     static func isAudible(shuttleRate: Double) -> Bool {
-        guard shuttleRate.isFinite, shuttleRate > 0 else { return false }
-        guard shuttleRate <= maximumAudibleRate else { return false }
-        return supportedRateRange.contains(shuttleRate)
+        TouchWidgetTrackpadShuttleAudioRatePolicy.isAudible(
+            shuttleRate: shuttleRate
+        )
     }
 
     /// Ladder steps that actually make sound, for reporting and tests.
     static var audibleLadderSteps: [Double] {
-        TrackpadShuttleGesturePolicy.speedSteps.filter { isAudible(shuttleRate: $0) }
+        TouchWidgetTrackpadShuttleAudioRatePolicy.audibleLadderSteps
     }
 
     /// Rate handed to the dedicated shuttle audio player. `0` parks it.
     static func playerRate(forShuttleRate shuttleRate: Double) -> Float {
-        guard isAudible(shuttleRate: shuttleRate) else { return 0 }
-        return Float(min(shuttleRate, TrackpadShuttleGesturePolicy.maximumRate))
+        TouchWidgetTrackpadShuttleAudioRatePolicy.playerRate(
+            forShuttleRate: shuttleRate
+        )
     }
 
     /// Pitch-corrected, speech-tuned, and cheap.
@@ -69,15 +72,14 @@ nonisolated enum TrackpadShuttleAudioPolicy {
 
     /// Documented envelope of the time-domain/spectral algorithms (1/32x...32x).
     /// Every step of the owner's ladder must sit inside it.
-    static let supportedRateRange: ClosedRange<Double> = (1.0 / 32.0)...32.0
+    static let supportedRateRange =
+        TouchWidgetTrackpadShuttleAudioRatePolicy.supportedRateRange
 
     /// Every step the cutoff admits must also be inside the algorithm's own
     /// range, so the cutoff — not an AVFoundation limit — is the only thing that
     /// ever silences a forward shuttle.
     static var everyAudibleStepIsInsidePitchRange: Bool {
-        TrackpadShuttleGesturePolicy.speedSteps
-            .filter { $0 <= maximumAudibleRate }
-            .allSatisfy { isAudible(shuttleRate: $0) }
+        TouchWidgetTrackpadShuttleAudioRatePolicy.everyAudibleStepIsInsidePitchRange
     }
 
     /// Audio rate for a shuttle that may be pinned against a timeline end.
@@ -90,10 +92,10 @@ nonisolated enum TrackpadShuttleAudioPolicy {
         frame: Int,
         totalFrames: Int
     ) -> Double {
-        guard shuttleRate.isFinite else { return 0 }
-        let lastFrame = max(0, max(1, totalFrames) - 1)
-        if shuttleRate > 0, frame >= lastFrame { return 0 }
-        if shuttleRate < 0, frame <= 0 { return 0 }
-        return isAudible(shuttleRate: shuttleRate) ? shuttleRate : 0
+        TouchWidgetTrackpadShuttleAudioRatePolicy.effectiveRate(
+            shuttleRate: shuttleRate,
+            frame: frame,
+            totalFrames: totalFrames
+        )
     }
 }

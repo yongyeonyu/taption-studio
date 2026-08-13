@@ -47,13 +47,26 @@ struct SubtitleBoundaryArrowLayoutPolicyTests {
     }
 
     @Test func subtitleTextSafeAreaStartsAfterBoundaryArrows() {
+        let segmentWidth: CGFloat = 160
+        let arrowInset: CGFloat = 6
+        let arrowWidth: CGFloat = 24
         let edgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
-            segmentWidth: 160,
-            arrowInset: 6,
-            arrowWidth: 24
+            segmentWidth: segmentWidth,
+            arrowInset: arrowInset,
+            arrowWidth: arrowWidth
+        )
+        let lineFrame = SubtitleSegmentBlockTextLayoutPolicy.lineFrame(
+            index: 0,
+            segmentWidth: segmentWidth,
+            fontSize: 15,
+            arrowInset: arrowInset,
+            arrowWidth: arrowWidth
         )
 
-        #expect(edgeInset == 30)
+        #expect(edgeInset == 42)
+        #expect(edgeInset - arrowInset - arrowWidth == arrowWidth / 2)
+        #expect(lineFrame.minX == edgeInset)
+        #expect(segmentWidth - lineFrame.maxX == edgeInset)
     }
 
     @Test func subtitleTextSafeAreaClampsInsideNarrowSegments() {

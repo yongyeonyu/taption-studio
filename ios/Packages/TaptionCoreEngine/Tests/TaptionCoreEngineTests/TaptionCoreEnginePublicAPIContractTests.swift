@@ -248,9 +248,134 @@ struct TaptionCoreEnginePublicAPIContractTests {
             ) == 75
         )
         #expect(
+            TouchWidgetTrackpadLongPressPolicy.shouldBeginSlowSearch(
+                elapsedTime: 0.18,
+                travelDistanceSquared: 0
+            )
+        )
+        #expect(
             TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
                 elapsedTime: 0.18,
                 travelDistanceSquared: 0
+            )
+        )
+        let singleFingerDecision: TouchWidgetTrackpadSingleFingerGestureDecision =
+            TouchWidgetTrackpadGesturePolicy.singleFingerDecision(
+                startPoint: .zero,
+                currentPoint: CGPoint(x: 1, y: 0),
+                elapsedTime: 0.18
+            )
+        #expect(singleFingerDecision == .preciseSearch)
+        let twoFingerTrace: TouchWidgetTrackpadTwoFingerDecisionTrace =
+            TouchWidgetTrackpadGesturePolicy.twoFingerDecisionTrace(
+                startCentroid: .zero,
+                currentCentroid: CGPoint(x: 0, y: 20),
+                startDistance: 100,
+                currentDistance: 100
+            )
+        let twoFingerDecision: TouchWidgetTrackpadTwoFingerGestureDecision =
+            twoFingerTrace.decision
+        #expect(twoFingerDecision == .slice)
+        let handleIntent: TouchWidgetPlayheadHandleDragIntent =
+            TouchWidgetTrackpadGesturePolicy.playheadHandleDragIntent(
+                translation: CGSize(width: 20, height: 0)
+            )
+        #expect(handleIntent == .preciseSearch)
+        let tapDecision: TouchWidgetTrackpadPresentationTapDecision =
+            TouchWidgetTrackpadGesturePolicy.presentationTapDecision(
+                presentationClaimsTaps: true,
+                contactDuration: 0.1,
+                secondsSinceScrubEnded: nil
+            )
+        #expect(tapDecision == .tapAction)
+        #expect(TouchWidgetTrackpadTapTiming.notObserved.decisionWindow > 0)
+        #expect(
+            TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: 24) == 1
+        )
+        #expect(
+            TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
+                previousSignedStep: 0,
+                currentSignedStep: 1
+            ) == 1
+        )
+        #expect(
+            TouchWidgetTrackpadPreciseScrubPolicy.pointsPerFrame(
+                base: 8,
+                rate: 0.5
+            ) == 16
+        )
+        #expect(
+            TouchWidgetTrackpadShuttleAudioRatePolicy.effectiveRate(
+                shuttleRate: 2,
+                frame: 10,
+                totalFrames: 100
+            ) == 2
+        )
+        #expect(
+            HomeRecentProjectTrackpadRouting.targetIndex(
+                anchorIndex: 1,
+                translationY: 32,
+                visibleEntryCount: 5
+            ) == 2
+        )
+        let popupState: PackagedTouchWidgetPopupInteractionState = .subtitleSplitPresented
+        let popupDestination: PackagedTouchWidgetTrackpadFrameDestination =
+            popupState.trackpadFrameDestination
+        let popupRoute: PackagedTouchWidgetTrackpadGestureRoute =
+            PackagedTouchWidgetTrackpadGestureRoute.resolve(
+                destination: popupDestination,
+                claimsSubtitleSplitHandle: false,
+                claimsHomeRecentList: false
+            )
+        #expect(popupRoute == .subtitleSplitDivider)
+        let touchSamples = TouchWidgetTrackpadMeasuredTouchPolicy.chronological([
+            .init(timestamp: 2, location: CGPoint(x: 2, y: 0)),
+            .init(timestamp: 1, location: CGPoint(x: 1, y: 0))
+        ])
+        let measuredSample: TouchWidgetTrackpadMeasuredTouchSample = touchSamples[0]
+        #expect(measuredSample.location.x == 1)
+        #expect(touchSamples.map(\.timestamp) == [1, 2])
+        var pinchTracker = TouchWidgetTrackpadPinchMotionTracker()
+        pinchTracker.reset(timestamp: 0)
+        pinchTracker.record(magnification: 0.70, timestamp: 0.1)
+        let pinchMetrics = pinchTracker.release(
+            magnification: 0.60,
+            timestamp: 0.15
+        )
+        let publicMetrics: TouchWidgetTrackpadPinchReleaseMetrics = pinchMetrics
+        let flingDestination: TouchWidgetTrackpadPinchFlingDestination =
+            TouchWidgetTrackpadPinchFlingPolicy.destination(for: publicMetrics)
+        #expect(flingDestination == .fitToView)
+        #expect(
+            TouchWidgetTrackpadPredictedTouchPolicy.previewPoint(
+                actual: .zero,
+                coalesced: CGPoint(x: 1, y: 0),
+                predicted: nil
+            ) == CGPoint(x: 1, y: 0)
+        )
+        let dismissTarget: TouchWidgetDraftDismissTarget =
+            TouchWidgetDraftDismissPolicy.dismissTarget(
+                hasSilencePlayheadAddDraft: false,
+                hasSubtitleSplitDraft: true
+            )
+        #expect(dismissTarget == .subtitleSplitDraft)
+        let specialMode: TouchWidgetTrackpadSpecialMode =
+            TouchWidgetTrackpadControlColumnPolicy.specialMode(
+                isVoiceScriptStyleMode: true,
+                isVoiceSessionRecording: false
+            )
+        #expect(specialMode == .script(isRecording: false))
+        #expect(
+            TouchWidgetTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: false,
+                hasVoiceSpeechSession: true,
+                isVoiceInputPanelVisible: false
+            )
+        )
+        #expect(
+            TouchWidgetTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                isSpeechSessionActive: nil,
+                hasVoiceScriptRecordingSegment: true
             )
         )
         #expect(
@@ -264,6 +389,13 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 totalSize: CGSize(width: 360, height: 240)
             ).mainTrackpadSize.width > 0
         )
+        let popupPlacement = PackagedTouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 1_024, height: 768),
+            keyboardHeight: 300
+        )
+        #expect(popupPlacement.availableRect.height == 460)
+        #expect(popupPlacement.contentMaxSize(for: "split").width > 0)
+        #expect(popupPlacement.separatedFromKeyboard(contentFrame: .zero))
         #expect(
             String(reflecting: WaveformRasterSafeWindowPolicy.self)
                 .contains("TaptionWaveformRuntime.WaveformRasterSafeWindowPolicy"),
@@ -356,7 +488,7 @@ struct TaptionCoreEnginePublicAPIContractTests {
             VideoFrameJumpTrackpadRouting.route(
                 presentation: TouchWidgetTrackpadPresentation.videoFrameJump,
                 input: .doubleTap
-            ) == VideoFrameJumpTrackpadRoute.confirmFrameJump
+            ) == VideoFrameJumpTrackpadRoute.shippedTrackpadContract
         )
         #expect(
             VideoFrameJumpTrackpadRouting.targetFrame(

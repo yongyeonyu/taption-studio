@@ -8,8 +8,8 @@ import Testing
 /// fixed-mapping frame detent.
 ///
 /// The first five suites are TRIPWIRES. The shuttle claims a previously
-/// discarded gesture tail on a surface that already owns pan, precise scrub,
-/// double-tap I alignment, slice, pinch and the window-level undo/redo taps. If any of
+/// held double-tap tail on a surface that already owns pan, precise scrub,
+/// presentation taps, slice, pinch and the window-level undo/redo taps. If any of
 /// those arbitration constants move, these fail before the behaviour ships.
 struct TrackpadShuttleAndFrameDetentTests {
 
@@ -66,9 +66,8 @@ struct TrackpadShuttleAndFrameDetentTests {
     }
 
     @Test func repositionAndShuttleCannotShareOneGesture() {
-        // Reposition is a 1s HOLD on the rail's play button; the shuttle is a
-        // stationary long press on the pad face. They are disjoint hit surfaces,
-        // and the pad action resolves well before the rail can reposition.
+        // Reposition is a 1s HOLD on the rail's play button; slow search is a
+        // stationary long press on the pad face. They are disjoint hit surfaces.
         #expect(
             TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
                 < WidgetRepositionGesturePolicy.activationHoldSeconds
@@ -81,9 +80,9 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
     }
 
-    // MARK: - Invariant 3: double-tap I alignment still works
+    // MARK: - Invariant 3: double-tap fast search
 
-    @Test func doubleTapIAlignmentSurvivesTheShuttle() {
+    @Test func doubleTapFastSearchKeepsTheTapArbitrationWindow() {
         #expect(TimelineTrackpadGesturePolicy.doubleTapInterval == 0.35)
         #expect(TimelineTrackpadGesturePolicy.doubleTapMaximumDistance == 24)
         #expect(TimelineTrackpadGesturePolicy.allowsDoubleTap(
@@ -101,8 +100,10 @@ struct TrackpadShuttleAndFrameDetentTests {
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
         #expect(source.contains(
-            "phase: \"cancelled\",\n            recognizesTap: false"
+            "phase: \"cancelled\",\n            recognizesTap: Self.xcuiCompletesCancelledTapCandidate"
         ))
+        #expect(source.contains("TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"))
+        #expect(source.contains("#if DEBUG"))
         #expect(source.contains(
             "phase: \"ended\",\n            recognizesTap: true"
         ))
@@ -127,6 +128,33 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(completion.contains(
             "if recognizesTap {\n            updateSingleTapCandidateIfNeeded()\n        } else {\n            cancelPendingSingleTapCandidate()"
         ))
+
+        let suppressedTeardownStart = try #require(
+            source.range(of: "private func finishSuppressedTap(")
+        )
+        let systemFallbackStart = try #require(
+            source.range(
+                of: "private func handleSystemDoubleTap(",
+                range: suppressedTeardownStart.upperBound..<source.endIndex
+            )
+        )
+        let nextFunction = try #require(
+            source.range(
+                of: "private func markMultiTouchInteractionTimestampIfNeeded(",
+                range: systemFallbackStart.upperBound..<source.endIndex
+            )
+        )
+        let suppressedTeardown = source[
+            suppressedTeardownStart.lowerBound..<systemFallbackStart.lowerBound
+        ]
+        let systemFallback = source[
+            systemFallbackStart.lowerBound..<nextFunction.lowerBound
+        ]
+        for terminalPath in [suppressedTeardown, systemFallback] {
+            #expect(terminalPath.contains("endKeyboardPreservingTouchIfNeeded()"))
+            #expect(terminalPath.contains("finishTouchLatencySequence(phase: phase)"))
+            #expect(terminalPath.contains("resetCurrentMultiFingerTapTracking()"))
+        }
     }
 
     @Test func twoFingerDoubleTapAlignsTheNearestSubtitleBoundary() throws {
@@ -165,7 +193,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(factory.contains("return onRedoSubtitleEdit()"))
     }
 
-    @Test func completedOneFingerDoubleTapUsesTheTransportIAlignmentPath() throws {
+    @Test func heldOneFingerDoubleTapUsesFastSearchAndNotTransportI() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         #expect(!surface.contains("scheduleSingleFingerMarkerHold"))
         #expect(!surface.contains("onLongPress"))
@@ -186,23 +214,24 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(surface.contains("onDoubleTap(location, timing)"))
 
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
-        // Owner (build 36, 슬라이스 모드): the split claim is now expressed by
-        // the dialog's own routing gate instead of a bare draft check, so the
-        // pad's double tap keeps exactly two meanings — 확인 while 자막 분할 is
-        // presented, I alignment everywhere else.
+        #expect(surface.contains("allowsDoubleTapFastSearch"))
+        #expect(surface.contains("TouchWidgetTrackpadShuttlePolicy.isEngaged("))
+        #expect(surface.contains("logTouchMode(\"fast_search\""))
+        #expect(surface.contains("self.beginPlayheadDragFromSingleFingerPending("))
+
+        // The split dialog keeps its scoped confirmation; ordinary double tap
+        // no longer routes to the transport I action.
         #expect(factory.contains(
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
         ))
         #expect(factory.contains("isSplitDialogPresented: pendingSubtitleSplitDraft != nil"))
         #expect(factory.contains("confirmPendingSubtitleSplitFromKeyboard()"))
-        #expect(factory.contains(
-            "requestTrackpadTabTiming(source: \"trackpad_one_finger_double_tap\")"
-        ))
+        #expect(!factory.contains("trackpad_one_finger_double_tap"))
     }
 
-    @Test func stationaryLongPressOwnsShuttleEngagement() {
+    @Test func stationaryLongPressOwnsSlowSearchEngagement() {
         #expect(
-            TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+            TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch(
                 elapsedTime: 0.18,
                 travelDistanceSquared: 0
             )
@@ -211,13 +240,13 @@ struct TrackpadShuttleAndFrameDetentTests {
             displacement: TrackpadShuttleGesturePolicy.engagementDeadZone
         ))
         #expect(
-            !TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+            !TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch(
                 elapsedTime: 0.17,
                 travelDistanceSquared: 0
             )
         )
         #expect(
-            !TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle(
+            !TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch(
                 elapsedTime: 0.18,
                 travelDistanceSquared:
                     TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone
@@ -227,20 +256,57 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
     }
 
-    @Test func touchSurfaceWiresLongPressShuttleAndEndsItExactlyOnce() throws {
+    @Test func touchSurfaceWiresLongPressSlowAndDoubleTapFastSearch() throws {
         let surface = try Self.sourceText(
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
         #expect(surface.contains("scheduleSingleFingerPlayheadHoldLock()"))
         #expect(surface.contains(
-            "TimelineTrackpadGesturePolicy.shouldBeginLongPressShuttle("
+            "TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch("
         ))
-        #expect(surface.contains("self.isShuttleActive = true"))
-        #expect(surface.contains("self.onShuttleBegan()"))
+        #expect(surface.contains("self.beginPlayheadDragFromSingleFingerPending("))
+        #expect(surface.contains("didDoubleTapShuttleEngage = true"))
+        #expect(surface.contains("onShuttleBegan(displacement)"))
         #expect(surface.contains("guard isShuttleActive else { return }"))
         #expect(surface.contains("onShuttleEnded()"))
         #expect(surface.contains("activeTouches.count <= 1"))
         #expect(surface.contains("endShuttleIfNeeded()"))
+    }
+
+    @Test func laterSecondFingerEndsFastSearchAndReentersTwoFingerArbitration() throws {
+        let surface = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        let beganStart = try #require(
+            surface.range(of: "override func touchesBegan(")
+        )
+        let beganEnd = try #require(
+            surface.range(
+                of: "override func touchesMoved(",
+                range: beganStart.upperBound..<surface.endIndex
+            )
+        )
+        let began = surface[beganStart.lowerBound..<beganEnd.lowerBound]
+        #expect(began.contains(
+            "suppressedTouchSequence == .doubleTap, activeTouches.count >= 2"
+        ))
+        #expect(began.contains("recordFastSearchCompletionIfNeeded()"))
+        #expect(began.contains("endShuttleIfNeeded()"))
+        #expect(began.contains("suppressedTouchSequence = .none"))
+        #expect(began.contains("beginModeIfNeeded()"))
+
+        let recognizerStart = try #require(
+            surface.range(of: "private func handleCompletedDoubleTapRecognizer(")
+        )
+        let recognizerEnd = try #require(
+            surface.range(
+                of: "func gestureRecognizer(",
+                range: recognizerStart.upperBound..<surface.endIndex
+            )
+        )
+        let recognizer = surface[recognizerStart.lowerBound..<recognizerEnd.lowerBound]
+        #expect(recognizer.contains("duplicatesCompletedFastSearch"))
+        #expect(recognizer.contains("guard !duplicatesCompletedFastSearch else { return }"))
     }
 
     // MARK: - Invariant 4/5: pan, precise scrub, slice, pinch arbitration
@@ -339,7 +405,7 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         // Removing the duplicate visual owner must not change touch
         // arbitration or the shuttle's playback lifecycle.
-        #expect(source.contains("onShuttleBegan()"))
+        #expect(source.contains("onShuttleBegan(displacement)"))
         #expect(source.contains("onShuttleChanged(displacement)"))
         #expect(source.contains("onShuttleEnded()"))
     }
@@ -428,7 +494,8 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(surface.contains("suppressesMultitouchRemainderUntilAllTouchesLift"))
         #expect(surface.contains("terminalMode == .pinch || terminalMode == .twoFingerSlice"))
         #expect(surface.contains("logTouchMode(\"multitouch_remainder_suppressed\""))
-        #expect(surface.contains("guard suppressedTouchSequence == .none,\n              !suppressesMultitouchRemainderUntilAllTouchesLift"))
+        #expect(surface.contains("guard !suppressesMultitouchRemainderUntilAllTouchesLift else"))
+        #expect(surface.contains("guard suppressedTouchSequence == .none else"))
         #expect(trackpad.contains("@State private var trackpadPinchAnchor"))
         #expect(trackpad.contains("projectFrame: anchor.projectFrame"))
         #expect(trackpad.contains("baseScale: anchor.baseScale"))
@@ -544,9 +611,10 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
         #expect(controller.rate == 6)
         #expect(detents == 1)
+        #expect(publishedFrames == [101])
 
         controller.tickForTesting(deltaTime: 1.0 / 60.0)
-        #expect(publishedFrames.count == 1)
+        #expect(publishedFrames.count == 2)
         let settledFrame = controller.frame
 
         let released = controller.end()
@@ -560,8 +628,27 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         // A tick that somehow arrives after release must publish nothing.
         controller.tickForTesting(deltaTime: 1.0 / 60.0)
-        #expect(publishedFrames.count == 1)
+        #expect(publishedFrames.count == 2)
         #expect(controller.frame == settledFrame)
+    }
+
+    @MainActor
+    @Test func fastSearchEngagementPublishesBeforeTheInputCallbackReturns() {
+        let controller = TrackpadShuttleController()
+        var publishedFrames: [Int] = []
+        controller.configure(
+            onAdvance: { publishedFrames.append($0) },
+            onDetent: {}
+        )
+        controller.begin(fromFrame: 20, fps: 30, totalFrames: 100)
+
+        controller.update(
+            displacement: TrackpadShuttleGesturePolicy.engagementDeadZone
+        )
+
+        #expect(publishedFrames == [21])
+        #expect(controller.frame == 21)
+        #expect(controller.end() == 21)
     }
 
     @MainActor

@@ -226,7 +226,7 @@ struct PackagedInteractionAndPresentationPoliciesTests {
 
     // MARK: - Touch-widget trackpad behavior
 
-    @Test func completedDoubleTapRunsI() {
+    @Test func completedDoubleTapRunsOnlyItsPresentationAction() {
         #expect(TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
             recognizesTap: true,
             didEngageShuttle: false
@@ -237,19 +237,188 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         ))
     }
 
-    @Test func stationaryLongPressBeginsShuttleWithoutClaimingDoubleTap() {
+    @Test func stationaryLongPressBeginsSlowSearchWithoutClaimingFastSearch() {
+        #expect(TouchWidgetTrackpadLongPressPolicy.shouldBeginSlowSearch(
+            elapsedTime: 0.18,
+            travelDistanceSquared: 4
+        ))
+        #expect(!TouchWidgetTrackpadLongPressPolicy.shouldBeginSlowSearch(
+            elapsedTime: 0.17,
+            travelDistanceSquared: 4
+        ))
+        #expect(!TouchWidgetTrackpadLongPressPolicy.shouldBeginSlowSearch(
+            elapsedTime: 0.30,
+            travelDistanceSquared: 13 * 13
+        ))
+        #expect(
+            TouchWidgetTrackpadGesturePolicy.singleFingerDecision(
+                startPoint: .zero,
+                currentPoint: CGPoint(x: 2, y: 0),
+                elapsedTime: 0.18
+            ) == .preciseSearch
+        )
         #expect(TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
             elapsedTime: 0.18,
             travelDistanceSquared: 4
         ))
-        #expect(!TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
-            elapsedTime: 0.17,
-            travelDistanceSquared: 4
+    }
+
+    @Test func heldDoubleTapDragBeginsFastSearchPastTheSlipZone() {
+        #expect(!TouchWidgetTrackpadShuttlePolicy.isEngaged(displacement: 23.99))
+        #expect(TouchWidgetTrackpadShuttlePolicy.isEngaged(displacement: 24))
+        #expect(TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: 24) == 1)
+        #expect(TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: -24) == -1)
+        #expect(TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
+            previousSignedStep: 0,
+            currentSignedStep: 1
+        ) == 1)
+        #expect(TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
+            previousSignedStep: 0,
+            currentSignedStep: -1
+        ) == -1)
+        #expect(TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
+            previousSignedStep: 1,
+            currentSignedStep: 2
+        ) == 0)
+        #expect(
+            TouchWidgetTrackpadShuttleAudioRatePolicy.effectiveRate(
+                shuttleRate: 2,
+                frame: 10,
+                totalFrames: 100
+            ) == 2
+        )
+    }
+
+    @Test func homeRecentRoutingLivesBesideTheOtherPresentationGates() {
+        let state = HomeRecentProjectTrackpadRouting.trackpadState(
+            isHomeRecentListVisible: true,
+            entryCount: 12,
+            highlightedIndex: 8
+        )
+        #expect(state == .init(highlightedIndex: 4, visibleEntryCount: 5))
+        #expect(
+            HomeRecentProjectTrackpadRouting.targetIndex(
+                anchorIndex: 1,
+                translationY: 32,
+                visibleEntryCount: 5
+            ) == 2
+        )
+    }
+
+    @Test func popupRoutingAndPlacementArePackageOwned() {
+        #expect(PackagedTouchWidgetPopupInteractionState.idle.allowsTrackpadGestures)
+        #expect(
+            PackagedTouchWidgetPopupInteractionState.subtitleSplitPresented
+                .trackpadFrameDestination == .subtitleSplitDivider
+        )
+        #expect(!PackagedTouchWidgetPopupInteractionState.popupPresented.allowsTrackpadGestures)
+        #expect(
+            PackagedTouchWidgetTrackpadGestureRoute.resolve(
+                destination: .subtitleSplitDivider,
+                claimsSubtitleSplitHandle: true,
+                claimsHomeRecentList: false,
+                claimsSubtitleSplitTapAction: true
+            ) == .subtitleSplitTapAction
+        )
+
+        let placement = PackagedTouchWidgetPopupPlacementPolicy(
+            containerSize: CGSize(width: 1_024, height: 768),
+            keyboardHeight: 300
+        )
+        #expect(placement.availableRect == CGRect(x: 0, y: 0, width: 1_024, height: 460))
+        #expect(placement.contentMaxSize.width == 420)
+        #expect(placement.contentMaxSize(for: "split").width == 450.56)
+        #expect(placement.isClampedByKeyboard)
+        #expect(placement.separatedFromKeyboard(
+            contentFrame: CGRect(x: 0, y: 0, width: 100, height: 450)
         ))
-        #expect(!TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
-            elapsedTime: 0.30,
-            travelDistanceSquared: 13 * 13
-        ))
+    }
+
+    @Test func measuredPinchAndGesturePoliciesArePackageOwned() {
+        let samples = TouchWidgetTrackpadMeasuredTouchPolicy.chronological([
+            .init(timestamp: 2, location: CGPoint(x: 2, y: 0)),
+            .init(timestamp: 1, location: CGPoint(x: 1, y: 0))
+        ])
+        #expect(samples.map(\.timestamp) == [1, 2])
+
+        var tracker = TouchWidgetTrackpadPinchMotionTracker()
+        tracker.reset(timestamp: 0)
+        tracker.record(magnification: 1.30, timestamp: 0.1)
+        let metrics = tracker.release(magnification: 1.40, timestamp: 0.15)
+        #expect(
+            TouchWidgetTrackpadPinchFlingPolicy.destination(for: metrics)
+                == .trianglePreset
+        )
+    }
+
+    @Test func draftDismissControlColumnAndVoiceSurfaceDecisionsArePackageOwned() {
+        #expect(
+            TouchWidgetDraftDismissPolicy.dismissTarget(
+                hasSilencePlayheadAddDraft: true,
+                hasSubtitleSplitDraft: true
+            ) == .silenceDraft
+        )
+        #expect(
+            TouchWidgetDraftDismissPolicy.dismissTarget(
+                hasSilencePlayheadAddDraft: false,
+                hasSubtitleSplitDraft: true
+            ) == .subtitleSplitDraft
+        )
+        #expect(
+            TouchWidgetTrackpadControlColumnPolicy
+                .usesFloatingPortraitControlColumn(
+                    isPortrait: true,
+                    keepsTouchWidgetVisibleDuringEditing: false
+                )
+        )
+        #expect(
+            TouchWidgetTrackpadControlColumnPolicy.specialMode(
+                isVoiceScriptStyleMode: true,
+                isVoiceSessionRecording: true
+            ) == .script(isRecording: true)
+        )
+        #expect(
+            TouchWidgetTrackpadControlColumnPolicy.speechPanelWidth(
+                specialAreaWidth: 80,
+                mainTrackpadWidth: 400
+            ) == 170
+        )
+        #expect(
+            !TouchWidgetTrackpadControlColumnPolicy.showsControlColumnOnLeft(
+                toolColumnIsLeft: true,
+                forceRightForLandscapeTextEditing: true
+            )
+        )
+        #expect(
+            TouchWidgetTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: false,
+                hasVoiceSpeechSession: true,
+                isVoiceInputPanelVisible: false
+            )
+        )
+        #expect(
+            !TouchWidgetTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+                isTouchWidgetPopupPresented: true,
+                isSpecialAreaPopupVisible: false
+            )
+        )
+        #expect(
+            TouchWidgetTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                isSpeechSessionActive: nil,
+                hasVoiceScriptRecordingSegment: true
+            )
+        )
+        #expect(
+            !TouchWidgetTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                isSpeechSessionActive: false,
+                hasVoiceScriptRecordingSegment: true
+            )
+        )
+        #expect(
+            TouchWidgetTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+                hasVoiceSpeechSession: true
+            )
+        )
     }
 
     @Test func secondTwoFingerTapAlignsBoundaryAndNeverCreatesMarker() {
@@ -398,7 +567,7 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         #expect(VideoFrameJumpTrackpadRouting.route(
             presentation: .videoFrameJump,
             input: .doubleTap
-        ) == .confirmFrameJump)
+        ) == .shippedTrackpadContract)
         // The split dialog outranks the popup, so the popup routes nothing.
         #expect(VideoFrameJumpTrackpadRouting.route(
             presentation: .subtitleSplit,

@@ -39,10 +39,7 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         isFrameJumpPopupPresented: Bool,
         input: TouchWidgetTrackpadInputKind
     ) -> VideoFrameJumpTrackpadRoute {
-        if input == .doubleTap {
-            return .shippedTrackpadContract
-        }
-        return TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
             isFrameJumpPopupPresented: isFrameJumpPopupPresented,
             input: input
         )
@@ -54,10 +51,7 @@ nonisolated enum VideoFrameJumpTrackpadRoutingPolicy {
         presentation: TouchWidgetTrackpadPresentation,
         input: TouchWidgetTrackpadInputKind
     ) -> VideoFrameJumpTrackpadRoute {
-        if input == .doubleTap {
-            return .shippedTrackpadContract
-        }
-        return TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
+        TaptionCoreEngine.VideoFrameJumpTrackpadRouting.route(
             presentation: presentation,
             input: input
         )

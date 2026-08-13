@@ -91,14 +91,30 @@ final class TrackpadShuttleController {
     func update(displacement: CGFloat) {
         guard isActive else { return }
         self.displacement = displacement.isFinite ? displacement : 0
+        let previousSignedStep = signedStep
         let nextSignedStep = TrackpadShuttleGesturePolicy.signedStep(
             forDisplacement: self.displacement
         )
         TimelinePlayheadKnobModeStore.shared.setShuttleRate(
             TrackpadShuttleGesturePolicy.rate(forDisplacement: self.displacement)
         )
+        let immediateAdvance = TrackpadShuttleGesturePolicy.immediateEngagementFrameAdvance(
+            previousSignedStep: previousSignedStep,
+            currentSignedStep: nextSignedStep
+        )
+        if immediateAdvance != 0 {
+            let nextFrame = TrackpadShuttleGesturePolicy.advancedFrame(
+                currentFrame: frame,
+                frameAdvance: immediateAdvance,
+                totalFrames: totalFrames
+            )
+            if nextFrame != frame {
+                frame = nextFrame
+                onAdvance?(nextFrame)
+            }
+        }
         guard TrackpadShuttleGesturePolicy.crossesDetent(
-            previousSignedStep: signedStep,
+            previousSignedStep: previousSignedStep,
             currentSignedStep: nextSignedStep
         ) else {
             return

@@ -291,7 +291,7 @@ struct TouchWidgetPopupRoutingTests {
             "shuttle",
             "single_tap",
             "double_tap",
-            "two_finger_tap",
+            "two_finger_boundary_alignment",
             "two_finger_slice",
             "pinch"
         ] {

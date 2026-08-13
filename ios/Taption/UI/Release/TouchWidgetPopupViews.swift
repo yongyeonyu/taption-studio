@@ -11,63 +11,6 @@ struct EditorTapDismissOverlay: View {
     }
 }
 
-struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
-    static let keyboardGap: CGFloat = 8
-    static let horizontalInset: CGFloat = 16
-    static let verticalInset: CGFloat = 8
-    static let maximumContentWidth: CGFloat = 420
-    static let splitContentWidthRatio: CGFloat = 0.44
-    static let keyboardReducedContainerRatio: CGFloat = 0.72
-
-    let containerSize: CGSize
-    let keyboardHeight: CGFloat
-
-    var treatsContainerAsAlreadyKeyboardReduced: Bool {
-        let height = max(0, containerSize.height)
-        guard height > 0, keyboardHeight > 0 else { return false }
-        return keyboardHeight >= height * Self.keyboardReducedContainerRatio
-    }
-
-    var sanitizedKeyboardHeight: CGFloat {
-        if treatsContainerAsAlreadyKeyboardReduced {
-            return 0
-        }
-        return min(max(0, keyboardHeight), max(0, containerSize.height - Self.keyboardGap))
-    }
-
-    var availableRect: CGRect {
-        let width = max(1, containerSize.width)
-        let height = max(1, containerSize.height - sanitizedKeyboardHeight - Self.keyboardGap)
-        return CGRect(x: 0, y: 0, width: width, height: height)
-    }
-
-    var contentMaxSize: CGSize {
-        contentMaxSize(for: "default")
-    }
-
-    func contentMaxSize(for kind: String) -> CGSize {
-        let available = availableRect
-        let maximumWidth = kind == "split"
-            ? available.width * Self.splitContentWidthRatio
-            : Self.maximumContentWidth
-        let width = min(
-            maximumWidth,
-            max(1, available.width - (Self.horizontalInset * 2))
-        )
-        let height = max(1, available.height - (Self.verticalInset * 2))
-        return CGSize(width: width, height: height)
-    }
-
-    var isClampedByKeyboard: Bool {
-        sanitizedKeyboardHeight > 0
-    }
-
-    func separatedFromKeyboard(contentFrame: CGRect) -> Bool {
-        let keyboardTop = max(0, containerSize.height - sanitizedKeyboardHeight)
-        return contentFrame.maxY <= keyboardTop - Self.keyboardGap + 0.5
-    }
-}
-
 extension View {
     /// Owner ("편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘"): the
     /// marker popups opened from the ruler and the playhead knob are laid out in

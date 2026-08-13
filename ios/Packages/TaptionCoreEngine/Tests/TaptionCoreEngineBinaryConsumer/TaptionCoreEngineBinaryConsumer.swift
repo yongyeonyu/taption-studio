@@ -42,9 +42,116 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         totalFrames: 100,
         followsPlaybackCentered: false
     )
+    _ = TouchWidgetTrackpadLongPressPolicy.shouldBeginSlowSearch(
+        elapsedTime: 0.18,
+        travelDistanceSquared: 0
+    )
     _ = TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle(
         elapsedTime: 0.18,
         travelDistanceSquared: 0
+    )
+    let singleFingerDecision: TouchWidgetTrackpadSingleFingerGestureDecision =
+        TouchWidgetTrackpadGesturePolicy.singleFingerDecision(
+        startPoint: .zero,
+        currentPoint: CGPoint(x: 1, y: 0),
+        elapsedTime: 0.18
+    )
+    _ = singleFingerDecision
+    let twoFingerTrace: TouchWidgetTrackpadTwoFingerDecisionTrace =
+        TouchWidgetTrackpadGesturePolicy.twoFingerDecisionTrace(
+            startCentroid: .zero,
+            currentCentroid: CGPoint(x: 0, y: 20),
+            startDistance: 100,
+            currentDistance: 100
+        )
+    let _: TouchWidgetTrackpadTwoFingerGestureDecision = twoFingerTrace.decision
+    let _: TouchWidgetPlayheadHandleDragIntent =
+        TouchWidgetTrackpadGesturePolicy.playheadHandleDragIntent(
+            translation: CGSize(width: 20, height: 0)
+        )
+    let _: TouchWidgetTrackpadPresentationTapDecision =
+        TouchWidgetTrackpadGesturePolicy.presentationTapDecision(
+            presentationClaimsTaps: true,
+            contactDuration: 0.1,
+            secondsSinceScrubEnded: nil
+        )
+    let _ = TouchWidgetTrackpadTapTiming.notObserved.decisionWindow
+    _ = TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: 24)
+    _ = TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
+        previousSignedStep: 0,
+        currentSignedStep: 1
+    )
+    _ = TouchWidgetTrackpadPreciseScrubPolicy.pointsPerFrame(base: 8, rate: 0.5)
+    _ = TouchWidgetTrackpadShuttleAudioRatePolicy.effectiveRate(
+        shuttleRate: 2,
+        frame: 10,
+        totalFrames: 100
+    )
+    _ = HomeRecentProjectTrackpadRouting.targetIndex(
+        anchorIndex: 1,
+        translationY: 32,
+        visibleEntryCount: 5
+    )
+    let popupState: PackagedTouchWidgetPopupInteractionState = .subtitleSplitPresented
+    let popupDestination: PackagedTouchWidgetTrackpadFrameDestination =
+        popupState.trackpadFrameDestination
+    let _: PackagedTouchWidgetTrackpadGestureRoute =
+        PackagedTouchWidgetTrackpadGestureRoute.resolve(
+            destination: popupDestination,
+            claimsSubtitleSplitHandle: false,
+            claimsHomeRecentList: false
+        )
+    _ = TouchWidgetTrackpadMeasuredTouchPolicy.chronological([
+        .init(timestamp: 1, location: .zero)
+    ])
+    let _: TouchWidgetTrackpadMeasuredTouchSample = .init(
+        timestamp: 1,
+        location: .zero
+    )
+    var pinchTracker = TouchWidgetTrackpadPinchMotionTracker()
+    pinchTracker.reset(timestamp: 0)
+    pinchTracker.record(magnification: 1.30, timestamp: 0.1)
+    let pinchMetrics = pinchTracker.release(
+        magnification: 1.40,
+        timestamp: 0.15
+    )
+    let _: TouchWidgetTrackpadPinchReleaseMetrics = pinchMetrics
+    let _: TouchWidgetTrackpadPinchFlingDestination =
+        TouchWidgetTrackpadPinchFlingPolicy.destination(for: pinchMetrics)
+    _ = TouchWidgetTrackpadPredictedTouchPolicy.previewPoint(
+        actual: .zero,
+        coalesced: CGPoint(x: 1, y: 0),
+        predicted: nil
+    )
+    let _: TouchWidgetDraftDismissTarget =
+        TouchWidgetDraftDismissPolicy.dismissTarget(
+            hasSilencePlayheadAddDraft: false,
+            hasSubtitleSplitDraft: true
+        )
+    let _: TouchWidgetTrackpadSpecialMode =
+        TouchWidgetTrackpadControlColumnPolicy.specialMode(
+            isVoiceScriptStyleMode: true,
+            isVoiceSessionRecording: false
+        )
+    _ = TouchWidgetTrackpadControlColumnPolicy.speechPanelWidth(
+        specialAreaWidth: 80,
+        mainTrackpadWidth: 400
+    )
+    _ = TouchWidgetTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+        voiceScriptIsActive: false,
+        hasVoiceSpeechSession: true,
+        isVoiceInputPanelVisible: false
+    )
+    _ = TouchWidgetTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+        isTouchWidgetPopupPresented: true,
+        isSpecialAreaPopupVisible: true
+    )
+    _ = TouchWidgetTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+        isSpeechSessionActive: nil,
+        hasVoiceScriptRecordingSegment: true
+    )
+    _ = TouchWidgetTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+        hasVoiceSpeechSession: true
     )
     _ = PackagedVideoCanvasCenterSnapPolicy.snap(
         candidate: CGPoint(x: 5, y: 5),
@@ -277,6 +384,13 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         scheduledPresentation: UUID(),
         presentedPresentation: nil
     )
+    let popupPlacement = PackagedTouchWidgetPopupPlacementPolicy(
+        containerSize: CGSize(width: 1_024, height: 768),
+        keyboardHeight: 300
+    )
+    _ = popupPlacement.availableRect
+    _ = popupPlacement.contentMaxSize(for: "split")
+    _ = popupPlacement.separatedFromKeyboard(contentFrame: .zero)
     let stageProbe = VideoSurfaceDragOwnershipGeometry.StageProbe(
         localPoint: CGPoint(x: 1, y: 1),
         bounds: CGRect(x: 0, y: 0, width: 10, height: 10),

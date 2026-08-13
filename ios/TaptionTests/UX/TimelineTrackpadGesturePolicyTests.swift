@@ -1,9 +1,160 @@
 import Foundation
 import CoreGraphics
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
 struct TimelineTrackpadGesturePolicyTests {
+    @Test func pinchFlingRequiresTravelTerminalVelocityAndDirectionInBothDirections() {
+        let travel = TimelineTrackpadPinchFlingPolicy.minimumCumulativeScaleTravel
+        let velocity = TimelineTrackpadPinchFlingPolicy.minimumTerminalScaleVelocity
+        for direction: CGFloat in [-1, 1] {
+            let magnification = 1 + direction * 0.28
+            let terminalVelocity = direction * velocity
+            let expected: TimelineTrackpadPinchFlingDestination = direction < 0
+                ? .fitToView
+                : .trianglePreset
+            #expect(TimelineTrackpadPinchFlingPolicy.destination(
+                for: TimelineTrackpadPinchReleaseMetrics(
+                    magnification: magnification,
+                    cumulativeScaleTravel: travel,
+                    terminalScaleVelocity: terminalVelocity,
+                    terminalDirectionIsConsistent: true
+                )
+            ) == expected)
+            #expect(TimelineTrackpadPinchFlingPolicy.destination(
+                for: TimelineTrackpadPinchReleaseMetrics(
+                    magnification: magnification,
+                    cumulativeScaleTravel: travel - 0.001,
+                    terminalScaleVelocity: terminalVelocity * 2,
+                    terminalDirectionIsConsistent: true
+                )
+            ) == .continuous)
+            #expect(TimelineTrackpadPinchFlingPolicy.destination(
+                for: TimelineTrackpadPinchReleaseMetrics(
+                    magnification: magnification,
+                    cumulativeScaleTravel: travel * 2,
+                    terminalScaleVelocity: direction * (velocity - 0.001),
+                    terminalDirectionIsConsistent: true
+                )
+            ) == .continuous)
+            #expect(TimelineTrackpadPinchFlingPolicy.destination(
+                for: TimelineTrackpadPinchReleaseMetrics(
+                    magnification: magnification,
+                    cumulativeScaleTravel: travel * 2,
+                    terminalScaleVelocity: terminalVelocity * 2,
+                    terminalDirectionIsConsistent: false
+                )
+            ) == .continuous)
+        }
+    }
+
+    @Test func pinchMotionTrackerRejectsLateReversalAndAStationaryLift() {
+        var tracker = TimelineTrackpadPinchMotionTracker()
+        tracker.reset(timestamp: 10)
+        tracker.record(magnification: 0.70, timestamp: 10.10)
+        tracker.record(magnification: 0.78, timestamp: 10.14)
+        let reversed = tracker.release(magnification: 0.78, timestamp: 10.15)
+
+        #expect(reversed.cumulativeScaleTravel >= 0.38)
+        #expect(reversed.terminalScaleVelocity > 0)
+        #expect(!reversed.terminalDirectionIsConsistent)
+        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: reversed) == .continuous)
+
+        tracker.reset(timestamp: 20)
+        tracker.record(magnification: 0.70, timestamp: 20.10)
+        let stationary = tracker.release(magnification: 0.70, timestamp: 20.20)
+
+        #expect(stationary.terminalScaleVelocity == 0)
+        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: stationary) == .continuous)
+    }
+
+    @Test func pinchMotionTrackerRejectsReversalAcrossTheOriginInBothDirections() {
+        var inwardThenOutward = TimelineTrackpadPinchMotionTracker()
+        inwardThenOutward.reset(timestamp: 50)
+        inwardThenOutward.record(magnification: 0.70, timestamp: 50.10)
+        inwardThenOutward.record(magnification: 1.30, timestamp: 50.20)
+        let outwardRelease = inwardThenOutward.release(
+            magnification: 1.34,
+            timestamp: 50.21
+        )
+
+        #expect(outwardRelease.terminalScaleVelocity > 0)
+        #expect(!outwardRelease.terminalDirectionIsConsistent)
+        #expect(
+            TimelineTrackpadPinchFlingPolicy.destination(for: outwardRelease)
+                == .continuous
+        )
+
+        var outwardThenInward = TimelineTrackpadPinchMotionTracker()
+        outwardThenInward.reset(timestamp: 60)
+        outwardThenInward.record(magnification: 1.30, timestamp: 60.10)
+        outwardThenInward.record(magnification: 0.70, timestamp: 60.20)
+        let inwardRelease = outwardThenInward.release(
+            magnification: 0.66,
+            timestamp: 60.21
+        )
+
+        #expect(inwardRelease.terminalScaleVelocity < 0)
+        #expect(!inwardRelease.terminalDirectionIsConsistent)
+        #expect(
+            TimelineTrackpadPinchFlingPolicy.destination(for: inwardRelease)
+                == .continuous
+        )
+    }
+
+    @Test func pinchMotionTrackerFailsClosedWhenReleaseTimestampMovesBackward() {
+        var tracker = TimelineTrackpadPinchMotionTracker()
+        tracker.reset(timestamp: 70)
+        tracker.record(magnification: 0.70, timestamp: 70.10)
+        let release = tracker.release(magnification: 0.68, timestamp: 70.09)
+
+        #expect(release.magnification == 0.68)
+        #expect(release.terminalScaleVelocity == 0)
+        #expect(!release.terminalDirectionIsConsistent)
+        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: release) == .continuous)
+    }
+
+    @Test func pinchMotionTrackerPreservesRecentTerminalMotionForRelease() {
+        var tracker = TimelineTrackpadPinchMotionTracker()
+        tracker.reset(timestamp: 30)
+        tracker.record(magnification: 0.82, timestamp: 30.10)
+        tracker.record(magnification: 0.70, timestamp: 30.15)
+        let inward = tracker.release(magnification: 0.70, timestamp: 30.16)
+
+        #expect(inward.cumulativeScaleTravel >= 0.30)
+        #expect(inward.terminalScaleVelocity < 0)
+        #expect(inward.terminalDirectionIsConsistent)
+        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: inward) == .fitToView)
+
+        tracker.reset(timestamp: 40)
+        tracker.record(magnification: 1.18, timestamp: 40.10)
+        tracker.record(magnification: 1.30, timestamp: 40.15)
+        let outward = tracker.release(magnification: 1.30, timestamp: 40.16)
+
+        #expect(outward.cumulativeScaleTravel >= 0.30)
+        #expect(outward.terminalScaleVelocity > 0)
+        #expect(outward.terminalDirectionIsConsistent)
+        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: outward) == .trianglePreset)
+    }
+
+    @Test func trackpadPinchReleaseUsesPresetDestinationsAndContinuousFallback() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/TimelineTrackpadView.swift")
+        let finish = try Self.sourceSlice(
+            source,
+            from: "private func finishPinch(",
+            to: "private func pinchScaleX("
+        )
+
+        #expect(finish.contains("TimelineTrackpadPinchFlingPolicy.destination(for: metrics)"))
+        #expect(finish.contains("case .fitToView:"))
+        #expect(finish.contains("case .trianglePreset:"))
+        #expect(finish.contains("TimelineZoomState.triangleZoomScale("))
+        #expect(finish.contains("zoomState.setVisibleDuration("))
+        #expect(Self.occurrences(of: "fitThreshold: 0", in: finish) == 2)
+        #expect(!finish.contains("TouchWidgetTrackpadPinchPolicy.shouldFitToView"))
+    }
+
     @Test func touchDragSummaryFieldsStayCompactAndSessionMarked() {
         var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
             sequenceID: 42,
@@ -1758,7 +1909,7 @@ struct TimelineTrackpadGesturePolicyTests {
         let doubleTap = try Self.sourceSlice(
             source,
             from: "private func handlePossibleDoubleTap(",
-            to: "/// Horizontal updates after the stationary long press engaged the shuttle."
+            to: "/// Horizontal updates while the second tap remains held."
         )
         #expect(doubleTap.contains("let isDoubleTap = lastSingleTapTimestamp > 0"))
         #expect(doubleTap.contains("cancelPendingSingleTapCandidate()"))
@@ -1770,6 +1921,12 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(doubleTap.contains("(now - lastSingleTapTimestamp) <= decisionWindow"))
+        #expect(source.contains("TAPTION_XCUI_TRACKPAD_DOUBLE_TAP_INTERVAL"))
+        #expect(source.contains("TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"))
+        #expect(source.contains("#if DEBUG"))
+        #expect(source.contains("value >= shipped"))
+        #expect(source.contains("value <= 1"))
+        #expect(source.contains("recognizesTap: Self.xcuiCompletesCancelledTapCandidate"))
     }
 
     private static func occurrences(of needle: String, in source: String) -> Int {
