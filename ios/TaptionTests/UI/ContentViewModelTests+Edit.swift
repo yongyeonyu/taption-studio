@@ -2112,7 +2112,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.timelineTrackpadSegmentLoopUnavailableMessage)
     }
 
-    @Test func waveformScrubMovesPlayheadByFrameAndPausesPlayback() {
+    @Test func sharedPlayheadDragMovesByFrameAndPausesPlayback() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -2125,7 +2125,12 @@ extension ContentViewModelTests {
         )
         model.isPlaying = true
 
-        model.scrubWaveform(toFrame: 90, finished: true)
+        model.scrubTimelineNavigation(
+            toFrame: 90,
+            finished: true,
+            avoidEdgeSubtitleSelection: true,
+            bypassesVADSnapping: true
+        )
 
         #expect(model.videoState.currentFrame == 90)
         #expect(abs(model.videoState.currentTime - 3.0) < 0.0001)

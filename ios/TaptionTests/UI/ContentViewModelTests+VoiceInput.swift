@@ -542,7 +542,12 @@ extension ContentViewModelTests {
             resolution: .zero,
             sourceName: "no_audio.mp4"
         )
-        model.scrubWaveform(toFrame: 96, finished: true)
+        model.scrubTimelineNavigation(
+            toFrame: 96,
+            finished: true,
+            avoidEdgeSubtitleSelection: true,
+            bypassesVADSnapping: true
+        )
 
         #expect(model.videoState.currentFrame == 96)
         #expect(abs(model.videoState.currentTime - 4.0) < 0.0001)

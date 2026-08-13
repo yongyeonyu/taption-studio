@@ -293,48 +293,6 @@ extension ContentViewModel {
         logAutomation("video_seek_zero", fields: ["target_sec": .double(0)])
     }
 
-    func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
-        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "waveform_scrub_started")
-        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "waveform_scrub_started")
-        guard editableTimelineTotalFrames > 0 else {
-            if finished {
-                timelineNavigationScrubTelemetry.reset()
-            }
-            return
-        }
-        let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
-        let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
-        guard targetFrame != silentVideoState.currentFrame || finished else { return }
-        activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
-        selectedSubtitleID = nil
-        let preparedTargetState = previewTimelinePosition(toFrame: targetFrame)
-        let now = ProcessInfo.processInfo.systemUptime
-        let interval =
-            TimelineLiveSurfacePresentationPolicy
-                .videoPreviewInputDispatchInterval
-        guard waveformSeekCoalescer.shouldSeek(
-            frame: targetFrame,
-            finished: finished,
-            now: now,
-            minimumPreviewInterval: interval
-        ) else {
-            return
-        }
-        seek(
-            toFrame: targetFrame,
-            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
-            usesScrubCoalescing: !finished,
-            finishesScrubCoalescing: finished,
-            preparedTargetState: preparedTargetState
-        )
-        if finished {
-            logAutomation(
-                "timeline_waveform_scrubbed",
-                fields: ["target_frame": .int(targetFrame)]
-            )
-        }
-    }
-
     func focusTimelineNavigation(atFrame frame: Int) {
         guard editableTimelineTotalFrames > 0 else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)

@@ -279,7 +279,13 @@ extension EditorCanvasView {
                 }
             },
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
-            onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
+            onTrackpadPlayheadScrubToFrame: { frame, finished in
+                scrubTrackpadPlayheadTimelineNavigation(
+                    toFrame: frame,
+                    finished: finished,
+                    inputSource: .touchWidget
+                )
+            },
             onSubtitleSplitDividerScrubToFrame: { frame, finished in
                 _ = scrubSubtitleSplitDraftPlayhead(
                     toFrame: frame,

@@ -71,10 +71,10 @@ extension EditorCanvasView {
                         isPlayheadMovementVisualActive = isActive
                     },
                     onScrubPlayheadFrame: { frame, finished in
-                        onScrubWaveformToFrame(
-                            frame,
-                            finished,
-                            !timelineZoomState.isFitToView
+                        scrubTrackpadPlayheadTimelineNavigation(
+                            toFrame: frame,
+                            finished: finished,
+                            inputSource: .waveformPlayhead
                         )
                     },
                     requestSubtitleSplit: { segmentID, splitFrame in

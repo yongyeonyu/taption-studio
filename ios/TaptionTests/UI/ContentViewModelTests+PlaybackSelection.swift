@@ -58,16 +58,28 @@ extension ContentViewModelTests {
                 && abs(segment.end - 2.0) < 0.0001
         }?.id
 
-        model.scrubWaveform(toFrame: 15, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 15,
+            finished: false,
+            bypassesVADSnapping: true
+        )
         #expect(model.activeSubtitleID == first.id)
         #expect(model.activeSubtitleText == "First")
 
-        model.scrubWaveform(toFrame: 45, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 45,
+            finished: false,
+            bypassesVADSnapping: true
+        )
         #expect(expectedGapID != nil)
         #expect(model.activeSubtitleID == expectedGapID)
         #expect(model.activeSubtitleText == "")
 
-        model.scrubWaveform(toFrame: 75, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: false,
+            bypassesVADSnapping: true
+        )
         #expect(model.activeSubtitleID == second.id)
         #expect(model.activeSubtitleText == "Second")
     }
@@ -1006,7 +1018,12 @@ extension ContentViewModelTests {
         model.assignNextSpeaker(to: first.id)
         #expect(model.subtitles.first(where: { $0.id == first.id })?.speaker == "01")
 
-        model.scrubWaveform(toFrame: 45, finished: true)
+        model.scrubTimelineNavigation(
+            toFrame: 45,
+            finished: true,
+            avoidEdgeSubtitleSelection: true,
+            bypassesVADSnapping: true
+        )
         #expect(model.videoState.currentFrame == 45)
         #expect(model.selectedSubtitleID == first.id)
 

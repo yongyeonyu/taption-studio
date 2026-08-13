@@ -1353,7 +1353,6 @@ final class ContentViewModel: ObservableObject {
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
-    var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
     /// Opt-in release-seek prediction (`AISS_RELEASE_SEEK_PRIMING`, default off).
     var timelineReleaseSeekPrimer = TimelineReleaseSeekPrimer()

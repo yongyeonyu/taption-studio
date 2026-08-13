@@ -448,10 +448,10 @@ extension EditorCanvasView {
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
                     onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
                     onScrubToFrame: { frame, finished in
-                        onScrubWaveformToFrame(
-                            frame,
-                            finished,
-                            !timelineZoomState.isFitToView
+                        scrubTrackpadPlayheadTimelineNavigation(
+                            toFrame: frame,
+                            finished: finished,
+                            inputSource: .waveformPanel
                         )
                     },
                     activeSubtitleText: activeSubtitleText,

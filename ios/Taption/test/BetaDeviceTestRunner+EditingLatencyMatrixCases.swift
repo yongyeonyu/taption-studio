@@ -237,7 +237,7 @@ extension ContentViewModel {
         editingLatencyMidScrubVideoStatePublishCount = 0
         outcomes.append(await executeEditingLatencyCase(
             caseID: "D1",
-            name: "Portrait waveform scrub drag",
+            name: "Portrait waveform shared playhead drag",
             startState: "paused_triangle_zoom",
             inputCount: 36,
             coverageMode: "internal_waveform_scrub_proxy_landscape_device_run",
@@ -256,7 +256,13 @@ extension ContentViewModel {
                 middleRange.lowerBound + index * 3,
                 totalFrames: totalFrames
             )
-            self.scrubWaveform(toFrame: target, finished: false)
+            self.scrubTimelineNavigation(
+                toFrame: target,
+                finished: false,
+                timelineIsExpanded: true,
+                avoidEdgeSubtitleSelection: true,
+                bypassesVADSnapping: true
+            )
         })
 
         editingLatencyVideoStatePublishCount = 0
@@ -285,7 +291,9 @@ extension ContentViewModel {
             self.scrubTimelineNavigation(
                 toFrame: FrameClockSync.clampedFrame(middleRange.lowerBound + index * 3, totalFrames: totalFrames),
                 finished: false,
-                timelineIsExpanded: true
+                timelineIsExpanded: true,
+                avoidEdgeSubtitleSelection: true,
+                bypassesVADSnapping: true
             )
         })
         PerformanceInteractionIntervalRecorder.shared.end(.scrub)

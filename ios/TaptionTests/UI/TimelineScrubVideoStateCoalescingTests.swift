@@ -100,14 +100,18 @@ struct TimelineScrubVideoStateCoalescingTests {
         }
     }
 
-    @Test func waveformAndTimelineNavigationCommitOnlyOnRelease() {
+    @Test func sharedTimelineNavigationCommitsOnlyOnRelease() {
         let model = makeModel(sourceName: "scrub-entry-points.mp4")
         var publishedVideoFrames: [Int] = []
         let videoStateCancellable = model.$videoState
             .dropFirst()
             .sink { publishedVideoFrames.append($0.currentFrame) }
 
-        model.scrubWaveform(toFrame: 60, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 60,
+            finished: false,
+            bypassesVADSnapping: true
+        )
         #expect(model.videoState.currentFrame == 0)
         #expect(model.silentVideoState.currentFrame == 60)
         #expect(publishedVideoFrames.isEmpty)

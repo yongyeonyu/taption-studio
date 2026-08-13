@@ -2445,6 +2445,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
 
         func tearDown() {
             if hasActiveTouch {
+                finishActiveScrubIfNeeded()
                 onScrubSelectionChanged(false)
                 PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
             }
@@ -2577,6 +2578,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             case .cancelled:
                 guard hasActiveTouch else { return }
                 PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
+                // Match the touch widget's cancellation contract: once a drag
+                // has published a preview, cancellation still sends one
+                // terminal sample so preview/coalescer/selection state cannot
+                // remain armed after UIKit takes the gesture away.
+                finishActiveScrubIfNeeded(at: location)
                 isAwaitingAxisArbitration = false
                 arbitrationStartPoint = nil
                 onScrubSelectionChanged(false)
@@ -2588,6 +2594,18 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 longPressOrigin = nil
                 fixedCenterScrubAnchor = nil
             }
+        }
+
+        private func finishActiveScrubIfNeeded(at location: CGPoint? = nil) {
+            guard isScrubbing else { return }
+            let targetFrame = location.map(targetFrame(at:))
+                ?? FrameClockSync.clampedFrame(
+                    fixedCenterScrubAnchor?.frame
+                        ?? layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames),
+                    totalFrames: max(1, totalFrames)
+                )
+            onScrubFrameWithLayout?(layout, targetFrame, true)
+            onScrubFrame?(targetFrame, true)
         }
 
         private func schedulePlayheadLongPress() {

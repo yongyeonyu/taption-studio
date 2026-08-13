@@ -711,25 +711,45 @@ extension ContentViewModelTests {
         // Scrub near the start of the VAD region (frame 60)
         // threshold is max(1, baseThreshold / 3) = max(1, 6 / 3) = 2 frames
         // So raw frame 58 should snap to 60.
-        model.scrubWaveform(toFrame: 58, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 58,
+            finished: false,
+            bypassesVADSnapping: false
+        )
         #expect(model.silentVideoState.currentFrame == 60)
 
         // Scrub near the end of the VAD region (frame 90)
         // raw frame 92 should snap to 90.
-        model.scrubWaveform(toFrame: 92, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 92,
+            finished: false,
+            bypassesVADSnapping: false
+        )
         #expect(model.silentVideoState.currentFrame == 90)
 
         // Raw frame 93 (dist = 3 > threshold 2) should not snap.
-        model.scrubWaveform(toFrame: 93, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 93,
+            finished: false,
+            bypassesVADSnapping: false
+        )
         #expect(model.silentVideoState.currentFrame == 93)
 
         // Scrub far away (frame 100), should not snap
-        model.scrubWaveform(toFrame: 100, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 100,
+            finished: false,
+            bypassesVADSnapping: false
+        )
         #expect(model.silentVideoState.currentFrame == 100)
 
         // Test: Snapping disabled in editor interface settings
         model.editorInterfaceSettings.enableMagnetSnapping = false
-        model.scrubWaveform(toFrame: 58, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 58,
+            finished: false,
+            bypassesVADSnapping: false
+        )
         #expect(model.silentVideoState.currentFrame == 58)
 
         // Re-enable snapping
@@ -876,12 +896,20 @@ extension ContentViewModelTests {
         )
         model.waveformSpeechRanges = [WaveformSpeechRange(start: 2.0, end: 3.0)]
 
-        model.scrubWaveform(toFrame: 58, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 58,
+            finished: false,
+            bypassesVADSnapping: false
+        )
 
         #expect(model.silentVideoState.currentFrame == 60)
 
         model.waveformSpeechRanges = [WaveformSpeechRange(start: 4.0, end: 5.0)]
-        model.scrubWaveform(toFrame: 58, finished: false)
+        model.scrubTimelineNavigation(
+            toFrame: 58,
+            finished: false,
+            bypassesVADSnapping: false
+        )
 
         #expect(model.silentVideoState.currentFrame == 58)
     }
@@ -911,7 +939,11 @@ extension ContentViewModelTests {
         ]
         #expect(model.nleTimelineTotalFrames == 60)
 
-        model.scrubWaveform(toFrame: 58, finished: true)
+        model.scrubTimelineNavigation(
+            toFrame: 58,
+            finished: true,
+            bypassesVADSnapping: false
+        )
 
         #expect(model.videoState.currentFrame == 60)
 
@@ -928,7 +960,11 @@ extension ContentViewModelTests {
             )
         ]
         #expect(model.nleTimelineTotalFrames == 120)
-        model.scrubWaveform(toFrame: 58, finished: true)
+        model.scrubTimelineNavigation(
+            toFrame: 58,
+            finished: true,
+            bypassesVADSnapping: false
+        )
 
         #expect(model.videoState.currentFrame == 58)
     }

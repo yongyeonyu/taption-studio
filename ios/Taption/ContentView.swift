@@ -1191,9 +1191,6 @@ struct ContentView: View {
                 model.prepareTimelineNavigationMemorySnapshot()
             },
             onTimelineInteractionAnchorFrame: { model.timelineInteractionAnchorFrame() },
-            onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
-                model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
-            },
             onScrubTimelineNavigationToFrame: {
                 frame,
                 finished,

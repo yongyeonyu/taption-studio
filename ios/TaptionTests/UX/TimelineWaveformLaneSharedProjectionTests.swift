@@ -73,6 +73,43 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
     }
 
+    @Test func waveformAndTouchWidgetUseOnePlayheadDragFunction() throws {
+        let panel = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+TimelinePanelWidgets.swift"
+        )
+        let playhead = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+Widgets.swift"
+        )
+        let landscape = try sourceText(
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        )
+        let trackpad = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift"
+        )
+        let navigation = try sourceText(
+            "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
+        )
+        let model = try sourceText(
+            "Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift"
+        )
+        let canvas = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        let root = try sourceText("Taption/ContentView.swift")
+
+        #expect(panel.contains("scrubTrackpadPlayheadTimelineNavigation("))
+        #expect(panel.contains("inputSource: .waveformPanel"))
+        #expect(playhead.contains("scrubTrackpadPlayheadTimelineNavigation("))
+        #expect(playhead.contains("inputSource: .waveformPlayhead"))
+        #expect(landscape.contains("scrubTrackpadPlayheadTimelineNavigation("))
+        #expect(landscape.contains("inputSource: .waveformPanel"))
+        #expect(trackpad.contains("scrubTrackpadPlayheadTimelineNavigation("))
+        #expect(trackpad.contains("inputSource: .touchWidget"))
+        #expect(navigation.contains("inputSource: TimelinePlayheadDragInputSource"))
+        #expect(navigation.contains("onScrubTimelineNavigationToFrame("))
+        #expect(!model.contains("func scrubWaveform("))
+        #expect(!canvas.contains("onScrubWaveformToFrame"))
+        #expect(!root.contains("onScrubWaveformToFrame"))
+    }
+
     /// Transitive gate, forward direction. EVERY retained surface role declared
     /// anywhere in the product source must be a member of
     /// `gpuResidentBaseSurfaceRoles`.
