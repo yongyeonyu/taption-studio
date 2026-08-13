@@ -306,7 +306,7 @@ struct HelpContentTests {
         #expect(HelpContent.versionLabel.contains("LoRA Policy v01.02.00"))
     }
 
-    @Test func helpVersionDetailsExposeAppPackageEngineAndLearningContracts() {
+    @Test func helpVersionDetailsExposeAppLibraryEngineAndLearningContracts() {
         let entries = HelpVersionCatalog.entries
         let ids = Set(entries.map(\.id))
 
@@ -319,6 +319,10 @@ struct HelpContentTests {
         #expect(ids.contains("dl"))
         #expect(ids.contains("argmax"))
         #expect(ids.contains("fluid-audio"))
+        #expect(
+            entries.first(where: { $0.id == "core-engine" })?.fallbackTitle
+                == "Core Engine Library"
+        )
         #expect(entries.first(where: { $0.id == "core-engine" })?.value == TaptionCoreEngineVersion.current)
         #expect(entries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
         #expect(entries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)

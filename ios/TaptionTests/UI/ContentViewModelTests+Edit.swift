@@ -82,6 +82,72 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [first, second])
     }
 
+    @Test func speakerAvatarChoiceReplacesWarmAutomaticAndFixedPresentationAndRoundTrips() throws {
+        for mode in [
+            SpeakerAvatarPlaybackMode.automatic,
+            SpeakerAvatarPlaybackMode.representative
+        ] {
+            let model = ContentViewModel(previewMode: false)
+            var settings = model.subtitleStyleSettings
+            settings.setSpeakerAvatarCharacter(
+                SpeakerAvatarBuiltInPacks.defaultCharacter,
+                for: 0
+            )
+            settings.setSpeakerAvatarPlaybackMode(mode, for: 0)
+            model.subtitleStyleSettings = settings
+            let segment = SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "Current subtitle",
+                speaker: "00",
+                speakerLineAssignments: ["00"]
+            )
+            model.subtitles = [segment]
+            model.resetSubtitleSaveBaseline()
+            _ = model.timelineDerivedState()
+
+            let changed = model.applySpeakerAvatarEdit(
+                segmentID: segment.id,
+                lineIndex: 0,
+                choice: .manual(
+                    SpeakerAvatarTileSelection(pack: .expression, tile: 9)
+                ),
+                scope: .cue
+            )
+
+            #expect(changed)
+            let cache = model.timelineDerivedState()
+            let presented = model.activeSubtitleSegment(
+                using: cache,
+                activeSubtitleID: segment.id
+            )
+            #expect(
+                presented?.speakerAvatarPerformance(at: 0)?
+                    .manualSelection?.tile == 9
+            )
+            #expect(model.unsavedSubtitleChanges.hasMetadataChange(for: segment.id))
+
+            let snapshot = try #require(
+                SubtitleMetadataSidecar.snapshot(
+                    for: model.correctedSubtitlesForCurrentFPS(),
+                    styleSettings: model.subtitleStyleSettings
+                )
+            )
+            let data = try JSONEncoder().encode(snapshot)
+            let decoded = try JSONDecoder().decode(
+                SubtitleMetadataSidecar.self,
+                from: data
+            )
+            let reopened = decoded.applying(to: [segment])
+            #expect(reopened.didApplySegmentMetadata)
+            #expect(
+                reopened.subtitles[0].speakerAvatarPerformance(at: 0)?
+                    .manualSelection?.tile == 9
+            )
+        }
+    }
+
     @Test func presentingSubtitleWarningsUpdatesBottomStatusAndEmitsOneDiagnostic() {
         var events: [(String, [String: AutomationLogValue])] = []
         let model = ContentViewModel(

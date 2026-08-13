@@ -157,6 +157,49 @@ struct SubtitleUnsavedChangeStateTests {
         #expect(!changed.isEmpty)
     }
 
+    @Test func speakerAvatarChoiceIsTrackedAsPersistableMetadata() {
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "First",
+            speaker: "00"
+        )
+        let baseline = SubtitleSavedChangeBaseline([first])
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 9
+            ),
+            animationSeed: 91
+        )
+        let updated = first.updatingSpeakerAvatarPerformance(
+            performance,
+            at: 0,
+            visibleLineCount: 1
+        )
+        let full = baseline.changes(in: [updated])
+        let incremental = baseline.changes(
+            in: [updated],
+            updating: .empty,
+            changedSegmentIDs: [first.id]
+        )
+        let structural = baseline.changes(
+            from: [first],
+            to: [updated],
+            updating: .empty,
+            beforeRange: 0..<1,
+            afterRange: 0..<1
+        )
+
+        #expect(full.hasMetadataChange(for: first.id))
+        #expect(incremental == full)
+        #expect(structural == full)
+        #expect(!full.hasTextChange(for: first.id))
+        #expect(!full.hasTimingChange(for: first.id))
+    }
+
     @Test func tinyTimingNoiseInsideToleranceDoesNotCreateMarker() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let baseline = SubtitleSavedChangeBaseline([first])

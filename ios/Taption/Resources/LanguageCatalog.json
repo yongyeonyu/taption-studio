@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "38fd3e4ba35840c68c01f780",
+  "signature": "86fcc6f4ef3a1d20220ba442",
   "languageFields": [
     "eng",
     "kor",
@@ -4403,7 +4403,7 @@
       "variable": "helpVersionCoreEngineKey",
       "source": "help.version.coreEngine",
       "eng": "help.version.coreEngine",
-      "kor": "코어 엔진 패키지",
+      "kor": "코어 엔진 라이브러리",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -4415,9 +4415,9 @@
     },
     {
       "variable": "helpVersionCoreEngineTitle",
-      "source": "Core Engine Package",
-      "eng": "Core Engine Package",
-      "kor": "코어 엔진 패키지",
+      "source": "Core Engine Library",
+      "eng": "Core Engine Library",
+      "kor": "코어 엔진 라이브러리",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

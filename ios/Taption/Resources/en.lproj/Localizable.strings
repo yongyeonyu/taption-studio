@@ -543,8 +543,8 @@
 "Source Commit" = "Source Commit";
 "helpVersionCoreEngineKey" = "help.version.coreEngine";
 "help.version.coreEngine" = "help.version.coreEngine";
-"helpVersionCoreEngineTitle" = "Core Engine Package";
-"Core Engine Package" = "Core Engine Package";
+"helpVersionCoreEngineTitle" = "Core Engine Library";
+"Core Engine Library" = "Core Engine Library";
 "helpVersionDLPolicyKey" = "help.version.dlPolicy";
 "help.version.dlPolicy" = "help.version.dlPolicy";
 "helpVersionDLPolicyTitle" = "DL Policy";

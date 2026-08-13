@@ -19,7 +19,7 @@ extension AppUIStrings {
     static let helpVersionSourceDateKey = "help.version.sourceDate"
     static let helpVersionSourceDateTitle = "Source Date"
     static let helpVersionCoreEngineKey = "help.version.coreEngine"
-    static let helpVersionCoreEngineTitle = "Core Engine Package"
+    static let helpVersionCoreEngineTitle = "Core Engine Library"
     static let helpVersionWaveformRuntimeKey = "help.version.waveformRuntime"
     static let helpVersionWaveformRuntimeTitle = "Waveform Runtime Library"
     static let helpVersionSubtitlePolicyKey = "help.version.subtitlePolicy"

@@ -1,22 +1,23 @@
 # TaptionCoreEngine public API contract
 
-`TaptionCoreEngine` is the UI-free Swift Package boundary for deterministic
-frame, interval, NLE, subtitle-editing, interaction-budget, cache-allocation,
-waveform, playback, input-routing, surface-placement, color and speech-gating
-policy calculations. It must not import UIKit, SwiftUI, AppKit, AVFoundation,
-CoreMedia, or the application target. `Foundation` and `CoreGraphics` are the
-only permitted system dependencies.
+`TaptionCoreEngine` is the UI-free Core Engine library for deterministic frame,
+interval, NLE, subtitle-editing, interaction-budget, cache-allocation, waveform,
+playback, input-routing, surface-placement, color and speech-gating policy
+calculations. Taption integrates the library as a local Swift Package product.
+The library must not import UIKit, SwiftUI, AppKit, AVFoundation, CoreMedia, or
+the application target. `Foundation` and `CoreGraphics` are the only permitted
+system dependencies.
 
 ## Contract version
 
-`TaptionCoreEngineVersion.current` is the package contract version. It is
+`TaptionCoreEngineVersion.current` is the library contract version. It is
 independent from `AppVersion` and from the app's release/build number. The
 canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
-Create or move that tag only after the corresponding package API and focused
+Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
 The version is bumped when a public symbol, signature, default, semantic
-guarantee, or package boundary changes. Internal implementation and compatible
+guarantee, or library boundary changes. Internal implementation and compatible
 performance improvements do not require a version bump.
 
 ## Supported public surfaces
@@ -121,7 +122,7 @@ storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia,
 UIKit recognizers, palette/color-type resolution,
 subtitle/VAD/project candidate generation and feature-store ownership in the
 app adapters. The app adapters are source-compatible migration seams, not
-additional package API declarations.
+additional library API declarations.
 
 ## Compatibility rules
 
@@ -162,7 +163,7 @@ waveform validation surface. Normal app builds never regenerate it.
 
 The sealed runtime has its own `TaptionWaveformRuntimeVersion` source. This
 keeps an unchanged waveform XCFramework on its verified contract while the
-larger source package can advance for unrelated public APIs.
+larger Core Engine library can advance for unrelated public APIs.
 
 ## Full-engine XCFramework distribution
 

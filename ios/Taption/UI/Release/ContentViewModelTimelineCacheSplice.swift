@@ -1074,6 +1074,8 @@ extension ContentViewModel {
             && lhs.text == rhs.text
             && lhs.speaker == rhs.speaker
             && lhs.speakerLineAssignments == rhs.speakerLineAssignments
+            && lhs.speakerAvatarLinePerformances
+                == rhs.speakerAvatarLinePerformances
             && lhs.isGap == rhs.isGap
             && lhs.source == rhs.source
     }
@@ -1134,6 +1136,8 @@ extension ContentViewModel {
                       current.text == previous.text,
                       current.speaker == previous.speaker,
                       current.speakerLineAssignments == previous.speakerLineAssignments,
+                      current.speakerAvatarLinePerformances
+                        == previous.speakerAvatarLinePerformances,
                       current.isGap == previous.isGap,
                       current.source == previous.source else {
                     timingOnly = false
@@ -1158,6 +1162,8 @@ extension ContentViewModel {
                current.end == previous.end,
                current.speaker == previous.speaker,
                current.speakerLineAssignments == previous.speakerLineAssignments,
+               current.speakerAvatarLinePerformances
+                == previous.speakerAvatarLinePerformances,
                current.isGap == previous.isGap,
                current.source == previous.source,
                current.text != previous.text,

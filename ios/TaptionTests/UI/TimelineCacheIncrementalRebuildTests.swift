@@ -211,6 +211,43 @@ struct TimelineCacheIncrementalRebuildTests {
         )
     }
 
+    @Test func avatarPerformanceEditReplacesTheWarmCachedSubtitle() {
+        let before = document(rowCount: 6)
+        let performance = SpeakerAvatarCuePerformance(
+            modeOverride: .manual,
+            manualSelection: SpeakerAvatarTileSelection(
+                pack: .expression,
+                tile: 9
+            ),
+            animationSeed: 91
+        )
+        var after = before
+        after[3] = after[3].updatingSpeakerAvatarPerformance(
+            performance,
+            at: 0,
+            visibleLineCount: 1
+        )
+
+        let script = ContentViewModel.timelineSpliceEditScript(
+            before: before,
+            after: after
+        )
+        #expect(script == .replacement(beforeRange: 3..<4))
+
+        let spliced = route(
+            build(before, fingerprint: 1),
+            script: script,
+            after: after,
+            fingerprint: 2
+        )
+        #expect(spliced == build(after, fingerprint: 2))
+        #expect(
+            spliced?.displayedSubtitles[3]
+                .speakerAvatarPerformance(at: 0)?
+                .manualSelection?.tile == 9
+        )
+    }
+
     @Test func sourceBackedLocalReorderStaysInside240HzBudgetAt1290Rows() {
         var before = document(rowCount: 1_290)
         for position in before.indices {

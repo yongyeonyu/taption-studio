@@ -511,10 +511,10 @@
 "help.version.commit" = "소스 커밋";
 "helpVersionCommitTitle" = "소스 커밋";
 "Source Commit" = "소스 커밋";
-"helpVersionCoreEngineKey" = "코어 엔진 패키지";
-"help.version.coreEngine" = "코어 엔진 패키지";
-"helpVersionCoreEngineTitle" = "코어 엔진 패키지";
-"Core Engine Package" = "코어 엔진 패키지";
+"helpVersionCoreEngineKey" = "코어 엔진 라이브러리";
+"help.version.coreEngine" = "코어 엔진 라이브러리";
+"helpVersionCoreEngineTitle" = "코어 엔진 라이브러리";
+"Core Engine Library" = "코어 엔진 라이브러리";
 "helpVersionDLPolicyKey" = "DL 정책";
 "help.version.dlPolicy" = "DL 정책";
 "helpVersionDLPolicyTitle" = "DL 정책";

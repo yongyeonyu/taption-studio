@@ -4,7 +4,7 @@ import Testing
 
 /// Mechanical checks for the Phase 1 architecture boundary.
 ///
-/// The package is intentionally UI-free, and app/UI code must reach it through
+/// The Core Engine library is intentionally UI-free, and app/UI code must reach it through
 /// the Core/Engine adapters. Keeping this as a source check makes an accidental
 /// direct import fail before a feature store grows a presentation dependency.
 struct TaptionArchitectureBoundaryTests {
@@ -42,13 +42,13 @@ struct TaptionArchitectureBoundaryTests {
         "UX/Release/VideoFrameJumpTrackpadRoutingPolicy.swift"
     ])
 
-    @Test("TaptionCoreEngine package stays UI and app free")
+    @Test("TaptionCoreEngine library stays UI and app free")
     func packageSourcesHaveNoPresentationOrAppImports() throws {
         let packageRoot = Self.iosRootURL
             .appendingPathComponent("Packages/TaptionCoreEngine/Sources/TaptionCoreEngine")
         let files = try Self.swiftFiles(under: packageRoot)
 
-        #expect(!files.isEmpty, "TaptionCoreEngine package source is missing or empty")
+        #expect(!files.isEmpty, "TaptionCoreEngine library source is missing or empty")
 
         var violations: [String] = []
         for file in files {

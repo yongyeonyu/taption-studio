@@ -7686,7 +7686,7 @@ final class TaptionUITests: XCTestCase {
             app.descendants(matching: .any)["popup.help.version_details"].waitForExistence(timeout: 5),
             "Version Details did not open inside Help"
         )
-        XCTAssertTrue(app.staticTexts["Core Engine Package"].exists, "Missing core engine version row")
+        XCTAssertTrue(app.staticTexts["Core Engine Library"].exists, "Missing core engine version row")
         XCTAssertTrue(app.staticTexts["Waveform Runtime Library"].exists, "Missing waveform version row")
         XCTAssertTrue(app.staticTexts["LoRA Policy"].exists, "Missing LoRA version row")
         XCTAssertTrue(app.staticTexts["DL Policy"].exists, "Missing DL version row")

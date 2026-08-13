@@ -53,7 +53,9 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 end: segment.end,
                 text: segment.text,
                 speaker: segment.speaker,
-                speakerLineAssignments: segment.speakerLineAssignments
+                speakerLineAssignments: segment.speakerLineAssignments,
+                speakerAvatarLinePerformances:
+                    segment.speakerAvatarLinePerformances
             )
         }
         snapshotsByID = snapshots
@@ -93,7 +95,9 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             }
 
             if segment.speaker != baseline.speaker ||
-                segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                segment.speakerLineAssignments != baseline.speakerLineAssignments ||
+                segment.speakerAvatarLinePerformances
+                    != baseline.speakerAvatarLinePerformances {
                 metadataChangedIDs.insert(segment.id)
             }
         }
@@ -168,7 +172,9 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 textChangedIDs.insert(segment.id)
             }
             if segment.speaker != baseline.speaker
-                || segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                || segment.speakerLineAssignments != baseline.speakerLineAssignments
+                || segment.speakerAvatarLinePerformances
+                    != baseline.speakerAvatarLinePerformances {
                 metadataChangedIDs.insert(segment.id)
             }
         }
@@ -241,7 +247,9 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 textChangedIDs.insert(segment.id)
             }
             if segment.speaker != baseline.speaker
-                || segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                || segment.speakerLineAssignments != baseline.speakerLineAssignments
+                || segment.speakerAvatarLinePerformances
+                    != baseline.speakerAvatarLinePerformances {
                 metadataChangedIDs.insert(segment.id)
             }
         }
@@ -307,7 +315,9 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 textChangedIDs.insert(segment.id)
             }
             if segment.speaker != baseline.speaker
-                || segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                || segment.speakerLineAssignments != baseline.speakerLineAssignments
+                || segment.speakerAvatarLinePerformances
+                    != baseline.speakerAvatarLinePerformances {
                 metadataChangedIDs.insert(segment.id)
             }
         }
@@ -327,4 +337,5 @@ private struct SubtitleSavedChangeSnapshot: Equatable, Sendable {
     let text: String
     let speaker: String?
     let speakerLineAssignments: [String?]?
+    let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
 }
