@@ -45,6 +45,129 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     )
     let intervals = TimelineIntervalIndex([(id: 1, start: 0, end: 10)])
     _ = intervals.first(containing: 5)
+    let nleClip = NLETimelineClip(
+        id: "clip",
+        trackID: "video_track_0",
+        trackType: "video",
+        trackOrder: 0,
+        order: 0,
+        timelineStartFrame: 0,
+        timelineEndFrame: 60,
+        sourceStartFrame: 0,
+        sourceEndFrame: 60,
+        sourceMediaFrameCount: 120,
+        sourceFPS: 30,
+        sourceInstanceID: "instance",
+        isVideo: true
+    )
+    _ = nleClip.timelineFrameCount
+    _ = nleClip.sourceFrameCount
+    _ = nleClip.containsTimelineFrame(30)
+    _ = nleClip.remapped(order: 1)
+    let nleIndex = NLETimelineIndex(clips: [nleClip])
+    _ = nleIndex.clipCount
+    _ = nleIndex.videoClipCount
+    _ = nleIndex.totalFrames
+    _ = nleIndex.clip(id: "clip")
+    _ = nleIndex.videoClipID(at: 30)
+    _ = nleIndex.videoClip(at: 30)
+    _ = NLETrackIdentity(id: "video_track_0", type: "video", order: 0)
+    _ = nleClip.trackIdentity
+    let nleTrimResult = NLETrimResult(
+        clipID: "clip",
+        clips: [nleClip],
+        edge: .leading,
+        direction: .shorten,
+        appliedFrameDelta: 1,
+        timelineStartFrame: 0,
+        timelineEndFrame: 59,
+        timelineTotalFrames: 59
+    )
+    let nleCutResult = NLECutResult(
+        originalClipID: "clip",
+        rightClipID: "clip_cut_30",
+        clips: [nleClip],
+        splitFrame: 30,
+        timelineTotalFrames: 60
+    )
+    let nleMoveResult = NLEMoveResult(
+        movedClipID: "clip",
+        displacedClipID: "other",
+        direction: .next,
+        fromIndex: 0,
+        toIndex: 1,
+        clips: [nleClip],
+        timelineStartFrame: 0,
+        timelineEndFrame: 60,
+        timelineTotalFrames: 60
+    )
+    let nleDeleteResult = NLEDeleteResult(
+        deletedClipID: "clip",
+        clips: [],
+        focusedClipID: nil,
+        focusFrame: 0,
+        timelineTotalFrames: 0
+    )
+    let nleCommands: [NLESingleVideoTrackCommand] = [
+        .trim(
+            clipID: "clip",
+            edge: .trailing,
+            direction: .lengthen,
+            frameDelta: 1,
+            minimumFrameCount: 1
+        ),
+        .addCut(clipID: "clip", timelineFrame: 30, minimumSideFrames: 1),
+        .move(clipID: "clip", direction: .previous),
+        .moveToIndex(clipID: "clip", sameTrackIndex: 0),
+        .delete(clipID: "clip")
+    ]
+    let nleOutcomes: [NLESingleVideoTrackOutcome] = [
+        .trimmed(nleTrimResult),
+        .cutAdded(nleCutResult),
+        .moved(nleMoveResult),
+        .deleted(nleDeleteResult)
+    ]
+    let nleFailures: [NLESingleVideoTrackFailure] = [
+        .noVideoTrack,
+        .multipleVideoTracks,
+        .duplicateClipIdentifier,
+        .targetIsNotVideoClip,
+        .invalidClipRange,
+        .overlappingClips,
+        .operationUnavailable,
+        .outputInvariantViolation
+    ]
+    _ = nleTrimResult.clipID
+    _ = nleTrimResult.edge
+    _ = nleTrimResult.direction
+    _ = nleTrimResult.appliedFrameDelta
+    _ = nleTrimResult.timelineStartFrame
+    _ = nleTrimResult.timelineEndFrame
+    _ = nleTrimResult.timelineTotalFrames
+    _ = nleCutResult.originalClipID
+    _ = nleCutResult.rightClipID
+    _ = nleCutResult.splitFrame
+    _ = nleCutResult.timelineTotalFrames
+    _ = nleMoveResult.movedClipID
+    _ = nleMoveResult.displacedClipID
+    _ = nleMoveResult.direction
+    _ = nleMoveResult.fromIndex
+    _ = nleMoveResult.toIndex
+    _ = nleMoveResult.timelineStartFrame
+    _ = nleMoveResult.timelineEndFrame
+    _ = nleMoveResult.timelineTotalFrames
+    _ = nleDeleteResult.deletedClipID
+    _ = nleDeleteResult.focusedClipID
+    _ = nleDeleteResult.focusFrame
+    _ = nleDeleteResult.timelineTotalFrames
+    _ = nleCommands
+    _ = nleOutcomes.map(\.clips)
+    _ = nleFailures
+    _ = NLESingleVideoTrackEngine.apply(
+        .addCut(clipID: "clip", timelineFrame: 30, minimumSideFrames: 1),
+        to: [nleClip],
+        timelineFPS: 30
+    )
     _ = InteractionFrameBudgetPolicy.budgetMilliseconds(displayFPS: 120)
     _ = AdaptiveCacheByteAllocationPolicy.byteLimit(
         for: .waveformPeaks,

@@ -136,6 +136,73 @@ struct TaptionEngineImportBoundaryTests {
         #expect(cacheAdapter.contains("AdaptiveResourceGovernor.shared.currentBudget"))
     }
 
+    @Test func localCoreEnginePackageOwnsNLEIndexAndSingleTrackEdits() throws {
+        let packageSources = [
+            "Sources/TaptionCoreEngine/NLE/NLETimelineClip.swift",
+            "Sources/TaptionCoreEngine/NLE/NLETimelineIndex.swift",
+            "Sources/TaptionCoreEngine/NLE/NLESingleVideoTrackEngine.swift"
+        ]
+        for relativePath in packageSources {
+            let source = try String(
+                contentsOf: Self.coreEnginePackageRootURL.appendingPathComponent(relativePath),
+                encoding: .utf8
+            )
+            for token in Self.forbiddenImportTokens + [
+                "import AVFoundation",
+                "import CoreMedia",
+                "import Taption",
+                "AISSProjectMappedClip",
+                "ContentViewModel"
+            ] {
+                #expect(
+                    !source.contains(token),
+                    "Package NLE kernel imports an app dependency: \(relativePath): \(token)"
+                )
+            }
+        }
+
+        let adapter = try Self.sourceFile(
+            "Taption/Core/Engine/NLE/NLESingleVideoTrackEngineAdapter.swift"
+        )
+        let compatibilityEditor = try Self.sourceFile(
+            "Taption/Core/Common/Project/NLESingleVideoTrackEditor.swift"
+        )
+        let planner = try Self.sourceFile(
+            "Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift"
+        )
+
+        #expect(adapter.contains("import TaptionCoreEngine"))
+        #expect(adapter.contains("NLESingleVideoTrackEngine.apply"))
+        #expect(adapter.contains("NLETimelineIndex(clips:"))
+        #expect(compatibilityEditor.contains("NLESingleVideoTrackEngineAdapter.apply"))
+        #expect(planner.contains("private let packageAdapter: NLETimelineIndexAdapter"))
+
+        let appSources = try Self.swiftFiles(
+            under: Self.iosRootURL.appendingPathComponent("Taption")
+        )
+        var packagedEditCallers: [String] = []
+        var packagedIndexCallers: [String] = []
+        for file in appSources {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let relativePath = file.path.replacingOccurrences(
+                of: Self.iosRootURL.appendingPathComponent("Taption").path + "/",
+                with: ""
+            )
+            if source.contains("NLESingleVideoTrackEngine.apply") {
+                packagedEditCallers.append(relativePath)
+            }
+            if source.contains("NLETimelineIndex(clips:") {
+                packagedIndexCallers.append(relativePath)
+            }
+        }
+        #expect(packagedEditCallers == [
+            "Core/Engine/NLE/NLESingleVideoTrackEngineAdapter.swift"
+        ])
+        #expect(packagedIndexCallers == [
+            "Core/Engine/NLE/NLESingleVideoTrackEngineAdapter.swift"
+        ])
+    }
+
     @Test func localCoreEnginePackageOwnsSubtitleEditingCalculationsBehindRawFrames() throws {
         let packageSources = [
             "Sources/TaptionCoreEngine/SubtitleEditing/SubtitleRippleTimingPolicy.swift",

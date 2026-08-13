@@ -5,6 +5,31 @@ current request and current-session evidence; candidate-specific gates belong in
 the active release note; proof methods belong in repository skills. Remove an
 item when its outcome is complete. Git retains completed history.
 
+## Active integration
+
+### INT-001 — Land and physically verify the packaged NLE edit kernel
+
+- The source implementation is complete in the `TaptionCoreEngine 01.11.00`
+  contract: frame-only NLE clip values, an immutable timeline index, fail-closed
+  single-video-track trim/split/move/delete commands and an app-model adapter.
+  Existing editor and planner entry points are compatibility seams; do not
+  recreate a second edit algorithm in the app target.
+- Before integration, inspect the isolated worktree, compare every changed path
+  with the NLE owner in `CODEMAP.md`, and rerun the package public/binary API,
+  performance, app differential and engine-import boundary tests. Preserve
+  source FPS, frame ranges, mixed-track ordering, media metadata and unchanged
+  clip identity.
+- Commit, push, PR integration and engine tagging remain explicit owner actions.
+  The source package is the canonical app dependency; emit a distributable
+  XCFramework only from the committed engine revision and matching
+  `engine-v01.11.00` tag when binary distribution is separately requested.
+- After the exact source revision is frozen, cut the next app version/build only
+  immediately before an owner-requested physical install. Install and read back
+  that exact revision on the connected iPad, then exercise representative
+  trim, split, move and delete operations plus save/reopen. The package's
+  synthetic 240 Hz work-budget result does not replace physical touch,
+  trackpad, playback or project-durability evidence.
+
 ## Release blocker
 
 ### RB-001 — Close timeline and waveform synchronization

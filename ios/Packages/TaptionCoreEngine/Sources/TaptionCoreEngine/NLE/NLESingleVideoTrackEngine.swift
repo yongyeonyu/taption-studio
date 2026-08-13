@@ -1,0 +1,720 @@
+import Foundation
+
+public enum NLEClipEdge: Equatable, Sendable {
+    case leading
+    case trailing
+}
+
+public enum NLEClipAdjustmentDirection: Equatable, Sendable {
+    case shorten
+    case lengthen
+}
+
+public enum NLEClipMoveDirection: Equatable, Sendable {
+    case previous
+    case next
+}
+
+public enum NLESingleVideoTrackCommand: Equatable, Sendable {
+    case trim(
+        clipID: String,
+        edge: NLEClipEdge,
+        direction: NLEClipAdjustmentDirection,
+        frameDelta: Int,
+        minimumFrameCount: Int
+    )
+    case addCut(clipID: String, timelineFrame: Int, minimumSideFrames: Int)
+    case move(clipID: String, direction: NLEClipMoveDirection)
+    case moveToIndex(clipID: String, sameTrackIndex: Int)
+    case delete(clipID: String)
+
+    var targetClipID: String {
+        switch self {
+        case .trim(let id, _, _, _, _), .addCut(let id, _, _),
+             .move(let id, _), .moveToIndex(let id, _), .delete(let id):
+            return id
+        }
+    }
+}
+
+public struct NLETrimResult: Equatable, Sendable {
+    public let clipID: String
+    public let clips: [NLETimelineClip]
+    public let edge: NLEClipEdge
+    public let direction: NLEClipAdjustmentDirection
+    public let appliedFrameDelta: Int
+    public let timelineStartFrame: Int
+    public let timelineEndFrame: Int
+    public let timelineTotalFrames: Int
+
+    public init(
+        clipID: String,
+        clips: [NLETimelineClip],
+        edge: NLEClipEdge,
+        direction: NLEClipAdjustmentDirection,
+        appliedFrameDelta: Int,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        timelineTotalFrames: Int
+    ) {
+        self.clipID = clipID
+        self.clips = clips
+        self.edge = edge
+        self.direction = direction
+        self.appliedFrameDelta = appliedFrameDelta
+        self.timelineStartFrame = timelineStartFrame
+        self.timelineEndFrame = timelineEndFrame
+        self.timelineTotalFrames = timelineTotalFrames
+    }
+}
+
+public struct NLECutResult: Equatable, Sendable {
+    public let originalClipID: String
+    public let rightClipID: String
+    public let clips: [NLETimelineClip]
+    public let splitFrame: Int
+    public let timelineTotalFrames: Int
+
+    public init(
+        originalClipID: String,
+        rightClipID: String,
+        clips: [NLETimelineClip],
+        splitFrame: Int,
+        timelineTotalFrames: Int
+    ) {
+        self.originalClipID = originalClipID
+        self.rightClipID = rightClipID
+        self.clips = clips
+        self.splitFrame = splitFrame
+        self.timelineTotalFrames = timelineTotalFrames
+    }
+}
+
+public struct NLEMoveResult: Equatable, Sendable {
+    public let movedClipID: String
+    public let displacedClipID: String
+    public let direction: NLEClipMoveDirection
+    public let fromIndex: Int
+    public let toIndex: Int
+    public let clips: [NLETimelineClip]
+    public let timelineStartFrame: Int
+    public let timelineEndFrame: Int
+    public let timelineTotalFrames: Int
+
+    public init(
+        movedClipID: String,
+        displacedClipID: String,
+        direction: NLEClipMoveDirection,
+        fromIndex: Int,
+        toIndex: Int,
+        clips: [NLETimelineClip],
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        timelineTotalFrames: Int
+    ) {
+        self.movedClipID = movedClipID
+        self.displacedClipID = displacedClipID
+        self.direction = direction
+        self.fromIndex = fromIndex
+        self.toIndex = toIndex
+        self.clips = clips
+        self.timelineStartFrame = timelineStartFrame
+        self.timelineEndFrame = timelineEndFrame
+        self.timelineTotalFrames = timelineTotalFrames
+    }
+}
+
+public struct NLEDeleteResult: Equatable, Sendable {
+    public let deletedClipID: String
+    public let clips: [NLETimelineClip]
+    public let focusedClipID: String?
+    public let focusFrame: Int
+    public let timelineTotalFrames: Int
+
+    public init(
+        deletedClipID: String,
+        clips: [NLETimelineClip],
+        focusedClipID: String?,
+        focusFrame: Int,
+        timelineTotalFrames: Int
+    ) {
+        self.deletedClipID = deletedClipID
+        self.clips = clips
+        self.focusedClipID = focusedClipID
+        self.focusFrame = focusFrame
+        self.timelineTotalFrames = timelineTotalFrames
+    }
+}
+
+public enum NLESingleVideoTrackOutcome: Equatable, Sendable {
+    case trimmed(NLETrimResult)
+    case cutAdded(NLECutResult)
+    case moved(NLEMoveResult)
+    case deleted(NLEDeleteResult)
+
+    public var clips: [NLETimelineClip] {
+        switch self {
+        case .trimmed(let result): result.clips
+        case .cutAdded(let result): result.clips
+        case .moved(let result): result.clips
+        case .deleted(let result): result.clips
+        }
+    }
+}
+
+public enum NLESingleVideoTrackFailure: Error, Equatable, Sendable {
+    case noVideoTrack
+    case multipleVideoTracks
+    case duplicateClipIdentifier
+    case targetIsNotVideoClip
+    case invalidClipRange
+    case overlappingClips
+    case operationUnavailable
+    case outputInvariantViolation
+}
+
+/// Immutable, frame-exact edit kernel for one visible video track.
+///
+/// The engine performs no media I/O and never mutates input. An edit validates
+/// the input, builds one ordered track snapshot, applies one command, then
+/// validates the output. Document, undo, save, player and waveform publication
+/// remain a single release commit in the app adapter.
+public enum NLESingleVideoTrackEngine {
+    public static func apply(
+        _ command: NLESingleVideoTrackCommand,
+        to clips: [NLETimelineClip],
+        timelineFPS: Double
+    ) -> Result<NLESingleVideoTrackOutcome, NLESingleVideoTrackFailure> {
+        let context: TrackContext
+        switch TrackContext.make(
+            clips: clips,
+            targetClipID: command.targetClipID,
+            allowsEmptyVideoTrack: false
+        ) {
+        case .success(let value): context = value
+        case .failure(let failure): return .failure(failure)
+        }
+
+        let outcome: NLESingleVideoTrackOutcome?
+        switch command {
+        case .trim(let id, let edge, let direction, let delta, let minimum):
+            guard delta > 0 else { return .failure(.operationUnavailable) }
+            outcome = trim(
+                clipID: id,
+                edge: edge,
+                direction: direction,
+                frameDelta: delta,
+                minimumFrameCount: minimum,
+                context: context,
+                timelineFPS: timelineFPS
+            ).map(NLESingleVideoTrackOutcome.trimmed)
+        case .addCut(let id, let frame, let minimum):
+            guard minimum < Int.max else { return .failure(.operationUnavailable) }
+            outcome = cut(
+                clipID: id,
+                timelineFrame: frame,
+                minimumSideFrames: minimum,
+                context: context,
+                timelineFPS: timelineFPS
+            ).map(NLESingleVideoTrackOutcome.cutAdded)
+        case .move(let id, let direction):
+            let sourceIndex = context.orderedVideo.firstIndex { $0.id == id }
+            let targetIndex = sourceIndex.flatMap { index -> Int? in
+                switch direction {
+                case .previous: return index > 0 ? index - 1 : nil
+                case .next:
+                    let (nextIndex, overflow) = index.addingReportingOverflow(1)
+                    return !overflow && nextIndex < context.orderedVideo.count
+                        ? nextIndex
+                        : nil
+                }
+            }
+            outcome = targetIndex.flatMap {
+                move(clipID: id, targetIndex: $0, context: context, timelineFPS: timelineFPS)
+            }.map(NLESingleVideoTrackOutcome.moved)
+        case .moveToIndex(let id, let targetIndex):
+            outcome = move(
+                clipID: id,
+                targetIndex: targetIndex,
+                context: context,
+                timelineFPS: timelineFPS
+            ).map(NLESingleVideoTrackOutcome.moved)
+        case .delete(let id):
+            outcome = delete(clipID: id, context: context)
+                .map(NLESingleVideoTrackOutcome.deleted)
+        }
+
+        guard let outcome else { return .failure(.operationUnavailable) }
+        guard preservesNonVideoItems(before: clips, after: outcome.clips) else {
+            return .failure(.outputInvariantViolation)
+        }
+        let allowsEmpty = if case .delete = command { true } else { false }
+        switch TrackContext.make(
+            clips: outcome.clips,
+            targetClipID: nil,
+            allowsEmptyVideoTrack: allowsEmpty
+        ) {
+        case .success: return .success(outcome)
+        case .failure: return .failure(.outputInvariantViolation)
+        }
+    }
+
+    private struct TrackContext {
+        let allClips: [NLETimelineClip]
+        let orderedVideo: [NLETimelineClip]
+        let target: NLETimelineClip?
+        let targetIndex: Int?
+        let containsOnlyVideo: Bool
+
+        static func make(
+            clips: [NLETimelineClip],
+            targetClipID: String?,
+            allowsEmptyVideoTrack: Bool
+        ) -> Result<Self, NLESingleVideoTrackFailure> {
+            var ids = Set<String>()
+            ids.reserveCapacity(clips.count)
+            var video: [NLETimelineClip] = []
+            video.reserveCapacity(clips.count)
+            var firstTrackIdentity: NLETrackIdentity?
+            var hasMultipleVideoTracks = false
+            var target: NLETimelineClip?
+            for clip in clips {
+                guard ids.insert(clip.id).inserted else {
+                    return .failure(.duplicateClipIdentifier)
+                }
+                guard clip.isVideo else { continue }
+                if let firstTrackIdentity {
+                    if firstTrackIdentity != clip.trackIdentity {
+                        hasMultipleVideoTracks = true
+                    }
+                } else {
+                    firstTrackIdentity = clip.trackIdentity
+                }
+                if clip.id == targetClipID { target = clip }
+                video.append(clip)
+            }
+            if video.isEmpty {
+                return allowsEmptyVideoTrack
+                    ? .success(Self(
+                        allClips: clips,
+                        orderedVideo: [],
+                        target: nil,
+                        targetIndex: nil,
+                        containsOnlyVideo: clips.isEmpty
+                    ))
+                    : .failure(.noVideoTrack)
+            }
+            guard !hasMultipleVideoTracks else {
+                return .failure(.multipleVideoTracks)
+            }
+            guard video.allSatisfy(Self.validRange) else {
+                return .failure(.invalidClipRange)
+            }
+            if !video.indices.dropFirst().allSatisfy({ index in
+                !NLETimelineIndex.timelineOrder(video[index], video[index - 1])
+            }) {
+                video.sort(by: NLETimelineIndex.timelineOrder)
+            }
+            for (previous, current) in zip(video, video.dropFirst())
+            where previous.timelineEndFrame > current.timelineStartFrame {
+                return .failure(.overlappingClips)
+            }
+            if targetClipID != nil, target == nil {
+                return .failure(.targetIsNotVideoClip)
+            }
+            let targetIndex = targetClipID.flatMap { id in
+                video.firstIndex { $0.id == id }
+            }
+            let containsOnlyVideo = clips.count == video.count
+            return .success(Self(
+                allClips: clips,
+                orderedVideo: video,
+                target: target,
+                targetIndex: targetIndex,
+                containsOnlyVideo: containsOnlyVideo
+            ))
+        }
+
+        private static func validRange(_ clip: NLETimelineClip) -> Bool {
+            clip.timelineStartFrame >= 0
+                && clip.timelineEndFrame > clip.timelineStartFrame
+                && clip.sourceStartFrame >= 0
+                && clip.sourceEndFrame > clip.sourceStartFrame
+                && clip.sourceEndFrame <= clip.sourceMediaFrameCount
+        }
+    }
+
+    private static func delete(
+        clipID: String,
+        context: TrackContext
+    ) -> NLEDeleteResult? {
+        guard let deleted = context.target else { return nil }
+        let removedFrames = deleted.timelineFrameCount
+        var remapped: [NLETimelineClip] = []
+        remapped.reserveCapacity(context.orderedVideo.count - 1)
+        for clip in context.orderedVideo where clip.id != clipID {
+            if clip.timelineStartFrame >= deleted.timelineEndFrame {
+                remapped.append(clip.remapped(
+                    timelineStartFrame: clip.timelineStartFrame - removedFrames,
+                    timelineEndFrame: clip.timelineEndFrame - removedFrames
+                ))
+            } else {
+                remapped.append(clip)
+            }
+        }
+        let focus = remapped.first { $0.timelineStartFrame >= deleted.timelineStartFrame }
+            ?? remapped.last
+        let output = replacingVideoTrack(in: context, with: remapped)
+        let total = maximumTimelineEnd(in: output)
+        return NLEDeleteResult(
+            deletedClipID: clipID,
+            clips: output,
+            focusedClipID: focus?.id,
+            focusFrame: focus?.timelineStartFrame ?? min(deleted.timelineStartFrame, total),
+            timelineTotalFrames: total
+        )
+    }
+
+    private static func cut(
+        clipID: String,
+        timelineFrame: Int,
+        minimumSideFrames: Int,
+        context: TrackContext,
+        timelineFPS: Double
+    ) -> NLECutResult? {
+        guard let clip = context.target else { return nil }
+        let minimum = max(1, minimumSideFrames)
+        let (minimumCutFrames, minimumOverflow) = minimum.multipliedReportingOverflow(by: 2)
+        let (minimumSplitFrame, startOverflow) = clip.timelineStartFrame
+            .addingReportingOverflow(minimum)
+        let (maximumSplitFrame, endOverflow) = clip.timelineEndFrame
+            .subtractingReportingOverflow(minimum)
+        guard !minimumOverflow, !startOverflow, !endOverflow,
+              clip.timelineFrameCount >= minimumCutFrames,
+              timelineFrame >= minimumSplitFrame,
+              timelineFrame <= maximumSplitFrame,
+              clip.sourceFrameCount >= 2 else { return nil }
+
+        let timelineRate = FrameTimeQuantizer.rate(for: timelineFPS)
+        let sourceRate = FrameTimeQuantizer.rate(for: clip.sourceFPS)
+        let leftDuration = FrameTimeQuantizer.time(
+            for: timelineFrame - clip.timelineStartFrame,
+            rate: timelineRate
+        )
+        let leftSourceFrames = max(
+            1,
+            FrameTimeQuantizer.frame(for: leftDuration, rate: sourceRate)
+        )
+        let (minimumSourceSplit, minimumSourceOverflow) = clip.sourceStartFrame
+            .addingReportingOverflow(1)
+        let (requestedSourceSplit, requestedSourceOverflow) = clip.sourceStartFrame
+            .addingReportingOverflow(leftSourceFrames)
+        let (maximumSourceSplit, maximumSourceOverflow) = clip.sourceEndFrame
+            .subtractingReportingOverflow(1)
+        guard !minimumSourceOverflow, !requestedSourceOverflow, !maximumSourceOverflow else {
+            return nil
+        }
+        let sourceSplit = min(
+            max(minimumSourceSplit, requestedSourceSplit),
+            maximumSourceSplit
+        )
+        guard clip.order < Int.max else { return nil }
+        let existingIDs = Set(context.allClips.map(\.id))
+        let rightID = uniqueSplitID(baseID: clip.id, frame: timelineFrame, ids: existingIDs)
+        let left = clip.remapped(
+            timelineEndFrame: timelineFrame,
+            sourceEndFrame: sourceSplit
+        )
+        let right = clip.remapped(
+            id: rightID,
+            order: clip.order + 1,
+            timelineStartFrame: timelineFrame,
+            sourceStartFrame: sourceSplit
+        )
+        var video: [NLETimelineClip] = []
+        video.reserveCapacity(context.orderedVideo.count + 1)
+        for current in context.orderedVideo {
+            if current.id == clip.id {
+                video.append(left)
+                video.append(right)
+            } else if current.order > clip.order {
+                guard current.order < Int.max else { return nil }
+                video.append(current.remapped(order: current.order + 1))
+            } else {
+                video.append(current)
+            }
+        }
+        let output = replacingVideoTrack(in: context, with: video)
+        return NLECutResult(
+            originalClipID: clip.id,
+            rightClipID: rightID,
+            clips: output,
+            splitFrame: timelineFrame,
+            timelineTotalFrames: maximumTimelineEnd(in: output)
+        )
+    }
+
+    private static func move(
+        clipID: String,
+        targetIndex: Int,
+        context: TrackContext,
+        timelineFPS: Double
+    ) -> NLEMoveResult? {
+        guard let sourceIndex = context.targetIndex,
+              context.orderedVideo.indices.contains(targetIndex),
+              sourceIndex != targetIndex else { return nil }
+        var reordered = context.orderedVideo
+        let moved = reordered.remove(at: sourceIndex)
+        reordered.insert(moved, at: targetIndex)
+        let gaps = context.orderedVideo.indices.dropLast().map { index in
+            max(0, context.orderedVideo[index + 1].timelineStartFrame
+                - context.orderedVideo[index].timelineEndFrame)
+        }
+        let orders = context.orderedVideo.map(\.order)
+        var cursor = context.orderedVideo.first?.timelineStartFrame ?? 0
+        for index in reordered.indices {
+            let count = max(1, reordered[index].timelineFrameCount)
+            let (endFrame, endOverflow) = cursor.addingReportingOverflow(count)
+            guard !endOverflow else { return nil }
+            reordered[index] = reordered[index].remapped(
+                order: orders[index],
+                timelineStartFrame: cursor,
+                timelineEndFrame: endFrame
+            )
+            cursor = endFrame
+            if gaps.indices.contains(index) {
+                let (nextCursor, gapOverflow) = cursor.addingReportingOverflow(gaps[index])
+                guard !gapOverflow else { return nil }
+                cursor = nextCursor
+            }
+        }
+        let output = replacingVideoTrack(
+            in: context,
+            with: reordered,
+            sortsAllTracks: true
+        )
+        guard let movedOutput = reordered.first(where: { $0.id == clipID }) else { return nil }
+        return NLEMoveResult(
+            movedClipID: clipID,
+            displacedClipID: context.orderedVideo[targetIndex].id,
+            direction: targetIndex < sourceIndex ? .previous : .next,
+            fromIndex: sourceIndex,
+            toIndex: targetIndex,
+            clips: output,
+            timelineStartFrame: movedOutput.timelineStartFrame,
+            timelineEndFrame: movedOutput.timelineEndFrame,
+            timelineTotalFrames: maximumTimelineEnd(in: output)
+        )
+    }
+
+    private static func trim(
+        clipID: String,
+        edge: NLEClipEdge,
+        direction: NLEClipAdjustmentDirection,
+        frameDelta: Int,
+        minimumFrameCount: Int,
+        context: TrackContext,
+        timelineFPS: Double
+    ) -> NLETrimResult? {
+        guard frameDelta > 0, let clip = context.target else { return nil }
+        let minimum = max(1, minimumFrameCount)
+        let sourceRate = FrameTimeQuantizer.rate(for: clip.sourceFPS)
+        let timelineRate = FrameTimeQuantizer.rate(for: timelineFPS)
+        let sourceHeadRoom = timelineFrames(
+            sourceFrameCount: clip.sourceStartFrame,
+            sourceRate: sourceRate,
+            timelineRate: timelineRate
+        )
+        let sourceTailRoom = timelineFrames(
+            sourceFrameCount: clip.sourceMediaFrameCount - clip.sourceEndFrame,
+            sourceRate: sourceRate,
+            timelineRate: timelineRate
+        )
+        guard let targetIndex = context.targetIndex else { return nil }
+        let previous = targetIndex > 0 ? context.orderedVideo[targetIndex - 1] : nil
+        let next = targetIndex + 1 < context.orderedVideo.count
+            ? context.orderedVideo[targetIndex + 1]
+            : nil
+        let previousGap = max(0, clip.timelineStartFrame - (previous?.timelineEndFrame ?? 0))
+        let currentCount = clip.timelineFrameCount
+        let applied: Int
+        var start = clip.timelineStartFrame
+        var end = clip.timelineEndFrame
+
+        switch (edge, direction) {
+        case (.leading, .shorten), (.trailing, .shorten):
+            applied = min(frameDelta, max(0, currentCount - minimum))
+            guard applied > 0 else { return nil }
+            end -= applied
+        case (.leading, .lengthen):
+            applied = min(frameDelta, sourceHeadRoom)
+            guard applied > 0 else { return nil }
+            let gap = min(applied, previousGap)
+            start -= gap
+            let (newEnd, overflow) = end.addingReportingOverflow(applied - gap)
+            guard !overflow else { return nil }
+            end = newEnd
+        case (.trailing, .lengthen):
+            applied = min(frameDelta, sourceTailRoom)
+            guard applied > 0 else { return nil }
+            let (newEnd, overflow) = end.addingReportingOverflow(applied)
+            guard !overflow else { return nil }
+            end = newEnd
+        }
+
+        let sourceCount = max(1, FrameTimeQuantizer.frame(
+            for: FrameTimeQuantizer.time(for: end - start, rate: timelineRate),
+            rate: sourceRate
+        ))
+        let sourceStart: Int
+        let sourceEnd: Int
+        switch edge {
+        case .leading:
+            sourceEnd = clip.sourceEndFrame
+            sourceStart = max(0, sourceEnd - sourceCount)
+        case .trailing:
+            sourceStart = clip.sourceStartFrame
+            let (requestedSourceEnd, overflow) = sourceStart.addingReportingOverflow(sourceCount)
+            guard !overflow else { return nil }
+            sourceEnd = min(clip.sourceMediaFrameCount, requestedSourceEnd)
+        }
+        var video = context.orderedVideo.map { current in
+            current.id == clipID
+                ? current.remapped(
+                    timelineStartFrame: start,
+                    timelineEndFrame: end,
+                    sourceStartFrame: sourceStart,
+                    sourceEndFrame: sourceEnd
+                )
+                : current
+        }
+        let rippleDelta: Int
+        switch (edge, direction) {
+        case (_, .shorten): rippleDelta = -applied
+        case (.leading, .lengthen): rippleDelta = max(0, end - clip.timelineEndFrame)
+        case (.trailing, .lengthen):
+            rippleDelta = next.map { max(0, end - $0.timelineStartFrame) } ?? 0
+        }
+        if rippleDelta != 0 {
+            var shifted: [NLETimelineClip] = []
+            shifted.reserveCapacity(video.count)
+            for current in video {
+                guard current.id != clipID,
+                      current.timelineStartFrame >= clip.timelineEndFrame else {
+                    shifted.append(current)
+                    continue
+                }
+                let (shiftedStart, startOverflow) = current.timelineStartFrame
+                    .addingReportingOverflow(rippleDelta)
+                let (shiftedEnd, endOverflow) = current.timelineEndFrame
+                    .addingReportingOverflow(rippleDelta)
+                guard !startOverflow, !endOverflow else { return nil }
+                shifted.append(current.remapped(
+                    timelineStartFrame: shiftedStart,
+                    timelineEndFrame: shiftedEnd
+                ))
+            }
+            video = shifted
+        }
+        let output = replacingVideoTrack(in: context, with: video)
+        return NLETrimResult(
+            clipID: clipID,
+            clips: output,
+            edge: edge,
+            direction: direction,
+            appliedFrameDelta: applied,
+            timelineStartFrame: start,
+            timelineEndFrame: end,
+            timelineTotalFrames: maximumTimelineEnd(in: output)
+        )
+    }
+
+    private static func timelineFrames(
+        sourceFrameCount: Int,
+        sourceRate: FrameTimeRate,
+        timelineRate: FrameTimeRate
+    ) -> Int {
+        FrameTimeQuantizer.frame(
+            for: FrameTimeQuantizer.time(for: max(0, sourceFrameCount), rate: sourceRate),
+            rate: timelineRate
+        )
+    }
+
+    private static func replacingVideoTrack(
+        in context: TrackContext,
+        with videoClips: [NLETimelineClip],
+        sortsAllTracks: Bool = false
+    ) -> [NLETimelineClip] {
+        if context.containsOnlyVideo { return videoClips }
+
+        let originalVideoIDs = Set(context.orderedVideo.map(\.id))
+        var replacementsByID: [String: NLETimelineClip] = [:]
+        replacementsByID.reserveCapacity(videoClips.count)
+        var additionsAfterID: [String: [NLETimelineClip]] = [:]
+        var latestOriginalID: String?
+        for clip in videoClips {
+            if originalVideoIDs.contains(clip.id) {
+                replacementsByID[clip.id] = clip
+                latestOriginalID = clip.id
+            } else if let latestOriginalID {
+                additionsAfterID[latestOriginalID, default: []].append(clip)
+            }
+        }
+
+        var output: [NLETimelineClip] = []
+        output.reserveCapacity(context.allClips.count + additionsAfterID.count)
+        for clip in context.allClips {
+            guard clip.isVideo else {
+                output.append(clip)
+                continue
+            }
+            guard let replacement = replacementsByID[clip.id] else { continue }
+            output.append(replacement)
+            if let additions = additionsAfterID[clip.id] {
+                output.append(contentsOf: additions)
+            }
+        }
+        return sortsAllTracks ? output.sorted(by: canonicalTimelineOrder) : output
+    }
+
+    private static func canonicalTimelineOrder(
+        _ lhs: NLETimelineClip,
+        _ rhs: NLETimelineClip
+    ) -> Bool {
+        if lhs.trackOrder != rhs.trackOrder { return lhs.trackOrder < rhs.trackOrder }
+        if lhs.trackType != rhs.trackType { return lhs.trackType < rhs.trackType }
+        if lhs.timelineStartFrame != rhs.timelineStartFrame {
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
+        if lhs.timelineEndFrame != rhs.timelineEndFrame {
+            return lhs.timelineEndFrame < rhs.timelineEndFrame
+        }
+        return lhs.id < rhs.id
+    }
+
+    @inline(__always)
+    private static func maximumTimelineEnd(in clips: [NLETimelineClip]) -> Int {
+        var maximum = 0
+        for clip in clips where clip.timelineEndFrame > maximum {
+            maximum = clip.timelineEndFrame
+        }
+        return maximum
+    }
+
+    private static func preservesNonVideoItems(
+        before: [NLETimelineClip],
+        after: [NLETimelineClip]
+    ) -> Bool {
+        let previous = before.filter { !$0.isVideo }
+        let current = Dictionary(uniqueKeysWithValues: after.filter { !$0.isVideo }.map { ($0.id, $0) })
+        return previous.count == current.count && previous.allSatisfy { current[$0.id] == $0 }
+    }
+
+    private static func uniqueSplitID(baseID: String, frame: Int, ids: Set<String>) -> String {
+        let base = "\(baseID)_cut_\(frame)"
+        guard ids.contains(base) else { return base }
+        var suffix = 2
+        while ids.contains("\(base)_\(suffix)") { suffix += 1 }
+        return "\(base)_\(suffix)"
+    }
+}

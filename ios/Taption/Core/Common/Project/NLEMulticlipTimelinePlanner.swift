@@ -74,98 +74,22 @@ nonisolated enum NLEMulticlipTimelinePlanner {
     }
 
     nonisolated struct SyncedClipIndex: Equatable, Sendable {
-        private let orderedClips: [ClipWindow]
-        private let maxEndFramePrefix: [Int]
-        private let lastClipIDByEndFrame: [Int: String]
-        private let clipsByID: [String: AISSProjectMappedClip]
+        private let packageAdapter: NLETimelineIndexAdapter
 
         nonisolated init(clips: [AISSProjectMappedClip]) {
-            let orderedVideoClips = Self.orderedVideoClips(from: clips)
-            orderedClips = orderedVideoClips.map(ClipWindow.init)
-
-            var prefix: [Int] = []
-            prefix.reserveCapacity(orderedClips.count)
-            var runningMaximum = Int.min
-            for clip in orderedClips {
-                runningMaximum = max(runningMaximum, clip.timelineEndFrame)
-                prefix.append(runningMaximum)
-            }
-            maxEndFramePrefix = prefix
-
-            var boundaryIDs: [Int: String] = [:]
-            boundaryIDs.reserveCapacity(orderedClips.count)
-            for clip in orderedClips {
-                // Preserve the former `last(where: end == frame)` fallback.
-                boundaryIDs[clip.timelineEndFrame] = clip.id
-            }
-            lastClipIDByEndFrame = boundaryIDs
-
-            var idMap: [String: AISSProjectMappedClip] = [:]
-            idMap.reserveCapacity(orderedVideoClips.count)
-            for clip in orderedVideoClips {
-                idMap[clip.id] = clip
-            }
-            clipsByID = idMap
+            packageAdapter = NLETimelineIndexAdapter(clips: clips)
         }
 
         nonisolated var clipCount: Int {
-            orderedClips.count
+            packageAdapter.clipCount
         }
 
         nonisolated func syncedClipID(at frame: Int) -> String? {
-            guard !orderedClips.isEmpty else { return nil }
-            var offset = lastIndexStarting(atOrBefore: frame)
-            var earliestContainingID: String?
-            while offset >= 0 {
-                // No interval at or before this offset can reach `frame`.
-                if maxEndFramePrefix[offset] <= frame { break }
-                let clip = orderedClips[offset]
-                if frame >= clip.timelineStartFrame && frame < clip.timelineEndFrame {
-                    // Walking backward and replacing preserves the former
-                    // sorted `first(where:)` winner when clips overlap.
-                    earliestContainingID = clip.id
-                }
-                offset -= 1
-            }
-            return earliestContainingID ?? lastClipIDByEndFrame[frame]
+            packageAdapter.syncedClipID(at: frame)
         }
 
         nonisolated func clip(id: String) -> AISSProjectMappedClip? {
-            clipsByID[id]
-        }
-
-        private nonisolated static func orderedVideoClips(
-            from clips: [AISSProjectMappedClip]
-        ) -> [AISSProjectMappedClip] {
-            clips
-                .filter(\.isVideoTimelineClip)
-                .sorted(by: syncedClipSort)
-        }
-
-        private nonisolated func lastIndexStarting(atOrBefore frame: Int) -> Int {
-            var low = 0
-            var high = orderedClips.count
-            while low < high {
-                let middle = low + (high - low) / 2
-                if orderedClips[middle].timelineStartFrame <= frame {
-                    low = middle + 1
-                } else {
-                    high = middle
-                }
-            }
-            return low - 1
-        }
-
-        private nonisolated struct ClipWindow: Equatable, Sendable {
-            let id: String
-            let timelineStartFrame: Int
-            let timelineEndFrame: Int
-
-            nonisolated init(_ clip: AISSProjectMappedClip) {
-                id = clip.id
-                timelineStartFrame = clip.timelineStartFrame
-                timelineEndFrame = clip.timelineEndFrame
-            }
+            packageAdapter.clip(id: id)
         }
     }
 

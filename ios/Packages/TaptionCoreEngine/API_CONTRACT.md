@@ -1,7 +1,7 @@
 # TaptionCoreEngine public API contract
 
 `TaptionCoreEngine` is the UI-free Swift Package boundary for deterministic
-frame, interval, subtitle-editing, interaction-budget, cache-allocation,
+frame, interval, NLE, subtitle-editing, interaction-budget, cache-allocation,
 waveform, playback, input-routing, surface-placement, color and speech-gating
 policy calculations. It must not import UIKit, SwiftUI, AppKit, AVFoundation,
 CoreMedia, or the application target. `Foundation` and `CoreGraphics` are the
@@ -32,6 +32,16 @@ performance improvements do not require a version bump.
   the app adapter.
 - `PackagedTimelineFrameXTransform`: the shared linear frame ↔ content-space mapping, explicitly named to avoid colliding with the app compatibility adapter.
 - `TimelineIntervalIndex`: immutable frame-domain overlap and point queries.
+- `NLETimelineClip`, `NLETrackIdentity`: frame-only clip and track values that
+  intentionally exclude URLs, media objects, UI state and persistence data.
+- `NLETimelineIndex`: immutable timeline index with one-pass ordered-input
+  construction, `O(1)` ID lookup and `O(log n)` frame lookup. Duplicate clip
+  identifiers fail closed to an empty index rather than returning an ambiguous
+  interval or ID winner.
+- `NLESingleVideoTrackCommand`, `NLESingleVideoTrackEngine` and their result,
+  direction, edge and failure values: fail-closed immutable trim, split, move
+  and delete operations for one video track. The app adapter reattaches media
+  metadata and owns undo, save, player, waveform and visible publication.
 - `InteractionFrameBudgetPolicy`: synchronous work, presentation and stall
   budget calculations.
 - `AdaptiveCacheConsumer`, `AdaptiveCacheCategory`,

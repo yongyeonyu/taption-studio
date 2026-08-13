@@ -21,6 +21,122 @@ struct TaptionCoreEnginePublicAPIContractTests {
         )
     }
 
+    @Test func frameExactNLELibraryIsAvailableToClients() {
+        let clip = NLETimelineClip(
+            id: "clip",
+            trackID: "video_track_0",
+            trackType: "video",
+            trackOrder: 0,
+            order: 0,
+            timelineStartFrame: 0,
+            timelineEndFrame: 60,
+            sourceStartFrame: 0,
+            sourceEndFrame: 60,
+            sourceMediaFrameCount: 120,
+            sourceFPS: 30,
+            sourceInstanceID: "instance",
+            isVideo: true
+        )
+        let timelineIndex = NLETimelineIndex(clips: [clip])
+        #expect(clip.timelineFrameCount == 60)
+        #expect(clip.sourceFrameCount == 60)
+        #expect(clip.containsTimelineFrame(30))
+        #expect(clip.remapped(order: 1).order == 1)
+        #expect(timelineIndex.clipCount == 1)
+        #expect(timelineIndex.videoClipCount == 1)
+        #expect(timelineIndex.totalFrames == 60)
+        #expect(timelineIndex.clip(id: "clip") == clip)
+        #expect(timelineIndex.videoClipID(at: 30) == "clip")
+        #expect(timelineIndex.videoClip(at: 30) == clip)
+        let trackIdentity = NLETrackIdentity(
+            id: "video_track_0",
+            type: "video",
+            order: 0
+        )
+        #expect(clip.trackIdentity == trackIdentity)
+
+        let trimResult = NLETrimResult(
+            clipID: "clip",
+            clips: [clip],
+            edge: .leading,
+            direction: .shorten,
+            appliedFrameDelta: 1,
+            timelineStartFrame: 0,
+            timelineEndFrame: 59,
+            timelineTotalFrames: 59
+        )
+        let cutResult = NLECutResult(
+            originalClipID: "clip",
+            rightClipID: "clip_cut_30",
+            clips: [clip],
+            splitFrame: 30,
+            timelineTotalFrames: 60
+        )
+        let moveResult = NLEMoveResult(
+            movedClipID: "clip",
+            displacedClipID: "other",
+            direction: .next,
+            fromIndex: 0,
+            toIndex: 1,
+            clips: [clip],
+            timelineStartFrame: 0,
+            timelineEndFrame: 60,
+            timelineTotalFrames: 60
+        )
+        let deleteResult = NLEDeleteResult(
+            deletedClipID: "clip",
+            clips: [],
+            focusedClipID: nil,
+            focusFrame: 0,
+            timelineTotalFrames: 0
+        )
+        let commands: [NLESingleVideoTrackCommand] = [
+            .trim(
+                clipID: "clip",
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 1,
+                minimumFrameCount: 1
+            ),
+            .addCut(clipID: "clip", timelineFrame: 30, minimumSideFrames: 1),
+            .move(clipID: "clip", direction: .previous),
+            .moveToIndex(clipID: "clip", sameTrackIndex: 0),
+            .delete(clipID: "clip")
+        ]
+        let outcomes: [NLESingleVideoTrackOutcome] = [
+            .trimmed(trimResult),
+            .cutAdded(cutResult),
+            .moved(moveResult),
+            .deleted(deleteResult)
+        ]
+        let failures: [NLESingleVideoTrackFailure] = [
+            .noVideoTrack,
+            .multipleVideoTracks,
+            .duplicateClipIdentifier,
+            .targetIsNotVideoClip,
+            .invalidClipRange,
+            .overlappingClips,
+            .operationUnavailable,
+            .outputInvariantViolation
+        ]
+        #expect(commands.count == 5)
+        #expect(trimResult.clipID == "clip")
+        #expect(cutResult.rightClipID == "clip_cut_30")
+        #expect(moveResult.displacedClipID == "other")
+        #expect(deleteResult.deletedClipID == "clip")
+        #expect(outcomes.flatMap(\.clips).count == 3)
+        #expect(failures.count == 8)
+        guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEngine.apply(
+            .addCut(clipID: "clip", timelineFrame: 30, minimumSideFrames: 1),
+            to: [clip],
+            timelineFPS: 30
+        ) else {
+            Issue.record("Packaged NLE public edit API is unavailable")
+            return
+        }
+        #expect(result.clips.count == 2)
+    }
+
     @Test func waveformResultAndPoliciesAreAvailableToClients() {
         let result = WaveformPeaks.downsample(
             [-1, 0.5, 0.25, -0.75],

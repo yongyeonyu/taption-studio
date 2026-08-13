@@ -1,0 +1,236 @@
+import Foundation
+import TaptionCoreEngine
+
+/// The only app-model seam for the packaged, UI-free NLE edit kernel.
+///
+/// Frame fields cross the package boundary. URLs, display metadata, canvas
+/// size and media kind remain owned by the app and are reattached after a
+/// successful immutable edit.
+nonisolated enum NLESingleVideoTrackEngineAdapter {
+    nonisolated static func apply(
+        _ command: NLESingleVideoTrackEditor.Command,
+        to clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> Result<NLESingleVideoTrackEditor.Outcome, NLESingleVideoTrackEditor.Failure> {
+        let packagedCommand = packageCommand(command)
+        let packagedClips = clips.map(packageClip)
+        switch NLESingleVideoTrackEngine.apply(
+            packagedCommand,
+            to: packagedClips,
+            timelineFPS: timelineFPS
+        ) {
+        case .failure(let failure):
+            return .failure(appFailure(failure))
+        case .success(let outcome):
+            guard let rebuilt = rebuild(
+                outcome.clips,
+                originals: clips,
+                splitTemplateID: command.targetClipID,
+                timelineFPS: timelineFPS
+            ) else {
+                return .failure(.outputInvariantViolation)
+            }
+            return .success(appOutcome(outcome, clips: rebuilt))
+        }
+    }
+
+    private nonisolated static func packageCommand(
+        _ command: NLESingleVideoTrackEditor.Command
+    ) -> NLESingleVideoTrackCommand {
+        switch command {
+        case .trim(let id, let edge, let direction, let delta, let minimum):
+            return .trim(
+                clipID: id,
+                edge: edge == .leading ? .leading : .trailing,
+                direction: direction == .shorten ? .shorten : .lengthen,
+                frameDelta: delta,
+                minimumFrameCount: minimum
+            )
+        case .addCut(let id, let frame, let minimum):
+            return .addCut(clipID: id, timelineFrame: frame, minimumSideFrames: minimum)
+        case .move(let id, let direction):
+            return .move(
+                clipID: id,
+                direction: direction == .previous ? .previous : .next
+            )
+        case .moveToIndex(let id, let index):
+            return .moveToIndex(clipID: id, sameTrackIndex: index)
+        case .delete(let id):
+            return .delete(clipID: id)
+        }
+    }
+
+    private nonisolated static func appOutcome(
+        _ outcome: NLESingleVideoTrackOutcome,
+        clips: [AISSProjectMappedClip]
+    ) -> NLESingleVideoTrackEditor.Outcome {
+        switch outcome {
+        case .trimmed(let result):
+            return .trimmed(.init(
+                clipID: result.clipID,
+                clips: clips,
+                edge: result.edge == .leading ? .leading : .trailing,
+                direction: result.direction == .shorten ? .shorten : .lengthen,
+                appliedFrameDelta: result.appliedFrameDelta,
+                timelineStartFrame: result.timelineStartFrame,
+                timelineEndFrame: result.timelineEndFrame,
+                timelineTotalFrames: result.timelineTotalFrames
+            ))
+        case .cutAdded(let result):
+            return .cutAdded(.init(
+                originalClipID: result.originalClipID,
+                rightClipID: result.rightClipID,
+                clips: clips,
+                splitFrame: result.splitFrame,
+                timelineTotalFrames: result.timelineTotalFrames
+            ))
+        case .moved(let result):
+            return .moved(.init(
+                movedClipID: result.movedClipID,
+                displacedClipID: result.displacedClipID,
+                direction: result.direction == .previous ? .previous : .next,
+                fromIndex: result.fromIndex,
+                toIndex: result.toIndex,
+                clips: clips,
+                timelineStartFrame: result.timelineStartFrame,
+                timelineEndFrame: result.timelineEndFrame,
+                timelineTotalFrames: result.timelineTotalFrames
+            ))
+        case .deleted(let result):
+            return .deleted(.init(
+                deletedClipID: result.deletedClipID,
+                clips: clips,
+                focusedClipID: result.focusedClipID,
+                focusFrame: result.focusFrame,
+                timelineTotalFrames: result.timelineTotalFrames
+            ))
+        }
+    }
+
+    private nonisolated static func appFailure(
+        _ failure: NLESingleVideoTrackFailure
+    ) -> NLESingleVideoTrackEditor.Failure {
+        switch failure {
+        case .noVideoTrack: return .noVideoTrack
+        case .multipleVideoTracks: return .multipleVideoTracks
+        case .duplicateClipIdentifier: return .duplicateClipIdentifier
+        case .targetIsNotVideoClip: return .targetIsNotVideoClip
+        case .invalidClipRange: return .invalidClipRange
+        case .overlappingClips: return .overlappingClips
+        case .operationUnavailable: return .operationUnavailable
+        case .outputInvariantViolation: return .outputInvariantViolation
+        }
+    }
+
+    private nonisolated static func rebuild(
+        _ packagedClips: [NLETimelineClip],
+        originals: [AISSProjectMappedClip],
+        splitTemplateID: String,
+        timelineFPS: Double
+    ) -> [AISSProjectMappedClip]? {
+        var originalsByID: [String: AISSProjectMappedClip] = [:]
+        originalsByID.reserveCapacity(originals.count)
+        for original in originals {
+            guard originalsByID.updateValue(original, forKey: original.id) == nil else {
+                return nil
+            }
+        }
+        guard let splitTemplate = originalsByID[splitTemplateID] else { return nil }
+        let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        var rebuilt: [AISSProjectMappedClip] = []
+        rebuilt.reserveCapacity(packagedClips.count)
+        for clip in packagedClips {
+            let template = originalsByID[clip.id] ?? splitTemplate
+            if let original = originalsByID[clip.id], packageClip(original) == clip {
+                rebuilt.append(original)
+                continue
+            }
+            let sourceFPS = FrameClockSync.normalizeFPS(clip.sourceFPS)
+            let sourceFrameCount = max(1, clip.sourceEndFrame - clip.sourceStartFrame)
+            rebuilt.append(AISSProjectMappedClip(
+                id: clip.id,
+                timelineTrackID: clip.trackID,
+                timelineTrackType: clip.trackType,
+                timelineTrackOrder: clip.trackOrder,
+                order: clip.order,
+                kind: template.kind,
+                sourceURL: template.sourceURL,
+                displayName: template.displayName,
+                timelineStartFrame: clip.timelineStartFrame,
+                timelineEndFrame: clip.timelineEndFrame,
+                timelineStart: FrameClockSync.time(
+                    for: clip.timelineStartFrame,
+                    fps: normalizedTimelineFPS
+                ),
+                timelineEnd: FrameClockSync.time(
+                    for: clip.timelineEndFrame,
+                    fps: normalizedTimelineFPS
+                ),
+                sourceFrameCount: sourceFrameCount,
+                sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: sourceFPS),
+                sourceStartFrame: clip.sourceStartFrame,
+                sourceEndFrame: clip.sourceEndFrame,
+                sourceMediaFrameCount: clip.sourceMediaFrameCount,
+                sourceMediaDuration: template.sourceMediaDuration,
+                fps: clip.sourceFPS,
+                sourceSize: template.sourceSize,
+                sourceInstanceID: clip.sourceInstanceID
+            ))
+        }
+        return rebuilt
+    }
+}
+
+/// Thin package-backed adapter used by playback and selection synchronization.
+nonisolated struct NLETimelineIndexAdapter: Equatable, Sendable {
+    private let videoClips: [AISSProjectMappedClip]
+    private let clipsByID: [String: AISSProjectMappedClip]
+    private let index: NLETimelineIndex
+
+    nonisolated init(clips: [AISSProjectMappedClip]) {
+        let videoClips = clips.filter(\.isVideoTimelineClip)
+        self.videoClips = videoClips
+        var idMap: [String: AISSProjectMappedClip] = [:]
+        idMap.reserveCapacity(videoClips.count)
+        var hasDuplicateIdentifier = false
+        for clip in videoClips {
+            if idMap.updateValue(clip, forKey: clip.id) != nil {
+                hasDuplicateIdentifier = true
+            }
+        }
+        clipsByID = hasDuplicateIdentifier ? [:] : idMap
+        index = NLETimelineIndex(clips: videoClips.map(packageClip))
+    }
+
+    nonisolated var clipCount: Int { index.videoClipCount }
+
+    nonisolated func syncedClipID(at frame: Int) -> String? {
+        index.videoClipID(at: frame)
+    }
+
+    nonisolated func clip(id: String) -> AISSProjectMappedClip? {
+        clipsByID[id]
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.videoClips == rhs.videoClips
+    }
+}
+
+private nonisolated func packageClip(_ clip: AISSProjectMappedClip) -> NLETimelineClip {
+    NLETimelineClip(
+        id: clip.id,
+        trackID: clip.timelineTrackID,
+        trackType: clip.timelineTrackType,
+        trackOrder: clip.timelineTrackOrder,
+        order: clip.order,
+        timelineStartFrame: clip.timelineStartFrame,
+        timelineEndFrame: clip.timelineEndFrame,
+        sourceStartFrame: clip.sourceStartFrame,
+        sourceEndFrame: clip.sourceEndFrame,
+        sourceMediaFrameCount: clip.sourceMediaFrameCount,
+        sourceFPS: clip.fps,
+        sourceInstanceID: clip.sourceInstanceID,
+        isVideo: clip.isVideoTimelineClip
+    )
+}

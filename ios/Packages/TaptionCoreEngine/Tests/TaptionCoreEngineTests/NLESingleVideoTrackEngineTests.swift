@@ -1,0 +1,270 @@
+import Foundation
+import Testing
+@testable import TaptionCoreEngine
+
+@Suite("TaptionCoreEngine NLE library")
+struct NLESingleVideoTrackEngineTests {
+    @Test func timelineIndexKeepsLegacyOverlapAndBoundaryWinners() {
+        let index = NLETimelineIndex(clips: [
+            clip("late", 40, 60),
+            clip("first", 0, 100),
+            clip("last-boundary", 100, 120),
+            clip("same-span-first", 200, 240),
+            clip("same-span-second", 200, 240)
+        ])
+
+        #expect(index.videoClipID(at: 50) == "first")
+        #expect(index.videoClipID(at: 100) == "last-boundary")
+        #expect(index.videoClipID(at: 220) == "same-span-first")
+        #expect(index.videoClipID(at: 240) == "same-span-second")
+        #expect(index.clip(id: "late")?.timelineStartFrame == 40)
+    }
+
+    @Test func timelineIndexBoundsAdversarialOverlapLookupToLogarithmicProbes() {
+        let clipCount = 10_000
+        let longClip = clip("long", 0, clipCount * 10 + 10)
+        let shortClips = (1..<clipCount).map { index in
+            clip("short_\(index)", index * 10, index * 10 + 1, order: index)
+        }
+        let index = NLETimelineIndex(clips: [longClip] + shortClips)
+        let queryFrame = clipCount * 10
+        let binarySearchProbeLimit = 2 * Int(ceil(log2(Double(clipCount)))) + 2
+
+        #expect(index.videoClipID(at: queryFrame) == "long")
+        #expect(index.pointQueryProbeCount(at: queryFrame) <= binarySearchProbeLimit)
+    }
+
+    @Test func timelineIndexFailsClosedForDuplicateClipIdentifiers() {
+        let index = NLETimelineIndex(clips: [
+            clip("duplicate", 0, 10),
+            clip("duplicate", 20, 30)
+        ])
+
+        #expect(index.clipCount == 0)
+        #expect(index.videoClipCount == 0)
+        #expect(index.totalFrames == 0)
+        #expect(index.clip(id: "duplicate") == nil)
+        #expect(index.videoClipID(at: 5) == nil)
+        #expect(index.videoClip(at: 5) == nil)
+    }
+
+    @Test func clipFrameCountsFailClosedForUnrepresentableRanges() {
+        let extreme = clip(
+            "extreme",
+            Int.min,
+            Int.max,
+            sourceStart: Int.min,
+            sourceEnd: Int.max,
+            mediaFrames: Int.max
+        )
+
+        #expect(extreme.timelineFrameCount == 0)
+        #expect(extreme.sourceFrameCount == 0)
+    }
+
+    @Test func cutPreservesExactTimelineAndSourceContinuity() throws {
+        let input = [clip("a", 0, 120, sourceStart: 30, sourceEnd: 150, mediaFrames: 300)]
+        let applied = NLESingleVideoTrackEngine.apply(
+            .addCut(clipID: "a", timelineFrame: 60, minimumSideFrames: 1),
+            to: input,
+            timelineFPS: 30
+        )
+        guard case let .success(.cutAdded(result)) = applied else {
+            Issue.record("Expected cut, got \(applied)")
+            return
+        }
+        #expect(result.clips.map(\.id) == ["a", "a_cut_60"])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 60])
+        #expect(result.clips.map(\.timelineEndFrame) == [60, 120])
+        #expect(result.clips.map(\.sourceStartFrame) == [30, 90])
+        #expect(result.clips.map(\.sourceEndFrame) == [90, 150])
+    }
+
+    @Test func trimMoveAndDeleteAreImmutableAndPreserveNonVideoItems() throws {
+        let audio = clip("audio", 0, 120, trackType: "audio", isVideo: false)
+        let original = [
+            clip("a", 0, 30, order: 0),
+            clip("b", 30, 90, order: 1, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
+            clip("c", 90, 120, order: 2),
+            audio
+        ]
+        let trimmed = NLESingleVideoTrackEngine.apply(
+            .trim(
+                clipID: "b",
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 10,
+                minimumFrameCount: 1
+            ),
+            to: original,
+            timelineFPS: 30
+        )
+        guard case let .success(.trimmed(trim)) = trimmed else {
+            Issue.record("Expected trim, got \(trimmed)")
+            return
+        }
+        #expect(original[1].timelineEndFrame == 90)
+        #expect(trim.clips.first { $0.id == "b" }?.timelineEndFrame == 80)
+        #expect(trim.clips.first { $0.id == "c" }?.timelineStartFrame == 80)
+
+        let moved = NLESingleVideoTrackEngine.apply(
+            .moveToIndex(clipID: "a", sameTrackIndex: 2),
+            to: original,
+            timelineFPS: 30
+        )
+        guard case let .success(.moved(move)) = moved else {
+            Issue.record("Expected move, got \(moved)")
+            return
+        }
+        #expect(move.clips.filter(\.isVideo).map(\.id) == ["b", "c", "a"])
+        #expect(move.clips.first { $0.id == "audio" } == audio)
+
+        let deleted = NLESingleVideoTrackEngine.apply(
+            .delete(clipID: "b"),
+            to: original,
+            timelineFPS: 30
+        )
+        guard case let .success(.deleted(removal)) = deleted else {
+            Issue.record("Expected delete, got \(deleted)")
+            return
+        }
+        #expect(removal.clips.filter(\.isVideo).map(\.id) == ["a", "c"])
+        #expect(removal.clips.filter(\.isVideo).map(\.timelineStartFrame) == [0, 30])
+        #expect(removal.clips.first { $0.id == "audio" } == audio)
+    }
+
+    @Test func validationFailsClosedWithoutMutatingInput() {
+        let overlapping = [clip("a", 0, 60), clip("b", 40, 90, order: 1)]
+        #expect(
+            NLESingleVideoTrackEngine.apply(
+                .delete(clipID: "a"),
+                to: overlapping,
+                timelineFPS: 30
+            ) == .failure(.overlappingClips)
+        )
+        #expect(overlapping.map(\.timelineStartFrame) == [0, 40])
+    }
+
+    @Test func arithmeticLimitsFailClosedWithoutPartialEdits() {
+        let extreme = [clip(
+            "extreme",
+            Int.max - 10,
+            Int.max,
+            sourceEnd: 10,
+            mediaFrames: 20
+        )]
+        #expect(
+            NLESingleVideoTrackEngine.apply(
+                .trim(
+                    clipID: "extreme",
+                    edge: .trailing,
+                    direction: .lengthen,
+                    frameDelta: 1,
+                    minimumFrameCount: 1
+                ),
+                to: extreme,
+                timelineFPS: 30
+            ) == .failure(.operationUnavailable)
+        )
+
+        let maximumOrder = [clip("ordered", 0, 10, order: Int.max)]
+        #expect(
+            NLESingleVideoTrackEngine.apply(
+                .addCut(clipID: "ordered", timelineFrame: 5, minimumSideFrames: 1),
+                to: maximumOrder,
+                timelineFPS: 30
+            ) == .failure(.operationUnavailable)
+        )
+    }
+
+    @Test func indexAndEditsStayInsideTheSynchronousWorkBudget() throws {
+        #if DEBUG
+        // Debug builds deliberately disable optimizer passes. Keep the normal
+        // suite representative of a long project while the release lane below
+        // exercises the 10k stress case against the shipping 240 Hz budget.
+        let clipCount = 1_288
+        #else
+        let clipCount = 10_000
+        #endif
+        let targetIndex = clipCount / 2
+        let clips = (0..<clipCount).map { index in
+            clip("clip_\(index)", index * 30, (index + 1) * 30, order: index)
+        }
+
+        let indexSamples = (0..<20).map { _ -> Double in
+            let start = ProcessInfo.processInfo.systemUptime
+            let index = NLETimelineIndex(clips: clips)
+            for frame in stride(from: 0, to: clipCount * 30, by: 997) {
+                _ = index.videoClipID(at: frame)
+            }
+            return (ProcessInfo.processInfo.systemUptime - start) * 1_000
+        }.sorted()
+        let editSamples = (0..<40).map { _ -> Double in
+            let start = ProcessInfo.processInfo.systemUptime
+            _ = NLESingleVideoTrackEngine.apply(
+                .moveToIndex(
+                    clipID: "clip_\(targetIndex)",
+                    sameTrackIndex: targetIndex + 1
+                ),
+                to: clips,
+                timelineFPS: 30
+            )
+            return (ProcessInfo.processInfo.systemUptime - start) * 1_000
+        }.sorted()
+
+        let budget = InteractionFrameBudgetPolicy.budgetMilliseconds(displayFPS: 120)
+        let indexP50 = percentile(indexSamples, fraction: 0.50)
+        let indexP95 = percentile95(indexSamples)
+        let editP50 = percentile(editSamples, fraction: 0.50)
+        let editP95 = percentile95(editSamples)
+        let indexMax = indexSamples.last ?? 0
+        let editMax = editSamples.last ?? 0
+        print(
+            "NLE_PERF clip_count=\(clipCount) "
+                + "index_samples=\(indexSamples.count) index_p50_ms=\(indexP50) "
+                + "index_p95_ms=\(indexP95) index_max_ms=\(indexMax) "
+                + "edit_samples=\(editSamples.count) edit_p50_ms=\(editP50) "
+                + "edit_p95_ms=\(editP95) edit_max_ms=\(editMax) "
+                + "budget_ms=\(budget)"
+        )
+        #expect(indexP95 < budget)
+        #expect(editP95 < budget)
+    }
+
+    private func clip(
+        _ id: String,
+        _ start: Int,
+        _ end: Int,
+        order: Int = 0,
+        sourceStart: Int = 0,
+        sourceEnd: Int? = nil,
+        mediaFrames: Int? = nil,
+        trackType: String = "video",
+        isVideo: Bool = true
+    ) -> NLETimelineClip {
+        let resolvedSourceEnd = sourceEnd ?? sourceStart + max(1, end - start)
+        return NLETimelineClip(
+            id: id,
+            trackID: isVideo ? "video_track_0" : "audio_track_0",
+            trackType: trackType,
+            trackOrder: isVideo ? 0 : 1,
+            order: order,
+            timelineStartFrame: start,
+            timelineEndFrame: end,
+            sourceStartFrame: sourceStart,
+            sourceEndFrame: resolvedSourceEnd,
+            sourceMediaFrameCount: max(mediaFrames ?? resolvedSourceEnd, resolvedSourceEnd),
+            sourceFPS: 30,
+            sourceInstanceID: "instance_\(id)",
+            isVideo: isVideo
+        )
+    }
+
+    private func percentile95(_ sorted: [Double]) -> Double {
+        percentile(sorted, fraction: 0.95)
+    }
+
+    private func percentile(_ sorted: [Double], fraction: Double) -> Double {
+        sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * fraction))]
+    }
+}

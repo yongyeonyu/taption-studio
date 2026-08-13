@@ -199,6 +199,146 @@ struct NLESingleVideoTrackEditorTests {
             return
         }
     }
+
+    @Test func timelineIndexAdapterFailsClosedForDuplicateClipIdentifiers() {
+        let clips = [
+            mappedClip(id: "duplicate", order: 0, startFrame: 0, endFrame: 10),
+            mappedClip(id: "duplicate", order: 1, startFrame: 20, endFrame: 30)
+        ]
+        let index = NLETimelineIndexAdapter(clips: clips)
+
+        #expect(index.clipCount == 0)
+        #expect(index.syncedClipID(at: 5) == nil)
+        #expect(index.clip(id: "duplicate") == nil)
+    }
+
+    @Test func packagedEditorMatchesEstablishedPlannerForEveryEditCommand() throws {
+        let audio = mappedClip(
+            id: "audio_a",
+            order: 0,
+            startFrame: 0,
+            endFrame: 140,
+            trackID: "audio_track_0",
+            trackType: "audio",
+            trackOrder: 1,
+            kind: .audio
+        )
+        let clips = [
+            mappedClip(
+                id: "clip_a",
+                order: 0,
+                startFrame: 0,
+                endFrame: 30,
+                sourceMediaFrameCount: 180
+            ),
+            audio,
+            mappedClip(
+                id: "clip_b",
+                order: 1,
+                startFrame: 40,
+                endFrame: 90,
+                sourceStartFrame: 30,
+                sourceMediaFrameCount: 180
+            ),
+            mappedClip(
+                id: "clip_c",
+                order: 2,
+                startFrame: 100,
+                endFrame: 140,
+                sourceMediaFrameCount: 180
+            )
+        ]
+
+        for (command, expected) in [
+            (
+                NLESingleVideoTrackEditor.Command.trim(
+                    clipID: "clip_b",
+                    edge: .leading,
+                    direction: .shorten,
+                    frameDelta: 7,
+                    minimumFrameCount: 1
+                ),
+                try #require(NLEMulticlipTimelinePlanner.adjustingClip(
+                    clipID: "clip_b",
+                    edge: .leading,
+                    direction: .shorten,
+                    frameDelta: 7,
+                    in: clips,
+                    timelineFPS: 30
+                )).clips
+            ),
+            (
+                .trim(
+                    clipID: "clip_b",
+                    edge: .leading,
+                    direction: .lengthen,
+                    frameDelta: 15,
+                    minimumFrameCount: 1
+                ),
+                try #require(NLEMulticlipTimelinePlanner.adjustingClip(
+                    clipID: "clip_b",
+                    edge: .leading,
+                    direction: .lengthen,
+                    frameDelta: 15,
+                    in: clips,
+                    timelineFPS: 30
+                )).clips
+            ),
+            (
+                .trim(
+                    clipID: "clip_b",
+                    edge: .trailing,
+                    direction: .lengthen,
+                    frameDelta: 15,
+                    minimumFrameCount: 1
+                ),
+                try #require(NLEMulticlipTimelinePlanner.adjustingClip(
+                    clipID: "clip_b",
+                    edge: .trailing,
+                    direction: .lengthen,
+                    frameDelta: 15,
+                    in: clips,
+                    timelineFPS: 30
+                )).clips
+            ),
+            (
+                .addCut(clipID: "clip_b", timelineFrame: 65, minimumSideFrames: 1),
+                try #require(NLEMulticlipTimelinePlanner.splittingClip(
+                    targetClipID: "clip_b",
+                    at: 65,
+                    in: clips,
+                    timelineFPS: 30
+                )).clips
+            ),
+            (
+                .moveToIndex(clipID: "clip_a", sameTrackIndex: 2),
+                try #require(NLEMulticlipTimelinePlanner.movingClip(
+                    clipID: "clip_a",
+                    toSameTrackIndex: 2,
+                    in: clips,
+                    timelineFPS: 30
+                )).clips
+            ),
+            (
+                .delete(clipID: "clip_b"),
+                try #require(NLEMulticlipTimelinePlanner.deletingClip(
+                    targetClipID: "clip_b",
+                    from: clips,
+                    timelineFPS: 30
+                )).clips
+            )
+        ] {
+            guard case let .success(outcome) = NLESingleVideoTrackEditor.apply(
+                command,
+                to: clips,
+                timelineFPS: 30
+            ) else {
+                Issue.record("Package-backed edit failed for \(command)")
+                continue
+            }
+            #expect(outcome.clips == expected)
+        }
+    }
 }
 
 private func mappedClip(
