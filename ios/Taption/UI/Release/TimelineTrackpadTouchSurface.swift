@@ -1754,7 +1754,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             }
             self.beginPlayheadDragFromSingleFingerPending(
                 at: point,
-                emitCurrentLocation: false
+                emitCurrentLocation: true
             )
         }
         singleFingerPlayheadHoldWorkItem = workItem

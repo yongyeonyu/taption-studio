@@ -229,7 +229,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(!factory.contains("trackpad_one_finger_double_tap"))
     }
 
-    @Test func stationaryLongPressOwnsSlowSearchEngagement() {
+    @Test func stationaryLongPressOwnsPreciseSearchEngagement() {
         #expect(
             TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch(
                 elapsedTime: 0.18,
@@ -264,7 +264,20 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(surface.contains(
             "TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch("
         ))
-        #expect(surface.contains("self.beginPlayheadDragFromSingleFingerPending("))
+        let holdScheduleStart = try #require(
+            surface.range(of: "private func scheduleSingleFingerPlayheadHoldLock()")
+        )
+        let holdScheduleEnd = try #require(
+            surface.range(
+                of: "private func cancelSingleFingerPlayheadHoldLock()",
+                range: holdScheduleStart.upperBound..<surface.endIndex
+            )
+        )
+        let holdSchedule = surface[
+            holdScheduleStart.lowerBound..<holdScheduleEnd.lowerBound
+        ]
+        #expect(holdSchedule.contains("self.beginPlayheadDragFromSingleFingerPending("))
+        #expect(holdSchedule.contains("emitCurrentLocation: true"))
         #expect(surface.contains("didDoubleTapShuttleEngage = true"))
         #expect(surface.contains("onShuttleBegan(displacement)"))
         #expect(surface.contains("guard isShuttleActive else { return }"))

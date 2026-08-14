@@ -1580,6 +1580,76 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         )
     }
 
+    /// A stationary one-finger hold must publish the precise-scrub route and
+    /// its current frame before release; requiring a later move made the mode
+    /// appear inactive even though the hold timer had fired.
+    @MainActor
+    func testTouchWidgetStationaryLongPressPublishesPreciseSearch() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip(
+            "Simulator reads the app's per-run automation log directly; physical feel is a separate device gate"
+        )
+        #else
+        let diagnosticsRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Automation/PREC14A001", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: diagnosticsRoot,
+            withIntermediateDirectories: true
+        )
+        let logURL = diagnosticsRoot.appendingPathComponent(
+            "latest.jsonl",
+            isDirectory: false
+        )
+        let app = launchFixture(
+            extraEnvironment: ["AISS_AUTOMATION_LOG_PATH": logURL.path]
+        )
+        waitForEditorReady(app)
+
+        let trackpad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 8),
+            "Harness precondition unmet — trackpad.timeline missing"
+        )
+        func automationRows() -> [Substring] {
+            guard let text = try? String(contentsOf: logURL, encoding: .utf8) else {
+                return []
+            }
+            return text.split(separator: "\n")
+        }
+        let baselineRowCount = automationRows().count
+        trackpad.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+        ).press(forDuration: 0.30)
+
+        let published = waitForHarnessCondition(timeout: 5) {
+            let rows = Array(automationRows().dropFirst(baselineRowCount))
+            guard let routeIndex = rows.firstIndex(where: {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"precise_scrub\"")
+            }),
+            let scrubIndex = rows.firstIndex(where: {
+                $0.contains("\"event\":\"timeline_navigation_scrubbed\"")
+            }) else {
+                return false
+            }
+            return routeIndex < scrubIndex
+        }
+        if !published.satisfied {
+            attachFailureContext(
+                app,
+                step: "touch-widget-stationary-long-press-precise-search"
+            )
+        }
+        XCTAssertTrue(
+            published.satisfied,
+            "Stationary one-finger long press did not publish precise search before release"
+        )
+        #endif
+    }
+
     /// Owner 682 regression: a vertical drag that starts on the visible video
     /// stage belongs to that stage alone. It must not move the subtitle editor
     /// contents or seek the shared timeline.
