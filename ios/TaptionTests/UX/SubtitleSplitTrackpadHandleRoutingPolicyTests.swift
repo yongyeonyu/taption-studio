@@ -266,6 +266,21 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
                 "view.recognizesTapsWhilePlayheadMovementForced =\n            recognizesTapsWhilePlayheadMovementForced"
             )
         )
+        #expect(
+            surfaceSource.contains(
+                "if forcesPlayheadMovementMode && !recognizesTapsWhilePlayheadMovementForced"
+            )
+        )
+        #expect(
+            surfaceSource.contains(
+                "let candidateOnly = !recognizesTapsWhilePlayheadMovementForced"
+            )
+        )
+        #expect(
+            surfaceSource.contains(
+                "forcesPlayheadMovementMode\n                    && !recognizesTapsWhilePlayheadMovementForced"
+            )
+        )
 
         // The held tail of a double tap has no route inside the dialog; letting
         // the shuttle run would scrub the split divider instead of confirming.

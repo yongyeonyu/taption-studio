@@ -11,6 +11,15 @@ struct EditorTapDismissOverlay: View {
     }
 }
 
+struct SubtitleSplitPopupInteractionFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect?
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        guard let next = nextValue() else { return }
+        value = value.map { $0.union(next) } ?? next
+    }
+}
+
 extension View {
     /// Owner ("편집모드에서 마커 추가 창이 키보드 때문에 가림. 위로 올려줘"): the
     /// marker popups opened from the ruler and the playhead knob are laid out in
@@ -318,6 +327,7 @@ struct SubtitleSplitPopupView: View {
                         weight: .semibold
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                    .accessibilityIdentifier("popup.subtitle_split")
                 Spacer()
             }
 
@@ -436,8 +446,15 @@ struct SubtitleSplitPopupView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
+        .background {
+            GeometryReader { popupProxy in
+                Color.clear.preference(
+                    key: SubtitleSplitPopupInteractionFramePreferenceKey.self,
+                    value: popupProxy.frame(in: .global)
+                )
+            }
+        }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("popup.subtitle_split")
         .onChange(of: cursor) { _, _ in
             onCursorChanged(cursor)
         }

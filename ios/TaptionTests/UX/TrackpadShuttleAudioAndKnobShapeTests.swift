@@ -446,6 +446,37 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         store.setPreciseScrubbing(false)
     }
 
+    @MainActor
+    @Test func heldDoubleTapPublishesOneSpeedGuideStateUntilTerminal() {
+        let store = TimelinePlayheadKnobModeStore.shared
+        store.setFastSearchTailHeld(false)
+        #expect(!store.isFastSearchTailHeld)
+        store.setFastSearchTailHeld(true)
+        #expect(store.isFastSearchTailHeld)
+        store.setFastSearchTailHeld(true)
+        #expect(store.isFastSearchTailHeld)
+        store.setFastSearchTailHeld(false)
+        #expect(!store.isFastSearchTailHeld)
+    }
+
+    @Test func heldDoubleTapOwnsTheSpeedGuideFromBeginThroughEveryFinish() throws {
+        let surface = try Self.source("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let trackpad = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
+        let begin = try Self.slice(
+            surface,
+            from: "fastSearchTailState.begin(",
+            to: "logTouchMode(\"double_tap_began\""
+        )
+        let finish = try Self.slice(
+            surface,
+            from: "private func finishFastSearchTail(",
+            to: "private func finishSuppressedTap("
+        )
+        #expect(begin.contains("setFastSearchTailHoldPublished(true)"))
+        #expect(finish.contains("setFastSearchTailHoldPublished(false)"))
+        #expect(trackpad.contains(".setFastSearchTailHeld(isHeld)"))
+    }
+
     @Test func theShuttleAudioCannotTouchThePlaybackStateMachine() throws {
         let controller = try Self.source("Taption/UI/Release/TrackpadShuttleController.swift")
         let player = try Self.source("Taption/UI/Release/TrackpadShuttleAudioPlayer.swift")
@@ -557,6 +588,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(greenBeanBlock.contains(".fill(restingSelectionBeanAccent)"))
         #expect(overlay.contains(".fill(editorInterfaceSettings.palette.playheadFrontKnobAccent)"))
         #expect(overlay.contains("editorInterfaceSettings.palette.playheadRearKnobAccent"))
+        #expect(!overlay.contains("usesFastSearchComplement"))
         #expect(overlay.contains(".zIndex(4)"))
     }
 

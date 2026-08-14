@@ -253,13 +253,17 @@
         },
         "globalCanvas": {
           "background": "#0C0D10",
+          "clipSegment": {
+            "onLight": "#C9A227",
+            "onDark": "#C9A227"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#EBEAE6"
+            "onLight": "#EFD778",
+            "onDark": "#EFD778"
           },
           "silenceSegment": {
-            "onLight": "#B32632",
-            "onDark": "#FF626E"
+            "onLight": "#C8CFD6",
+            "onDark": "#C8CFD6"
           }
         },
         "videoCanvas": {
@@ -518,13 +522,17 @@
         },
         "globalCanvas": {
           "background": "#080605",
+          "clipSegment": {
+            "onLight": "#FF8000",
+            "onDark": "#FF8000"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#EFF2F5"
+            "onLight": "#54C7EA",
+            "onDark": "#54C7EA"
           },
           "silenceSegment": {
-            "onLight": "#B82D22",
-            "onDark": "#FF6758"
+            "onLight": "#8A4D00",
+            "onDark": "#FFD24A"
           }
         },
         "videoCanvas": {
@@ -783,13 +791,17 @@
         },
         "globalCanvas": {
           "background": "#06100E",
+          "clipSegment": {
+            "onLight": "#52E252",
+            "onDark": "#52E252"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#F5E8EA"
+            "onLight": "#C080FF",
+            "onDark": "#C080FF"
           },
           "silenceSegment": {
-            "onLight": "#B51F3B",
-            "onDark": "#FF5C78"
+            "onLight": "#FF69B4",
+            "onDark": "#FF69B4"
           }
         },
         "videoCanvas": {
@@ -1048,13 +1060,17 @@
         },
         "globalCanvas": {
           "background": "#060B0F",
+          "clipSegment": {
+            "onLight": "#64C4FF",
+            "onDark": "#64C4FF"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#F4EDE7"
+            "onLight": "#FFC964",
+            "onDark": "#FFC964"
           },
           "silenceSegment": {
-            "onLight": "#B8242E",
-            "onDark": "#FF6268"
+            "onLight": "#6B3DB3",
+            "onDark": "#A878F2"
           }
         },
         "videoCanvas": {
@@ -1313,13 +1329,17 @@
         },
         "globalCanvas": {
           "background": "#040506",
+          "clipSegment": {
+            "onLight": "#27F4D2",
+            "onDark": "#27F4D2"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#F4F3F0"
+            "onLight": "#FF8A3D",
+            "onDark": "#FF8A3D"
           },
           "silenceSegment": {
-            "onLight": "#B51F42",
-            "onDark": "#FF5B77"
+            "onLight": "#C8D0D6",
+            "onDark": "#C8D0D6"
           }
         },
         "videoCanvas": {
@@ -1578,13 +1598,17 @@
         },
         "globalCanvas": {
           "background": "#E9E8E5",
+          "clipSegment": {
+            "onLight": "#8F6C00",
+            "onDark": "#8F6C00"
+          },
           "subtitleSegment": {
-            "onLight": "#0B0B0E",
-            "onDark": "#E8E6E1"
+            "onLight": "#0E6B63",
+            "onDark": "#0E6B63"
           },
           "silenceSegment": {
-            "onLight": "#A92B2B",
-            "onDark": "#F06A64"
+            "onLight": "#7A2F5B",
+            "onDark": "#D88AB0"
           }
         },
         "videoCanvas": {
@@ -1843,13 +1867,17 @@
         },
         "globalCanvas": {
           "background": "#EEE7E3",
+          "clipSegment": {
+            "onLight": "#D6169E",
+            "onDark": "#D6169E"
+          },
           "subtitleSegment": {
-            "onLight": "#070C10",
-            "onDark": "#E8E6E1"
+            "onLight": "#4338CA",
+            "onDark": "#4338CA"
           },
           "silenceSegment": {
-            "onLight": "#B21E4B",
-            "onDark": "#FF5F83"
+            "onLight": "#167466",
+            "onDark": "#68D6C4"
           }
         },
         "videoCanvas": {
@@ -2108,13 +2136,17 @@
         },
         "globalCanvas": {
           "background": "#E8EAD4",
+          "clipSegment": {
+            "onLight": "#1C7E5D",
+            "onDark": "#1C7E5D"
+          },
           "subtitleSegment": {
-            "onLight": "#0D091C",
-            "onDark": "#E8E6E1"
+            "onLight": "#A51F70",
+            "onDark": "#A51F70"
           },
           "silenceSegment": {
-            "onLight": "#AA263B",
-            "onDark": "#F96372"
+            "onLight": "#5D6518",
+            "onDark": "#C7D870"
           }
         },
         "videoCanvas": {
@@ -2373,13 +2405,17 @@
         },
         "globalCanvas": {
           "background": "#EDE9D0",
+          "clipSegment": {
+            "onLight": "#1E2A52",
+            "onDark": "#1E2A52"
+          },
           "subtitleSegment": {
-            "onLight": "#060B1D",
-            "onDark": "#E8E6E1"
+            "onLight": "#765800",
+            "onDark": "#765800"
           },
           "silenceSegment": {
-            "onLight": "#A83228",
-            "onDark": "#F56A5B"
+            "onLight": "#98182D",
+            "onDark": "#98182D"
           }
         },
         "videoCanvas": {
@@ -2638,13 +2674,17 @@
         },
         "globalCanvas": {
           "background": "#EFE9C7",
+          "clipSegment": {
+            "onLight": "#0079AE",
+            "onDark": "#0079AE"
+          },
           "subtitleSegment": {
-            "onLight": "#070A26",
-            "onDark": "#E8E6E1"
+            "onLight": "#6C5600",
+            "onDark": "#E4C84A"
           },
           "silenceSegment": {
-            "onLight": "#AF2640",
-            "onDark": "#FA6178"
+            "onLight": "#9F2D5B",
+            "onDark": "#9F2D5B"
           }
         },
         "videoCanvas": {
@@ -2903,13 +2943,17 @@
         },
         "globalCanvas": {
           "background": "#343434",
+          "clipSegment": {
+            "onLight": "#836200",
+            "onDark": "#EFD778"
+          },
           "subtitleSegment": {
-            "onLight": "#090B12",
-            "onDark": "#DBDFE5"
+            "onLight": "#6D28D9",
+            "onDark": "#C084FC"
           },
           "silenceSegment": {
-            "onLight": "#B1253D",
-            "onDark": "#FF617C"
+            "onLight": "#23745A",
+            "onDark": "#5CD4A8"
           }
         },
         "videoCanvas": {
@@ -3168,13 +3212,17 @@
         },
         "globalCanvas": {
           "background": "#313131",
+          "clipSegment": {
+            "onLight": "#307000",
+            "onDark": "#C8FF6A"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0817",
-            "onDark": "#E8E3E9"
+            "onLight": "#9D176E",
+            "onDark": "#FF65B7"
           },
           "silenceSegment": {
-            "onLight": "#B61C4A",
-            "onDark": "#FF4F82"
+            "onLight": "#3F5E14",
+            "onDark": "#5ED8FF"
           }
         },
         "videoCanvas": {
@@ -3433,13 +3481,17 @@
         },
         "globalCanvas": {
           "background": "#2D2D2D",
+          "clipSegment": {
+            "onLight": "#6D28D9",
+            "onDark": "#C084FC"
+          },
           "subtitleSegment": {
-            "onLight": "#0C1005",
-            "onDark": "#EFEDDA"
+            "onLight": "#006A70",
+            "onDark": "#48E2E0"
           },
           "silenceSegment": {
-            "onLight": "#B91E50",
-            "onDark": "#FF5A8F"
+            "onLight": "#A61B6B",
+            "onDark": "#FF6FB5"
           }
         },
         "videoCanvas": {
@@ -3698,13 +3750,17 @@
         },
         "globalCanvas": {
           "background": "#E7E7E7",
+          "clipSegment": {
+            "onLight": "#0F7A6E",
+            "onDark": "#93E9DC"
+          },
           "subtitleSegment": {
-            "onLight": "#0A0B0E",
-            "onDark": "#E7E5E0"
+            "onLight": "#A5343F",
+            "onDark": "#FF7C84"
           },
           "silenceSegment": {
-            "onLight": "#AD2A37",
-            "onDark": "#FF6971"
+            "onLight": "#59636A",
+            "onDark": "#D5DBDE"
           }
         },
         "videoCanvas": {
@@ -3963,13 +4019,17 @@
         },
         "globalCanvas": {
           "background": "#E2E2E2",
+          "clipSegment": {
+            "onLight": "#2B3A6B",
+            "onDark": "#8CB4F5"
+          },
           "subtitleSegment": {
-            "onLight": "#0C101A",
-            "onDark": "#E2DECF"
+            "onLight": "#765900",
+            "onDark": "#FFC906"
           },
           "silenceSegment": {
-            "onLight": "#B22138",
-            "onDark": "#FF6479"
+            "onLight": "#9B1830",
+            "onDark": "#FF8D9D"
           }
         },
         "videoCanvas": {
@@ -4228,13 +4288,17 @@
         },
         "globalCanvas": {
           "background": "#E0E0E0",
+          "clipSegment": {
+            "onLight": "#426C7A",
+            "onDark": "#B0D2DC"
+          },
           "subtitleSegment": {
-            "onLight": "#0B131B",
-            "onDark": "#DFD5CA"
+            "onLight": "#9B4B3C",
+            "onDark": "#F0A38C"
           },
           "silenceSegment": {
-            "onLight": "#A43C32",
-            "onDark": "#F47768"
+            "onLight": "#8A349E",
+            "onDark": "#D5A0EA"
           }
         },
         "videoCanvas": {
@@ -4493,13 +4557,17 @@
         },
         "globalCanvas": {
           "background": "#E9D3B5",
+          "clipSegment": {
+            "onLight": "#DA291C",
+            "onDark": "#DA291C"
+          },
           "subtitleSegment": {
-            "onLight": "#07162F",
-            "onDark": "#E8E6E1"
+            "onLight": "#40561E",
+            "onDark": "#40561E"
           },
           "silenceSegment": {
-            "onLight": "#A93226",
-            "onDark": "#F06B5E"
+            "onLight": "#923428",
+            "onDark": "#923428"
           }
         },
         "videoCanvas": {
@@ -4758,13 +4826,17 @@
         },
         "globalCanvas": {
           "background": "#14100D",
+          "clipSegment": {
+            "onLight": "#E8302D",
+            "onDark": "#E8302D"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#E0E5E8"
+            "onLight": "#F1B84B",
+            "onDark": "#F1B84B"
           },
           "silenceSegment": {
-            "onLight": "#B92E29",
-            "onDark": "#FF625C"
+            "onLight": "#D8CFC0",
+            "onDark": "#D8CFC0"
           }
         },
         "videoCanvas": {
@@ -5023,13 +5095,17 @@
         },
         "globalCanvas": {
           "background": "#08111C",
+          "clipSegment": {
+            "onLight": "#4BA3E3",
+            "onDark": "#4BA3E3"
+          },
           "subtitleSegment": {
-            "onLight": "#0D0F13",
-            "onDark": "#F2E7D9"
+            "onLight": "#FFB35C",
+            "onDark": "#FFB35C"
           },
           "silenceSegment": {
-            "onLight": "#B52336",
-            "onDark": "#FF6072"
+            "onLight": "#6B6E00",
+            "onDark": "#D6D94A"
           }
         },
         "videoCanvas": {
@@ -5288,13 +5364,17 @@
         },
         "globalCanvas": {
           "background": "#DADADA",
+          "clipSegment": {
+            "onLight": "#505050",
+            "onDark": "#B0B0B0"
+          },
           "subtitleSegment": {
-            "onLight": "#131313",
-            "onDark": "#131313"
+            "onLight": "#292929",
+            "onDark": "#E5E5E5"
           },
           "silenceSegment": {
-            "onLight": "#A33B3B",
-            "onDark": "#E77474"
+            "onLight": "#767676",
+            "onDark": "#888888"
           }
         },
         "videoCanvas": {
@@ -5553,13 +5633,17 @@
         },
         "globalCanvas": {
           "background": "#636363",
+          "clipSegment": {
+            "onLight": "#397FA3",
+            "onDark": "#8EDAF5"
+          },
           "subtitleSegment": {
-            "onLight": "#160B07",
-            "onDark": "#EBA078"
+            "onLight": "#A8412C",
+            "onDark": "#FFC5AB"
           },
           "silenceSegment": {
-            "onLight": "#A84035",
-            "onDark": "#FF907E"
+            "onLight": "#6B4F92",
+            "onDark": "#D7B8FF"
           }
         },
         "videoCanvas": {

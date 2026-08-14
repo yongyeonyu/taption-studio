@@ -799,7 +799,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             )
         }
 
-        // Petronas Split is the inverse split: its upper editor remains dark,
+        // Teal Split is the inverse split: its upper editor remains dark,
         // while the lower control/trackpad material is a warm porcelain.
         let monoTouch = ContrastMath.components(Self.palette(.monoContrast).touchWidgetBase)
         #expect(monoTouch.blue < monoTouch.red)
@@ -823,7 +823,6 @@ struct EditorChromePaletteWhiteModeContrastTests {
         let files = [
             "Taption/UI/Release/SubtitleEditorPanelView.swift",
             "Taption/UI/Release/KeyboardShortcutsHelpView.swift",
-            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
             "Taption/UI/Release/VideoPlayerPanelOverlays.swift",
             "Taption/UI/Release/ChapterNavigationListPanelView.swift",
             "Taption/UI/Release/Components/Help/HelpScreenView.swift",
@@ -857,6 +856,46 @@ struct EditorChromePaletteWhiteModeContrastTests {
         // thing the scroll surfaces are matching.
         let trackpad = try Self.packedSourceText("Taption/UI/Release/TimelineTrackpadView.swift")
         #expect(trackpad.contains("palette.touchWidgetBase"), "the trackpad no longer paints touchWidgetBase")
+    }
+
+    @Test func settingsPopupMatchesItsFooterAndAutoCaptionItemSurfaces() throws {
+        let popup = try Self.packedSourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        )
+        let rows = try Self.packedSourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+        )
+        let autoCaption = try Self.packedSourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+
+        #expect(popup.contains(".background(chromeStyle.cardBackground)"))
+        #expect(!popup.contains("scrollSurface(replacingDark:"))
+        #expect(rows.contains(
+            ".background(editorInterfaceSettings.palette.chromeWash(0.035))"
+        ))
+        #expect(autoCaption.contains(
+            ":editorInterfaceSettings.palette.chromeWash(0.035)"
+        ))
+
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let rowSurface = ContrastMath.composite(
+                palette.chromeWash(0.035),
+                over: palette.cardBackground
+            )
+            for (role, ink, minimum) in [
+                ("primary", palette.primaryText, Self.textMinimum),
+                ("secondary", palette.secondaryText, Self.textMinimum),
+                ("muted", palette.mutedText, Self.graphicMinimum)
+            ] {
+                let ratio = ContrastMath.ratio(of: ink, on: rowSurface)
+                #expect(
+                    ratio >= minimum,
+                    "\(theme.rawValue) settings \(role) text is \(ratio):1"
+                )
+            }
+        }
     }
 
     /// Source text with every whitespace run removed, so a substring check

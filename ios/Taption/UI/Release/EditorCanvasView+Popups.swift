@@ -1,5 +1,6 @@
 import SwiftUI
 import TaptionCoreEngine
+import UIKit
 
 extension EditorCanvasView {
     var subtitleLearningPresentationBinding: Binding<Bool> {
@@ -55,6 +56,38 @@ extension EditorCanvasView {
                     )
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    func subtitleSplitOutsideDismissOverlay() -> some View {
+        if pendingSubtitleSplitDraft != nil,
+           isSubtitleSplitOutsideDismissArmed,
+           let popupFrame = subtitleSplitPopupInteractionFrame,
+           let trackpadFrame = subtitleSplitTrackpadInteractionFrame {
+            GeometryReader { proxy in
+                let overlayFrame = proxy.frame(in: .global)
+                let excludedRects = [
+                    popupFrame.insetBy(dx: -4, dy: -4).offsetBy(
+                        dx: -overlayFrame.minX,
+                        dy: -overlayFrame.minY
+                    ),
+                    trackpadFrame.offsetBy(
+                        dx: -overlayFrame.minX,
+                        dy: -overlayFrame.minY
+                    )
+                ]
+                let regions = EditorOutsideRectDismissLayoutPolicy.dismissRegions(
+                    canvasSize: proxy.size,
+                    excludedRects: excludedRects
+                )
+
+                EditorOutsideDismissHitSurface(
+                    regions: regions,
+                    onDismiss: cancelSubtitleSplitPopup
+                )
+            }
+            .accessibilityHidden(true)
         }
     }
 
@@ -1839,6 +1872,44 @@ extension EditorCanvasView {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+    }
+}
+
+private struct EditorOutsideDismissHitSurface: UIViewRepresentable {
+    let regions: [CGRect]
+    let onDismiss: () -> Void
+
+    func makeUIView(context: Context) -> HitView {
+        let view = HitView(frame: .zero)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
+        let tap = UITapGestureRecognizer(
+            target: view,
+            action: #selector(HitView.handleTap)
+        )
+        view.addGestureRecognizer(tap)
+        return view
+    }
+
+    func updateUIView(_ uiView: HitView, context: Context) {
+        uiView.regions = regions
+        uiView.onDismiss = onDismiss
+    }
+
+    final class HitView: UIView {
+        var regions: [CGRect] = []
+        var onDismiss: (() -> Void)?
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event) else { return false }
+            return regions.contains { $0.contains(point) }
+        }
+
+        @objc func handleTap() {
+            onDismiss?()
         }
     }
 }

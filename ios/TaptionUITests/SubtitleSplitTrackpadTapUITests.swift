@@ -20,6 +20,8 @@ import XCTest
 /// precondition; every other failure text describes a product defect.
 final class SubtitleSplitTrackpadTapUITests: XCTestCase {
 
+    private var interactionLogURL: URL?
+
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -35,7 +37,10 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
 
         // Baseline AFTER the playhead move: the move scrolls the timeline, so a
         // count taken before it would compare two different viewports.
-        let tilesBeforeSplit = subtitleTileQuery(app).count
+        let subtitlesBeforeSplit = try XCTUnwrap(
+            latestEditorSubtitleCount(),
+            "Harness precondition unmet — editor subtitle count missing before split"
+        )
         let popup = try openSubtitleSplitPopup(app)
         let tapPoint = try trackpadTapPoint(app, avoiding: popup)
 
@@ -51,12 +56,13 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         // Cancel commits nothing: the visible segment set returns to its
         // pre-dialog size (the dialog's live preview segment is gone with it).
         let settled = waitForCondition(timeout: 3) {
-            self.subtitleTileQuery(app).count == tilesBeforeSplit
+            self.latestEditorSubtitleCount() == subtitlesBeforeSplit
         }
         XCTAssertTrue(
             settled,
             "Cancelled split must leave the document untouched "
-                + "(before=\(tilesBeforeSplit) after=\(subtitleTileQuery(app).count))"
+                + "(before=\(subtitlesBeforeSplit) "
+                + "after=\(latestEditorSubtitleCount() ?? -1))"
         )
     }
 
@@ -68,7 +74,10 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         waitForEditorReady(app)
         movePlayheadIntoASubtitle(app)
 
-        let tilesBeforeSplit = subtitleTileQuery(app).count
+        let subtitlesBeforeSplit = try XCTUnwrap(
+            latestEditorSubtitleCount(),
+            "Harness precondition unmet — editor subtitle count missing before split"
+        )
         let popup = try openSubtitleSplitPopup(app)
         let tapPoint = try trackpadTapPoint(app, avoiding: popup)
 
@@ -79,35 +88,74 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
             confirmed,
             "Two touch-widget taps must resolve 자막 분할 (popup.subtitle_split still present)"
         )
-        // 확인 must win inside the window: the split is committed, so the
-        // visible segment set grew instead of returning to its previous size.
+        // 확인 must win inside the window. Read the model-backed diagnostic
+        // count because the retained timeline intentionally materializes only
+        // the current viewport, so its visible tile count need not grow.
         let committed = waitForCondition(timeout: 4) {
-            self.subtitleTileQuery(app).count > tilesBeforeSplit
+            guard let current = self.latestEditorSubtitleCount() else { return false }
+            return current > subtitlesBeforeSplit
         }
         XCTAssertTrue(
             committed,
             "Double tap must commit the split "
-                + "(before=\(tilesBeforeSplit) after=\(subtitleTileQuery(app).count))"
+                + "(before=\(subtitlesBeforeSplit) "
+                + "after=\(latestEditorSubtitleCount() ?? -1))"
+        )
+    }
+
+    // MARK: - 3. 팝업 밖 한 번 탭 = 취소 (trackpad contracts remain separate)
+
+    @MainActor
+    func testSingleTapOutsideSubtitleSplitPopupCancelsWithoutCommitting() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        movePlayheadIntoASubtitle(app)
+
+        let subtitlesBeforeSplit = try XCTUnwrap(
+            latestEditorSubtitleCount(),
+            "Harness precondition unmet — editor subtitle count missing before split"
+        )
+        let popup = try openSubtitleSplitPopup(app)
+        let tapPoint = try outsidePopupAndTrackpadPoint(app, popup: popup)
+
+        popup.tap()
+        XCTAssertTrue(
+            popup.exists,
+            "A tap inside the subtitle-split card must not dismiss popup.subtitle_split"
+        )
+
+        tapPoint.tap()
+
+        XCTAssertTrue(
+            waitForCondition(timeout: 3) { !popup.exists },
+            "One tap outside 자막 분할 must dismiss popup.subtitle_split"
+        )
+        XCTAssertTrue(
+            waitForCondition(timeout: 3) {
+                self.latestEditorSubtitleCount() == subtitlesBeforeSplit
+            },
+            "Outside-tap cancellation must not commit a subtitle split "
+                + "(before=\(subtitlesBeforeSplit) "
+                + "after=\(latestEditorSubtitleCount() ?? -1))"
         )
     }
 
     // MARK: - Split dialog
 
-    /// Puts the playhead inside a real subtitle and selects that row, so the
-    /// scissors has a splittable target. Same idiom as the physical coverage
-    /// lane: one trackpad drag, then tap the second row.
+    /// Puts the playhead inside the first fixture subtitle and selects that
+    /// row, so the scissors has a deterministic splittable target. Frame-step
+    /// input avoids the fit-scale trackpad displacement varying with fixture
+    /// duration.
     @MainActor
     private func movePlayheadIntoASubtitle(_ app: XCUIApplication) {
-        let trackpad = trackpadElement(app)
-        guard trackpad.waitForExistence(timeout: 10) else { return }
-        trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.52))
-            .press(
-                forDuration: 0.05,
-                thenDragTo: trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.52))
-            )
-        let secondRow = app.descendants(matching: .any)["row.subtitle_segment.2"].firstMatch
-        if secondRow.waitForExistence(timeout: 8) {
-            secondRow.tap()
+        let nextFrame = app.descendants(matching: .any)["button.video.nextFrame"].firstMatch
+        guard nextFrame.waitForExistence(timeout: 8) else { return }
+        for _ in 0..<8 {
+            nextFrame.tap()
+        }
+        let firstRow = app.descendants(matching: .any)["row.subtitle_segment.1"].firstMatch
+        if firstRow.waitForExistence(timeout: 8) {
+            firstRow.tap()
         }
     }
 
@@ -115,7 +163,7 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
     /// physical coverage lane does.
     @MainActor
     private func openSubtitleSplitPopup(_ app: XCUIApplication) throws -> XCUIElement {
-        let slice = app.buttons["button.video.slice"].firstMatch
+        let slice = app.descendants(matching: .any)["button.video.slice"].firstMatch
         guard slice.waitForExistence(timeout: 15) else {
             throw XCTSkip("Harness precondition unmet — missing scissors transport control")
         }
@@ -149,10 +197,14 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
             throw XCTSkip("Harness precondition unmet — trackpad.timeline missing")
         }
         let padFrame = trackpad.frame
-        let popupFrame = popup.exists ? popup.frame : .null
+        let measuredPopupFrame = subtitleSplitPopupFrame(app, landmark: popup)
+        let popupFrame = popup.exists && measuredPopupFrame.width < app.frame.width * 0.9
+            ? measuredPopupFrame
+            : .null
         // Prefer the pad's lower band: the dialog is centered in the editor's
         // available rect, and the pad's zoom/special card owns its top corner.
         let candidates: [CGVector] = [
+            CGVector(dx: 0.05, dy: 0.92),
             CGVector(dx: 0.5, dy: 0.92),
             CGVector(dx: 0.3, dy: 0.92),
             CGVector(dx: 0.7, dy: 0.92),
@@ -173,6 +225,59 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         )
     }
 
+    @MainActor
+    private func outsidePopupAndTrackpadPoint(
+        _ app: XCUIApplication,
+        popup: XCUIElement
+    ) throws -> XCUICoordinate {
+        let trackpad = trackpadElement(app)
+        guard trackpad.waitForExistence(timeout: 10) else {
+            throw XCTSkip("Harness precondition unmet — trackpad.timeline missing")
+        }
+        let appFrame = app.frame
+        let measuredPopupFrame = subtitleSplitPopupFrame(app, landmark: popup)
+        let popupFrame = measuredPopupFrame.width < appFrame.width * 0.9
+            ? measuredPopupFrame
+            : .null
+        let trackpadFrame = trackpad.frame
+        let candidates: [CGVector] = [
+            CGVector(dx: 0.05, dy: 0.08),
+            CGVector(dx: 0.50, dy: 0.08),
+            CGVector(dx: 0.08, dy: 0.08),
+            CGVector(dx: 0.92, dy: 0.08),
+            CGVector(dx: 0.08, dy: 0.92)
+        ]
+        for offset in candidates {
+            let point = CGPoint(
+                x: appFrame.minX + appFrame.width * offset.dx,
+                y: appFrame.minY + appFrame.height * offset.dy
+            )
+            guard !popupFrame.contains(point), !trackpadFrame.contains(point) else {
+                continue
+            }
+            return app.coordinate(withNormalizedOffset: offset)
+        }
+        throw XCTSkip(
+            "Harness precondition unmet — no point outside popup and trackpad "
+                + "(popup=\(popupFrame) trackpad=\(trackpadFrame))"
+        )
+    }
+
+    @MainActor
+    private func subtitleSplitPopupFrame(
+        _ app: XCUIApplication,
+        landmark: XCUIElement
+    ) -> CGRect {
+        var frame = landmark.frame
+        for identifier in ["button.subtitle_split.cancel", "button.subtitle_split.confirm"] {
+            let control = app.descendants(matching: .any)[identifier].firstMatch
+            if control.exists {
+                frame = frame.union(control.frame)
+            }
+        }
+        return frame.insetBy(dx: -24, dy: -24)
+    }
+
     // MARK: - Seam accessors
 
     @MainActor
@@ -191,6 +296,24 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tile.subtitle_segment.")
         )
+    }
+
+    private func latestEditorSubtitleCount() -> Int? {
+        guard let interactionLogURL,
+              let text = try? String(contentsOf: interactionLogURL, encoding: .utf8) else {
+            return nil
+        }
+        for line in text.split(separator: "\n").reversed() {
+            guard let data = String(line).data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data),
+                  let fields = object as? [String: Any],
+                  fields["event"] as? String == "input_editor_trace",
+                  let count = fields["editor_subtitle_count"] as? Int else {
+                continue
+            }
+            return count
+        }
+        return nil
     }
 
     @MainActor
@@ -234,19 +357,19 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
 
     private var localVideoPath: String {
         ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"]
-            ?? repositoryPerformanceFixturePath("taption-perf-30m.mp4")
+            ?? repositoryFixturePath("no_audio_fallback_8s.mp4")
     }
 
     private var localSrtPath: String {
         ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"]
-            ?? repositoryPerformanceFixturePath("taption-perf-30m.srt")
+            ?? repositoryFixturePath("no_audio_fallback_8s.srt")
     }
 
-    private func repositoryPerformanceFixturePath(_ name: String) -> String {
+    private func repositoryFixturePath(_ name: String) -> String {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Reports/Fixtures/Performance/\(name)")
+            .appendingPathComponent("Reports/Fixtures/\(name)")
             .path
     }
 
@@ -263,6 +386,18 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] = "1"
+        let diagnosticsRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Automation/EXEC14A010", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: diagnosticsRoot,
+            withIntermediateDirectories: true
+        )
+        let interactionLogURL = diagnosticsRoot.appendingPathComponent("input.jsonl")
+        self.interactionLogURL = interactionLogURL
+        app.launchEnvironment["AISS_INTERACTION_LOG_PATH"] = interactionLogURL.path
         installSystemDialogAllowMonitor()
         app.launch()
         return app

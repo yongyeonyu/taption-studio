@@ -1,8 +1,8 @@
 import Combine
 import Foundation
 
-/// Publication channel for the two trackpad modes that reshape the red playhead
-/// grip: the shuttle and the precise scrub.
+/// Publication channel for the trackpad modes that reshape the playhead grips
+/// and present the fast-search speed guide.
 ///
 /// IMPORTANT!! This is NOT a second copy of either gesture's state. Each flag
 /// has exactly ONE writer and no logic of its own:
@@ -10,6 +10,8 @@ import Foundation
 /// - `isPreciseScrubbing` ← the trackpad view's existing
 ///   `onPlayheadMovementModeChanged` callback, which is itself published from
 ///   the touch surface's single `setPlayheadMovementModeActive`.
+/// - `isFastSearchTailHeld` ← the touch surface's package-owned double-tap
+///   tail begin/finish transition; this controls only the speed guide.
 /// The rendered shape is then derived once by `PlayheadKnobShapePolicy`, so the
 /// two modes can never disagree about what the knob looks like.
 /// `TrackpadShuttleAudioAndKnobShapeTests` pins the single-writer rule against
@@ -31,6 +33,7 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     @Published private(set) var isShuttling = false
     @Published private(set) var shuttleRate: Double = 0
     @Published private(set) var isPreciseScrubbing = false
+    @Published private(set) var isFastSearchTailHeld = false
     @Published private(set) var preciseScrubRate: CGFloat =
         TrackpadPreciseScrubRatePolicy.initialRate
 
@@ -48,6 +51,11 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
         let resolvedRate = isShuttling && rate.isFinite ? rate : 0
         guard shuttleRate != resolvedRate else { return }
         shuttleRate = resolvedRate
+    }
+
+    func setFastSearchTailHeld(_ isHeld: Bool) {
+        guard isFastSearchTailHeld != isHeld else { return }
+        isFastSearchTailHeld = isHeld
     }
 
     func setPreciseScrubbing(_ isPreciseScrubbing: Bool) {

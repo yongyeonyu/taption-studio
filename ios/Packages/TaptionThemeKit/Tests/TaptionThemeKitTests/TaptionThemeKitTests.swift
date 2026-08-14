@@ -35,12 +35,68 @@ struct TaptionThemeKitTests {
         #expect(catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(catalog.themes.map(\.id) == Self.themeIDs)
         #expect(catalog.themes.count == 21)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 104)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 106)
 
         for theme in catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 104)
+            #expect(theme.colors.count == 106)
+        }
+    }
+
+    @Test func globalCanvasSegmentsAreThemeSpecificDistinctAndReadable() {
+        let catalog = EditorThemePaletteCatalog.bundled
+        var colorsByRole = Dictionary(
+            uniqueKeysWithValues: [
+                EditorThemeColorID.globalCanvasClipSegment,
+                EditorThemeColorID.globalCanvasSubtitleSegment,
+                EditorThemeColorID.globalCanvasSilenceSegment
+            ].map { ($0, Set<String>()) }
+        )
+
+        for theme in catalog.themes {
+            let backgroundRGB = theme.rgb(EditorThemeColorID.globalCanvasBackground)
+            let background = Self.quantized(backgroundRGB)
+            let onLightSurface = backgroundRGB.relativeLuminance >= 0.5
+            let suffix = onLightSurface ? "onLight" : "onDark"
+            let roleIDs = [
+                EditorThemeColorID.globalCanvasClipSegment,
+                EditorThemeColorID.globalCanvasSubtitleSegment,
+                EditorThemeColorID.globalCanvasSilenceSegment
+            ]
+            let colors = roleIDs.map {
+                Self.quantized(theme.pairedRGB($0, onLightSurface: onLightSurface))
+            }
+
+            for (roleID, color) in zip(roleIDs, colors) {
+                colorsByRole[roleID, default: []].insert(
+                    theme.colors["\(roleID).\(suffix)"] ?? ""
+                )
+                #expect(
+                    EditorThemeColorMath.contrastRatio(of: color, on: background) >= 3,
+                    "\(theme.id).\(roleID) is not visible on the global canvas"
+                )
+            }
+
+            for index in colors.indices {
+                for otherIndex in colors.indices where otherIndex > index {
+                    #expect(colors[index] != colors[otherIndex])
+                    #expect(
+                        EditorThemeColorMath.channelDistance(
+                            colors[index],
+                            colors[otherIndex]
+                        ) >= 32,
+                        "\(theme.id) collapses two global-canvas segment colors"
+                    )
+                }
+            }
+        }
+
+        for (roleID, colors) in colorsByRole {
+            #expect(
+                colors.count == catalog.themes.count,
+                "\(roleID) is reused across themes"
+            )
         }
     }
 
@@ -117,7 +173,7 @@ struct TaptionThemeKitTests {
         }
     }
 
-    @Test func themeColorMathOwnsQuantizationContrastAndComplementArithmetic() {
+    @Test func themeColorMathOwnsQuantizationContrastAndHueArithmetic() {
         let black = EditorThemeColorMath.QuantizedColor(
             red: 0,
             green: 0,
@@ -189,6 +245,17 @@ struct TaptionThemeKitTests {
                 with: data,
                 options: [.mutableContainers]
             ) as? NSMutableDictionary
+        )
+    }
+
+    private static func quantized(
+        _ rgb: EditorThemeRGB
+    ) -> EditorThemeColorMath.QuantizedColor {
+        .init(
+            red: Int(rgb.red),
+            green: Int(rgb.green),
+            blue: Int(rgb.blue),
+            alpha: 1_000
         )
     }
 

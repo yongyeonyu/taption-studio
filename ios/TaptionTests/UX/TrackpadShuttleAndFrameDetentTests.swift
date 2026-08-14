@@ -128,7 +128,12 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
         #expect(suppressed.lowerBound < terminalFallback.lowerBound)
         #expect(completion.contains("shouldPreserveCancelledSingleTapAsDoubleTapCandidate("))
-        #expect(completion.contains("updateSingleTapCandidateIfNeeded(candidateOnly: true)"))
+        #expect(completion.contains(
+            "let candidateOnly = !recognizesTapsWhilePlayheadMovementForced"
+        ))
+        #expect(completion.contains(
+            "updateSingleTapCandidateIfNeeded(candidateOnly: candidateOnly)"
+        ))
 
         let cancelledCandidateStart = try #require(
             source.range(of: "private func shouldPreserveCancelledSingleTapAsDoubleTapCandidate(")
@@ -148,7 +153,7 @@ struct TrackpadShuttleAndFrameDetentTests {
             "activeTouchCount: activeTouches.count",
             "maximumTouchCount: maximumTouchCountInSequence",
             "isSingleFingerPending: mode == .singleFingerPending",
-            "forcesMovementMode: forcesPlayheadMovementMode",
+            "forcesMovementMode:\n                    forcesPlayheadMovementMode\n                    && !recognizesTapsWhilePlayheadMovementForced",
             "completedDoubleTapRecognizer.isEnabled",
             "completedDoubleTapRecognizer.state == .possible",
             "UIApplication.shared.applicationState == .active"
@@ -557,7 +562,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(source.contains("onShuttleEnded()"))
     }
 
-    @Test func shuttleGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
+    @Test func heldDoubleTapGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
@@ -576,7 +581,11 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         #expect(shared.contains("private struct PlaybackShuttleSpeedGuideView"))
         #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps"))
-        #expect(shared.contains("if knobModeStore.isShuttling {"))
+        #expect(shared.contains("if knobModeStore.isFastSearchTailHeld || knobModeStore.isShuttling {"))
+        #expect(shared.contains("knobModeStore.isShuttling\n                ? abs(knobModeStore.shuttleRate)"))
+        #expect(shared.contains(": (TrackpadShuttleGesturePolicy.speedSteps.first ?? 1)"))
+        #expect(shared.contains("guide.video.shuttle_speed"))
+        #expect(shared.contains("accessibilityValue(Self.label(for: activeMagnitude))"))
         #expect(!shared.contains("TrackpadPreciseScrubRatePolicy.rates"))
         #expect(shared.contains("activeSpeedGuidePlacement?.alignment"))
         #expect(shared.contains("PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)"))

@@ -82,12 +82,13 @@ struct SubtitleEditorSilenceAddEnablementTests {
     /// stroke lightens and the ink steps down — three independent signals — but
     /// the symbol and every frame are shared, so nothing in the row moves.
     @Test func disabledIconIsDistinctWhileLayoutStaysFixed() {
-        #expect(SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: true))
-        #expect(!SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: false))
-        #expect(SubtitleEditorSilenceAddIconStyle.symbolWeight(isEnabled: true) == .bold)
-        #expect(SubtitleEditorSilenceAddIconStyle.symbolWeight(isEnabled: false) == .regular)
-        #expect(SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(isEnabled: true) == .bold)
-        #expect(SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(isEnabled: false) == .regular)
+        #expect(SubtitleEditorSilenceAddIconStyle.drawsRing(presentation: .active))
+        #expect(!SubtitleEditorSilenceAddIconStyle.drawsRing(presentation: .inactive))
+        #expect(!SubtitleEditorSilenceAddIconStyle.drawsRing(presentation: .disabled))
+        #expect(SubtitleEditorSilenceAddIconStyle.symbolWeight(presentation: .active) == .bold)
+        #expect(SubtitleEditorSilenceAddIconStyle.symbolWeight(presentation: .inactive) == .regular)
+        #expect(SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(presentation: .active) == .bold)
+        #expect(SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(presentation: .disabled) == .regular)
         #expect(SubtitleEditorSilenceAddIconStyle.disabledOpacity < 1)
         #expect(SubtitleEditorSilenceAddIconStyle.symbolName == "plus")
 
@@ -102,25 +103,40 @@ struct SubtitleEditorSilenceAddEnablementTests {
         #expect(slot.hitTarget.contains(slot.glyph))
     }
 
-    @Test func enabledControlStaysUndimmedWhileDisabledControlUsesSharedOpacity() {
+    @Test func selectedGapIsActiveWhileOtherGapsStayTappableAndDimmed() {
         let dimmed = SubtitleEditorSilenceAddIconStyle.disabledOpacity
         #expect(abs(dimmed - 0.38) < 0.001)
+        let active = SubtitleEditorSilenceAddPresentation.resolve(
+            actionState: .enabled,
+            isVisuallyActive: true
+        )
+        let inactive = SubtitleEditorSilenceAddPresentation.resolve(
+            actionState: .enabled,
+            isVisuallyActive: false
+        )
+        let disabled = SubtitleEditorSilenceAddPresentation.resolve(
+            actionState: .rowReadOnly,
+            isVisuallyActive: true
+        )
+        #expect(active == .active)
+        #expect(inactive == .inactive)
+        #expect(disabled == .disabled)
+        #expect(SubtitleEditorSilenceAddState.enabled.isEnabled)
+        #expect(active.usesActivePalette)
+        #expect(!inactive.usesActivePalette)
         #expect(
             SubtitleEditorSilenceAddIconStyle.visualOpacity(
-                isEnabled: true,
-                isVisuallyActive: true
+                presentation: active
             ) == 1
         )
         #expect(
             SubtitleEditorSilenceAddIconStyle.visualOpacity(
-                isEnabled: true,
-                isVisuallyActive: false
-            ) == 1
+                presentation: inactive
+            ) == dimmed
         )
         #expect(
             SubtitleEditorSilenceAddIconStyle.visualOpacity(
-                isEnabled: false,
-                isVisuallyActive: true
+                presentation: disabled
             ) == dimmed
         )
     }
@@ -177,7 +193,8 @@ struct SubtitleEditorSilenceAddEnablementTests {
         // The hard-coded `true` is gone.
         #expect(!rowSource.contains("SubtitleEditorCircularAddButton(\n                    isEnabled: true,"))
         #expect(rowSource.contains("SubtitleEditorSilenceAddEnablementPolicy.state("))
-        #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled)"))
+        #expect(rowSource.contains("SubtitleEditorSilenceAddPresentation"))
+        #expect(rowSource.contains("presentation.usesActivePalette"))
         #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.symbolWeight("))
         #expect(rowSource.contains("SubtitleEditorSilenceAddIconStyle.visualOpacity("))
         #expect(rowSource.contains("SubtitleEditorSilenceAddRefusalDiagnostics.shared.recordRefusedTap("))
@@ -194,7 +211,8 @@ struct SubtitleEditorSilenceAddEnablementTests {
         let surfaceSource = try source(
             "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
         )
-        #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled)"))
+        #expect(surfaceSource.contains("SubtitleEditorSilenceAddPresentation.resolve("))
+        #expect(surfaceSource.contains("addPresentation.usesActivePalette"))
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.uiSymbolWeight("))
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.visualOpacity("))
         #expect(surfaceSource.contains("var gapActionIsEnabled = true"))

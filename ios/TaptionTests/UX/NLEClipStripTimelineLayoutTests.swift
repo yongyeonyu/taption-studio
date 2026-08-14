@@ -4,7 +4,7 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
-    @Test func subtitleSplitPopupKeepsWhiteTextAndIsolatesTrackpadRouting() throws {
+    @Test func subtitleSplitPopupUsesCanonicalTextAndIsolatesTrackpadRouting() throws {
         let sliceSource = try sourceText("Taption/UI/Release/SubtitleTextSliceControlView.swift")
         let navigationSource = try sourceText(
             "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
@@ -28,7 +28,12 @@ struct NLEClipStripTimelineLayoutTests {
             to: "struct SubtitleActionGridButton"
         )
 
-        #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
+        #expect(
+            sliceSource.components(
+                separatedBy: "textColorOverride: editorInterfaceSettings.palette.primaryText"
+            ).count == 3
+        )
+        #expect(!sliceSource.contains("textColorOverride: .white"))
         #expect(!navigationSource.contains("scrubSubtitleSplitDraftPlayhead"))
         #expect(contextFactorySource.contains(
             "onSubtitleSplitDividerScrubToFrame:"
@@ -53,6 +58,10 @@ struct NLEClipStripTimelineLayoutTests {
         ))
         #expect(popupSource.contains("if kind != \"split\""))
         #expect(popupSource.contains("editorInterfaceSettings.palette.overlayScrim"))
+        #expect(popupSource.contains("SubtitleSplitPopupInteractionFramePreferenceKey"))
+        #expect(popupSource.contains(".accessibilityIdentifier(\"panel.touch_widget_popup\")"))
+        #expect(subtitleSplitPopupSource.contains("value: popupProxy.frame(in: .global)"))
+        #expect(subtitleSplitPopupSource.contains(".accessibilityIdentifier(\"popup.subtitle_split\")"))
         #expect(popupSource.contains(".position("))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.cancel"))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.confirm"))
@@ -1594,6 +1603,64 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(fullyOutside == [CGRect(origin: .zero, size: canvasSize)])
     }
 
+    @Test func subtitleSplitOutsideDismissRegionsPreservePopupAndTrackpad() throws {
+        let canvasSize = CGSize(width: 1_000, height: 800)
+        let popup = CGRect(x: 280, y: 100, width: 440, height: 260)
+        let trackpad = CGRect(x: 0, y: 600, width: 1_000, height: 200)
+        let regions = EditorOutsideRectDismissLayoutPolicy.dismissRegions(
+            canvasSize: canvasSize,
+            excludedRects: [popup, trackpad]
+        )
+
+        #expect(
+            regions.allSatisfy { region in
+                [popup, trackpad].allSatisfy { excluded in
+                    let overlap = region.intersection(excluded)
+                    return overlap.isNull || overlap.isEmpty
+                }
+            }
+        )
+        let dismissArea = regions.reduce(CGFloat.zero) { partial, rect in
+            partial + rect.width * rect.height
+        }
+        #expect(
+            dismissArea
+                == canvasSize.width * canvasSize.height
+                    - popup.width * popup.height
+                    - trackpad.width * trackpad.height
+        )
+
+        let rootSource = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        let popupOwnerSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let trackpadSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        #expect(rootSource.contains("subtitleSplitOutsideDismissOverlay()"))
+        #expect(rootSource.contains("SubtitleSplitPopupInteractionFramePreferenceKey.self"))
+        #expect(rootSource.contains("SubtitleSplitTrackpadInteractionFramePreferenceKey.self"))
+        #expect(rootSource.contains("isSubtitleSplitOutsideDismissArmed = false"))
+        #expect(rootSource.contains("DispatchQueue.main.async"))
+        #expect(rootSource.contains("isSubtitleSplitOutsideDismissArmed = true"))
+        #expect(popupOwnerSource.contains("excludedRects: excludedRects"))
+        #expect(popupOwnerSource.contains("isSubtitleSplitOutsideDismissArmed"))
+        #expect(
+            popupOwnerSource.contains(
+                "let trackpadFrame = subtitleSplitTrackpadInteractionFrame"
+            )
+        )
+        #expect(
+            popupOwnerSource.contains(
+                "let overlayFrame = proxy.frame(in: .global)"
+            )
+        )
+        #expect(popupSource.contains("value: popupProxy.frame(in: .global)"))
+        #expect(trackpadSource.contains("value: trackpadProxy.frame(in: .global)"))
+        #expect(popupOwnerSource.contains("dy: -overlayFrame.minY"))
+        #expect(popupOwnerSource.contains("EditorOutsideDismissHitSurface("))
+        #expect(popupOwnerSource.contains("override func point(inside point: CGPoint"))
+        #expect(popupOwnerSource.contains("onDismiss: cancelSubtitleSplitPopup"))
+        #expect(trackpadSource.contains("SubtitleSplitTrackpadInteractionFramePreferenceKey.self"))
+    }
+
     @Test func renderSpinePathKeepsRequestedPlayheadMarkerOverlay() throws {
         let source = try sourceText("Taption/UI/Release/TimelineViewportCanvas.swift")
         let spineBranch = try sourceSlice(
@@ -1683,7 +1750,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!drawSegmentsSource.contains("context.stroke(Path(rect)"))
     }
 
-    @Test func globalCanvasPlayheadUsesPlaybackPublisherDuringPlayback() throws {
+    @Test func globalCanvasUsesPlaybackPublisherWithoutASecondPlayheadLine() throws {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
@@ -1714,7 +1781,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("isPlaying: context.isPlaying"))
         #expect(widgetSource.contains("isPlaying: playbackClockIsPlaying"))
         #expect(widgetSource.contains("followsPlaybackCentered: playbackClockIsPlaying"))
-        #expect(panelSource.contains("showsPlayheadIndicator: true"))
+        #expect(panelSource.contains("showsPlayheadIndicator: false"))
     }
 
     @Test func postSTTPlaybackKeepsClockTicksFlowingToLightweightTimelineSurfaces() throws {

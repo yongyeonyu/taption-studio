@@ -26,6 +26,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     var onShuttleBegan: (CGFloat) -> Void = { _ in }
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
+    var onFastSearchTailHoldChanged: (Bool) -> Void = { _ in }
     let allowsTwoFingerSlice: Bool
     let isPlaying: Bool
     let onTwoFingerSliceTriggered: () -> Void
@@ -78,6 +79,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onShuttleBegan = onShuttleBegan
         view.onShuttleChanged = onShuttleChanged
         view.onShuttleEnded = onShuttleEnded
+        view.onFastSearchTailHoldChanged = onFastSearchTailHoldChanged
         view.allowsTwoFingerSlice = allowsTwoFingerSlice
         view.isPlaying = isPlaying
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
@@ -187,6 +189,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     var onShuttleBegan: (CGFloat) -> Void = { _ in }
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
+    var onFastSearchTailHoldChanged: (Bool) -> Void = { _ in }
     var allowsTwoFingerSlice = true
     var isPlaying = false
     var onTwoFingerSliceTriggered: () -> Void = {}
@@ -280,6 +283,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     private var lastAutomationTwoFingerSliceReplayToken = 0
     /// The fast-search anchor is the second touch-down of a double tap.
     private var fastSearchTailState = TouchWidgetTrackpadFastSearchTailState()
+    private var isFastSearchTailHoldPublished = false
     private lazy var completedDoubleTapRecognizer: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(
             target: self,
@@ -792,7 +796,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         if activeTouches.count >= 2 {
             ensureTwoFingerPendingMode()
         } else if activeTouches.count == 1 {
-            if forcesPlayheadMovementMode {
+            if forcesPlayheadMovementMode && !recognizesTapsWhilePlayheadMovementForced {
                 ensureForcedPlayheadDragMode()
                 return
             }
@@ -1221,9 +1225,12 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         ) {
             // UIKit can cancel the first short physical contact while its
             // double-tap recognizer is still waiting for the second contact.
-            // Keep only the time/location candidate: cancellation must never
-            // perform the single-tap action on its own.
-            updateSingleTapCandidateIfNeeded(candidateOnly: true)
+            // Ordinary editing keeps only the pair candidate. A presentation
+            // that explicitly owns one-finger taps delays its harmless cancel
+            // action through the same window, so a second tap can still consume
+            // the candidate and confirm instead.
+            let candidateOnly = !recognizesTapsWhilePlayheadMovementForced
+            updateSingleTapCandidateIfNeeded(candidateOnly: candidateOnly)
         } else {
             cancelPendingSingleTapCandidate()
         }
@@ -1318,6 +1325,9 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 anchorX: allowsDoubleTapFastSearch ? location.x : nil,
                 actionLocation: location
             )
+            if allowsDoubleTapFastSearch {
+                setFastSearchTailHoldPublished(true)
+            }
             logTouchMode("double_tap_began", flush: true)
         }
         return candidate != nil
@@ -1364,6 +1374,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         timestamp: CFTimeInterval = CACurrentMediaTime()
     ) -> TouchWidgetTrackpadFastSearchTailCompletion {
         let completion = fastSearchTailState.finish(recognizesTap: recognizesTap)
+        setFastSearchTailHoldPublished(false)
         if completion.didEngageFastSearch {
             tapSequenceState.recordFastSearchCompletion(timestamp: timestamp)
         }
@@ -1371,6 +1382,12 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             onShuttleEnded()
         }
         return completion
+    }
+
+    private func setFastSearchTailHoldPublished(_ isHeld: Bool) {
+        guard isFastSearchTailHoldPublished != isHeld else { return }
+        isFastSearchTailHoldPublished = isHeld
+        onFastSearchTailHoldChanged(isHeld)
     }
 
     private func finishSuppressedTap(
@@ -1494,7 +1511,9 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 activeTouchCount: activeTouches.count,
                 maximumTouchCount: maximumTouchCountInSequence,
                 isSingleFingerPending: mode == .singleFingerPending,
-                forcesMovementMode: forcesPlayheadMovementMode,
+                forcesMovementMode:
+                    forcesPlayheadMovementMode
+                    && !recognizesTapsWhilePlayheadMovementForced,
                 isRecognizerAwaitingContinuation:
                     completedDoubleTapRecognizer.isEnabled
                     && completedDoubleTapRecognizer.state == .possible,

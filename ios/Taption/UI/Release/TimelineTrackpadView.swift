@@ -234,6 +234,10 @@ struct TimelineTrackpadView: View {
                     onShuttleEnded: {
                         finishShuttle()
                     },
+                    onFastSearchTailHoldChanged: { isHeld in
+                        TimelinePlayheadKnobModeStore.shared
+                            .setFastSearchTailHeld(isHeld)
+                    },
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
                     isPlaying: isPlaying,
                     onTwoFingerSliceTriggered: {
@@ -420,6 +424,9 @@ struct TimelineTrackpadView: View {
                 onTwoFingerSliceVisualOffsetChanged(0)
                 onPlayheadMovementModeChanged(false)
             }
+        }
+        .onDisappear {
+            TimelinePlayheadKnobModeStore.shared.setFastSearchTailHeld(false)
         }
     }
 

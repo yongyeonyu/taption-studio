@@ -82,13 +82,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case pastelSkySplit = "pastel-sky-split"
 
     // Theme-slot references are visual starting points, not persisted names.
-    // The three mains are blue/Obsidian Gold, arctic/Ivory Gold and
-    // aurora/Gold Split; the rest carry one F1 signature accent each:
-    // orange/Papaya, green/Viper Green, yellow/Sky Blue, violet/Silver Teal,
-    // amber-dark/Scuderia Red, rose/BWT Pink, sage/Racing Green,
-    // sand/Bull Navy, lavender/Enstone Blue, amber-light/Kannapolis Red,
-    // mono/Petronas Split and cobalt/Bull Split. Each keeps its own semantic
-    // color family; former team slots persisting older raw values keep them.
+    // Public labels stay neutral and color-based: Obsidian Gold, Ivory Gold,
+    // Gold Split, Papaya, Emerald Green, Sky Blue, Silver Teal, Signal Red,
+    // Rose Pink, Sage Green, Deep Navy, Lavender Blue, Warm Red, Teal Split
+    // and Cobalt Split. Persisted ids and existing palette values remain stable.
 
     enum AppearanceFamily: String, Sendable {
         case dark
@@ -593,24 +590,27 @@ struct EditorChromePalette {
     }
 
     var globalCanvasSubtitleAccent: Color {
-        EditorThemeSemanticColors.globalCanvasSubtitleAccent(
-            usesLightAppearance: globalCanvasUsesLightAppearance
-        ).swiftUIColor
+        themeCatalog.itemColor(
+            themeID: accentTheme.rawValue,
+            colorID: EditorThemeColorID.globalCanvasSubtitleSegment,
+            onLightSurface: globalCanvasUsesLightAppearance
+        )
     }
 
-    /// Media clips use the same fixed blue family in the mini-map, keeping
-    /// them unmistakably separate from the red/yellow silence lane in every
-    /// theme instead of inheriting a signature accent that can collide.
     var globalCanvasClipAccent: Color {
-        EditorThemeSemanticColors.globalCanvasClipAccent(
-            usesLightAppearance: globalCanvasUsesLightAppearance
-        ).swiftUIColor
+        themeCatalog.itemColor(
+            themeID: accentTheme.rawValue,
+            colorID: EditorThemeColorID.globalCanvasClipSegment,
+            onLightSurface: globalCanvasUsesLightAppearance
+        )
     }
 
     var globalCanvasSilenceAccent: Color {
-        EditorThemeSemanticColors.globalCanvasSilenceAccent(
-            usesLightAppearance: globalCanvasUsesLightAppearance
-        ).swiftUIColor
+        themeCatalog.itemColor(
+            themeID: accentTheme.rawValue,
+            colorID: EditorThemeColorID.globalCanvasSilenceSegment,
+            onLightSurface: globalCanvasUsesLightAppearance
+        )
     }
 
     var globalCanvasUsesLightAppearance: Bool {

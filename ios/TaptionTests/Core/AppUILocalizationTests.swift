@@ -45,6 +45,39 @@ struct AppUILocalizationTests {
         #expect(korean.text(AppUIStrings.emptyVideoMessage) == "영상이 없습니다.")
     }
 
+    @Test func accentThemeNamesUseNeutralColorLabelsInsteadOfRacingTeams() {
+        let englishNames = [
+            AppUIStrings.settingsAccentThemeAmberShieldDarkTitle,
+            AppUIStrings.settingsAccentThemeAmberShieldLightTitle,
+            AppUIStrings.settingsAccentThemeCobaltSplitTitle,
+            AppUIStrings.settingsAccentThemeGreenTitle,
+            AppUIStrings.settingsAccentThemeLavenderFogTitle,
+            AppUIStrings.settingsAccentThemeMonoContrastTitle,
+            AppUIStrings.settingsAccentThemeRosePaperTitle,
+            AppUIStrings.settingsAccentThemeSageStudioTitle,
+            AppUIStrings.settingsAccentThemeWarmSandTitle
+        ]
+        #expect(
+            englishNames == [
+                "Signal Red",
+                "Warm Red",
+                "Cobalt Split",
+                "Emerald Green",
+                "Lavender Blue",
+                "Teal Split",
+                "Rose Pink",
+                "Sage Green",
+                "Deep Navy"
+            ]
+        )
+
+        let korean = AppUILocalization(language: .korean)
+        #expect(korean.text(AppUIStrings.settingsAccentThemeAmberShieldDarkTitle) == "시그널 레드")
+        #expect(korean.text(AppUIStrings.settingsAccentThemeGreenTitle) == "에메랄드 그린")
+        #expect(korean.text(AppUIStrings.settingsAccentThemeMonoContrastTitle) == "틸 반반")
+        #expect(korean.text(AppUIStrings.settingsAccentThemeWarmSandTitle) == "딥 네이비")
+    }
+
     /// Owner (build 39) renamed both labels in the per-speaker style editor, so
     /// the Korean catalog has to carry them instead of falling back to English.
     @Test func speakerIconStyleEditorCarriesKoreanCopy() {

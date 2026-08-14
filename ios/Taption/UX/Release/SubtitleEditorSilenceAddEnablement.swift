@@ -129,26 +129,48 @@ nonisolated final class SubtitleEditorSilenceAddRefusalDiagnostics: @unchecked S
     }
 }
 
-/// Two-state chrome for the control, following the app's existing convention:
-/// a disabled member of this family drops its ring
-/// (`SubtitleEditorDeleteControlVisualContract.drawsBorder`), steps down to the
-/// muted ink and lightens its glyph stroke. Every frame stays identical in both
-/// states, so nothing in the row moves when the state flips.
+/// Presentation emphasis is intentionally separate from action availability.
+/// Every silence row remains tappable; the selected/current row keeps the
+/// existing strong appearance while the other rows use the theme's inactive
+/// leaf and shared disabled opacity. A genuinely refused action uses that same
+/// subdued chrome without changing any layout or hit target.
+nonisolated enum SubtitleEditorSilenceAddPresentation: Equatable, Sendable {
+    case active
+    case inactive
+    case disabled
+
+    static func resolve(
+        actionState: SubtitleEditorSilenceAddState,
+        isVisuallyActive: Bool
+    ) -> Self {
+        guard actionState.isEnabled else { return .disabled }
+        return isVisuallyActive ? .active : .inactive
+    }
+
+    var usesActivePalette: Bool { self == .active }
+}
+
 nonisolated enum SubtitleEditorSilenceAddIconStyle {
     static let symbolName = "plus"
 
-    static func symbolWeight(isEnabled: Bool) -> Font.Weight {
-        isEnabled ? .bold : .regular
+    static func symbolWeight(
+        presentation: SubtitleEditorSilenceAddPresentation
+    ) -> Font.Weight {
+        presentation == .active ? .bold : .regular
     }
 
-    static func drawsRing(isEnabled: Bool) -> Bool {
-        isEnabled
+    static func drawsRing(
+        presentation: SubtitleEditorSilenceAddPresentation
+    ) -> Bool {
+        presentation == .active
     }
 
     /// UIKit weight for the retained transcript, which paints the same glyph
     /// with Core Graphics rather than SwiftUI.
-    static func uiSymbolWeight(isEnabled: Bool) -> UIFont.Weight {
-        isEnabled ? .bold : .regular
+    static func uiSymbolWeight(
+        presentation: SubtitleEditorSilenceAddPresentation
+    ) -> UIFont.Weight {
+        presentation == .active ? .bold : .regular
     }
 
     static var disabledOpacity: CGFloat {
@@ -156,10 +178,8 @@ nonisolated enum SubtitleEditorSilenceAddIconStyle {
     }
 
     static func visualOpacity(
-        isEnabled: Bool,
-        isVisuallyActive: Bool
+        presentation: SubtitleEditorSilenceAddPresentation
     ) -> CGFloat {
-        _ = isVisuallyActive
-        return isEnabled ? 1 : disabledOpacity
+        presentation == .active ? 1 : disabledOpacity
     }
 }

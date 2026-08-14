@@ -1684,17 +1684,20 @@ nonisolated enum PlaybackShuttleGuideLayoutPolicy {
     }
 }
 
-/// The main playback transport owns the double-tap shuttle guide. The held
-/// precise-scrub ruler belongs in the touch widget itself, so its vertical
-/// axis stays under the finger instead of competing with this transport.
+/// The main playback transport owns the double-tap fast-search guide. It
+/// appears as soon as the second tap is held so the available x1...x6 range is
+/// visible before horizontal travel claims the shuttle.
 private struct PlaybackShuttleSpeedGuideView: View {
     let width: CGFloat
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        if knobModeStore.isShuttling {
-            let activeMagnitude = abs(knobModeStore.shuttleRate)
+        if knobModeStore.isFastSearchTailHeld || knobModeStore.isShuttling {
+            let activeMagnitude = knobModeStore.isShuttling
+                ? abs(knobModeStore.shuttleRate)
+                : (TrackpadShuttleGesturePolicy.speedSteps.first ?? 1)
             let rates = TrackpadShuttleGesturePolicy.speedSteps
             let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
             ZStack {
@@ -1755,13 +1758,13 @@ private struct PlaybackShuttleSpeedGuideView: View {
             )
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
-            // The visual scale supplements the already-accessible playback
-            // control. Keep it out of the accessibility tree instead of
-            // shipping a second, hard-coded English label.
-            .accessibilityHidden(true)
-            .accessibilityIdentifier(
-                "guide.video.shuttle_speed"
+            .accessibilityLabel(
+                appUILocalization.text(
+                    "Double-tap, keep holding, then drag sideways for fast search"
+                )
             )
+            .accessibilityValue(Self.label(for: activeMagnitude))
+            .accessibilityIdentifier("guide.video.shuttle_speed")
         }
     }
 
@@ -2030,11 +2033,12 @@ struct FooterVideoTransportControlsView: View {
         )
     }
 
-    /// Precise search has its own centered vertical ruler in the touch widget.
-    /// The transport retains only the double-tap shuttle guide, on its existing
-    /// collision-safe side.
+    /// The transport presents the held-double-tap guide on its existing
+    /// collision-safe side. Precise search does not use this guide.
     private var activeSpeedGuidePlacement: PlaybackShuttleGuidePlacement? {
-        guard knobModeStore.isShuttling else { return nil }
+        guard knobModeStore.isFastSearchTailHeld || knobModeStore.isShuttling else {
+            return nil
+        }
         return shuttleGuidePlacement
     }
 

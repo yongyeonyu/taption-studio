@@ -1930,7 +1930,10 @@ struct TimelineTrackpadGesturePolicyTests {
             "phase: \"cancelled\",\n            recognizesTap: false"
         ))
         #expect(source.contains(
-            "updateSingleTapCandidateIfNeeded(candidateOnly: true)"
+            "let candidateOnly = !recognizesTapsWhilePlayheadMovementForced"
+        ))
+        #expect(source.contains(
+            "updateSingleTapCandidateIfNeeded(candidateOnly: candidateOnly)"
         ))
         #expect(source.contains("completedDoubleTapRecognizer.state == .possible"))
         #expect(source.contains("UIApplication.shared.applicationState == .active"))

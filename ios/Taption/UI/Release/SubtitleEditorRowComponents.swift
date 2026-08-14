@@ -1352,12 +1352,11 @@ struct SubtitleEditorRowWarningPopover: View {
 /// column (`SubtitleEditorSilenceAddControlSlot.columnWidth`), while the finger
 /// target stays the delete control's 28pt square centered on that column.
 ///
-/// Owner 2026-08-05: the two states are now visually distinct — the enabled
-/// control keeps the destructive ring and the bold glyph, the disabled one
-/// drops the ring (the delete control's own convention), steps down to the
-/// muted ink and lightens its stroke. Every frame is shared by both states, so
-/// nothing in the row moves when the state flips. A tap that arrives while the
-/// control is disabled is recorded instead of silently doing nothing.
+/// The selected/current silence row keeps the strong ring and bold glyph.
+/// Other silence rows stay tappable but use the theme's inactive color,
+/// lighter stroke and shared subdued opacity. Every frame is shared by all
+/// presentations, so selection changes never move the row. A genuinely
+/// refused tap is recorded instead of silently doing nothing.
 private struct SubtitleEditorCircularAddButton: View {
     let state: SubtitleEditorSilenceAddState
     let isVisuallyActive: Bool
@@ -1368,16 +1367,21 @@ private struct SubtitleEditorCircularAddButton: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var isEnabled: Bool { state.isEnabled }
+    private var presentation: SubtitleEditorSilenceAddPresentation {
+        .resolve(actionState: state, isVisuallyActive: isVisuallyActive)
+    }
 
     var body: some View {
         Button(action: performAction) {
             ZStack {
                 Circle()
                     .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.92))
-                if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
+                if SubtitleEditorSilenceAddIconStyle.drawsRing(
+                    presentation: presentation
+                ) {
                     Circle()
                         .stroke(
-                            isEnabled
+                            presentation.usesActivePalette
                                 ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
                                 : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive,
                             lineWidth: 1
@@ -1387,11 +1391,11 @@ private struct SubtitleEditorCircularAddButton: View {
                     .font(.system(
                         size: SubtitleEditorDeleteControlVisualContract.symbolSize,
                         weight: SubtitleEditorSilenceAddIconStyle.symbolWeight(
-                            isEnabled: isEnabled
+                            presentation: presentation
                         )
                     ))
                     .foregroundStyle(
-                        isEnabled
+                        presentation.usesActivePalette
                             ? editorInterfaceSettings.palette.subtitleEditorSilenceAddActive
                             : editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
                     )
@@ -1407,8 +1411,7 @@ private struct SubtitleEditorCircularAddButton: View {
             .contentShape(Rectangle())
             .opacity(
                 SubtitleEditorSilenceAddIconStyle.visualOpacity(
-                    isEnabled: isEnabled,
-                    isVisuallyActive: isVisuallyActive
+                    presentation: presentation
                 )
             )
         }

@@ -4,6 +4,15 @@ import SwiftUI
 import QuartzCore
 import UIKit
 
+struct SubtitleSplitTrackpadInteractionFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect?
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        guard let next = nextValue() else { return }
+        value = value.map { $0.union(next) } ?? next
+    }
+}
+
 nonisolated enum NLEClipStripTimelineLayout {
     struct ClipGeometry: Equatable, Sendable {
         let startX: CGFloat
@@ -401,7 +410,9 @@ struct SubtitleSegmentsPanelView: View {
             selectedNLEClipID: context.selectedNLEClipID,
             timelineMarkers: context.timelineMarkers,
             onMarkerTap: callbacks.onJumpToTimelineMarker,
-            showsPlayheadIndicator: true,
+            // The root bridge is the single shared playhead across waveform
+            // and subtitle lanes. The overview must not add a second line.
+            showsPlayheadIndicator: false,
             prefersHighPriorityScrubGesture:
                 GlobalCanvasScrubGesturePriorityPolicy.prefersHighPriority(
                     isTimelineTextEditingOrPreservingKeyboard:
@@ -917,6 +928,16 @@ struct SubtitleSegmentsPanelView: View {
 
         }
         .frame(height: touchWidgetVisibleHeight, alignment: .top)
+        .background {
+            if context.subtitleSplitDraft != nil {
+                GeometryReader { trackpadProxy in
+                    Color.clear.preference(
+                        key: SubtitleSplitTrackpadInteractionFramePreferenceKey.self,
+                        value: trackpadProxy.frame(in: .global)
+                    )
+                }
+            }
+        }
         .overlay {
             if isControlColumnRepositionActive, showsControlColumn {
                 let columnWidth = specialColumnLayout.controlColumnFrame.width

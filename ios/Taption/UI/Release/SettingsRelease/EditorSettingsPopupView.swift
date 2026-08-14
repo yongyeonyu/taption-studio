@@ -190,7 +190,7 @@ struct EditorSettingsPopupView: View {
                     // compressed the pinned footer against the popup's lower
                     // edge on iPad, shrinking its visible button chrome.
                     .frame(maxHeight: resolvedTabContentHeight, alignment: .top)
-                    .background(chromeStyle.scrollSurface(replacingDark: Color.clear))
+                    .background(chromeStyle.cardBackground)
                     .clipped()
 
                     /*

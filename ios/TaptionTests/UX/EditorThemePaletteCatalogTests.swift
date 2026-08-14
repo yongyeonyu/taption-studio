@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import TaptionThemeKit
 import Testing
 @testable import Taption
@@ -12,13 +13,13 @@ struct EditorThemePaletteCatalogTests {
         #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
         #expect(Self.catalog.themes.count == 21)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 104)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 106)
         #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
 
         for theme in Self.catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 104)
+            #expect(theme.colors.count == 106)
         }
     }
 
@@ -31,7 +32,7 @@ struct EditorThemePaletteCatalogTests {
         #expect(bindings[EditorThemeRoleID.information] == EditorThemeColorID.accentB)
         #expect(bindings[EditorThemeRoleID.secondaryAction] == EditorThemeColorID.accentB)
         #expect(Self.catalog.stateRules.disabledOpacity == 0.38)
-        #expect(EditorThemeColorID.pairedThemeBases.count == 46)
+        #expect(EditorThemeColorID.pairedThemeBases.count == 47)
 
         let independentlyEditableSelectionAndTransportItems: Set<String> = [
             EditorThemeColorID.subtitleEditorSilenceAddActive,
@@ -60,10 +61,12 @@ struct EditorThemePaletteCatalogTests {
             EditorThemeColorID.boundaryDiamondSelected,
             EditorThemeColorID.boundaryMoving,
             EditorThemeColorID.playheadFrontKnob,
+            EditorThemeColorID.globalCanvasClipSegment,
+            EditorThemeColorID.globalCanvasSubtitleSegment,
             EditorThemeColorID.globalCanvasSilenceSegment,
             EditorThemeColorID.videoCanvasClose
         ]
-        #expect(independentlyEditableSelectionAndTransportItems.count == 28)
+        #expect(independentlyEditableSelectionAndTransportItems.count == 30)
     }
 
     @Test func approvedThemePairsStayPinned() {
@@ -315,7 +318,9 @@ struct EditorThemePaletteCatalogTests {
             EditorThemeColorID.boundaryMergePreview,
             EditorThemeColorID.playheadTail,
             EditorThemeColorID.playheadRearKnob,
+            EditorThemeColorID.globalCanvasClipSegment,
             EditorThemeColorID.globalCanvasSubtitleSegment,
+            EditorThemeColorID.globalCanvasSilenceSegment,
             EditorThemeColorID.stateWarning,
             EditorThemeColorID.stateSuccess
         ] {
@@ -345,13 +350,28 @@ struct EditorThemePaletteCatalogTests {
         #expect(source.contains("with: .color(canvasBackground)"))
         #expect(!source.contains("linearGradient"))
 
-        for theme in EditorAccentTheme.splitThemes {
+        for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
-            let lowerIsLight = !theme.usesDarkTouchWidgetAppearance
             let definition = Self.catalog.theme(id: theme.rawValue)
+            let canvasIsLight = Self.catalog.globalCanvasUsesLightSurface(
+                themeID: theme.rawValue
+            )
             #expect(palette.globalCanvasBackground == definition.color(
                 EditorThemeColorID.globalCanvasBackground
             ))
+            #expect(palette.globalCanvasClipAccent == definition.pairedColor(
+                EditorThemeColorID.globalCanvasClipSegment,
+                onLightSurface: canvasIsLight
+            ))
+            #expect(palette.globalCanvasSubtitleAccent == definition.pairedColor(
+                EditorThemeColorID.globalCanvasSubtitleSegment,
+                onLightSurface: canvasIsLight
+            ))
+            #expect(palette.globalCanvasSilenceAccent == definition.pairedColor(
+                EditorThemeColorID.globalCanvasSilenceSegment,
+                onLightSurface: canvasIsLight
+            ))
+            #expect(palette.globalCanvasClipAccent != palette.globalCanvasSubtitleAccent)
             #expect(palette.globalCanvasSubtitleAccent != palette.globalCanvasSilenceAccent)
             #expect(palette.globalCanvasClipAccent != palette.globalCanvasSilenceAccent)
             #expect(
@@ -372,6 +392,26 @@ struct EditorThemePaletteCatalogTests {
                     on: palette.globalCanvasBackground
                 ) >= 3
             )
+            for (role, accent, alpha) in [
+                ("clip", palette.globalCanvasClipAccent, 0.50),
+                ("subtitle", palette.globalCanvasSubtitleAccent, canvasIsLight ? 0.72 : 0.76),
+                ("silence", palette.globalCanvasSilenceAccent, canvasIsLight ? 0.52 : 0.62)
+            ] {
+                let renderedStroke = ContrastMath.composite(
+                    accent.opacity(alpha),
+                    over: palette.globalCanvasBackground
+                )
+                #expect(
+                    ContrastMath.ratio(
+                        of: renderedStroke,
+                        on: palette.globalCanvasBackground
+                    ) >= 1.6,
+                    "\(theme.rawValue) rendered \(role) stroke disappears"
+                )
+            }
+            guard theme.appearanceFamily == .split else { continue }
+
+            let lowerIsLight = !theme.usesDarkTouchWidgetAppearance
             #expect(palette.globalCanvasBackground != palette.surfaceRecessed)
             #expect(palette.globalCanvasBackground != palette.touchWidgetBase)
 
@@ -477,6 +517,7 @@ struct EditorThemePaletteCatalogTests {
         )
         #expect(playhead.contains("palette.playheadFrontKnobAccent"))
         #expect(playhead.contains("palette.playheadRearKnobAccent"))
+        #expect(!playhead.contains("usesFastSearchComplement"))
 
         let closeIndicator = try Self.sourceFile(
             "Taption/UI/Release/VideoPlayerPanelOverlays.swift"

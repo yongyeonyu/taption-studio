@@ -44,7 +44,7 @@ struct SubtitleTextSliceControlView: View {
                         hasUnsavedTextChange: false,
                         edgeInset: segmentEdgeInset(for: leftTileWidth),
                         softWrapLineLimit: 3,
-                        textColorOverride: .white
+                        textColorOverride: editorInterfaceSettings.palette.primaryText
                     )
                     .frame(width: leftTileWidth, height: tileHeight, alignment: .leading)
 
@@ -57,7 +57,7 @@ struct SubtitleTextSliceControlView: View {
                         hasUnsavedTextChange: false,
                         edgeInset: segmentEdgeInset(for: rightTileWidth),
                         softWrapLineLimit: 3,
-                        textColorOverride: .white
+                        textColorOverride: editorInterfaceSettings.palette.primaryText
                     )
                     .frame(width: rightTileWidth, height: tileHeight, alignment: .leading)
                 }

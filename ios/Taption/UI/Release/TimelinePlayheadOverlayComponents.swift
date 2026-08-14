@@ -1112,6 +1112,20 @@ nonisolated enum EditorOutsideRectDismissLayoutPolicy {
         canvasSize: CGSize,
         excludedRect: CGRect
     ) -> [CGRect] {
+        dismissRegions(
+            canvasSize: canvasSize,
+            excludedRects: [excludedRect]
+        )
+    }
+
+    /// Produces disjoint hit-test rectangles around every interactive hole.
+    /// Subtitle split uses two: the popup card and the live touch widget. The
+    /// resulting overlay can cancel every other tap without stealing the
+    /// widget's single/double-tap and drag arbitration.
+    static func dismissRegions(
+        canvasSize: CGSize,
+        excludedRects: [CGRect]
+    ) -> [CGRect] {
         let bounds = CGRect(
             origin: .zero,
             size: CGSize(
@@ -1120,37 +1134,42 @@ nonisolated enum EditorOutsideRectDismissLayoutPolicy {
             )
         )
         guard !bounds.isEmpty else { return [] }
-        let excluded = excludedRect.standardized.intersection(bounds)
-        guard !excluded.isNull, !excluded.isEmpty else {
-            return [bounds]
-        }
 
-        return [
-            CGRect(
-                x: bounds.minX,
-                y: bounds.minY,
-                width: bounds.width,
-                height: max(0, excluded.minY - bounds.minY)
-            ),
-            CGRect(
-                x: bounds.minX,
-                y: excluded.maxY,
-                width: bounds.width,
-                height: max(0, bounds.maxY - excluded.maxY)
-            ),
-            CGRect(
-                x: bounds.minX,
-                y: excluded.minY,
-                width: max(0, excluded.minX - bounds.minX),
-                height: excluded.height
-            ),
-            CGRect(
-                x: excluded.maxX,
-                y: excluded.minY,
-                width: max(0, bounds.maxX - excluded.maxX),
-                height: excluded.height
-            )
-        ]
-        .filter { !$0.isEmpty }
+        return excludedRects.reduce(into: [bounds]) { regions, rawExcluded in
+            let excluded = rawExcluded.standardized.intersection(bounds)
+            guard !excluded.isNull, !excluded.isEmpty else { return }
+
+            regions = regions.flatMap { region in
+                let overlap = region.intersection(excluded)
+                guard !overlap.isNull, !overlap.isEmpty else { return [region] }
+                return [
+                    CGRect(
+                        x: region.minX,
+                        y: region.minY,
+                        width: region.width,
+                        height: max(0, overlap.minY - region.minY)
+                    ),
+                    CGRect(
+                        x: region.minX,
+                        y: overlap.maxY,
+                        width: region.width,
+                        height: max(0, region.maxY - overlap.maxY)
+                    ),
+                    CGRect(
+                        x: region.minX,
+                        y: overlap.minY,
+                        width: max(0, overlap.minX - region.minX),
+                        height: overlap.height
+                    ),
+                    CGRect(
+                        x: overlap.maxX,
+                        y: overlap.minY,
+                        width: max(0, region.maxX - overlap.maxX),
+                        height: overlap.height
+                    )
+                ]
+                .filter { !$0.isEmpty }
+            }
+        }
     }
 }

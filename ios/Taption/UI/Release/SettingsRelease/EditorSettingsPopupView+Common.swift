@@ -50,7 +50,7 @@ extension EditorSettingsPopupView {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Metrics.panelPadding)
-            .background(editorInterfaceSettings.palette.cardBackground)
+            .background(editorInterfaceSettings.palette.chromeWash(0.035))
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.cardCornerRadius,

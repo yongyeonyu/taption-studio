@@ -79,6 +79,7 @@ public enum EditorThemeColorID {
     public static let playheadRearKnob = "playhead.rearKnob"
 
     public static let globalCanvasBackground = "globalCanvas.background"
+    public static let globalCanvasClipSegment = "globalCanvas.clipSegment"
     public static let globalCanvasSubtitleSegment = "globalCanvas.subtitleSegment"
     public static let globalCanvasSilenceSegment = "globalCanvas.silenceSegment"
 
@@ -113,7 +114,8 @@ public enum EditorThemeColorID {
         boundaryDiamondIdle, boundaryDiamondSelected, boundaryMergePreview,
         boundaryMoving, boundaryError,
         playheadTail, playheadFrontKnob, playheadRearKnob,
-        globalCanvasSubtitleSegment, globalCanvasSilenceSegment,
+        globalCanvasClipSegment, globalCanvasSubtitleSegment,
+        globalCanvasSilenceSegment,
         videoCanvasClose,
         stateDestructive, stateAlert, stateWarning, stateSuccess
     ]

@@ -829,9 +829,9 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     //
     // Owner 2026-08-04 #6: `column` is the warning triangle's reserved column,
     // resolved from the delete control by the shared slot metric. Fill, stroke
-    // and opacity now match the shipping button too — that button renders
-    // `isEnabled: true` unconditionally, so a selection-dependent dim here was
-    // the retained surface disagreeing with the control it stands in for.
+    // and opacity match the shipping button too. Both surfaces use the same
+    // selected/current-row emphasis while keeping every silence add action
+    // reachable.
     private func drawGapAddControl(
         primary: String,
         presentation: SubtitleEditorScrubTranscriptRowPresentation,
@@ -841,24 +841,29 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             inColumn: column
         )
         let isEnabled = presentation.gapActionIsEnabled
-        let visualOpacity = SubtitleEditorSilenceAddIconStyle.visualOpacity(
-            isEnabled: isEnabled,
+        let addPresentation = SubtitleEditorSilenceAddPresentation.resolve(
+            actionState: isEnabled ? .enabled : .rowReadOnly,
             isVisuallyActive: presentation.gapActionIsVisuallyActive
+        )
+        let visualOpacity = SubtitleEditorSilenceAddIconStyle.visualOpacity(
+            presentation: addPresentation
         )
         let path = UIBezierPath(ovalIn: frame)
         presentation.deleteFillColor.withAlphaComponent(visualOpacity).setFill()
         path.fill()
-        // Owner 2026-08-05: the disabled state drops the ring, exactly like the
-        // shipping button's `SubtitleEditorSilenceAddIconStyle.drawsRing`.
-        if SubtitleEditorSilenceAddIconStyle.drawsRing(isEnabled: isEnabled) {
-            let ringColor = isEnabled
+        // The inactive/disabled presentation drops the ring exactly like the
+        // shipping SwiftUI button.
+        if SubtitleEditorSilenceAddIconStyle.drawsRing(
+            presentation: addPresentation
+        ) {
+            let ringColor = addPresentation.usesActivePalette
                 ? presentation.gapActionTextColor
                 : presentation.gapActionDisabledColor
             ringColor.withAlphaComponent(visualOpacity).setStroke()
             path.lineWidth = 1
             path.stroke()
         }
-        let glyphBaseColor = isEnabled
+        let glyphBaseColor = addPresentation.usesActivePalette
             ? presentation.gapActionTextColor
             : presentation.gapActionDisabledColor
         drawCenteredText(
@@ -867,7 +872,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             font: .systemFont(
                 ofSize: SubtitleEditorDeleteControlVisualContract.symbolSize,
                 weight: SubtitleEditorSilenceAddIconStyle.uiSymbolWeight(
-                    isEnabled: isEnabled
+                    presentation: addPresentation
                 )
             ),
             in: frame
