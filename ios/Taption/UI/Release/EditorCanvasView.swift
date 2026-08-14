@@ -431,7 +431,6 @@ struct EditorCanvasView: View {
     @State var videoCanvasSettingsInteractionFrame: CGRect?
     @State var subtitleSplitPopupInteractionFrame: CGRect?
     @State var subtitleSplitTrackpadInteractionFrame: CGRect?
-    @State var isSubtitleSplitOutsideDismissArmed = false
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
@@ -1088,17 +1087,7 @@ struct EditorCanvasView: View {
                 subtitleSplitTrackpadInteractionFrame = frame
             }
             .onChange(of: pendingSubtitleSplitDraft?.id) { _, draftID in
-                if let draftID {
-                    // The split button's opening tap must finish before the
-                    // newly mounted outside-dismiss regions can receive input.
-                    isSubtitleSplitOutsideDismissArmed = false
-                    DispatchQueue.main.async {
-                        if pendingSubtitleSplitDraft?.id == draftID {
-                            isSubtitleSplitOutsideDismissArmed = true
-                        }
-                    }
-                } else {
-                    isSubtitleSplitOutsideDismissArmed = false
+                if draftID == nil {
                     subtitleSplitPopupInteractionFrame = nil
                     subtitleSplitTrackpadInteractionFrame = nil
                 }

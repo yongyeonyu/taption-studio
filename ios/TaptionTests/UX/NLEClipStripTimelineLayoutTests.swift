@@ -1637,11 +1637,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(rootSource.contains("subtitleSplitOutsideDismissOverlay()"))
         #expect(rootSource.contains("SubtitleSplitPopupInteractionFramePreferenceKey.self"))
         #expect(rootSource.contains("SubtitleSplitTrackpadInteractionFramePreferenceKey.self"))
-        #expect(rootSource.contains("isSubtitleSplitOutsideDismissArmed = false"))
-        #expect(rootSource.contains("DispatchQueue.main.async"))
-        #expect(rootSource.contains("isSubtitleSplitOutsideDismissArmed = true"))
+        #expect(!rootSource.contains("isSubtitleSplitOutsideDismissArmed"))
         #expect(popupOwnerSource.contains("excludedRects: excludedRects"))
-        #expect(popupOwnerSource.contains("isSubtitleSplitOutsideDismissArmed"))
+        #expect(!popupOwnerSource.contains("isSubtitleSplitOutsideDismissArmed"))
         #expect(
             popupOwnerSource.contains(
                 "let trackpadFrame = subtitleSplitTrackpadInteractionFrame"
@@ -1657,8 +1655,39 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(popupOwnerSource.contains("dy: -overlayFrame.minY"))
         #expect(popupOwnerSource.contains("EditorOutsideDismissHitSurface("))
         #expect(popupOwnerSource.contains("override func point(inside point: CGPoint"))
+        #expect(popupOwnerSource.contains("override func touchesBegan"))
+        #expect(!popupOwnerSource.contains("UITapGestureRecognizer"))
         #expect(popupOwnerSource.contains("onDismiss: cancelSubtitleSplitPopup"))
         #expect(trackpadSource.contains("SubtitleSplitTrackpadInteractionFramePreferenceKey.self"))
+    }
+
+    @Test @MainActor
+    func subtitleSplitOutsideContactPublishesSynchronouslyWithinThe240HzBudget() {
+        var dismissCount = 0
+        let relay = EditorOutsideDismissInputRelay {
+            dismissCount += 1
+        }
+        var maximumMilliseconds = 0.0
+
+        for sample in 0..<240 {
+            let start = DispatchTime.now().uptimeNanoseconds
+            #expect(relay.touchBegan())
+            let end = DispatchTime.now().uptimeNanoseconds
+            maximumMilliseconds = max(
+                maximumMilliseconds,
+                Double(end - start) / 1_000_000
+            )
+
+            #expect(dismissCount == sample + 1)
+            #expect(!relay.touchBegan())
+            #expect(dismissCount == sample + 1)
+            relay.touchEnded()
+        }
+
+        #expect(
+            maximumMilliseconds
+                <= InteractionFrameBudgetPolicy.budgetMilliseconds()
+        )
     }
 
     @Test func renderSpinePathKeepsRequestedPlayheadMarkerOverlay() throws {

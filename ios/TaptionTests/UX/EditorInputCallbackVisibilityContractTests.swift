@@ -326,6 +326,28 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("DispatchQueue.main.async"))
     }
 
+    @Test func subtitleSplitOutsideContactCancelsBeforeUIKitInputReturns() throws {
+        let popupSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+        )
+        let relay = try sourceSlice(
+            popupSource,
+            from: "final class EditorOutsideDismissInputRelay",
+            to: "private struct EditorOutsideDismissHitSurface"
+        )
+        let touchBegan = try sourceSlice(
+            popupSource,
+            from: "override func touchesBegan",
+            to: "override func touchesEnded"
+        )
+
+        #expect(relay.contains("onDismiss?()"))
+        #expect(!relay.contains("DispatchQueue"))
+        #expect(touchBegan.contains("inputRelay.touchBegan()"))
+        #expect(!popupSource.contains("UITapGestureRecognizer"))
+        #expect(!touchBegan.contains("DispatchQueue"))
+    }
+
     @Test func subtitleSegmentPanKeepsRetainedSurfacesLiveThroughTerminalPublish() throws {
         let source = try sourceFile(
             "Taption/UX/Release/SubtitleEditModeCoordinator.swift"

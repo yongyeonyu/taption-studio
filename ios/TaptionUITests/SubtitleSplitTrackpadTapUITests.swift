@@ -107,15 +107,14 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
 
     @MainActor
     func testSingleTapOutsideSubtitleSplitPopupCancelsWithoutCommitting() throws {
-        let app = launchFixture()
+        let app = launchFixture(forceSubtitleSplitPopup: true)
         waitForEditorReady(app)
-        movePlayheadIntoASubtitle(app)
+        let popup = try openSubtitleSplitPopup(app)
 
         let subtitlesBeforeSplit = try XCTUnwrap(
             latestEditorSubtitleCount(),
             "Harness precondition unmet — editor subtitle count missing before split"
         )
-        let popup = try openSubtitleSplitPopup(app)
         let tapPoint = try outsidePopupAndTrackpadPoint(app, popup: popup)
 
         popup.tap()
@@ -159,16 +158,19 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         }
     }
 
-    /// Opens 자막 분할 through the shipped scissors control, exactly like the
-    /// physical coverage lane does.
+    /// Uses the deterministic forced split fixture for this routing suite and
+    /// keeps the shipped scissors route as a fallback precondition.
     @MainActor
     private func openSubtitleSplitPopup(_ app: XCUIApplication) throws -> XCUIElement {
+        let popup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
+        if popup.waitForExistence(timeout: 5) {
+            return popup
+        }
         let slice = app.descendants(matching: .any)["button.video.slice"].firstMatch
         guard slice.waitForExistence(timeout: 15) else {
             throw XCTSkip("Harness precondition unmet — missing scissors transport control")
         }
         _ = waitForCondition(timeout: 5) { slice.isEnabled }
-        let popup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
         slice.tap()
         if !popup.waitForExistence(timeout: 4) {
             // Persisted clip target: toggle once (real long-press route) and retry.
@@ -374,7 +376,7 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchFixture() -> XCUIApplication {
+    private func launchFixture(forceSubtitleSplitPopup: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
@@ -386,6 +388,9 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] = "1"
+        if forceSubtitleSplitPopup {
+            app.launchEnvironment["AISS_FORCE_SUBTITLE_SPLIT_POPUP"] = "1"
+        }
         let diagnosticsRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

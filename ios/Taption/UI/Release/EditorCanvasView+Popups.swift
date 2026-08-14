@@ -62,7 +62,6 @@ extension EditorCanvasView {
     @ViewBuilder
     func subtitleSplitOutsideDismissOverlay() -> some View {
         if pendingSubtitleSplitDraft != nil,
-           isSubtitleSplitOutsideDismissArmed,
            let popupFrame = subtitleSplitPopupInteractionFrame,
            let trackpadFrame = subtitleSplitTrackpadInteractionFrame {
             GeometryReader { proxy in
@@ -1876,6 +1875,28 @@ extension EditorCanvasView {
     }
 }
 
+@MainActor
+final class EditorOutsideDismissInputRelay {
+    var onDismiss: (() -> Void)?
+    private var isTouchSequenceActive = false
+
+    init(onDismiss: (() -> Void)? = nil) {
+        self.onDismiss = onDismiss
+    }
+
+    @discardableResult
+    func touchBegan() -> Bool {
+        guard !isTouchSequenceActive else { return false }
+        isTouchSequenceActive = true
+        onDismiss?()
+        return true
+    }
+
+    func touchEnded() {
+        isTouchSequenceActive = false
+    }
+}
+
 private struct EditorOutsideDismissHitSurface: UIViewRepresentable {
     let regions: [CGRect]
     let onDismiss: () -> Void
@@ -1886,11 +1907,6 @@ private struct EditorOutsideDismissHitSurface: UIViewRepresentable {
         view.isOpaque = false
         view.isAccessibilityElement = false
         view.accessibilityElementsHidden = true
-        let tap = UITapGestureRecognizer(
-            target: view,
-            action: #selector(HitView.handleTap)
-        )
-        view.addGestureRecognizer(tap)
         return view
     }
 
@@ -1901,15 +1917,31 @@ private struct EditorOutsideDismissHitSurface: UIViewRepresentable {
 
     final class HitView: UIView {
         var regions: [CGRect] = []
-        var onDismiss: (() -> Void)?
+        private let inputRelay = EditorOutsideDismissInputRelay()
+
+        var onDismiss: (() -> Void)? {
+            get { inputRelay.onDismiss }
+            set { inputRelay.onDismiss = newValue }
+        }
 
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             guard super.point(inside: point, with: event) else { return false }
             return regions.contains { $0.contains(point) }
         }
 
-        @objc func handleTap() {
-            onDismiss?()
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesBegan(touches, with: event)
+            inputRelay.touchBegan()
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            inputRelay.touchEnded()
+            super.touchesEnded(touches, with: event)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            inputRelay.touchEnded()
+            super.touchesCancelled(touches, with: event)
         }
     }
 }
