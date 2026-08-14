@@ -298,3 +298,164 @@ public enum TouchWidgetTrackpadVoiceSurfacePolicy {
         hasVoiceSpeechSession
     }
 }
+
+public struct TouchWidgetTrackpadVoiceSurfaceState: Equatable, Sendable {
+    public let isSpecialAreaPopupVisible: Bool
+    public let specialAreaRemainsEnabled: Bool
+    public let isVoiceSessionRecording: Bool
+    public let showsSpeechPanel: Bool
+    public let specialMode: TouchWidgetTrackpadSpecialMode
+
+    public init(
+        isSpecialAreaPopupVisible: Bool,
+        specialAreaRemainsEnabled: Bool,
+        isVoiceSessionRecording: Bool,
+        showsSpeechPanel: Bool,
+        specialMode: TouchWidgetTrackpadSpecialMode
+    ) {
+        self.isSpecialAreaPopupVisible = isSpecialAreaPopupVisible
+        self.specialAreaRemainsEnabled = specialAreaRemainsEnabled
+        self.isVoiceSessionRecording = isVoiceSessionRecording
+        self.showsSpeechPanel = showsSpeechPanel
+        self.specialMode = specialMode
+    }
+
+    public static func resolve(
+        voiceScriptIsActive: Bool,
+        hasVoiceScriptRecordingSegment: Bool,
+        isSpeechSessionActive: Bool?,
+        hasVoiceSpeechSession: Bool,
+        isVoiceInputPanelVisible: Bool,
+        isTouchWidgetPopupPresented: Bool
+    ) -> Self {
+        let isSpecialAreaPopupVisible =
+            TouchWidgetTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+                voiceScriptIsActive: voiceScriptIsActive,
+                hasVoiceSpeechSession: hasVoiceSpeechSession,
+                isVoiceInputPanelVisible: isVoiceInputPanelVisible
+            )
+        let specialAreaRemainsEnabled =
+            TouchWidgetTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
+                isTouchWidgetPopupPresented: isTouchWidgetPopupPresented,
+                isSpecialAreaPopupVisible: isSpecialAreaPopupVisible
+            )
+        let isVoiceSessionRecording =
+            TouchWidgetTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
+                isSpeechSessionActive: isSpeechSessionActive,
+                hasVoiceScriptRecordingSegment: hasVoiceScriptRecordingSegment
+            )
+        let showsSpeechPanel =
+            TouchWidgetTrackpadVoiceSurfacePolicy.showsSpeechPanel(
+                hasVoiceSpeechSession: hasVoiceSpeechSession
+            )
+        return Self(
+            isSpecialAreaPopupVisible: isSpecialAreaPopupVisible,
+            specialAreaRemainsEnabled: specialAreaRemainsEnabled,
+            isVoiceSessionRecording: isVoiceSessionRecording,
+            showsSpeechPanel: showsSpeechPanel,
+            specialMode: TouchWidgetTrackpadControlColumnPolicy.specialMode(
+                isVoiceScriptStyleMode: isSpecialAreaPopupVisible,
+                isVoiceSessionRecording: isVoiceSessionRecording
+            )
+        )
+    }
+}
+
+/// UI-free dot-center geometry for the touch widget. The app retains CGPath
+/// construction and its bounded drawing cache.
+public enum TouchWidgetTrackpadDotPatternGeometry {
+    public static let dotDiameter: CGFloat = 2
+    public static let horizontalSpacing: CGFloat = 18
+    public static let verticalSpacing: CGFloat = 18
+    public static let edgeInset: CGFloat = 14
+    public static let staggerOffset: CGFloat = horizontalSpacing / 2
+
+    public static func defaultExcludedRects(for size: CGSize) -> [CGRect] {
+        _ = size
+        return []
+    }
+
+    public static func centers(
+        in size: CGSize,
+        excludedRects: [CGRect] = [],
+        dotEdgeInset: CGFloat = edgeInset
+    ) -> [CGPoint] {
+        guard size.width.isFinite,
+              size.height.isFinite,
+              dotEdgeInset.isFinite else {
+            return []
+        }
+        let resolvedEdgeInset = max(0, dotEdgeInset)
+        guard size.width > resolvedEdgeInset * 2,
+              size.height > resolvedEdgeInset * 2 else {
+            return []
+        }
+
+        let maxX = size.width - resolvedEdgeInset
+        let maxY = size.height - resolvedEdgeInset
+        let radius = dotDiameter / 2
+        let expandedExclusions = excludedRects.compactMap { rect -> CGRect? in
+            guard rect.origin.x.isFinite,
+                  rect.origin.y.isFinite,
+                  rect.size.width.isFinite,
+                  rect.size.height.isFinite else {
+                return nil
+            }
+            return rect.insetBy(dx: -radius, dy: -radius)
+        }
+
+        var centers: [CGPoint] = []
+        var rowIndex = 0
+        var y = resolvedEdgeInset
+        while y <= maxY {
+            let rowOffset = rowIndex.isMultiple(of: 2) ? 0 : staggerOffset
+            var x = resolvedEdgeInset + rowOffset
+            while x <= maxX {
+                let center = CGPoint(x: x, y: y)
+                if expandedExclusions.allSatisfy({ !$0.contains(center) }) {
+                    centers.append(center)
+                }
+                x += horizontalSpacing
+            }
+            y += verticalSpacing
+            rowIndex += 1
+        }
+        return centers
+    }
+}
+
+/// App-independent enablement contract for the touch widget's script keys.
+/// The app owns the actual command mutations and localized labels.
+public enum TouchWidgetTrackpadControlAction: Equatable, Sendable {
+    case previous
+    case next
+    case cursorLeft
+    case cursorRight
+    case backspace
+    case space
+    case playback
+    case repeatPlayback
+    case tabTiming
+    case speakerAvatarExpression
+    case restart
+    case recordToggle
+
+    public var requiresLoadedVideo: Bool {
+        switch self {
+        case .playback, .repeatPlayback, .tabTiming, .speakerAvatarExpression:
+            true
+        case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space,
+             .restart, .recordToggle:
+            false
+        }
+    }
+
+    public func isInteractionEnabled(
+        baseEnabled: Bool,
+        isVideoLoaded: Bool,
+        preservesKeyboardOnPress: Bool
+    ) -> Bool {
+        (baseEnabled && (!requiresLoadedVideo || isVideoLoaded))
+            || preservesKeyboardOnPress
+    }
+}

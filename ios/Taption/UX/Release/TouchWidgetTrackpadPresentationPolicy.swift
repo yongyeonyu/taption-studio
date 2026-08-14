@@ -32,3 +32,11 @@ typealias TouchWidgetTrackpadPresentation = TaptionCoreEngine.TouchWidgetTrackpa
 /// of trusting the ordering to paper over a future overlap.
 typealias TouchWidgetTrackpadPresentationPolicy =
     TaptionCoreEngine.TouchWidgetTrackpadPresentationPolicy
+
+/// App compatibility names for the package-owned completed-double-tap route.
+/// UIKit recognizes the gesture and app closures execute the action; the Core
+/// Engine library owns which action wins.
+typealias TouchWidgetTrackpadCompletedDoubleTapRoute =
+    TaptionCoreEngine.TouchWidgetTrackpadCompletedDoubleTapRoute
+typealias TouchWidgetTrackpadCompletedDoubleTapRouting =
+    TaptionCoreEngine.TouchWidgetTrackpadCompletedDoubleTapRouting

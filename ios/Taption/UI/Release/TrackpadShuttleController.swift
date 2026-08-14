@@ -29,22 +29,7 @@ import TaptionCoreEngine
 @MainActor
 final class TrackpadShuttleController {
     private let clock = TimelineDragEdgeAutoScrollClock()
-
-    private(set) var isActive = false
-    private(set) var activationCount = 0
-    private(set) var deactivationCount = 0
-
-    /// Signed finger displacement from the engagement anchor, in points.
-    private(set) var displacement: CGFloat = 0
-    /// Project frame the shuttle has advanced to. Seeded once at `begin`.
-    private(set) var frame = 0
-    /// Fractional frame carry so slow rates still advance.
-    private var accumulator: Double = 0
-    /// Last signed ladder index, for step-change detents.
-    private(set) var signedStep = 0
-
-    private var fps: Double = 30
-    private var totalFrames = 1
+    private var session = TouchWidgetTrackpadShuttleSession()
     private var onAdvance: ((Int) -> Void)?
     private var onDetent: (() -> Void)?
 
@@ -72,15 +57,12 @@ final class TrackpadShuttleController {
     /// Wakes the tick. Idempotent: a second begin on an already-active shuttle
     /// is not a second activation, so the wake/park counts stay paired.
     func begin(fromFrame: Int, fps: Double, totalFrames: Int) {
-        guard !isActive else { return }
-        isActive = true
-        activationCount += 1
-        self.fps = (fps.isFinite && fps > 0) ? fps : 30
-        self.totalFrames = max(1, totalFrames)
-        frame = max(0, min(self.totalFrames - 1, fromFrame))
-        displacement = 0
-        accumulator = 0
-        signedStep = 0
+        let transition = session.begin(
+            fromFrame: fromFrame,
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        guard transition.didActivate else { return }
         lastAudioRate = 0
         // Single writer for the knob-shape publication. The controller already
         // owns `isActive`; this only mirrors that one transition outwards.
@@ -89,38 +71,17 @@ final class TrackpadShuttleController {
     }
 
     func update(displacement: CGFloat) {
-        guard isActive else { return }
-        self.displacement = displacement.isFinite ? displacement : 0
-        let previousSignedStep = signedStep
-        let nextSignedStep = TrackpadShuttleGesturePolicy.signedStep(
-            forDisplacement: self.displacement
-        )
+        let transition = session.update(displacement: displacement)
+        guard session.isActive else { return }
         TimelinePlayheadKnobModeStore.shared.setShuttleRate(
-            TrackpadShuttleGesturePolicy.rate(forDisplacement: self.displacement)
+            transition.rate
         )
-        let immediateAdvance = TrackpadShuttleGesturePolicy.immediateEngagementFrameAdvance(
-            previousSignedStep: previousSignedStep,
-            currentSignedStep: nextSignedStep
-        )
-        if immediateAdvance != 0 {
-            let nextFrame = TrackpadShuttleGesturePolicy.advancedFrame(
-                currentFrame: frame,
-                frameAdvance: immediateAdvance,
-                totalFrames: totalFrames
-            )
-            if nextFrame != frame {
-                frame = nextFrame
-                onAdvance?(nextFrame)
-            }
+        if let frame = transition.frameToPublish {
+            onAdvance?(frame)
         }
-        guard TrackpadShuttleGesturePolicy.crossesDetent(
-            previousSignedStep: previousSignedStep,
-            currentSignedStep: nextSignedStep
-        ) else {
-            return
+        if transition.didCrossDetent {
+            onDetent?()
         }
-        signedStep = nextSignedStep
-        onDetent?()
         // A speed step change is the only input event that can change the audio
         // rate, so this is the whole audio input path from the finger.
         synchronizeAudio()
@@ -134,12 +95,11 @@ final class TrackpadShuttleController {
     /// there was no active shuttle to end.
     @discardableResult
     func end() -> Int? {
-        guard isActive else { return nil }
-        isActive = false
-        deactivationCount += 1
+        guard session.isActive else { return nil }
         // Order matters: park the link BEFORE clearing, so no tick can observe
         // a half-cleared state and publish one more frame after release.
         clock.stop()
+        guard let transition = session.end() else { return nil }
         // Sound stops on the same event that stops the frame advance, before
         // the settle frame is handed back for the single release commit. The
         // picture never moved off the shuttle's frame, so the shipped
@@ -147,17 +107,17 @@ final class TrackpadShuttleController {
         audio?.endShuttleAudio()
         lastAudioRate = 0
         TimelinePlayheadKnobModeStore.shared.setShuttling(false)
-        let settledFrame = frame
-        displacement = 0
-        accumulator = 0
-        signedStep = 0
-        return settledFrame
+        return transition.settledFrame
     }
 
     /// Current signed rate, for diagnostics and tests.
-    var rate: Double {
-        isActive ? TrackpadShuttleGesturePolicy.rate(forDisplacement: displacement) : 0
-    }
+    var isActive: Bool { session.isActive }
+    var activationCount: Int { session.activationCount }
+    var deactivationCount: Int { session.deactivationCount }
+    var displacement: CGFloat { session.displacement }
+    var frame: Int { session.frame }
+    var signedStep: Int { session.signedStep }
+    var rate: Double { session.rate }
 
 #if DEBUG
     func tickForTesting(deltaTime: TimeInterval) {
@@ -166,29 +126,14 @@ final class TrackpadShuttleController {
 #endif
 
     private func tick(deltaTime: TimeInterval) {
-        guard isActive, let onAdvance else { return }
-        let advance = TrackpadShuttleGesturePolicy.frameAdvance(
-            rate: TrackpadShuttleGesturePolicy.rate(forDisplacement: displacement),
-            fps: fps,
-            deltaTime: deltaTime,
-            accumulator: accumulator
-        )
-        accumulator = advance.accumulator
-        guard advance.frames != 0 else { return }
-        let nextFrame = TrackpadShuttleGesturePolicy.advancedFrame(
-            currentFrame: frame,
-            frameAdvance: advance.frames,
-            totalFrames: totalFrames
-        )
-        guard nextFrame != frame else {
-            // Pinned against a timeline end: the picture is stationary, so the
-            // sound must be too. Guarded by `lastAudioRate`, this issues one
-            // park, not one per tick.
-            synchronizeAudio()
-            return
+        guard session.isActive else { return }
+        let transition = session.tick(deltaTime: deltaTime)
+        if let frame = transition.frameToPublish {
+            onAdvance?(frame)
         }
-        frame = nextFrame
-        onAdvance(nextFrame)
+        // When the package session reaches a timeline end its effective audio
+        // rate becomes zero. The equality guard parks it once, not per tick.
+        synchronizeAudio()
     }
 
     /// The shuttle's single audio decision point.
@@ -197,16 +142,14 @@ final class TrackpadShuttleController {
     /// picture is using, and the equality guard means a 240 Hz tick that
     /// changes nothing costs one `Double` comparison.
     private func synchronizeAudio() {
-        let effectiveRate = isActive
-            ? TrackpadShuttleAudioPolicy.effectiveRate(
-                shuttleRate: TrackpadShuttleGesturePolicy.rate(forDisplacement: displacement),
-                frame: frame,
-                totalFrames: totalFrames
-            )
-            : 0
+        let effectiveRate = session.effectiveAudioRate
         guard effectiveRate != lastAudioRate else { return }
         lastAudioRate = effectiveRate
-        audio?.setShuttleAudio(rate: effectiveRate, frame: frame, fps: fps)
+        audio?.setShuttleAudio(
+            rate: effectiveRate,
+            frame: session.frame,
+            fps: session.fps
+        )
     }
 }
 
@@ -218,7 +161,7 @@ final class TrackpadShuttleController {
 /// `@State` write to that path.
 @MainActor
 final class TrackpadFrameDetentEmitter {
-    private var lastFrame: Int?
+    private var session = TouchWidgetTrackpadFrameDetentSession()
     private(set) var emittedTickCount = 0
     private var isHapticsEnabled = true
     private let haptics: HapticFeedbackProviding
@@ -228,7 +171,7 @@ final class TrackpadFrameDetentEmitter {
     }
 
     func begin(atFrame frame: Int) {
-        lastFrame = frame
+        session.begin(atFrame: frame)
         emittedTickCount = 0
     }
 
@@ -240,16 +183,7 @@ final class TrackpadFrameDetentEmitter {
     /// frame. Returns the number of physical ticks emitted.
     @discardableResult
     func note(frame: Int) -> Int {
-        guard let previous = lastFrame else {
-            lastFrame = frame
-            return 0
-        }
-        lastFrame = frame
-        let detents = TrackpadFrameDetentPolicy.detentCount(
-            fromFrame: previous,
-            toFrame: frame
-        )
-        let ticks = TrackpadFrameDetentPolicy.hapticTickCount(detentCount: detents)
+        let ticks = session.note(frame: frame).hapticTickCount
         guard isHapticsEnabled, ticks > 0 else { return 0 }
         for _ in 0..<ticks {
             haptics.triggerLightFeedback()
@@ -259,7 +193,7 @@ final class TrackpadFrameDetentEmitter {
     }
 
     func end() {
-        lastFrame = nil
+        session.end()
     }
 }
 
@@ -268,11 +202,7 @@ final class TrackpadFrameDetentEmitter {
 /// gesture; each input-frame callback performs only package binary searches.
 @MainActor
 final class TrackpadSegmentBoundaryHapticEmitter {
-    private var index = TouchWidgetSegmentBoundaryIndex(
-        subtitleFrames: [],
-        clipFrames: []
-    )
-    private var lastFrame: Int?
+    private var session = TouchWidgetTrackpadBoundarySession()
     private var isHapticsEnabled = true
     private let haptics: HapticFeedbackProviding
 
@@ -288,8 +218,7 @@ final class TrackpadSegmentBoundaryHapticEmitter {
         index: TouchWidgetSegmentBoundaryIndex,
         hapticsEnabled: Bool
     ) {
-        self.index = index
-        lastFrame = frame
+        session.begin(atFrame: frame, index: index)
         isHapticsEnabled = hapticsEnabled
         emittedTickCount = 0
         latestCrossing = []
@@ -297,15 +226,7 @@ final class TrackpadSegmentBoundaryHapticEmitter {
 
     @discardableResult
     func note(frame: Int) -> TouchWidgetSegmentBoundaryCrossing {
-        guard let previousFrame = lastFrame else {
-            lastFrame = frame
-            return []
-        }
-        lastFrame = frame
-        let crossing = index.crossings(
-            fromFrame: previousFrame,
-            toFrame: frame
-        )
+        let crossing = session.note(frame: frame)
         latestCrossing = crossing
         guard isHapticsEnabled, !crossing.isEmpty else { return crossing }
         // A frame shared by subtitle and clip edges is one physical crossing,
@@ -316,7 +237,7 @@ final class TrackpadSegmentBoundaryHapticEmitter {
     }
 
     func end() {
-        lastFrame = nil
+        session.end()
         latestCrossing = []
     }
 }

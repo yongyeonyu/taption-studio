@@ -76,6 +76,149 @@ func verifyTaptionCoreEngineBinaryConsumer() {
             secondsSinceScrubEnded: nil
         )
     let _ = TouchWidgetTrackpadTapTiming.notObserved.decisionWindow
+    let _: TouchWidgetTrackpadHistoryAction? =
+        TouchWidgetTrackpadTapPolicy.historyAction(forTapTouchCount: 2)
+    let _: TouchWidgetTrackpadMultiFingerTapResolution =
+        TouchWidgetTrackpadTapPolicy.multiFingerTapResolution(
+            touchCount: 3,
+            isSecondNearbyTwoFingerTap: false
+        )
+    _ = TouchWidgetTrackpadTapPolicy.isTwoFingerTap(
+        startCentroid: .zero,
+        currentCentroid: CGPoint(x: 1, y: 1),
+        startDistance: 40,
+        currentDistance: 42,
+        elapsedTime: 0.1
+    )
+    _ = TouchWidgetTrackpadPinchPolicy.shouldFitToView(
+        finalMagnification: 0.7,
+        duration: 0.2
+    )
+    let _: TouchWidgetTrackpadSuppressedSequence = .doubleTap
+    let _: TouchWidgetTrackpadInteractionMode = .singleFingerPending
+    let terminalPhase: TouchWidgetTrackpadTerminalPhase = .cancelled
+    let cancelledContext = TouchWidgetTrackpadCancelledTapCandidateContext(
+        terminalPhase: terminalPhase,
+        hasSuppressedSequence: false,
+        activeTouchCount: 1,
+        maximumTouchCount: 1,
+        isSingleFingerPending: true,
+        forcesMovementMode: false,
+        isRecognizerAwaitingContinuation: true,
+        isApplicationActive: true,
+        timestamp: 0.1,
+        touchBeganTimestamp: 0,
+        travelDistanceSquared: 1
+    )
+    _ = TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+        cancelledContext
+    )
+    let systemDoubleTapContext = TouchWidgetTrackpadSystemDoubleTapContext(
+        changedTouchCount: 1,
+        tapCount: 2,
+        activeTouchCount: 1,
+        panTranslationX: 0,
+        allowsCurrentMode: true
+    )
+    _ = TouchWidgetTrackpadSystemDoubleTapPolicy.isEligible(
+        systemDoubleTapContext
+    )
+    let tapToken = TouchWidgetTrackpadTapCandidateToken(rawValue: 1)
+    let _: TouchWidgetTrackpadSingleTapCandidate = .init(
+        token: tapToken,
+        timestamp: 1,
+        location: .zero
+    )
+    let completionKind: TouchWidgetTrackpadDoubleTapCompletionKind = .action
+    let completion = TouchWidgetTrackpadDoubleTapCompletion(
+        kind: completionKind,
+        timestamp: 1,
+        location: .zero
+    )
+    _ = TouchWidgetTrackpadCompletedDoubleTapDedupePolicy.isDuplicateAction(
+        timestamp: 1.01,
+        location: .zero,
+        previous: completion
+    )
+    var tapSequence = TouchWidgetTrackpadTapSequenceState()
+    let registeredToken = tapSequence.registerSingleTapCandidate(
+        timestamp: 1,
+        location: .zero
+    )
+    _ = tapSequence.matchesPendingDoubleTap(timestamp: 1.1, location: .zero)
+    _ = tapSequence.consumePendingDoubleTap(timestamp: 1.1, location: .zero)
+    if let registeredToken {
+        _ = tapSequence.consumeSingleTapCandidate(token: registeredToken)
+    }
+    tapSequence.recordCompletedAction(timestamp: 1.1, location: .zero)
+    tapSequence.recordFastSearchCompletion(timestamp: 1.2)
+    _ = tapSequence.isDuplicateCompletedAction(timestamp: 1.15, location: .zero)
+    _ = tapSequence.followsFastSearchCompletion(timestamp: 1.25)
+    tapSequence.reset()
+    var fastSearchTail = TouchWidgetTrackpadFastSearchTailState()
+    fastSearchTail.begin(anchorX: 0, actionLocation: .zero)
+    _ = fastSearchTail.displacement(currentX: 24)
+    _ = fastSearchTail.engageFastSearch()
+    let _: TouchWidgetTrackpadFastSearchTailCompletion =
+        fastSearchTail.finish(recognizesTap: true)
+    let _: TouchWidgetTrackpadCompletedDoubleTapRoute =
+        TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+            presentation: .none,
+            recognizesTap: true,
+            didEngageFastSearch: false
+        )
+    var shuttleSession = TouchWidgetTrackpadShuttleSession()
+    let _: TouchWidgetTrackpadShuttleBeginResult = shuttleSession.begin(
+        fromFrame: 10,
+        fps: 30,
+        totalFrames: 100
+    )
+    let _: TouchWidgetTrackpadShuttleStepResult = shuttleSession.update(
+        displacement: 24
+    )
+    let _: TouchWidgetTrackpadShuttleStepResult = shuttleSession.tick(
+        deltaTime: 1 / 60
+    )
+    let _: TouchWidgetTrackpadShuttleEndResult? = shuttleSession.end()
+    var jitterSession = TouchWidgetTrackpadPlayheadJitterSession.immediateResponse()
+    jitterSession.reset(anchorFrame: 10)
+    _ = jitterSession.filteredFrame(11, finished: false)
+    var detentSession = TouchWidgetTrackpadFrameDetentSession()
+    detentSession.begin(atFrame: 10)
+    let _: TouchWidgetTrackpadFrameDetentDecision = detentSession.note(frame: 11)
+    detentSession.end()
+    let boundaryIndex = TouchWidgetSegmentBoundaryIndex(
+        subtitleFrames: [10],
+        clipFrames: [10]
+    )
+    var boundarySession = TouchWidgetTrackpadBoundarySession()
+    boundarySession.begin(atFrame: 0, index: boundaryIndex)
+    let _: TouchWidgetSegmentBoundaryCrossing = boundarySession.note(frame: 10)
+    boundarySession.end()
+    let _: TouchWidgetTrackpadTwoFingerGeometry? =
+        TouchWidgetTrackpadTouchGeometry.twoFingerGeometry(
+            first: .zero,
+            second: CGPoint(x: 3, y: 4)
+        )
+    _ = TouchWidgetTrackpadTouchGeometry.clampedX(20, width: 10)
+    _ = TouchWidgetTrackpadTouchGeometry.pinchMagnification(
+        currentDistance: 50,
+        startDistance: 100
+    )
+    _ = TouchWidgetTrackpadNavigationPolicy.relativePinchScale(
+        targetScale: 4,
+        baseScale: 2
+    )
+    _ = TouchWidgetTrackpadPanPolicy.viewportDelta(
+        forTouchTranslation: 10,
+        touchWidth: 100,
+        viewportWidth: 200
+    )
+    var historySuppression = TouchWidgetTrackpadHistorySuppressionState()
+    _ = historySuppression.suppress(currentTime: 1, duration: 1)
+    _ = historySuppression.isSuppressed(touchCount: 2, currentTime: 1.5)
+    _ = historySuppression.remainingDuration(at: 1.5)
+    historySuppression.reset()
     _ = TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: 24)
     _ = TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
         previousSignedStep: 0,
@@ -92,6 +235,27 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         translationY: 32,
         visibleEntryCount: 5
     )
+    let _: HomeRecentProjectTrackpadRoute =
+        HomeRecentProjectTrackpadRouting.route(
+            isHomeRecentListVisible: true,
+            input: .doubleTap
+        )
+    let _: HomeRecentProjectTrackpadState? =
+        HomeRecentProjectTrackpadRouting.trackpadState(
+            isHomeRecentListVisible: true,
+            entryCount: 3,
+            highlightedIndex: 1
+        )
+    let _: SubtitleSplitTrackpadRoute =
+        SubtitleSplitTrackpadHandleRouting.route(
+            isSplitDialogPresented: true,
+            input: .doubleTap
+        )
+    let _: VideoFrameJumpTrackpadRoute =
+        VideoFrameJumpTrackpadRouting.route(
+            isFrameJumpPopupPresented: true,
+            input: .tap
+        )
     let popupState: PackagedTouchWidgetPopupInteractionState = .subtitleSplitPresented
     let popupDestination: PackagedTouchWidgetTrackpadFrameDestination =
         popupState.trackpadFrameDestination
@@ -159,6 +323,27 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     )
     _ = PackagedTimelineTrackpadSurfaceLayout(
         totalSize: CGSize(width: 360, height: 240)
+    )
+    _ = PackagedLandscapeEditingZoomWidgetMetrics.buttonSize(
+        slotSize: CGSize(width: 120, height: 28)
+    )
+    _ = TouchWidgetTrackpadDotPatternGeometry.centers(
+        in: CGSize(width: 100, height: 100)
+    )
+    let controlAction: TouchWidgetTrackpadControlAction = .playback
+    _ = controlAction.requiresLoadedVideo
+    _ = controlAction.isInteractionEnabled(
+        baseEnabled: true,
+        isVideoLoaded: true,
+        preservesKeyboardOnPress: false
+    )
+    let _: TouchWidgetTrackpadVoiceSurfaceState = .resolve(
+        voiceScriptIsActive: false,
+        hasVoiceScriptRecordingSegment: true,
+        isSpeechSessionActive: nil,
+        hasVoiceSpeechSession: true,
+        isVoiceInputPanelVisible: false,
+        isTouchWidgetPopupPresented: false
     )
     let intervals = TimelineIntervalIndex([(id: 1, start: 0, end: 10)])
     _ = intervals.first(containing: 5)

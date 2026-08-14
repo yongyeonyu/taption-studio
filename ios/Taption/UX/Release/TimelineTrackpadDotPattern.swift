@@ -1,15 +1,18 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 enum TimelineTrackpadDotPattern {
-    static let dotDiameter: CGFloat = 2
-    static let horizontalSpacing: CGFloat = 18
-    static let verticalSpacing: CGFloat = 18
-    static let edgeInset: CGFloat = 14
-    static let staggerOffset: CGFloat = horizontalSpacing / 2
+    static let dotDiameter = TouchWidgetTrackpadDotPatternGeometry.dotDiameter
+    static let horizontalSpacing =
+        TouchWidgetTrackpadDotPatternGeometry.horizontalSpacing
+    static let verticalSpacing =
+        TouchWidgetTrackpadDotPatternGeometry.verticalSpacing
+    static let edgeInset = TouchWidgetTrackpadDotPatternGeometry.edgeInset
+    static let staggerOffset = TouchWidgetTrackpadDotPatternGeometry.staggerOffset
 
     static func defaultExcludedRects(for size: CGSize) -> [CGRect] {
-        []
+        TouchWidgetTrackpadDotPatternGeometry.defaultExcludedRects(for: size)
     }
 
     static func dotCenters(
@@ -26,7 +29,7 @@ enum TimelineTrackpadDotPattern {
             return cached
         }
 
-        let computed = uncachedDotCenters(
+        let computed = TouchWidgetTrackpadDotPatternGeometry.centers(
             in: size,
             excludedRects: excludedRects,
             dotEdgeInset: dotEdgeInset
@@ -65,44 +68,6 @@ enum TimelineTrackpadDotPattern {
         let resolvedPath = path.copy() ?? CGMutablePath()
         DotPatternCache.shared.setPath(resolvedPath, forKey: cacheKey)
         return resolvedPath
-    }
-
-    private static func uncachedDotCenters(
-        in size: CGSize,
-        excludedRects: [CGRect] = [],
-        dotEdgeInset: CGFloat = edgeInset
-    ) -> [CGPoint] {
-        let resolvedEdgeInset = max(0, dotEdgeInset)
-        guard size.width > resolvedEdgeInset * 2, size.height > resolvedEdgeInset * 2 else {
-            return []
-        }
-
-        let maxX = size.width - resolvedEdgeInset
-        let maxY = size.height - resolvedEdgeInset
-        let radius = dotDiameter / 2
-        let expandedExclusions = excludedRects.map { $0.insetBy(dx: -radius, dy: -radius) }
-
-        var centers: [CGPoint] = []
-        var rowIndex = 0
-        var y = resolvedEdgeInset
-
-        while y <= maxY {
-            let rowOffset = rowIndex.isMultiple(of: 2) ? 0 : staggerOffset
-            var x = resolvedEdgeInset + rowOffset
-
-            while x <= maxX {
-                let center = CGPoint(x: x, y: y)
-                if expandedExclusions.allSatisfy({ !$0.contains(center) }) {
-                    centers.append(center)
-                }
-                x += horizontalSpacing
-            }
-
-            y += verticalSpacing
-            rowIndex += 1
-        }
-
-        return centers
     }
 
 }

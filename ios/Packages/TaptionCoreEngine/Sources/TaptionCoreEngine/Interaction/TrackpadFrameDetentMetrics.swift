@@ -32,7 +32,9 @@ public enum TrackpadFrameDetentMetrics {
     /// Invariant: exactly `|to - from|`. The detent count and the number of
     /// frames the timeline moved are the same number by construction.
     public static func detentCount(fromFrame: Int, toFrame: Int) -> Int {
-        abs(toFrame - fromFrame)
+        let (delta, overflow) = toFrame.subtractingReportingOverflow(fromFrame)
+        guard !overflow, delta != Int.min else { return Int.max }
+        return abs(delta)
     }
 
     /// How many physical ticks to emit for a crossing of `detentCount` frames.
@@ -85,6 +87,10 @@ public enum TrackpadFrameDetentMetrics {
         ) else {
             return nil
         }
-        return max(lowerBound, min(upperBound, anchor + steps))
+        let (candidate, overflow) = anchor.addingReportingOverflow(steps)
+        if overflow {
+            return steps < 0 ? lowerBound : upperBound
+        }
+        return max(lowerBound, min(upperBound, candidate))
     }
 }

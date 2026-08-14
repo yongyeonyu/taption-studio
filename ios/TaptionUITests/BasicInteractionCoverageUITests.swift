@@ -1503,18 +1503,44 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     }
 
     /// The second touch of a one-finger double tap may be held and dragged to
-    /// run fast shuttle search. A plain released pair no longer runs transport I.
+    /// run fast shuttle search. Once shuttle engages, release must not also run
+    /// transport I.
     @MainActor
     func testTouchWidgetHeldDoubleTapRunsFastSearch() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip(
+            "Simulator reads the per-run log; physical finger behavior is a separate device gate"
+        )
+        #else
+        let diagnosticsRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Automation/GEST14A002", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: diagnosticsRoot,
+            withIntermediateDirectories: true
+        )
+        let logURL = diagnosticsRoot.appendingPathComponent("latest.jsonl")
+        let inputLogURL = diagnosticsRoot.appendingPathComponent("input.jsonl")
         let app = launchFixture(
             extraEnvironment: [
                 "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
                 "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt"),
                 "TAPTION_XCUI_TRACKPAD_DOUBLE_TAP_INTERVAL": "0.60",
-                "TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED": "1"
+                "AISS_AUTOMATION_LOG_PATH": logURL.path,
+                "AISS_INTERACTION_LOG_PATH": inputLogURL.path
             ]
         )
         waitForEditorReady(app)
+
+        func interactionRows() -> [Substring] {
+            guard let text = try? String(contentsOf: inputLogURL, encoding: .utf8) else {
+                return []
+            }
+            return text.split(separator: "\n")
+        }
+        let baselineRowCount = interactionRows().count
 
         let playheadFrameBefore = try XCTUnwrap(
             currentPlayheadFrame(app),
@@ -1529,15 +1555,15 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         let start = trackpad.coordinate(
             withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
         )
-        // A short `press` is cancelled by XCUITest on this runtime, which cannot
-        // arm the first completed-tap candidate. Use a real completed tap, then
-        // keep the second contact down after its drag so the fast-search display
-        // clock has time to publish before the release commit.
+        // This runtime reports the short first contact as `touchesCancelled`,
+        // matching the physical-device failure. Shipping code must preserve it
+        // as a candidate only, then keep the second contact down long enough for
+        // the fast-search display clock to publish before release.
         func performFastSearch(toward normalizedX: CGFloat) {
             let finish = trackpad.coordinate(
                 withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.5)
             )
-            start.tap()
+            start.press(forDuration: 0.08)
             start.press(
                 forDuration: 0.08,
                 thenDragTo: finish,
@@ -1574,10 +1600,136 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             playheadMoved.satisfied,
             "Held one-finger double tap did not move the playhead through fast search"
         )
+        let fastSearchLogged = waitForHarnessCondition(timeout: 5) {
+            Array(interactionRows().dropFirst(baselineRowCount)).contains {
+                $0.contains("\"event\":\"input_touch_trackpad_mode\"")
+                    && $0.contains("\"mode\":\"fast_search\"")
+            }
+        }
+        XCTAssertTrue(
+            fastSearchLogged.satisfied,
+            "Held double tap moved without recording the fast-search owner"
+        )
+        let postInteractionRows = Array(interactionRows().dropFirst(baselineRowCount))
+        XCTAssertFalse(
+            postInteractionRows.contains {
+                $0.contains("\"action\":\"trackpad_one_finger_tab_timing\"")
+            },
+            "Fast-search release also ran transport I"
+        )
         XCTAssertFalse(
             app.descendants(matching: .any)["popup.playhead_knob_action"].firstMatch.exists,
             "One-finger touch-widget double tap must not reopen the former marker popup route"
         )
+        #endif
+    }
+
+    /// A completed one-finger double tap must run the exact terminal transport-I
+    /// route. Its cancelled first contact remains candidate-only and therefore
+    /// cannot emit a single-tap action by itself.
+    @MainActor
+    func testTouchWidgetCompletedDoubleTapRunsTransportI() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip(
+            "Simulator reads the per-run log; physical finger behavior is a separate device gate"
+        )
+        #else
+        let diagnosticsRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Automation/GEST14A002", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: diagnosticsRoot,
+            withIntermediateDirectories: true
+        )
+        let logURL = diagnosticsRoot.appendingPathComponent("latest.jsonl")
+        let inputLogURL = diagnosticsRoot.appendingPathComponent("input.jsonl")
+        let app = launchFixture(
+            extraEnvironment: [
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt"),
+                "TAPTION_XCUI_TRACKPAD_DOUBLE_TAP_INTERVAL": "0.60",
+                "AISS_AUTOMATION_LOG_PATH": logURL.path,
+                "AISS_INTERACTION_LOG_PATH": inputLogURL.path
+            ]
+        )
+        waitForEditorReady(app)
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
+        for _ in 0..<4 { nextFrame.tap() }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        let endHandleBefore = boundaryHandle(app, edge: "end")
+        let startHandleBefore = boundaryHandle(app, edge: "start")
+        let endXBefore = endHandleBefore.exists ? endHandleBefore.frame.midX : .nan
+        let startXBefore = startHandleBefore.exists ? startHandleBefore.frame.midX : .nan
+        XCTAssertTrue(
+            endXBefore.isFinite || startXBefore.isFinite,
+            "Harness precondition unmet — no boundary handle visible before trackpad I"
+        )
+
+        func interactionRows() -> [Substring] {
+            guard let text = try? String(contentsOf: inputLogURL, encoding: .utf8) else {
+                return []
+            }
+            return text.split(separator: "\n")
+        }
+        let baselineRowCount = interactionRows().count
+        let trackpad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 8),
+            "Harness precondition unmet — trackpad.timeline missing"
+        )
+        let point = trackpad.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+        )
+        // XCUITest cancels each contact when separate coordinate commands are
+        // composed, so use its native pair to exercise UIKit's completed-tap
+        // recognizer. The held-fast test above independently proves that a
+        // cancelled first contact remains a candidate for the second touch.
+        point.doubleTap()
+
+        let routed = waitForHarnessCondition(timeout: 5) {
+            Array(interactionRows().dropFirst(baselineRowCount)).contains {
+                $0.contains("\"action\":\"trackpad_one_finger_tab_timing\"")
+                    && $0.contains("\"source\":\"trackpad_one_finger_double_tap\"")
+                    && $0.contains("\"touch_window_kind\":\"one_finger_double_tap\"")
+                    && $0.contains("\"activation_policy\":\"gesture_terminal\"")
+            }
+        }
+        XCTAssertTrue(
+            routed.satisfied,
+            "Completed one-finger double tap did not route to transport I"
+        )
+
+        let boundaryMoved = waitForHarnessCondition(timeout: 5) {
+            let endNow = self.boundaryHandle(app, edge: "end")
+            let startNow = self.boundaryHandle(app, edge: "start")
+            return (endNow.exists && endXBefore.isFinite
+                    && abs(endNow.frame.midX - endXBefore) > 2)
+                || (startNow.exists && startXBefore.isFinite
+                    && abs(startNow.frame.midX - startXBefore) > 2)
+        }
+        XCTAssertTrue(
+            boundaryMoved.satisfied,
+            "Trackpad completed double tap did not apply the visible I boundary alignment"
+        )
+        let postInteractionRows = Array(interactionRows().dropFirst(baselineRowCount))
+        XCTAssertFalse(
+            postInteractionRows.contains {
+                $0.contains("\"gesture\":\"single_tap\"")
+            },
+            "Cancelled first contact escaped its candidate-only contract"
+        )
+        XCTAssertFalse(
+            postInteractionRows.contains {
+                $0.contains("\"mode\":\"fast_search\"")
+            },
+            "Released double tap incorrectly entered held fast search"
+        )
+        #endif
     }
 
     /// A stationary one-finger hold must publish the precise-scrub route and

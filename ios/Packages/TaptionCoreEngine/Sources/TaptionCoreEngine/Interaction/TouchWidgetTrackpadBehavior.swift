@@ -279,6 +279,7 @@ public enum TouchWidgetTrackpadPanPolicy {
         forTouchTranslation translationX: CGFloat,
         isInverted: Bool = false
     ) -> CGFloat {
+        guard translationX.isFinite else { return 0 }
         let naturalTranslation = -translationX
         return isInverted ? -naturalTranslation : naturalTranslation
     }
@@ -288,7 +289,8 @@ public enum TouchWidgetTrackpadPanPolicy {
         touchWidth: CGFloat,
         viewportWidth: CGFloat
     ) -> CGFloat {
-        translationX * viewportScale(
+        guard translationX.isFinite else { return 0 }
+        return translationX * viewportScale(
             touchWidth: touchWidth,
             viewportWidth: viewportWidth
         )
@@ -313,7 +315,12 @@ public enum TouchWidgetTrackpadPanPolicy {
         touchWidth: CGFloat,
         sensitivity: CGFloat
     ) -> CGFloat {
-        (translationX / max(1, touchWidth)) * sensitivity
+        guard translationX.isFinite,
+              touchWidth.isFinite,
+              sensitivity.isFinite else {
+            return 0
+        }
+        return (translationX / max(1, touchWidth)) * sensitivity
     }
 
     public static func detailPlayheadFrame(
@@ -324,14 +331,29 @@ public enum TouchWidgetTrackpadPanPolicy {
         sensitivity: CGFloat
     ) -> Int {
         let resolvedTotalFrames = max(totalFrames, 1)
+        guard viewportTranslationX.isFinite,
+              contentWidth.isFinite,
+              sensitivity.isFinite else {
+            return max(0, min(resolvedTotalFrames - 1, anchorFrame))
+        }
         let frameDelta = CGFloat(resolvedTotalFrames)
             * (viewportTranslationX / max(1, contentWidth))
             * sensitivity
+        guard frameDelta.isFinite,
+              abs(frameDelta) < CGFloat(Int.max / 2) else {
+            return max(0, min(resolvedTotalFrames - 1, anchorFrame))
+        }
+        let (candidate, overflow) = anchorFrame.addingReportingOverflow(
+            Int(frameDelta.rounded())
+        )
+        guard !overflow else {
+            return frameDelta < 0 ? 0 : resolvedTotalFrames - 1
+        }
         return max(
             0,
             min(
                 resolvedTotalFrames - 1,
-                anchorFrame + Int(frameDelta.rounded())
+                candidate
             )
         )
     }
@@ -342,6 +364,7 @@ public enum TouchWidgetTrackpadPanPolicy {
         isInverted: Bool = false
     ) -> CGFloat {
         _ = isInverted
+        guard touchX.isFinite, viewportWidth.isFinite else { return 0 }
         let resolvedWidth = max(0, viewportWidth)
         return max(0, min(resolvedWidth, touchX))
     }
@@ -353,6 +376,11 @@ public enum TouchWidgetTrackpadPanPolicy {
         isInverted: Bool = false
     ) -> CGFloat {
         _ = isInverted
+        guard touchX.isFinite,
+              touchWidth.isFinite,
+              viewportWidth.isFinite else {
+            return 0
+        }
         let scaledTouchX = max(0, min(max(1, touchWidth), touchX))
             * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
         return viewportX(
@@ -365,7 +393,8 @@ public enum TouchWidgetTrackpadPanPolicy {
         touchWidth: CGFloat,
         viewportWidth: CGFloat
     ) -> CGFloat {
-        max(1, viewportWidth) / max(1, touchWidth)
+        guard touchWidth.isFinite, viewportWidth.isFinite else { return 1 }
+        return max(1, viewportWidth) / max(1, touchWidth)
     }
 }
 
@@ -392,7 +421,11 @@ public enum TouchWidgetTrackpadShuttlePolicy {
     public static func step(forDisplacement displacement: CGFloat) -> Int {
         guard isEngaged(displacement: displacement) else { return 0 }
         let travel = abs(displacement) - engagementDeadZone
-        return min(Int(floor(travel / max(1, stepBandWidth))) + 1, speedSteps.count)
+        let rawStep = floor(travel / max(1, stepBandWidth)) + 1
+        guard rawStep < CGFloat(speedSteps.count) else {
+            return speedSteps.count
+        }
+        return max(1, Int(rawStep))
     }
 
     public static func signedStep(forDisplacement displacement: CGFloat) -> Int {
@@ -438,7 +471,13 @@ public enum TouchWidgetTrackpadShuttlePolicy {
         totalFrames: Int
     ) -> Int {
         let lastFrame = max(0, max(1, totalFrames) - 1)
-        return max(0, min(lastFrame, currentFrame + frameAdvance))
+        let (candidate, overflow) = currentFrame.addingReportingOverflow(
+            frameAdvance
+        )
+        if overflow {
+            return frameAdvance < 0 ? 0 : lastFrame
+        }
+        return max(0, min(lastFrame, candidate))
     }
 
     public static func crossesDetent(

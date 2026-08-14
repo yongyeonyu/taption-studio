@@ -404,8 +404,9 @@ struct HomeRecentProjectTrackpadRoutingPolicyTests {
             "HomeRecentProjectTrackpadRoutingPolicy.routesDragToHomeRecentSelection("
         ))
         #expect(trackpadSource.contains(
-            "HomeRecentProjectTrackpadRoutingPolicy.routesDoubleTapToHomeRecentOpen("
+            "TouchWidgetTrackpadCompletedDoubleTapRouting.route("
         ))
+        #expect(trackpadSource.contains("case .openHomeRecentProject:"))
         #expect(trackpadSource.contains(
             "HomeRecentProjectTrackpadRoutingPolicy.targetIndex("
         ))

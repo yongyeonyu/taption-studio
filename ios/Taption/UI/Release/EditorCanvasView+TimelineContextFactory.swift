@@ -252,13 +252,17 @@ extension EditorCanvasView {
                 }
                 cancelSubtitleSplitPopup()
             },
-            // Ordinary double-tap-and-hold is fast search. A split draft keeps
-            // its presentation-scoped double-tap confirmation action.
+            // A held double-tap tail is consumed by fast search before this
+            // terminal callback. Split confirmation keeps priority; an
+            // ordinary completed pair runs the exact transport-I action.
             onTrackpadDoubleTap: { _ in
-                guard SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm(
+                if SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm(
                     isSplitDialogPresented: pendingSubtitleSplitDraft != nil
-                ) else { return }
-                confirmPendingSubtitleSplitFromKeyboard()
+                ) {
+                    confirmPendingSubtitleSplitFromKeyboard()
+                    return
+                }
+                requestTrackpadTabTiming(source: "trackpad_one_finger_double_tap")
             },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered:

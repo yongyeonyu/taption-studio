@@ -111,9 +111,10 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
             "func cancelSubtitleSplitPopup() {\n        pendingSubtitleSplitDraft = nil\n    }"
         ))
 
-        // Double tap: same gate, and it commits through `confirmSubtitleSplit`,
+        // Double tap: the split gate commits through `confirmSubtitleSplit`,
         // which is the exact closure the dialog's 확인 button runs. Outside the
-        // dialog the held second tap belongs to fast search.
+        // dialog a completed pair falls through to transport I; a held tail is
+        // consumed by fast search before this callback.
         let doubleTapClosure = try Self.body(
             of: "onTrackpadDoubleTap: { _ in",
             in: factorySource,
@@ -123,7 +124,17 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
         ))
         #expect(doubleTapClosure.contains("confirmPendingSubtitleSplitFromKeyboard()"))
-        #expect(!doubleTapClosure.contains("requestTrackpadTabTiming"))
+        #expect(doubleTapClosure.contains("return"))
+        #expect(doubleTapClosure.contains(
+            "requestTrackpadTabTiming(source: \"trackpad_one_finger_double_tap\")"
+        ))
+        let splitConfirm = try #require(
+            doubleTapClosure.range(of: "confirmPendingSubtitleSplitFromKeyboard()")
+        )
+        let ordinaryTransport = try #require(
+            doubleTapClosure.range(of: "requestTrackpadTabTiming(")
+        )
+        #expect(splitConfirm.lowerBound < ordinaryTransport.lowerBound)
 
         let keyboardConfirm = try Self.body(
             of: "func confirmPendingSubtitleSplitFromKeyboard() {",
@@ -503,7 +514,7 @@ struct SubtitleSplitTrackpadHandleRoutingPolicyTests {
             "func updateSubtitleSplitCursorFromTrackpad(_ cursor: Int) {\n        updateSubtitleSplitCursor(cursor, source: \"timeline_trackpad\")"
         ))
         // Nothing on the drag path commits; confirm remains the single commit.
-        #expect(!trackpadSource.contains("confirmSubtitleSplit"))
+        #expect(!trackpadSource.contains("confirmPendingSubtitleSplitFromKeyboard"))
     }
 
     // MARK: - Dialog copy

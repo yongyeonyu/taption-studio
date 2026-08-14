@@ -71,7 +71,8 @@ nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
 /// gesture decision it gates is owned by `TaptionCoreEngine` below.
 enum TimelineTrackpadGestureSuppression {
     static let historyTapSuppressionDuration: TimeInterval = 0.45
-    private static var historyTapSuppressedUntil: CFTimeInterval = 0
+    private static var historySuppressionState =
+        TouchWidgetTrackpadHistorySuppressionState()
 
     static func suppressHistoryForCurrentPinchSession(
         currentTime: CFTimeInterval = CACurrentMediaTime(),
@@ -91,9 +92,9 @@ enum TimelineTrackpadGestureSuppression {
         currentTime: CFTimeInterval,
         duration: TimeInterval
     ) {
-        historyTapSuppressedUntil = max(
-            historyTapSuppressedUntil,
-            currentTime + max(0, duration)
+        historySuppressionState.suppress(
+            currentTime: currentTime,
+            duration: duration
         )
     }
 
@@ -101,12 +102,14 @@ enum TimelineTrackpadGestureSuppression {
         touchCount: Int,
         currentTime: CFTimeInterval = CACurrentMediaTime()
     ) -> Bool {
-        guard touchCount == 2 || touchCount == 3 else { return false }
-        return currentTime < historyTapSuppressedUntil
+        historySuppressionState.isSuppressed(
+            touchCount: touchCount,
+            currentTime: currentTime
+        )
     }
 
     static func resetForTesting() {
-        historyTapSuppressedUntil = 0
+        historySuppressionState.reset()
     }
 }
 
@@ -571,25 +574,5 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     }
 }
 
-struct PlayheadDragFrameJitterFilter: Equatable, Sendable {
-    private var smoother = SubtitleDragFrameSmoother(
-        jitterFrames: 1,
-        reverseConfirmations: 2
-    )
-
-    static func immediateResponse() -> PlayheadDragFrameJitterFilter {
-        PlayheadDragFrameJitterFilter(smoother: .immediateResponse())
-    }
-
-    mutating func reset(anchorFrame: Int? = nil) {
-        smoother.reset(anchorFrame: anchorFrame)
-    }
-
-    mutating func filteredFrame(_ requestedFrame: Int, finished: Bool) -> Int {
-        guard !finished else {
-            reset()
-            return requestedFrame
-        }
-        return smoother.filteredFrame(requestedFrame)
-    }
-}
+typealias PlayheadDragFrameJitterFilter =
+    TouchWidgetTrackpadPlayheadJitterSession

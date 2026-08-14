@@ -237,6 +237,415 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         ))
     }
 
+    @Test func cancelledAndSystemDoubleTapCandidatesFailClosed() {
+        func cancelledContext(
+            phase: TouchWidgetTrackpadTerminalPhase = .cancelled,
+            maximumTouchCount: Int = 1,
+            isRecognizerAwaitingContinuation: Bool = true,
+            isApplicationActive: Bool = true,
+            timestamp: TimeInterval = 0.10,
+            travelDistanceSquared: CGFloat = 1
+        ) -> TouchWidgetTrackpadCancelledTapCandidateContext {
+            TouchWidgetTrackpadCancelledTapCandidateContext(
+                terminalPhase: phase,
+                hasSuppressedSequence: false,
+                activeTouchCount: 1,
+                maximumTouchCount: maximumTouchCount,
+                isSingleFingerPending: true,
+                forcesMovementMode: false,
+                isRecognizerAwaitingContinuation: isRecognizerAwaitingContinuation,
+                isApplicationActive: isApplicationActive,
+                timestamp: timestamp,
+                touchBeganTimestamp: 0,
+                travelDistanceSquared: travelDistanceSquared
+            )
+        }
+
+        #expect(TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext()
+        ))
+        #expect(!TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext(phase: .ended)
+        ))
+        #expect(!TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext(maximumTouchCount: 2)
+        ))
+        #expect(!TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext(isRecognizerAwaitingContinuation: false)
+        ))
+        #expect(!TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext(isApplicationActive: false)
+        ))
+        #expect(!TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext(timestamp: 0.18)
+        ))
+        #expect(!TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible(
+            cancelledContext(travelDistanceSquared: 36)
+        ))
+
+        let eligibleSystemTap = TouchWidgetTrackpadSystemDoubleTapContext(
+            changedTouchCount: 1,
+            tapCount: 2,
+            activeTouchCount: 1,
+            panTranslationX: 5.99,
+            allowsCurrentMode: true
+        )
+        #expect(TouchWidgetTrackpadSystemDoubleTapPolicy.isEligible(
+            eligibleSystemTap
+        ))
+        #expect(!TouchWidgetTrackpadSystemDoubleTapPolicy.isEligible(
+            .init(
+                changedTouchCount: 1,
+                tapCount: 2,
+                activeTouchCount: 1,
+                panTranslationX: 6,
+                allowsCurrentMode: true
+            )
+        ))
+        #expect(!TouchWidgetTrackpadSystemDoubleTapPolicy.isEligible(
+            .init(
+                changedTouchCount: 1,
+                tapCount: 2,
+                activeTouchCount: 1,
+                panTranslationX: .nan,
+                allowsCurrentMode: true
+            )
+        ))
+    }
+
+    @Test func tapTokensRejectStaleWorkAndDedupeOnlyTheSameCompletion() {
+        var state = TouchWidgetTrackpadTapSequenceState()
+        let first = state.registerSingleTapCandidate(
+            timestamp: 1,
+            location: .zero
+        )
+        let second = state.registerSingleTapCandidate(
+            timestamp: 1.1,
+            location: CGPoint(x: 2, y: 0)
+        )
+        #expect(first != nil)
+        #expect(second != nil)
+        if let first {
+            let staleCandidate = state.consumeSingleTapCandidate(token: first)
+            #expect(staleCandidate == nil)
+        }
+        #expect(state.matchesPendingDoubleTap(
+            timestamp: 1.2,
+            location: CGPoint(x: 3, y: 0)
+        ))
+        let consumed = state.consumePendingDoubleTap(
+            timestamp: 1.2,
+            location: CGPoint(x: 3, y: 0)
+        )
+        #expect(consumed?.token == second)
+        #expect(state.pendingSingleTap == nil)
+
+        state.recordCompletedAction(timestamp: 2, location: .zero)
+        #expect(state.isDuplicateCompletedAction(
+            timestamp: 2.05,
+            location: CGPoint(x: 24, y: 0)
+        ))
+        #expect(!state.isDuplicateCompletedAction(
+            timestamp: 2.1,
+            location: .zero
+        ))
+        #expect(!state.isDuplicateCompletedAction(
+            timestamp: 2.05,
+            location: CGPoint(x: 24.1, y: 0)
+        ))
+        state.recordCompletedAction(
+            timestamp: 2.01,
+            location: CGPoint(x: CGFloat.greatestFiniteMagnitude, y: 0)
+        )
+        #expect(!state.isDuplicateCompletedAction(
+            timestamp: 2.05,
+            location: CGPoint(x: -CGFloat.greatestFiniteMagnitude, y: 0),
+            maximumDistance: CGFloat.greatestFiniteMagnitude
+        ))
+        state.recordFastSearchCompletion(timestamp: 3)
+        #expect(state.followsFastSearchCompletion(timestamp: 3.0625))
+        #expect(!state.followsFastSearchCompletion(timestamp: .nan))
+        state.reset()
+        #expect(state.lastCompletedAction == nil)
+        #expect(state.lastFastSearchCompletion == nil)
+    }
+
+    @Test func completedDoubleTapRoutingPreservesPresentationPriority() {
+        for presentation in [
+            TouchWidgetTrackpadPresentation.none,
+            .videoFrameJump
+        ] {
+            #expect(TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+                presentation: presentation,
+                recognizesTap: true,
+                didEngageFastSearch: false
+            ) == .transportAlignment)
+        }
+        #expect(TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+            presentation: .subtitleSplit,
+            recognizesTap: true,
+            didEngageFastSearch: false
+        ) == .confirmSubtitleSplit)
+        #expect(TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+            presentation: .homeRecentList,
+            recognizesTap: true,
+            didEngageFastSearch: false
+        ) == .openHomeRecentProject)
+        #expect(TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+            presentation: .none,
+            recognizesTap: false,
+            didEngageFastSearch: false
+        ) == .none)
+        #expect(TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+            presentation: .subtitleSplit,
+            recognizesTap: true,
+            didEngageFastSearch: true
+        ) == .none)
+    }
+
+    @Test func fastSearchTailBeginsAndEndsExactlyOnce() {
+        var tail = TouchWidgetTrackpadFastSearchTailState()
+        let firstBegin = tail.begin(
+            anchorX: 10,
+            actionLocation: CGPoint(x: 10, y: 4)
+        )
+        let duplicateBegin = tail.begin(
+            anchorX: 11,
+            actionLocation: CGPoint(x: 11, y: 4)
+        )
+        #expect(firstBegin)
+        #expect(!duplicateBegin)
+        #expect(tail.displacement(currentX: 34) == 24)
+        let firstEngagement = tail.engageFastSearch()
+        let duplicateEngagement = tail.engageFastSearch()
+        #expect(firstEngagement)
+        #expect(!duplicateEngagement)
+        let firstCompletion = tail.finish(recognizesTap: true)
+        let duplicateCompletion = tail.finish(recognizesTap: true)
+        #expect(firstCompletion.actionLocation == nil)
+        #expect(firstCompletion.didEngageFastSearch)
+        #expect(firstCompletion.shouldEndFastSearch)
+        #expect(duplicateCompletion == .none)
+        let releasedPairBegin = tail.begin(anchorX: nil, actionLocation: .zero)
+        #expect(releasedPairBegin)
+        let missingAnchorEngagement = tail.engageFastSearch()
+        #expect(!missingAnchorEngagement)
+        let releasedPair = tail.finish(recognizesTap: true)
+        #expect(releasedPair.actionLocation == .zero)
+        #expect(!releasedPair.didEngageFastSearch)
+        #expect(!releasedPair.shouldEndFastSearch)
+        #expect(tail.finish(recognizesTap: true) == .none)
+    }
+
+    @Test func shuttlePublishesImmediateAndClockFramesExactlyOnce() {
+        var session = TouchWidgetTrackpadShuttleSession()
+        let firstBegin = session.begin(fromFrame: 10, fps: 10, totalFrames: 100)
+        let duplicateBegin = session.begin(
+            fromFrame: 50,
+            fps: 60,
+            totalFrames: 1_000
+        )
+        #expect(firstBegin == .init(frame: 10, didActivate: true))
+        #expect(duplicateBegin == .init(frame: 10, didActivate: false))
+        #expect(session.activationCount == 1)
+
+        let deadZone = session.update(displacement: 23.99)
+        #expect(deadZone.frameToPublish == nil)
+        #expect(deadZone.frame == 10)
+        let engagement = session.update(displacement: 24)
+        #expect(engagement.frameToPublish == 11)
+        #expect(engagement.didCrossDetent)
+        let speedChange = session.update(displacement: 50)
+        #expect(speedChange.frameToPublish == nil)
+        #expect(speedChange.signedStep == 2)
+        #expect(speedChange.didCrossDetent)
+        let firstTick = session.tick(deltaTime: 0.05)
+        let secondTick = session.tick(deltaTime: 0.05)
+        let firstSessionEnd = session.end()
+        let duplicateSessionEnd = session.end()
+        #expect(firstTick.frameToPublish == nil)
+        #expect(secondTick.frameToPublish == 12)
+        #expect(firstSessionEnd == .init(settledFrame: 12, effectiveAudioRate: 0))
+        #expect(duplicateSessionEnd == nil)
+        #expect(session.activationCount == session.deactivationCount)
+
+        var clamped = TouchWidgetTrackpadShuttleSession()
+        _ = clamped.begin(fromFrame: Int.max, fps: .nan, totalFrames: 100)
+        let terminal = clamped.update(displacement: 24)
+        #expect(terminal.frame == 99)
+        #expect(terminal.frameToPublish == nil)
+        #expect(terminal.effectiveAudioRate == 0)
+    }
+
+    @Test func detentBoundaryAndJitterSessionsResetAtGestureEnd() {
+        var detent = TouchWidgetTrackpadFrameDetentSession()
+        let initialDetent = detent.note(frame: 10)
+        let threeDetents = detent.note(frame: 13)
+        let collapsedDetents = detent.note(frame: 30)
+        #expect(initialDetent == .init(detentCount: 0, hapticTickCount: 0))
+        #expect(threeDetents == .init(detentCount: 3, hapticTickCount: 3))
+        #expect(collapsedDetents == .init(detentCount: 17, hapticTickCount: 1))
+        detent.end()
+        #expect(detent.lastFrame == nil)
+
+        var boundary = TouchWidgetTrackpadBoundarySession()
+        boundary.begin(
+            atFrame: 0,
+            index: .init(subtitleFrames: [10, 20], clipFrames: [10, 30])
+        )
+        let sharedBoundary = boundary.note(frame: 10)
+        let forwardBoundaries = boundary.note(frame: 35)
+        let reverseBoundaries = boundary.note(frame: 15)
+        #expect(sharedBoundary == [.subtitle, .clip])
+        #expect(forwardBoundaries == [.subtitle, .clip])
+        #expect(reverseBoundaries == [.subtitle, .clip])
+        boundary.end()
+        #expect(boundary.lastFrame == nil)
+
+        var jitter = TouchWidgetTrackpadPlayheadJitterSession()
+        let anchorFrame = jitter.filteredFrame(100, finished: false)
+        let forwardFrame = jitter.filteredFrame(101, finished: false)
+        let suppressedReverse = jitter.filteredFrame(100, finished: false)
+        let finishedFrame = jitter.filteredFrame(80, finished: true)
+        let resetFrame = jitter.filteredFrame(70, finished: false)
+        #expect(anchorFrame == 100)
+        #expect(forwardFrame == 101)
+        #expect(suppressedReverse == 101)
+        #expect(finishedFrame == 80)
+        #expect(resetFrame == 70)
+    }
+
+    @Test func geometryHistoryNavigationAndPresentationStateArePackageOwned() {
+        let geometry = TouchWidgetTrackpadTouchGeometry.twoFingerGeometry(
+            first: .zero,
+            second: CGPoint(x: 6, y: 8)
+        )
+        #expect(geometry == .init(centroid: CGPoint(x: 3, y: 4), distance: 10))
+        #expect(TouchWidgetTrackpadTouchGeometry.twoFingerGeometry(
+            first: CGPoint(x: CGFloat.nan, y: 0),
+            second: .zero
+        ) == nil)
+        #expect(TouchWidgetTrackpadTouchGeometry.twoFingerGeometry(
+            first: CGPoint(x: -CGFloat.greatestFiniteMagnitude, y: 0),
+            second: CGPoint(x: CGFloat.greatestFiniteMagnitude, y: 0)
+        ) == nil)
+        #expect(TouchWidgetTrackpadTouchGeometry.clampedX(120, width: 100) == 100)
+        #expect(TouchWidgetTrackpadTouchGeometry.pinchMagnification(
+            currentDistance: 50,
+            startDistance: 100
+        ) == 0.5)
+
+        var history = TouchWidgetTrackpadHistorySuppressionState()
+        let suppressionExpiry = history.suppress(currentTime: 10, duration: 0.5)
+        #expect(suppressionExpiry == 10.5)
+        #expect(!history.isSuppressed(touchCount: 1, currentTime: 10.25))
+        #expect(history.isSuppressed(touchCount: 2, currentTime: 10.25))
+        #expect(history.isSuppressed(touchCount: 3, currentTime: 10.25))
+        #expect(!history.isSuppressed(touchCount: 2, currentTime: 10.5))
+        #expect(history.remainingDuration(at: 10.25) == 0.25)
+        _ = history.suppress(
+            currentTime: TimeInterval.greatestFiniteMagnitude,
+            duration: TimeInterval.greatestFiniteMagnitude
+        )
+        #expect(history.remainingDuration(
+            at: -TimeInterval.greatestFiniteMagnitude
+        ).isFinite)
+        history.reset()
+        #expect(history.suppressedUntil == 0)
+
+        #expect(TouchWidgetTrackpadNavigationPolicy.globalCanvasPanSensitivity == 0.32)
+        #expect(TouchWidgetTrackpadNavigationPolicy.detailedPinchSensitivity == 0.56)
+        #expect(TouchWidgetTrackpadNavigationPolicy.preciseFallbackSensitivity(
+            slowdownFactor: 2
+        ) == CGFloat(1) / 6)
+        #expect(TouchWidgetTrackpadNavigationPolicy.relativePinchScale(
+            targetScale: 4,
+            baseScale: 2
+        ) == 2)
+        #expect(TouchWidgetTrackpadNavigationPolicy.zoomSensitivityMultiplier(
+            currentScale: 1,
+            minimumScale: 1,
+            maximumScale: 100
+        ) == 1.8)
+        #expect(TouchWidgetTrackpadNavigationPolicy.zoomSensitivityMultiplier(
+            currentScale: 100,
+            minimumScale: 1,
+            maximumScale: 100
+        ) == 1)
+
+        let voice = TouchWidgetTrackpadVoiceSurfaceState.resolve(
+            voiceScriptIsActive: false,
+            hasVoiceScriptRecordingSegment: true,
+            isSpeechSessionActive: nil,
+            hasVoiceSpeechSession: true,
+            isVoiceInputPanelVisible: false,
+            isTouchWidgetPopupPresented: true
+        )
+        #expect(voice.isSpecialAreaPopupVisible)
+        #expect(voice.specialAreaRemainsEnabled)
+        #expect(voice.isVoiceSessionRecording)
+        #expect(voice.showsSpeechPanel)
+        #expect(voice.specialMode == .script(isRecording: true))
+
+        let centers = TouchWidgetTrackpadDotPatternGeometry.centers(
+            in: CGSize(width: 50, height: 50),
+            excludedRects: [CGRect(x: 13, y: 13, width: 2, height: 2)]
+        )
+        #expect(!centers.contains(CGPoint(x: 14, y: 14)))
+        #expect(!centers.isEmpty)
+        #expect(TouchWidgetTrackpadControlAction.playback.requiresLoadedVideo)
+        #expect(!TouchWidgetTrackpadControlAction.previous.requiresLoadedVideo)
+        #expect(TouchWidgetTrackpadControlAction.playback.isInteractionEnabled(
+            baseEnabled: false,
+            isVideoLoaded: false,
+            preservesKeyboardOnPress: true
+        ))
+        #expect(PackagedLandscapeEditingZoomWidgetMetrics.buttonSize(
+            slotSize: CGSize(width: 120, height: 28)
+        ) >= PackagedLandscapeEditingZoomWidgetMetrics.minimumButtonSize)
+    }
+
+    @Test func numericTrackpadPoliciesFailClosedAndSaturateExtremes() {
+        #expect(TouchWidgetTrackpadPanPolicy.viewportTranslation(
+            forTouchTranslation: .nan
+        ) == 0)
+        #expect(TouchWidgetTrackpadPanPolicy.navigationFractionDelta(
+            forTouchTranslation: .infinity,
+            touchWidth: 100,
+            sensitivity: 1
+        ) == 0)
+        #expect(TouchWidgetTrackpadPanPolicy.detailPlayheadFrame(
+            anchorFrame: Int.max,
+            viewportTranslationX: 1,
+            contentWidth: 1,
+            totalFrames: 100,
+            sensitivity: 1
+        ) == 99)
+        #expect(TouchWidgetTrackpadShuttlePolicy.advancedFrame(
+            currentFrame: Int.max,
+            frameAdvance: Int.max,
+            totalFrames: 100
+        ) == 99)
+        #expect(TouchWidgetTrackpadShuttlePolicy.advancedFrame(
+            currentFrame: Int.min,
+            frameAdvance: -1,
+            totalFrames: 100
+        ) == 0)
+        #expect(TrackpadFrameDetentMetrics.detentCount(
+            fromFrame: Int.min,
+            toFrame: Int.max
+        ) == Int.max)
+        #expect(TrackpadFrameDetentMetrics.stepDelta(
+            translation: .greatestFiniteMagnitude
+        ) == nil)
+        #expect(TrackpadFrameDetentMetrics.steppedValue(
+            anchor: Int.max,
+            translation: 16,
+            lowerBound: 0,
+            upperBound: 100
+        ) == 100)
+    }
+
     @Test func stationaryLongPressBeginsSlowSearchWithoutClaimingFastSearch() {
         #expect(TouchWidgetTrackpadLongPressPolicy.shouldBeginSlowSearch(
             elapsedTime: 0.18,

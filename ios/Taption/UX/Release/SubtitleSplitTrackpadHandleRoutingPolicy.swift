@@ -75,7 +75,7 @@ nonisolated enum SubtitleSplitTrackpadHandleRoutingPolicy {
     }
 
     /// One-finger double tap = 확인. Outside the dialog, a held second tap plus
-    /// horizontal travel starts fast search; a plain released pair is inert.
+    /// horizontal travel starts fast search; a released pair runs transport I.
     static func routesDoubleTapToSplitConfirm(isSplitDialogPresented: Bool) -> Bool {
         route(
             isSplitDialogPresented: isSplitDialogPresented,

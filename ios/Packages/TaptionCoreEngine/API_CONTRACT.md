@@ -101,8 +101,15 @@ performance improvements do not require a version bump.
   allocation-free terminal pinch classification and presentation-only
   predicted-point selection. Predicted UIKit points can never change the
   release decision.
-- `TouchWidgetTrackpadInputKind`, `TouchWidgetTrackpadPresentation`,
-  `TouchWidgetTrackpadPresentationPolicy`, `SubtitleSplitTrackpadRoute`,
+- `TouchWidgetTrackpadHistoryAction`,
+  `TouchWidgetTrackpadMultiFingerTapResolution`,
+  `TouchWidgetTrackpadTapPolicy`, `TouchWidgetTrackpadPinchPolicy`,
+  `TouchWidgetSegmentBoundaryCrossing`, `TouchWidgetSegmentBoundaryIndex`,
+  `TouchWidgetTrackpadInputKind`, `TouchWidgetTrackpadPresentation`,
+  `TouchWidgetTrackpadPresentationPolicy`,
+  `TouchWidgetTrackpadCompletedDoubleTapRoute`,
+  `TouchWidgetTrackpadCompletedDoubleTapRouting`,
+  `SubtitleSplitTrackpadRoute`,
   `SubtitleSplitTrackpadHandleRouting`, `VideoFrameJumpTrackpadRoute`,
   `VideoFrameJumpTrackpadRouting`, `TouchWidgetTrackpadLongPressPolicy`,
   `TouchWidgetTrackpadPanPolicy`, `TouchWidgetTrackpadShuttlePolicy`,
@@ -119,16 +126,56 @@ performance improvements do not require a version bump.
   presentation-scoped trackpad routing gates, drag mappings, the stationary
   hold threshold that starts frame-exact slow search, draft-dismiss priority,
   control-column sizing/placement, special-mode selection and Voice-surface
-  visibility/enablement/recording fallback. A held double tap
-  that crosses the shuttle dead zone starts fast search; a plain released
-  double tap is inert except where an active presentation owns it. The
-  frame-jump popup deliberately leaves double tap to that fast-search contract;
-  its drag and single tap remain popup-owned. The
+  visibility/enablement/recording fallback. A released one-finger double tap
+  runs the same alignment mutation as the transport `I` control. The active
+  subtitle-split dialog instead confirms its draft, and the active Home recent
+  list instead opens its highlighted project; these presentation routes replace
+  the ordinary transport route. The frame-jump popup deliberately does not
+  claim double tap, so it also resolves to transport alignment. A held double
+  tap that crosses the shuttle dead zone starts fast search and owns no terminal
+  `I`, split-confirm or Home-open action. The popup's drag and single tap remain
+  popup-owned. The
   deprecated `TouchWidgetTrackpadLongPressPolicy.shouldBeginShuttle` spelling
   remains a source-compatible alias for the renamed slow-search threshold; it
-  does not restore the old long-press shuttle meaning. UIKit sampling,
-  presentation state, display-link scheduling, audio, haptics and every app
-  mutation remain in the app.
+  does not restore the old long-press shuttle meaning.
+- `TouchWidgetTrackpadSuppressedSequence`,
+  `TouchWidgetTrackpadInteractionMode`, `TouchWidgetTrackpadTerminalPhase`,
+  `TouchWidgetTrackpadCancelledTapCandidateContext`,
+  `TouchWidgetTrackpadCancelledTapCandidatePolicy`,
+  `TouchWidgetTrackpadSystemDoubleTapContext`,
+  `TouchWidgetTrackpadSystemDoubleTapPolicy`,
+  `TouchWidgetTrackpadTapCandidateToken`,
+  `TouchWidgetTrackpadSingleTapCandidate`,
+  `TouchWidgetTrackpadDoubleTapCompletionKind`,
+  `TouchWidgetTrackpadDoubleTapCompletion`,
+  `TouchWidgetTrackpadCompletedDoubleTapDedupePolicy`,
+  `TouchWidgetTrackpadTapSequenceState`,
+  `TouchWidgetTrackpadFastSearchTailState`,
+  `TouchWidgetTrackpadFastSearchTailCompletion`,
+  `TouchWidgetTrackpadShuttleBeginResult`,
+  `TouchWidgetTrackpadShuttleStepResult`,
+  `TouchWidgetTrackpadShuttleEndResult`,
+  `TouchWidgetTrackpadShuttleSession`,
+  `TouchWidgetTrackpadFrameDetentDecision`,
+  `TouchWidgetTrackpadPlayheadJitterSession`,
+  `TouchWidgetTrackpadFrameDetentSession`,
+  `TouchWidgetTrackpadBoundarySession`,
+  `TouchWidgetTrackpadTwoFingerGeometry`,
+  `TouchWidgetTrackpadTouchGeometry`,
+  `TouchWidgetTrackpadNavigationPolicy` and
+  `TouchWidgetTrackpadHistorySuppressionState`: timer-free, UI-free runtime
+  state and transitions. A cancelled first contact is retained only while the
+  app is active and its non-cancelling double-tap recognizer is still awaiting
+  continuation. Fast-search tail completion is a consuming transition, so a
+  released-pair action and the corresponding search-end effect are each
+  emitted at most once even when multiple UIKit teardown paths converge.
+  These values own candidate eligibility, exact tap-token consumption, duplicate
+  completion suppression, fast-search lifecycle, frame integration, detent and
+  boundary bookkeeping, playhead jitter filtering, touch geometry, navigation
+  transforms and history-suppression expiry arithmetic. UIKit touch collection
+  and recognizers, `DispatchWorkItem` or timer scheduling, display-link clocks,
+  AVPlayer/audio control, haptic emission, SwiftUI publication, diagnostics,
+  persistence and every document/app mutation remain in app adapters.
 - `VideoSurfaceDragOwnershipGeometry`: video-stage claim geometry, multi-stage
   claim/refusal resolution, claim-point source, begin/end pairing and
   enablement cause. UIKit recognizer questions — touch type, scroll-view
@@ -136,8 +183,13 @@ performance improvements do not require a version bump.
   app.
 - `PackagedTimelineTrackpadSurfaceLayout`,
   `PackagedLandscapeEditingZoomWidgetMetrics`,
-  `PackagedTouchWidgetPopupPlacementPolicy`: the shared touch-widget/control-rail and
-  keyboard-safe popup geometry.
+  `PackagedTouchWidgetPopupPlacementPolicy`,
+  `TouchWidgetTrackpadDotPatternGeometry`,
+  `TouchWidgetTrackpadControlAction` and
+  `TouchWidgetTrackpadVoiceSurfaceState`: the shared touch-widget/control-rail,
+  dot-center, control enablement, Voice presentation-state and keyboard-safe
+  popup geometry/decisions. CGPath construction, drawing caches, localized
+  labels and command side effects remain in the app.
 - `PackagedVideoCanvasAdjustmentDragAxis`,
   `PackagedVideoCanvasCenterSnapPolicy`: free two-axis
   video-canvas movement with centre/grid snap and stable haptic targets.
@@ -162,7 +214,8 @@ performance improvements do not require a version bump.
 
 Callers should use these types directly and keep media extraction, cache
 storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia,
-UIKit recognizers, palette/color-type resolution,
+UIKit recognizers and touch objects, timers and display links, haptic emission,
+SwiftUI state and document mutations, palette/color-type resolution,
 subtitle/VAD/project candidate generation and feature-store ownership in the
 app adapters. The app adapters are source-compatible migration seams, not
 additional library API declarations.

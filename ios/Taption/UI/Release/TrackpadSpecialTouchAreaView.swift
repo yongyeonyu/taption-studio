@@ -990,40 +990,7 @@ private extension TrackpadSpecialTouchAreaView {
     }
 }
 
-enum TrackpadScriptAction: Equatable {
-    case previous
-    case next
-    case cursorLeft
-    case cursorRight
-    case backspace
-    case space
-    case playback
-    case repeatPlayback
-    case tabTiming
-    case speakerAvatarExpression
-    case restart
-    case recordToggle
-}
-
-extension TrackpadScriptAction {
-    var requiresLoadedVideo: Bool {
-        switch self {
-        case .playback, .repeatPlayback, .tabTiming, .speakerAvatarExpression:
-            return true
-        case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space,
-             .restart, .recordToggle:
-            return false
-        }
-    }
-
-    func isInteractionEnabled(
-        baseEnabled: Bool,
-        isVideoLoaded: Bool,
-        preservesKeyboardOnPress: Bool
-    ) -> Bool {
-        (baseEnabled && (!requiresLoadedVideo || isVideoLoaded)) || preservesKeyboardOnPress
-    }
-}
+typealias TrackpadScriptAction = TouchWidgetTrackpadControlAction
 
 struct TrackpadScriptKeyDescriptor: Identifiable, Equatable {
     let id: String
@@ -1136,31 +1103,35 @@ nonisolated struct TimelineTrackpadVoiceSurfaceState: Equatable, Sendable {
         isVoiceInputPanelVisible: Bool,
         isTouchWidgetPopupPresented: Bool
     ) -> Self {
-        let isSpecialAreaPopupVisible = TimelineTrackpadVoiceSurfacePolicy.isSpecialAreaPopupVisible(
+        let isSpeechSessionActive: Bool?
+        switch speechSessionPhase {
+        case .requestingPermissions, .listening, .finalizing:
+            isSpeechSessionActive = true
+        case .ready, .review, .failed:
+            isSpeechSessionActive = false
+        case nil:
+            isSpeechSessionActive = nil
+        }
+        let packaged = TouchWidgetTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: voiceScriptIsActive,
+            hasVoiceScriptRecordingSegment: hasVoiceScriptRecordingSegment,
+            isSpeechSessionActive: isSpeechSessionActive,
             hasVoiceSpeechSession: hasVoiceSpeechSession,
-            isVoiceInputPanelVisible: isVoiceInputPanelVisible
+            isVoiceInputPanelVisible: isVoiceInputPanelVisible,
+            isTouchWidgetPopupPresented: isTouchWidgetPopupPresented
         )
-        let specialAreaRemainsEnabled = TimelineTrackpadVoiceSurfacePolicy.specialAreaRemainsEnabled(
-            isTouchWidgetPopupPresented: isTouchWidgetPopupPresented,
-            isSpecialAreaPopupVisible: isSpecialAreaPopupVisible
-        )
-        let isVoiceSessionRecording = TimelineTrackpadVoiceSurfacePolicy.isVoiceSessionRecording(
-            speechSessionPhase: speechSessionPhase,
-            hasVoiceScriptRecordingSegment: hasVoiceScriptRecordingSegment
-        )
-        let showsSpeechPanel = TimelineTrackpadVoiceSurfacePolicy.showsSpeechPanel(
-            hasVoiceSpeechSession: hasVoiceSpeechSession
-        )
-        let specialMode = TimelineTrackpadControlColumnPolicy.specialMode(
-            isVoiceScriptStyleMode: isSpecialAreaPopupVisible,
-            isVoiceSessionRecording: isVoiceSessionRecording
-        )
+        let specialMode: TrackpadSpecialTouchMode
+        switch packaged.specialMode {
+        case .playback:
+            specialMode = .playback
+        case let .script(isRecording):
+            specialMode = .script(isRecording: isRecording)
+        }
         return Self(
-            isSpecialAreaPopupVisible: isSpecialAreaPopupVisible,
-            specialAreaRemainsEnabled: specialAreaRemainsEnabled,
-            isVoiceSessionRecording: isVoiceSessionRecording,
-            showsSpeechPanel: showsSpeechPanel,
+            isSpecialAreaPopupVisible: packaged.isSpecialAreaPopupVisible,
+            specialAreaRemainsEnabled: packaged.specialAreaRemainsEnabled,
+            isVoiceSessionRecording: packaged.isVoiceSessionRecording,
+            showsSpeechPanel: packaged.showsSpeechPanel,
             specialMode: specialMode
         )
     }

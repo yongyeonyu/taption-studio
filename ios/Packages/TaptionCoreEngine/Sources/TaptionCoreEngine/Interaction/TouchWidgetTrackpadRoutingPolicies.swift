@@ -73,6 +73,47 @@ public enum TouchWidgetTrackpadPresentationPolicy {
     }
 }
 
+/// The one action owned by a completed one-finger double tap after the touch
+/// sampler has already ruled out a held fast-search tail.
+public enum TouchWidgetTrackpadCompletedDoubleTapRoute: Equatable, Sendable {
+    /// No terminal action. Used when the contact did not complete as a tap or
+    /// when its held horizontal tail already engaged fast search.
+    case none
+    /// Confirm through the subtitle-split dialog's existing mutation path.
+    case confirmSubtitleSplit
+    /// Open the highlighted Home recent-project entry.
+    case openHomeRecentProject
+    /// Run the same alignment action as the transport `I` control.
+    case transportAlignment
+}
+
+/// Presentation-priority routing for a completed one-finger double tap.
+///
+/// UIKit owns recognition and the app owns each mutation. This policy owns the
+/// semantic choice so the Home, split and ordinary editor paths cannot drift.
+public enum TouchWidgetTrackpadCompletedDoubleTapRouting {
+    public static func route(
+        presentation: TouchWidgetTrackpadPresentation,
+        recognizesTap: Bool,
+        didEngageFastSearch: Bool
+    ) -> TouchWidgetTrackpadCompletedDoubleTapRoute {
+        guard TouchWidgetTrackpadTapPolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: recognizesTap,
+            didEngageShuttle: didEngageFastSearch
+        ) else {
+            return .none
+        }
+        switch presentation {
+        case .subtitleSplit:
+            return .confirmSubtitleSplit
+        case .homeRecentList:
+            return .openHomeRecentProject
+        case .none, .videoFrameJump:
+            return .transportAlignment
+        }
+    }
+}
+
 /// Popup state that determines which timeline surface may consume trackpad
 /// input. The app owns presentation and accessibility copy; this value owns
 /// only the UI-free routing decision.

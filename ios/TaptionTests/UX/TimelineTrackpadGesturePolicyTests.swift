@@ -1849,7 +1849,7 @@ struct TimelineTrackpadGesturePolicyTests {
         let source = try Self.sourceFile("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         let classifier = try Self.sourceSlice(
             source,
-            from: "private func updateSingleTapCandidateIfNeeded() {",
+            from: "private func updateSingleTapCandidateIfNeeded(candidateOnly: Bool = false) {",
             to: "private func cancelPendingSingleTapCandidate"
         )
         #expect(classifier.contains("case .singleFingerPlayheadDrag:"))
@@ -1893,7 +1893,7 @@ struct TimelineTrackpadGesturePolicyTests {
         // The candidate still expires on schedule — only the ACTION is withheld
         // — so a much later tap can never latch 확인.
         try Self.expect(
-            "self.lastSingleTapTimestamp = 0",
+            "self.tapSequenceState.consumeSingleTapCandidate(token: token) != nil",
             before: "guard deliversTapAction else { return }",
             in: classifier
         )
@@ -1903,16 +1903,17 @@ struct TimelineTrackpadGesturePolicyTests {
             in: classifier
         )
 
-        // The double tap needs no separate seam: the second touch-DOWN is
-        // classified before any mode is begun, so the restored candidate is
-        // what lets `handlePossibleDoubleTap` latch 확인 inside the window.
+        // The second touch-DOWN is classified before any mode is begun. UIKit
+        // may cancel the first short contact while waiting for that second
+        // touch, so shipping code retains it as a candidate only and never as
+        // a completed single-tap action.
         let doubleTap = try Self.sourceSlice(
             source,
             from: "private func handlePossibleDoubleTap(",
             to: "/// Horizontal updates while the second tap remains held."
         )
-        #expect(doubleTap.contains("let isDoubleTap = lastSingleTapTimestamp > 0"))
-        #expect(doubleTap.contains("cancelPendingSingleTapCandidate()"))
+        #expect(doubleTap.contains("tapSequenceState.consumePendingDoubleTap("))
+        #expect(doubleTap.contains("pendingSingleTapWorkItem?.cancel()"))
         // The acceptance test reads the SAME window the candidate was scheduled
         // with; a narrower literal here would eat the widened 확인.
         #expect(
@@ -1920,13 +1921,22 @@ struct TimelineTrackpadGesturePolicyTests {
                 "TimelineTrackpadGesturePolicy.oneFingerTapDecisionInterval("
             )
         )
-        #expect(doubleTap.contains("(now - lastSingleTapTimestamp) <= decisionWindow"))
+        #expect(doubleTap.contains("decisionWindow: decisionWindow"))
         #expect(source.contains("TAPTION_XCUI_TRACKPAD_DOUBLE_TAP_INTERVAL"))
-        #expect(source.contains("TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"))
-        #expect(source.contains("#if DEBUG"))
+        #expect(!source.contains("TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"))
         #expect(source.contains("value >= shipped"))
         #expect(source.contains("value <= 1"))
-        #expect(source.contains("recognizesTap: Self.xcuiCompletesCancelledTapCandidate"))
+        #expect(source.contains(
+            "phase: \"cancelled\",\n            recognizesTap: false"
+        ))
+        #expect(source.contains(
+            "updateSingleTapCandidateIfNeeded(candidateOnly: true)"
+        ))
+        #expect(source.contains("completedDoubleTapRecognizer.state == .possible"))
+        #expect(source.contains("UIApplication.shared.applicationState == .active"))
+        #expect(source.contains(
+            "let deliversTapAction = !candidateOnly && decision == .tapAction"
+        ))
     }
 
     private static func occurrences(of needle: String, in source: String) -> Int {

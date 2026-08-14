@@ -3,8 +3,10 @@ import TaptionCoreEngine
 import UIKit
 
 struct TimelineTrackpadView: View {
-    static let globalCanvasPanSensitivity: CGFloat = 0.32
-    static let trackpadDetailedPinchSensitivity: Double = 0.56
+    static let globalCanvasPanSensitivity =
+        TouchWidgetTrackpadNavigationPolicy.globalCanvasPanSensitivity
+    static let trackpadDetailedPinchSensitivity =
+        TouchWidgetTrackpadNavigationPolicy.detailedPinchSensitivity
     /// Owner 668: "정밀 탐색 모드 ... 더 느리게 해줘".
     ///
     /// This constant only reaches the FALLBACK zoom-dependent mapping (the
@@ -12,7 +14,9 @@ struct TimelineTrackpadView: View {
     /// carries its own slowdown), so both paths divide by the same factor and
     /// stay in step.
     private static let playheadDetailDragSensitivity: CGFloat =
-        (1.0 / 3.0) / TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
+        TouchWidgetTrackpadNavigationPolicy.preciseFallbackSensitivity(
+            slowdownFactor: TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
+        )
 
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -121,6 +125,7 @@ struct TimelineTrackpadView: View {
                         editorInterfaceSettings.palette.accentTrackpadTouchStroke
                     ),
                     touchIndicatorsEnabled: interactionState.allowsTrackpadGestures,
+                    isInteractionEnabled: interactionState.allowsTrackpadGestures,
                     preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                     onKeyboardPreservingTouchBegan: onKeyboardNavigationTouchBegan,
                     onKeyboardPreservingTouchEnded: onKeyboardNavigationTouchEnded,
@@ -163,15 +168,25 @@ struct TimelineTrackpadView: View {
                             isOneFingerTap: true,
                             tapTiming: tapTiming
                         )
-                        if routeDoubleTapToHomeRecentOpenIfNeeded() {
+                        let route = TouchWidgetTrackpadCompletedDoubleTapRouting.route(
+                            presentation: touchWidgetPresentation,
+                            recognizesTap: true,
+                            didEngageFastSearch: false
+                        )
+                        switch route {
+                        case .none:
+                            return
+                        case .openHomeRecentProject:
+                            onHomeRecentOpenHighlighted()
                             triggerTrackpadMediumHaptic()
                             return
+                        case .confirmSubtitleSplit, .transportAlignment:
+                            break
                         }
-                        // The ordinary second tap is the fast-search latch; a
-                        // release without horizontal engagement is inert. Only
-                        // a presentation-scoped exception receives a discrete
-                        // double-tap action.
-                        guard claimsOneFingerTaps else { return }
+                        // A held horizontal tail is consumed by fast search in
+                        // the touch surface and never reaches this callback. A
+                        // completed pair routes either the presentation-scoped
+                        // action or the ordinary transport-I action.
                         triggerTrackpadMediumHaptic()
                         let viewportX = TimelineTrackpadPanDirection.viewportX(
                             forTouchX: location.x,
@@ -258,7 +273,7 @@ struct TimelineTrackpadView: View {
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
                             return
                         }
-                        updatePinch(magnification, layout: layout)
+                        updatePinch(magnification)
                     },
                     onPinchEnded: { metrics in
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
@@ -650,6 +665,15 @@ struct TimelineTrackpadView: View {
         )
     }
 
+    private var touchWidgetPresentation: TouchWidgetTrackpadPresentation {
+        TouchWidgetTrackpadPresentationPolicy.presentation(
+            isSubtitleSplitPresented:
+                interactionState.routesTrackpadToIsolatedSubtitleSplit,
+            isVideoFrameJumpPresented: false,
+            isHomeRecentListVisible: routedHomeRecentList != nil
+        )
+    }
+
     private var routedSubtitleSplitHandle: SubtitleSplitTrackpadHandleState? {
         guard SubtitleSplitTrackpadHandleRoutingPolicy.routesDragToSplitHandle(
             isSplitDialogPresented: interactionState.routesTrackpadToIsolatedSubtitleSplit
@@ -751,18 +775,6 @@ struct TimelineTrackpadView: View {
         if finished {
             homeRecentSelectionDragAnchor = nil
         }
-        return true
-    }
-
-    private func routeDoubleTapToHomeRecentOpenIfNeeded() -> Bool {
-        guard HomeRecentProjectTrackpadRoutingPolicy.routesDoubleTapToHomeRecentOpen(
-            isHomeRecentListVisible: homeRecentList != nil
-        ),
-              let homeRecentList,
-              homeRecentList.visibleEntryCount > 0 else {
-            return false
-        }
-        onHomeRecentOpenHighlighted()
         return true
     }
 
@@ -902,7 +914,7 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    private func updatePinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
+    private func updatePinch(_ magnification: CGFloat) {
         let previewScale = zoomState.detailedPinchPreviewScale(
             magnification: magnification,
             sensitivity: Self.trackpadDetailedPinchSensitivity
@@ -915,8 +927,7 @@ struct TimelineTrackpadView: View {
             sourceRole: "timeline_trackpad",
             scaleX: pinchScaleX(
                 for: previewScale,
-                baseScale: anchor.baseScale,
-                layout: layout
+                baseScale: anchor.baseScale
             ),
             projectFrame: anchor.projectFrame
         )
@@ -937,8 +948,7 @@ struct TimelineTrackpadView: View {
                 sourceRole: "timeline_trackpad",
                 scaleX: pinchScaleX(
                     for: targetScale,
-                    baseScale: anchor.baseScale,
-                    layout: layout
+                    baseScale: anchor.baseScale
                 ),
                 projectFrame: anchor.projectFrame,
                 targetScale: targetScale
@@ -961,8 +971,7 @@ struct TimelineTrackpadView: View {
                 sourceRole: "timeline_trackpad",
                 scaleX: pinchScaleX(
                     for: targetScale,
-                    baseScale: anchor.baseScale,
-                    layout: layout
+                    baseScale: anchor.baseScale
                 ),
                 projectFrame: anchor.projectFrame,
                 targetScale: targetScale
@@ -989,8 +998,7 @@ struct TimelineTrackpadView: View {
             sourceRole: "timeline_trackpad",
             scaleX: pinchScaleX(
                 for: targetScale,
-                baseScale: anchor.baseScale,
-                layout: layout
+                baseScale: anchor.baseScale
             ),
             projectFrame: anchor.projectFrame,
             targetScale: targetScale
@@ -1006,22 +1014,16 @@ struct TimelineTrackpadView: View {
 
     private func pinchScaleX(
         for targetScale: Double,
-        baseScale: Double,
-        layout: TimelineViewportLayout
+        baseScale: Double
     ) -> CGFloat {
-        let targetContentWidth = TimelineZoomState.contentWidth(
-            forScale: targetScale,
-            fitting: layout.viewportWidth
-        )
-        let committedBaseContentWidth = TimelineZoomState.contentWidth(
-            forScale: baseScale,
-            fitting: layout.viewportWidth
-        )
         // IMPORTANT!! `layout.contentWidth` may still be materializing the
         // preceding release when a rapid next pinch begins. Derive this
         // gesture's relative scale from its committed model base instead, so
         // the coordinator can compose it onto the GPU page already visible.
-        return targetContentWidth / max(1, committedBaseContentWidth)
+        return TouchWidgetTrackpadNavigationPolicy.relativePinchScale(
+            targetScale: targetScale,
+            baseScale: baseScale
+        )
     }
 
     private func beginPlayheadDrag(
@@ -1066,7 +1068,10 @@ struct TimelineTrackpadView: View {
         _ touchX: CGFloat,
         touchSurfaceWidth: CGFloat
     ) -> CGFloat {
-        max(0, min(max(1, touchSurfaceWidth), touchX))
+        TouchWidgetTrackpadTouchGeometry.clampedX(
+            touchX,
+            width: touchSurfaceWidth
+        )
     }
 
     private func updatePlayheadDrag(
@@ -1225,19 +1230,11 @@ struct TimelineTrackpadView: View {
     }
 
     private var zoomSensitivityMultiplier: CGFloat {
-        let minScale = TimelineZoomState.fitScale
-        let maxScale = TimelineZoomState.maximumScale
-        let currentScale = max(minScale, min(maxScale, zoomState.scale))
-
-        let logMin = log(minScale)
-        let logMax = log(maxScale)
-        let logCurrent = log(currentScale)
-
-        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
-
-        let maxFactor: CGFloat = 1.8
-        let minFactor: CGFloat = 1.0
-        return minFactor + (maxFactor - minFactor) * CGFloat(1.0 - progress)
+        TouchWidgetTrackpadNavigationPolicy.zoomSensitivityMultiplier(
+            currentScale: zoomState.scale,
+            minimumScale: TimelineZoomState.fitScale,
+            maximumScale: TimelineZoomState.maximumScale
+        )
     }
 
     private func navigateTrackpadLikeGlobalCanvas(

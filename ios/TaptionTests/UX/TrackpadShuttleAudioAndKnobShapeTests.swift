@@ -472,7 +472,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         )
         #expect(end.contains("clock.stop()"))
         #expect(end.contains("audio?.endShuttleAudio()"))
-        #expect(end.contains("return settledFrame"))
+        #expect(end.contains("return transition.settledFrame"))
         #expect(!Self.codeOnly(end).contains("seek"))
     }
 
@@ -727,9 +727,9 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let shuttleMove = try Self.slice(
             surface,
             from: "    private func handleShuttleMove(",
-            to: "    /// Ends the shuttle exactly once per engagement."
+            to: "    /// Atomically consumes the held double-tap tail."
         )
-        #expect(shuttleMove.contains("touch.location(in: self).x - shuttleAnchorX"))
+        #expect(shuttleMove.contains("fastSearchTailState.displacement("))
         #expect(!shuttleMove.contains("isInverted"))
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 200) > 0)
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -200) < 0)

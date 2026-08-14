@@ -42,6 +42,7 @@ struct TaptionArchitectureBoundaryTests {
         "UX/Release/BottomMenuPresentation.swift",
         "UX/Release/HomeRecentProjectTrackpadRoutingPolicy.swift",
         "UX/Release/SubtitleSplitTrackpadHandleRoutingPolicy.swift",
+        "UX/Release/TimelineTrackpadDotPattern.swift",
         "UX/Release/TimelineTrackpadGesturePolicy.swift",
         "UX/Release/TimelineTrackpadSurfaceLayout.swift",
         "UX/Release/TouchWidgetPopupRouting.swift",

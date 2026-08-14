@@ -391,10 +391,15 @@ struct TaptionEngineImportBoundaryTests {
             "Sources/TaptionCoreEngine/Waveform/WaveformRetainedPageSettleHoldRule.swift",
             "Sources/TaptionCoreEngine/Waveform/WaveformRasterSafeWindowPolicy.swift",
             "Sources/TaptionCoreEngine/Interaction/TrackpadFrameDetentMetrics.swift",
+            "Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadBehavior.swift",
+            "Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadGesturePolicy.swift",
+            "Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadInputPolicies.swift",
+            "Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadRuntimeState.swift",
             "Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadRoutingPolicies.swift",
             "Sources/TaptionCoreEngine/Interaction/VideoSurfaceDragOwnershipGeometry.swift",
             "Sources/TaptionCoreEngine/Presentation/BottomMenuStatusStripPlacementPolicy.swift",
             "Sources/TaptionCoreEngine/Presentation/PencilInkColorMath.swift",
+            "Sources/TaptionCoreEngine/Presentation/TimelineTrackpadSurfaceLayout.swift",
             "Sources/TaptionCoreEngine/Diagnostics/UISurfaceVisibilityCheckRule.swift",
             "Sources/TaptionCoreEngine/Speech/SpeakerDiarizationSeparationPolicy.swift"
         ]
@@ -412,6 +417,13 @@ struct TaptionEngineImportBoundaryTests {
                 "UIGestureRecognizer",
                 "UIScrollView",
                 "UITouch",
+                "CADisplayLink",
+                "AVPlayer",
+                "DispatchWorkItem",
+                "Timer(",
+                "HapticFeedbackProviding",
+                "InteractionDiagnosticsLogger",
+                "AutomationLogger",
                 "NSLock",
                 ".shared"
             ] {
@@ -454,6 +466,24 @@ struct TaptionEngineImportBoundaryTests {
         )
         let diarizationAdapter = try Self.sourceFile(
             "Taption/Core/Release/Speech/SpeakerDiarization.swift"
+        )
+        let touchSurfaceAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        let trackpadViewAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let shuttleAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TrackpadShuttleController.swift"
+        )
+        let shuttleAudioAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TrackpadShuttleAudioPlayer.swift"
+        )
+        let dotPatternAdapter = try Self.sourceFile(
+            "Taption/UX/Release/TimelineTrackpadDotPattern.swift"
+        )
+        let specialAreaAdapter = try Self.sourceFile(
+            "Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"
         )
 
         #expect(
@@ -498,6 +528,30 @@ struct TaptionEngineImportBoundaryTests {
                 "TaptionCoreEngine.SpeakerDiarizationSeparationPolicy"
             )
         )
+        #expect(touchSurfaceAdapter.contains("TouchWidgetTrackpadTapSequenceState"))
+        #expect(
+            touchSurfaceAdapter.contains(
+                "TouchWidgetTrackpadCancelledTapCandidatePolicy"
+            )
+        )
+        #expect(
+            touchSurfaceAdapter.contains("TouchWidgetTrackpadSystemDoubleTapPolicy")
+        )
+        #expect(touchSurfaceAdapter.contains("TouchWidgetTrackpadFastSearchTailState"))
+        #expect(shuttleAdapter.contains("TouchWidgetTrackpadShuttleSession"))
+        #expect(shuttleAdapter.contains("TouchWidgetTrackpadFrameDetentSession"))
+        #expect(shuttleAdapter.contains("TouchWidgetTrackpadBoundarySession"))
+        #expect(trackpadViewAdapter.contains("TouchWidgetTrackpadNavigationPolicy"))
+        #expect(trackpadViewAdapter.contains("TouchWidgetTrackpadTouchGeometry"))
+        #expect(dotPatternAdapter.contains("TouchWidgetTrackpadDotPatternGeometry"))
+        #expect(
+            specialAreaAdapter.contains(
+                "typealias TrackpadScriptAction = TouchWidgetTrackpadControlAction"
+            )
+        )
+        #expect(
+            specialAreaAdapter.contains("TouchWidgetTrackpadVoiceSurfaceState.resolve")
+        )
 
         // The impure halves must stay in the app.
         #expect(stageAdapter.contains("static let cancelsTouchesInView"))
@@ -506,6 +560,19 @@ struct TaptionEngineImportBoundaryTests {
         #expect(settleHoldAdapter.contains("final class WaveformRetainedPageSettleHold"))
         #expect(visibilityAdapter.contains("final class UISurfaceVisibilityCheckLedger"))
         #expect(inkAdapter.contains("static func components(_ color: Color)"))
+        #expect(touchSurfaceAdapter.contains("UIGestureRecognizerDelegate"))
+        #expect(touchSurfaceAdapter.contains("[UITouch: CGPoint]"))
+        #expect(touchSurfaceAdapter.contains("DispatchWorkItem"))
+        #expect(shuttleAdapter.contains("TimelineDragEdgeAutoScrollClock"))
+        #expect(shuttleAdapter.contains("TrackpadShuttleAudioDriving"))
+        #expect(shuttleAdapter.contains("HapticFeedbackProviding"))
+        #expect(shuttleAudioAdapter.contains("import AVFoundation"))
+        #expect(shuttleAudioAdapter.contains("AVPlayer"))
+        #expect(trackpadViewAdapter.contains("@State"))
+        #expect(trackpadViewAdapter.contains("InteractionDiagnosticsLogger.shared"))
+        #expect(dotPatternAdapter.contains("CGPath"))
+        #expect(dotPatternAdapter.contains("DotPatternCache.shared"))
+        #expect(specialAreaAdapter.contains("InteractionDiagnosticsLogger.shared"))
     }
 
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {

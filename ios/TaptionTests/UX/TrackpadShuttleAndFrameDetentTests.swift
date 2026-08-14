@@ -95,15 +95,17 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
-    @Test func tapCompletionRejectsCancellationAndConsumesLatchedDoubleTapOnce() throws {
+    @Test func cancelledFirstTapOnlyArmsDoubleTapAndConsumesThePairOnce() throws {
         let source = try Self.sourceText(
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
+        let packageSource = try Self.sourceText(
+            "Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadRuntimeState.swift"
+        )
         #expect(source.contains(
-            "phase: \"cancelled\",\n            recognizesTap: Self.xcuiCompletesCancelledTapCandidate"
+            "phase: \"cancelled\",\n            recognizesTap: false"
         ))
-        #expect(source.contains("TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"))
-        #expect(source.contains("#if DEBUG"))
+        #expect(!source.contains("TAPTION_XCUI_TRACKPAD_CANCELLED_TAP_AS_ENDED"))
         #expect(source.contains(
             "phase: \"ended\",\n            recognizesTap: true"
         ))
@@ -125,9 +127,67 @@ struct TrackpadShuttleAndFrameDetentTests {
             completion.range(of: "handleSystemDoubleTap")
         )
         #expect(suppressed.lowerBound < terminalFallback.lowerBound)
-        #expect(completion.contains(
-            "if recognizesTap {\n            updateSingleTapCandidateIfNeeded()\n        } else {\n            cancelPendingSingleTapCandidate()"
+        #expect(completion.contains("shouldPreserveCancelledSingleTapAsDoubleTapCandidate("))
+        #expect(completion.contains("updateSingleTapCandidateIfNeeded(candidateOnly: true)"))
+
+        let cancelledCandidateStart = try #require(
+            source.range(of: "private func shouldPreserveCancelledSingleTapAsDoubleTapCandidate(")
+        )
+        let candidateUpdateStart = try #require(
+            source.range(
+                of: "private func updateSingleTapCandidateIfNeeded(",
+                range: cancelledCandidateStart.upperBound..<source.endIndex
+            )
+        )
+        let cancelledCandidate = source[
+            cancelledCandidateStart.lowerBound..<candidateUpdateStart.lowerBound
+        ]
+        for adapterFact in [
+            "terminalPhase: phase == \"cancelled\" ? .cancelled : .ended",
+            "hasSuppressedSequence: suppressedTouchSequence != .none",
+            "activeTouchCount: activeTouches.count",
+            "maximumTouchCount: maximumTouchCountInSequence",
+            "isSingleFingerPending: mode == .singleFingerPending",
+            "forcesMovementMode: forcesPlayheadMovementMode",
+            "completedDoubleTapRecognizer.isEnabled",
+            "completedDoubleTapRecognizer.state == .possible",
+            "UIApplication.shared.applicationState == .active"
+        ] {
+            #expect(cancelledCandidate.contains(adapterFact))
+        }
+        #expect(cancelledCandidate.contains(
+            "TouchWidgetTrackpadCancelledTapCandidatePolicy.isEligible("
         ))
+        for packagedGuard in [
+            "context.terminalPhase == .cancelled",
+            "!context.hasSuppressedSequence",
+            "context.activeTouchCount == 1",
+            "context.maximumTouchCount == 1",
+            "context.isSingleFingerPending",
+            "!context.forcesMovementMode",
+            "context.isRecognizerAwaitingContinuation",
+            "context.isApplicationActive"
+        ] {
+            #expect(packageSource.contains(packagedGuard))
+        }
+        #expect(packageSource.contains(
+            "holdDelay: TimeInterval = TouchWidgetTrackpadGesturePolicy.singleFingerHoldDelay"
+        ))
+
+        let candidateUpdateEnd = try #require(
+            source.range(
+                of: "private func cancelPendingSingleTapCandidate()",
+                range: candidateUpdateStart.upperBound..<source.endIndex
+            )
+        )
+        let candidateUpdate = source[
+            candidateUpdateStart.lowerBound..<candidateUpdateEnd.lowerBound
+        ]
+        #expect(candidateUpdate.contains(
+            "let deliversTapAction = !candidateOnly && decision == .tapAction"
+        ))
+        #expect(candidateUpdate.contains("guard deliversTapAction else { return }"))
+        #expect(candidateUpdate.contains("self.onSingleTap(location, timing)"))
 
         let suppressedTeardownStart = try #require(
             source.range(of: "private func finishSuppressedTap(")
@@ -193,13 +253,15 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(factory.contains("return onRedoSubtitleEdit()"))
     }
 
-    @Test func heldOneFingerDoubleTapUsesFastSearchAndNotTransportI() throws {
+    @Test func oneFingerDoubleTapSeparatesReleasedIFromHeldFastSearch() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let trackpad = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
         #expect(!surface.contains("scheduleSingleFingerMarkerHold"))
         #expect(!surface.contains("onLongPress"))
         #expect(!surface.contains("case longPress"))
-        #expect(surface.contains("completesSingleFingerDoubleTapAction("))
-        #expect(surface.contains("didDoubleTapShuttleEngage"))
+        #expect(surface.contains("fastSearchTailState.finish(recognizesTap:"))
+        #expect(surface.contains("TouchWidgetTrackpadFastSearchTailCompletion"))
+        #expect(surface.contains("TouchWidgetTrackpadFastSearchTailState()"))
         // An ancestor recognizer may cancel raw touch delivery after it has
         // observed a valid pair. The non-cancelling UIKit recognizer preserves
         // that completed pair and every route converges on one deduplicated
@@ -210,7 +272,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(surface.contains("suppressedTouchSequence == .none"))
         #expect(surface.contains("recognizesTapWhilePlayheadMovementForced("))
         #expect(surface.contains("emitCompletedDoubleTapAction("))
-        #expect(surface.contains("duplicatesRawTouchDelivery"))
+        #expect(surface.contains("tapSequenceState.isDuplicateCompletedAction("))
         #expect(surface.contains("onDoubleTap(location, timing)"))
 
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
@@ -219,14 +281,19 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(surface.contains("logTouchMode(\"fast_search\""))
         #expect(surface.contains("self.beginPlayheadDragFromSingleFingerPending("))
 
-        // The split dialog keeps its scoped confirmation; ordinary double tap
-        // no longer routes to the transport I action.
+        // The touch surface suppresses the terminal action after shuttle
+        // engagement. A released pair reaches the view and then the same
+        // transport-I request used by the visible button.
+        #expect(trackpad.contains("onTrackpadDoubleTap("))
+        #expect(!trackpad.contains("guard claimsOneFingerTaps else { return }"))
         #expect(factory.contains(
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
         ))
         #expect(factory.contains("isSplitDialogPresented: pendingSubtitleSplitDraft != nil"))
         #expect(factory.contains("confirmPendingSubtitleSplitFromKeyboard()"))
-        #expect(!factory.contains("trackpad_one_finger_double_tap"))
+        #expect(factory.contains(
+            "requestTrackpadTabTiming(source: \"trackpad_one_finger_double_tap\")"
+        ))
     }
 
     @Test func stationaryLongPressOwnsPreciseSearchEngagement() {
@@ -278,12 +345,12 @@ struct TrackpadShuttleAndFrameDetentTests {
         ]
         #expect(holdSchedule.contains("self.beginPlayheadDragFromSingleFingerPending("))
         #expect(holdSchedule.contains("emitCurrentLocation: true"))
-        #expect(surface.contains("didDoubleTapShuttleEngage = true"))
+        #expect(surface.contains("fastSearchTailState.engageFastSearch()"))
         #expect(surface.contains("onShuttleBegan(displacement)"))
-        #expect(surface.contains("guard isShuttleActive else { return }"))
+        #expect(surface.contains("fastSearchTailState.finish(recognizesTap:"))
         #expect(surface.contains("onShuttleEnded()"))
         #expect(surface.contains("activeTouches.count <= 1"))
-        #expect(surface.contains("endShuttleIfNeeded()"))
+        #expect(surface.contains("finishFastSearchTail(recognizesTap: false)"))
     }
 
     @Test func laterSecondFingerEndsFastSearchAndReentersTwoFingerArbitration() throws {
@@ -303,8 +370,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(began.contains(
             "suppressedTouchSequence == .doubleTap, activeTouches.count >= 2"
         ))
-        #expect(began.contains("recordFastSearchCompletionIfNeeded()"))
-        #expect(began.contains("endShuttleIfNeeded()"))
+        #expect(began.contains("finishFastSearchTail(recognizesTap: false)"))
         #expect(began.contains("suppressedTouchSequence = .none"))
         #expect(began.contains("beginModeIfNeeded()"))
 
@@ -318,8 +384,76 @@ struct TrackpadShuttleAndFrameDetentTests {
             )
         )
         let recognizer = surface[recognizerStart.lowerBound..<recognizerEnd.lowerBound]
-        #expect(recognizer.contains("duplicatesCompletedFastSearch"))
-        #expect(recognizer.contains("guard !duplicatesCompletedFastSearch else { return }"))
+        #expect(recognizer.contains(
+            "tapSequenceState.followsFastSearchCompletion(timestamp: now)"
+        ))
+        #expect(recognizer.contains(
+            "guard !tapSequenceState.followsFastSearchCompletion(timestamp: now) else {"
+        ))
+    }
+
+    @Test func popupDisableConsumesThePersistentTouchSurfaceSession() throws {
+        let surface = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        let trackpad = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        #expect(trackpad.contains(
+            "isInteractionEnabled: interactionState.allowsTrackpadGestures"
+        ))
+        #expect(surface.contains(
+            "uiView.setInteractionEnabled(isInteractionEnabled)"
+        ))
+        #expect(surface.contains(
+            "view.setInteractionEnabled(isInteractionEnabled)"
+        ))
+        #expect(surface.contains(
+            "completedDoubleTapRecognizer.isEnabled = isEnabled"
+        ))
+        #expect(surface.contains(
+            "guard acceptsGestureInput,\n              recognizer.state == .ended"
+        ))
+        let updateStart = try #require(
+            surface.range(of: "func updateUIView(")
+        )
+        let callbackUpdate = try #require(
+            surface.range(
+                of: "updateCallbacks(on: uiView)",
+                range: updateStart.upperBound..<surface.endIndex
+            )
+        )
+        let interactionUpdate = try #require(
+            surface.range(
+                of: "uiView.setInteractionEnabled(isInteractionEnabled)",
+                range: updateStart.upperBound..<surface.endIndex
+            )
+        )
+        #expect(interactionUpdate.lowerBound < callbackUpdate.lowerBound)
+
+        let cancelStart = try #require(
+            surface.range(of: "private func cancelActiveInteractionForDisabledSurface()")
+        )
+        let cancelEnd = try #require(
+            surface.range(
+                of: "@objc private func handleCompletedDoubleTapRecognizer(",
+                range: cancelStart.upperBound..<surface.endIndex
+            )
+        )
+        let cancel = surface[cancelStart.lowerBound..<cancelEnd.lowerBound]
+        let finishMode = try #require(cancel.range(of: "finishCurrentMode()"))
+        let finishTail = try #require(
+            cancel.range(of: "finishFastSearchTail(recognizesTap: false)")
+        )
+        #expect(finishMode.lowerBound < finishTail.lowerBound)
+        #expect(cancel.contains("pendingSingleTapWorkItem != nil"))
+        #expect(cancel.contains("tapSequenceState.pendingSingleTap != nil"))
+        #expect(cancel.contains("pendingTwoFingerUndoWorkItem != nil"))
+        #expect(cancel.contains("pendingTwoFingerUndoToken != nil"))
+        #expect(cancel.contains("lastTwoFingerTapTimestamp > 0"))
+        #expect(cancel.contains("activeTouches.removeAll(keepingCapacity: true)"))
+        #expect(cancel.contains("suppressedTouchSequence = .none"))
+        #expect(cancel.contains("mode = .none"))
     }
 
     // MARK: - Invariant 4/5: pan, precise scrub, slice, pinch arbitration
