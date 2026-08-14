@@ -138,6 +138,9 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     /// horizontal frame mapping.
     static let rates = TouchWidgetTrackpadPreciseScrubPolicy.rates
     static let defaultRate = TouchWidgetTrackpadPreciseScrubPolicy.defaultRate
+    /// The app-run playback search mode is an explicit x0.5 contract and must
+    /// not inherit the user's legacy one-gesture detail-search setting.
+    static let selectedModeRate = defaultRate
     private static let settingsKey = "editor.trackpad.detailSearchRate"
 
     /// Input snapshots this persisted setting on gesture begin so a setting

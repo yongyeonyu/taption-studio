@@ -916,4 +916,21 @@ struct BottomMenuPresentationTests {
         #expect(pad.contains(".onChange(of: statusLogStripLane)"))
         #expect(pad.contains("BottomMenuStatusStripPlacementDiagnostics.shared.recordPlacement("))
     }
+
+    @Test func playbackRepositionBuildsFiveLivePreviewDestinationsOnPadAndPhone() throws {
+        let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
+        let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+
+        for source in [pad, phone] {
+            #expect(source.contains("PlaybackWidgetPosition.allCases.map"))
+            #expect(source.contains("WidgetRepositionGesturePolicy.playbackWidgetOffset("))
+            #expect(source.contains("supportsFivePlaybackSlots"))
+            #expect(source.contains("currentPosition: playbackWidgetPosition"))
+            #expect(source.contains("positionOffsets: absolutePositionOffsets.mapValues"))
+        }
+        #expect(shared.contains("ForEach(plan.destinations.indices"))
+        #expect(shared.contains("destination.offset - repositionPreviewOffset"))
+        #expect(shared.contains(".offset(y: repositionPreviewOffset)"))
+    }
 }

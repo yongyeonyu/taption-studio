@@ -433,6 +433,7 @@ extension EditorCanvasView {
             VStack(alignment: .leading, spacing: 0) {
                 WaveformPanelView(
                     presentationStore: waveformPresentationStore,
+                    clipTrimLivePreviewStore: nleClipTrimLivePreviewStore,
                     speechRanges: waveformSpeechRanges,
                     isPlayheadSnapped: isPlayheadSnapped,
                     videoState: videoState,
@@ -495,6 +496,15 @@ extension EditorCanvasView {
                     onSelectNLEClip: callbacks.onSelectNLEClip,
                     onMoveNLEClip: callbacks.onMoveNLEClip,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
+                    onClipTrimLivePreviewEvent: { event in
+                        if case .began = event {
+                            handleTimelineUserNavigationStarted()
+                            activateClipSliceEditTarget(
+                                source: "nle_clip_trim_live_preview"
+                            )
+                        }
+                        callbacks.onClipTrimLivePreviewEvent(event)
+                    },
                     onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal,
                     onDeleteNLEClipCutBoundary: callbacks.onDeleteNLEClipCutBoundary,
                     clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates

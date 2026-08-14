@@ -1094,6 +1094,7 @@ extension ContentViewModel {
         defer { MainActorStallProbe.shared.endScope("playback_live_position_publish") }
         let frame = max(0, state.currentFrame)
         _ = syncSelectedNLEClipWithPlayhead(frame)
+        recordNLEPlaybackSourceCrossingIfNeeded(frame: frame)
         guard force || lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
@@ -1108,6 +1109,40 @@ extension ContentViewModel {
                 currentFrame: frame
             ))
         }
+    }
+
+    private func recordNLEPlaybackSourceCrossingIfNeeded(frame: Int) {
+        guard nleTimelineClips.count > 1,
+              let clipID = syncedNLEClipID(at: frame),
+              clipID != nleLastPlaybackClipDiagnosticID,
+              let clip = nleTimelineClips.first(where: { $0.id == clipID }) else {
+            return
+        }
+        let previousClipID = nleLastPlaybackClipDiagnosticID
+        nleLastPlaybackClipDiagnosticID = clipID
+        let sourceFrame = Self.sourceFrame(
+            forTimelineFrame: frame,
+            clip: clip,
+            timelineRate: FrameTimeQuantizer.rate(for: nleTimelinePrimaryFPS)
+        )
+        logAutomation(
+            "nle_playback_source_crossing",
+            fields: [
+                "previous_clip_id": .string(previousClipID ?? ""),
+                "clip_id": .string(clipID),
+                "source_id": .string(clip.sourceInstanceID),
+                "project_frame": .int(frame),
+                "source_frame": .int(sourceFrame),
+                "composition_generation": .int(
+                    nleMultisourceCompositionGeneration
+                ),
+                "player_item_time_seconds": .double(
+                    player?.currentTime().seconds ?? -1
+                ),
+                "is_playing": .bool(isPlaying),
+                "status": .string("published")
+            ]
+        )
     }
 
     /// Clip interaction chrome follows explicit stopped-position and scrub

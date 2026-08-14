@@ -24,6 +24,7 @@ extension EditorCanvasView {
 
         return WaveformPanelView(
             presentationStore: waveformPresentationStore,
+            clipTrimLivePreviewStore: nleClipTrimLivePreviewStore,
             speechRanges: waveformSpeechRanges,
             isPlayheadSnapped: isPlayheadSnapped,
             videoState: videoState,
@@ -102,6 +103,15 @@ extension EditorCanvasView {
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
+            onClipTrimLivePreviewEvent: { event in
+                if case .began = event {
+                    handleTimelineUserNavigationStarted()
+                    activateClipSliceEditTarget(
+                        source: "nle_clip_trim_live_preview"
+                    )
+                }
+                onClipTrimLivePreviewEvent(event)
+            },
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
             onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },

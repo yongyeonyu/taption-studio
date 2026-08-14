@@ -17,7 +17,10 @@
     "timeline.emphasis": "accent.a",
     "timeline.edit": "accent.a",
     "information": "accent.b",
-    "secondary.action": "accent.b"
+    "secondary.action": "accent.b",
+    "transport.mode.normal": "timeline.transport.play.fill",
+    "transport.mode.precise": "state.warning",
+    "transport.mode.fast": "state.destructive"
   },
   "stateRules": {
     "disabledOpacity": 0.38
@@ -114,6 +117,10 @@
             "add": {
               "onLight": "#B32632",
               "onDark": "#FF626E"
+            },
+            "addInactive": {
+              "onLight": "#7A1A22",
+              "onDark": "#8C363D"
             }
           },
           "fitDuration": {
@@ -383,6 +390,10 @@
             "add": {
               "onLight": "#B82D22",
               "onDark": "#FF6758"
+            },
+            "addInactive": {
+              "onLight": "#7D1F17",
+              "onDark": "#8C3930"
             }
           },
           "fitDuration": {
@@ -652,6 +663,10 @@
             "add": {
               "onLight": "#B51F3B",
               "onDark": "#FF5C78"
+            },
+            "addInactive": {
+              "onLight": "#7B1528",
+              "onDark": "#8C3342"
             }
           },
           "fitDuration": {
@@ -921,6 +936,10 @@
             "add": {
               "onLight": "#B8242E",
               "onDark": "#FF6268"
+            },
+            "addInactive": {
+              "onLight": "#7D181F",
+              "onDark": "#8C3639"
             }
           },
           "fitDuration": {
@@ -1190,6 +1209,10 @@
             "add": {
               "onLight": "#B51F42",
               "onDark": "#FF5B77"
+            },
+            "addInactive": {
+              "onLight": "#7B152D",
+              "onDark": "#8C3241"
             }
           },
           "fitDuration": {
@@ -1459,6 +1482,10 @@
             "add": {
               "onLight": "#A92B2B",
               "onDark": "#F06A64"
+            },
+            "addInactive": {
+              "onLight": "#731D1D",
+              "onDark": "#843A37"
             }
           },
           "fitDuration": {
@@ -1728,6 +1755,10 @@
             "add": {
               "onLight": "#B21E4B",
               "onDark": "#FF5F83"
+            },
+            "addInactive": {
+              "onLight": "#791433",
+              "onDark": "#8C3448"
             }
           },
           "fitDuration": {
@@ -1997,6 +2028,10 @@
             "add": {
               "onLight": "#AA263B",
               "onDark": "#F96372"
+            },
+            "addInactive": {
+              "onLight": "#741A28",
+              "onDark": "#89363F"
             }
           },
           "fitDuration": {
@@ -2266,6 +2301,10 @@
             "add": {
               "onLight": "#A83228",
               "onDark": "#F56A5B"
+            },
+            "addInactive": {
+              "onLight": "#72221B",
+              "onDark": "#873A32"
             }
           },
           "fitDuration": {
@@ -2535,6 +2574,10 @@
             "add": {
               "onLight": "#AF2640",
               "onDark": "#FA6178"
+            },
+            "addInactive": {
+              "onLight": "#771A2C",
+              "onDark": "#8A3542"
             }
           },
           "fitDuration": {
@@ -2804,6 +2847,10 @@
             "add": {
               "onLight": "#B1253D",
               "onDark": "#FF617C"
+            },
+            "addInactive": {
+              "onLight": "#781929",
+              "onDark": "#8C3544"
             }
           },
           "fitDuration": {
@@ -3073,6 +3120,10 @@
             "add": {
               "onLight": "#B61C4A",
               "onDark": "#FF4F82"
+            },
+            "addInactive": {
+              "onLight": "#7C1332",
+              "onDark": "#8C2B48"
             }
           },
           "fitDuration": {
@@ -3342,6 +3393,10 @@
             "add": {
               "onLight": "#B91E50",
               "onDark": "#FF5A8F"
+            },
+            "addInactive": {
+              "onLight": "#7E1436",
+              "onDark": "#8C324F"
             }
           },
           "fitDuration": {
@@ -3611,6 +3666,10 @@
             "add": {
               "onLight": "#AD2A37",
               "onDark": "#FF6971"
+            },
+            "addInactive": {
+              "onLight": "#761D25",
+              "onDark": "#8C3A3E"
             }
           },
           "fitDuration": {
@@ -3880,6 +3939,10 @@
             "add": {
               "onLight": "#B22138",
               "onDark": "#FF6479"
+            },
+            "addInactive": {
+              "onLight": "#791626",
+              "onDark": "#8C3743"
             }
           },
           "fitDuration": {
@@ -4149,6 +4212,10 @@
             "add": {
               "onLight": "#A43C32",
               "onDark": "#F47768"
+            },
+            "addInactive": {
+              "onLight": "#702922",
+              "onDark": "#864139"
             }
           },
           "fitDuration": {
@@ -4418,6 +4485,10 @@
             "add": {
               "onLight": "#A93226",
               "onDark": "#F06B5E"
+            },
+            "addInactive": {
+              "onLight": "#73221A",
+              "onDark": "#843B34"
             }
           },
           "fitDuration": {
@@ -4687,6 +4758,10 @@
             "add": {
               "onLight": "#B92E29",
               "onDark": "#FF625C"
+            },
+            "addInactive": {
+              "onLight": "#7E1F1C",
+              "onDark": "#8C3633"
             }
           },
           "fitDuration": {
@@ -4956,6 +5031,10 @@
             "add": {
               "onLight": "#B52336",
               "onDark": "#FF6072"
+            },
+            "addInactive": {
+              "onLight": "#7B1825",
+              "onDark": "#8C353F"
             }
           },
           "fitDuration": {
@@ -5225,6 +5304,10 @@
             "add": {
               "onLight": "#A33B3B",
               "onDark": "#E77474"
+            },
+            "addInactive": {
+              "onLight": "#6F2828",
+              "onDark": "#7F4040"
             }
           },
           "fitDuration": {
@@ -5494,6 +5577,10 @@
             "add": {
               "onLight": "#A84035",
               "onDark": "#FF907E"
+            },
+            "addInactive": {
+              "onLight": "#722C24",
+              "onDark": "#8C4F45"
             }
           },
           "fitDuration": {

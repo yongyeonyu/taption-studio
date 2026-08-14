@@ -3823,10 +3823,15 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let inactiveStrokeColor: UIColor
     let selectedStrokeColor: UIColor
     let textColor: UIColor
+    /// Active/highlighted gap "+" ink. The existing label is retained for
+    /// source compatibility with focused host fixtures.
     let gapTextColor: UIColor
+    let gapInactiveTextColor: UIColor
     let warningTextColor: UIColor
     let recognizedVoiceTextColor: UIColor
+    /// Active/highlighted subtitle boundary-arrow fill.
     let arrowFillColor: UIColor
+    let arrowIdleFillColor: UIColor
     let arrowStrokeColor: UIColor
     let fontSize: CGFloat
     let arrowWidth: CGFloat
@@ -3862,9 +3867,11 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         selectedStrokeColor: UIColor,
         textColor: UIColor,
         gapTextColor: UIColor? = nil,
+        gapInactiveTextColor: UIColor? = nil,
         warningTextColor: UIColor,
         recognizedVoiceTextColor: UIColor,
         arrowFillColor: UIColor,
+        arrowIdleFillColor: UIColor? = nil,
         arrowStrokeColor: UIColor,
         fontSize: CGFloat,
         arrowWidth: CGFloat,
@@ -3898,9 +3905,11 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         self.selectedStrokeColor = selectedStrokeColor
         self.textColor = textColor
         self.gapTextColor = gapTextColor ?? textColor
+        self.gapInactiveTextColor = gapInactiveTextColor ?? self.gapTextColor
         self.warningTextColor = warningTextColor
         self.recognizedVoiceTextColor = recognizedVoiceTextColor
         self.arrowFillColor = arrowFillColor
+        self.arrowIdleFillColor = arrowIdleFillColor ?? arrowFillColor
         self.arrowStrokeColor = arrowStrokeColor
         self.fontSize = fontSize
         self.arrowWidth = arrowWidth
@@ -4445,6 +4454,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let foregroundColor: CGColor
             let contentsScale: CGFloat
             let alignment: CATextLayerAlignmentMode
+
+            func replacingForegroundColor(_ color: CGColor) -> Self {
+                Self(
+                    font: font,
+                    fontSize: fontSize,
+                    foregroundColor: color,
+                    contentsScale: contentsScale,
+                    alignment: alignment
+                )
+            }
         }
 
         let rootLayer = CALayer()
@@ -5039,6 +5058,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
         }
 
+        var arrowFillColorsForTesting: (start: CGColor?, end: CGColor?) {
+            (startArrowLayer.fillColor, endArrowLayer.fillColor)
+        }
+
         /// Whether every presented line composites ABOVE the body chrome that
         /// can darken it — specifically `livePreviewOutlineLayer`, which casts a
         /// filled black shadow over its own body rect during a whole-segment
@@ -5159,7 +5182,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             switch segment.textTone {
             case .normal:
                 foregroundColor = segment.isGap
-                    ? config.gapTextColor.cgColor
+                    ? config.gapInactiveTextColor.cgColor
                     : config.textColor.cgColor
             case .warning:
                 foregroundColor = config.warningTextColor.cgColor
@@ -5188,7 +5211,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             applyLineTextStyle()
             syncLineLayerStrings()
 
-            startArrowLayer.fillColor = config.arrowFillColor.cgColor
+            startArrowLayer.fillColor = config.arrowIdleFillColor.cgColor
             startArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
             startArrowLayer.lineWidth = 1
             startArrowLayer.contentsScale = max(1, config.displayScale)
@@ -5197,7 +5220,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
-            endArrowLayer.fillColor = config.arrowFillColor.cgColor
+            endArrowLayer.fillColor = config.arrowIdleFillColor.cgColor
             endArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
             endArrowLayer.lineWidth = 1
             endArrowLayer.contentsScale = max(1, config.displayScale)
@@ -6042,6 +6065,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             for index in 0...overflowLineLayers.count {
                 lineLayer(at: index).opacity = clampedBodyContentOpacity
             }
+            if isGap, let lineTextStyle {
+                self.lineTextStyle = lineTextStyle.replacingForegroundColor(
+                    highlighted
+                        ? config.gapTextColor.cgColor
+                        : config.gapInactiveTextColor.cgColor
+                )
+            }
+            let arrowFillColor = highlighted
+                ? config.arrowFillColor
+                : config.arrowIdleFillColor
+            startArrowLayer.fillColor = arrowFillColor.cgColor
+            endArrowLayer.fillColor = arrowFillColor.cgColor
             applyLineTextStyle()
         }
 
@@ -6582,6 +6617,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         segmentID: UUID
     ) -> [(color: CGColor?, opacity: Float)] {
         nodesBySegmentID[segmentID]?.presentedTextLineStylesForTesting ?? []
+    }
+
+    func arrowFillColorsForTesting(
+        segmentID: UUID
+    ) -> (start: CGColor?, end: CGColor?)? {
+        nodesBySegmentID[segmentID]?.arrowFillColorsForTesting
     }
 
     func presentedTextLinesForTesting(segmentID: UUID) -> [String] {
@@ -8914,8 +8955,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         isLiveWholeSegmentMoveReplacement
                         ? false
                         : (isHighlighted
-                            || (!flatGeometry.isGap(at: index)
-                                && segment.id == effectiveSelectedSegmentID)),
+                            || segment.id == effectiveSelectedSegmentID),
                     // The body-reorder preview owns the whole visible block.
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.

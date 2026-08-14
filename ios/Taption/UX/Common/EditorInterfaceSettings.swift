@@ -35,9 +35,31 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case right
     }
 
-    enum PlaybackWidgetPosition: String, CaseIterable, Codable, Sendable {
-        case bottomOfTouchpad
+    enum PlaybackWidgetPosition: String, CaseIterable, Codable, Sendable, Hashable {
         case topOfTouchpad
+        case topOfTouchpadHalfStepDown
+        case bottomOfTouchpadFullStepUp
+        case bottomOfTouchpadHalfStepUp
+        case bottomOfTouchpad
+
+        var repositionSlot: WidgetRepositionGesturePolicy.PlaybackVerticalSlot {
+            switch self {
+            case .topOfTouchpad:
+                .top
+            case .topOfTouchpadHalfStepDown:
+                .topHalfStepDown
+            case .bottomOfTouchpadFullStepUp:
+                .bottomFullStepUp
+            case .bottomOfTouchpadHalfStepUp:
+                .bottomHalfStepUp
+            case .bottomOfTouchpad:
+                .bottom
+            }
+        }
+
+        var usesTopPlaybackLane: Bool {
+            repositionSlot.usesTopPlaybackLane
+        }
     }
 
     enum PortraitKeyboardPosition: String, CaseIterable, Codable, Sendable {

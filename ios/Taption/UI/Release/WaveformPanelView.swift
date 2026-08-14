@@ -18,6 +18,7 @@ struct WaveformPanelView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject var presentationStore: WaveformPresentationStore
+    let clipTrimLivePreviewStore: NLEClipTrimLivePreviewStore
     let speechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
@@ -63,6 +64,8 @@ struct WaveformPanelView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool = { _, _, _ in false }
+    var onClipTrimLivePreviewEvent:
+        (NLEClipTrimLivePreviewEvent) -> Void = { _ in }
     var onCloseSelectedNLEClipPreviousGap: (String) -> Bool = { _ in false }
     var onRequestNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -413,6 +416,20 @@ struct WaveformPanelView: View {
                         // retained page so it keeps scaling with zoom.
                         AnyView(
                             ZStack(alignment: .topLeading) {
+                                NLEClipTrimLivePreviewOverlay(
+                                    store: clipTrimLivePreviewStore,
+                                    layout: foregroundLayout,
+                                    totalFrames: totalFrames,
+                                    waveformTopY:
+                                        rulerHeight + rulerDividerHeight,
+                                    waveformHeight: waveformPanelHeight,
+                                    backgroundColor:
+                                        editorInterfaceSettings.palette
+                                            .panelBackground,
+                                    waveformColor:
+                                        editorInterfaceSettings.palette
+                                            .waveformAccent
+                                )
                                 nleClipTrimGhostForeground(
                                     blocks: displayNLEClipBlocks,
                                     layout: foregroundLayout,
@@ -1319,6 +1336,8 @@ struct WaveformPanelView: View {
                             clipTrimGhostPreview = nil
                         }
                     },
+                    onClipTrimLivePreviewEvent:
+                        onClipTrimLivePreviewEvent,
                     resolveClipTrimContext: { clipID, edge in
                         resolveClipTrimInteractionContext(clipID: clipID, edge: edge)
                     },
@@ -1691,6 +1710,76 @@ struct WaveformPanelView: View {
         .offset(x: renderStartX)
     }
 
+}
+
+/// Small leaf that redraws only the clip-trim delta. The main waveform remains
+/// resident; shortening masks the removed range immediately, while lengthening
+/// paints bounded source-domain peaks up to the moving boundary.
+private struct NLEClipTrimLivePreviewOverlay: View {
+    @ObservedObject var store: NLEClipTrimLivePreviewStore
+    let layout: TimelineViewportLayout
+    let totalFrames: Int
+    let waveformTopY: CGFloat
+    let waveformHeight: CGFloat
+    let backgroundColor: Color
+    let waveformColor: Color
+
+    var body: some View {
+        if let preview = store.presentation {
+            let transform = TimelineFrameXTransform(
+                contentWidth: max(layout.contentWidth, layout.viewportWidth),
+                totalFrames: max(1, totalFrames)
+            )
+            let rawStartX = transform.contentX(
+                forFrame: preview.changedTimelineRange.lowerBound
+            ) + layout.contentOffsetX
+            let rawEndX = transform.contentX(
+                forFrame: preview.changedTimelineRange.upperBound
+            ) + layout.contentOffsetX
+            let startX = max(0, min(layout.viewportWidth, rawStartX))
+            let endX = max(0, min(layout.viewportWidth, rawEndX))
+            let width = max(0, endX - startX)
+
+            if width > 0 {
+                ZStack {
+                    Rectangle()
+                        .fill(backgroundColor)
+                    if preview.revealsSourceWaveform {
+                        Canvas { context, size in
+                            let peaks = preview.sampledSourcePeaks
+                            guard !peaks.isEmpty else { return }
+                            let columnWidth = max(
+                                1,
+                                (size.width / CGFloat(peaks.count)) * 0.72
+                            )
+                            for (index, peak) in peaks.enumerated() {
+                                let normalized = max(0, min(1, CGFloat(peak)))
+                                let height = max(1, normalized * size.height * 0.84)
+                                let centerX = (
+                                    CGFloat(index) + 0.5
+                                ) * size.width / CGFloat(peaks.count)
+                                let rect = CGRect(
+                                    x: centerX - (columnWidth / 2),
+                                    y: (size.height - height) / 2,
+                                    width: columnWidth,
+                                    height: height
+                                )
+                                context.fill(
+                                    Path(roundedRect: rect, cornerRadius: 0.5),
+                                    with: .color(waveformColor)
+                                )
+                            }
+                        }
+                    }
+                }
+                .frame(width: width, height: max(1, waveformHeight))
+                .offset(x: startX, y: waveformTopY)
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+    }
 }
 
 /// Retained clip segment boxes over the waveform band. Only a four-viewport

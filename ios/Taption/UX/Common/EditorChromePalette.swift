@@ -755,6 +755,23 @@ struct EditorChromePalette {
         )
     }
 
+    func playbackSearchModeAccent(_ mode: PlaybackSearchMode) -> Color {
+        let themeMode: EditorThemeTransportMode
+        switch mode {
+        case .normal:
+            themeMode = .normal
+        case .precise:
+            themeMode = .precise
+        case .fast:
+            themeMode = .fast
+        }
+        return themeCatalog.transportModeColor(
+            themeID: accentTheme.rawValue,
+            mode: themeMode,
+            onLightSurface: usesLightControlAppearance
+        ).swiftUIColor
+    }
+
     var playbackJumpInk: Color {
         itemColor(
             EditorThemeColorID.timelineJumpInk,
@@ -923,6 +940,13 @@ struct EditorChromePalette {
     var timelineSilenceAddAccent: Color {
         itemColor(
             EditorThemeColorID.timelineSilenceAdd,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
+    var timelineSilenceAddInactiveAccent: Color {
+        itemColor(
+            EditorThemeColorID.timelineSilenceAddInactive,
             onLightSurface: isWhiteModeEnabled
         )
     }
@@ -1326,6 +1350,13 @@ struct EditorChromePalette {
         )
     }
 
+    var boundaryArrowIdleFill: Color {
+        itemColor(
+            EditorThemeColorID.boundaryArrowIdle,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
     var boundaryArrowStroke: Color {
         itemColor(
             EditorThemeColorID.boundaryArrowStroke,
@@ -1573,8 +1604,10 @@ nonisolated enum EditorPencilInkPolicy {
         "subtitleEditorCloseAccent",
         "videoCanvasCloseAccent",
         "timelineSilenceAddAccent",
+        "timelineSilenceAddInactiveAccent",
         "timelineFitDurationAccent",
         "boundaryArrowFill",
+        "boundaryArrowIdleFill",
         "boundaryArrowStroke",
         "selectedGapFill",
         "selectedGapStroke",
@@ -1727,6 +1760,10 @@ nonisolated enum EditorPencilInkPolicy {
                 color: palette.subtitleEditorSilenceAddInactive
             ),
             RoleColor(role: "timelineSilenceAddAccent", color: palette.timelineSilenceAddAccent),
+            RoleColor(
+                role: "timelineSilenceAddInactiveAccent",
+                color: palette.timelineSilenceAddInactiveAccent
+            ),
             RoleColor(role: "timelineFitDurationAccent", color: palette.timelineFitDurationAccent),
             RoleColor(role: "accentPrimaryStrongFill", color: palette.accentPrimaryStrongFill),
             RoleColor(role: "accentPrimaryBorder", color: palette.accentPrimaryBorder),
@@ -1768,6 +1805,7 @@ nonisolated enum EditorPencilInkPolicy {
             RoleColor(role: "decorativeDivider", color: palette.decorativeDivider),
             RoleColor(role: "selectedControlFill", color: palette.selectedControlFill),
             RoleColor(role: "boundaryArrowFill", color: palette.boundaryArrowFill),
+            RoleColor(role: "boundaryArrowIdleFill", color: palette.boundaryArrowIdleFill),
             RoleColor(role: "boundaryArrowStroke", color: palette.boundaryArrowStroke),
             RoleColor(role: "subtitleEditorCloseAccent", color: palette.subtitleEditorCloseAccent),
             RoleColor(role: "videoCanvasCloseAccent", color: palette.videoCanvasCloseAccent),

@@ -62,7 +62,7 @@ struct SubtitleEditModeCoordinatorTests {
             zoomScale: Double(TimelineZoomState.fitScale),
             totalFrames: 1_000,
             sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
-            horizontalMultiplier: 1
+            horizontalMultiplier: SubtitleEditModeSegmentPan.fixedHorizontalMultiplier
         )
         let expectedDelta = CGFloat(1_000) * TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
@@ -72,5 +72,32 @@ struct SubtitleEditModeCoordinatorTests {
         )
 
         #expect(target == 100 + Int(expectedDelta.rounded()))
+        #expect(SubtitleEditModeSegmentPan.fixedHorizontalMultiplier == 1)
+    }
+
+    @Test func segmentSurfacePanIgnoresTheConfigurableTouchWidgetMultiplier() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/UX/Release/SubtitleEditModeCoordinator.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let start = try #require(
+            source.range(of: "func updateSubtitleEditModeSegmentPan(")
+        )
+        let end = try #require(
+            source.range(
+                of: "\n    }\n}",
+                range: start.lowerBound..<source.endIndex
+            )
+        )
+        let route = String(source[start.lowerBound..<end.upperBound])
+
+        #expect(route.contains(
+            "horizontalMultiplier: SubtitleEditModeSegmentPan.fixedHorizontalMultiplier"
+        ))
+        #expect(!route.contains("trackpadHorizontalSensitivityMultiplier"))
     }
 }

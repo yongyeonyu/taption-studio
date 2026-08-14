@@ -850,9 +850,11 @@ struct PlayheadInteractiveSliceOverlay: View {
         let gripShape = knobModeStore.knobShape
         let gripSize = PlayheadKnobShapePolicy.size(
             for: gripShape,
-            shuttleRate: knobModeStore.shuttleRate,
-            preciseScrubRate: knobModeStore.preciseScrubRate
+            shuttleRate: knobModeStore.renderedShuttleRate,
+            preciseScrubRate: knobModeStore.renderedPreciseScrubRate
         )
+        let searchModeAccent = editorInterfaceSettings.palette
+            .playbackSearchModeAccent(knobModeStore.playbackSearchMode)
         let guideStyle = currentGuideStyle
         let guideColor = currentGuideColor
 
@@ -896,16 +898,16 @@ struct PlayheadInteractiveSliceOverlay: View {
             // updates it shares a transaction with.
             RoundedRectangle(
                 cornerRadius: gripShape.cornerRadius(
-                    preciseScrubRate: knobModeStore.preciseScrubRate
+                    preciseScrubRate: knobModeStore.renderedPreciseScrubRate
                 ),
                 style: .continuous
             )
-                .fill(editorInterfaceSettings.palette.playheadFrontKnobAccent)
+                .fill(searchModeAccent)
                 .frame(width: gripSize.width, height: gripSize.height)
                 .overlay(
                     RoundedRectangle(
                         cornerRadius: gripShape.cornerRadius(
-                            preciseScrubRate: knobModeStore.preciseScrubRate
+                            preciseScrubRate: knobModeStore.renderedPreciseScrubRate
                         ),
                         style: .continuous
                     )
@@ -955,27 +957,27 @@ struct PlayheadInteractiveSliceOverlay: View {
                 let greenBeanSize = PlayheadKnobShapePolicy.size(
                     for: gripShape,
                     scaledToRestingDiameter: knobDiameter,
-                    shuttleRate: knobModeStore.shuttleRate,
-                    preciseScrubRate: knobModeStore.preciseScrubRate
+                    shuttleRate: knobModeStore.renderedShuttleRate,
+                    preciseScrubRate: knobModeStore.renderedPreciseScrubRate
                 )
                 RoundedRectangle(
                     cornerRadius: gripShape.cornerRadius(
-                        preciseScrubRate: knobModeStore.preciseScrubRate
+                        preciseScrubRate: knobModeStore.renderedPreciseScrubRate
                     ) * knobDiameter / max(1, PlayheadKnobShapePolicy.restingDiameter),
                     style: .continuous
                 )
-                    .fill(restingSelectionBeanAccent)
+                    .fill(searchModeAccent)
                     .frame(width: greenBeanSize.width, height: greenBeanSize.height)
                     .overlay(
                         RoundedRectangle(
                             cornerRadius: gripShape.cornerRadius(
-                                preciseScrubRate: knobModeStore.preciseScrubRate
+                                preciseScrubRate: knobModeStore.renderedPreciseScrubRate
                             ) * knobDiameter / max(1, PlayheadKnobShapePolicy.restingDiameter),
                             style: .continuous
                         )
                             .stroke(editorInterfaceSettings.palette.chromeInk(0.86), lineWidth: 1)
                     )
-                    .shadow(color: restingSelectionBeanAccent.opacity(0.5), radius: 6, y: 1)
+                    .shadow(color: searchModeAccent.opacity(0.5), radius: 6, y: 1)
                     .position(x: xPosition, y: restingSelectionBeanCenterY)
                     .allowsHitTesting(false)
                     .opacity(0.92)
@@ -1127,10 +1129,6 @@ struct PlayheadInteractiveSliceOverlay: View {
         PlayheadSelectionBeanPolicy.restingCenterY(
             playheadCenterY: gripRestingCenterY
         )
-    }
-
-    private var restingSelectionBeanAccent: Color {
-        editorInterfaceSettings.palette.playheadRearKnobAccent
     }
 
     private var effectiveOvalHandleIsPurple: Bool {

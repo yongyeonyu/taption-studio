@@ -227,7 +227,8 @@ struct SubtitleSegmentsPanelView: View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-                let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+                let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition
+                    .usesTopPlaybackLane
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 // Phase 2 (batch 2026-08-04 #10): on restructured phone

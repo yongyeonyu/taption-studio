@@ -1,8 +1,8 @@
 import Combine
 import SwiftUI
 
-/// Shared owner of the widget reposition mode (owner 07-29: 1s hold on the PLAY
-/// button highlights the widget, a swipe with a 1px dashed destination guide
+/// Shared owner of the widget reposition mode (owner 08-15: a 1s hold on either
+/// `<<` or `>>` highlights the widget, a swipe with 1px destination guides
 /// moves it, and changing the position ends the mode immediately).
 ///
 /// It is shared rather than per-view because the two repositionable widgets —
@@ -22,6 +22,7 @@ final class EditorWidgetRepositionController: ObservableObject {
 
     var activeTarget: WidgetRepositionGesturePolicy.Target? { state.activeTarget }
     var snapState: WidgetRepositionGesturePolicy.SnapState { state.snapState }
+    var candidateIndex: Int? { state.candidateIndex }
 
     func isActive(_ target: WidgetRepositionGesturePolicy.Target) -> Bool {
         state.isActive(target)
@@ -42,6 +43,16 @@ final class EditorWidgetRepositionController: ObservableObject {
     func updateSnapState(_ snapState: WidgetRepositionGesturePolicy.SnapState) {
         guard state.snapState != snapState else { return }
         state.updateSnapState(snapState)
+    }
+
+    func updateResolution(
+        _ resolution: WidgetRepositionGesturePolicy.CandidateResolution
+    ) {
+        guard state.snapState != resolution.snapState
+                || state.candidateIndex != resolution.candidateIndex else {
+            return
+        }
+        state.updateResolution(resolution)
     }
 
     /// Ends the mode. Called both on a committed move ("위치를 바꾸면 즉시 종료")

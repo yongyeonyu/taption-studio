@@ -83,6 +83,7 @@ enum SubtitleEditModeCoordinator {
 
 struct SubtitleEditModeSegmentPan {
     static let interactionSource = "subtitle_frame_track_segment_pan"
+    static let fixedHorizontalMultiplier: CGFloat = 1
 
     struct Anchor: Equatable {
         let frame: Int
@@ -490,7 +491,10 @@ extension SubtitleFrameTrackView {
             zoomScale: context.zoomState.wrappedValue.scale,
             totalFrames: resolvedTotalFrames,
             sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
-            horizontalMultiplier: editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
+            // A subtitle body is a direct frame-navigation surface. Keep its
+            // response at x1 even when the touch-widget multiplier is tuned;
+            // subtitle timing movement is owned by separate drag routes.
+            horizontalMultiplier: SubtitleEditModeSegmentPan.fixedHorizontalMultiplier
         )
         context.viewportState.wrappedValue.centerOnFrame(
             targetFrame,

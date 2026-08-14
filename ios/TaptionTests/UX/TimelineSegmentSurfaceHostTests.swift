@@ -138,7 +138,11 @@ struct TimelineSegmentSurfaceHostTests {
         sourceName: String = "",
         transitionGeneration: UInt64 = 0,
         textColor: UIColor = TimelineSegmentSurfaceHostTests.canonicalGrayInk,
-        displayScale: CGFloat = 2
+        displayScale: CGFloat = 2,
+        gapActiveTextColor: UIColor = .systemRed,
+        gapInactiveTextColor: UIColor = .darkGray,
+        arrowSelectedFillColor: UIColor = .systemYellow,
+        arrowIdleFillColor: UIColor = .lightGray
     ) -> TimelineSegmentSurfaceLayerConfig {
         TimelineSegmentSurfaceLayerConfig(
             topY: 10,
@@ -149,9 +153,12 @@ struct TimelineSegmentSurfaceHostTests {
             inactiveStrokeColor: .gray,
             selectedStrokeColor: .cyan,
             textColor: textColor,
+            gapTextColor: gapActiveTextColor,
+            gapInactiveTextColor: gapInactiveTextColor,
             warningTextColor: .systemYellow,
             recognizedVoiceTextColor: .systemGreen,
-            arrowFillColor: UIColor.white.withAlphaComponent(0.56),
+            arrowFillColor: arrowSelectedFillColor,
+            arrowIdleFillColor: arrowIdleFillColor,
             arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
             fontSize: 15,
             arrowWidth: 36,
@@ -162,6 +169,71 @@ struct TimelineSegmentSurfaceHostTests {
             selectedSegmentID: selectedSegmentID,
             editorModeTransitionGenerationDiagnostic: transitionGeneration
         )
+    }
+
+    @Test func selectedGapAndSubtitleUseActiveAffordanceColorsWithoutGeometryRebuild() throws {
+        let gapID = UUID()
+        let subtitleID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: gapID,
+                    startFrame: 0,
+                    endFrame: 100,
+                    isGap: true,
+                    text: ""
+                ),
+                .init(
+                    id: subtitleID,
+                    startFrame: 100,
+                    endFrame: 300,
+                    isGap: false,
+                    text: "Subtitle"
+                )
+            ],
+            clips: []
+        )
+        let frameInput = TimelineFrameInput(
+            playheadTime: 30,
+            playheadFrame: 900,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 1_000,
+            isPlaying: false
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 1_000, height: 80)
+        )
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: gapID))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let activeGapStyle = try #require(
+            host.presentedTextLineStylesForTesting(segmentID: gapID).first
+        )
+        #expect(activeGapStyle.color == UIColor.systemRed.cgColor)
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: subtitleID))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let inactiveGapStyle = try #require(
+            host.presentedTextLineStylesForTesting(segmentID: gapID).first
+        )
+        #expect(inactiveGapStyle.color == UIColor.darkGray.cgColor)
+        let selectedArrows = try #require(
+            host.arrowFillColorsForTesting(segmentID: subtitleID)
+        )
+        #expect(selectedArrows.start == UIColor.systemYellow.cgColor)
+        #expect(selectedArrows.end == UIColor.systemYellow.cgColor)
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: nil))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let idleArrows = try #require(
+            host.arrowFillColorsForTesting(segmentID: subtitleID)
+        )
+        #expect(idleArrows.start == UIColor.lightGray.cgColor)
+        #expect(idleArrows.end == UIColor.lightGray.cgColor)
     }
 
     @Test func updatedHostRefreshesExclusiveTransitionGeneration() {

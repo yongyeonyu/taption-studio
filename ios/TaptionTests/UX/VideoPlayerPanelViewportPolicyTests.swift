@@ -8,8 +8,8 @@ import Testing
 /// width pushed minX negative and the widget edge cropped the video's left
 /// side on default (narrower-than-16:9) frames.
 struct VideoPlayerPanelViewportPolicyTests {
-    @Test func canvasAdjustmentDimsOnlyOverflowAtThirtyPercent() throws {
-        #expect(VideoCanvasAdjustmentVisualContract.outsideGuideDimmingOpacity == 0.30)
+    @Test func canvasAdjustmentDimsOnlyOverflowAtFiftyPercentAndKeepsGuidesAboveIt() throws {
+        #expect(VideoCanvasAdjustmentVisualContract.outsideGuideDimmingOpacity == 0.50)
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -20,6 +20,12 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
         #expect(source.contains("isCanvasAdjustModeActive && activeVideoContentOverflowsGuide"))
         #expect(source.contains("style: FillStyle(eoFill: true)"))
+        #expect(source.contains("showsAdjustmentGrid: isCanvasAdjustModeActive"))
+        #expect(source.contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
+        #expect(source.contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
+        let dim = try #require(source.range(of: "VideoCanvasOverflowDimmingOverlay("))
+        let guide = try #require(source.range(of: "VideoCanvasGuideOverlay("))
+        #expect(dim.lowerBound < guide.lowerBound)
     }
 
     @Test func canvasPopoverAnchorsBelowButtonAndStaysInsideAvailablePanel() {

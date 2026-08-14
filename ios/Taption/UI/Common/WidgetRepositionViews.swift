@@ -55,25 +55,73 @@ struct WidgetRepositionDestinationGuide: View {
     }
 }
 
-/// The destination a reposition swipe would commit to.
+/// Every destination a reposition swipe can preview and commit to.
 struct WidgetRepositionDragPlan {
-    let destinationOffset: CGFloat
-    let commit: () -> Void
-
-    init(destinationOffset: CGFloat, commit: @escaping () -> Void) {
-        self.destinationOffset = destinationOffset
-        self.commit = commit
+    struct Destination: Identifiable {
+        let id: String
+        let offset: CGFloat
+        let commit: () -> Void
     }
 
-    var direction: CGFloat { destinationOffset < 0 ? -1 : 1 }
-    var distance: CGFloat { abs(destinationOffset) }
+    let destinations: [Destination]
 
-    func snapState(translation: CGFloat) -> WidgetRepositionGesturePolicy.SnapState {
-        WidgetRepositionGesturePolicy.snapState(
+    /// Compatibility seam for the control-column's existing one-destination
+    /// horizontal reposition plan.
+    init(destinationOffset: CGFloat, commit: @escaping () -> Void) {
+        destinations = [
+            Destination(id: "legacy", offset: destinationOffset, commit: commit)
+        ]
+    }
+
+    init(
+        currentPosition: EditorInterfaceSettings.PlaybackWidgetPosition,
+        positionOffsets: [EditorInterfaceSettings.PlaybackWidgetPosition: CGFloat],
+        commit: @escaping (EditorInterfaceSettings.PlaybackWidgetPosition) -> Void
+    ) {
+        destinations = EditorInterfaceSettings.PlaybackWidgetPosition.allCases.compactMap {
+            position in
+            guard position != currentPosition,
+                  let offset = positionOffsets[position],
+                  offset.isFinite else {
+                return nil
+            }
+            return Destination(
+                id: position.rawValue,
+                offset: offset,
+                commit: { commit(position) }
+            )
+        }
+    }
+
+    var destinationOffsets: [CGFloat] {
+        destinations.map(\.offset)
+    }
+
+    func resolution(
+        translation: CGFloat
+    ) -> WidgetRepositionGesturePolicy.CandidateResolution {
+        WidgetRepositionGesturePolicy.candidateResolution(
             translation: translation,
-            destinationDirection: direction,
-            destinationDistance: distance
+            destinationOffsets: destinationOffsets
         )
+    }
+
+    func previewOffset(translation: CGFloat) -> CGFloat {
+        WidgetRepositionGesturePolicy.previewOffset(
+            translation: translation,
+            destinationOffsets: destinationOffsets
+        )
+    }
+
+    func commit(
+        _ resolution: WidgetRepositionGesturePolicy.CandidateResolution
+    ) {
+        guard WidgetRepositionGesturePolicy.commitsOnRelease(resolution.snapState),
+              let index = resolution.candidateIndex,
+              destinations.indices.contains(index) else {
+            return
+        }
+        destinations[index].commit()
     }
 }
 
@@ -97,21 +145,23 @@ struct WidgetRepositionDragModifier: ViewModifier {
                     .onChanged { value in
                         let travel = translation(value.translation)
                         onTranslationChanged(travel)
-                        controller.updateSnapState(plan.snapState(translation: travel))
+                        controller.updateResolution(plan.resolution(translation: travel))
                     }
                     .onEnded { value in
                         let travel = translation(value.translation)
-                        let state = plan.snapState(translation: travel)
-                        onTranslationChanged(0)
+                        let resolution = plan.resolution(translation: travel)
                         // Owner: "위치를 바꾸면 즉시 종료" — a committed move ends
                         // the mode, and so does a cancelled swipe. Either way the
                         // highlight never outlives the gesture.
-                        if WidgetRepositionGesturePolicy.commitsOnRelease(state) {
-                            plan.commit()
+                        if WidgetRepositionGesturePolicy.commitsOnRelease(
+                            resolution.snapState
+                        ) {
+                            plan.commit(resolution)
                             controller.deactivate(reason: "committed")
                         } else {
                             controller.deactivate(reason: "cancelled")
                         }
+                        onTranslationChanged(0)
                     },
                 including: .all
             )

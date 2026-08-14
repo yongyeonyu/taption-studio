@@ -35,12 +35,12 @@ struct TaptionThemeKitTests {
         #expect(catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(catalog.themes.map(\.id) == Self.themeIDs)
         #expect(catalog.themes.count == 21)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 106)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
 
         for theme in catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 106)
+            #expect(theme.colors.count == 108)
         }
     }
 
@@ -97,6 +97,46 @@ struct TaptionThemeKitTests {
                 colors.count == catalog.themes.count,
                 "\(roleID) is reused across themes"
             )
+        }
+    }
+
+    @Test func transportSearchModesStayDistinctReadableAndInTheirFamilies() throws {
+        let catalog = EditorThemePaletteCatalog.bundled
+        for theme in catalog.themes {
+            let backgroundRGB = theme.rgb(EditorThemeColorID.surfaceTouchWidget)
+            let background = Self.quantized(backgroundRGB)
+            let onLightSurface = backgroundRGB.relativeLuminance >= 0.5
+            let normal = catalog.transportModeColor(
+                themeID: theme.id,
+                mode: .normal,
+                onLightSurface: onLightSurface
+            )
+            let precise = catalog.transportModeColor(
+                themeID: theme.id,
+                mode: .precise,
+                onLightSurface: onLightSurface
+            )
+            let fast = catalog.transportModeColor(
+                themeID: theme.id,
+                mode: .fast,
+                onLightSurface: onLightSurface
+            )
+            let colors = [normal, precise, fast]
+            #expect(Set(colors).count == 3, "\(theme.id) mode colors collapsed")
+            for color in colors {
+                #expect(
+                    EditorThemeColorMath.contrastRatio(of: color, on: background) >= 3,
+                    "\(theme.id) mode color is not visible"
+                )
+            }
+
+            let normalHue = try #require(EditorThemeColorMath.hueDegrees(normal))
+            let preciseHue = try #require(EditorThemeColorMath.hueDegrees(precise))
+            let fastHue = try #require(EditorThemeColorMath.hueDegrees(fast))
+            #expect(EditorThemeColorMath.hueDistanceDegrees(normalHue, 0) >= 32)
+            #expect(EditorThemeColorMath.hueDistanceDegrees(normalHue, 48) >= 30)
+            #expect(EditorThemeColorMath.hueDistanceDegrees(preciseHue, 48) <= 10)
+            #expect(EditorThemeColorMath.hueDistanceDegrees(fastHue, 0) <= 7)
         }
     }
 

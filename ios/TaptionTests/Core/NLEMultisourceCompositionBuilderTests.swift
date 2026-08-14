@@ -291,6 +291,67 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertEqual(secondSegment.timeMapping.source.duration.seconds, 10.0 / 30.0, accuracy: 0.02)
     }
 
+    func testJoinedSourceBoundaryDecodesTheIncomingSourceAtTheExactFrame() async throws {
+        let firstURL = temporaryURL(filename: "boundary-dark.mp4")
+        let secondURL = temporaryURL(filename: "boundary-bright.mp4")
+        try await makeTinyVideo(
+            at: firstURL,
+            frameCount: 30,
+            constantPixelValue: 24
+        )
+        try await makeTinyVideo(
+            at: secondURL,
+            frameCount: 30,
+            constantPixelValue: 224
+        )
+        let firstClip = mappedClip(
+            id: "boundary_first",
+            sourceURL: firstURL,
+            displayName: "boundary-dark.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 10,
+            sourceStartFrame: 0,
+            sourceFrameCount: 10,
+            sourceMediaFrameCount: 30
+        )
+        let secondClip = mappedClip(
+            id: "boundary_second",
+            sourceURL: secondURL,
+            displayName: "boundary-bright.mp4",
+            order: 1,
+            timelineStartFrame: 10,
+            timelineEndFrame: 20,
+            sourceStartFrame: 0,
+            sourceFrameCount: 10,
+            sourceMediaFrameCount: 30
+        )
+        let composition = try await NLEMultisourceCompositionBuilder.build(
+            clips: [firstClip, secondClip],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+        let generator = AVAssetImageGenerator(asset: composition)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+
+        let previousImage = try await generator.image(
+            at: FrameClockSync.cmTime(for: 9, fps: 30)
+        ).image
+        let boundaryImage = try await generator.image(
+            at: FrameClockSync.cmTime(for: 10, fps: 30)
+        ).image
+        let incomingImage = try await generator.image(
+            at: FrameClockSync.cmTime(for: 11, fps: 30)
+        ).image
+
+        XCTAssertLessThan(try averageRGB(previousImage), 80)
+        XCTAssertGreaterThan(try averageRGB(boundaryImage), 160)
+        XCTAssertGreaterThan(try averageRGB(incomingImage), 160)
+    }
+
     func testBuildCoalescesOrdinaryCutIntoOneContinuousVideoSegment() async throws {
         let sourceURL = temporaryURL(filename: "continuous-cut-source.mp4")
         try await makeTinyVideo(at: sourceURL, frameCount: 60)
@@ -659,7 +720,8 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         width: Int = 160,
         height: Int = 90,
         frameRate: Int32 = 30,
-        frameCount: Int
+        frameCount: Int,
+        constantPixelValue: Int? = nil
     ) async throws {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
@@ -686,7 +748,12 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
                 while videoWriter.canAppendMoreFrames(until: frameCount) {
                     do {
                         let currentFrame = videoWriter.currentFrame
-                        let pixelBuffer = try Self.makePixelBuffer(width: width, height: height, frame: currentFrame)
+                        let pixelBuffer = try Self.makePixelBuffer(
+                            width: width,
+                            height: height,
+                            frame: currentFrame,
+                            constantPixelValue: constantPixelValue
+                        )
                         try videoWriter.append(
                             pixelBuffer,
                             frame: currentFrame,
@@ -717,7 +784,12 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         }
     }
 
-    private static func makePixelBuffer(width: Int, height: Int, frame: Int) throws -> CVPixelBuffer {
+    private static func makePixelBuffer(
+        width: Int,
+        height: Int,
+        frame: Int,
+        constantPixelValue: Int? = nil
+    ) throws -> CVPixelBuffer {
         var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
             kCFAllocatorDefault,
@@ -741,8 +813,35 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         }
         let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
         let byteCount = bytesPerRow * height
-        memset(baseAddress, Int32((frame * 17) % 255), byteCount)
+        memset(
+            baseAddress,
+            Int32(constantPixelValue ?? ((frame * 17) % 255)),
+            byteCount
+        )
         return pixelBuffer
+    }
+
+    private func averageRGB(_ image: CGImage) throws -> Int {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        return try pixel.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress,
+                width: 1,
+                height: 1,
+                bitsPerComponent: 8,
+                bytesPerRow: 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.interpolationQuality = .medium
+            context.draw(
+                image,
+                in: CGRect(x: 0, y: 0, width: 1, height: 1)
+            )
+            let channels = bytes.bindMemory(to: UInt8.self)
+            return (Int(channels[0]) + Int(channels[1]) + Int(channels[2])) / 3
+        }
     }
 
     private func mappedClip(

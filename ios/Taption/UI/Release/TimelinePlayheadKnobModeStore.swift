@@ -10,8 +10,8 @@ import Foundation
 /// - `isPreciseScrubbing` ← the trackpad view's existing
 ///   `onPlayheadMovementModeChanged` callback, which is itself published from
 ///   the touch surface's single `setPlayheadMovementModeActive`.
-/// - `isFastSearchTailHeld` ← the touch surface's package-owned double-tap
-///   tail begin/finish transition; this controls only the speed guide.
+/// - `isFastSearchTailHeld` ← the touch surface's package-owned fast-search
+///   engagement/finish transition; pending double taps never publish it.
 /// The rendered shape is then derived once by `PlayheadKnobShapePolicy`, so the
 /// two modes can never disagree about what the knob looks like.
 /// `TrackpadShuttleAudioAndKnobShapeTests` pins the single-writer rule against
@@ -30,6 +30,7 @@ import Foundation
 final class TimelinePlayheadKnobModeStore: ObservableObject {
     static let shared = TimelinePlayheadKnobModeStore()
 
+    @Published private(set) var playbackSearchMode: PlaybackSearchMode = .normal
     @Published private(set) var isShuttling = false
     @Published private(set) var shuttleRate: Double = 0
     @Published private(set) var isPreciseScrubbing = false
@@ -38,6 +39,15 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
         TrackpadPreciseScrubRatePolicy.initialRate
 
     private init() {}
+
+    func cyclePlaybackSearchMode() {
+        setPlaybackSearchMode(playbackSearchMode.next)
+    }
+
+    func setPlaybackSearchMode(_ mode: PlaybackSearchMode) {
+        guard playbackSearchMode != mode else { return }
+        playbackSearchMode = mode
+    }
 
     func setShuttling(_ isShuttling: Bool) {
         if !isShuttling, shuttleRate != 0 {
@@ -59,9 +69,7 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     }
 
     func setPreciseScrubbing(_ isPreciseScrubbing: Bool) {
-        let restingRate = isPreciseScrubbing
-            ? TrackpadPreciseScrubRatePolicy.initialRate
-            : TrackpadPreciseScrubRatePolicy.initialRate
+        let restingRate = resolvedPreciseScrubRate
         if preciseScrubRate != restingRate {
             preciseScrubRate = restingRate
         }
@@ -76,7 +84,7 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
                     ?? TrackpadPreciseScrubRatePolicy.initialRate,
                 min(1, rate)
             )
-            : TrackpadPreciseScrubRatePolicy.initialRate
+            : resolvedPreciseScrubRate
         guard preciseScrubRate != resolvedRate else { return }
         preciseScrubRate = resolvedRate
     }
@@ -84,10 +92,30 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     /// The single resolved shape every renderer must use.
     var knobShape: PlayheadKnobShape {
         PlayheadKnobShapePolicy.shape(
+            selectedMode: playbackSearchMode,
             isShuttling: isShuttling,
             isPreciseScrubbing: isPreciseScrubbing,
             shuttleRate: shuttleRate,
             preciseScrubRate: preciseScrubRate
         )
+    }
+
+    /// Persistent fast/precise modes keep their visual identity after the
+    /// gesture ends, while the live rate remains the sole input during motion.
+    var renderedShuttleRate: Double {
+        if isShuttling, abs(shuttleRate) >= 1 { return shuttleRate }
+        return playbackSearchMode == .fast ? 6 : shuttleRate
+    }
+
+    var renderedPreciseScrubRate: CGFloat {
+        playbackSearchMode == .precise
+            ? TrackpadPreciseScrubRatePolicy.selectedModeRate
+            : preciseScrubRate
+    }
+
+    private var resolvedPreciseScrubRate: CGFloat {
+        playbackSearchMode == .precise
+            ? TrackpadPreciseScrubRatePolicy.selectedModeRate
+            : TrackpadPreciseScrubRatePolicy.initialRate
     }
 }

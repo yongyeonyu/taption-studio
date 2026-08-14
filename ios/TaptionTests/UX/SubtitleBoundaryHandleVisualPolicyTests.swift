@@ -1,3 +1,4 @@
+import Foundation
 import TaptionThemeKit
 import Testing
 @testable import Taption
@@ -109,6 +110,37 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(movingArrow.fill == EditorAccentTheme.blue.boundaryHandleColors.moving)
         #expect(movingArrow.isHighlighted)
         #expect(movingArrow.accessibilityValue == "moving")
+    }
+
+    @Test func swiftUIAndRetainedArrowsShareSegmentHighlightState() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let handle = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/TimelineDiamondHandleView.swift"
+            ),
+            encoding: .utf8
+        )
+        let frameTrack = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleFrameTrackView.swift"
+            ),
+            encoding: .utf8
+        )
+        let retained = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/TimelineTrackHostView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(handle.contains("isSelectedSegment\n                || isHovered"))
+        #expect(frameTrack.contains("isSelectedSegment: isBoundaryArrowActive"))
+        #expect(frameTrack.contains("boundaryArrowIdleFill"))
+        #expect(retained.contains("? config.arrowFillColor"))
+        #expect(retained.contains(": config.arrowIdleFillColor"))
     }
 
     private static func key(_ id: String, onLight: Bool) -> String {

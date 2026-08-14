@@ -454,17 +454,29 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         )
     }
 
-    @Test func hideThresholdSupersedesStackedArrowLayout() {
-        // The legacy narrow-segment fallback stacked the arrows vertically
-        // below arrowWidth * 1.9 + 2 * stackShiftX. The overlap-hide
-        // threshold must sit at or above that width so arrows disappear
-        // before the stacked layout could ever engage.
-        let stackThreshold = arrowWidth * 1.9 + BoundaryHandleInteractionTuning.arrowStackShiftX * 2
-        #expect(
-            SubtitleSegmentArrowVisibilityPolicy.minimumSegmentWidthForArrows(
+    @Test func verticalStackingDoesNotChangeTheHorizontalOverlapThreshold() {
+        // Stacking separates the two controls vertically; it does not consume
+        // the horizontal 4pt seam used by the visibility policy. At the exact
+        // overlap threshold the arrows therefore remain visible even when the
+        // independent narrow-layout rule applies its vertical offset.
+        let overlapThreshold = SubtitleSegmentArrowVisibilityPolicy
+            .minimumSegmentWidthForArrows(
                 arrowWidth: arrowWidth,
                 arrowInteriorInset: interiorInset
-            ) >= stackThreshold
+            )
+        let layout = SubtitleBoundaryArrowLayoutPolicy.resolve(
+            width: overlapThreshold,
+            arrowWidth: arrowWidth
+        )
+
+        #expect(layout.stackOffset == BoundaryHandleInteractionTuning.arrowStackOffset)
+        #expect(layout.stackShift == BoundaryHandleInteractionTuning.arrowStackShiftX)
+        #expect(
+            SubtitleSegmentArrowVisibilityPolicy.showsArrows(
+                segmentWidth: overlapThreshold,
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: interiorInset
+            )
         )
     }
 

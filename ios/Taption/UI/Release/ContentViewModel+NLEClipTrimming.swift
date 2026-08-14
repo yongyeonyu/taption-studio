@@ -1,6 +1,480 @@
+import AVFoundation
+import Combine
 import Foundation
 
+nonisolated struct NLEClipTrimLivePreviewRequest: Equatable, Sendable {
+    let sequence: UUID
+    let clipID: String
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let boundaryFrame: Int
+}
+
+nonisolated enum NLEClipTrimLivePreviewEvent: Equatable, Sendable {
+    case began(clipID: String, sequence: UUID)
+    case changed(NLEClipTrimLivePreviewRequest)
+    case ended(sequence: UUID, committed: Bool)
+}
+
+/// Leaf-owned transient presentation for one clip-trim gesture. It contains a
+/// bounded source-waveform sample rather than a rebuilt timeline waveform, so
+/// every move callback is O(1) source mapping plus at most 256 peak reads.
+nonisolated struct NLEClipTrimLivePreviewPresentation: Equatable, Sendable {
+    let sequence: UUID
+    let clipID: String
+    let sourceID: String
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let boundaryFrame: Int
+    let previewTimelineFrame: Int
+    let sourcePreviewFrame: Int
+    let changedTimelineRange: Range<Int>
+    let revealsSourceWaveform: Bool
+    let sampledSourcePeaks: [Float]
+}
+
+/// Dedicated leaf store for the high-rate trim overlay. Keeping it separate
+/// from `WaveformPresentationStore` prevents every drag sample from rebuilding
+/// the complete waveform/ruler/clip-strip view hierarchy.
+@MainActor
+final class NLEClipTrimLivePreviewStore: ObservableObject {
+    @Published private(set) var presentation:
+        NLEClipTrimLivePreviewPresentation?
+
+    func replace(_ value: NLEClipTrimLivePreviewPresentation?) {
+        guard presentation != value else { return }
+        presentation = value
+    }
+}
+
+nonisolated enum NLEClipTrimLivePreviewPolicy {
+    static let maximumSampledPeakCount = 256
+
+    static func presentation(
+        request: NLEClipTrimLivePreviewRequest,
+        clip: AISSProjectMappedClip,
+        timelineFPS: Double,
+        sourceID: String,
+        sourceDomain: NLEWaveformSourcePeakDomain?
+    ) -> NLEClipTrimLivePreviewPresentation? {
+        let originalBoundary = request.edge == .leading
+            ? clip.timelineStartFrame
+            : clip.timelineEndFrame
+        guard request.boundaryFrame != originalBoundary else { return nil }
+
+        let candidateStart = request.edge == .leading
+            ? request.boundaryFrame
+            : clip.timelineStartFrame
+        let candidateEnd = request.edge == .trailing
+            ? request.boundaryFrame
+            : clip.timelineEndFrame
+        guard candidateEnd > candidateStart else { return nil }
+
+        let changedStart = min(originalBoundary, request.boundaryFrame)
+        let changedEnd = max(originalBoundary, request.boundaryFrame)
+        guard changedEnd > changedStart else { return nil }
+        let revealsSourceWaveform: Bool
+        switch request.edge {
+        case .leading:
+            revealsSourceWaveform = request.boundaryFrame < originalBoundary
+        case .trailing:
+            revealsSourceWaveform = request.boundaryFrame > originalBoundary
+        }
+
+        let timelineRate = FrameTimeQuantizer.rate(for: timelineFPS)
+        let previewTimelineFrame = request.edge == .leading
+            ? candidateStart
+            : max(candidateStart, candidateEnd - 1)
+        let unclampedSourcePreviewFrame = ContentViewModel.sourceFrame(
+            forTimelineFrame: previewTimelineFrame,
+            clip: clip,
+            timelineRate: timelineRate
+        )
+        let sourcePreviewFrame = min(
+            max(0, unclampedSourcePreviewFrame),
+            max(0, clip.sourceMediaFrameCount - 1)
+        )
+
+        let sampledPeaks: [Float]
+        if revealsSourceWaveform, let sourceDomain {
+            let sourceRangeStart = ContentViewModel.sourceFrame(
+                forTimelineFrame: changedStart,
+                clip: clip,
+                timelineRate: timelineRate
+            )
+            let sourceRangeEnd = ContentViewModel.sourceFrame(
+                forTimelineFrame: changedEnd,
+                clip: clip,
+                timelineRate: timelineRate
+            )
+            sampledPeaks = sampledSourcePeaks(
+                domain: sourceDomain,
+                sourceFrameRange: min(sourceRangeStart, sourceRangeEnd)..<max(
+                    sourceRangeStart,
+                    sourceRangeEnd
+                ),
+                sourceFPS: clip.fps
+            )
+        } else {
+            sampledPeaks = []
+        }
+
+        return NLEClipTrimLivePreviewPresentation(
+            sequence: request.sequence,
+            clipID: request.clipID,
+            sourceID: sourceID,
+            edge: request.edge,
+            boundaryFrame: request.boundaryFrame,
+            previewTimelineFrame: previewTimelineFrame,
+            sourcePreviewFrame: sourcePreviewFrame,
+            changedTimelineRange: changedStart..<changedEnd,
+            revealsSourceWaveform: revealsSourceWaveform,
+            sampledSourcePeaks: sampledPeaks
+        )
+    }
+
+    private static func sampledSourcePeaks(
+        domain: NLEWaveformSourcePeakDomain,
+        sourceFrameRange: Range<Int>,
+        sourceFPS: Double
+    ) -> [Float] {
+        guard !sourceFrameRange.isEmpty else { return [] }
+        let fps = FrameClockSync.normalizeFPS(sourceFPS)
+        let lowerSeconds = Double(max(0, sourceFrameRange.lowerBound)) / fps
+        let upperSeconds = Double(max(0, sourceFrameRange.upperBound)) / fps
+        let lowerPeak = max(
+            0,
+            Int(floor(lowerSeconds * Double(domain.pointsPerSecond)))
+        )
+        let upperPeak = max(
+            lowerPeak,
+            Int(ceil(upperSeconds * Double(domain.pointsPerSecond)))
+        )
+        guard let slice = domain.slice(lowerPeak..<upperPeak), !slice.isEmpty else {
+            return []
+        }
+        let bucketSize = max(
+            1,
+            Int(ceil(Double(slice.count) / Double(maximumSampledPeakCount)))
+        )
+        var result: [Float] = []
+        result.reserveCapacity(min(maximumSampledPeakCount, slice.count))
+        var bucketStart = slice.startIndex
+        while bucketStart < slice.endIndex {
+            let bucketEnd = min(slice.endIndex, bucketStart + bucketSize)
+            var maximum: Float = 0
+            var index = bucketStart
+            while index < bucketEnd {
+                maximum = max(maximum, abs(slice[index]))
+                index += 1
+            }
+            result.append(maximum)
+            bucketStart = bucketEnd
+        }
+        return result
+    }
+}
+
 extension ContentViewModel {
+    func handleNLEClipTrimLivePreviewEvent(
+        _ event: NLEClipTrimLivePreviewEvent
+    ) {
+        switch event {
+        case .began(let clipID, let sequence):
+            beginNLEClipTrimLivePreview(clipID: clipID, sequence: sequence)
+        case .changed(let request):
+            updateNLEClipTrimLivePreview(request)
+        case .ended(let sequence, let committed):
+            finishNLEClipTrimLivePreview(
+                sequence: sequence,
+                committed: committed
+            )
+        }
+    }
+
+    private func beginNLEClipTrimLivePreview(
+        clipID: String,
+        sequence: UUID
+    ) {
+        if nleClipTrimPreviewSequence == sequence { return }
+        cancelNLEClipTrimLivePreview(reason: "superseded_begin")
+        guard let clip = nleTimelineClips.first(where: { $0.id == clipID }) else {
+            return
+        }
+        let asset = nleSeekOptimizedPreviewAssetByClipID[clipID]
+            ?? nleRuntimeAssetByClipID[clipID]
+            ?? fileBackedRuntimeAsset(for: clip)
+        guard let asset else {
+            logAutomation(
+                "nle_clip_trim_live_preview_began",
+                fields: [
+                    "clip_id": .string(clipID),
+                    "preview_generation": .string(sequence.uuidString),
+                    "composition_generation": .int(nleMultisourceCompositionGeneration),
+                    "status": .string("source_asset_unavailable")
+                ]
+            )
+            return
+        }
+        let previewPlayer = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        previewPlayer.actionAtItemEnd = .pause
+        previewPlayer.automaticallyWaitsToMinimizeStalling = false
+        previewPlayer.isMuted = true
+        previewPlayer.pause()
+        nleClipTrimPreviewRestorationPlayer = player
+        nleClipTrimPreviewPlayer = previewPlayer
+        nleClipTrimPreviewSequence = sequence
+        nleClipTrimPreviewClipID = clipID
+        nleClipTrimPreviewClip = clip
+        nleClipTrimPreviewSourceDomain = nleWaveformSourceKey(for: clip).flatMap {
+            nleWaveformSourcePeakStore.domain(for: $0)
+        }
+        nleClipTrimPreviewLastBoundaryFrame = nil
+        nleClipTrimPreviewLastSourceFrame = nil
+        nleClipTrimPreviewPendingCompositionGeneration = nil
+        nleClipTrimPreviewSeekSerial = 0
+        logAutomation(
+            "nle_clip_trim_live_preview_began",
+            fields: [
+                "clip_id": .string(clipID),
+                "source_id": .string(clip.sourceInstanceID),
+                "preview_generation": .string(sequence.uuidString),
+                "composition_generation": .int(nleMultisourceCompositionGeneration),
+                "uses_seek_preview_asset": .bool(
+                    nleSeekOptimizedPreviewAssetByClipID[clipID] != nil
+                ),
+                "status": .string("prepared")
+            ]
+        )
+    }
+
+    private func updateNLEClipTrimLivePreview(
+        _ request: NLEClipTrimLivePreviewRequest
+    ) {
+        let callbackStartedAt = ProcessInfo.processInfo.systemUptime
+        if nleClipTrimPreviewSequence != request.sequence
+            || nleClipTrimPreviewClipID != request.clipID {
+            beginNLEClipTrimLivePreview(
+                clipID: request.clipID,
+                sequence: request.sequence
+            )
+        }
+        guard nleClipTrimPreviewSequence == request.sequence,
+              nleClipTrimPreviewClipID == request.clipID,
+              let previewPlayer = nleClipTrimPreviewPlayer,
+              let clip = nleClipTrimPreviewClip else {
+            return
+        }
+        guard nleClipTrimPreviewLastBoundaryFrame != request.boundaryFrame else {
+            return
+        }
+        guard let presentation = NLEClipTrimLivePreviewPolicy.presentation(
+            request: request,
+            clip: clip,
+            timelineFPS: nleTimelinePrimaryFPS,
+            sourceID: clip.sourceInstanceID,
+            sourceDomain: nleClipTrimPreviewSourceDomain
+        ) else {
+            nleClipTrimPreviewLastBoundaryFrame = request.boundaryFrame
+            nleClipTrimPreviewLastSourceFrame = nil
+            nleClipTrimLivePreviewStore.replace(nil)
+            return
+        }
+        nleClipTrimPreviewLastBoundaryFrame = request.boundaryFrame
+
+        // The source player is prepared on touch-down and published once on the
+        // first real drag sample. Subsequent samples only enqueue an exact seek;
+        // no root SwiftUI state or AVComposition is rebuilt at gesture rate.
+        if player !== previewPlayer {
+            player = previewPlayer
+        }
+        if nleClipTrimPreviewLastSourceFrame != presentation.sourcePreviewFrame {
+            nleClipTrimPreviewLastSourceFrame = presentation.sourcePreviewFrame
+            nleClipTrimPreviewSeekSerial = nleClipTrimPreviewSeekSerial == Int.max
+                ? 1
+                : nleClipTrimPreviewSeekSerial + 1
+            let seekSerial = nleClipTrimPreviewSeekSerial
+            let sourceTime = FrameClockSync.cmTime(
+                for: presentation.sourcePreviewFrame,
+                fps: clip.fps
+            )
+            previewPlayer.seek(
+                to: sourceTime,
+                toleranceBefore: .zero,
+                toleranceAfter: .zero
+            ) { [weak self, weak previewPlayer] finished in
+                Task { @MainActor in
+                    guard let self,
+                          let previewPlayer,
+                          self.nleClipTrimPreviewSequence == request.sequence,
+                          self.nleClipTrimPreviewSeekSerial == seekSerial,
+                          self.nleClipTrimPreviewPlayer === previewPlayer else {
+                        return
+                    }
+                    self.logAutomation(
+                        "nle_clip_trim_live_preview_seek_settled",
+                        fields: [
+                            "clip_id": .string(request.clipID),
+                            "source_id": .string(presentation.sourceID),
+                            "project_frame": .int(presentation.previewTimelineFrame),
+                            "source_frame": .int(presentation.sourcePreviewFrame),
+                            "preview_generation": .string(request.sequence.uuidString),
+                            "composition_generation": .int(self.nleMultisourceCompositionGeneration),
+                            "seek_serial": .int(seekSerial),
+                            "status": .string(finished ? "settled" : "superseded")
+                        ]
+                    )
+                }
+            }
+        }
+        nleClipTrimLivePreviewStore.replace(presentation)
+
+        if NLEClipTrimDiagnosticsPolicy.isEnabled() {
+            logAutomation(
+                "nle_clip_trim_live_preview_changed",
+                fields: [
+                    "clip_id": .string(request.clipID),
+                    "source_id": .string(presentation.sourceID),
+                    "project_frame": .int(presentation.previewTimelineFrame),
+                    "source_frame": .int(presentation.sourcePreviewFrame),
+                    "preview_generation": .string(request.sequence.uuidString),
+                    "composition_generation": .int(nleMultisourceCompositionGeneration),
+                    "waveform_peak_count": .int(presentation.sampledSourcePeaks.count),
+                    "callback_elapsed_ms": .double(
+                        max(
+                            0,
+                            (ProcessInfo.processInfo.systemUptime - callbackStartedAt)
+                                * 1_000
+                        )
+                    ),
+                    "status": .string("published")
+                ]
+            )
+        }
+    }
+
+    private func finishNLEClipTrimLivePreview(
+        sequence: UUID,
+        committed: Bool
+    ) {
+        guard nleClipTrimPreviewSequence == sequence else { return }
+        if committed {
+            // `adjustSelectedNLEClip` schedules (and increments) the committed
+            // composition generation before the strip emits this terminal.
+            // Keep the final source frame/waveform visible until that exact
+            // generation replaces the player; otherwise the old composition
+            // flashes for the complete 250-300ms rebuild window.
+            guard nleMultisourceCompositionTask != nil,
+                  nleMultisourceCompositionInFlightRequest?.generation
+                    == nleMultisourceCompositionGeneration else {
+                cancelNLEClipTrimLivePreview(
+                    reason: "committed_composition_not_scheduled"
+                )
+                return
+            }
+            nleClipTrimPreviewPendingCompositionGeneration =
+                nleMultisourceCompositionGeneration
+            logAutomation(
+                "nle_clip_trim_live_preview_ended",
+                fields: [
+                    "clip_id": .string(nleClipTrimPreviewClipID ?? ""),
+                    "preview_generation": .string(sequence.uuidString),
+                    "composition_generation": .int(nleMultisourceCompositionGeneration),
+                    "status": .string("awaiting_committed_composition")
+                ]
+            )
+            return
+        }
+        cancelNLEClipTrimLivePreview(reason: "cancelled_or_no_effect")
+    }
+
+    func failNLEClipTrimLivePreviewIfNeeded(
+        compositionGeneration: Int
+    ) {
+        guard nleClipTrimPreviewPendingCompositionGeneration
+                == compositionGeneration else {
+            return
+        }
+        clearNLEClipTrimLivePreviewState(
+            restoringPreviousPlayer: true,
+            reason: "committed_composition_failed"
+        )
+    }
+
+    func settleNLEClipTrimLivePreviewIfNeeded(
+        compositionGeneration: Int,
+        seekCompleted: Bool
+    ) {
+        guard nleClipTrimPreviewPendingCompositionGeneration
+                == compositionGeneration else {
+            return
+        }
+        guard seekCompleted else {
+            logAutomation(
+                "nle_clip_trim_live_preview_handoff_deferred",
+                fields: [
+                    "clip_id": .string(nleClipTrimPreviewClipID ?? ""),
+                    "composition_generation": .int(compositionGeneration),
+                    "reason": .string("exact_seek_incomplete")
+                ]
+            )
+            return
+        }
+        clearNLEClipTrimLivePreviewState(
+            restoringPreviousPlayer: false,
+            reason: "committed_composition_seek_settled"
+        )
+    }
+
+    func cancelNLEClipTrimLivePreview(reason: String) {
+        guard nleClipTrimPreviewSequence != nil
+                || nleClipTrimLivePreviewStore.presentation != nil else {
+            return
+        }
+        clearNLEClipTrimLivePreviewState(
+            restoringPreviousPlayer: true,
+            reason: reason
+        )
+    }
+
+    private func clearNLEClipTrimLivePreviewState(
+        restoringPreviousPlayer: Bool,
+        reason: String
+    ) {
+        let sequence = nleClipTrimPreviewSequence
+        let clipID = nleClipTrimPreviewClipID
+        if restoringPreviousPlayer,
+           let previewPlayer = nleClipTrimPreviewPlayer,
+           player === previewPlayer {
+            player = nleClipTrimPreviewRestorationPlayer
+        } else if !restoringPreviousPlayer,
+                  let compositionPlayer =
+                    nleClipTrimPreviewPendingCompositionPlayer {
+            player = compositionPlayer
+        }
+        nleClipTrimPreviewPlayer?.pause()
+        nleClipTrimPreviewPlayer = nil
+        nleClipTrimPreviewRestorationPlayer = nil
+        nleClipTrimPreviewPendingCompositionPlayer = nil
+        nleClipTrimPreviewSequence = nil
+        nleClipTrimPreviewClipID = nil
+        nleClipTrimPreviewClip = nil
+        nleClipTrimPreviewSourceDomain = nil
+        nleClipTrimPreviewLastBoundaryFrame = nil
+        nleClipTrimPreviewLastSourceFrame = nil
+        nleClipTrimPreviewPendingCompositionGeneration = nil
+        nleClipTrimPreviewSeekSerial = 0
+        nleClipTrimLivePreviewStore.replace(nil)
+        logAutomation(
+            "nle_clip_trim_live_preview_cleared",
+            fields: [
+                "clip_id": .string(clipID ?? ""),
+                "preview_generation": .string(sequence?.uuidString ?? ""),
+                "composition_generation": .int(nleMultisourceCompositionGeneration),
+                "reason": .string(reason),
+                "status": .string("cleared")
+            ]
+        )
+    }
+
     private struct NLEClipBoundarySnapResolution {
         let frameDelta: Int
         let snapFrame: Int?
@@ -278,7 +752,12 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode
         )
         let presentationRefreshedAt = ProcessInfo.processInfo.systemUptime
-        seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        // The live source player is already parked on the candidate source
+        // frame. Seeking it with a project-timeline frame would show unrelated
+        // source media during the 250-300ms composition rebuild window.
+        if player !== nleClipTrimPreviewPlayer {
+            seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        }
         let seekIssuedAt = ProcessInfo.processInfo.systemUptime
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_adjust",

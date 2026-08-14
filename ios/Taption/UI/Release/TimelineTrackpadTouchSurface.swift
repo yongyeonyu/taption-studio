@@ -1325,9 +1325,6 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 anchorX: allowsDoubleTapFastSearch ? location.x : nil,
                 actionLocation: location
             )
-            if allowsDoubleTapFastSearch {
-                setFastSearchTailHoldPublished(true)
-            }
             logTouchMode("double_tap_began", flush: true)
         }
         return candidate != nil
@@ -1358,6 +1355,10 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 return
             }
             guard fastSearchTailState.engageFastSearch() else { return }
+            // A completed pair remains a transport-I gesture and must never
+            // flash the speed guide. Publish the guide only in the exact input
+            // callback that crosses the package-owned 24pt shuttle dead zone.
+            setFastSearchTailHoldPublished(true)
             logTouchMode("fast_search", flush: true)
             onShuttleBegan(displacement)
             return

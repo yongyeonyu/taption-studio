@@ -229,7 +229,8 @@ struct PhoneTransportPillLayoutTests {
             "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
         )
         #expect(phoneBar.contains("guard anchoredPillLift == nil,"))
-        #expect(phoneBar.contains("let transportVerticalLift = anchoredPillLift"))
+        #expect(phoneBar.contains("if let anchoredPillLift { return -anchoredPillLift }"))
+        #expect(phoneBar.contains("let transportVerticalLift = -transportOffsetY"))
     }
 
     /// The inline strip reuses the EXISTING zoom actions and accessibility ids

@@ -13,26 +13,29 @@ struct EditorThemePaletteCatalogTests {
         #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
         #expect(Self.catalog.themes.count == 21)
-        #expect(EditorThemeColorID.requiredThemeIDs.count == 106)
+        #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
         #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
 
         for theme in Self.catalog.themes {
             #expect(Set(theme.colorGroups.keys) == EditorThemeColorGroupID.required)
             #expect(Set(theme.colors.keys) == EditorThemeColorID.requiredThemeIDs)
-            #expect(theme.colors.count == 106)
+            #expect(theme.colors.count == 108)
         }
     }
 
     @Test func genericRolesStaySmallWhileEveryConcreteItemOwnsAStableLeaf() {
         let bindings = Self.catalog.roleBindings
-        #expect(bindings.count == 5)
+        #expect(bindings.count == 8)
         #expect(bindings[EditorThemeRoleID.selection] == EditorThemeColorID.accentA)
         #expect(bindings[EditorThemeRoleID.timelineEmphasis] == EditorThemeColorID.accentA)
         #expect(bindings[EditorThemeRoleID.timelineEdit] == EditorThemeColorID.accentA)
         #expect(bindings[EditorThemeRoleID.information] == EditorThemeColorID.accentB)
         #expect(bindings[EditorThemeRoleID.secondaryAction] == EditorThemeColorID.accentB)
+        #expect(bindings[EditorThemeRoleID.transportModeNormal] == EditorThemeColorID.timelinePlayFill)
+        #expect(bindings[EditorThemeRoleID.transportModePrecise] == EditorThemeColorID.stateWarning)
+        #expect(bindings[EditorThemeRoleID.transportModeFast] == EditorThemeColorID.stateDestructive)
         #expect(Self.catalog.stateRules.disabledOpacity == 0.38)
-        #expect(EditorThemeColorID.pairedThemeBases.count == 47)
+        #expect(EditorThemeColorID.pairedThemeBases.count == 48)
 
         let independentlyEditableSelectionAndTransportItems: Set<String> = [
             EditorThemeColorID.subtitleEditorSilenceAddActive,
@@ -45,6 +48,7 @@ struct EditorThemePaletteCatalogTests {
             EditorThemeColorID.timelineSilenceSelectionFill,
             EditorThemeColorID.timelineSilenceSelectionStroke,
             EditorThemeColorID.timelineSilenceAdd,
+            EditorThemeColorID.timelineSilenceAddInactive,
             EditorThemeColorID.timelineFitDuration,
             EditorThemeColorID.timelineJumpInk,
             EditorThemeColorID.timelineStepInk,
@@ -66,7 +70,23 @@ struct EditorThemePaletteCatalogTests {
             EditorThemeColorID.globalCanvasSilenceSegment,
             EditorThemeColorID.videoCanvasClose
         ]
-        #expect(independentlyEditableSelectionAndTransportItems.count == 30)
+        #expect(independentlyEditableSelectionAndTransportItems.count == 31)
+    }
+
+    @Test func playbackSearchModesUseTheSameThemeFamiliesAcrossEveryRenderer() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let colors = PlaybackSearchMode.allCases.map {
+                palette.playbackSearchModeAccent($0)
+            }
+            #expect(Set(colors).count == 3, "\(theme.rawValue) mode colors collapsed")
+            for color in colors {
+                #expect(
+                    ContrastMath.ratio(of: color, on: palette.touchWidgetBase) >= 3,
+                    "\(theme.rawValue) mode color is not visible"
+                )
+            }
+        }
     }
 
     @Test func approvedThemePairsStayPinned() {
@@ -148,6 +168,14 @@ struct EditorThemePaletteCatalogTests {
                 EditorThemeColorID.timelineSilenceAdd,
                 onLightSurface: upperIsLight
             ))
+            #expect(palette.timelineSilenceAddInactiveAccent == definition.pairedColor(
+                EditorThemeColorID.timelineSilenceAddInactive,
+                onLightSurface: upperIsLight
+            ))
+            #expect(
+                palette.timelineSilenceAddInactiveAccent
+                    != palette.timelineSilenceAddAccent
+            )
             #expect(palette.playbackPlayAccent == definition.pairedColor(
                 EditorThemeColorID.timelinePlayFill,
                 onLightSurface: lowerIsLight
@@ -495,8 +523,7 @@ struct EditorThemePaletteCatalogTests {
         let transport = try Self.sourceFile(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
-        #expect(transport.contains("palette.playbackPlayAccent"))
-        #expect(transport.contains("palette.playbackStopAccent"))
+        #expect(transport.contains("palette.playbackSearchModeAccent("))
         #expect(transport.contains("palette.playbackPlayInk"))
         #expect(transport.contains("palette.playbackStopInk"))
         #expect(transport.contains("palette.playbackJumpInk"))
@@ -515,8 +542,7 @@ struct EditorThemePaletteCatalogTests {
         let playhead = try Self.sourceFile(
             "Taption/UI/Release/TimelinePlayheadView.swift"
         )
-        #expect(playhead.contains("palette.playheadFrontKnobAccent"))
-        #expect(playhead.contains("palette.playheadRearKnobAccent"))
+        #expect(playhead.contains("playbackSearchModeAccent(knobModeStore.playbackSearchMode)"))
         #expect(!playhead.contains("usesFastSearchComplement"))
 
         let closeIndicator = try Self.sourceFile(

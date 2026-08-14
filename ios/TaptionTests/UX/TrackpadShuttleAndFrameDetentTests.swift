@@ -63,10 +63,124 @@ struct TrackpadShuttleAndFrameDetentTests {
             destinationDirection: 1,
             destinationDistance: 200
         ) == .snapped)
+
+        let widgetHeight = WidgetRepositionGesturePolicy.playbackWidgetHeight(
+            buttonSize: 40
+        )
+        #expect(widgetHeight == 60)
+        #expect(WidgetRepositionGesturePolicy.supportsFivePlaybackSlots(
+            topLaneOffset: -200,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ))
+        #expect(!WidgetRepositionGesturePolicy.supportsFivePlaybackSlots(
+            topLaneOffset: -80,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ))
+        #expect(!WidgetRepositionGesturePolicy.supportsFivePlaybackSlots(
+            topLaneOffset: -110,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ))
+        #expect(WidgetRepositionGesturePolicy.supportsFivePlaybackSlots(
+            topLaneOffset: -122,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ))
+        #expect(!WidgetRepositionGesturePolicy.supportsFivePlaybackSlots(
+            topLaneOffset: -20,
+            bottomLaneOffset: -200,
+            widgetHeight: widgetHeight
+        ))
+        #expect(WidgetRepositionGesturePolicy.playbackWidgetOffset(
+            slot: .top,
+            topLaneOffset: -200,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ) == -200)
+        #expect(WidgetRepositionGesturePolicy.playbackWidgetOffset(
+            slot: .topHalfStepDown,
+            topLaneOffset: -200,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ) == -170)
+        #expect(WidgetRepositionGesturePolicy.playbackWidgetOffset(
+            slot: .bottomFullStepUp,
+            topLaneOffset: -200,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ) == -80)
+        #expect(WidgetRepositionGesturePolicy.playbackWidgetOffset(
+            slot: .bottomHalfStepUp,
+            topLaneOffset: -200,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ) == -50)
+        #expect(WidgetRepositionGesturePolicy.playbackWidgetOffset(
+            slot: .bottom,
+            topLaneOffset: -200,
+            bottomLaneOffset: -20,
+            widgetHeight: widgetHeight
+        ) == -20)
+
+        let fiveOffsets = WidgetRepositionGesturePolicy.PlaybackVerticalSlot.allCases.map {
+            WidgetRepositionGesturePolicy.playbackWidgetOffset(
+                slot: $0,
+                topLaneOffset: -200,
+                bottomLaneOffset: -20,
+                widgetHeight: widgetHeight
+            )
+        }
+        #expect(Set(fiveOffsets).count == 5)
+
+        let destinations: [CGFloat] = [-200, -100, 100, 200]
+        #expect(WidgetRepositionGesturePolicy.candidateResolution(
+            translation: 50,
+            destinationOffsets: destinations
+        ) == .init(candidateIndex: 2, snapState: .tracking))
+        #expect(WidgetRepositionGesturePolicy.candidateResolution(
+            translation: 65,
+            destinationOffsets: destinations
+        ) == .init(candidateIndex: 2, snapState: .snapped))
+        #expect(WidgetRepositionGesturePolicy.previewOffset(
+            translation: 180,
+            destinationOffsets: destinations
+        ) == 200)
+    }
+
+    @Test func bothBoundaryJumpButtonsOwnRepositionAndPlayDoesNot() throws {
+        let source = try Self.sourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        let previousStart = try #require(source.range(of: #"accessibilityID: "button.video.prevCut""#))
+        let previousEnd = try #require(source.range(
+            of: #"accessibilityID: "button.video.prevFrame""#,
+            range: previousStart.upperBound..<source.endIndex
+        ))
+        let previousButton = source[previousStart.lowerBound..<previousEnd.lowerBound]
+        #expect(previousButton.contains("repositionLongPressAction:"))
+
+        let playStart = try #require(source.range(of: #"accessibilityID: "button.video.playPause""#))
+        let playEnd = try #require(source.range(
+            of: #"accessibilityID: "button.video.editSubtitle""#,
+            range: playStart.upperBound..<source.endIndex
+        ))
+        let playButton = source[playStart.lowerBound..<playEnd.lowerBound]
+        #expect(!playButton.contains("repositionLongPressAction:"))
+        #expect(playButton.contains("longPressToggle: knobModeStore.cyclePlaybackSearchMode"))
+
+        let nextStart = try #require(source.range(of: #"accessibilityID: "button.video.nextCut""#))
+        let nextEnd = try #require(source.range(
+            of: ")\n        }\n        .padding(",
+            range: nextStart.upperBound..<source.endIndex
+        ))
+        let nextButton = source[nextStart.lowerBound..<nextEnd.lowerBound]
+        #expect(nextButton.contains("repositionLongPressAction:"))
     }
 
     @Test func repositionAndShuttleCannotShareOneGesture() {
-        // Reposition is a 1s HOLD on the rail's play button; slow search is a
+        // Reposition is a 1s HOLD on either boundary-jump button; slow search is a
         // stationary long press on the pad face. They are disjoint hit surfaces.
         #expect(
             TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
@@ -562,7 +676,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(source.contains("onShuttleEnded()"))
     }
 
-    @Test func heldDoubleTapGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
+    @Test func selectedOrEngagedFastSearchGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
@@ -581,7 +695,9 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         #expect(shared.contains("private struct PlaybackShuttleSpeedGuideView"))
         #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps"))
-        #expect(shared.contains("if knobModeStore.isFastSearchTailHeld || knobModeStore.isShuttling {"))
+        #expect(shared.contains("if knobModeStore.playbackSearchMode == .fast"))
+        #expect(shared.contains("|| knobModeStore.isFastSearchTailHeld"))
+        #expect(shared.contains("|| knobModeStore.isShuttling"))
         #expect(shared.contains("knobModeStore.isShuttling\n                ? abs(knobModeStore.shuttleRate)"))
         #expect(shared.contains(": (TrackpadShuttleGesturePolicy.speedSteps.first ?? 1)"))
         #expect(shared.contains("guide.video.shuttle_speed"))
@@ -589,6 +705,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(!shared.contains("TrackpadPreciseScrubRatePolicy.rates"))
         #expect(shared.contains("activeSpeedGuidePlacement?.alignment"))
         #expect(shared.contains("PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)"))
+        #expect(shared.contains("playbackSearchModeAccent(.fast)"))
 
         // MTE-14: the configured detail-search rate is fixed for a held
         // gesture; no vertical x0.1...x1.0 ruler or detent owner remains in
@@ -598,8 +715,36 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(!trackpad.contains("guide.trackpad.precise_scrub_rate"))
         #expect(!trackpad.contains("forVerticalTranslation:"))
         #expect(!touchSurface.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
+        #expect(touchSurface.contains("guard fastSearchTailState.engageFastSearch() else { return }"))
+        #expect(touchSurface.contains("setFastSearchTailHoldPublished(true)"))
         #expect(pad.contains("shuttleGuidePlacement: isAtTop ? .below : .above"))
         #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))
+    }
+
+    @Test func playbackSearchModeRoutesDirectDragWithoutPersistingPlaybackRate() throws {
+        let trackpad = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let store = try Self.sourceText(
+            "Taption/UI/Release/TimelinePlayheadKnobModeStore.swift"
+        )
+        let transport = try Self.sourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+
+        #expect(trackpad.contains("private var usesPersistentFastSearchRouting"))
+        #expect(trackpad.contains("private var resolvedPreciseScrubRate"))
+        #expect(trackpad.contains("TrackpadPreciseScrubRatePolicy.selectedModeRate"))
+        #expect(trackpad.contains("if usesPersistentFastSearchRouting"))
+        #expect(trackpad.contains("shuttleController.update("))
+        #expect(trackpad.contains("|| knobModeStore.playbackSearchMode == .precise"))
+        #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.fast)"))
+        #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.precise)"))
+        #expect(transport.contains("longPressToggle: knobModeStore.cyclePlaybackSearchMode"))
+        #expect(!store.contains("UserDefaults"))
+        #expect(store.contains("TrackpadPreciseScrubRatePolicy.selectedModeRate"))
+        #expect(!store.contains("setPlaybackRate"))
+        #expect(!trackpad.contains("player.rate ="))
     }
 
     @Test func shuttleGuideMatchesTransportIntrinsicWidthAndClearsItsChrome() {

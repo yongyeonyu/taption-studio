@@ -283,8 +283,12 @@ struct SegmentTimelineBlockView: View, Equatable {
                                             )
                                         )
                                         .foregroundStyle(
-                                            editorInterfaceSettings.palette
-                                                .timelineSilenceAddAccent.opacity(0.92)
+                                            (isActive
+                                                ? editorInterfaceSettings.palette
+                                                    .timelineSilenceAddAccent
+                                                : editorInterfaceSettings.palette
+                                                    .timelineSilenceAddInactiveAccent)
+                                                .opacity(0.92)
                                         )
                                 }
                             }
@@ -306,8 +310,11 @@ struct SegmentTimelineBlockView: View, Equatable {
                                                 )
                                             )
                                             .foregroundStyle(
-                                                editorInterfaceSettings
-                                                    .palette.timelineSilenceAddAccent
+                                                (isActive
+                                                    ? editorInterfaceSettings.palette
+                                                        .timelineSilenceAddAccent
+                                                    : editorInterfaceSettings.palette
+                                                        .timelineSilenceAddInactiveAccent)
                                                     .opacity(0.92)
                                             )
                                     }

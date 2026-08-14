@@ -1255,7 +1255,10 @@ nonisolated enum VideoFullscreenHandleVisualContract {
 }
 
 nonisolated enum VideoCanvasAdjustmentVisualContract {
-    static let outsideGuideDimmingOpacity = 0.30
+    static let outsideGuideDimmingOpacity = 0.50
+    /// Visual guidance is twice as dense as the stable 10pt snap lattice.
+    /// Keeping the two values separate avoids changing drag/haptic semantics.
+    static let visualGridSpacing = VideoCanvasCenterSnapPolicy.defaultGridSpacing / 2
 }
 
 struct VideoPlayerPanelView: View {
@@ -1507,15 +1510,16 @@ struct VideoPlayerPanelView: View {
                             onAvatarEdit: onEditSpeakerAvatar
                         )
 
-                        if isVideoLoaded && committedCanvasGuideRect.width > 0 && committedCanvasGuideRect.height > 0 {
+                        if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
                             VideoCanvasGuideOverlay(
                                 showsFillMovementGuides: isCanvasAdjustModeActive
-                                    && videoCanvasDisplaySettings.fitMethod == .fill,
+                                    && activeVideoCanvasDisplaySettings.fitMethod == .fill,
+                                showsAdjustmentGrid: isCanvasAdjustModeActive,
                                 snappedHorizontal: canvasCenterSnap.snappedHorizontal,
                                 snappedVertical: canvasCenterSnap.snappedVertical
                             )
-                                .frame(width: committedCanvasGuideRect.width, height: committedCanvasGuideRect.height)
-                                .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
+                                .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
+                                .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -2358,6 +2362,7 @@ private struct VideoCanvasAdjustModeButton: View {
         .opacity(isEnabled ? 1.0 : 0.42)
         .accessibilityIdentifier("button.video.canvas_adjust")
         .accessibilityLabel(appUILocalization.text(AppUIStrings.videoCanvasAdjustTitle))
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
     private var foregroundColor: Color {
@@ -2418,6 +2423,7 @@ private struct VideoCanvasOverflowDimmingOverlay: View {
 
 private struct VideoCanvasGuideOverlay: View {
     let showsFillMovementGuides: Bool
+    let showsAdjustmentGrid: Bool
     // Owner O4: the axis that is currently centre-snapped turns its guide line
     // solid yellow; the other stays the resting blue dashed guide.
     var snappedHorizontal: Bool = false
@@ -2426,6 +2432,31 @@ private struct VideoCanvasGuideOverlay: View {
 
     var body: some View {
         ZStack {
+            if showsAdjustmentGrid {
+                Canvas { context, size in
+                    let spacing = VideoCanvasAdjustmentVisualContract.visualGridSpacing
+                    guard spacing.isFinite, spacing > 0 else { return }
+                    var grid = Path()
+                    var x = spacing
+                    while x < size.width {
+                        grid.move(to: CGPoint(x: x, y: 0))
+                        grid.addLine(to: CGPoint(x: x, y: size.height))
+                        x += spacing
+                    }
+                    var y = spacing
+                    while y < size.height {
+                        grid.move(to: CGPoint(x: 0, y: y))
+                        grid.addLine(to: CGPoint(x: size.width, y: y))
+                        y += spacing
+                    }
+                    context.stroke(
+                        grid,
+                        with: .color(editorInterfaceSettings.palette.accentPrimary.opacity(0.18)),
+                        lineWidth: 0.5
+                    )
+                }
+            }
+
             Rectangle()
                 .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.50), lineWidth: 1)
 
@@ -2464,7 +2495,6 @@ private struct VideoCanvasGuideOverlay: View {
 }
 
 private struct VideoCanvasAdjustmentGestureLayer: View {
-    private let previewMinimumInterval: TimeInterval = 1.0 / 240.0
     let settings: VideoCanvasDisplaySettings
     let sourceSize: CGSize
     let guideRect: CGRect
@@ -2478,6 +2508,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     @State private var lastPreviewSettings: VideoCanvasDisplaySettings?
     @State private var lastPreviewUptime: TimeInterval?
     @State private var lastSnapHapticTarget: VideoCanvasCenterSnapPolicy.HapticTarget?
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Rectangle()
@@ -2485,7 +2516,9 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             .contentShape(Rectangle())
             .simultaneousGesture(pinchGesture)
             .gesture(dragGesture)
+            .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("overlay.video.canvas_adjust")
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.videoCanvasAdjustTitle))
             .onDisappear {
                 PerformanceInteractionIntervalRecorder.shared.cancel(
                     .pinch,
@@ -2597,36 +2630,19 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     }
 
     private func emitPreview(_ next: VideoCanvasDisplaySettings, force: Bool = false) {
-        guard force || shouldEmitPreview(next) else { return }
+        guard force || VideoCanvasAdjustmentPreviewPolicy.shouldPublish(
+            previous: lastPreviewSettings,
+            next: next
+        ) else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if !force,
-           let lastPreviewUptime,
-           now - lastPreviewUptime < previewMinimumInterval {
-            return
-        }
+        guard VideoCanvasAdjustmentPreviewPolicy.isPublicationDue(
+            lastUptime: lastPreviewUptime,
+            currentUptime: now,
+            force: force
+        ) else { return }
         lastPreviewUptime = now
         lastPreviewSettings = next
         onPreview(next)
-    }
-
-    private func shouldEmitPreview(_ next: VideoCanvasDisplaySettings) -> Bool {
-        guard let previous = lastPreviewSettings else { return true }
-        if next.resolutionPreset != previous.resolutionPreset
-            || next.aspectRatioPreset != previous.aspectRatioPreset
-            || next.fitMethod != previous.fitMethod
-            || next.customWidth != previous.customWidth
-            || next.customHeight != previous.customHeight
-            || next.customAspectWidth != previous.customAspectWidth
-            || next.customAspectHeight != previous.customAspectHeight {
-            return true
-        }
-        if abs(next.linkedScale - previous.linkedScale) >= 0.01
-            || abs(next.scaleX - previous.scaleX) >= 0.01
-            || abs(next.scaleY - previous.scaleY) >= 0.01 {
-            return true
-        }
-        return abs(next.positionX - previous.positionX) >= 0.1
-            || abs(next.positionY - previous.positionY) >= 0.1
     }
 
     private func axis(for translation: CGSize) -> VideoCanvasAdjustmentDragAxis {

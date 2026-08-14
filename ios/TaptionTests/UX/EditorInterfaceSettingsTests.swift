@@ -206,19 +206,38 @@ struct EditorInterfaceSettingsTests {
         #expect(legacyDecoded.zoomWindowDurationSeconds == 8)
     }
 
-    @Test func playbackWidgetPositionDefaultsTopAndPersistsBottom() throws {
-        let bottom = EditorInterfaceSettings(playbackWidgetPosition: .bottomOfTouchpad)
-        let bottomData = try JSONEncoder().encode(bottom)
-        let bottomDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: bottomData)
+    @Test func playbackWidgetPositionDefaultsTopAndPersistsAllFivePositions() throws {
         let legacyDecoded = try JSONDecoder().decode(
             EditorInterfaceSettings.self,
             from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
         )
 
         #expect(EditorInterfaceSettings().playbackWidgetPosition == .topOfTouchpad)
-        #expect(bottom.playbackWidgetPosition == .bottomOfTouchpad)
-        #expect(bottomDecoded.playbackWidgetPosition == .bottomOfTouchpad)
         #expect(legacyDecoded.playbackWidgetPosition == .topOfTouchpad)
+        #expect(EditorInterfaceSettings.PlaybackWidgetPosition.allCases.count == 5)
+        for position in EditorInterfaceSettings.PlaybackWidgetPosition.allCases {
+            let settings = EditorInterfaceSettings(playbackWidgetPosition: position)
+            let encoded = try JSONEncoder().encode(settings)
+            let decoded = try JSONDecoder().decode(
+                EditorInterfaceSettings.self,
+                from: encoded
+            )
+            #expect(decoded.playbackWidgetPosition == position)
+        }
+        #expect(EditorInterfaceSettings.PlaybackWidgetPosition.topOfTouchpad.usesTopPlaybackLane)
+        #expect(
+            EditorInterfaceSettings.PlaybackWidgetPosition.topOfTouchpadHalfStepDown
+                .usesTopPlaybackLane
+        )
+        #expect(
+            !EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpadFullStepUp
+                .usesTopPlaybackLane
+        )
+        #expect(
+            !EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpadHalfStepUp
+                .usesTopPlaybackLane
+        )
+        #expect(!EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpad.usesTopPlaybackLane)
     }
 
     @Test func portraitKeyboardPositionDefaultPersistsAndToggles() throws {

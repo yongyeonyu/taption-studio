@@ -301,7 +301,8 @@ struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(
             for: editorInterfaceSettings
         )
-        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+        let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition
+            .usesTopPlaybackLane
         let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
             for: subtitleSegmentsFrame.height,
             trackHeightOverride: segmentBlockHeight + 6,

@@ -9,7 +9,7 @@ struct TimelineTrackpadGesturePolicyTests {
         let travel = TimelineTrackpadPinchFlingPolicy.minimumCumulativeScaleTravel
         let velocity = TimelineTrackpadPinchFlingPolicy.minimumTerminalScaleVelocity
         for direction: CGFloat in [-1, 1] {
-            let magnification = 1 + direction * 0.28
+            let magnification = 1 + direction * (travel + 0.02)
             let terminalVelocity = direction * velocity
             let expected: TimelineTrackpadPinchFlingDestination = direction < 0
                 ? .fitToView
@@ -118,24 +118,56 @@ struct TimelineTrackpadGesturePolicyTests {
     @Test func pinchMotionTrackerPreservesRecentTerminalMotionForRelease() {
         var tracker = TimelineTrackpadPinchMotionTracker()
         tracker.reset(timestamp: 30)
-        tracker.record(magnification: 0.82, timestamp: 30.10)
-        tracker.record(magnification: 0.70, timestamp: 30.15)
-        let inward = tracker.release(magnification: 0.70, timestamp: 30.16)
+        tracker.record(magnification: 0.88, timestamp: 30.04)
+        tracker.record(magnification: 0.76, timestamp: 30.08)
+        tracker.record(magnification: 0.64, timestamp: 30.12)
+        let inward = tracker.release(magnification: 0.60, timestamp: 30.13)
 
-        #expect(inward.cumulativeScaleTravel >= 0.30)
+        #expect(inward.cumulativeScaleTravel >= 0.40)
         #expect(inward.terminalScaleVelocity < 0)
         #expect(inward.terminalDirectionIsConsistent)
         #expect(TimelineTrackpadPinchFlingPolicy.destination(for: inward) == .fitToView)
 
         tracker.reset(timestamp: 40)
-        tracker.record(magnification: 1.18, timestamp: 40.10)
-        tracker.record(magnification: 1.30, timestamp: 40.15)
-        let outward = tracker.release(magnification: 1.30, timestamp: 40.16)
+        tracker.record(magnification: 1.12, timestamp: 40.04)
+        tracker.record(magnification: 1.24, timestamp: 40.08)
+        tracker.record(magnification: 1.36, timestamp: 40.12)
+        let outward = tracker.release(magnification: 1.40, timestamp: 40.13)
 
-        #expect(outward.cumulativeScaleTravel >= 0.30)
+        #expect(outward.cumulativeScaleTravel >= 0.39)
         #expect(outward.terminalScaleVelocity > 0)
         #expect(outward.terminalDirectionIsConsistent)
         #expect(TimelineTrackpadPinchFlingPolicy.destination(for: outward) == .trianglePreset)
+    }
+
+    @Test func pinchMotionTrackerRejectsShortOrSlowTerminalRuns() {
+        var shortRun = TimelineTrackpadPinchMotionTracker()
+        shortRun.reset(timestamp: 80)
+        shortRun.record(magnification: 1.20, timestamp: 80.04)
+        let shortRelease = shortRun.release(
+            magnification: 1.40,
+            timestamp: 80.05
+        )
+        #expect(!shortRelease.terminalDirectionIsConsistent)
+        #expect(
+            TimelineTrackpadPinchFlingPolicy.destination(for: shortRelease)
+                == .continuous
+        )
+
+        var slowRun = TimelineTrackpadPinchMotionTracker()
+        slowRun.reset(timestamp: 90)
+        slowRun.record(magnification: 0.88, timestamp: 90.10)
+        slowRun.record(magnification: 0.76, timestamp: 90.20)
+        slowRun.record(magnification: 0.64, timestamp: 90.30)
+        let slowRelease = slowRun.release(
+            magnification: 0.60,
+            timestamp: 90.34
+        )
+        #expect(slowRelease.terminalDirectionIsConsistent)
+        #expect(
+            TimelineTrackpadPinchFlingPolicy.destination(for: slowRelease)
+                == .continuous
+        )
     }
 
     @Test func trackpadPinchReleaseUsesPresetDestinationsAndContinuousFallback() throws {

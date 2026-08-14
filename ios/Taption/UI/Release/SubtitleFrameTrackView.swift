@@ -1876,6 +1876,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gapTextColor: UIColor(
                     editorInterfaceSettings.palette.timelineSilenceAddAccent.opacity(0.92)
                 ).resolvedColor(with: traitCollection),
+                gapInactiveTextColor: UIColor(
+                    editorInterfaceSettings.palette
+                        .timelineSilenceAddInactiveAccent.opacity(0.92)
+                ).resolvedColor(with: traitCollection),
                 warningTextColor: UIColor(
                     editorInterfaceSettings.palette.accentWarning
                 ).resolvedColor(with: traitCollection),
@@ -1885,6 +1889,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 ).resolvedColor(with: traitCollection),
                 arrowFillColor: UIColor(
                     editorInterfaceSettings.palette.boundaryArrowFill
+                ).resolvedColor(with: traitCollection),
+                arrowIdleFillColor: UIColor(
+                    editorInterfaceSettings.palette.boundaryArrowIdleFill
                 ).resolvedColor(with: traitCollection),
                 arrowStrokeColor: UIColor(
                     editorInterfaceSettings.palette.boundaryArrowStroke
@@ -3963,6 +3970,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                         resolvedBoundaryArrowVisibility.showsStartArrow || keepsBoundaryArrowsForDrag
                     let showsEndBoundaryArrowForBlock =
                         resolvedBoundaryArrowVisibility.showsEndArrow || keepsBoundaryArrowsForDrag
+                    let isBoundaryArrowActive =
+                        block.segment.id == renderedActiveSubtitleID
+                        || block.segment.id == renderedSelectedSubtitleID
                     // Owner directive 2026-07-29: the selected segment's pair
                     // moves outside the block (each arrow mirrored across its
                     // own boundary, still pointing at it) when the interior
@@ -4169,6 +4179,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
+                        isSelectedSegment: isBoundaryArrowActive,
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
                         isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
@@ -4366,6 +4377,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,
+                        isSelectedSegment: isBoundaryArrowActive,
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
                         isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),

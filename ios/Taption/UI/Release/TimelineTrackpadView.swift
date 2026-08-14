@@ -76,6 +76,7 @@ struct TimelineTrackpadView: View {
     @State private var frameDetentEmitter = TrackpadFrameDetentEmitter()
     @State private var segmentBoundaryHapticEmitter =
         TrackpadSegmentBoundaryHapticEmitter()
+    @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
 
     var body: some View {
@@ -131,27 +132,59 @@ struct TimelineTrackpadView: View {
                     onKeyboardPreservingTouchEnded: onKeyboardNavigationTouchEnded,
                     onTouchShouldDismissEditing: onTouchShouldDismissEditing,
                     onPanBegan: { location in
-                        beginPan(
-                            at: location,
-                            touchSurfaceWidth: touchSurfaceWidth,
-                            layout: layout
-                        )
+                        if usesPersistentFastSearchRouting {
+                            beginShuttle(
+                                totalFrames: resolvedTotalFrames,
+                                initialDisplacement: 0
+                            )
+                        } else {
+                            beginPan(
+                                at: location,
+                                touchSurfaceWidth: touchSurfaceWidth,
+                                layout: layout
+                            )
+                        }
                     },
                     onPanChanged: { translationX, location in
-                        updatePan(
-                            at: location,
-                            touchTranslationX: translationX,
-                            touchSurfaceWidth: touchSurfaceWidth,
-                            layout: layout
-                        )
+                        if usesPersistentFastSearchRouting {
+                            shuttleController.update(
+                                displacement: TimelineTrackpadPanDirection.viewportDelta(
+                                    forTouchTranslation: translationX,
+                                    touchWidth: touchSurfaceWidth,
+                                    viewportWidth: layout.viewportWidth,
+                                    isInverted: editorInterfaceSettings
+                                        .invertsTrackpadDirection
+                                )
+                            )
+                        } else {
+                            updatePan(
+                                at: location,
+                                touchTranslationX: translationX,
+                                touchSurfaceWidth: touchSurfaceWidth,
+                                layout: layout
+                            )
+                        }
                     },
                     onPanEnded: { translationX, location in
-                        finishPan(
-                            at: location,
-                            touchTranslationX: translationX,
-                            touchSurfaceWidth: touchSurfaceWidth,
-                            layout: layout
-                        )
+                        if usesPersistentFastSearchRouting {
+                            shuttleController.update(
+                                displacement: TimelineTrackpadPanDirection.viewportDelta(
+                                    forTouchTranslation: translationX,
+                                    touchWidth: touchSurfaceWidth,
+                                    viewportWidth: layout.viewportWidth,
+                                    isInverted: editorInterfaceSettings
+                                        .invertsTrackpadDirection
+                                )
+                            )
+                            finishShuttle()
+                        } else {
+                            finishPan(
+                                at: location,
+                                touchTranslationX: translationX,
+                                touchSurfaceWidth: touchSurfaceWidth,
+                                layout: layout
+                            )
+                        }
                     },
                     onSingleTap: { _, tapTiming in
                         logTrackpadGestureRoute(
@@ -235,8 +268,10 @@ struct TimelineTrackpadView: View {
                         finishShuttle()
                     },
                     onFastSearchTailHoldChanged: { isHeld in
-                        TimelinePlayheadKnobModeStore.shared
-                            .setFastSearchTailHeld(isHeld)
+                        knobModeStore.setFastSearchTailHeld(isHeld)
+                        if isHeld {
+                            knobModeStore.setPlaybackSearchMode(.fast)
+                        }
                     },
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
                     isPlaying: isPlaying,
@@ -311,11 +346,16 @@ struct TimelineTrackpadView: View {
                         // grip. Single writer for that flag — this is already
                         // the one callback the touch surface publishes the mode
                         // from (`setPlayheadMovementModeActive`).
-                        TimelinePlayheadKnobModeStore.shared
-                            .setPreciseScrubbing(isActive)
+                        knobModeStore.setPreciseScrubbing(isActive)
+                        if isActive,
+                           !forcePlayheadMovementMode,
+                           !claimsOneFingerTaps {
+                            knobModeStore.setPlaybackSearchMode(.precise)
+                        }
                         onPlayheadMovementModeChanged(isActive)
                     },
-                    forcesPlayheadMovementMode: forcePlayheadMovementMode,
+                    forcesPlayheadMovementMode: forcePlayheadMovementMode
+                        || knobModeStore.playbackSearchMode == .precise,
                     recognizesTapsWhilePlayheadMovementForced: claimsOneFingerTaps,
                     automationTwoFingerSliceReplayToken: automationTwoFingerSliceReplayToken
                 )
@@ -419,7 +459,7 @@ struct TimelineTrackpadView: View {
                 panGlobalCanvasAnchor = nil
                 playheadDetailDragAnchor = nil
                 homeRecentSelectionDragAnchor = nil
-                preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
+                preciseScrubRate = resolvedPreciseScrubRate
                 playheadDragFrameJitterFilter.reset()
                 onTwoFingerSliceVisualOffsetChanged(0)
                 onPlayheadMovementModeChanged(false)
@@ -450,7 +490,21 @@ struct TimelineTrackpadView: View {
     }
 
     private var effectivePlayheadMovementMode: Bool {
-        forcePlayheadMovementMode || isPlayheadMovementModeActive
+        forcePlayheadMovementMode
+            || knobModeStore.playbackSearchMode == .precise
+            || isPlayheadMovementModeActive
+    }
+
+    private var resolvedPreciseScrubRate: CGFloat {
+        knobModeStore.playbackSearchMode == .precise
+            ? TrackpadPreciseScrubRatePolicy.selectedModeRate
+            : TrackpadPreciseScrubRatePolicy.initialRate
+    }
+
+    private var usesPersistentFastSearchRouting: Bool {
+        knobModeStore.playbackSearchMode == .fast
+            && !claimsOneFingerTaps
+            && routedHomeRecentList == nil
     }
 
     private static var showsAutomationTwoFingerSliceReplayControl: Bool {
@@ -1059,7 +1113,7 @@ struct TimelineTrackpadView: View {
             frame: anchorFrame,
             x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
         )
-        preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
+        preciseScrubRate = resolvedPreciseScrubRate
         TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(preciseScrubRate)
         playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
         frameDetentEmitter.setHapticsEnabled(editorInterfaceSettings.trackpadHapticsEnabled)
@@ -1193,9 +1247,9 @@ struct TimelineTrackpadView: View {
             frameDetentEmitter.end()
             segmentBoundaryHapticEmitter.end()
             playheadDetailDragAnchor = nil
-            preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
+            preciseScrubRate = resolvedPreciseScrubRate
             TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(
-                TrackpadPreciseScrubRatePolicy.initialRate
+                resolvedPreciseScrubRate
             )
         }
     }

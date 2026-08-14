@@ -107,6 +107,69 @@ final class VideoCanvasControlsPopupPlacementUITests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testCanvasAdjustModePublishesItsLiveGuideSurface() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchEditorFixture()
+        waitForEditorReady(app)
+
+        let canvasButton = app.buttons["button.video.canvas_settings"].firstMatch
+        XCTAssertTrue(
+            canvasButton.waitForExistence(timeout: 30),
+            "Harness precondition unmet — Canvas button missing"
+        )
+        canvasButton.tap()
+
+        // The fixture is source-fit by default, which intentionally disables
+        // adjustment because no pixels overflow. Select a portrait Fill setup
+        // first so this test exercises the real crop-adjust surface.
+        let aspectSlider = app.sliders["slider.video.canvas_aspect"].firstMatch
+        let fitSlider = app.sliders["slider.video.canvas_fit_method"].firstMatch
+        XCTAssertTrue(aspectSlider.waitForExistence(timeout: 5), "Missing aspect slider")
+        XCTAssertTrue(fitSlider.waitForExistence(timeout: 5), "Missing fit slider")
+        aspectSlider.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+            .press(
+                forDuration: 0.1,
+                thenDragTo: aspectSlider.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.26, dy: 0.5)
+                )
+            )
+        fitSlider.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+            .press(
+                forDuration: 0.1,
+                thenDragTo: fitSlider.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.34, dy: 0.5)
+                )
+            )
+        canvasButton.tap()
+
+        let adjustButton = app.buttons["button.video.canvas_adjust"].firstMatch
+        XCTAssertTrue(
+            adjustButton.waitForExistence(timeout: 30),
+            "Harness precondition unmet — Adjust button missing"
+        )
+        XCTAssertTrue(
+            waitFor(timeout: 5) { adjustButton.isEnabled },
+            "Fill setup did not enable canvas adjustment"
+        )
+        adjustButton.tap()
+
+        let adjustmentSurface = app.descendants(matching: .any)[
+            "overlay.video.canvas_adjust"
+        ].firstMatch
+        XCTAssertTrue(
+            adjustmentSurface.waitForExistence(timeout: 5),
+            "Canvas adjustment did not publish its live guide surface"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "canvas-adjust-live-guide-surface")
+
+        adjustButton.tap()
+        XCTAssertFalse(
+            adjustmentSurface.waitForExistence(timeout: 2),
+            "Canvas adjustment surface remained after mode exit"
+        )
+    }
+
     // MARK: - Shared assertion
 
     @MainActor

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import TaptionCoreEngine
 
 nonisolated enum VideoCanvasAdjustmentDragAxis {
@@ -14,6 +15,50 @@ nonisolated enum VideoCanvasAdjustmentDragAxis {
         case .both: .both
         case .none: .none
         }
+    }
+}
+
+/// Keeps the 240 Hz canvas-adjust input seam allocation-free and prevents
+/// publishing an identical settings value back through SwiftUI. The gesture
+/// owner supplies its monotonic clock; this policy never schedules work.
+nonisolated enum VideoCanvasAdjustmentPreviewPolicy {
+    static let minimumPublicationInterval: TimeInterval = 1.0 / 240.0
+
+    static func isPublicationDue(
+        lastUptime: TimeInterval?,
+        currentUptime: TimeInterval,
+        force: Bool = false
+    ) -> Bool {
+        if force { return true }
+        guard currentUptime.isFinite else { return false }
+        guard let lastUptime, lastUptime.isFinite else { return true }
+        guard currentUptime >= lastUptime else { return true }
+        let deadline = lastUptime + minimumPublicationInterval
+        guard deadline.isFinite else { return true }
+        return currentUptime >= deadline
+    }
+
+    static func shouldPublish(
+        previous: VideoCanvasDisplaySettings?,
+        next: VideoCanvasDisplaySettings
+    ) -> Bool {
+        guard let previous else { return true }
+        if next.resolutionPreset != previous.resolutionPreset
+            || next.aspectRatioPreset != previous.aspectRatioPreset
+            || next.fitMethod != previous.fitMethod
+            || next.customWidth != previous.customWidth
+            || next.customHeight != previous.customHeight
+            || next.customAspectWidth != previous.customAspectWidth
+            || next.customAspectHeight != previous.customAspectHeight {
+            return true
+        }
+        if abs(next.linkedScale - previous.linkedScale) >= 0.01
+            || abs(next.scaleX - previous.scaleX) >= 0.01
+            || abs(next.scaleY - previous.scaleY) >= 0.01 {
+            return true
+        }
+        return abs(next.positionX - previous.positionX) >= 0.1
+            || abs(next.positionY - previous.positionY) >= 0.1
     }
 }
 

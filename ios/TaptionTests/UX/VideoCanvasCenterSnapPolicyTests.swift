@@ -1,8 +1,60 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
 struct VideoCanvasCenterSnapPolicyTests {
+    @Test func visualGridIsTwiceAsDenseWithoutChangingTheSnapLattice() {
+        #expect(VideoCanvasCenterSnapPolicy.defaultGridSpacing == 10)
+        #expect(
+            VideoCanvasAdjustmentVisualContract.visualGridSpacing
+                == VideoCanvasCenterSnapPolicy.defaultGridSpacing / 2
+        )
+    }
+
+    @Test func previewPublicationIsDistinctAndClockedAtTwoHundredFortyHertz() {
+        let baseline = VideoCanvasDisplaySettings.default
+        #expect(VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: nil, next: baseline))
+        #expect(!VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: baseline, next: baseline))
+
+        var moved = baseline
+        moved.positionX += 0.1
+        #expect(VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: baseline, next: moved))
+        #expect(
+            !VideoCanvasAdjustmentPreviewPolicy.isPublicationDue(
+                lastUptime: 1,
+                currentUptime: 1 + (1.0 / 240.0) - 0.000_001
+            )
+        )
+        #expect(
+            VideoCanvasAdjustmentPreviewPolicy.isPublicationDue(
+                lastUptime: 1,
+                currentUptime: 1 + (1.0 / 240.0)
+            )
+        )
+    }
+
+    @Test func twoHundredFortyPreviewSamplesStayInsideOneInputBudget() {
+        var durations: [Double] = []
+        durations.reserveCapacity(240)
+        var previous: VideoCanvasDisplaySettings?
+        for index in 0..<240 {
+            var next = VideoCanvasDisplaySettings.default
+            next.positionX = Double(index) * 0.125
+            let started = ProcessInfo.processInfo.systemUptime
+            _ = VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: previous, next: next)
+            _ = VideoCanvasCenterSnapPolicy.snap(
+                candidate: CGPoint(x: next.positionX, y: next.positionY),
+                axis: .both
+            )
+            durations.append((ProcessInfo.processInfo.systemUptime - started) * 1_000)
+            previous = next
+        }
+        let sorted = durations.sorted()
+        let p95 = sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
+        #expect(p95 <= InteractionFrameBudgetPolicy.budgetMilliseconds())
+    }
+
     @Test func HorizontalDragSnapsToCentreWithinTheWindow() {
         let result = VideoCanvasCenterSnapPolicy.snap(
             candidate: CGPoint(x: 5, y: 40),

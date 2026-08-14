@@ -113,63 +113,77 @@ struct PhoneBottomMenuBarView: View {
             let anchoredPillLift = locksPlaybackTransportToKeyboardEdge
                 ? nil
                 : phoneAnchoredPillLift
-            // The top-of-touchpad transport already uses the complete trackpad
-            // lift. Applying the home-indicator inset again pulls it upward over
-            // the global canvas. Bottom/keyboard-edge placement still keeps the
-            // original safe-area lift. The anchored pill behaves like the top
-            // lane here: its lift is complete, so no safe-area addition either.
+            let playbackWidgetPosition = editorInterfaceSettings.playbackWidgetPosition
             let usesTopPlaybackLane = anchoredPillLift != nil
-                || (transportLiftAdjustment > 0
+                || (playbackWidgetPosition.usesTopPlaybackLane
                     && !locksPlaybackTransportToKeyboardEdge)
-            let safeAreaTransportLift = usesTopPlaybackLane
-                ? 0
-                : max(0, safeBottomInset - 2)
-            let baseTransportLift = usesTopPlaybackLane
-                ? 0
-                : (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
-            let placementTransportLift: CGFloat = {
-                guard !locksPlaybackTransportToKeyboardEdge else { return 0 }
-                guard usesTopPlaybackLane else { return transportLiftAdjustment }
-                return max(
-                    0,
-                    transportLiftAdjustment
-                        - TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
-                )
-            }()
-            // Phase 2: the anchored pill lift is already complete (derived from
-            // the waveform/bottom-menu widget frames), so it replaces the whole
-            // legacy lane composition rather than adding to it.
-            let transportVerticalLift = anchoredPillLift
-                ?? (baseTransportLift
-                    + placementTransportLift
-                    + safeAreaTransportLift)
-            // Owner 07-29 reposition: rebuild BOTH lane lifts with the same
-            // formula above so the dashed destination rule is exact from either
-            // side. The transport is offset by `-lift`, so a larger lift is a
-            // smaller (higher) y.
+            // Owner 08-15: the five centres derive from the two shipped lane
+            // anchors plus exact half/full rendered-widget-height steps.
+            let resolvedTopLiftAdjustment = prospectiveTopTransportLiftAdjustment > 0
+                ? prospectiveTopTransportLiftAdjustment
+                : transportLiftAdjustment
             let topLaneLift = max(
                 0,
-                prospectiveTopTransportLiftAdjustment
+                resolvedTopLiftAdjustment
                     - TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
             )
             let bottomLaneLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
                 + max(0, safeBottomInset - 2)
+            let playbackWidgetHeight = WidgetRepositionGesturePolicy.playbackWidgetHeight(
+                buttonSize: transportButtonSize
+            )
+            let topLaneOffsetY = -topLaneLift
+            let bottomLaneOffsetY = -bottomLaneLift
+            let absolutePositionOffsets = Dictionary(uniqueKeysWithValues:
+                EditorInterfaceSettings.PlaybackWidgetPosition.allCases.map { position in
+                    (
+                        position,
+                        WidgetRepositionGesturePolicy.playbackWidgetOffset(
+                            slot: position.repositionSlot,
+                            topLaneOffset: topLaneOffsetY,
+                            bottomLaneOffset: bottomLaneOffsetY,
+                            widgetHeight: playbackWidgetHeight
+                        )
+                    )
+                }
+            )
+            let supportsFivePlaybackSlots = WidgetRepositionGesturePolicy
+                .supportsFivePlaybackSlots(
+                    topLaneOffset: topLaneOffsetY,
+                    bottomLaneOffset: bottomLaneOffsetY,
+                    widgetHeight: playbackWidgetHeight
+                )
+            let selectedPositionOffsetY = supportsFivePlaybackSlots
+                ? (absolutePositionOffsets[playbackWidgetPosition] ?? topLaneOffsetY)
+                : (playbackWidgetPosition.usesTopPlaybackLane
+                    ? topLaneOffsetY
+                    : bottomLaneOffsetY)
+            // Anchored phone portrait and keyboard-edge editing intentionally
+            // ignore the stored lane. All other phone layouts use the same five
+            // offsets as iPad.
+            let transportOffsetY: CGFloat = {
+                if let anchoredPillLift { return -anchoredPillLift }
+                if locksPlaybackTransportToKeyboardEdge { return bottomLaneOffsetY }
+                return selectedPositionOffsetY
+            }()
+            let transportVerticalLift = -transportOffsetY
             let repositionPlan: WidgetRepositionDragPlan? = {
                 // One anchored pill = no lane choice left to reposition into
                 // (owner batch #10; the 07-29 two-lane drag stays iPad-only
                 // and phone-landscape-only).
                 guard anchoredPillLift == nil,
                       !locksPlaybackTransportToKeyboardEdge,
+                      supportsFivePlaybackSlots,
                       let onCommitPlaybackWidgetPosition,
-                      abs(topLaneLift - bottomLaneLift) > 1 else {
+                      topLaneOffsetY != bottomLaneOffsetY else {
                     return nil
                 }
-                let destination: EditorInterfaceSettings.PlaybackWidgetPosition =
-                    usesTopPlaybackLane ? .bottomOfTouchpad : .topOfTouchpad
-                let destinationLift = usesTopPlaybackLane ? bottomLaneLift : topLaneLift
                 return WidgetRepositionDragPlan(
-                    destinationOffset: transportVerticalLift - destinationLift,
-                    commit: { onCommitPlaybackWidgetPosition(destination) }
+                    currentPosition: playbackWidgetPosition,
+                    positionOffsets: absolutePositionOffsets.mapValues {
+                        $0 - transportOffsetY
+                    },
+                    commit: onCommitPlaybackWidgetPosition
                 )
             }()
             let chromeStyle = editorInterfaceSettings.palette

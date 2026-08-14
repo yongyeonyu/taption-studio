@@ -296,6 +296,7 @@ extension EditorCanvasView {
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
+            onClipTrimLivePreviewEvent: onClipTrimLivePreviewEvent,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
             onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },
             onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },

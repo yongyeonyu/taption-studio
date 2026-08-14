@@ -113,7 +113,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         )
     }
 
-    @Test func preciseScrubGestureUsesOnlyTheConfiguredHorizontalRate() throws {
+    @Test func preciseScrubGestureUsesOnlyTheResolvedHorizontalRate() throws {
         let trackpad = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
         let gesture = try Self.slice(
             trackpad,
@@ -123,7 +123,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
 
         #expect(!gesture.contains("forVerticalTranslation:"))
         #expect(!gesture.contains("TimelineTrackpadPreciseScrubRateRulerView"))
-        #expect(gesture.contains("preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate"))
+        #expect(gesture.contains("preciseScrubRate = resolvedPreciseScrubRate"))
         #expect(gesture.contains("rate: preciseScrubRate"))
     }
 
@@ -169,6 +169,8 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         defer { TrackpadPreciseScrubRatePolicy.setConfiguredRate(previousRate) }
         TrackpadPreciseScrubRatePolicy.setConfiguredRate(0.5)
         let store = TimelinePlayheadKnobModeStore.shared
+        store.setPlaybackSearchMode(.normal)
+        defer { store.setPlaybackSearchMode(.normal) }
         store.setShuttling(false)
         store.setPreciseScrubbing(false)
         #expect(store.knobShape == .circle)
@@ -184,6 +186,42 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(store.knobShape == .horizontalEllipse)
         store.setShuttling(false)
         store.setPreciseScrubbing(false)
+        #expect(store.knobShape == .circle)
+    }
+
+    @MainActor
+    @Test func playbackSearchModeCyclesForOneAppRunAndKeepsItsVisualIdentity() {
+        let previousRate = TrackpadPreciseScrubRatePolicy.initialRate
+        defer { TrackpadPreciseScrubRatePolicy.setConfiguredRate(previousRate) }
+        TrackpadPreciseScrubRatePolicy.setConfiguredRate(0.1)
+        let store = TimelinePlayheadKnobModeStore.shared
+        store.setShuttling(false)
+        store.setPreciseScrubbing(false)
+        store.setPlaybackSearchMode(.normal)
+        defer { store.setPlaybackSearchMode(.normal) }
+
+        #expect(PlaybackSearchMode.allCases == [.normal, .fast, .precise])
+        #expect(store.knobShape == .circle)
+        #expect(PlaybackSearchMode.normal.playIconScale == CGSize(width: 1, height: 1))
+
+        store.cyclePlaybackSearchMode()
+        #expect(store.playbackSearchMode == .fast)
+        #expect(store.knobShape == .horizontalEllipse)
+        #expect(store.renderedShuttleRate == 6)
+        #expect(PlaybackSearchMode.fast.playIconScale == CGSize(width: 1, height: 0.5))
+
+        store.cyclePlaybackSearchMode()
+        #expect(store.playbackSearchMode == .precise)
+        #expect(store.knobShape == .square)
+        store.setPreciseScrubbing(true)
+        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 0.1)
+        #expect(store.preciseScrubRate == 0.5)
+        #expect(store.renderedPreciseScrubRate == 0.5)
+        #expect(PlaybackSearchMode.precise.playIconScale == CGSize(width: 0.5, height: 1))
+        store.setPreciseScrubbing(false)
+
+        store.cyclePlaybackSearchMode()
+        #expect(store.playbackSearchMode == .normal)
         #expect(store.knobShape == .circle)
     }
 
@@ -227,8 +265,8 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         // The renderer reads the resolved shape; it does not re-decide it.
         #expect(overlay.contains("knobModeStore.knobShape"))
         #expect(overlay.contains("PlayheadKnobShapePolicy.size("))
-        #expect(overlay.contains("shuttleRate: knobModeStore.shuttleRate"))
-        #expect(overlay.contains("preciseScrubRate: knobModeStore.preciseScrubRate"))
+        #expect(overlay.contains("shuttleRate: knobModeStore.renderedShuttleRate"))
+        #expect(overlay.contains("preciseScrubRate: knobModeStore.renderedPreciseScrubRate"))
         #expect(!overlay.contains("let gripDiameter: CGFloat = 8"))
     }
 
@@ -428,6 +466,8 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let controller = TrackpadShuttleController(audio: audio)
         controller.configure(onAdvance: { _ in }, onDetent: {})
         let store = TimelinePlayheadKnobModeStore.shared
+        store.setPlaybackSearchMode(.normal)
+        defer { store.setPlaybackSearchMode(.normal) }
         store.setShuttling(false)
 
         controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
@@ -459,7 +499,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(!store.isFastSearchTailHeld)
     }
 
-    @Test func heldDoubleTapOwnsTheSpeedGuideFromBeginThroughEveryFinish() throws {
+    @Test func fastSearchOwnsTheSpeedGuideOnlyAfterEngagementUntilFinish() throws {
         let surface = try Self.source("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         let trackpad = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
         let begin = try Self.slice(
@@ -467,12 +507,22 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             from: "fastSearchTailState.begin(",
             to: "logTouchMode(\"double_tap_began\""
         )
+        let engagement = try Self.slice(
+            surface,
+            from: "guard fastSearchTailState.engageFastSearch() else { return }",
+            to: "onShuttleBegan(displacement)"
+        )
         let finish = try Self.slice(
             surface,
             from: "private func finishFastSearchTail(",
             to: "private func finishSuppressedTap("
         )
-        #expect(begin.contains("setFastSearchTailHoldPublished(true)"))
+        #expect(!begin.contains("setFastSearchTailHoldPublished(true)"))
+        #expect(engagement.contains("setFastSearchTailHoldPublished(true)"))
+        #expect(
+            engagement.range(of: "setFastSearchTailHoldPublished(true)")!.lowerBound
+                < engagement.range(of: "onShuttleBegan(displacement)")!.lowerBound
+        )
         #expect(finish.contains("setFastSearchTailHoldPublished(false)"))
         #expect(trackpad.contains(".setFastSearchTailHeld(isHeld)"))
     }
@@ -578,16 +628,16 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(greenBeanBlock.contains("RoundedRectangle("))
         #expect(greenBeanBlock.contains("gripShape.cornerRadius("))
         #expect(greenBeanBlock.contains("scaledToRestingDiameter: knobDiameter"))
-        #expect(greenBeanBlock.contains("shuttleRate: knobModeStore.shuttleRate"))
-        #expect(greenBeanBlock.contains("preciseScrubRate: knobModeStore.preciseScrubRate"))
+        #expect(greenBeanBlock.contains("shuttleRate: knobModeStore.renderedShuttleRate"))
+        #expect(greenBeanBlock.contains("preciseScrubRate: knobModeStore.renderedPreciseScrubRate"))
         #expect(!greenBeanBlock.contains("Circle()"))
         #expect(!greenBeanBlock.contains("TimelinePlayheadKnobModeStore.shared"))
         // Only one store instance backs `gripShape` for the whole overlay.
         #expect(overlay.contains("@ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared"))
         #expect(overlay.contains("let gripShape = knobModeStore.knobShape"))
-        #expect(greenBeanBlock.contains(".fill(restingSelectionBeanAccent)"))
-        #expect(overlay.contains(".fill(editorInterfaceSettings.palette.playheadFrontKnobAccent)"))
-        #expect(overlay.contains("editorInterfaceSettings.palette.playheadRearKnobAccent"))
+        #expect(greenBeanBlock.contains(".fill(searchModeAccent)"))
+        #expect(overlay.contains(".fill(searchModeAccent)"))
+        #expect(overlay.contains("playbackSearchModeAccent(knobModeStore.playbackSearchMode)"))
         #expect(!overlay.contains("usesFastSearchComplement"))
         #expect(overlay.contains(".zIndex(4)"))
     }

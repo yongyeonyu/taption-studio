@@ -273,6 +273,91 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(source.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
     }
 
+    @Test func liveTrimPreviewMapsLengtheningToTheRevealedSourceFrames() throws {
+        let clip = gapClips()[1]
+        let domain = try #require(
+            NLEWaveformSourcePeakDomain(
+                pointsPerSecond: 30,
+                duration: 200.0 / 30.0,
+                peaks: (0..<200).map { Float(($0 % 10) + 1) / 10 }
+            )
+        )
+        let sequence = UUID()
+        let preview = try #require(
+            NLEClipTrimLivePreviewPolicy.presentation(
+                request: NLEClipTrimLivePreviewRequest(
+                    sequence: sequence,
+                    clipID: clip.id,
+                    edge: .trailing,
+                    boundaryFrame: 250
+                ),
+                clip: clip,
+                timelineFPS: 30,
+                sourceID: "source-b",
+                sourceDomain: domain
+            )
+        )
+
+        #expect(preview.sequence == sequence)
+        #expect(preview.changedTimelineRange == 210..<250)
+        #expect(preview.previewTimelineFrame == 249)
+        #expect(preview.sourcePreviewFrame == 159)
+        #expect(preview.revealsSourceWaveform)
+        #expect(!preview.sampledSourcePeaks.isEmpty)
+        #expect(
+            preview.sampledSourcePeaks.count
+                <= NLEClipTrimLivePreviewPolicy.maximumSampledPeakCount
+        )
+    }
+
+    @Test func liveTrimPreviewMasksShortenedRangeAndUsesTheNewInPoint() throws {
+        let clip = gapClips()[1]
+        let preview = try #require(
+            NLEClipTrimLivePreviewPolicy.presentation(
+                request: NLEClipTrimLivePreviewRequest(
+                    sequence: UUID(),
+                    clipID: clip.id,
+                    edge: .leading,
+                    boundaryFrame: 150
+                ),
+                clip: clip,
+                timelineFPS: 30,
+                sourceID: "source-b",
+                sourceDomain: nil
+            )
+        )
+
+        #expect(preview.changedTimelineRange == 120..<150)
+        #expect(preview.previewTimelineFrame == 150)
+        #expect(preview.sourcePreviewFrame == 60)
+        #expect(!preview.revealsSourceWaveform)
+        #expect(preview.sampledSourcePeaks.isEmpty)
+    }
+
+    @Test func liveTrimPreviewRoutesEveryMoveAndHoldsUntilCompositionApply() throws {
+        let strip = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let waveform = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let model = try sourceText(
+            "Taption/UI/Release/ContentViewModel+NLEClipTrimming.swift"
+        )
+        let rebuild = try sourceText(
+            "Taption/UI/Release/ContentViewModel+NLECompositionRebuild.swift"
+        )
+
+        #expect(strip.contains(".began(clipID: blockID, sequence: previewSequence)"))
+        #expect(strip.contains("NLEClipTrimLivePreviewRequest("))
+        #expect(strip.contains("endClipTrimLivePreview(committed: modelApplied)"))
+        #expect(waveform.contains("NLEClipTrimLivePreviewOverlay("))
+        #expect(model.contains("if player !== nleClipTrimPreviewPlayer"))
+        #expect(model.contains("awaiting_committed_composition"))
+        #expect(model.contains("guard seekCompleted else"))
+        #expect(model.contains("nle_clip_trim_live_preview_handoff_deferred"))
+        #expect(model.contains("exact_seek_incomplete"))
+        #expect(rebuild.contains("settleNLEClipTrimLivePreviewIfNeeded("))
+        #expect(rebuild.contains("completionHandler:"))
+        #expect(rebuild.contains("nleClipTrimPreviewPendingCompositionPlayer"))
+    }
+
     // MARK: - rev430 atomic F: synchronous immutable drag context
 
     /// The immutable ``NLEClipTrimInteractionContext`` freezes the dragged clip's

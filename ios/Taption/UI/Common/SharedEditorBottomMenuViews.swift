@@ -1684,9 +1684,9 @@ nonisolated enum PlaybackShuttleGuideLayoutPolicy {
     }
 }
 
-/// The main playback transport owns the double-tap fast-search guide. It
-/// appears as soon as the second tap is held so the available x1...x6 range is
-/// visible before horizontal travel claims the shuttle.
+/// The main playback transport owns the double-tap fast-search guide. A plain
+/// completed pair stays visually quiet for transport I; the guide appears only
+/// after horizontal travel has claimed the shuttle.
 private struct PlaybackShuttleSpeedGuideView: View {
     let width: CGFloat
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
@@ -1694,7 +1694,9 @@ private struct PlaybackShuttleSpeedGuideView: View {
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        if knobModeStore.isFastSearchTailHeld || knobModeStore.isShuttling {
+        if knobModeStore.playbackSearchMode == .fast
+            || knobModeStore.isFastSearchTailHeld
+            || knobModeStore.isShuttling {
             let activeMagnitude = knobModeStore.isShuttling
                 ? abs(knobModeStore.shuttleRate)
                 : (TrackpadShuttleGesturePolicy.speedSteps.first ?? 1)
@@ -1737,7 +1739,7 @@ private struct PlaybackShuttleSpeedGuideView: View {
                     )
                     let labelY: CGFloat = index.isMultiple(of: 2) ? 6 : 32
                     let color = isActive
-                        ? editorInterfaceSettings.palette.accentPrimary
+                        ? editorInterfaceSettings.palette.playbackSearchModeAccent(.fast)
                         : editorInterfaceSettings.palette.primaryText.opacity(0.82)
 
                     Rectangle()
@@ -2022,6 +2024,36 @@ struct FooterVideoTransportControlsView: View {
         repositionPlan != nil && repositionController.isActive(.playbackWidget)
     }
 
+    private var repositionPreviewOffset: CGFloat {
+        guard isRepositionActive, let repositionPlan else { return 0 }
+        return repositionPlan.previewOffset(translation: repositionTranslation)
+    }
+
+    private func activatePlaybackWidgetReposition() {
+        guard repositionPlan != nil else { return }
+        repositionTranslation = 0
+        repositionController.activate(.playbackWidget)
+    }
+
+    private var playbackWidgetRepositionLongPressAction: (() -> Void)? {
+        guard repositionPlan != nil else { return nil }
+        return activatePlaybackWidgetReposition
+    }
+
+    @ViewBuilder
+    private func repositionGuides(_ plan: WidgetRepositionDragPlan) -> some View {
+        ForEach(plan.destinations.indices, id: \.self) { index in
+            let destination = plan.destinations[index]
+            WidgetRepositionDestinationGuide(
+                axis: .vertical,
+                offset: destination.offset - repositionPreviewOffset,
+                isSnapped: repositionController.snapState == .snapped
+                    && repositionController.candidateIndex == index,
+                displayScale: displayScale
+            )
+        }
+    }
+
     private var resolvedButtonSize: CGFloat {
         size ?? (compact ? 30 : 32)
     }
@@ -2033,13 +2065,22 @@ struct FooterVideoTransportControlsView: View {
         )
     }
 
-    /// The transport presents the held-double-tap guide on its existing
-    /// collision-safe side. Precise search does not use this guide.
+    /// The transport presents the engaged fast-search guide on its existing
+    /// collision-safe side. Pending double taps and precise search do not use
+    /// this guide.
     private var activeSpeedGuidePlacement: PlaybackShuttleGuidePlacement? {
-        guard knobModeStore.isFastSearchTailHeld || knobModeStore.isShuttling else {
+        guard knobModeStore.playbackSearchMode == .fast
+                || knobModeStore.isFastSearchTailHeld
+                || knobModeStore.isShuttling else {
             return nil
         }
         return shuttleGuidePlacement
+    }
+
+    private var playbackSearchModeAccent: Color {
+        editorInterfaceSettings.palette.playbackSearchModeAccent(
+            knobModeStore.playbackSearchMode
+        )
     }
 
     var body: some View {
@@ -2054,6 +2095,7 @@ struct FooterVideoTransportControlsView: View {
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
+                repositionLongPressAction: playbackWidgetRepositionLongPressAction,
                 action: onJumpBackward
             )
             VideoTransportButton(
@@ -2117,9 +2159,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: isPlaying ? "pause.fill" : "play.fill",
                 accessibilityID: "button.video.playPause",
                 isEnabled: isVideoLoaded,
-                accentColor: isPlaying
-                    ? editorInterfaceSettings.palette.playbackStopAccent
-                    : editorInterfaceSettings.palette.playbackPlayAccent,
+                accentColor: playbackSearchModeAccent,
                 filledAccentInkColor: isPlaying
                     ? editorInterfaceSettings.palette.playbackStopInk
                     : editorInterfaceSettings.palette.playbackPlayInk,
@@ -2130,11 +2170,9 @@ struct FooterVideoTransportControlsView: View {
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
-                // Owner 07-29: the play button is the ONLY reposition entry.
-                repositionLongPressAction: repositionPlan == nil ? nil : {
-                    repositionTranslation = 0
-                    repositionController.activate(.playbackWidget)
-                },
+                iconScaleX: knobModeStore.playbackSearchMode.playIconScale.width,
+                iconScaleY: knobModeStore.playbackSearchMode.playIconScale.height,
+                longPressToggle: knobModeStore.cyclePlaybackSearchMode,
                 action: onTogglePlayback
             )
             VideoTransportButton(
@@ -2208,6 +2246,7 @@ struct FooterVideoTransportControlsView: View {
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
+                repositionLongPressAction: playbackWidgetRepositionLongPressAction,
                 action: onJumpForward
             )
         }
@@ -2215,7 +2254,10 @@ struct FooterVideoTransportControlsView: View {
             .horizontal,
             PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding
         )
-        .padding(.vertical, 5)
+        .padding(
+            .vertical,
+            WidgetRepositionGesturePolicy.transportInnerVerticalPadding
+        )
         // Owner batch 2026-08-04 #9d: one floating transport pill — the shared
         // card corner radius and a neutral hairline replace the resting accent
         // outline, so the theme accent stays reserved for the play control
@@ -2258,12 +2300,7 @@ struct FooterVideoTransportControlsView: View {
         }
         .overlay {
             if isRepositionActive, let plan = repositionPlan {
-                WidgetRepositionDestinationGuide(
-                    axis: .vertical,
-                    offset: plan.destinationOffset,
-                    isSnapped: repositionController.snapState == .snapped,
-                    displayScale: displayScale
-                )
+                repositionGuides(plan)
             }
         }
         .modifier(
@@ -2275,13 +2312,11 @@ struct FooterVideoTransportControlsView: View {
                 onTranslationChanged: { repositionTranslation = $0 }
             )
         )
-        .padding(5)
+        .offset(y: repositionPreviewOffset)
+        .padding(WidgetRepositionGesturePolicy.transportOuterPadding)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
-        // Keep the shipped container identifier stable for existing XCUI
-        // queries; the mode is published as a separate value instead.
         .accessibilityIdentifier("group.video.transport")
-        .accessibilityValue(isRepositionActive ? "reposition_active" : "idle")
     }
 }
 
@@ -2486,17 +2521,17 @@ struct VideoTransportButton: View {
     let size: CGFloat
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
+    var iconScaleX: CGFloat = 1
+    var iconScaleY: CGFloat = 1
     /// Optional diagnostic-only contact hook. It shares the established
     /// touch-lifecycle recognizer below; adding a second zero-distance drag to
     /// the pencil made physical Button release arbitration unreliable.
     var onContactBegan: (() -> Void)? = nil
     var longPressAction: (() -> Void)? = nil
     var longPressToggle: (() -> Void)? = nil
-    /// Owner 07-29: a 1s hold on the PLAY BUTTON ONLY arms widget reposition
-    /// mode. Every other transport button is handed `nil` here and therefore
-    /// gets a byte-identical view tree — the 0.32s fast scan (`<`/`>`), the 0.5s
-    /// cut-target toggle (`✂`) and the touch-down timing alignment (`I`) cannot
-    /// be affected by a gesture that is never attached to them.
+    /// Owner 08-15: a 1s hold is attached only to the `<<` / `>>` boundary-jump
+    /// buttons. Play is reserved for search-mode selection; frame-step,
+    /// scissors, eraser and I never receive this recognizer.
     var repositionLongPressAction: (() -> Void)? = nil
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -2541,6 +2576,7 @@ struct VideoTransportButton: View {
                 }
             }
             .foregroundStyle(iconColor)
+            .scaleEffect(x: iconScaleX, y: iconScaleY)
             .frame(width: size, height: size)
             .contentShape(Rectangle())
             .background(

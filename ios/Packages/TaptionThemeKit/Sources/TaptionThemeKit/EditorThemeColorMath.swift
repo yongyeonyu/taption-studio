@@ -166,6 +166,85 @@ public enum EditorThemeColorMath {
     }
 }
 
+public enum EditorThemeTransportMode: String, CaseIterable, Sendable {
+    case normal
+    case precise
+    case fast
+}
+
+/// Theme-relative transport colors. The mode families stay recognizable while
+/// saturation follows the authored theme and value follows surface polarity.
+public enum EditorThemeTransportModeColorPolicy {
+    public static func color(
+        for mode: EditorThemeTransportMode,
+        reference: EditorThemeColorMath.QuantizedColor,
+        onLightSurface: Bool,
+        background: EditorThemeColorMath.QuantizedColor? = nil
+    ) -> EditorThemeColorMath.QuantizedColor {
+        let referenceHue = EditorThemeColorMath.hueDegrees(reference) ?? 200
+        let referenceSaturation = EditorThemeColorMath.saturation(reference)
+        let saturation = min(0.88, max(0.58, referenceSaturation))
+        let themeBias = referenceHue.truncatingRemainder(dividingBy: 18) - 9
+
+        let hue: Double
+        let value: Double
+        switch mode {
+        case .normal:
+            hue = normalHue(from: referenceHue)
+            value = onLightSurface ? 0.42 : 0.96
+        case .precise:
+            hue = 48 + themeBias
+            value = onLightSurface ? 0.48 : 0.96
+        case .fast:
+            hue = themeBias * 0.65
+            value = onLightSurface ? 0.52 : 0.96
+        }
+        let resolvedSaturation = mode == .normal && !onLightSurface
+            ? min(0.68, saturation)
+            : saturation
+        let authored = EditorThemeColorMath.color(
+            hue: hue,
+            saturation: resolvedSaturation,
+            value: value
+        )
+        guard let background,
+              EditorThemeColorMath.contrastRatio(of: authored, on: background) < 3 else {
+            return authored
+        }
+        let candidates: [EditorThemeColorMath.QuantizedColor] = onLightSurface
+            ? [0.32, 0.24, 0.18].map {
+                EditorThemeColorMath.color(
+                    hue: hue,
+                    saturation: resolvedSaturation,
+                    value: $0
+                )
+            }
+            : [0.45, 0.30, 0.15].map {
+                EditorThemeColorMath.color(
+                    hue: hue,
+                    saturation: $0,
+                    value: 1
+                )
+            }
+        return candidates.first {
+            EditorThemeColorMath.contrastRatio(of: $0, on: background) >= 3
+        } ?? candidates.last ?? authored
+    }
+
+    private static func normalHue(from authoredHue: Double) -> Double {
+        var candidate = authoredHue
+        for _ in 0..<3 {
+            let redDistance = EditorThemeColorMath.hueDistanceDegrees(candidate, 0)
+            let yellowDistance = EditorThemeColorMath.hueDistanceDegrees(candidate, 48)
+            if redDistance >= 32, yellowDistance >= 30 {
+                return candidate
+            }
+            candidate = (candidate + 120).truncatingRemainder(dividingBy: 360)
+        }
+        return 205
+    }
+}
+
 /// Fixed semantic accents whose numerical decisions must remain identical for
 /// all theme consumers. App targets convert these values to their UI framework;
 /// they do not choose channels or alpha locally.

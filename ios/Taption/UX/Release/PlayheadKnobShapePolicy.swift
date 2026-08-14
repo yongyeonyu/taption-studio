@@ -1,6 +1,31 @@
 import CoreGraphics
 import Foundation
 
+/// App-run-only search mode selected by the transport play button or by an
+/// actual touch-widget search gesture. The store intentionally never persists
+/// this value: every app launch starts in normal x1 navigation.
+nonisolated enum PlaybackSearchMode: String, Equatable, Sendable, CaseIterable {
+    case normal
+    case fast
+    case precise
+
+    var next: Self {
+        switch self {
+        case .normal: .fast
+        case .fast: .precise
+        case .precise: .normal
+        }
+    }
+
+    var playIconScale: CGSize {
+        switch self {
+        case .normal: CGSize(width: 1, height: 1)
+        case .fast: CGSize(width: 1, height: 0.5)
+        case .precise: CGSize(width: 0.5, height: 1)
+        }
+    }
+}
+
 /// Shape of the red playhead grip ("빨콩").
 ///
 /// Owner 668, two instructions on the same pixel:
@@ -44,11 +69,14 @@ nonisolated enum PlayheadKnobShapePolicy {
     /// The shuttle wins because it is the mode that keeps moving the timeline
     /// on its own.
     static func shape(
+        selectedMode: PlaybackSearchMode = .normal,
         isShuttling: Bool,
         isPreciseScrubbing: Bool,
         shuttleRate: Double = 0,
         preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
     ) -> PlayheadKnobShape {
+        if selectedMode == .fast { return .horizontalEllipse }
+        if selectedMode == .precise { return .square }
         // Shuttle rate is the single shape input: x1 remains the familiar
         // circle, then the same value that drives the guide continuously
         // flattens the grip through the intermediate steps to x6.

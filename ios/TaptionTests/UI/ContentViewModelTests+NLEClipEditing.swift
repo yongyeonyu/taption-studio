@@ -2943,4 +2943,37 @@ extension ContentViewModelTests {
         #expect(model.subtitles == subtitlesBefore)
     }
 
+    @Test func nilURLRuntimeAssetsNeverAliasDistinctSourceInstances() {
+        let model = ContentViewModel(previewMode: false)
+        func clip(id: String, sourceInstanceID: String) -> AISSProjectMappedClip {
+            AISSProjectMappedClip(
+                id: id,
+                order: id == "first" ? 0 : 1,
+                kind: .video,
+                sourceURL: nil,
+                displayName: "Imported.mov",
+                timelineStartFrame: id == "first" ? 0 : 30,
+                timelineEndFrame: id == "first" ? 30 : 60,
+                timelineStart: id == "first" ? 0 : 1,
+                timelineEnd: id == "first" ? 1 : 2,
+                sourceFrameCount: 30,
+                sourceDuration: 1,
+                sourceMediaFrameCount: 30,
+                fps: 30,
+                sourceSize: CGSize(width: 1920, height: 1080),
+                sourceInstanceID: sourceInstanceID
+            )
+        }
+
+        let first = clip(id: "first", sourceInstanceID: "source-a")
+        let sameSourceDescendant = clip(
+            id: "second",
+            sourceInstanceID: "source-a"
+        )
+        let distinctSource = clip(id: "second", sourceInstanceID: "source-b")
+
+        #expect(model.isSameRuntimeMedia(first, sameSourceDescendant))
+        #expect(!model.isSameRuntimeMedia(first, distinctSource))
+    }
+
 }

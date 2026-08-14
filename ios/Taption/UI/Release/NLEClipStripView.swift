@@ -207,6 +207,10 @@ struct NLEClipStripView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?,
         Int?
     ) -> Void = { _, _ in }
+    /// Source-frame/video/waveform preview lifecycle for one trim gesture.
+    /// The document remains immutable until `onAdjustClip` commits on release.
+    var onClipTrimLivePreviewEvent:
+        (NLEClipTrimLivePreviewEvent) -> Void = { _ in }
     /// Owner 2026-07-22 (rev430 atomic F): resolve the dragged clip's trim
     /// availability + source-media bounds SYNCHRONOUSLY by `clipID` at handle
     /// touch-down, independent of the SwiftUI `selectedAvailability` input. The
@@ -238,6 +242,7 @@ struct NLEClipStripView: View {
     @State private var activeTrimAutoScrollTargetFrame: Int?
     @State private var activeTrimConsumedContentOffsetDelta: CGFloat = 0
     @State private var activeTrimDiagnosticGestureID: String?
+    @State private var activeTrimLivePreviewSequence: UUID?
     @State private var activeTrimDiagnosticPreviewLogged = false
     @State private var activeTrimDragKey: String?
     @State private var activeMoveClipID: String?
@@ -333,6 +338,7 @@ struct NLEClipStripView: View {
                 .trim,
                 source: "nle_clip_trim"
             )
+            endClipTrimLivePreview(committed: false)
         }
     }
 
@@ -869,6 +875,11 @@ struct NLEClipStripView: View {
                 staticCandidates: activeTrimContext?.snapCandidates ?? []
             )
             NLEClipTrimSnapLookupDiagnostics.shared.beginDrag()
+            let previewSequence = UUID()
+            activeTrimLivePreviewSequence = previewSequence
+            onClipTrimLivePreviewEvent(
+                .began(clipID: blockID, sequence: previewSequence)
+            )
         case .moved(let location, let translationX):
             updateClipTrimDirectTouch(
                 blockID: blockID,
@@ -899,6 +910,7 @@ struct NLEClipStripView: View {
             logClipTrimMainActorStall(outcome: "cancelled")
             activeTrimInteractionState = .inactive
             onClipTrimGhostPreview(nil, nil)
+            endClipTrimLivePreview(committed: false)
             resetClipTrimAutoScrollState()
             resetClipTrimDiagnosticGestureState()
         }
@@ -1027,6 +1039,7 @@ struct NLEClipStripView: View {
                 ]
             )
             logClipTrimMainActorStall(outcome: "armed")
+            endClipTrimLivePreview(committed: false)
             resetClipTrimAutoScrollState()
             resetClipTrimDiagnosticGestureState()
             return
@@ -1103,6 +1116,7 @@ struct NLEClipStripView: View {
         logClipTrimMainActorStall(outcome: modelApplied ? "committed" : "not_committed")
         activeTrimInteractionState = .inactive
         onClipTrimGhostPreview(nil, nil)
+        endClipTrimLivePreview(committed: modelApplied)
         resetClipTrimAutoScrollState()
         resetClipTrimDiagnosticGestureState()
     }
@@ -1158,6 +1172,7 @@ struct NLEClipStripView: View {
                 // A merge long-press is not a boundary trim: drop any shadow the
                 // drag preview may have started so the two gestures don't fight.
                 onClipTrimGhostPreview(nil, nil)
+                endClipTrimLivePreview(committed: false)
             default:
                 break
             }
@@ -1181,6 +1196,7 @@ struct NLEClipStripView: View {
             activeTrimLongPressEdge = nil
             activeTrimInteractionState = .inactive
             onClipTrimGhostPreview(nil, nil)
+            endClipTrimLivePreview(committed: false)
             if didOwnMergeGesture {
                 resetClipTrimDiagnosticGestureState()
             }
@@ -1232,6 +1248,19 @@ struct NLEClipStripView: View {
         ) {
             activeTrimAutoScrollTargetFrame = ghost.ghostBoundaryFrame
             onClipTrimGhostPreview(edge, ghost.ghostBoundaryFrame)
+            if let sequence = activeTrimLivePreviewSequence,
+               let clipID = activeTrimContext?.clipID {
+                onClipTrimLivePreviewEvent(
+                    .changed(
+                        NLEClipTrimLivePreviewRequest(
+                            sequence: sequence,
+                            clipID: clipID,
+                            edge: edge,
+                            boundaryFrame: ghost.ghostBoundaryFrame
+                        )
+                    )
+                )
+            }
             if NLEClipTrimDiagnosticsPolicy.isEnabled(),
                !activeTrimDiagnosticPreviewLogged {
                 activeTrimDiagnosticPreviewLogged = true
@@ -1327,8 +1356,17 @@ struct NLEClipStripView: View {
             )
             activeTrimInteractionState = .inactive
             onClipTrimGhostPreview(nil, nil)
+            endClipTrimLivePreview(committed: false)
             resetClipTrimAutoScrollState()
         }
+    }
+
+    private func endClipTrimLivePreview(committed: Bool) {
+        guard let sequence = activeTrimLivePreviewSequence else { return }
+        activeTrimLivePreviewSequence = nil
+        onClipTrimLivePreviewEvent(
+            .ended(sequence: sequence, committed: committed)
+        )
     }
 
     private func updateClipTrimEdgeAutoScrollSession(dragScreenX: CGFloat) {

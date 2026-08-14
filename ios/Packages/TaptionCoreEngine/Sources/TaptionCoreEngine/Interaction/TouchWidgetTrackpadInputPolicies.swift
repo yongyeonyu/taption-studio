@@ -54,7 +54,9 @@ public struct TouchWidgetTrackpadPinchReleaseMetrics: Equatable, Sendable {
 /// Allocation-free terminal-motion accumulator used by the app's UIKit seam.
 public struct TouchWidgetTrackpadPinchMotionTracker: Equatable, Sendable {
     public static let minimumMotionDelta: CGFloat = 0.005
-    public static let maximumTerminalSampleAge: TimeInterval = 0.08
+    public static let maximumTerminalSampleAge: TimeInterval = 0.06
+    private static let minimumTerminalMotionSampleCount = 3
+    private static let minimumTerminalDirectionalTravel: CGFloat = 0.12
 
     private var lastMagnification: CGFloat = 1
     private var lastTimestamp: TimeInterval?
@@ -62,6 +64,8 @@ public struct TouchWidgetTrackpadPinchMotionTracker: Equatable, Sendable {
     private var lastMotionTimestamp: TimeInterval?
     private var lastMotionDirection: CGFloat?
     private var didReverseDirection = false
+    private var terminalMotionSampleCount = 0
+    private var terminalDirectionalTravel: CGFloat = 0
     public private(set) var cumulativeScaleTravel: CGFloat = 0
 
     public init() {}
@@ -76,6 +80,8 @@ public struct TouchWidgetTrackpadPinchMotionTracker: Equatable, Sendable {
         lastMotionTimestamp = nil
         lastMotionDirection = nil
         didReverseDirection = false
+        terminalMotionSampleCount = 0
+        terminalDirectionalTravel = 0
         cumulativeScaleTravel = 0
     }
 
@@ -97,8 +103,12 @@ public struct TouchWidgetTrackpadPinchMotionTracker: Equatable, Sendable {
             let direction: CGFloat = delta < 0 ? -1 : 1
             if let lastMotionDirection, lastMotionDirection != direction {
                 didReverseDirection = true
+                terminalMotionSampleCount = 0
+                terminalDirectionalTravel = 0
             }
             lastMotionDirection = direction
+            terminalMotionSampleCount += 1
+            terminalDirectionalTravel += abs(delta)
             lastMotionVelocity = delta / CGFloat(elapsed)
             lastMotionTimestamp = timestamp
         }
@@ -129,6 +139,8 @@ public struct TouchWidgetTrackpadPinchMotionTracker: Equatable, Sendable {
         let displacement = lastMagnification - 1
         let terminalDirectionIsConsistent =
             !didReverseDirection
+            && terminalMotionSampleCount >= Self.minimumTerminalMotionSampleCount
+            && terminalDirectionalTravel >= Self.minimumTerminalDirectionalTravel
             && ((displacement < 0 && terminalVelocity < 0)
                 || (displacement > 0 && terminalVelocity > 0))
         return TouchWidgetTrackpadPinchReleaseMetrics(
@@ -147,8 +159,8 @@ public enum TouchWidgetTrackpadPinchFlingDestination: Equatable, Sendable {
 }
 
 public enum TouchWidgetTrackpadPinchFlingPolicy {
-    public static let minimumCumulativeScaleTravel: CGFloat = 0.24
-    public static let minimumTerminalScaleVelocity: CGFloat = 1.25
+    public static let minimumCumulativeScaleTravel: CGFloat = 0.34
+    public static let minimumTerminalScaleVelocity: CGFloat = 2
 
     public static func destination(
         for metrics: TouchWidgetTrackpadPinchReleaseMetrics,
@@ -159,6 +171,7 @@ public enum TouchWidgetTrackpadPinchFlingPolicy {
               metrics.cumulativeScaleTravel.isFinite,
               metrics.terminalScaleVelocity.isFinite,
               metrics.cumulativeScaleTravel >= minimumTravel,
+              abs(metrics.magnification - 1) >= minimumTravel,
               abs(metrics.terminalScaleVelocity) >= minimumTerminalVelocity,
               metrics.terminalDirectionIsConsistent else {
             return .continuous

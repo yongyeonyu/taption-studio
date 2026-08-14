@@ -82,42 +82,63 @@ struct PadBottomMenuBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
-            let isAtTop =
-                editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+            let playbackWidgetPosition = editorInterfaceSettings.playbackWidgetPosition
+            let isAtTop = playbackWidgetPosition.usesTopPlaybackLane
                 && !locksPlaybackTransportToKeyboardEdge
-            let transportLift: CGFloat = {
-                if locksPlaybackTransportToKeyboardEdge {
-                    return transportVerticalLift + max(0, safeBottomInset - 2)
-                }
-                if isAtTop {
-                    return transportLiftAdjustment - 6
-                }
-                return transportVerticalLift + max(0, safeBottomInset - 2)
-            }()
             let transportScale = locksPlaybackTransportToKeyboardEdge
                 ? landscapeKeyboardEditingTransportScale
                 : 1
+            // Owner 07-29 reposition: both lane offsets, so the dashed guide can
+            // mark every destination from either side. The three new offsets
+            // are exact half/full rendered-widget-height steps.
+            let bottomLaneOffsetY = -(transportVerticalLift + max(0, safeBottomInset - 2))
+            let resolvedTopLiftAdjustment = prospectiveTopTransportLiftAdjustment > 0
+                ? prospectiveTopTransportLiftAdjustment
+                : transportLiftAdjustment
+            let topLaneOffsetY = -(resolvedTopLiftAdjustment - 6)
+            let playbackWidgetHeight = WidgetRepositionGesturePolicy.playbackWidgetHeight(
+                buttonSize: transportButtonSize
+            )
+            let absolutePositionOffsets = Dictionary(uniqueKeysWithValues:
+                EditorInterfaceSettings.PlaybackWidgetPosition.allCases.map { position in
+                    (
+                        position,
+                        WidgetRepositionGesturePolicy.playbackWidgetOffset(
+                            slot: position.repositionSlot,
+                            topLaneOffset: topLaneOffsetY,
+                            bottomLaneOffset: bottomLaneOffsetY,
+                            widgetHeight: playbackWidgetHeight
+                        )
+                    )
+                }
+            )
+            let supportsFivePlaybackSlots = WidgetRepositionGesturePolicy
+                .supportsFivePlaybackSlots(
+                    topLaneOffset: topLaneOffsetY,
+                    bottomLaneOffset: bottomLaneOffsetY,
+                    widgetHeight: playbackWidgetHeight
+                )
+            let selectedPositionOffsetY = supportsFivePlaybackSlots
+                ? (absolutePositionOffsets[playbackWidgetPosition] ?? topLaneOffsetY)
+                : (playbackWidgetPosition.usesTopPlaybackLane
+                    ? topLaneOffsetY
+                    : bottomLaneOffsetY)
             let transportOffsetY = locksPlaybackTransportToKeyboardEdge
                 ? (transportButtonSize * transportScale) - menuBottomPadding - 2
-                : -transportLift
-            // Owner 07-29 reposition: both lane offsets, so the dashed guide can
-            // mark the destination from either side. Disabled while the
-            // transport is locked to the keyboard edge, where the stored
-            // position is ignored anyway.
-            let bottomLaneOffsetY = -(transportVerticalLift + max(0, safeBottomInset - 2))
-            let topLaneOffsetY = -(prospectiveTopTransportLiftAdjustment - 6)
+                : selectedPositionOffsetY
             let repositionPlan: WidgetRepositionDragPlan? = {
                 guard !locksPlaybackTransportToKeyboardEdge,
+                      supportsFivePlaybackSlots,
                       let onCommitPlaybackWidgetPosition,
-                      abs(topLaneOffsetY - bottomLaneOffsetY) > 1 else {
+                      topLaneOffsetY != bottomLaneOffsetY else {
                     return nil
                 }
-                let destination: EditorInterfaceSettings.PlaybackWidgetPosition =
-                    isAtTop ? .bottomOfTouchpad : .topOfTouchpad
-                let destinationOffsetY = isAtTop ? bottomLaneOffsetY : topLaneOffsetY
                 return WidgetRepositionDragPlan(
-                    destinationOffset: destinationOffsetY - transportOffsetY,
-                    commit: { onCommitPlaybackWidgetPosition(destination) }
+                    currentPosition: playbackWidgetPosition,
+                    positionOffsets: absolutePositionOffsets.mapValues {
+                        $0 - transportOffsetY
+                    },
+                    commit: onCommitPlaybackWidgetPosition
                 )
             }()
             let chromeStyle = editorInterfaceSettings.palette

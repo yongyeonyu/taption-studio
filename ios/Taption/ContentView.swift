@@ -1056,6 +1056,7 @@ struct ContentView: View {
             videoState: model.canvasVideoState,
             videoCanvasDisplaySettings: model.videoCanvasDisplaySettings,
             waveformPresentationStore: model.waveformPresentationStore,
+            nleClipTrimLivePreviewStore: model.nleClipTrimLivePreviewStore,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
             waveformSpeechRanges: model.waveformSpeechRanges,
             timelineCutBoundaryCandidates: model.timelineCutBoundaryCandidates,
@@ -1155,6 +1156,9 @@ struct ContentView: View {
                     direction: direction,
                     frameDelta: frameDelta
                 )
+            },
+            onClipTrimLivePreviewEvent: {
+                model.handleNLEClipTrimLivePreviewEvent($0)
             },
             onResolveClipTrimSnapCandidates: {
                 model.nleClipTrimSnapCandidates()

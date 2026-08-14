@@ -102,6 +102,8 @@ extension ContentViewModel {
         }
         return lhs.sourceURL == nil &&
             rhs.sourceURL == nil &&
+            !lhs.sourceInstanceID.isEmpty &&
+            lhs.sourceInstanceID == rhs.sourceInstanceID &&
             lhs.kind == rhs.kind &&
             lhs.displayName == rhs.displayName
     }
@@ -161,6 +163,8 @@ extension ContentViewModel {
         nleSeekOptimizedPreviewGenerationTask?.cancel()
         nleSeekOptimizedPreviewGenerationTask = nil
         nleSeekOptimizedPreviewRuntimeState = .empty
+        nleSeekOptimizedPreviewAssetByClipID = [:]
+        cancelNLEClipTrimLivePreview(reason: "runtime_registry_cleared")
         nleRuntimeAssetByClipID = [:]
         nleClipSourceKeyByID = [:]
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }

@@ -5,12 +5,9 @@ import CoreGraphics
 /// 삭제하자" + "손가락을 쓸어 넘기는데 이동할 부분에 미리 1픽셀 점선을 (컬러색상에
 /// 맞게) 표시해서 사용자가 거기로 이동하게 유도. 해당 위치 근처에 오면 스냅되게"
 ///
-/// The entry control is the PLAY BUTTON ONLY (owner narrowed "아무 버튼이나" after
-/// review found five collisions). Everything else in the transport keeps the hold
-/// behaviour it already shipped with — `<`/`>` 0.32s fast scan, `✂` 0.5s cut-target
-/// toggle, `I` touch-down timing alignment, and the eraser `Menu`. Those buttons
-/// are never handed a reposition action, so the collision is structural, not a
-/// runtime guard.
+/// The two boundary-jump controls (`<<` and `>>`) are the only entry points.
+/// The play button is reserved for playback/search-mode selection, while the
+/// frame-step, scissors, eraser and I controls keep their existing holds.
 nonisolated enum WidgetRepositionGesturePolicy {
     /// Owner: "1초동안 꾹". Deliberately far above the transport's existing
     /// 0.32s / 0.5s holds so a hesitant press can never reach it by accident.
@@ -23,6 +20,37 @@ nonisolated enum WidgetRepositionGesturePolicy {
     /// Below this the finger has not committed to a direction yet, so no
     /// destination is proposed and a release cancels.
     static let minimumTravel: CGFloat = 12
+
+    static let transportInnerVerticalPadding: CGFloat = 5
+    static let transportOuterPadding: CGFloat = 5
+
+    static func playbackWidgetHeight(buttonSize: CGFloat) -> CGFloat {
+        guard buttonSize.isFinite, buttonSize >= 0 else { return 0 }
+        return buttonSize
+            + transportInnerVerticalPadding * 2
+            + transportOuterPadding * 2
+    }
+
+    /// Five authored centres require a real middle gap between the top +0.5H
+    /// and bottom -1H positions. Narrow layouts fall back to their shipped
+    /// top/bottom lane instead of rendering duplicate guides or ambiguous snap
+    /// targets. The extra `minimumTravel` keeps the middle destination pair
+    /// independently reachable by the same gesture policy.
+    static func supportsFivePlaybackSlots(
+        topLaneOffset: CGFloat,
+        bottomLaneOffset: CGFloat,
+        widgetHeight: CGFloat
+    ) -> Bool {
+        guard topLaneOffset.isFinite,
+              bottomLaneOffset.isFinite,
+              widgetHeight.isFinite,
+              widgetHeight > 0 else {
+            return false
+        }
+        let laneSpan = bottomLaneOffset - topLaneOffset
+        let minimumSpan = widgetHeight * 1.5 + minimumTravel
+        return laneSpan >= minimumSpan
+    }
 
     /// Owner: "1픽셀 점선". A physical pixel, not a logical point — on a 2x/3x
     /// display `1.0` would draw a 2/3 device-pixel rule. Mirrors the existing
@@ -51,6 +79,117 @@ nonisolated enum WidgetRepositionGesturePolicy {
         case tracking
         /// Within `snapDistance` of the destination; releasing commits.
         case snapped
+    }
+
+    enum PlaybackVerticalSlot: String, Equatable, Sendable, CaseIterable {
+        case top
+        case topHalfStepDown
+        case bottomFullStepUp
+        case bottomHalfStepUp
+        case bottom
+
+        var usesTopPlaybackLane: Bool {
+            switch self {
+            case .top, .topHalfStepDown:
+                true
+            case .bottomFullStepUp, .bottomHalfStepUp, .bottom:
+                false
+            }
+        }
+    }
+
+    struct CandidateResolution: Equatable, Sendable {
+        let candidateIndex: Int?
+        let snapState: SnapState
+
+        static let idle = CandidateResolution(candidateIndex: nil, snapState: .idle)
+    }
+
+    /// Resolves one of five playback-widget centres from the two shipped lane
+    /// anchors. The additional centres are exact half/full widget-height steps,
+    /// so they scale with compact and regular transports without magic offsets.
+    static func playbackWidgetOffset(
+        slot: PlaybackVerticalSlot,
+        topLaneOffset: CGFloat,
+        bottomLaneOffset: CGFloat,
+        widgetHeight: CGFloat
+    ) -> CGFloat {
+        guard topLaneOffset.isFinite,
+              bottomLaneOffset.isFinite,
+              widgetHeight.isFinite,
+              widgetHeight >= 0 else {
+            return 0
+        }
+        switch slot {
+        case .top:
+            return topLaneOffset
+        case .topHalfStepDown:
+            return topLaneOffset + widgetHeight * 0.5
+        case .bottomFullStepUp:
+            return bottomLaneOffset - widgetHeight
+        case .bottomHalfStepUp:
+            return bottomLaneOffset - widgetHeight * 0.5
+        case .bottom:
+            return bottomLaneOffset
+        }
+    }
+
+    /// Selects the closest valid destination in the finger's current travel
+    /// direction. Releases only commit inside the same 44pt snap window used by
+    /// the original two-lane interaction.
+    static func candidateResolution(
+        translation: CGFloat,
+        destinationOffsets: [CGFloat]
+    ) -> CandidateResolution {
+        guard translation.isFinite,
+              abs(translation) >= minimumTravel else {
+            return .idle
+        }
+        let direction: CGFloat = translation < 0 ? -1 : 1
+        var bestIndex: Int?
+        var bestRemaining = CGFloat.greatestFiniteMagnitude
+        for (index, offset) in destinationOffsets.enumerated() {
+            guard offset.isFinite,
+                  abs(offset) >= minimumTravel,
+                  (offset < 0 ? -1 : 1) == direction else {
+                continue
+            }
+            let remaining = abs(offset - translation)
+            if remaining < bestRemaining {
+                bestRemaining = remaining
+                bestIndex = index
+            }
+        }
+        guard let bestIndex else { return .idle }
+        return CandidateResolution(
+            candidateIndex: bestIndex,
+            snapState: bestRemaining <= snapDistance ? .snapped : .tracking
+        )
+    }
+
+    /// The widget follows every drag sample and locks exactly onto the nearest
+    /// guide inside the snap window. Travel is clamped to the outermost guide so
+    /// a cancelled swipe cannot throw the transport outside its five positions.
+    static func previewOffset(
+        translation: CGFloat,
+        destinationOffsets: [CGFloat]
+    ) -> CGFloat {
+        guard translation.isFinite else { return 0 }
+        let finiteOffsets = destinationOffsets.filter(\.isFinite)
+        guard !finiteOffsets.isEmpty else { return 0 }
+        let lower = min(0, finiteOffsets.min() ?? 0)
+        let upper = max(0, finiteOffsets.max() ?? 0)
+        let clamped = min(max(translation, lower), upper)
+        let resolution = candidateResolution(
+            translation: translation,
+            destinationOffsets: destinationOffsets
+        )
+        if resolution.snapState == .snapped,
+           let index = resolution.candidateIndex,
+           destinationOffsets.indices.contains(index) {
+            return destinationOffsets[index]
+        }
+        return clamped
     }
 
     /// - Parameters:
@@ -89,6 +228,7 @@ nonisolated enum WidgetRepositionGesturePolicy {
 nonisolated struct WidgetRepositionModeState: Equatable, Sendable {
     private(set) var activeTarget: WidgetRepositionGesturePolicy.Target?
     private(set) var snapState: WidgetRepositionGesturePolicy.SnapState = .idle
+    private(set) var candidateIndex: Int?
 
     init() {}
 
@@ -103,15 +243,26 @@ nonisolated struct WidgetRepositionModeState: Equatable, Sendable {
     mutating func activate(_ target: WidgetRepositionGesturePolicy.Target) {
         activeTarget = target
         snapState = .idle
+        candidateIndex = nil
     }
 
     mutating func updateSnapState(_ state: WidgetRepositionGesturePolicy.SnapState) {
         guard activeTarget != nil else { return }
         snapState = state
+        candidateIndex = nil
+    }
+
+    mutating func updateResolution(
+        _ resolution: WidgetRepositionGesturePolicy.CandidateResolution
+    ) {
+        guard activeTarget != nil else { return }
+        snapState = resolution.snapState
+        candidateIndex = resolution.candidateIndex
     }
 
     mutating func deactivate() {
         activeTarget = nil
         snapState = .idle
+        candidateIndex = nil
     }
 }

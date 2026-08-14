@@ -1729,6 +1729,10 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             },
             "Released double tap incorrectly entered held fast search"
         )
+        XCTAssertFalse(
+            app.descendants(matching: .any)["guide.video.shuttle_speed"].firstMatch.exists,
+            "Released transport-I double tap left the fast-search ruler visible"
+        )
         #endif
     }
 

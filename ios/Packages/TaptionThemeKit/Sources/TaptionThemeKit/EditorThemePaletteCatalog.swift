@@ -50,6 +50,7 @@ public enum EditorThemeColorID {
     public static let timelineSilenceSelectionFill = "timeline.silenceSegment.selection.fill"
     public static let timelineSilenceSelectionStroke = "timeline.silenceSegment.selection.stroke"
     public static let timelineSilenceAdd = "timeline.silenceSegment.add"
+    public static let timelineSilenceAddInactive = "timeline.silenceSegment.addInactive"
     public static let timelineFitDuration = "timeline.fitDuration"
     public static let timelineJumpInk = "timeline.transport.jump.ink"
     public static let timelineStepInk = "timeline.transport.step.ink"
@@ -104,6 +105,7 @@ public enum EditorThemeColorID {
         timelineWaveform, timelineSubtitleSelectionFill,
         timelineSubtitleSelectionStroke, timelineSilenceSelectionFill,
         timelineSilenceSelectionStroke, timelineSilenceAdd,
+        timelineSilenceAddInactive,
         timelineFitDuration, timelineJumpInk, timelineStepInk,
         timelineSliceClipInk, timelineSliceSubtitleInk,
         timelineEraseClipInk, timelineEraseSubtitleInk,
@@ -135,9 +137,13 @@ public enum EditorThemeRoleID {
     public static let timelineEdit = "timeline.edit"
     public static let information = "information"
     public static let secondaryAction = "secondary.action"
+    public static let transportModeNormal = "transport.mode.normal"
+    public static let transportModePrecise = "transport.mode.precise"
+    public static let transportModeFast = "transport.mode.fast"
 
     public static let required: Set<String> = [
-        selection, timelineEmphasis, timelineEdit, information, secondaryAction
+        selection, timelineEmphasis, timelineEdit, information, secondaryAction,
+        transportModeNormal, transportModePrecise, transportModeFast
     ]
 }
 
@@ -259,7 +265,10 @@ public struct EditorThemePaletteCatalog: Decodable, Equatable, Sendable {
 
     private static let validRoleColorBases: Set<String> = [
         EditorThemeColorID.accentA,
-        EditorThemeColorID.accentB
+        EditorThemeColorID.accentB,
+        EditorThemeColorID.timelinePlayFill,
+        EditorThemeColorID.stateWarning,
+        EditorThemeColorID.stateDestructive
     ]
 
     public static let bundled: Self = {
@@ -369,6 +378,44 @@ public struct EditorThemePaletteCatalog: Decodable, Equatable, Sendable {
     ) -> EditorThemeRGB {
         theme(id: themeID).rgb(
             "\(id).\(onLightSurface ? "onLight" : "onDark")"
+        )
+    }
+
+    public func transportModeColor(
+        themeID: String,
+        mode: EditorThemeTransportMode,
+        onLightSurface: Bool
+    ) -> EditorThemeColorMath.QuantizedColor {
+        let roleID: String
+        switch mode {
+        case .normal:
+            roleID = EditorThemeRoleID.transportModeNormal
+        case .precise:
+            roleID = EditorThemeRoleID.transportModePrecise
+        case .fast:
+            roleID = EditorThemeRoleID.transportModeFast
+        }
+        let reference = roleRGB(
+            themeID: themeID,
+            roleID: roleID,
+            onLightSurface: onLightSurface
+        )
+        let background = theme(id: themeID).rgb(EditorThemeColorID.surfaceTouchWidget)
+        return EditorThemeTransportModeColorPolicy.color(
+            for: mode,
+            reference: .init(
+                red: Int(reference.red),
+                green: Int(reference.green),
+                blue: Int(reference.blue),
+                alpha: 1_000
+            ),
+            onLightSurface: onLightSurface,
+            background: .init(
+                red: Int(background.red),
+                green: Int(background.green),
+                blue: Int(background.blue),
+                alpha: 1_000
+            )
         )
     }
 

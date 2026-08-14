@@ -176,6 +176,9 @@ extension ContentViewModel {
 
         nleMultisourceCompositionGeneration += 1
         let generation = nleMultisourceCompositionGeneration
+        if nleClipTrimPreviewPendingCompositionGeneration != nil {
+            nleClipTrimPreviewPendingCompositionGeneration = generation
+        }
         directProjectOpenPlayerPreparationTask?.cancel()
         directProjectOpenPlayerPreparationTask = nil
         if startsPlaybackWhenReady {
@@ -197,6 +200,8 @@ extension ContentViewModel {
             runtimeAssets: runtimeAssets,
             runtimeSourceURLs: runtimeSourceURLs
         )
+        nleSeekOptimizedPreviewAssetByClipID =
+            seekPreviewResolution.cachedAssetsByClipID
         let seekPreviewMissSummary = seekPreviewResolution
             .cacheMissReasonCounts
             .sorted { $0.key < $1.key }
@@ -435,6 +440,19 @@ extension ContentViewModel {
                         )
                     }
                     self.prepareLoadedMediaPlayer(for: playbackAsset)
+                    if self.nleClipTrimPreviewPendingCompositionGeneration
+                            == generation,
+                       let previewPlayer = self.nleClipTrimPreviewPlayer,
+                       self.player !== previewPlayer {
+                        // The controller owns the newly prepared composition
+                        // player, but the visible player remains the exact
+                        // source preview until that composition finishes its
+                        // target-frame seek. This prevents a stale/blank frame
+                        // from flashing during the decoder handoff.
+                        self.nleClipTrimPreviewPendingCompositionPlayer =
+                            self.player
+                        self.player = previewPlayer
+                    }
                     let playerApplyElapsedMS = nleMulticlipOperationElapsedMilliseconds(
                         since: playerApplyStartedAt
                     )
@@ -488,7 +506,25 @@ extension ContentViewModel {
                         totalFrames: completionTotalFrames
                     )
                     let seekStartedAt = ProcessInfo.processInfo.systemUptime
-                    self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+                    self.seek(
+                        toFrame: clampedFrame,
+                        exact: true,
+                        clearsSelection: false,
+                        seekSettleReason: "nle_composition_apply",
+                        completionHandler: { [weak self] completed in
+                            Task { @MainActor in
+                                guard let self,
+                                      self.nleMultisourceCompositionGeneration
+                                        == generation else {
+                                    return
+                                }
+                                self.settleNLEClipTrimLivePreviewIfNeeded(
+                                    compositionGeneration: generation,
+                                    seekCompleted: completed
+                                )
+                            }
+                        }
+                    )
                     let seekElapsedMS = nleMulticlipOperationElapsedMilliseconds(since: seekStartedAt)
                     let waveformReloadStartedAt = ProcessInfo.processInfo.systemUptime
                     if completionDefersWaveformUntilPlayerReady {
@@ -604,6 +640,9 @@ extension ContentViewModel {
                     self.nleMultisourceCompositionTask = nil
                     self.nleSeekOptimizedPreviewRuntimeState
                         .generationStatus = "rebuild_failed"
+                    self.failNLEClipTrimLivePreviewIfNeeded(
+                        compositionGeneration: generation
+                    )
                 }
             }
         }

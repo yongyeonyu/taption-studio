@@ -436,6 +436,7 @@ struct TimelineInteractionCallbacks {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onClipTrimLivePreviewEvent: (NLEClipTrimLivePreviewEvent) -> Void
     let onRequestNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?

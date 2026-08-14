@@ -458,6 +458,7 @@ final class ContentViewModel: ObservableObject {
             nleTimelineTotalFramesCache = maximumEndFrame
             trackpadSegmentBoundaryIndexCache = nil
             nleSyncedClipIndex = nil
+            nleLastPlaybackClipDiagnosticID = nil
             playbackBoundaryNavigationCache = nil
             invalidateTimelineCache(
                 defersPlaybackSnapshotDuringActivePlayback: true,
@@ -1013,6 +1014,22 @@ final class ContentViewModel: ObservableObject {
     var nleSeekOptimizedPreviewGenerationTask: Task<Void, Never>?
     var nleSeekOptimizedPreviewRuntimeState =
         NLESeekOptimizedPreviewRuntimeState.empty
+    let nleClipTrimLivePreviewStore = NLEClipTrimLivePreviewStore()
+    /// Cached full-source proxies resolved by the latest composition build.
+    /// Clip trimming reuses these assets without disk lookup or AVComposition
+    /// rebuild in a move callback.
+    var nleSeekOptimizedPreviewAssetByClipID: [String: AVAsset] = [:]
+    var nleClipTrimPreviewPlayer: AVPlayer?
+    var nleClipTrimPreviewRestorationPlayer: AVPlayer?
+    var nleClipTrimPreviewPendingCompositionPlayer: AVPlayer?
+    var nleClipTrimPreviewSequence: UUID?
+    var nleClipTrimPreviewClipID: String?
+    var nleClipTrimPreviewClip: AISSProjectMappedClip?
+    var nleClipTrimPreviewSourceDomain: NLEWaveformSourcePeakDomain?
+    var nleClipTrimPreviewLastBoundaryFrame: Int?
+    var nleClipTrimPreviewLastSourceFrame: Int?
+    var nleClipTrimPreviewPendingCompositionGeneration: Int?
+    var nleClipTrimPreviewSeekSerial = 0
     var directProjectOpenPlayerPreparationTask: Task<Void, Never>?
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?
@@ -1445,6 +1462,7 @@ final class ContentViewModel: ObservableObject {
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
     var nleSyncedClipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex?
+    var nleLastPlaybackClipDiagnosticID: String?
     var playbackBoundaryNavigationCache: PlaybackBoundaryNavigationCache?
     var dismissedSubtitleImportRepairFingerprint: Int?
     /// Projects whose damage-repair offer the owner declined. Session-scoped by

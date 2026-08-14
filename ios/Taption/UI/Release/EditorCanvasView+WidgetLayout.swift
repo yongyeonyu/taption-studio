@@ -162,7 +162,7 @@ extension EditorCanvasView {
         ) {
             return 0
         }
-        guard editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad else {
+        guard editorInterfaceSettings.playbackWidgetPosition.usesTopPlaybackLane else {
             return 0
         }
         return prospectiveTopTransportLiftAdjustment(

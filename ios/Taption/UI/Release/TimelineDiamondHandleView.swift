@@ -25,6 +25,7 @@ struct DiamondGuideLineView: View {
 struct SubtitleBoundaryArrowHandleView: View {
     let segmentID: UUID
     let edge: SubtitleBoundaryEdge
+    var isSelectedSegment = false
     let isMergePreviewActive: Bool
     let isErrorSegment: Bool
     let isMovingMode: Bool
@@ -158,7 +159,11 @@ struct SubtitleBoundaryArrowHandleView: View {
     private var arrowVisualState: SubtitleBoundaryHandleVisualState {
         SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
-            isSelected: isHovered || isTouchActive || isReleaseGraceActive,
+            isSelected:
+                isSelectedSegment
+                || isHovered
+                || isTouchActive
+                || isReleaseGraceActive,
             isMergePreviewActive: isMergePreviewActive,
             isErrorSegment: isErrorSegment,
             isMovingMode: isMovingMode || localIsMovingMode

@@ -1406,10 +1406,10 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let canvasGuideSource = try sourceSlice(
             in: panelSource,
-            // 01.02.85: the guide/subtitle overlays deliberately read
-            // committed-derived rects (gesture-invariant) so preview ticks
-            // stop re-laying overlay subtrees.
-            from: "if isVideoLoaded && committedCanvasGuideRect.width > 0",
+            // The adjustment guide follows the active preview rectangle so
+            // each input sample shows the exported frame immediately. The
+            // styled subtitle overlay remains committed-derived separately.
+            from: "if isVideoLoaded && canvasGuideRect.width > 0",
             to: "if isCanvasAdjustModeActive"
         )
         let playerViewSource = try sourceSlice(
@@ -1505,14 +1505,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!panelSource.contains("scheduleCanvasAdjustmentCommit"))
         #expect(!panelSource.contains("pendingCanvasAdjustmentCommit"))
         #expect(panelSource.contains("private func emitPreview"))
-        #expect(panelSource.contains("private func shouldEmitPreview"))
-        #expect(panelSource.contains("private let previewMinimumInterval: TimeInterval = 1.0 / 240.0"))
+        #expect(panelSource.contains("VideoCanvasAdjustmentPreviewPolicy.shouldPublish("))
+        #expect(panelSource.contains("VideoCanvasAdjustmentPreviewPolicy.isPublicationDue("))
         #expect(panelSource.contains("case (true, true):\n            resolved = .both"))
         #expect(panelSource.contains("case .both:\n            candidate.x += translation.width"))
         #expect(String(overflowSource).contains("contentRect: committedAdjustedVideoContentRect"))
         #expect(String(overflowSource).contains("containerRect: committedCanvasGuideRect"))
-        #expect(String(canvasGuideSource).contains(".frame(width: committedCanvasGuideRect.width, height: committedCanvasGuideRect.height)"))
-        #expect(String(canvasGuideSource).contains(".position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)"))
+        #expect(String(canvasGuideSource).contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
+        #expect(String(canvasGuideSource).contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
         #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
         #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))

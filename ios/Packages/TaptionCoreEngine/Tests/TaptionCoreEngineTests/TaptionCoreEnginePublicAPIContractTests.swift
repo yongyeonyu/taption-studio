@@ -523,10 +523,12 @@ struct TaptionCoreEnginePublicAPIContractTests {
         #expect(touchSamples.map(\.timestamp) == [1, 2])
         var pinchTracker = TouchWidgetTrackpadPinchMotionTracker()
         pinchTracker.reset(timestamp: 0)
-        pinchTracker.record(magnification: 0.70, timestamp: 0.1)
+        pinchTracker.record(magnification: 0.88, timestamp: 0.04)
+        pinchTracker.record(magnification: 0.76, timestamp: 0.08)
+        pinchTracker.record(magnification: 0.64, timestamp: 0.12)
         let pinchMetrics = pinchTracker.release(
             magnification: 0.60,
-            timestamp: 0.15
+            timestamp: 0.13
         )
         let publicMetrics: TouchWidgetTrackpadPinchReleaseMetrics = pinchMetrics
         let flingDestination: TouchWidgetTrackpadPinchFlingDestination =
