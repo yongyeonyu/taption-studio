@@ -23,12 +23,13 @@ enum SegmentTimelineChromeStyleResolver {
         let isOverlap = overlappingSubtitleIDs.contains(segmentID)
         let isBoundaryAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
         let isMergePreview = mergePreviewCandidateSegmentIDs.contains(segmentID)
-        let active = isActive(
-            segment,
-            activeSubtitleID: activeSubtitleID,
-            selectedSubtitleID: selectedSubtitleID,
-            editingSubtitleID: editingSubtitleID
+        let packagedVisualState = SubtitleSegmentInteractionEngineAdapter.visualState(
+            isSilence: isGap,
+            isPlayheadContained: segmentID == activeSubtitleID,
+            isSelected: segmentID == selectedSubtitleID,
+            isEditing: segmentID == editingSubtitleID
         )
+        let active = packagedVisualState.isHighlighted
         let overlapStrokeOpacity: CGFloat = segmentID == selectedSubtitleID ? 1.0 : 0.5
 
         let fill: Color = {
@@ -51,7 +52,9 @@ enum SegmentTimelineChromeStyleResolver {
                 return palette.accentAlert.opacity(0.95)
             }
             if isGap {
-                return active ? palette.selectedGapStroke : palette.gapStroke
+                return packagedVisualState.usesRealSubtitleHighlightOutline
+                    ? palette.selectedSubtitleSegmentStroke
+                    : palette.gapStroke
             }
             if isMergePreview {
                 return palette.accentPrimary.opacity(0.86)
@@ -90,16 +93,6 @@ enum SegmentTimelineChromeStyleResolver {
         )
     }
 
-    private static func isActive(
-        _ segment: SubtitleSegment,
-        activeSubtitleID: UUID?,
-        selectedSubtitleID: UUID?,
-        editingSubtitleID: UUID?
-    ) -> Bool {
-        segment.id == activeSubtitleID ||
-            segment.id == selectedSubtitleID ||
-            segment.id == editingSubtitleID
-    }
 }
 
 struct SegmentTimelineChromeOverlayView: View {

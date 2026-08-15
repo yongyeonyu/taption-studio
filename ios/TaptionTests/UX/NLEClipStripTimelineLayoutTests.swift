@@ -1711,6 +1711,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(popupOwnerSource.contains("override func touchesBegan"))
         #expect(!popupOwnerSource.contains("UITapGestureRecognizer"))
         #expect(popupOwnerSource.contains("onDismiss: cancelSubtitleSplitPopup"))
+        let touchBegan = try sourceSlice(
+            in: popupOwnerSource,
+            from: "override func touchesBegan",
+            to: "override func touchesEnded"
+        )
+        let relayPublish = try #require(touchBegan.range(of: "inputRelay.touchBegan()"))
+        let superclassBookkeeping = try #require(
+            touchBegan.range(of: "super.touchesBegan(touches, with: event)")
+        )
+        #expect(relayPublish.lowerBound < superclassBookkeeping.lowerBound)
         #expect(trackpadSource.contains("SubtitleSplitTrackpadInteractionFramePreferenceKey.self"))
     }
 

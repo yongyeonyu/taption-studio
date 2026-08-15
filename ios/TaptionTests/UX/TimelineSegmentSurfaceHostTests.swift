@@ -236,6 +236,130 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(idleArrows.end == UIColor.lightGray.cgColor)
     }
 
+    @Test func playheadContainedGapUsesSubtitleHighlightOutline() throws {
+        let gapID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 300,
+            fps: 30,
+            segments: [
+                .init(
+                    id: gapID,
+                    startFrame: 100,
+                    endFrame: 200,
+                    isGap: true,
+                    text: ""
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 600, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 5,
+                playheadFrame: 150,
+                contentOffsetX: 0,
+                contentWidth: 600,
+                viewportWidth: 600,
+                isPlaying: false
+            )
+        )
+
+        #expect(host.isHighlightedForTesting(segmentID: gapID))
+        let outline = try #require(
+            host.bodyOutlineStyleForTesting(segmentID: gapID)
+        )
+        #expect(outline.strokeColor == UIColor.cyan.cgColor)
+        #expect(
+            outline.lineWidth
+                == SubtitleSegmentVisualContract.emphasizedSegmentOutlineWidth
+        )
+    }
+
+    @Test func gapReorderUsesMoveChromeThenReturnsToPlayheadHighlight() throws {
+        let gapID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: gapID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: true,
+                    text: ""
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 300,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        #expect(host.isHighlightedForTesting(segmentID: gapID))
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                gapID: SubtitleBoundaryFrameRange(
+                    startFrame: 500,
+                    endFrame: 700
+                )
+            ],
+            selectedSegmentID: gapID,
+            sharpSegmentIDs: [gapID]
+        )
+
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: gapID))
+        #expect(host.frameRangeForTesting(segmentID: gapID) ==
+            SubtitleBoundaryFrameRange(startFrame: 500, endFrame: 700))
+        #expect(
+            host.bodyFillColorForTesting(segmentID: gapID)
+                == UIColor.black.cgColor
+        )
+        let moveStyle = try #require(
+            host.livePreviewStyleForTesting(segmentID: gapID)
+        )
+        #expect(moveStyle.kind == .segmentReorder)
+        #expect(moveStyle.strokeColor == UIColor.systemRed.cgColor)
+        let movingPlusStyles = host.presentedTextLineStylesForTesting(
+            segmentID: gapID
+        )
+        #expect(!movingPlusStyles.isEmpty)
+        #expect(
+            movingPlusStyles.allSatisfy { $0.color == UIColor.white.cgColor }
+        )
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        #expect(host.frameRangeForTesting(segmentID: gapID) ==
+            SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 400))
+        #expect(host.isHighlightedForTesting(segmentID: gapID))
+        let restoredOutline = try #require(
+            host.bodyOutlineStyleForTesting(segmentID: gapID)
+        )
+        #expect(restoredOutline.strokeColor == UIColor.cyan.cgColor)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     @Test func updatedHostRefreshesExclusiveTransitionGeneration() {
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         let outgoingHost = TimelineSegmentSurfaceHostUIView()
@@ -325,6 +449,11 @@ struct TimelineSegmentSurfaceHostTests {
             SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 400))
         #expect(host.fixedArrowNodeCount == 2)
         #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
+        #expect(host.isHighlightedForTesting(segmentID: movingID))
+        #expect(
+            try #require(host.bodyOutlineStyleForTesting(segmentID: movingID))
+                .strokeColor == UIColor.cyan.cgColor
+        )
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 

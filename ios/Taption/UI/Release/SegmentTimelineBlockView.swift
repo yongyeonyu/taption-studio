@@ -590,7 +590,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                 editorInterfaceSettings.palette.accentAlert.opacity(0.95)
             } else if block.segment.isGap {
                 isActive
-                    ? editorInterfaceSettings.palette.selectedGapStroke
+                    ? editorInterfaceSettings.palette.selectedSubtitleSegmentStroke
                     : editorInterfaceSettings.palette.gapStroke
             } else {
                 isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentStroke : editorInterfaceSettings.palette.inactiveSegmentStroke

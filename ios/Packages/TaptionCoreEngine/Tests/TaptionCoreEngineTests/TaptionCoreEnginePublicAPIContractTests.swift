@@ -8,6 +8,11 @@ import TaptionCoreEngine
 /// compile time instead of allowing the app's same-module tests to hide it.
 @Suite("TaptionCoreEngine public API contract")
 struct TaptionCoreEnginePublicAPIContractTests {
+    private struct ClientSubtitleRow {
+        let id: UUID
+        let silence: Bool
+    }
+
     @Test func packageVersionUsesTheCanonicalEngineTag() {
         #expect(
             TaptionCoreEngineVersion.current.range(
@@ -794,6 +799,95 @@ struct TaptionCoreEnginePublicAPIContractTests {
             SpeakerDiarizationSeparationPolicy.minorityWindowShare(
                 labels: [0, 0, 0, 1]
             ) == 0.25
+        )
+    }
+
+    @Test func subtitleSegmentInteractionLibraryIsAvailableToClients() {
+        let firstID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let secondID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let rows = [
+            ClientSubtitleRow(id: firstID, silence: false),
+            ClientSubtitleRow(id: secondID, silence: true)
+        ]
+        let ranges = [
+            firstID: PackagedSubtitleSegmentFrameRange(startFrame: 0, endFrame: 10),
+            secondID: PackagedSubtitleSegmentFrameRange(startFrame: 10, endFrame: 20)
+        ]
+        #expect(
+            PackagedSubtitleSegmentLongPressPolicy.direction(for: 24) == .next
+        )
+        var arrowState = PackagedSubtitleBoundaryArrowLongPressState()
+        arrowState.begin(allowsReorder: true)
+        let promoted = arrowState.promoteIfArmed()
+        #expect(promoted)
+        let destination = PackagedSubtitleSegmentReorderPolicy.insertionIndex(
+            rows: rows,
+            movingIndex: 0,
+            cursorFrame: 15,
+            direction: .next,
+            includesSilenceRows: true,
+            countsRightMoveByEndFrame: false,
+            isSilence: \.silence,
+            frameRange: { ranges[$0.id] }
+        )
+        #expect(destination == 1)
+        let reordered = PackagedSubtitleSegmentReorderPolicy.reorder(
+            rows: rows,
+            ranges: ranges,
+            movingIndex: 0,
+            destinationIndex: destination,
+            id: \.id,
+            frameRange: { $0 },
+            makeFrameRange: {
+                PackagedSubtitleSegmentFrameRange(startFrame: $0, endFrame: $1)
+            }
+        )
+        #expect(reordered.didAdjust)
+        #expect(reordered.rows.map(\.id) == [secondID, firstID])
+        #expect(
+            PackagedSubtitleSegmentOperationPolicy.contract(for: .reorder)
+                .supportsSilenceSegment
+        )
+        var dismissState = PackagedSubtitleOutsideDismissTouchState()
+        let beganDismiss = dismissState.begin()
+        #expect(beganDismiss)
+        dismissState.end()
+        #expect(
+            PackagedSubtitleSegmentVisualPolicy.resolve(
+                isSilence: true,
+                isPlayheadContained: true,
+                isSelected: false,
+                isEditing: false
+            ).usesRealSubtitleHighlightOutline
+        )
+        let sweepRows = rows.enumerated().map { offset, row in
+            PackagedSubtitleOverwriteSweepRow(
+                id: row.id,
+                sourceIndex: offset,
+                frameRange: ranges[row.id]!,
+                isSilence: row.silence
+            )
+        }
+        let sweepIndex = PackagedSubtitleOverwriteSweepIndex(
+            rows: sweepRows,
+            anchorID: firstID
+        )
+        var sweepState = PackagedSubtitleOverwriteSweepState()
+        _ = PackagedSubtitleOverwriteSweepPolicy.update(
+            index: sweepIndex,
+            state: &sweepState,
+            targetRange: .init(startFrame: 10, endFrame: 20)
+        )
+        #expect(
+            PackagedSubtitleSegmentEditPolicy.split(
+                range: .init(startFrame: 0, endFrame: 20),
+                at: 10
+            )?.leading.endFrame == 10
+        )
+        _ = PackagedSubtitleSharedSeamOwnershipPolicy.ownsEndSeam(
+            segmentID: firstID,
+            nextSegmentID: secondID,
+            selectedSegmentID: firstID
         )
     }
 }

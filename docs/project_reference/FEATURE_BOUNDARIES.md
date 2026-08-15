@@ -90,10 +90,17 @@ A net-new feature is not ready to merge until:
 
 ## Persisted silence-segment editing boundary
 
-- `SubtitleBoundaryAdjustment` and `SubtitleSegmentIndexing` own the UI-free,
-  frame-native reorder and ripple calculations for real subtitles and silence
-  segments. A silence segment is an independent ordered item with a stable UUID
-  and frame duration; adjacent silence segments do not merge implicitly.
+- `TaptionCoreEngine/SubtitleEditing/SubtitleSegmentInteractionPolicy.swift`
+  owns the public, UI-free body/boundary hold, silence-inclusive insertion and
+  frame-native reorder calculations, return-to-source release decision,
+  trim/split/merge ranges, shared-seam ownership, outside-dismiss lifecycle and
+  palette-free highlight role. `SubtitleOverwriteSweepPolicy.swift` owns the
+  sorted-once overwrite index, incremental crossing state, end-only proposal
+  and real-row revision. `SubtitleBoundaryAdjustment`, `SubtitleSegmentIndexing`
+  and `SubtitleSegmentInteractionEngineAdapter` are app-model forwarding
+  adapters. A silence
+  segment is an independent ordered item with a stable UUID and frame duration;
+  adjacent silence segments do not merge implicitly.
 - `SubtitleFrameTrackGestureManager` owns one transient reorder or boundary
   session. Every affected real or silence row is published in the retained live
   delta on each input sample, and the document bridge commits that result once
@@ -189,12 +196,18 @@ requires the same owner. Each extraction remains its own reviewed change.
 
 - `TaptionCoreEngine/Interaction/TouchWidgetTrackpadBehavior.swift` owns the
   UI-free tap history, pan direction, held-double-tap shuttle and
-  subtitle/clip-boundary crossing decisions.
+  subtitle/clip-boundary crossing decisions. The sibling gesture, input,
+  routing and runtime-state files own all other timer-free touch-widget
+  classification and state transitions; app compatibility policies must
+  forward those decisions instead of reimplementing them.
 - `TimelineTrackpadTouchSurface.swift` samples UIKit touches only.
   It forwards the final measured pinch magnification without classifying
   release speed or direction. `TimelineTrackpadView.swift` coordinates
   existing zoom and playhead owners, while `TrackpadShuttleController.swift`
-  emits the selected haptic effect.
+  emits the selected haptic effect. `TimelineTrackpadGestureSuppression` keeps
+  the app clock and mutable suppression state, and `TrackpadFrameDetentPolicy`
+  keeps the runtime flag and persisted setting; neither creates a second pure
+  gesture or frame-mapping policy.
 - Canonical frame, subtitle and clip mutations remain with their existing
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.

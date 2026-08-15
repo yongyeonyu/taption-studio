@@ -1878,7 +1878,7 @@ extension EditorCanvasView {
 @MainActor
 final class EditorOutsideDismissInputRelay {
     var onDismiss: (() -> Void)?
-    private var isTouchSequenceActive = false
+    private var touchState = SubtitleOutsideDismissTouchState()
 
     init(onDismiss: (() -> Void)? = nil) {
         self.onDismiss = onDismiss
@@ -1886,14 +1886,13 @@ final class EditorOutsideDismissInputRelay {
 
     @discardableResult
     func touchBegan() -> Bool {
-        guard !isTouchSequenceActive else { return false }
-        isTouchSequenceActive = true
+        guard touchState.begin() else { return false }
         onDismiss?()
         return true
     }
 
     func touchEnded() {
-        isTouchSequenceActive = false
+        touchState.end()
     }
 }
 
@@ -1930,8 +1929,11 @@ private struct EditorOutsideDismissHitSurface: UIViewRepresentable {
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            super.touchesBegan(touches, with: event)
+            // Publish the dismissal before UIKit superclass bookkeeping. This
+            // is the owning callback's first mutation and keeps the split
+            // outside-contact path inside the 240 Hz synchronous work budget.
             inputRelay.touchBegan()
+            super.touchesBegan(touches, with: event)
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {

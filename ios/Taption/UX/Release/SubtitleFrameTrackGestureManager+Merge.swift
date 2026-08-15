@@ -78,9 +78,16 @@ extension SubtitleFrameTrackGestureManager {
     ) -> Int? {
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
         updateSegmentMoveDragScreenX(translationX: translationX)
-        guard SubtitleSegmentLongPressMergeGesturePolicy.direction(
+        let moveDirection = SubtitleSegmentInteractionEngineAdapter.moveDirection(
             for: translationX
-        ) != nil else {
+        )
+        guard SubtitleSegmentInteractionEngineAdapter.shouldPublishReorderUpdate(
+            direction: moveDirection,
+            targetStartFrame: targetFrame,
+            sourceStartFrame:
+                activeSegmentLongPressSelectionAction?.startFrame ?? -1,
+            priorUpdateCount: activeSegmentLongPressUpdateCount
+        ) else {
             return nil
         }
         activeSegmentLongPressUpdateCount += 1
@@ -105,6 +112,18 @@ extension SubtitleFrameTrackGestureManager {
             return resolvedFrame
         }
         return nil
+    }
+
+    func isBoundaryArrowReordering(
+        _ segmentID: UUID,
+        edge: SubtitleBoundaryEdge
+    ) -> Bool {
+        isSegmentReordering(segmentID)
+            && activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID
+            && activeSegmentLongPressInputRoute
+                == SubtitleBoundaryArrowLongPressRoutingState.inputRoute(
+                    for: edge
+                )
     }
 
     func finishSegmentLongPressMerge(

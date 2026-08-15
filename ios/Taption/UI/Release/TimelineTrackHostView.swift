@@ -4850,15 +4850,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             kind: SubtitleTimelineLivePresentationPacket.VisualKind,
             dashPattern: [Double],
             shadowOpacity: Float,
-            hasPinnedShadowPath: Bool
+            hasPinnedShadowPath: Bool,
+            strokeColor: CGColor?
         ) {
             (
                 kind: livePreviewVisualKindForTesting,
                 dashPattern: livePreviewOutlineLayer.lineDashPattern?
                     .map(\.doubleValue) ?? [],
                 shadowOpacity: livePreviewOutlineLayer.shadowOpacity,
-                hasPinnedShadowPath: livePreviewOutlineLayer.shadowPath != nil
+                hasPinnedShadowPath: livePreviewOutlineLayer.shadowPath != nil,
+                strokeColor: livePreviewOutlineLayer.strokeColor
             )
+        }
+
+        var bodyFillColorForTesting: CGColor? {
+            rootLayer.backgroundColor
         }
 
         var bodyTextOpacityForTesting: (
@@ -6066,7 +6072,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
             if isGap, let lineTextStyle {
                 self.lineTextStyle = lineTextStyle.replacingForegroundColor(
-                    highlighted
+                    liveMoveStyle
+                        ? UIColor.white.cgColor
+                        : highlighted
                         ? config.gapTextColor.cgColor
                         : config.gapInactiveTextColor.cgColor
                 )
@@ -6742,9 +6750,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         kind: SubtitleTimelineLivePresentationPacket.VisualKind,
         dashPattern: [Double],
         shadowOpacity: Float,
-        hasPinnedShadowPath: Bool
+        hasPinnedShadowPath: Bool,
+        strokeColor: CGColor?
     )? {
         nodesBySegmentID[segmentID]?.livePreviewStyleForTesting
+    }
+
+    func bodyFillColorForTesting(segmentID: UUID) -> CGColor? {
+        nodesBySegmentID[segmentID]?.bodyFillColorForTesting
     }
 
     func bodyTextOpacityForTesting(
@@ -7260,8 +7273,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         let startedAt = ProcessInfo.processInfo.systemUptime
         let previousID = visualTransactionSelectedSegmentID
         let resolvedID: UUID? = transaction.activeSubtitleID.flatMap { id in
-            guard let index = segmentIndexByID[id],
-                  !flatGeometry.isGap(at: index) else { return nil }
+            guard segmentIndexByID[id] != nil else { return nil }
             return id
         }
         visualTransactionSelectedSegmentID = resolvedID
@@ -8886,8 +8898,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 // questions. The `Segment` is loaded once, below, and only for a
                 // node that is actually presented.
                 let isHighlighted =
-                    !flatGeometry.isGap(at: index)
-                    && TimelineVectorSurfaceHighlightPolicy.contains(
+                    TimelineVectorSurfaceHighlightPolicy.contains(
                         projectFrame: projectFrame,
                         startFrame: flatGeometry.startFrame(at: index),
                         endFrame: flatGeometry.endFrame(at: index),

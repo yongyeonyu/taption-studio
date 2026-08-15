@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 extension SubtitleBoundaryAdjustment {
     static func resolvedFrameAdjustment(
@@ -760,63 +761,34 @@ extension SubtitleBoundaryAdjustment {
         destinationIndex: Int,
         materializeRows: Bool = true
     ) -> ResolvedFrameAdjustment {
-        guard rows.indices.contains(movingIndex) else {
-            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
-        }
-        let insertionIndex = min(max(destinationIndex, 0), rows.count - 1)
-        guard insertionIndex != movingIndex else {
-            return ResolvedFrameAdjustment(
-                rows: rows,
-                ranges: ranges,
-                didAdjust: false
-            )
-        }
-        let movingSegment = rows[movingIndex]
-        let affectedRows: [SubtitleSegment]
-        if movingIndex < insertionIndex {
-            affectedRows = Array(rows[(movingIndex + 1)...insertionIndex])
-                + [movingSegment]
-        } else {
-            affectedRows = [movingSegment]
-                + Array(rows[insertionIndex..<movingIndex])
-        }
-
-        let affectedLowerBound = min(movingIndex, insertionIndex)
-        let packStartFrame: Int
-        if affectedLowerBound > 0,
-           let previousRange = ranges[rows[affectedLowerBound - 1].id] {
-            packStartFrame = previousRange.endFrame
-        } else {
-            packStartFrame = affectedRows.compactMap { ranges[$0.id]?.startFrame }.min() ?? 0
-        }
-
-        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
-        var cursor = packStartFrame
-        for segment in affectedRows {
-            guard let originalRange = ranges[segment.id] else { continue }
-            let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
-            delta[segment.id] = SubtitleBoundaryFrameRange(
-                startFrame: cursor,
-                endFrame: cursor + durationFrames
-            )
-            cursor += durationFrames
-        }
-
-        let outputRows: [SubtitleSegment]
-        if materializeRows {
-            var reorderedRows = rows
-            reorderedRows.remove(at: movingIndex)
-            reorderedRows.insert(movingSegment, at: insertionIndex)
-            outputRows = reorderedRows
-        } else {
-            outputRows = rows
-        }
+        let packaged = PackagedSubtitleSegmentReorderPolicy.reorder(
+            rows: rows,
+            ranges: ranges,
+            movingIndex: movingIndex,
+            destinationIndex: destinationIndex,
+            materializeRows: materializeRows,
+            id: \.id,
+            frameRange: {
+                PackagedSubtitleSegmentFrameRange(
+                    startFrame: $0.startFrame,
+                    endFrame: $0.endFrame,
+                    allowsZeroDuration: $0.startFrame == $0.endFrame
+                )
+            },
+            makeFrameRange: {
+                SubtitleBoundaryFrameRange(
+                    startFrame: $0,
+                    endFrame: $1,
+                    allowsZeroDuration: $0 == $1
+                )
+            }
+        )
         return ResolvedFrameAdjustment(
-            rows: outputRows,
+            rows: packaged.rows,
             baseRanges: ranges,
-            changedRanges: delta.changedRanges,
-            affectedSegmentIDs: Set(affectedRows.map(\.id)).union(delta.changedRanges.keys),
-            didAdjust: true
+            changedRanges: packaged.changedRanges,
+            affectedSegmentIDs: packaged.affectedSegmentIDs,
+            didAdjust: packaged.didAdjust
         )
     }
 

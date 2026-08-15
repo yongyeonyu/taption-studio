@@ -19,6 +19,18 @@ extension ContentViewModel {
             .joined(separator: "\n")
     }
 
+    private func mergedSubtitleFrameRange(
+        for segments: [SubtitleSegment]
+    ) -> SubtitleBoundaryFrameRange? {
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(
+            from: segments,
+            fps: videoState.normalizedFPS
+        )
+        return SubtitleSegmentInteractionEngineAdapter.mergedRange(
+            segments.compactMap { ranges[$0.id] }
+        )
+    }
+
     private func renumberedSubtitles(
         replacing selectedIDs: Set<UUID>,
         with merged: SubtitleSegment
@@ -65,8 +77,19 @@ extension ContentViewModel {
            let keepIndex = proposal.previewSubtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
             var previewRows = proposal.previewSubtitles
             let keep = previewRows[keepIndex]
-            let originalStart = ordered.map(\.start).min() ?? keep.start
-            let originalEnd = ordered.map(\.end).max() ?? keep.end
+            let mergedFrameRange = mergedSubtitleFrameRange(for: ordered)
+            let originalStart = mergedFrameRange.map {
+                FrameClockSync.time(
+                    for: $0.startFrame,
+                    fps: videoState.normalizedFPS
+                )
+            } ?? ordered.map(\.start).min() ?? keep.start
+            let originalEnd = mergedFrameRange.map {
+                FrameClockSync.time(
+                    for: $0.endFrame,
+                    fps: videoState.normalizedFPS
+                )
+            } ?? ordered.map(\.end).max() ?? keep.end
             previewRows[keepIndex] = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
                 id: keep.id,
                 index: keep.index,
@@ -148,8 +171,19 @@ extension ContentViewModel {
             ?? left
         let secondary = ordered.first(where: { $0.id != primary.id }) ?? right
         let removedSegmentIDs = [left.id, right.id].filter { $0 != primary.id }
-        let mergedStart = min(left.start, right.start)
-        let mergedEnd = max(left.end, right.end)
+        let mergedFrameRange = mergedSubtitleFrameRange(for: ordered)
+        let mergedStart = mergedFrameRange.map {
+            FrameClockSync.time(
+                for: $0.startFrame,
+                fps: videoState.normalizedFPS
+            )
+        } ?? min(left.start, right.start)
+        let mergedEnd = mergedFrameRange.map {
+            FrameClockSync.time(
+                for: $0.endFrame,
+                fps: videoState.normalizedFPS
+            )
+        } ?? max(left.end, right.end)
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText([left.text, right.text])
             : normalizedMultiLineMergeText([left.text, right.text])
@@ -531,14 +565,21 @@ extension ContentViewModel {
             .map { $0.id }
             .filter { $0 != anchor.id }
         let fps = videoState.normalizedFPS
+        let selectionRange = SubtitleBoundaryFrameRange(
+            startFrame: selection.startFrame,
+            endFrame: selection.endFrame
+        )
+        let mergedFrameRange = SubtitleSegmentInteractionEngineAdapter.mergedRange(
+            [selectionRange]
+        ) ?? selectionRange
         let mergedText = mergeStyle == .singleLine
             ? normalizedMergeText(ordered.map(\.text))
             : normalizedMultiLineMergeText(ordered.map(\.text))
         let merged = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
             id: anchor.id,
             index: anchor.index,
-            start: FrameClockSync.time(for: selection.startFrame, fps: fps),
-            end: FrameClockSync.time(for: selection.endFrame, fps: fps),
+            start: FrameClockSync.time(for: mergedFrameRange.startFrame, fps: fps),
+            end: FrameClockSync.time(for: mergedFrameRange.endFrame, fps: fps),
             text: mergedText.isEmpty ? anchor.text : mergedText,
             speaker: anchor.speaker ?? fallback?.speaker,
             speakerLineAssignments: anchor.speakerLineAssignments ?? fallback?.speakerLineAssignments,

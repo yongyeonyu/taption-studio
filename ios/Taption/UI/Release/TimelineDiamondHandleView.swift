@@ -58,6 +58,11 @@ struct SubtitleBoundaryArrowHandleView: View {
     let onDoubleTap: () -> Void
     let onDragChanged: (Int, SubtitleBoundaryDragBehavior) -> Void
     let onDragEnded: (Int, SubtitleBoundaryDragBehavior) -> Void
+    let allowsLongPressReorder: Bool
+    let onLongPressReorderBegan: (CGFloat) -> Void
+    let onLongPressReorderChanged: (CGFloat) -> Void
+    let onLongPressReorderEnded: (CGFloat) -> Void
+    let onLongPressReorderCancelled: () -> Void
     @State private var dragTouchOffsetX: CGFloat?
     @State private var dragTouchOffsetSource = ""
     @State private var isTouchActive = false
@@ -66,6 +71,8 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var isHovered = false
     @State private var didSelectByTouch = false
     @State private var didBeginKeyboardPreservingTouch = false
+    @State private var longPressRouting = SubtitleBoundaryArrowLongPressRoutingState()
+    @State private var longPressPromotionToken = UUID()
     /// Last drag sample that passed the coordinate-space continuity check.
     /// A rejected sample keeps this value and is not forwarded, so a mid-drag
     /// coordinate-space change can never move the boundary.
@@ -90,7 +97,8 @@ struct SubtitleBoundaryArrowHandleView: View {
             // SwiftUI handle owns edit-mode/exterior pixels and transient press
             // feedback so an opaque text editor cannot cover the arrows and a
             // press still changes colour immediately.
-            if showsVisual || isExteriorPlacement || isInteractionActive {
+            if longPressRouting.route != .reorder
+                && (showsVisual || isExteriorPlacement || isInteractionActive) {
                 SubtitleBoundaryArrowShape(edge: glyphEdge)
                     .fill(Color(arrowVisualState.fill))
                     .overlay(
@@ -169,6 +177,16 @@ struct SubtitleBoundaryArrowHandleView: View {
         )
             .onChanged { value in
                 beginKeyboardPreservingTouchIfNeeded()
+                beginLongPressRoutingIfNeeded(startLocationX: value.startLocation.x)
+                longPressRouting.observePreactivationTravel(value.translation)
+                if !longPressRouting.isPromotionArmed,
+                   longPressRouting.route == .boundaryTrim {
+                    longPressPromotionToken = UUID()
+                }
+                if longPressRouting.route == .reorder {
+                    onLongPressReorderChanged(value.translation.width)
+                    return
+                }
                 let continuity = dragSampleContinuity(locationX: value.location.x)
                 guard continuity.isAccepted else {
                     logRejectedDragSample(
@@ -236,6 +254,20 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onDragChanged(targetFrame, behavior)
             }
             .onEnded { value in
+                let completedRoute = longPressRouting.end()
+                longPressPromotionToken = UUID()
+                if completedRoute == .reorder {
+                    logHandleInteraction(
+                        phase: "long_press_reorder_ended",
+                        behavior: nil,
+                        targetFrame: nil,
+                        value: value,
+                        flush: true
+                    )
+                    clearDragInteractionState()
+                    onLongPressReorderEnded(value.translation.width)
+                    return
+                }
                 let behavior: SubtitleBoundaryDragBehavior = .singleEdge
                 let releaseContinuity = dragSampleContinuity(locationX: value.location.x)
                 // Fail-closed release: a final sample from a different
@@ -260,13 +292,38 @@ struct SubtitleBoundaryArrowHandleView: View {
                     flush: true
                 )
                 onDragEnded(targetFrame, behavior)
-                dragTouchOffsetX = nil
-                dragTouchOffsetSource = ""
-                lastAcceptedTargetFrame = nil
-                endTouchFeedbackWithGrace()
-                didSelectByTouch = false
-                endKeyboardPreservingTouchIfNeeded()
+                clearDragInteractionState()
             }
+    }
+
+    private func beginLongPressRoutingIfNeeded(startLocationX: CGFloat) {
+        guard longPressRouting.route == .idle else { return }
+        longPressRouting.begin(allowsReorder: allowsLongPressReorder)
+        guard longPressRouting.isPromotionArmed else { return }
+        let token = UUID()
+        longPressPromotionToken = token
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
+        ) {
+            guard longPressPromotionToken == token,
+                  longPressRouting.promoteIfArmed() else {
+                return
+            }
+            logHandleInteraction(
+                phase: "long_press_reorder_began",
+                behavior: nil,
+                targetFrame: nil,
+                extraFields: [
+                    "input_route": .string(
+                        SubtitleBoundaryArrowLongPressRoutingState.inputRoute(
+                            for: edge
+                        )
+                    )
+                ],
+                flush: true
+            )
+            onLongPressReorderBegan(startLocationX)
+        }
     }
 
     private func dragSampleContinuity(
@@ -320,6 +377,9 @@ struct SubtitleBoundaryArrowHandleView: View {
         let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
             hadInteractionState: hasActiveInteractionState
         )
+        let cancelsReorder = longPressRouting.route == .reorder
+        longPressRouting.reset()
+        longPressPromotionToken = UUID()
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
         isTouchActive = false
@@ -330,6 +390,18 @@ struct SubtitleBoundaryArrowHandleView: View {
         if shouldLogReset {
             logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
         }
+        endKeyboardPreservingTouchIfNeeded()
+        if cancelsReorder {
+            onLongPressReorderCancelled()
+        }
+    }
+
+    private func clearDragInteractionState() {
+        dragTouchOffsetX = nil
+        dragTouchOffsetSource = ""
+        lastAcceptedTargetFrame = nil
+        endTouchFeedbackWithGrace()
+        didSelectByTouch = false
         endKeyboardPreservingTouchIfNeeded()
     }
 
@@ -379,9 +451,9 @@ struct SubtitleBoundaryArrowHandleView: View {
             "edge": .string(edge.rawValue),
             "drag_edge": .string(edge.rawValue),
             "preserves_keyboard": .bool(preservesKeyboardOnTouch),
-            "is_moving_mode": .bool(false),
-            "is_long_press_activated": .bool(false),
-            "allows_moving_mode": .bool(false),
+            "is_moving_mode": .bool(longPressRouting.route == .reorder),
+            "is_long_press_activated": .bool(longPressRouting.route == .reorder),
+            "allows_moving_mode": .bool(allowsLongPressReorder),
             "is_merge_preview_active": .bool(isMergePreviewActive),
             "is_error_segment": .bool(isErrorSegment),
             "is_touch_active": .bool(isTouchActive),

@@ -220,8 +220,11 @@ nonisolated enum SubtitleSharedSeamOwnershipPolicy {
         previousSegmentID: UUID?,
         selectedSegmentID: UUID?
     ) -> Bool {
-        guard previousSegmentID != nil else { return true }
-        return selectedSegmentID == segmentID
+        SubtitleSegmentInteractionEngineAdapter.ownsStartSeam(
+            segmentID: segmentID,
+            previousSegmentID: previousSegmentID,
+            selectedSegmentID: selectedSegmentID
+        )
     }
 
     static func ownsEndSeam(
@@ -229,7 +232,10 @@ nonisolated enum SubtitleSharedSeamOwnershipPolicy {
         nextSegmentID: UUID?,
         selectedSegmentID: UUID?
     ) -> Bool {
-        guard let nextSegmentID else { return true }
-        return selectedSegmentID != nextSegmentID
+        SubtitleSegmentInteractionEngineAdapter.ownsEndSeam(
+            segmentID: segmentID,
+            nextSegmentID: nextSegmentID,
+            selectedSegmentID: selectedSegmentID
+        )
     }
 }

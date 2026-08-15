@@ -334,10 +334,20 @@ extension SubtitleBoundaryAdjustment {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            delta[current.id] = SubtitleBoundaryFrameRange(
-                startFrame: adjustedFrame,
-                endFrame: currentEndFrame
-            )
+            guard let trimmedRange = SubtitleSegmentInteractionEngineAdapter.trimRange(
+                currentRange,
+                edge: .start,
+                targetFrame: adjustedFrame,
+                totalFrames: resolvedTotalFrames,
+                minimumDurationFrames: draggedMinimumFrames
+            ) else {
+                return ResolvedFrameAdjustment(
+                    rows: rows,
+                    ranges: ranges,
+                    didAdjust: false
+                )
+            }
+            delta[current.id] = trimmedRange
             if adjustedFrame < currentStartFrame {
                 trimPreviousOverwrittenRows(
                     delta: &delta,
@@ -393,10 +403,20 @@ extension SubtitleBoundaryAdjustment {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            delta[current.id] = SubtitleBoundaryFrameRange(
-                startFrame: currentStartFrame,
-                endFrame: adjustedFrame
-            )
+            guard let trimmedRange = SubtitleSegmentInteractionEngineAdapter.trimRange(
+                currentRange,
+                edge: .end,
+                targetFrame: adjustedFrame,
+                totalFrames: resolvedTotalFrames,
+                minimumDurationFrames: draggedMinimumFrames
+            ) else {
+                return ResolvedFrameAdjustment(
+                    rows: rows,
+                    ranges: ranges,
+                    didAdjust: false
+                )
+            }
+            delta[current.id] = trimmedRange
             if adjustedFrame > currentEndFrame {
                 trimNextOverwrittenRows(
                     delta: &delta,

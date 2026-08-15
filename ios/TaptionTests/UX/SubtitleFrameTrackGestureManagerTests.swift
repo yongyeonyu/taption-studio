@@ -1432,6 +1432,133 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetStartFrame == 92_786)
     }
 
+    @Test func reorderMovedAwayThenBackRestoresOriginalPreviewBeforeNoOpRelease() throws {
+        func verifyReturn(
+            moving: SubtitleSegment,
+            source: [SubtitleSegment],
+            sourceName: String
+        ) throws {
+            let originalRange = FrameClockSync.segmentFrameRange(
+                for: moving,
+                fps: 30
+            )
+            let manager = SubtitleFrameTrackGestureManager()
+            let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+            let probe = LivePresentationProbe()
+            coordinator.register(probe)
+            manager.configureLivePresentationCoordinator(coordinator)
+            var finishedTargets: [Int] = []
+            var cancelledIDs: [UUID] = []
+            manager.configureCallbacks(Self.callbacks(
+                onFinishSubtitleSegmentMove: { _, frame in
+                    finishedTargets.append(frame)
+                },
+                onCancelSubtitleSegmentMove: { id in
+                    cancelledIDs.append(id)
+                }
+            ))
+            let videoState = VideoPresentationState(
+                currentTime: 0,
+                duration: 4,
+                currentFrame: originalRange.lowerBound,
+                totalFrames: 120,
+                fps: 30,
+                resolution: .zero,
+                sourceName: sourceName
+            )
+
+            manager.beginSegmentLongPressMerge(
+                segmentID: moving.id,
+                subtitles: source,
+                videoState: videoState,
+                inputRoute: "per_block_overlay"
+            )
+            _ = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: 40,
+                targetFrame: 60,
+                subtitles: source,
+                videoState: videoState,
+                totalFrames: 120,
+                enableMagnetSnapping: false
+            )
+            #expect(
+                manager.boundaryDragPreviewFrameRanges?[moving.id]?
+                    .startFrame == 60
+            )
+
+            _ = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: 0,
+                targetFrame: originalRange.lowerBound,
+                subtitles: source,
+                videoState: videoState,
+                totalFrames: 120,
+                enableMagnetSnapping: false
+            )
+
+            let returnedPacket = try #require(probe.livePackets.last)
+            #expect(returnedPacket.phase == .changed)
+            #expect(returnedPacket.visualKind == .segmentReorder)
+            #expect(returnedPacket.selectedSegmentID == moving.id)
+            #expect(returnedPacket.frameRanges.isEmpty)
+            #expect(manager.boundaryDragPreviewFrameRanges?.isEmpty == true)
+
+            manager.finishSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: 0,
+                targetFrame: originalRange.lowerBound,
+                subtitles: source,
+                videoState: videoState,
+                totalFrames: 120,
+                enableMagnetSnapping: false
+            )
+
+            #expect(finishedTargets.isEmpty)
+            #expect(cancelledIDs == [moving.id])
+            #expect(probe.livePackets.last?.phase == .cancelled)
+            #expect(manager.activeSegmentLongPressSelectionAction == nil)
+            #expect(manager.boundaryDragPreviewFrameRanges == nil)
+            #expect(manager.liveWholeSegmentMoveReplacementSegmentIDs.isEmpty)
+        }
+
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "First"
+        )
+        let real = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 2,
+            text: "Returning real subtitle"
+        )
+        let gap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 30,
+            endFrame: 60,
+            fps: 30,
+            index: 2
+        )
+        let last = SubtitleSegment(
+            index: 3,
+            start: 2,
+            end: 3,
+            text: "Last"
+        )
+
+        try verifyReturn(
+            moving: real,
+            source: [first, real, last],
+            sourceName: "real-return.mp4"
+        )
+        try verifyReturn(
+            moving: gap,
+            source: [first, gap, last],
+            sourceName: "silence-return.mp4"
+        )
+    }
+
     @Test func segmentMoveFinishRecomputesWhenTerminalFrameDiffersFromCachedPreview() {
         let manager = SubtitleFrameTrackGestureManager()
         let okay = SubtitleSegment(index: 1, start: 0.43, end: 1.50, text: "Okay")

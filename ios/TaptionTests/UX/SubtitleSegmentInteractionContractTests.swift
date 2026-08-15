@@ -29,6 +29,47 @@ struct SubtitleSegmentInteractionContractTests {
 
     private let fps = 30.0
 
+    @Test func engineAdapterOwnsTrimAndMergeFrameMath() throws {
+        let source = SubtitleBoundaryFrameRange(
+            startFrame: 10,
+            endFrame: 30
+        )
+
+        #expect(
+            SubtitleSegmentInteractionEngineAdapter.trimRange(
+                source,
+                edge: .start,
+                targetFrame: 20,
+                totalFrames: 100,
+                minimumDurationFrames: 1
+            ) == SubtitleBoundaryFrameRange(
+                startFrame: 20,
+                endFrame: 30
+            )
+        )
+        #expect(
+            SubtitleSegmentInteractionEngineAdapter.trimRange(
+                source,
+                edge: .end,
+                targetFrame: 25,
+                totalFrames: 100,
+                minimumDurationFrames: 1
+            ) == SubtitleBoundaryFrameRange(
+                startFrame: 10,
+                endFrame: 25
+            )
+        )
+        #expect(
+            SubtitleSegmentInteractionEngineAdapter.mergedRange([
+                SubtitleBoundaryFrameRange(startFrame: 20, endFrame: 30),
+                SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 10)
+            ]) == SubtitleBoundaryFrameRange(
+                startFrame: 0,
+                endFrame: 30
+            )
+        )
+    }
+
     @Test func overwriteSweepNoOpPreservesTheAnchorAndCreatesNoProposal() {
         let anchor = segment(index: 1, startFrame: 30, endFrame: 60, text: "Anchor")
         let ranges = SubtitleBoundaryAdjustment.frameRangesByID(

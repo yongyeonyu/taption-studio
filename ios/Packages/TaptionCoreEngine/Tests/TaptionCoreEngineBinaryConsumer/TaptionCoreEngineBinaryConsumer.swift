@@ -2,6 +2,11 @@ import CoreGraphics
 import Foundation
 import TaptionCoreEngine
 
+private struct BinarySubtitleInteractionRow {
+    let id: UUID
+    let isSilence: Bool
+}
+
 /// Compile-only external-client fixture for the frozen XCFramework contract.
 /// The build script typechecks this file against each framework slice, never
 /// the local package module or an `@testable` import.
@@ -619,5 +624,70 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         minorityWindowShare: 0.4
     )
     _ = SpeakerDiarizationSeparationPolicy.minorityWindowShare(labels: [0, 1])
+    _ = PackagedSubtitleSegmentLongPressPolicy.direction(for: 24)
+    var arrowLongPress = PackagedSubtitleBoundaryArrowLongPressState()
+    arrowLongPress.begin(allowsReorder: true)
+    _ = arrowLongPress.promoteIfArmed()
+    let subtitleRow = BinarySubtitleInteractionRow(id: UUID(), isSilence: true)
+    let subtitleRange = PackagedSubtitleSegmentFrameRange(
+        startFrame: 0,
+        endFrame: 10
+    )
+    _ = PackagedSubtitleSegmentReorderPolicy.insertionIndex(
+        rows: [subtitleRow],
+        movingIndex: 0,
+        cursorFrame: 0,
+        direction: nil,
+        includesSilenceRows: true,
+        countsRightMoveByEndFrame: true,
+        isSilence: \.isSilence,
+        frameRange: { _ in subtitleRange }
+    )
+    _ = PackagedSubtitleSegmentReorderPolicy.reorder(
+        rows: [subtitleRow],
+        ranges: [subtitleRow.id: subtitleRange],
+        movingIndex: 0,
+        destinationIndex: 0,
+        id: \.id,
+        frameRange: { $0 },
+        makeFrameRange: {
+            PackagedSubtitleSegmentFrameRange(startFrame: $0, endFrame: $1)
+        }
+    )
+    _ = PackagedSubtitleSegmentOperationPolicy.contract(for: .trim)
+    var outsideDismiss = PackagedSubtitleOutsideDismissTouchState()
+    _ = outsideDismiss.begin()
+    outsideDismiss.end()
+    _ = PackagedSubtitleSegmentVisualPolicy.resolve(
+        isSilence: true,
+        isPlayheadContained: true,
+        isSelected: false,
+        isEditing: false
+    )
+    let sweepRow = PackagedSubtitleOverwriteSweepRow(
+        id: subtitleRow.id,
+        sourceIndex: 0,
+        frameRange: subtitleRange,
+        isSilence: false
+    )
+    let sweepIndex = PackagedSubtitleOverwriteSweepIndex(
+        rows: [sweepRow],
+        anchorID: sweepRow.id
+    )
+    var sweepState = PackagedSubtitleOverwriteSweepState()
+    _ = PackagedSubtitleOverwriteSweepPolicy.update(
+        index: sweepIndex,
+        state: &sweepState,
+        targetRange: subtitleRange
+    )
+    _ = PackagedSubtitleSegmentEditPolicy.split(
+        range: subtitleRange,
+        at: 5
+    )
+    _ = PackagedSubtitleSharedSeamOwnershipPolicy.ownsStartSeam(
+        segmentID: subtitleRow.id,
+        previousSegmentID: nil,
+        selectedSegmentID: subtitleRow.id
+    )
     _ = TaptionCoreEngineVersion.contractTag
 }

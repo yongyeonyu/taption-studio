@@ -45,7 +45,7 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(rgba(style.stroke) == rgba(palette.inactiveSegmentStroke))
     }
 
-    @Test func selectedGapUsesYellowFillAndStroke() {
+    @Test func highlightedGapKeepsGapFillAndUsesSubtitleHighlightStroke() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "", isGap: true)
         let palette = EditorInterfaceSettings().palette
         let style = SegmentTimelineChromeStyleResolver.resolve(
@@ -61,7 +61,10 @@ struct SegmentTimelineChromeStyleResolverTests {
         )
 
         #expect(rgba(style.fill) == rgba(palette.selectedGapFill))
-        #expect(rgba(style.stroke) == rgba(palette.selectedGapStroke))
+        #expect(
+            rgba(style.stroke)
+                == rgba(palette.selectedSubtitleSegmentStroke)
+        )
         #expect(style.lineWidth == 2)
     }
 

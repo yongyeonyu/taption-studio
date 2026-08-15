@@ -160,6 +160,43 @@ struct ContentViewModelDragTransactionTests {
         #expect(model.subtitles == [first, second])
     }
 
+    @Test func syntheticSilenceReturnToOriginalRangeIsACompleteNoOp() throws {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 45,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "silence-return-no-op.mp4"
+        )
+        model.subtitles = [first, second]
+        model.resetSubtitleSaveBaseline()
+        let canonicalBefore = model.subtitles
+        let timelineBefore = model.timelineSubtitles
+        let gap = try #require(timelineBefore.first { segment in
+            segment.isGap
+                && FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+                    == 30...60
+        })
+
+        model.beginSubtitleSegmentMove(segmentID: gap.id)
+        model.finishSubtitleSegmentMove(
+            segmentID: gap.id,
+            targetStartFrame: 30
+        )
+
+        #expect(model.subtitles == canonicalBefore)
+        #expect(model.timelineSubtitles == timelineBefore)
+        #expect(!model.canUndoSubtitleEdit)
+        #expect(model.unsavedSubtitleChanges.isEmpty)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.statusMessage != AppUIStrings.subtitleSegmentMovedMessage)
+    }
+
     @Test func silenceMoveHighlightsOnlyChangedRowsAndSaveBaselineClearsThem() throws {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")

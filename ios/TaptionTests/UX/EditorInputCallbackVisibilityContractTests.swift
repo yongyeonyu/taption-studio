@@ -342,8 +342,14 @@ struct EditorInputCallbackVisibilityContractTests {
         )
 
         #expect(relay.contains("onDismiss?()"))
+        #expect(relay.contains("SubtitleOutsideDismissTouchState"))
         #expect(!relay.contains("DispatchQueue"))
         #expect(touchBegan.contains("inputRelay.touchBegan()"))
+        let relayPublish = try #require(touchBegan.range(of: "inputRelay.touchBegan()"))
+        let superclassBookkeeping = try #require(
+            touchBegan.range(of: "super.touchesBegan(touches, with: event)")
+        )
+        #expect(relayPublish.lowerBound < superclassBookkeeping.lowerBound)
         #expect(!popupSource.contains("UITapGestureRecognizer"))
         #expect(!touchBegan.contains("DispatchQueue"))
     }

@@ -9,9 +9,11 @@ An explicit current owner request may change edit-mode behavior.
 
 1. A single tap selects a subtitle segment.
 2. Every real subtitle segment is an independent drag-and-drop item. Holding
-   its body for `0.4 s` lifts that complete item into Reorder mode.
-3. A boundary arrow always enters Trim mode. Holding an arrow never promotes
-   the gesture into Reorder.
+   its body or either boundary arrow for `0.4 s` lifts that complete item into
+   Reorder mode.
+3. A boundary arrow begins in Trim mode. Moving beyond the `18 pt`
+   pre-activation allowance before `0.4 s` keeps that gesture in Trim;
+   continuing to hold inside the allowance promotes it to Reorder.
 4. A selection sweep selects multiple segments and exposes one horizontal
    `Merge | Overwrite | Delete` menu.
 5. Multi-selected blocks move directly by drag; there is no separate Move
@@ -27,7 +29,8 @@ with priority `Popup > Trim > Reorder > Select`.
 
 ## Gesture limits
 
-`SubtitleSegmentLongPressMergeGesturePolicy` owns:
+`PackagedSubtitleSegmentLongPressPolicy` owns the public values below;
+`SubtitleSegmentLongPressMergeGesturePolicy` is its app forwarding seam:
 
 - activation duration `0.4 s`;
 - maximum pre-activation travel `18 pt`;
@@ -49,9 +52,11 @@ During a gesture:
 - input-to-visible presentation never waits for a later drag, tap, timer,
   document save or diagnostic flush;
 - document, undo and save state commit exactly once on release.
-- a `.none` move, self-snap or same-frame release preserves the current index,
-  ordering and every frame range as a complete no-op; it must not publish a
-  replacement subtitle document, undo entry or save request.
+- returning a moved real or silence item to its original range publishes that
+  original geometry while the finger is still down. Its release, a `.none`
+  move, self-snap or same-frame release preserves the current index, ordering
+  and every frame range as a complete no-op; it must not publish a replacement
+  subtitle document, undo entry or save request.
 - releasing a body Reorder removes its move-mode chrome in the release
   callback. The row then uses only the normal playhead-contained highlight;
   otherwise it returns to normal styling.
@@ -76,13 +81,19 @@ fork or weaken any subtitle-segment behavior.
 
 ## Protected interaction owner and visual contract
 
-`ios/Taption/UX/Release/SubtitleSegmentInteraction/` is the single owner for
-subtitle-segment interaction sessions, live deltas, commit plans,
-overwrite-sweep resolution and visual constants. External surfaces use only
-the lifecycle `begin -> update(frame) -> end -> confirm/cancel`, and the
-document owner applies one completed commit plan. SwiftUI and retained-layer
-renderers must not reimplement opacity, dash pattern, z-order, shared-seam
-ownership or overwrite-target decisions.
+`TaptionCoreEngine/SubtitleEditing/` owns the public UI-free subtitle behavior:
+gesture thresholds and promotion, snapping and ripple calculations,
+silence-inclusive insertion/repacking, return-to-source publication,
+frame-only trim/split/merge, overwrite-sweep state and revision, shared-seam
+ownership, operation lifecycle obligations, outside-dismiss state and
+palette-free highlight roles. `Core/Engine` converts app models;
+`ios/Taption/UX/Release/SubtitleSegmentInteraction/` retains app proposal,
+session, live-delta, commit-plan and visual adapters. UIKit/SwiftUI adapters
+collect input and apply document, Undo and save side effects. External surfaces
+use only the lifecycle
+`begin -> update(frame) -> end -> confirm/cancel`, and the document owner
+applies one completed commit plan. Renderers must not reimplement opacity,
+dash pattern, z-order, shared-seam ownership or overwrite-target decisions.
 
 The visual stack is fixed from back to front:
 
@@ -116,7 +127,12 @@ diamond changes only the shared boundary; the two outer boundaries stay fixed.
 A detached diamond changes only the selected subtitle's corresponding edge.
 
 Silence segments are first-class ordered items. A tap on `+` adds a subtitle;
-a `0.4 s` body hold begins the same fixed-duration Reorder as a real subtitle.
+a `0.4 s` body or boundary-arrow hold begins the same fixed-duration Reorder as
+a real subtitle.
+When the playhead is inside a silence segment, that segment keeps its silence
+fill and `+` while its outline uses the exact active real-subtitle outline
+color. Reorder release or cancellation restores this highlight only when the
+playhead remains inside; otherwise the segment returns to normal styling.
 Leading and trailing silence participate too. Reorder preserves each UUID and
 frame duration, never merges adjacent silence segments, never opens an
 overwrite proposal and persists the resulting silence order in the native
@@ -144,7 +160,9 @@ geometry, not zoom duration.
 - The sorted visible block set is resolved in one linear pass.
 
 Arrow hit targets remain usable at clip/subtitle edges and at the first and last
-visible segments.
+visible segments. A quick arrow move remains Trim. Holding either arrow for the
+shared `0.4 s` threshold inside `18 pt` cancels that transient Trim preview and
+continues the same touch as whole-item Reorder.
 
 ## Snapping
 
@@ -277,11 +295,13 @@ receives a deterministic numeric suffix instead of being overwritten.
 
 Prove on the current representative project that:
 
-- tap, long-press Reorder and quick arrow Trim do not trigger one another;
+- tap, body long-press Reorder and quick arrow Trim do not trigger one another;
+- holding either boundary arrow for `0.4 s` within `18 pt` promotes the same
+  touch from transient Trim to Reorder for real and silence rows;
 - a silence `+` tap adds exactly one subtitle while a `0.4 s` hold starts its
   Reorder, including leading and trailing silence;
-- body Reorder shows one lifted item and shifts every crossed segment before
-  release, while every boundary-arrow gesture remains Trim;
+- Reorder shows one lifted item and shifts every crossed segment before
+  release, including when it began on a boundary arrow;
 - snap, merge, overwrite and delete select the intended segment;
 - an exact one-gap close stays popup-free, while fully covering a real segment
   across that gap opens the three-action proposal before any model deletion;
@@ -299,6 +319,8 @@ Prove on the current representative project that:
   released frame without requiring another input;
 - no-op and self-snap releases at the first, middle, last and gap-adjacent
   positions preserve ordering and all frame ranges;
+- moving away and then returning to the original range restores the original
+  live geometry before release and commits no document, Undo or save change;
 - attached seams draw once, detached seams remain independent, and the selected
   subtitle's two diamonds stay topmost and active through every live delta in
   normal and edit mode;

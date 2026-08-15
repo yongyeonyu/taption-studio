@@ -1343,6 +1343,62 @@ struct SubtitleTimelineRowsTests {
         ))
     }
 
+    @Test func zeroFrameSilenceReorderKeepsItsCollapsedDuration() {
+        let leading = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Leading"
+        )
+        let collapsedSilence = SubtitleTimelineRows.silenceSegment(
+            startFrame: 10,
+            endFrame: 11,
+            fps: 10,
+            index: 2
+        )
+        let trailing = SubtitleSegment(
+            index: 3,
+            start: 1,
+            end: 2,
+            text: "Trailing"
+        )
+        let rows = [leading, collapsedSilence, trailing]
+        let ranges = [
+            leading.id: SubtitleBoundaryFrameRange(
+                startFrame: 0,
+                endFrame: 10
+            ),
+            collapsedSilence.id: SubtitleBoundaryFrameRange(
+                startFrame: 10,
+                endFrame: 10,
+                allowsZeroDuration: true
+            ),
+            trailing.id: SubtitleBoundaryFrameRange(
+                startFrame: 10,
+                endFrame: 20
+            )
+        ]
+
+        let adjustment = SubtitleBoundaryAdjustment.resolvedWholeSegmentReorder(
+            rows: rows,
+            ranges: ranges,
+            movingIndex: 1,
+            destinationIndex: 2
+        )
+
+        #expect(adjustment.didAdjust)
+        #expect(adjustment.rows.map(\.id) == [
+            leading.id,
+            trailing.id,
+            collapsedSilence.id
+        ])
+        #expect(adjustment.changedRanges[collapsedSilence.id] == .init(
+            startFrame: 20,
+            endFrame: 20,
+            allowsZeroDuration: true
+        ))
+    }
+
     @Test func outerSilenceEdgesStayPinnedToMediaBounds() {
         let leading = SubtitleTimelineRows.silenceSegment(startFrame: 0, endFrame: 30, fps: 30, index: 1)
         let middle = SubtitleSegment(index: 2, start: 1, end: 2, text: "A")

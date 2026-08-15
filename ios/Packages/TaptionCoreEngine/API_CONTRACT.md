@@ -59,6 +59,39 @@ performance improvements do not require a version bump.
   carry-over adoption rule and per-role carry-over byte budget across a lane
   host swap. The bounded carry-over store, the raster images and the host
   lifecycle remain in the app.
+- `PackagedSubtitleSegmentLongPressPolicy`,
+  `PackagedSubtitleBoundaryArrowLongPressState` and their direction/edge
+  values: the shared body-or-boundary hold thresholds and the timer-free
+  Trim-to-Reorder promotion lifecycle.
+- `PackagedSubtitleSegmentFrameRange`,
+  `PackagedSubtitleSegmentSplitResult`,
+  `PackagedSubtitleSegmentEditPolicy`,
+  `PackagedSubtitleSegmentReorderResult` and
+  `PackagedSubtitleSegmentReorderPolicy`: frame-native, silence-inclusive
+  trim/split/merge ranges, insertion, whole-row repacking and return-to-source
+  publication decisions.
+  Real subtitle and silence rows retain their caller-owned identity and
+  exact duration, including zero-frame silence; unrepresentable frame
+  arithmetic fails closed without partial ranges. The package never
+  materializes app document values unless the caller explicitly requests the
+  reordered row array.
+- `PackagedSubtitleSegmentOperation`,
+  `PackagedSubtitleSegmentOperationContract` and
+  `PackagedSubtitleSegmentOperationPolicy`: the complete select, trim,
+  reorder, split, merge, overwrite, delete, silence-add and cancel inventory,
+  including visible-update, release-commit, confirmation and silence-support
+  obligations. App adapters execute document, Undo and save effects.
+- `PackagedSubtitleOutsideDismissTouchState` and
+  `PackagedSubtitleSegmentVisualPolicy`: duplicate-safe first-contact outside
+  cancellation and palette-free real/silence highlight-role resolution.
+- `PackagedSubtitleOverwriteSweepRow`, index, state, proposal, resolution,
+  direction, `PackagedSubtitleOverwriteSweepPolicy` and
+  `PackagedSubtitleSegmentSourceRevision`: the sorted-once overwrite lifecycle,
+  incremental crossed-row and seam deltas, end-only proposal and deterministic
+  real-subtitle source revision. Silence rows never become overwrite targets.
+- `PackagedSubtitleBoundaryHandleKey` and
+  `PackagedSubtitleSharedSeamOwnershipPolicy`: one deterministic interactive
+  owner for each attached seam, with selected-segment precedence.
 - `WaveformRetainedPageSettleHoldRule`: retained-page settle-hold arming rule
   and release decision. The per-stream store, the clock and the physical
   interaction gate remain in the app.

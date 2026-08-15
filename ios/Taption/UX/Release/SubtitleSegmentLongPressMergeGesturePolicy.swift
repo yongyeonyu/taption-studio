@@ -2,19 +2,26 @@ import CoreGraphics
 import Foundation
 
 enum SubtitleSegmentLongPressMergeGesturePolicy {
-    static let isEnabled = true
-    static let activationDuration: TimeInterval = 0.4
-    static let maximumTouchTravel: CGFloat = 18
-    static let minimumHorizontalTranslation: CGFloat = 24
+    static let isEnabled =
+        SubtitleSegmentInteractionEngineAdapter.isLongPressEnabled
+    static let activationDuration =
+        SubtitleSegmentInteractionEngineAdapter.longPressActivationDuration
+    static let maximumTouchTravel =
+        SubtitleSegmentInteractionEngineAdapter.maximumLongPressTouchTravel
+    static let minimumHorizontalTranslation =
+        SubtitleSegmentInteractionEngineAdapter.minimumHorizontalMoveTranslation
 
     static func direction(for translationX: CGFloat) -> SubtitleSegmentSelectionActionState.Direction? {
-        if translationX <= -minimumHorizontalTranslation {
+        switch SubtitleSegmentInteractionEngineAdapter.moveDirection(
+            for: translationX
+        ) {
+        case .previous:
             return .previous
-        }
-        if translationX >= minimumHorizontalTranslation {
+        case .next:
             return .next
+        case nil:
+            return nil
         }
-        return nil
     }
 
     static func target(for translationX: CGFloat) -> SubtitleSegmentMergeProposal.Target? {

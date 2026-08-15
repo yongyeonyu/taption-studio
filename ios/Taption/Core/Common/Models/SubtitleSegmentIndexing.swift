@@ -194,39 +194,20 @@ nonisolated enum SubtitleSegmentIndexing {
         countsRightMoveByEndFrame: Bool,
         rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
     ) -> Int {
-        // A terminal sample can snap exactly back to the segment's current
-        // start. That is a no-op, not an instruction to count zero rows and
-        // reinsert the segment at index 0. Returning the current index here
-        // keeps preview and release resolution byte-identical and prevents a
-        // self-snap from repacking the entire prefix of a long subtitle file.
-        guard direction != .none else { return movingIndex }
-        let clampedFrame = max(0, frame)
-        var insertionIndex = 0
-        for (offset, row) in rows.enumerated() where offset != movingIndex {
-            guard includesGapRows || !row.isGap else {
-                continue
+        let adapterDirection: SubtitleSegmentInteractionEngineAdapter.MoveDirection? =
+            switch direction {
+            case .left: .previous
+            case .right: .next
+            case .none: nil
             }
-            guard let range = rangeForSegment(row) else {
-                continue
-            }
-            let isAheadOfCursor = switch direction {
-            case .right:
-                if countsRightMoveByEndFrame {
-                    range.endFrame <= clampedFrame
-                } else if offset == movingIndex + 1 {
-                    range.startFrame <= clampedFrame
-                } else {
-                    range.startFrame < clampedFrame
-                }
-            case .left:
-                range.endFrame <= clampedFrame
-            case .none:
-                // Handled by the no-op guard above.
-                false
-            }
-            guard isAheadOfCursor else { continue }
-            insertionIndex += 1
-        }
-        return min(max(insertionIndex, 0), max(0, rows.count - 1))
+        return SubtitleSegmentInteractionEngineAdapter.insertionIndex(
+            rows: rows,
+            movingIndex: movingIndex,
+            cursorFrame: frame,
+            direction: adapterDirection,
+            includesSilenceRows: includesGapRows,
+            countsRightMoveByEndFrame: countsRightMoveByEndFrame,
+            rangeForSegment: rangeForSegment
+        )
     }
 }

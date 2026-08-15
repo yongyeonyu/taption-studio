@@ -22,16 +22,25 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
         let startFrame = FrameClockSync.frame(for: current.start, fps: normalizedFPS, mode: .floor)
         let endFrame = max(startFrame + 1, FrameClockSync.frame(for: current.end, fps: normalizedFPS, mode: .ceil))
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
-        guard endFrame - startFrame >= minimumFrames * 2 else {
+        guard let split = SubtitleSegmentInteractionEngineAdapter.splitRange(
+            SubtitleBoundaryFrameRange(
+                startFrame: startFrame,
+                endFrame: endFrame
+            ),
+            at: preview.splitFrame,
+            minimumSideFrames: minimumFrames
+        ) else {
             return subtitles
         }
 
-        let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, preview.splitFrame))
         let left = SubtitleSegment(
             id: current.id,
             index: current.index,
             start: FrameClockSync.time(for: startFrame, fps: normalizedFPS),
-            end: FrameClockSync.time(for: splitFrame, fps: normalizedFPS),
+            end: FrameClockSync.time(
+                for: split.leading.endFrame,
+                fps: normalizedFPS
+            ),
             text: preview.leftText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
@@ -42,7 +51,10 @@ nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
         let right = SubtitleSegment(
             id: preview.previewRightSegmentID,
             index: current.index + 1,
-            start: FrameClockSync.time(for: splitFrame, fps: normalizedFPS),
+            start: FrameClockSync.time(
+                for: split.trailing.startFrame,
+                fps: normalizedFPS
+            ),
             end: FrameClockSync.time(for: endFrame, fps: normalizedFPS),
             text: preview.rightText,
             speaker: current.speaker,
