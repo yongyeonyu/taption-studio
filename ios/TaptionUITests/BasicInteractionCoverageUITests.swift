@@ -1191,7 +1191,10 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     func testPhysicalZoomStageDragsKeepFrameSyncAcrossZoomLevels() throws {
         let app = launchFixture()
         waitForEditorReady(app)
-        ensureForwardHeadroom(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.5)
+        if let pair = playheadFramePair(app) {
+            XCTAssertGreaterThan(pair.current, 300, "Harness precondition unmet — no backward drag headroom")
+        }
 
         let trackpad = trackpadElement(app)
         let fitButton = app.descendants(matching: .any)["button.trackpad.fit_timeline"].firstMatch

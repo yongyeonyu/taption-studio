@@ -3,9 +3,22 @@ import UIKit
 
 nonisolated enum TimelineViewportNavigationRecognizerPolicy {
     static let minimumPanTouches = 1
-    static let maximumPanTouches = 2
+    // Two direct touches belong exclusively to pinch. Allowing the viewport
+    // pan recognizer to keep both touches makes an inward pinch publish a
+    // simultaneous scrub and can rematerialize the just-committed zoom from a
+    // stale pre-pinch layout.
+    static let maximumPanTouches = 1
     static func allowsHorizontalPan(velocity: CGPoint) -> Bool {
         abs(velocity.x) >= abs(velocity.y)
+    }
+}
+
+nonisolated enum TimelineViewportDirectTouchOwnershipPolicy {
+    static func becomesMultitouch(
+        trackedTouchCount: Int,
+        incomingTouchCount: Int
+    ) -> Bool {
+        max(0, trackedTouchCount) + max(0, incomingTouchCount) > 1
     }
 }
 

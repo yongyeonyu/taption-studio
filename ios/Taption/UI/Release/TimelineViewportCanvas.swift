@@ -2442,6 +2442,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var isAwaitingAxisArbitration = false
         private var arbitrationStartPoint: CGPoint?
         private var fixedCenterScrubAnchor: (frame: Int, x: CGFloat)?
+        private var scrubOriginFrame: Int?
 
         func tearDown() {
             if hasActiveTouch {
@@ -2458,6 +2459,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             isAwaitingAxisArbitration = false
             arbitrationStartPoint = nil
             fixedCenterScrubAnchor = nil
+            scrubOriginFrame = nil
             onUserNavigationStarted = {}
             onScrubFrame = nil
             onScrubFrameWithLayout = nil
@@ -2479,6 +2481,10 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 awaitingPlayheadLongPress = shouldStartPlayheadLongPress(at: location)
                 longPressOrigin = location
                 fixedCenterScrubAnchor = fixedCenterScrubAnchorIfNeeded(startLocation: location)
+                scrubOriginFrame = FrameClockSync.clampedFrame(
+                    layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames),
+                    totalFrames: max(1, totalFrames)
+                )
                 let targetFrame = targetFrame(at: location)
 
                 let touchOnPlayhead = abs(location.x - playheadScreenX) <= Self.playheadLongPressXTolerance
@@ -2575,6 +2581,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 awaitingPlayheadLongPress = false
                 longPressOrigin = nil
                 fixedCenterScrubAnchor = nil
+                scrubOriginFrame = nil
             case .cancelled:
                 guard hasActiveTouch else { return }
                 PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
@@ -2593,6 +2600,25 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 awaitingPlayheadLongPress = false
                 longPressOrigin = nil
                 fixedCenterScrubAnchor = nil
+                scrubOriginFrame = nil
+            case .multitouchClaimed:
+                guard hasActiveTouch else { return }
+                PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
+                if isScrubbing, let scrubOriginFrame {
+                    onScrubFrameWithLayout?(layout, scrubOriginFrame, true)
+                    onScrubFrame?(scrubOriginFrame, true)
+                }
+                isAwaitingAxisArbitration = false
+                arbitrationStartPoint = nil
+                onScrubSelectionChanged(false)
+                hasActiveTouch = false
+                cancelPendingPlayheadLongPress()
+                isScrubbing = false
+                didTriggerPlayheadLongPress = false
+                awaitingPlayheadLongPress = false
+                longPressOrigin = nil
+                fixedCenterScrubAnchor = nil
+                self.scrubOriginFrame = nil
             }
         }
 
@@ -2690,6 +2716,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             case moved
             case ended
             case cancelled
+            case multitouchClaimed
         }
 
         var onTouchPhaseChanged: ((TouchPhase, CGPoint) -> Void)?
@@ -2699,6 +2726,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var lastExclusionLayoutSignature = ""
         private var lastExcludedPoint = CGPoint(x: -.greatestFiniteMagnitude, y: -.greatestFiniteMagnitude)
         private var lastExcludedPointLogUptime: TimeInterval = 0
+        private var suppressesScrubUntilAllTouchesEnd = false
 
         // The record of what `.began` forwarded, and the only thing the terminal
         // phases may consult. Admissibility is decided once, at `.began`: the
@@ -2711,6 +2739,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             super.init(frame: frame)
             isOpaque = false
             backgroundColor = .clear
+            isMultipleTouchEnabled = true
         }
 
         @available(*, unavailable)
@@ -2797,6 +2826,21 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             PencilInputPolicy.noteTouches(touches)
             let admitted = PencilInputPolicy.admissible(touches)
             guard let point = admitted.first?.location(in: self) else { return }
+            if TimelineViewportDirectTouchOwnershipPolicy.becomesMultitouch(
+                trackedTouchCount: trackedTouches.count,
+                incomingTouchCount: admitted.count
+            ) {
+                trackedTouches.formUnion(admitted)
+                if !suppressesScrubUntilAllTouchesEnd {
+                    suppressesScrubUntilAllTouchesEnd = true
+                    onTouchPhaseChanged?(.multitouchClaimed, point)
+                }
+                return
+            }
+            guard !suppressesScrubUntilAllTouchesEnd else {
+                trackedTouches.formUnion(admitted)
+                return
+            }
             trackedTouches.formUnion(admitted)
             // DIAG (clip-trim scrub-capture): this overlay only reaches touchesBegan
             // for touches it CAPTURED for scrub — i.e. touches point(inside:) did NOT
@@ -2827,6 +2871,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard !suppressesScrubUntilAllTouchesEnd else { return }
             // Tracked-ness, not the policy, decides moves: admissibility was
             // decided once at .began. Re-asking here froze a finger scrub the
             // instant a Pencil touch elsewhere armed the policy mid-drag.
@@ -2852,6 +2897,12 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             let terminating = touches.intersection(trackedTouches)
             guard !terminating.isEmpty else { return }
             trackedTouches.subtract(terminating)
+            if suppressesScrubUntilAllTouchesEnd {
+                if trackedTouches.isEmpty {
+                    suppressesScrubUntilAllTouchesEnd = false
+                }
+                return
+            }
             onTouchPhaseChanged?(phase, terminating.first?.location(in: self) ?? .zero)
         }
 
