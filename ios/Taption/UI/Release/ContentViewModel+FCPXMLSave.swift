@@ -156,7 +156,7 @@ extension ContentViewModel {
             // subtitle/clip indexes instead of re-projecting every segment/clip.
             saveProjectTimelineFrameSidecarsIfPossible(
                 result: result,
-                savedSubtitles: subtitles,
+                savedSubtitles: timelineSubtitles,
                 fps: videoState.normalizedFPS
             )
             // Source-subtitle structure: a newly minted bundle opts in; the

@@ -44,6 +44,51 @@ struct SubtitleFrameTrackGestureManagerTests {
         }
     }
 
+    @Test func realSubtitleReorderPublishesCrossedSilenceReplacementImmediately() throws {
+        let moving = SubtitleSegment(index: 1, start: 0, end: 1, text: "Moving")
+        let gap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 30,
+            endFrame: 60,
+            fps: 30,
+            index: 2
+        )
+        let next = SubtitleSegment(index: 3, start: 2, end: 3, text: "Next")
+        let source = [moving, gap, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-live-replacement.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let probe = LivePresentationProbe()
+        coordinator.register(probe)
+        manager.configureLivePresentationCoordinator(coordinator)
+
+        manager.beginSegmentMove(
+            segmentID: moving.id,
+            subtitles: source,
+            videoState: videoState
+        )
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 60,
+            subtitles: source,
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        let packet = try #require(probe.livePackets.last)
+        #expect(packet.frameRanges[gap.id] != nil)
+        #expect(packet.wholeSegmentMoveReplacementSegmentIDs.contains(gap.id))
+        #expect(manager.liveWholeSegmentMoveReplacementSegmentIDs.contains(gap.id))
+    }
+
     @Test func bodyLongPressImmediatelyOwnsOneExclusiveReorderPreview() throws {
         let previous = SubtitleSegment(
             index: 1,
@@ -1543,7 +1588,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 121)
     }
 
-    @Test func segmentMoveKeepsRightSideGapOutOfInsertionCursor() {
+    @Test func segmentMoveMovesCrossedRightSideGapWithInsertionCursor() {
         let manager = SubtitleFrameTrackGestureManager()
         let leadingSubtitle = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Leading")
         let moving = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Moving")
@@ -1578,7 +1623,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         let previewRanges = manager.boundaryDragPreviewFrameRanges ?? [:]
-        #expect(previewRanges[gap.id] == nil)
+        #expect(previewRanges[gap.id] == SubtitleBoundaryFrameRange(startFrame: 60, endFrame: 120))
         #expect(manager.dragPreviewSourceFrameRanges?[gap.id]?.startFrame == 90)
         #expect(previewRanges[moving.id]?.startFrame == 91)
         #expect(manager.segmentMoveSuppressesGapCandidateAttachment)

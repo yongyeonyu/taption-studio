@@ -5,13 +5,47 @@ struct SubtitleBoundaryDragSession: Equatable, Sendable {
     let edge: SubtitleBoundaryEdge
     let behavior: SubtitleBoundaryDragBehavior
     let originalSubtitles: [SubtitleSegment]
+    /// Canonical document at gesture begin. `originalSubtitles` may also
+    /// contain timeline-materialized silence rows so a silence handle can use
+    /// the same frame-native policy as a real subtitle without widening the
+    /// undo baseline.
+    let canonicalSubtitles: [SubtitleSegment]
     let dragContext: SubtitleBoundaryDragContext
+
+    init(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        originalSubtitles: [SubtitleSegment],
+        canonicalSubtitles: [SubtitleSegment]? = nil,
+        dragContext: SubtitleBoundaryDragContext
+    ) {
+        self.segmentID = segmentID
+        self.edge = edge
+        self.behavior = behavior
+        self.originalSubtitles = originalSubtitles
+        self.canonicalSubtitles = canonicalSubtitles ?? originalSubtitles
+        self.dragContext = dragContext
+    }
 }
 
 struct SubtitleSegmentMoveSession: Equatable, Sendable {
     let segmentID: UUID
     let originalSubtitles: [SubtitleSegment]
+    let canonicalSubtitles: [SubtitleSegment]
     let moveContext: SubtitleBoundaryDragContext
+
+    init(
+        segmentID: UUID,
+        originalSubtitles: [SubtitleSegment],
+        canonicalSubtitles: [SubtitleSegment]? = nil,
+        moveContext: SubtitleBoundaryDragContext
+    ) {
+        self.segmentID = segmentID
+        self.originalSubtitles = originalSubtitles
+        self.canonicalSubtitles = canonicalSubtitles ?? originalSubtitles
+        self.moveContext = moveContext
+    }
 }
 
 struct SubtitleSelectionMoveSession: Equatable, Sendable {
@@ -290,12 +324,10 @@ enum SubtitleBoundaryAdjustment {
         return canEnterWholeSegmentMove(segment: segment)
     }
 
-    /// O(1) render-path form. Eligibility depends only on the row itself:
-    /// every real subtitle may move and generated silence rows may not.
+    /// O(1) render-path form. Every displayed timeline row is a first-class
+    /// fixed-duration move target, including persisted or generated silence.
     static func canEnterWholeSegmentMove(segment: SubtitleSegment) -> Bool {
-        // Product contract: long-pressing any real subtitle body or arrow
-        // enters fixed-duration whole-segment move. Gap rows stay excluded.
-        !segment.isGap
+        segment.end > segment.start
     }
 
     nonisolated static func frameRanges(
@@ -626,7 +658,7 @@ struct ResolvedFrameAdjustment {
         for segmentID in deletedIDs {
             materialized.removeValue(forKey: segmentID)
         }
-        for (segmentID, range) in changedRanges {
+        for (segmentID, range) in changedRanges where !deletedIDs.contains(segmentID) {
             materialized[segmentID] = range
         }
         return materialized

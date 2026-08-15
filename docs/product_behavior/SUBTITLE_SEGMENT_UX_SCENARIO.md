@@ -93,13 +93,14 @@ The visual stack is fixed from back to front:
 5. diamonds and active arrows.
 
 Independent Reorder hides the stale canonical pixels for the moving subtitle
-and every crossed subtitle whose frame range changes. It then shows exactly one
-`100%`-opaque live replacement per changed subtitle. Only the subtitle under
-the finger uses black fill, white current subtitle text and a solid red
-outline. Every crossed subtitle keeps its existing fill, text, speaker and
-selection styling at its new geometry. Old-position bodies, duplicate text,
-secondary outlines on the moving item and extended boundary guide lines are
-absent. Every crossed subtitle moves to its new slot in the same input callback.
+or silence segment and every crossed real or silence segment whose frame range
+changes. It then shows exactly one `100%`-opaque live replacement per changed
+item. Only the item under the finger uses black fill and a solid red outline,
+with white current subtitle text or the silence segment's existing `+`; it also
+keeps both teal move arrows. Every crossed item keeps its existing styling at
+its new geometry. Old-position bodies, duplicate text, secondary outlines on
+the moving item and extended boundary guide lines are absent. Every crossed
+item moves to its new slot in the same input callback.
 Cancelling removes the live replacements and restores the complete canonical
 A/B/C order in that callback; release
 publishes the final delta, commits once and exposes the committed order before
@@ -113,6 +114,22 @@ applicable; otherwise the earlier subtitle owns it. The seam is drawn and hit
 tested once, so adjacent blocks never create a doubled boundary. Moving its
 diamond changes only the shared boundary; the two outer boundaries stay fixed.
 A detached diamond changes only the selected subtitle's corresponding edge.
+
+Silence segments are first-class ordered items. A tap on `+` adds a subtitle;
+a `0.4 s` body hold begins the same fixed-duration Reorder as a real subtitle.
+Leading and trailing silence participate too. Reorder preserves each UUID and
+frame duration, never merges adjacent silence segments, never opens an
+overwrite proposal and persists the resulting silence order in the native
+project frame sidecar. SRT contains only real cues at their resulting times.
+
+A silence segment exposes both boundary arrows. Its outer leading edge is fixed
+at frame zero and its outer trailing edge is fixed at the video end. Moving an
+internal left edge ripples the complete earlier row set; moving an internal
+right edge ripples the complete later row set. Every real subtitle duration is
+preserved. A shared seam between adjacent silence segments redistributes their
+durations without changing their combined span or UUIDs. Reducing one silence
+segment to zero frames deletes it in the same release transaction, and one Undo
+restores it.
 
 ## Boundary arrows
 
@@ -164,7 +181,8 @@ product change and focused tests.
   exposes `Merge | Overwrite | Delete`. The model must not remove or overwrite
   that real subtitle before the user chooses an action.
 - Reorder never creates an overwrite proposal and never deletes a crossed
-  subtitle. It only changes independent item order and exact frame ranges.
+  real or silence item. It only changes independent item order and exact frame
+  ranges.
 - Releasing a boundary operation never deletes automatically. Any resulting
   overwrite confirmation keeps the dragged subtitle and applies covered
   changes in one transaction; Cancel restores the complete source presentation.
@@ -190,9 +208,10 @@ tests.
 ## Multi-selection and overlap
 
 - Selection movement preserves each selected segment's duration.
-- Drop reorders by exact frame. After a committed move, every subtitle whose
-  start or end differs from the saved baseline receives the warning-yellow
-  timing accent on each visible time tag.
+- Drop reorders by exact frame. After a committed move, every real or silence
+  segment whose start or end differs from the saved baseline receives the
+  warning-yellow timing accent on each visible time tag. Successful project or
+  SRT save clears both real and silence timing accents.
 - The action popup always retains three slots in one row.
 - Overlap-error chrome is dimmed when unselected and full-strength when
   selected.
@@ -259,6 +278,8 @@ receives a deterministic numeric suffix instead of being overwritten.
 Prove on the current representative project that:
 
 - tap, long-press Reorder and quick arrow Trim do not trigger one another;
+- a silence `+` tap adds exactly one subtitle while a `0.4 s` hold starts its
+  Reorder, including leading and trailing silence;
 - body Reorder shows one lifted item and shifts every crossed segment before
   release, while every boundary-arrow gesture remains Trim;
 - snap, merge, overwrite and delete select the intended segment;
@@ -266,6 +287,14 @@ Prove on the current representative project that:
   across that gap opens the three-action proposal before any model deletion;
 - first/last arrows remain visible and touchable;
 - multi-selection moves exact frames without changing duration;
+- real-over-silence, silence-over-real and silence-over-silence Reorder preserve
+  every UUID and duration, move every crossed item during preview and leave no
+  canonical body or subtitle-text residue;
+- silence left/right ripple preserves every real subtitle duration, adjacent
+  silence seam movement preserves the combined span, outer edges remain fixed,
+  and a zero-frame release deletes once and is restored by one Undo;
+- save/reopen restores silence UUID, order and frame range while SRT readback
+  contains only the real cue timings;
 - a boundary-length change is visible during the drag and remains at the
   released frame without requiring another input;
 - no-op and self-snap releases at the first, middle, last and gap-adjacent

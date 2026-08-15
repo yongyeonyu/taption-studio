@@ -5608,7 +5608,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
             let showsArrows =
                 showsBoundaryArrows
-                && !isGap
                 && SubtitleSegmentArrowVisibilityPolicy.showsArrows(
                     segmentWidth: rect.width,
                     arrowWidth: config.arrowWidth,
@@ -5938,7 +5937,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rect: CGRect,
             config: TimelineSegmentSurfaceLayerConfig
         ) {
-            let isVisible = kind != .none && !isGap
+            let isVisible = kind != .none
             let showsExtendedBoundaryLines = isVisible && kind != .segmentReorder
             livePreviewOutlineLayer.isHidden = !isVisible
             livePreviewStartBoundaryLayer.isHidden = !showsExtendedBoundaryLines
@@ -6025,7 +6024,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 min(SubtitleSegmentVisualContract.sharpSegmentOpacity, bodyContentOpacity)
             )
             appliedBodyContentOpacity = clampedBodyContentOpacity
-            let fillColor = if liveMoveStyle && !isGap {
+            let fillColor = if liveMoveStyle {
                 UIColor.black
             } else {
                 isGap

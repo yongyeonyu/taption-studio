@@ -3,6 +3,228 @@ import Foundation
 extension SubtitleBoundaryAdjustment {
     private static let gapAttachMagnetThresholdFrames = 5
 
+    /// A silence row is a first-class frame interval. Dragging one edge changes
+    /// that interval and ripples the complete prefix/suffix rigidly, preserving
+    /// every real subtitle duration. Adjacent silence rows share the seam and
+    /// redistribute only their combined span. No overwrite/merge policy enters
+    /// this route.
+    static func resolvedSilenceBoundaryAdjustment(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        index: Int,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        totalFrames: Int
+    ) -> ResolvedFrameAdjustment {
+        guard rows.indices.contains(index),
+              rows[index].isGap,
+              let currentRange = ranges[rows[index].id] else {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+        let resolvedTotalFrames = max(1, totalFrames)
+
+        // The outside edge of a leading/trailing silence row is the media
+        // boundary and cannot move.
+        if edge == .start, currentRange.startFrame == 0 {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+        if edge == .end, currentRange.endFrame == resolvedTotalFrames {
+            return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
+        switch edge {
+        case .start:
+            if index > 0,
+               rows[index - 1].isGap,
+               let previousRange = ranges[rows[index - 1].id],
+               previousRange.endFrame == currentRange.startFrame {
+                let seam = min(
+                    max(targetFrame, previousRange.startFrame),
+                    currentRange.endFrame
+                )
+                assignSilenceRange(
+                    segmentID: rows[index - 1].id,
+                    startFrame: previousRange.startFrame,
+                    endFrame: seam,
+                    delta: &delta
+                )
+                assignSilenceRange(
+                    segmentID: rows[index].id,
+                    startFrame: seam,
+                    endFrame: currentRange.endFrame,
+                    delta: &delta
+                )
+            } else {
+                let earliestPrefixStart = rows[..<index].compactMap {
+                    ranges[$0.id]?.startFrame
+                }.min() ?? 0
+                let pinnedLeadingGapID: UUID? = rows[..<index].first.flatMap { row in
+                    guard row.isGap,
+                          ranges[row.id]?.startFrame == 0 else { return nil }
+                    return row.id
+                }
+                let minimumDelta: Int
+                if let pinnedLeadingGapID,
+                   let pinnedRange = ranges[pinnedLeadingGapID] {
+                    // Ripple every earlier row, but let the leading silence
+                    // absorb the overflow so its outside edge stays at frame 0.
+                    minimumDelta = -pinnedRange.endFrame
+                } else {
+                    minimumDelta = -earliestPrefixStart
+                }
+                let requestedDelta = min(targetFrame, currentRange.endFrame)
+                    - currentRange.startFrame
+                let frameDelta = max(requestedDelta, minimumDelta)
+                let resolvedStartFrame = currentRange.startFrame + frameDelta
+                for row in rows[..<index] {
+                    guard let range = ranges[row.id] else { continue }
+                    if row.id == pinnedLeadingGapID {
+                        assignSilenceRange(
+                            segmentID: row.id,
+                            startFrame: 0,
+                            endFrame: range.endFrame + frameDelta,
+                            delta: &delta
+                        )
+                    } else {
+                        delta[row.id] = SubtitleBoundaryFrameRange(
+                            startFrame: range.startFrame + frameDelta,
+                            endFrame: range.endFrame + frameDelta
+                        )
+                    }
+                }
+                assignSilenceRange(
+                    segmentID: rows[index].id,
+                    startFrame: resolvedStartFrame,
+                    endFrame: currentRange.endFrame,
+                    delta: &delta
+                )
+            }
+
+        case .end:
+            if index + 1 < rows.count,
+               rows[index + 1].isGap,
+               let nextRange = ranges[rows[index + 1].id],
+               nextRange.startFrame == currentRange.endFrame {
+                let seam = min(
+                    max(targetFrame, currentRange.startFrame),
+                    nextRange.endFrame
+                )
+                assignSilenceRange(
+                    segmentID: rows[index].id,
+                    startFrame: currentRange.startFrame,
+                    endFrame: seam,
+                    delta: &delta
+                )
+                assignSilenceRange(
+                    segmentID: rows[index + 1].id,
+                    startFrame: seam,
+                    endFrame: nextRange.endFrame,
+                    delta: &delta
+                )
+            } else {
+                let latestSuffixEnd: Int
+                if index + 1 < rows.count {
+                    latestSuffixEnd = rows[(index + 1)...].compactMap {
+                        ranges[$0.id]?.endFrame
+                    }.max() ?? currentRange.endFrame
+                } else {
+                    latestSuffixEnd = currentRange.endFrame
+                }
+                let pinnedTrailingGapID: UUID? = index + 1 < rows.count
+                    ? rows[(index + 1)...].last.flatMap { row in
+                        guard row.isGap,
+                              ranges[row.id]?.endFrame == resolvedTotalFrames else {
+                            return nil
+                        }
+                        return row.id
+                    }
+                    : nil
+                let maximumDelta: Int
+                if let pinnedTrailingGapID,
+                   let pinnedRange = ranges[pinnedTrailingGapID] {
+                    // Mirror the leading rule: the trailing silence absorbs
+                    // the ripple while its outside edge stays at media end.
+                    maximumDelta = resolvedTotalFrames - pinnedRange.startFrame
+                } else {
+                    maximumDelta = resolvedTotalFrames - latestSuffixEnd
+                }
+                let requestedDelta = max(targetFrame, currentRange.startFrame)
+                    - currentRange.endFrame
+                let frameDelta = min(requestedDelta, maximumDelta)
+                let resolvedEndFrame = currentRange.endFrame + frameDelta
+                assignSilenceRange(
+                    segmentID: rows[index].id,
+                    startFrame: currentRange.startFrame,
+                    endFrame: resolvedEndFrame,
+                    delta: &delta
+                )
+                if index + 1 < rows.count {
+                    for row in rows[(index + 1)...] {
+                        guard let range = ranges[row.id] else { continue }
+                        if row.id == pinnedTrailingGapID {
+                            assignSilenceRange(
+                                segmentID: row.id,
+                                startFrame: range.startFrame + frameDelta,
+                                endFrame: resolvedTotalFrames,
+                                delta: &delta
+                            )
+                        } else {
+                            delta[row.id] = SubtitleBoundaryFrameRange(
+                                startFrame: range.startFrame + frameDelta,
+                                endFrame: range.endFrame + frameDelta
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        var previewRanges = delta.changedRanges
+        for deletedID in delta.deletedIDs {
+            let collapseFrame: Int
+            if deletedID == rows[index].id {
+                collapseFrame = edge == .start
+                    ? currentRange.endFrame
+                    : currentRange.startFrame
+            } else if edge == .start {
+                collapseFrame = ranges[deletedID]?.startFrame
+                    ?? currentRange.startFrame
+            } else {
+                collapseFrame = ranges[deletedID]?.endFrame
+                    ?? currentRange.endFrame
+            }
+            previewRanges[deletedID] = SubtitleBoundaryFrameRange(
+                startFrame: collapseFrame,
+                endFrame: collapseFrame,
+                allowsZeroDuration: true
+            )
+        }
+        return ResolvedFrameAdjustment(
+            rows: rows,
+            baseRanges: ranges,
+            changedRanges: previewRanges,
+            deletedIDs: delta.deletedIDs,
+            didAdjust: delta.didAdjust
+        )
+    }
+
+    private static func assignSilenceRange(
+        segmentID: UUID,
+        startFrame: Int,
+        endFrame: Int,
+        delta: inout SubtitleBoundaryFrameRangeDelta
+    ) {
+        if endFrame <= startFrame {
+            delta[segmentID] = nil
+        } else {
+            delta[segmentID] = SubtitleBoundaryFrameRange(
+                startFrame: startFrame,
+                endFrame: endFrame
+            )
+        }
+    }
+
     private static func gapClosingAttachmentAllowed(
         requestedFrame: Int,
         attachmentFrame: Int,

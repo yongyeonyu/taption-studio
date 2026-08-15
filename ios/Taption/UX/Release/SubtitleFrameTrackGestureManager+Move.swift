@@ -37,7 +37,6 @@ extension SubtitleFrameTrackGestureManager {
         segmentMoveVisibleSegmentIDs = Set(
             (segmentMoveContext?.rows ?? subtitles)
                 .lazy
-                .filter { !$0.isGap }
                 .map(\.id)
         )
         segmentMoveSourceSessionRevision &+= 1
@@ -430,12 +429,11 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep,
             materializeReorderedRows: false
         )
-        // Silence rows participate in document packing, but never own a
-        // visible subtitle tile. Keep their model mutation out of the live
-        // subtitle surface so a rightward move cannot paint a phantom gap
-        // segment under the dragged caption.
+        // Every crossed row owns visible geometry, including silence. Publish
+        // the complete sparse replacement set so neither a stale gap body nor
+        // stale subtitle text can remain at its canonical position.
         let visibleSegmentIDs = segmentMoveVisibleSegmentIDs.isEmpty
-            ? Set(sourceRows.lazy.filter { !$0.isGap }.map(\.id))
+            ? Set(sourceRows.lazy.map(\.id))
             : segmentMoveVisibleSegmentIDs
         var movedFrameRanges = finishedMove.changedRanges.filter {
             visibleSegmentIDs.contains($0.key)

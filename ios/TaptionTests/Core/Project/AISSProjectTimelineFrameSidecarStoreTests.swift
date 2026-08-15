@@ -613,6 +613,37 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
             hydrated: hydrated, canonicalSubtitles: canonicalSubtitles,
             canonicalClips: canonicalClips, fps: fps
         ))
+        let persistedGap = Store.SubtitleFrameRecord(
+            id: UUID().uuidString,
+            index: 99,
+            startFrame: 90,
+            endFrame: 107,
+            text: "",
+            speaker: nil,
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+        let hydratedWithGap = AISSProjectTimelineFrameSidecarStore.Hydrated(
+            manifest: Store.Manifest(
+                schema: Store.schema, subtitleRole: Store.subtitleRole, clipRole: Store.clipRole,
+                projectIdentity: "p", saveGeneration: 1, fps: Self.ntscRate, totalFrames: 1000,
+                canonicalFCPXMLSHA256: "", canonicalFCPXMLByteSize: 0,
+                canonicalSRTSHA256: "", canonicalSRTByteSize: 0,
+                subtitleSidecarSHA256: "", subtitleSidecarByteSize: 0, subtitleRecordCount: 4,
+                clipSidecarSHA256: "", clipSidecarByteSize: 0, clipRecordCount: 2
+            ),
+            subtitles: [subtitleRecords[0], persistedGap]
+                + Array(subtitleRecords.dropFirst()),
+            clips: clipRecords
+        )
+        // Native silence rows are extra sidecar truth; canonical SRT/FCPXML
+        // still pairs against the real cue records only.
+        #expect(ContentViewModel.timelineFrameSidecarLinesUpWithCanonical(
+            hydrated: hydratedWithGap,
+            canonicalSubtitles: canonicalSubtitles,
+            canonicalClips: canonicalClips,
+            fps: fps
+        ))
         // A count mismatch (partial trust forbidden) does not.
         #expect(!ContentViewModel.timelineFrameSidecarLinesUpWithCanonical(
             hydrated: hydrated, canonicalSubtitles: Array(canonicalSubtitles.dropLast()),

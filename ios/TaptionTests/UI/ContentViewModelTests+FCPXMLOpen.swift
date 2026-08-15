@@ -956,7 +956,8 @@ extension ContentViewModelTests {
         subtitles: [SubtitleSegment],
         selectedClipIndex: Int,
         playheadFrame: Int,
-        markers: [AISSProjectMarker] = []
+        markers: [AISSProjectMarker] = [],
+        persistedSidecarSubtitles: [SubtitleSegment]? = nil
     ) throws -> (url: URL, expected: FrameSidecarOpenExpectation) {
         func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
         func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
@@ -997,8 +998,10 @@ extension ContentViewModelTests {
         // Ground truth via the canonical slow path (no frame sidecar exists yet).
         let expectedModel = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
         expectedModel.loadFCPXMLProject(from: projectURL)
+        let frameSidecarSubtitles = persistedSidecarSubtitles
+            ?? expectedModel.subtitles
         let expected = FrameSidecarOpenExpectation(
-            subtitles: expectedModel.subtitles,
+            subtitles: frameSidecarSubtitles,
             clips: expectedModel.nleTimelineClips,
             totalFrames: expectedModel.videoState.totalFrames,
             fps: expectedModel.videoState.fps,
@@ -1016,7 +1019,7 @@ extension ContentViewModelTests {
         let rate = FrameTimeQuantizer.rate(for: expected.fps)
         let saved = AISSProjectTimelineFrameSidecarStore.save(
             subtitleRecords: ContentViewModel.timelineSubtitleFrameRecords(
-                from: expected.subtitles, fps: expected.fps
+                from: frameSidecarSubtitles, fps: expected.fps
             ),
             clipRecords: ContentViewModel.timelineClipFrameRecords(from: expected.clips),
             fps: AISSProjectTimelineFrameSidecarStore.RationalRate(
@@ -1137,6 +1140,100 @@ extension ContentViewModelTests {
         let second = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
         second.loadFCPXMLProject(from: url)
         #expect(second.subtitles.map(\.id) == first.subtitles.map(\.id))
+    }
+
+    @Test func fcpxmlFastPathRestoresAdjacentSilenceIdentityOrderAndFrames() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathSilence-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("silence_source.mov")
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let first = SubtitleSegment(
+            index: 1,
+            start: atFrame(0),
+            end: atFrame(20),
+            text: "First"
+        )
+        let firstGap = SubtitleSegment(
+            id: UUID(),
+            index: 2,
+            start: atFrame(20),
+            end: atFrame(30),
+            text: "",
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+        let secondGap = SubtitleSegment(
+            id: UUID(),
+            index: 3,
+            start: atFrame(30),
+            end: atFrame(45),
+            text: "",
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+        let second = SubtitleSegment(
+            index: 4,
+            start: atFrame(45),
+            end: atFrame(60),
+            text: "Second"
+        )
+        let persistedRows = [first, firstGap, secondGap, second]
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir,
+            videoURL: videoURL,
+            clipCount: 1,
+            framesPerClip: 90,
+            subtitles: persistedRows,
+            selectedClipIndex: 0,
+            playheadFrame: 0,
+            persistedSidecarSubtitles: persistedRows
+        )
+
+        let canonicalSRT = try String(
+            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: url),
+            encoding: .utf8
+        )
+        let canonicalCues = SRTParser.parse(canonicalSRT)
+        #expect(canonicalCues.map(\.text) == ["First", "Second"])
+        #expect(abs(canonicalCues[0].start - first.start) < 0.001)
+        #expect(abs(canonicalCues[0].end - first.end) < 0.001)
+        #expect(abs(canonicalCues[1].start - second.start) < 0.001)
+        #expect(abs(canonicalCues[1].end - second.end) < 0.001)
+
+        let slowHydrationModel = ContentViewModel(
+            previewMode: false,
+            automationLogger: { _, _ in }
+        )
+        slowHydrationModel.subtitles = [first, second]
+        slowHydrationModel.resetSubtitleSaveBaseline()
+        #expect(slowHydrationModel.hydrateProjectTimelineFrameSidecarsIfPossible(
+            url: url,
+            canonicalSubtitles: [first, second],
+            canonicalClips: expected.clips,
+            fps: expected.fps
+        ))
+        #expect(slowHydrationModel.subtitles.filter(\.isGap).map(\.id) == [
+            firstGap.id,
+            secondGap.id,
+        ])
+        #expect(slowHydrationModel.unsavedSubtitleChanges == .empty)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadFCPXMLProject(from: url)
+
+        #expect(model.fcpxmlOpenParseInvocations == 0)
+        #expect(model.subtitles.map(\.id) == expected.subtitles.map(\.id))
+        #expect(model.subtitles.filter(\.isGap).map(\.id) == [firstGap.id, secondGap.id])
+        #expect(model.unsavedSubtitleChanges == .empty)
+        #expect(model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: model.videoState.normalizedFPS)
+        } == expected.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: expected.fps)
+        })
     }
 
     /// The fast path installs the FrameClockSegmentIndex (inside `timelineCache`),

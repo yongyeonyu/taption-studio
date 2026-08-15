@@ -94,10 +94,9 @@ struct TimelineLaneSilenceAddHitTargetTests {
                 == false)
     }
 
-    /// Gap blocks must NOT be draggable/movable: no move preview, no selection
-    /// band following, no chrome ghost. The overlay exposes exactly one
-    /// document action, and pan is the only other thing it can emit.
-    @Test func GapTouchNeverEmitsAnythingButAddOrLanePan() {
+    /// A quick body press remains a no-op; movement begins only when the shared
+    /// 0.4-second long-press recognizer activates.
+    @Test func QuickGapBodyPressDoesNotMoveOrAdd() {
         let fixture = LaneOverlayFixture()
 
         // Border press, released in place.
@@ -109,6 +108,7 @@ struct TimelineLaneSilenceAddHitTargetTests {
 
         #expect(fixture.addedTargets.isEmpty)
         #expect(fixture.panEvents.isEmpty)
+        #expect(fixture.moveEvents.isEmpty)
     }
 
     /// A border drag is inert for the SEGMENT and a pan for the LANE: the
@@ -129,17 +129,22 @@ struct TimelineLaneSilenceAddHitTargetTests {
         #expect(fixture.panEvents.filter { $0.phase == .ended }.count == 1)
     }
 
-    /// Owner 2026-08-05: "long-press on the gap does nothing — keep it inert".
-    /// A hold on the painted "+" is a hold, not a tap.
-    @Test func LongPressOnTheGlyphIsInert() {
+    /// The same 0.4-second hold as a real subtitle begins a silence reorder;
+    /// the painted "+" remains visible but does not also add a subtitle.
+    @Test func LongPressOnTheGlyphMovesTheSilenceWithoutAdding() {
         let fixture = LaneOverlayFixture()
-        let hold = TimelineSilenceAddTouchOverlayView.longPressInertDuration
+        let hold = TimelineSilenceAddTouchOverlayView.longPressActivationDuration
+        let moved = CGPoint(x: fixture.glyphCenter.x + 80, y: fixture.glyphCenter.y)
 
         fixture.view.beginTouch(at: fixture.glyphCenter, timestamp: 0)
-        fixture.view.endTouch(at: fixture.glyphCenter, timestamp: hold + 0.2)
+        fixture.view.beginLongPressMove(at: fixture.glyphCenter)
+        fixture.view.updateLongPressMove(to: moved)
+        fixture.view.endLongPressMove(at: moved)
 
         #expect(fixture.addedTargets.isEmpty)
         #expect(fixture.panEvents.isEmpty)
+        #expect(fixture.moveEvents.map(\.phase) == [.began, .changed, .ended])
+        #expect(fixture.moveEvents.last?.translationX == 80)
 
         // The same press, released inside the tap window, still adds.
         fixture.view.beginTouch(at: fixture.glyphCenter, timestamp: 10)
@@ -162,10 +167,17 @@ struct TimelineLaneSilenceAddHitTargetTests {
         let fixture = LaneOverlayFixture()
         let taps = (fixture.view.gestureRecognizers ?? [])
             .compactMap { $0 as? UITapGestureRecognizer }
+        let longPresses = (fixture.view.gestureRecognizers ?? [])
+            .compactMap { $0 as? UILongPressGestureRecognizer }
 
         #expect(taps.count == 1)
+        #expect(longPresses.count == 1)
         #expect(taps.first?.numberOfTapsRequired == 1)
         #expect(taps.first?.numberOfTouchesRequired == 1)
+        #expect(
+            longPresses.first?.minimumPressDuration
+                == TimelineSilenceAddTouchOverlayView.longPressActivationDuration
+        )
         // It must not steal the raw phases the lane pan still needs.
         #expect(taps.first?.cancelsTouchesInView == false)
     }
@@ -553,6 +565,9 @@ struct TimelineLaneSilenceAddHitTargetTests {
         #expect(mount.contains("beginSubtitleEditModeSegmentPan("))
         #expect(mount.contains("updateSubtitleEditModeSegmentPan("))
         #expect(mount.contains("finished: true"))
+        #expect(mount.contains("beginSegmentLongPressMerge("))
+        #expect(mount.contains("updateSegmentLongPressMerge("))
+        #expect(mount.contains("finishSegmentLongPressMerge("))
 
         let overlaySource = try sourceText(
             "Taption/UI/Release/TimelineSilenceAddTouchOverlay.swift"
@@ -644,6 +659,19 @@ private final class LaneOverlayFixture {
         let point: CGPoint
     }
 
+    enum MovePhase {
+        case began
+        case changed
+        case ended
+        case cancelled
+    }
+
+    struct MoveEvent {
+        let phase: MovePhase
+        let target: TimelineSilenceAddTarget
+        let translationX: CGFloat
+    }
+
     static let gapStartX: CGFloat = 1_000
     static let gapWidth: CGFloat = 400
     static let laneHeight: CGFloat = 44
@@ -652,6 +680,7 @@ private final class LaneOverlayFixture {
     let target: TimelineSilenceAddTarget
     private(set) var addedTargets: [TimelineSilenceAddTarget] = []
     private(set) var panEvents: [PanEvent] = []
+    private(set) var moveEvents: [MoveEvent] = []
 
     init() {
         let targetWidth = TimelineSubtitleSegmentTouchSelectionPolicy
@@ -686,6 +715,34 @@ private final class LaneOverlayFixture {
         }
         view.onPanEnded = { [weak self] point in
             self?.panEvents.append(PanEvent(phase: .ended, point: point))
+        }
+        view.onMoveBegan = { [weak self] target, _ in
+            self?.moveEvents.append(
+                MoveEvent(phase: .began, target: target, translationX: 0)
+            )
+        }
+        view.onMoveChanged = { [weak self] target, translationX, _ in
+            self?.moveEvents.append(
+                MoveEvent(
+                    phase: .changed,
+                    target: target,
+                    translationX: translationX
+                )
+            )
+        }
+        view.onMoveEnded = { [weak self] target, translationX, _ in
+            self?.moveEvents.append(
+                MoveEvent(
+                    phase: .ended,
+                    target: target,
+                    translationX: translationX
+                )
+            )
+        }
+        view.onMoveCancelled = { [weak self] target in
+            self?.moveEvents.append(
+                MoveEvent(phase: .cancelled, target: target, translationX: 0)
+            )
         }
     }
 

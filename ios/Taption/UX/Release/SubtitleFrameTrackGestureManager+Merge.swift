@@ -52,11 +52,11 @@ extension SubtitleFrameTrackGestureManager {
             activeSegmentLongPressCorrelationID
         )
         AutomationLogger.shared.log("subtitle_segment_long_press_selection_began", fields: fields)
-        // Every real subtitle block is a move target, regardless of whether it
-        // was highlighted before the touch. Enter the move session at long
-        // press activation so the source is replaced immediately by the
-        // black/white moving presentation; horizontal translation then only
-        // updates that already-mounted preview.
+        // Every real or silence timeline block is a move target, regardless of
+        // whether it was highlighted before the touch. Enter the move session
+        // at long-press activation so the source is replaced immediately by
+        // the lifted presentation; horizontal translation then only updates
+        // that already-mounted preview.
         beginSegmentMove(
             segmentID: segmentID,
             subtitles: subtitles,

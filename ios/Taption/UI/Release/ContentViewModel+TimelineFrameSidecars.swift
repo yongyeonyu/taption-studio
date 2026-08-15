@@ -294,6 +294,18 @@ extension ContentViewModel {
             if canonicalClips.count > 1 {
                 nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: canonicalClips)
             }
+            let hydratedSubtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+                from: hydrated.subtitles,
+                fps: normalizedFPS
+            )
+            if hydratedSubtitles.contains(where: \.isGap),
+               subtitles != hydratedSubtitles {
+                subtitles = hydratedSubtitles
+                // The sidecar is the just-opened project's saved native state,
+                // not a user edit. Include its persisted silence rows in the
+                // save baseline so a slow-path reopen cannot start dirty.
+                resetSubtitleSaveBaseline()
+            }
             logAutomation(
                 "project_timeline_frame_sidecar_hydrated",
                 fields: [
@@ -321,19 +333,26 @@ extension ContentViewModel {
         canonicalClips: [AISSProjectMappedClip],
         fps: Double
     ) -> Bool {
-        guard hydrated.subtitles.count == canonicalSubtitles.count,
+        let hydratedRealSubtitles = hydrated.subtitles.filter { !$0.isGap }
+        let canonicalRealSubtitles = canonicalSubtitles.filter { !$0.isGap }
+        guard hydratedRealSubtitles.count == canonicalRealSubtitles.count,
               hydrated.clips.count == canonicalClips.count else {
             return false
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let canonicalSubtitleRanges = canonicalSubtitles
+        let canonicalSubtitleRanges = canonicalRealSubtitles
             .map { FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS) }
             .sorted { lhs, rhs in
                 lhs.lowerBound != rhs.lowerBound
                     ? lhs.lowerBound < rhs.lowerBound
                     : lhs.upperBound < rhs.upperBound
             }
-        for (record, range) in zip(hydrated.subtitles, canonicalSubtitleRanges)
+        let hydratedRealRecords = hydratedRealSubtitles.sorted { lhs, rhs in
+            lhs.startFrame != rhs.startFrame
+                ? lhs.startFrame < rhs.startFrame
+                : lhs.endFrame < rhs.endFrame
+        }
+        for (record, range) in zip(hydratedRealRecords, canonicalSubtitleRanges)
         where record.startFrame != range.lowerBound || record.endFrame != range.upperBound {
             return false
         }

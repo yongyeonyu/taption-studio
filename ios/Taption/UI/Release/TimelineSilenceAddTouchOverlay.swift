@@ -28,15 +28,14 @@ struct TimelineSilenceAddTarget: Equatable {
 /// pressing the GAP'S BORDER and dragging made a selection/boundary chrome
 /// follow the finger. That is the same straddle seen from the other side — the
 /// press lands on the neighbour's diamond/arrow target, which selects that
-/// neighbour and begins its boundary drag on top of the gap. The owner's
-/// contract is that a gap block has exactly ONE interaction: a tap on its "+".
+/// neighbour and begins its boundary drag on top of the gap. The current owner
+/// contract promotes the silence block itself to a first-class movable row.
 ///
-/// So this view owns the whole gap rectangle and hands back exactly one action:
+/// So this view owns the whole gap rectangle and arbitrates these actions:
 ///
-/// * tap inside the painted "+"    -> `onAdd` (one placeholder subtitle);
-/// * drag from anywhere in the gap -> forwarded to the lane's existing pan
-///   owner, so scrub/pan of the LANE keeps working from a gap;
-/// * long press, release off the "+", or any other gap touch -> inert.
+/// * tap inside the painted "+" -> `onAdd` (one placeholder subtitle);
+/// * a 0.4 s hold on the body or "+" -> fixed-duration row reorder;
+/// * movement before hold activation -> the lane's existing pan owner.
 ///
 /// `hitTest` returns `nil` for every point OUTSIDE a gap, so subtitle bodies,
 /// their boundary handles on their own side of the border, and the surrounding
@@ -46,7 +45,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     static let touchSlop: CGFloat = 10
     /// One shared definition of "this was a hold, not a tap", so the gap and
     /// the subtitle blocks agree on when a press stops being a tap.
-    static var longPressInertDuration: TimeInterval {
+    static var longPressActivationDuration: TimeInterval {
         SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
     }
 
@@ -60,6 +59,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     var onPanBegan: ((CGPoint) -> Void)?
     var onPanChanged: ((CGPoint) -> Void)?
     var onPanEnded: ((CGPoint) -> Void)?
+    var onMoveBegan: ((TimelineSilenceAddTarget, CGPoint) -> Void)?
+    var onMoveChanged: ((TimelineSilenceAddTarget, CGFloat, CGPoint) -> Void)?
+    var onMoveEnded: ((TimelineSilenceAddTarget, CGFloat, CGPoint) -> Void)?
+    var onMoveCancelled: ((TimelineSilenceAddTarget) -> Void)?
 
     private var trackedTarget: TimelineSilenceAddTarget?
     private var trackedBeganOnAddGlyph = false
@@ -67,6 +70,8 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     private var trackedOrigin: CGPoint = .zero
     private var isForwardingPan = false
     private var lastPanPoint: CGPoint = .zero
+    private var activeMoveTarget: TimelineSilenceAddTarget?
+    private var activeMoveOrigin: CGPoint = .zero
     /// One physical tap creates one subtitle even when two routes survive.
     /// Time-based rather than sequence-based: the raw phases can be cancelled
     /// before `touchesBegan`, so a flag reset there is not always reached.
@@ -100,6 +105,16 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         tap.delaysTouchesBegan = false
         tap.delaysTouchesEnded = false
         addGestureRecognizer(tap)
+
+        let longPress = UILongPressGestureRecognizer(
+            target: self,
+            action: #selector(handleLongPressRecognizer(_:))
+        )
+        longPress.minimumPressDuration = Self.longPressActivationDuration
+        longPress.allowableMovement = Self.touchSlop
+        longPress.numberOfTouchesRequired = 1
+        addGestureRecognizer(longPress)
+        tap.require(toFail: longPress)
     }
 
     @available(*, unavailable)
@@ -243,6 +258,26 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         commitAddIfPossible(at: point, heldFor: held, route: "tap_recognizer")
     }
 
+    @objc private func handleLongPressRecognizer(
+        _ recognizer: UILongPressGestureRecognizer
+    ) {
+        let point = recognizer.location(in: self)
+        switch recognizer.state {
+        case .began:
+            beginLongPressMove(at: point)
+        case .changed:
+            updateLongPressMove(to: point)
+        case .ended:
+            endLongPressMove(at: point)
+        case .cancelled, .failed:
+            cancelLongPressMove()
+        case .possible:
+            break
+        @unknown default:
+            cancelLongPressMove()
+        }
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else {
             super.touchesBegan(touches, with: event)
@@ -313,6 +348,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     func moveTouch(to point: CGPoint) {
+        guard activeMoveTarget == nil else { return }
         if isForwardingPan {
             lastPanPoint = point
             onPanChanged?(point)
@@ -338,6 +374,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         at point: CGPoint,
         timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
+        guard activeMoveTarget == nil else { return }
         if isForwardingPan {
             isForwardingPan = false
             onPanEnded?(point)
@@ -370,6 +407,36 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         commitAddIfPossible(at: point, heldFor: held, route: "tap_recognizer")
     }
 
+    func beginLongPressMove(at point: CGPoint) {
+        guard !isForwardingPan,
+              let target = target(at: point) else { return }
+        trackedTarget = nil
+        trackedBeganOnAddGlyph = false
+        activeMoveTarget = target
+        activeMoveOrigin = point
+        lastPanPoint = point
+        onMoveBegan?(target, point)
+    }
+
+    func updateLongPressMove(to point: CGPoint) {
+        guard let target = activeMoveTarget else { return }
+        lastPanPoint = point
+        onMoveChanged?(target, point.x - activeMoveOrigin.x, point)
+    }
+
+    func endLongPressMove(at point: CGPoint) {
+        guard let target = activeMoveTarget else { return }
+        activeMoveTarget = nil
+        lastPanPoint = point
+        onMoveEnded?(target, point.x - activeMoveOrigin.x, point)
+    }
+
+    func cancelLongPressMove() {
+        guard let target = activeMoveTarget else { return }
+        activeMoveTarget = nil
+        onMoveCancelled?(target)
+    }
+
     /// The one place a placeholder subtitle is created, shared by the raw touch
     /// phases and by this view's own tap recognizer. `didConsumeCurrentTouch`
     /// keeps one physical tap to one document action no matter which route
@@ -386,8 +453,9 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             }
             return
         }
-        guard held < Self.longPressInertDuration else {
-            // Owner 2026-08-05: a long press on the gap does nothing.
+        guard held < Self.longPressActivationDuration else {
+            // The long-press recognizer owns an activated hold; it must never
+            // also create a subtitle through the tap route.
             logInertTouch(target, at: point, reason: "long_press")
             return
         }
@@ -453,6 +521,10 @@ struct TimelineSilenceAddTouchOverlay: UIViewRepresentable {
     let onPanBegan: (CGPoint) -> Void
     let onPanChanged: (CGPoint) -> Void
     let onPanEnded: (CGPoint) -> Void
+    let onMoveBegan: (TimelineSilenceAddTarget, CGPoint) -> Void
+    let onMoveChanged: (TimelineSilenceAddTarget, CGFloat, CGPoint) -> Void
+    let onMoveEnded: (TimelineSilenceAddTarget, CGFloat, CGPoint) -> Void
+    let onMoveCancelled: (TimelineSilenceAddTarget) -> Void
 
     func makeUIView(context: Context) -> TimelineSilenceAddTouchOverlayView {
         let view = TimelineSilenceAddTouchOverlayView()
@@ -480,5 +552,9 @@ struct TimelineSilenceAddTouchOverlay: UIViewRepresentable {
         view.onPanBegan = onPanBegan
         view.onPanChanged = onPanChanged
         view.onPanEnded = onPanEnded
+        view.onMoveBegan = onMoveBegan
+        view.onMoveChanged = onMoveChanged
+        view.onMoveEnded = onMoveEnded
+        view.onMoveCancelled = onMoveCancelled
     }
 }

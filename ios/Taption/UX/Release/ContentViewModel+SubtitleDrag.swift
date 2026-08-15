@@ -29,16 +29,22 @@ extension ContentViewModel {
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "boundary_drag_started")
         selectedSubtitleID = segmentID
         let dragSource: [SubtitleSegment]
+        let canonicalSource: [SubtitleSegment]
         let dragContext: SubtitleBoundaryDragContext
         if let session = timelineDragSession?.boundary,
            session.segmentID == segmentID,
            session.edge == edge {
             dragSource = session.originalSubtitles
+            canonicalSource = session.canonicalSubtitles
             dragContext = session.dragContext
         } else {
-            dragSource = subtitles
+            canonicalSource = subtitles
+            let displayedRows = timelineSubtitles
+            dragSource = displayedRows.first(where: { $0.id == segmentID })?.isGap == true
+                ? displayedRows
+                : canonicalSource
             dragContext = SubtitleBoundaryAdjustment.dragContext(
-                from: subtitles,
+                from: dragSource,
                 fps: videoState.normalizedFPS,
                 totalFrames: editableTimelineTotalFrames
             )
@@ -48,6 +54,7 @@ extension ContentViewModel {
             edge: edge,
             behavior: behavior,
             originalSubtitles: dragSource,
+            canonicalSubtitles: canonicalSource,
             dragContext: dragContext
         ))
         boundaryDragAdjustmentSummary = SubtitleBoundaryDragAdjustmentSummary(
@@ -79,12 +86,12 @@ extension ContentViewModel {
     }
 
     func beginSubtitleSegmentMove(segmentID: UUID) {
-        guard subtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else { return }
+        let moveRows = subtitleSegmentMoveTimelineRows(segmentID: segmentID)
+        guard moveRows.contains(where: { $0.id == segmentID }) else { return }
         PerformanceInteractionIntervalRecorder.shared.begin(.drag)
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "segment_move_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "segment_move_started")
         selectedSubtitleID = segmentID
-        let moveRows = subtitleSegmentMoveTimelineRows(segmentID: segmentID)
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: moveRows,
             fps: videoState.normalizedFPS,
@@ -92,17 +99,18 @@ extension ContentViewModel {
         )
         timelineDragSession = .segmentMove(SubtitleSegmentMoveSession(
             segmentID: segmentID,
-            originalSubtitles: subtitles,
+            originalSubtitles: moveRows,
+            canonicalSubtitles: subtitles,
             moveContext: moveContext
         ))
-        let segment = subtitles.first(where: { $0.id == segmentID })
+        let segment = moveRows.first(where: { $0.id == segmentID })
         logAutomation(
             "subtitle_segment_move_started",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
-                "source_count": .int(subtitles.count),
-                "source_real_count": .int(subtitles.filter { !$0.isGap }.count),
-                "source_gap_count": .int(subtitles.filter(\.isGap).count),
+                "source_count": .int(moveRows.count),
+                "source_real_count": .int(moveRows.filter { !$0.isGap }.count),
+                "source_gap_count": .int(moveRows.filter(\.isGap).count),
                 "segment_index": .int(segment?.index ?? -1),
                 "segment_start_frame": .int(segment.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
                 "segment_end_frame": .int(segment.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
@@ -114,15 +122,17 @@ extension ContentViewModel {
 
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
-        let before = subtitleSegmentMoveSource(segmentID: segmentID)
+        let source = subtitleSegmentMoveSource(segmentID: segmentID)
+        let canonicalBefore = timelineDragSession?.segmentMove?.canonicalSubtitles
+            ?? subtitles
         let rows = finishedSubtitleSegmentMoveRows(
-            from: before,
+            from: source,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame
         )
         timelineDragSession = nil
         selectedSubtitleID = nil
-        guard rows != before else {
+        guard rows != source else {
             logAutomation(
                 "subtitle_segment_move_unchanged",
                 fields: [
@@ -136,7 +146,7 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
             return
         }
-        guard commitSubtitleDragRows(rows, before: before) else {
+        guard commitSubtitleDragRows(rows, before: canonicalBefore) else {
             flushPendingWhisperProgressiveSnapshotAfterDrag(
                 reason: "segment_move_source_projection_failed"
             )
@@ -152,14 +162,14 @@ extension ContentViewModel {
             fields: [
                 "segment_id": .string(segmentID.uuidString),
                 "target_start_frame": .int(targetStartFrame),
-                "before_index": .int(before.first(where: { $0.id == segmentID })?.index ?? -1),
-                "original_index": .int(before.first(where: { $0.id == segmentID })?.index ?? -1),
+                "before_index": .int(source.first(where: { $0.id == segmentID })?.index ?? -1),
+                "original_index": .int(source.first(where: { $0.id == segmentID })?.index ?? -1),
                 "result_index": .int(moved?.index ?? -1),
                 "reordered_index": .int(moved?.index ?? -1),
                 "moving_segment_count": .int(1),
                 "result_start_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
                 "result_end_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
-                "before_count": .int(before.count),
+                "before_count": .int(source.count),
                 "after_count": .int(rows.count),
                 "status": .string("ok")
             ]
@@ -167,7 +177,7 @@ extension ContentViewModel {
         flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_finished")
         flushPendingSpeechAutoCaptionSegmentsAfterDrag(
             reason: "segment_move_finished",
-            preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
+            preservingSegmentIDs: Self.changedSubtitleIDs(before: canonicalBefore, after: rows)
         )
     }
 
@@ -372,12 +382,14 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
-        let before = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
+        let source = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
+        let canonicalBefore = timelineDragSession?.boundary?.canonicalSubtitles
+            ?? subtitles
         let dragContext = timelineDragSession?.boundary?.dragContext
         recordContentBoundarySummaryUpdate(enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
         let singleGapStarted = ProcessInfo.processInfo.systemUptime
         let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
-            from: before,
+            from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
@@ -391,7 +403,7 @@ extension ContentViewModel {
         // model phase must retain the physical clamp, but must not rescan every
         // subtitle for the same magnetic candidate a second time.
         let directAdjustment = directlyAdjustedBoundaryDragRows(
-            from: before,
+            from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
@@ -399,7 +411,7 @@ extension ContentViewModel {
             context: dragContext
         )
         let rows = directAdjustment?.rows ?? adjustedSubtitleRows(
-            from: before,
+            from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
@@ -416,7 +428,7 @@ extension ContentViewModel {
             overwrittenSegmentIDs = []
         } else {
             let resultingRealIDs = Set(rows.filter { !$0.isGap }.map(\.id))
-            overwrittenSegmentIDs = before
+            overwrittenSegmentIDs = source
                 .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
                 .map(\.id)
         }
@@ -454,7 +466,7 @@ extension ContentViewModel {
             )
             return
         }
-        guard rows != before else {
+        guard rows != source else {
             emitContentBoundaryAdjustmentSummary(status: "unchanged")
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
@@ -462,7 +474,7 @@ extension ContentViewModel {
         }
         guard commitSubtitleDragRows(
             rows,
-            before: before,
+            before: canonicalBefore,
             rowsAlreadyPreservePersistentIndices: directAdjustment != nil
         ) else {
             emitContentBoundaryAdjustmentSummary(
@@ -489,7 +501,7 @@ extension ContentViewModel {
                 "adjusted_target_frame": .int(adjustedTargetFrame),
                 "is_overwrite_triggered": .bool(!overwrittenSegmentIDs.isEmpty),
                 "overwritten_segment_ids": .string(AutomationLogger.idList(overwrittenSegmentIDs)),
-                "before_count": .int(before.count),
+                "before_count": .int(source.count),
                 "after_count": .int(rows.count),
                 "result_start_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
                 "result_end_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
@@ -519,7 +531,7 @@ extension ContentViewModel {
         flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_finished")
         flushPendingSpeechAutoCaptionSegmentsAfterDrag(
             reason: "boundary_drag_finished",
-            preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
+            preservingSegmentIDs: Self.changedSubtitleIDs(before: canonicalBefore, after: rows)
         )
     }
 
@@ -739,7 +751,11 @@ extension ContentViewModel {
            session.edge == edge {
             return session.originalSubtitles
         }
-        let source = subtitles
+        let canonicalSource = subtitles
+        let displayedRows = timelineSubtitles
+        let source = displayedRows.first(where: { $0.id == segmentID })?.isGap == true
+            ? displayedRows
+            : canonicalSource
         let dragContext = SubtitleBoundaryAdjustment.dragContext(
             from: source,
             fps: videoState.normalizedFPS,
@@ -750,6 +766,7 @@ extension ContentViewModel {
             edge: edge,
             behavior: behavior,
             originalSubtitles: source,
+            canonicalSubtitles: canonicalSource,
             dragContext: dragContext
         ))
         return source
@@ -906,7 +923,6 @@ extension ContentViewModel {
            session.segmentID == segmentID {
             return session.originalSubtitles
         }
-        let source = subtitles
         let moveRows = subtitleSegmentMoveTimelineRows(segmentID: segmentID)
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: moveRows,
@@ -915,15 +931,16 @@ extension ContentViewModel {
         )
         timelineDragSession = .segmentMove(SubtitleSegmentMoveSession(
             segmentID: segmentID,
-            originalSubtitles: source,
+            originalSubtitles: moveRows,
+            canonicalSubtitles: subtitles,
             moveContext: moveContext
         ))
-        return source
+        return moveRows
     }
 
     private func subtitleSegmentMoveTimelineRows(segmentID: UUID) -> [SubtitleSegment] {
         let rows = timelineSubtitles
-        return rows.contains(where: { $0.id == segmentID && !$0.isGap })
+        return rows.contains(where: { $0.id == segmentID })
             ? rows
             : subtitles
     }
@@ -967,32 +984,17 @@ extension ContentViewModel {
         )
         guard adjustment.didAdjust else { return source }
 
-        var sourceByID: [UUID: SubtitleSegment] = [:]
-        sourceByID.reserveCapacity(source.count)
-        for segment in source where sourceByID[segment.id] == nil {
-            sourceByID[segment.id] = segment
-        }
-        let resolvedIDs = Set(adjustment.rows.map(\.id))
-        guard sourceByID.keys.allSatisfy(resolvedIDs.contains) else {
-            return source
-        }
-
         let fps = videoState.normalizedFPS
         let rows = adjustment.rows.compactMap { row -> SubtitleSegment? in
-            guard let canonical = sourceByID[row.id] else {
-                // Timeline-only silence rows participate in reorder packing,
-                // but canonical subtitle storage continues to derive them.
-                return nil
-            }
+            guard !adjustment.deletedIDs.contains(row.id) else { return nil }
             guard let range = adjustment.changedRanges[row.id] else {
-                return canonical
+                return row
             }
-            return canonical.updatingTiming(
+            return row.updatingTiming(
                 start: FrameClockSync.time(for: range.startFrame, fps: fps),
                 end: FrameClockSync.time(for: range.endFrame, fps: fps)
             )
         }
-        guard rows.count == source.count else { return source }
         return SubtitleTimelineRows.renumber(rows)
     }
 

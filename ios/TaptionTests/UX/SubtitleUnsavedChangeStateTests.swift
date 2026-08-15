@@ -2,6 +2,44 @@ import Testing
 @testable import Taption
 
 struct SubtitleUnsavedChangeStateTests {
+    @Test func movedSilenceReceivesTimingHighlightWithoutTextMarker() {
+        let gap = SubtitleSegment(
+            id: UUID(),
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "",
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+        let baseline = SubtitleSavedChangeBaseline([gap])
+
+        let changed = baseline.changes(in: [
+            gap.updatingTiming(start: 2, end: 3)
+        ])
+
+        #expect(changed.hasTimingChange(for: gap.id))
+        #expect(changed.hasTimingHighlight(for: gap.id))
+        #expect(!changed.hasTextChange(for: gap.id))
+    }
+
+    @Test func newlyMaterializedSilenceReceivesTimingHighlightOnly() {
+        let gap = SubtitleSegment(
+            id: UUID(),
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "",
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+
+        let changed = SubtitleSavedChangeBaseline([]).changes(in: [gap])
+
+        #expect(changed.hasTimingHighlight(for: gap.id))
+        #expect(!changed.hasTextChange(for: gap.id))
+    }
+
     @Test func boundedIncrementalRefreshMatchesFullRefreshAndPreservesUntouchedMarkers() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")

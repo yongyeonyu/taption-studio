@@ -15,10 +15,10 @@ enum SubtitleSegmentEditingPresentationPolicy {
         isEditing _: Bool = false,
         allowsEditingBoundaryControls _: Bool = false
     ) -> Bool {
-        // Owner contract (2026-08-01): subtitle edit mode reuses the normal
-        // timeline's boundary controls. Text focus may preserve the keyboard,
-        // but it must never change which real segments can be trimmed.
-        !isGap
+        // Silence rows are frame-native ordered items and use the same direct
+        // boundary controls as real subtitles. Text focus only affects keyboard
+        // lifetime; it never removes either row type's controls.
+        true
     }
 
     static func showsBoundaryArrows(
@@ -27,6 +27,6 @@ enum SubtitleSegmentEditingPresentationPolicy {
         isGap: Bool,
         allowsEditingBoundaryControls _: Bool = false
     ) -> Bool {
-        !isGap && arrowsVisible
+        arrowsVisible
     }
 }

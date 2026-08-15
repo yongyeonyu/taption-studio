@@ -47,10 +47,11 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
     init(_ subtitles: [SubtitleSegment]) {
         var snapshots: [UUID: SubtitleSavedChangeSnapshot] = [:]
         snapshots.reserveCapacity(subtitles.count)
-        for segment in subtitles where !segment.isGap {
+        for segment in subtitles {
             snapshots[segment.id] = SubtitleSavedChangeSnapshot(
                 start: segment.start,
                 end: segment.end,
+                isGap: segment.isGap,
                 text: segment.text,
                 speaker: segment.speaker,
                 speakerLineAssignments: segment.speakerLineAssignments,
@@ -71,11 +72,13 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
         var metadataChangedIDs = Set<UUID>()
         let tolerance = max(0, timingTolerance)
 
-        for segment in subtitles where !segment.isGap {
+        for segment in subtitles {
             guard let baseline = snapshotsByID[segment.id] else {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
-                textChangedIDs.insert(segment.id)
+                if !segment.isGap {
+                    textChangedIDs.insert(segment.id)
+                }
                 continue
             }
 
@@ -85,6 +88,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingHighlightedIDs.insert(segment.id)
             }
 
+            guard !segment.isGap else { continue }
             if segment.text != baseline.text {
                 textChangedIDs.insert(segment.id)
             }
@@ -147,11 +151,13 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 changedSegmentIDs.contains($0.id)
             }
         }
-        for segment in changedSegments where !segment.isGap {
+        for segment in changedSegments {
             guard let baseline = snapshotsByID[segment.id] else {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
-                textChangedIDs.insert(segment.id)
+                if !segment.isGap {
+                    textChangedIDs.insert(segment.id)
+                }
                 continue
             }
             if abs(segment.start - baseline.start) > tolerance
@@ -159,6 +165,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
             }
+            guard !segment.isGap else { continue }
             if segment.text != baseline.text {
                 textChangedIDs.insert(segment.id)
             }
@@ -218,11 +225,13 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
         }
 
         let tolerance = max(0, timingTolerance)
-        for segment in after[boundedAfterRange] where !segment.isGap {
+        for segment in after[boundedAfterRange] {
             guard let baseline = snapshotsByID[segment.id] else {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
-                textChangedIDs.insert(segment.id)
+                if !segment.isGap {
+                    textChangedIDs.insert(segment.id)
+                }
                 continue
             }
             if abs(segment.start - baseline.start) > tolerance
@@ -230,6 +239,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
             }
+            guard !segment.isGap else { continue }
             if segment.text != baseline.text {
                 textChangedIDs.insert(segment.id)
             }
@@ -282,11 +292,13 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
         }
 
         let tolerance = max(0, timingTolerance)
-        for segment in inserted where !segment.isGap {
+        for segment in inserted {
             guard let baseline = snapshotsByID[segment.id] else {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
-                textChangedIDs.insert(segment.id)
+                if !segment.isGap {
+                    textChangedIDs.insert(segment.id)
+                }
                 continue
             }
             if abs(segment.start - baseline.start) > tolerance
@@ -294,6 +306,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
             }
+            guard !segment.isGap else { continue }
             if segment.text != baseline.text {
                 textChangedIDs.insert(segment.id)
             }
@@ -317,6 +330,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
 private struct SubtitleSavedChangeSnapshot: Equatable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
+    let isGap: Bool
     let text: String
     let speaker: String?
     let speakerLineAssignments: [String?]?

@@ -29,6 +29,16 @@ extension SubtitleBoundaryAdjustment {
         guard let currentRange = ranges[current.id] else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
+        if current.isGap {
+            return resolvedSilenceBoundaryAdjustment(
+                rows: rows,
+                ranges: ranges,
+                index: index,
+                edge: edge,
+                targetFrame: targetFrame,
+                totalFrames: totalFrames
+            )
+        }
         let isAttachedToEditableNeighbor = isBoundaryAttached(
             rows: rows,
             ranges: ranges,

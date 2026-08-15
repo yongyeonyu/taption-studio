@@ -3050,7 +3050,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             // interior pair no longer fits — so a 0.1s cue stays adjustable,
             // and the neighbour's facing arrow yields to that exterior glyph.
             let boundaryArrowVisibility = boundaryArrowVisibilityByID(
-                from: visibleRealBlockLayouts,
+                from: visibleBlockLayouts,
                 arrowWidth: arrowSize.width,
                 selectedSegmentID: renderedSelectedSubtitleID
             )
@@ -3062,10 +3062,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                     )
                 }
                 if allowsTimelineEditing {
-                    return visibleRealBlockLayouts
+                    return visibleBlockLayouts
                 }
                 return arrowOnlyHandleBlockLayouts(
-                    from: visibleRealBlockLayouts,
+                    from: visibleBlockLayouts,
                     arrowVisibility: boundaryArrowVisibility
                 )
             }()
@@ -4079,6 +4079,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     )
                     if !isSegmentReorder
                         && supportsDirectBoundaryEditing
+                        && !block.segment.isGap
                         && ownsStartDiamond
                         && resolvedBoundaryArrowVisibility.showsAnyArrow {
                         DiamondGuideLineView()
@@ -4229,13 +4230,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                             y: startArrowTouchLayout.touchTargetCenterY
                         )
                         .zIndex(
-                            gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                            block.segment.isGap
+                                ? Double(SubtitleSegmentVisualContract.activeHandleZ + 2)
+                                : gestureManager.isSegmentMovingAsWhole(block.segment.id)
                                 ? Double(SubtitleSegmentVisualContract.activeHandleZ - 1)
                                 : 24
                         )
                     }
                     if !isSegmentReorder
                         && supportsDirectBoundaryEditing
+                        && !block.segment.isGap
                         && ownsEndDiamond
                         && resolvedBoundaryArrowVisibility.showsAnyArrow {
                         DiamondGuideLineView()
@@ -4383,7 +4387,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             y: endArrowTouchLayout.touchTargetCenterY
                         )
                         .zIndex(
-                            gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                            block.segment.isGap
+                                ? Double(SubtitleSegmentVisualContract.activeHandleZ + 2)
+                                : gestureManager.isSegmentMovingAsWhole(block.segment.id)
                                 ? Double(SubtitleSegmentVisualContract.activeHandleZ - 1)
                                 : 24
                         )
@@ -4427,6 +4433,74 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 finished: true,
                                 layout: layout,
                                 totalFrames: totalFrames
+                            )
+                        },
+                        onMoveBegan: { target, location in
+                            guard allowsSubtitleSegmentMovement else { return }
+                            gestureManager.beginSegmentLongPressMerge(
+                                segmentID: target.id,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                inputRoute: "silence_lane_overlay",
+                                dragScreenX: location.x + layout.contentOffsetX
+                            )
+                        },
+                        onMoveChanged: { target, translationX, _ in
+                            guard allowsSubtitleSegmentMovement,
+                                  let selection = gestureManager
+                                    .activeSegmentLongPressSelectionAction,
+                                  selection.anchorSegmentID == target.id else {
+                                return
+                            }
+                            let targetFrame = SubtitleSegmentDragPreviewPolicy
+                                .wholeSegmentMoveTargetStartFrame(
+                                    originalStartFrame: selection.startFrame,
+                                    translationX: translationX,
+                                    totalFrames: totalFrames,
+                                    contentWidth: layout.contentWidth
+                                )
+                            _ = gestureManager.updateSegmentLongPressMerge(
+                                segmentID: target.id,
+                                translationX: translationX,
+                                targetFrame: targetFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        },
+                        onMoveEnded: { target, translationX, _ in
+                            guard allowsSubtitleSegmentMovement,
+                                  let selection = gestureManager
+                                    .activeSegmentLongPressSelectionAction,
+                                  selection.anchorSegmentID == target.id else {
+                                gestureManager.cancelSegmentLongPressMerge(
+                                    segmentID: target.id
+                                )
+                                return
+                            }
+                            let targetFrame = SubtitleSegmentDragPreviewPolicy
+                                .wholeSegmentMoveTargetStartFrame(
+                                    originalStartFrame: selection.startFrame,
+                                    translationX: translationX,
+                                    totalFrames: totalFrames,
+                                    contentWidth: layout.contentWidth
+                                )
+                            gestureManager.finishSegmentLongPressMerge(
+                                segmentID: target.id,
+                                translationX: translationX,
+                                targetFrame: targetFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        },
+                        onMoveCancelled: { target in
+                            gestureManager.cancelSegmentLongPressMerge(
+                                segmentID: target.id
                             )
                         }
                     )

@@ -39,6 +39,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `Packages/TaptionCoreEngine/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests and `TaptionCoreEngineTests` |
 | Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
 | Subtitle-segment UX contract | `UX/Release/SubtitleSegmentInteraction/`, bridged by `SubtitleFrameTrackGestureManager*.swift` | `SubtitleSegmentInteractionContractTests`, retained-surface and gesture tests |
+| Persisted silence-segment reorder and boundary editing | frame policy `Core/Engine/Policy/SubtitleBoundary*.swift`, UIKit arbitration `UI/Release/TimelineSilenceAddTouchOverlay.swift`, live session `UX/Release/SubtitleFrameTrackGestureManager*.swift`, document bridge `UX/Release/ContentViewModel+SubtitleDrag.swift`, native frame persistence `Core/Common/Project/AISSProjectTimelineFrameSidecarStore.swift` and `UI/Release/ContentViewModel+TimelineFrameSidecars.swift` | `ContentViewModelDragTransactionTests`, `SubtitleFrameTrackGestureManagerTests`, `SubtitleTimelineRowsTests`, `SubtitleUnsavedChangeStateTests`, `AISSProjectTimelineFrameSidecarStoreTests` and physical timeline-lane proof |
 | Timeline document edits | NLE algorithms `Packages/TaptionCoreEngine/NLE/`, app-model adapter `Core/Engine/NLE/`, document publication `ContentViewModel+NLE*.swift`; subtitle mutation `ContentViewModel+Subtitle*.swift` | packaged NLE, app NLE edit and subtitle mutation tests |
 | Input callback visibility | owning input view/coordinator plus post-cache presentation owner | `EditorInputCallbackVisibilityContractTests`, nearest interaction test |
 | Keyboard/text focus | `EditorCanvasView+Keyboard*.swift`, `EditorTextInputNavigationController.swift`, `EditorInputScenePolicy.swift` | input-scene, navigation and shortcut tests |
@@ -97,6 +98,9 @@ until the feature is explicitly authorized.
 - `Core/Engine/Policy/SubtitleBoundary*.swift`
 - `Core/Engine/Policy/NLEClipTrimStagedInteractionPolicy.swift`
 - `UX/Release/ContentViewModel+SubtitleDrag.swift`
+- `UI/Release/TimelineSilenceAddTouchOverlay.swift`
+- `UI/Release/ContentViewModel+TimelineFrameSidecars.swift`
+- `UI/Release/ContentViewModel+SourceSubtitleStructure.swift`
 - `UI/Release/ContentViewModel+SubtitleMerge.swift`
 - `UI/Release/ContentViewModel+NLEClip*.swift`
 - `UI/Release/ContentViewModel+NLETimeline*.swift`

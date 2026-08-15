@@ -94,7 +94,10 @@ extension ContentViewModel {
     /// - a store with no content at all for the timeline's sources refuses to
     ///   wipe a non-empty document (project open before the domains hydrate).
     @discardableResult
-    func reprojectSourceSubtitles(reason: String) -> Bool {
+    func reprojectSourceSubtitles(
+        reason: String,
+        preservingGapSegments explicitGapSegments: [SubtitleSegment]? = nil
+    ) -> Bool {
         guard usesSourceSubtitleStructure else { return false }
         let clips = sourceSubtitleProjectionClips()
         guard !clips.isEmpty else {
@@ -131,8 +134,10 @@ extension ContentViewModel {
         // their persistent indexes; brand-new source rows receive the next
         // monotonic values. Exporters derive contiguous cue numbers from array
         // order at write time.
+        let persistedGaps = explicitGapSegments ?? subtitles.filter(\.isGap)
         let projected = preservingSubtitlePersistentIndices(
-            NLESourceSubtitleProjection.subtitleSegments(for: projection),
+            NLESourceSubtitleProjection.subtitleSegments(for: projection)
+                + persistedGaps,
             basedOn: subtitles
         )
         if subtitles != projected {
@@ -550,7 +555,10 @@ extension ContentViewModel {
         }
 
         let projectionApplied = reprojectsAfterWriteBack
-            ? reprojectSourceSubtitles(reason: "subtitle_edit_write_back")
+            ? reprojectSourceSubtitles(
+                reason: "subtitle_edit_write_back",
+                preservingGapSegments: after.filter(\.isGap)
+            )
             : false
         let afterOverlays = normalizedSourceSubtitleOverlays
         if unanchoredSegmentCount > 0 {

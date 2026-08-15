@@ -1028,10 +1028,10 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id)
 
         model.beginSubtitleSegmentMove(segmentID: second.id)
-        model.finishSubtitleSegmentMove(segmentID: second.id, targetStartFrame: 120)
+        model.finishSubtitleSegmentMove(segmentID: second.id, targetStartFrame: 180)
         let movedSecond = model.subtitles.first(where: { $0.id == second.id })
-        #expect(movedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 120)
-        #expect(movedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 180)
+        #expect(movedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 150)
+        #expect(movedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 210)
 
         model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 75)
         let adjustedFirst = model.subtitles.first(where: { $0.id == first.id })
@@ -1041,14 +1041,17 @@ extension ContentViewModelTests {
         let gap = model.timelineSubtitles.first { gapCandidate in
             guard gapCandidate.isGap else { return false }
             let range = FrameClockSync.segmentFrameRange(for: gapCandidate, fps: 30)
-            return range.lowerBound == 75 && range.upperBound == 120
+            return range.lowerBound == 75 && range.upperBound == 90
         }
         #expect(gap != nil)
+        var createdSubtitleID: UUID?
         if let gap {
-            model.addSubtitleFromSilenceSegment(gap)
+            createdSubtitleID = model.addSubtitleFromSilenceSegment(gap)
         }
 
-        #expect(model.subtitles.count == subtitleCountBeforeGapAdd + 1)
+        #expect(createdSubtitleID != nil)
+        #expect(model.subtitles.count == subtitleCountBeforeGapAdd)
+        #expect(model.subtitles.contains { $0.id == createdSubtitleID && !$0.isGap })
         #expect(model.canUndoSubtitleEdit == true)
     }
 

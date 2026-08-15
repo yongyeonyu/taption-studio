@@ -88,6 +88,28 @@ A net-new feature is not ready to merge until:
 6. source FPS, frames, subtitle timing, project data and export truth remain
    unchanged unless the owner explicitly approved that product-contract change.
 
+## Persisted silence-segment editing boundary
+
+- `SubtitleBoundaryAdjustment` and `SubtitleSegmentIndexing` own the UI-free,
+  frame-native reorder and ripple calculations for real subtitles and silence
+  segments. A silence segment is an independent ordered item with a stable UUID
+  and frame duration; adjacent silence segments do not merge implicitly.
+- `SubtitleFrameTrackGestureManager` owns one transient reorder or boundary
+  session. Every affected real or silence row is published in the retained live
+  delta on each input sample, and the document bridge commits that result once
+  on release or restores it on cancellation.
+- `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of
+  silence UUID, order and frame range. Canonical SRT/FCPXML remains real-cue
+  truth and therefore omits silence rows while retaining the moved cue timing.
+- `ContentViewModel+SubtitleDrag.swift`, `ContentViewModel+TimelineFrameSidecars.swift`
+  and `ContentViewModel+SourceSubtitleStructure.swift` are bridges only: they
+  materialize the completed frame result, preserve silence through source-cue
+  reprojection and route it to the existing project transaction.
+- Focused proof starts at `ContentViewModelDragTransactionTests`,
+  `SubtitleFrameTrackGestureManagerTests`, `SubtitleTimelineRowsTests`,
+  `SubtitleUnsavedChangeStateTests` and
+  `AISSProjectTimelineFrameSidecarStoreTests`, plus the physical timeline lane.
+
 ## Avatar speech animation boundary
 
 Avatar speech animation is derived presentation data. It must never mutate

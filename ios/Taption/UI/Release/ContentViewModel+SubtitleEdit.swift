@@ -506,7 +506,12 @@ extension ContentViewModel {
     }
 
     func resetSubtitleSaveBaseline() {
-        savedSubtitleBaseline = SubtitleSavedChangeBaseline(subtitles)
+        // Silence rows are save-visible native project state even when they
+        // are still deterministically materialized from a real-cue-only SRT.
+        // Baseline the displayed row set so a later reorder highlights only
+        // the gaps whose frames actually changed, not every untouched gap that
+        // was materialized into the canonical transaction for the first time.
+        savedSubtitleBaseline = SubtitleSavedChangeBaseline(timelineSubtitles)
         savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
         savedNLETimelineClips = nleTimelineClips
         savedSelectedNLEClipID = selectedNLEClipID
