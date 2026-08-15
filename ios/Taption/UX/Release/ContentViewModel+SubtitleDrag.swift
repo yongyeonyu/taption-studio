@@ -84,8 +84,9 @@ extension ContentViewModel {
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "segment_move_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "segment_move_started")
         selectedSubtitleID = segmentID
+        let moveRows = subtitleSegmentMoveTimelineRows(segmentID: segmentID)
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
-            from: subtitles,
+            from: moveRows,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
@@ -906,8 +907,9 @@ extension ContentViewModel {
             return session.originalSubtitles
         }
         let source = subtitles
+        let moveRows = subtitleSegmentMoveTimelineRows(segmentID: segmentID)
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
-            from: source,
+            from: moveRows,
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
@@ -917,6 +919,13 @@ extension ContentViewModel {
             moveContext: moveContext
         ))
         return source
+    }
+
+    private func subtitleSegmentMoveTimelineRows(segmentID: UUID) -> [SubtitleSegment] {
+        let rows = timelineSubtitles
+        return rows.contains(where: { $0.id == segmentID && !$0.isGap })
+            ? rows
+            : subtitles
     }
 
     func subtitleSelectionMoveSource(_ selection: SubtitleSegmentSelectionActionState) -> [SubtitleSegment] {
@@ -945,16 +954,46 @@ extension ContentViewModel {
         targetStartFrame: Int
     ) -> [SubtitleSegment] {
         let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
-        return SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+        let context = timelineDragSession?.segmentMove?.moveContext
+        let adjustment = SubtitleBoundaryAdjustment.resolvedFinishedWholeSegmentMove(
             from: source,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: subtitleSegmentMoveTotalFrames(from: source, segmentID: segmentID),
-            context: timelineDragSession?.segmentMove?.moveContext,
+            context: context,
             enableMagnetSnapping: useWholeSegmentMoveMagnets,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
+        guard adjustment.didAdjust else { return source }
+
+        var sourceByID: [UUID: SubtitleSegment] = [:]
+        sourceByID.reserveCapacity(source.count)
+        for segment in source where sourceByID[segment.id] == nil {
+            sourceByID[segment.id] = segment
+        }
+        let resolvedIDs = Set(adjustment.rows.map(\.id))
+        guard sourceByID.keys.allSatisfy(resolvedIDs.contains) else {
+            return source
+        }
+
+        let fps = videoState.normalizedFPS
+        let rows = adjustment.rows.compactMap { row -> SubtitleSegment? in
+            guard let canonical = sourceByID[row.id] else {
+                // Timeline-only silence rows participate in reorder packing,
+                // but canonical subtitle storage continues to derive them.
+                return nil
+            }
+            guard let range = adjustment.changedRanges[row.id] else {
+                return canonical
+            }
+            return canonical.updatingTiming(
+                start: FrameClockSync.time(for: range.startFrame, fps: fps),
+                end: FrameClockSync.time(for: range.endFrame, fps: fps)
+            )
+        }
+        guard rows.count == source.count else { return source }
+        return SubtitleTimelineRows.renumber(rows)
     }
 
     private func subtitleSegmentMoveTotalFrames(from source: [SubtitleSegment], segmentID: UUID) -> Int {

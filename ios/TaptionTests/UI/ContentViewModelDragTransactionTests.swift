@@ -71,6 +71,50 @@ struct ContentViewModelDragTransactionTests {
         #expect(model.subtitles == [previous, current, next])
     }
 
+    @Test func segmentMoveReleasePreservesTheSyntheticSilenceRowShownInPreview() throws {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let crossed = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Crossed")
+        let moving = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Moving")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "segment-move-silence-row.mp4"
+        )
+        model.subtitles = [first, crossed, moving]
+
+        let previewGap = try #require(model.timelineSubtitles.first { segment in
+            guard segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+            return range.lowerBound == 30 && range.upperBound == 60
+        })
+        model.beginSubtitleSegmentMove(segmentID: moving.id)
+
+        #expect(model.timelineDragSession?.segmentMove?.moveContext.rows.contains {
+            $0.id == previewGap.id
+        } == true)
+
+        model.finishSubtitleSegmentMove(segmentID: moving.id, targetStartFrame: 60)
+
+        #expect(model.subtitles.map(\.id) == [first.id, moving.id, crossed.id])
+        let committedFirst = try #require(model.subtitles.first { $0.id == first.id })
+        let committedMoving = try #require(model.subtitles.first { $0.id == moving.id })
+        let committedCrossed = try #require(model.subtitles.first { $0.id == crossed.id })
+        #expect(FrameClockSync.segmentFrameRange(for: committedFirst, fps: 30) == 0...30)
+        #expect(FrameClockSync.segmentFrameRange(for: committedMoving, fps: 30) == 60...90)
+        #expect(FrameClockSync.segmentFrameRange(for: committedCrossed, fps: 30) == 90...120)
+        #expect(model.timelineSubtitles.contains { segment in
+            guard segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+            return range.lowerBound == 30 && range.upperBound == 60
+        })
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func segmentMoveCancellationRestoresNormalStateWithoutMutation() {
         let model = ContentViewModel(previewMode: false)
         let segment = SubtitleSegment(

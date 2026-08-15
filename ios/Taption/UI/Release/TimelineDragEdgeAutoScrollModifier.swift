@@ -1,11 +1,35 @@
 import SwiftUI
 
+@MainActor
+final class TimelineDragEdgeAutoScrollFixedCenterProgress {
+    private(set) var currentFrame: Int?
+
+    func resolve(fallbackFrame: Int) -> Int {
+        if let currentFrame {
+            return currentFrame
+        }
+        currentFrame = fallbackFrame
+        return fallbackFrame
+    }
+
+    func advance(to frame: Int) {
+        currentFrame = frame
+    }
+
+    func reset() {
+        currentFrame = nil
+    }
+}
+
 /// Owner-approved commercial-NLE UX candidate: while a boundary/segment
 /// drag's target frame sits near the visible edge, nudge the viewport
 /// toward it via a display-link-driven clock instead of forcing the user
 /// to release and re-grab. The clock only runs while a drag session is
 /// active (see `TimelineDragEdgeAutoScrollClock`).
 struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
+    @State private var fixedCenterProgress =
+        TimelineDragEdgeAutoScrollFixedCenterProgress()
+
     let clock: TimelineDragEdgeAutoScrollClock
     let isActive: Bool
     let layout: TimelineViewportLayout
@@ -28,6 +52,7 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
                 refreshTick()
                 logProbe("appear", fields: ["active": .bool(isActive)])
                 if isActive {
+                    fixedCenterProgress.reset()
                     clock.start()
                 }
             }
@@ -35,16 +60,21 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
                 refreshTick()
                 logProbe("active_changed", fields: ["active": .bool(active)])
                 if active {
+                    fixedCenterProgress.reset()
                     clock.start()
                 } else {
                     clock.stop()
+                    fixedCenterProgress.reset()
                 }
             }
             .onChange(of: layout) { _, _ in refreshTick() }
             .onChange(of: targetFrame) { _, _ in refreshTick() }
             .onChange(of: dragScreenX) { _, _ in refreshTick() }
             .onChange(of: speedMode) { _, _ in refreshTick() }
-            .onDisappear { clock.stop() }
+            .onDisappear {
+                clock.stop()
+                fixedCenterProgress.reset()
+            }
     }
 
     private func refreshTick() {
@@ -88,10 +118,15 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
                 viewportWidth: layout.viewportWidth
             ),
                let onFixedCenterFrameNudge {
-                let currentFrame = layout.frame(
+                let layoutCurrentFrame = layout.frame(
                     atViewportX: layout.viewportWidth / 2,
                     totalFrames: totalFrames
                 )
+                let currentFrame = speedMode == .constantMaximum
+                    ? fixedCenterProgress.resolve(
+                        fallbackFrame: layoutCurrentFrame
+                    )
+                    : layoutCurrentFrame
                 guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
                     requestedContentOffsetDelta: requestedDelta,
                     contentWidth: layout.contentWidth,
@@ -99,6 +134,9 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
                     currentFrame: currentFrame
                 ) else { return }
                 consumedDelta = nudge.consumedContentOffsetDelta
+                if speedMode == .constantMaximum {
+                    fixedCenterProgress.advance(to: nudge.targetFrame)
+                }
                 onFixedCenterFrameNudge(nudge.targetFrame)
                 navigationMode = "fixed_center_frame"
             } else {

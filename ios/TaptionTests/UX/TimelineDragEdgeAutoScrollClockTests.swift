@@ -4,6 +4,28 @@ import Testing
 
 struct TimelineDragEdgeAutoScrollClockTests {
     @MainActor
+    @Test func fixedCenterProgressDoesNotDependOnARefreshedLayoutSnapshot() throws {
+        let progress = TimelineDragEdgeAutoScrollFixedCenterProgress()
+
+        for expectedFrame in [612, 624, 636] {
+            let currentFrame = progress.resolve(fallbackFrame: 600)
+            let nudge = try #require(
+                TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                    requestedContentOffsetDelta: -12,
+                    contentWidth: 1_200,
+                    totalFrames: 1_200,
+                    currentFrame: currentFrame
+                )
+            )
+            #expect(nudge.targetFrame == expectedFrame)
+            progress.advance(to: nudge.targetFrame)
+        }
+
+        progress.reset()
+        #expect(progress.resolve(fallbackFrame: 700) == 700)
+    }
+
+    @MainActor
     @Test func optionalImmediateTickFiresBeforeDisplayLink() {
         let clock = TimelineDragEdgeAutoScrollClock()
         var intervals: [TimeInterval] = []
