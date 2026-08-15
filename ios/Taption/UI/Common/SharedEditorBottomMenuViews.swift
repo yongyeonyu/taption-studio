@@ -1699,12 +1699,14 @@ private struct PlaybackShuttleSpeedGuideView: View {
             || knobModeStore.isShuttling {
             let activeMagnitude = knobModeStore.isShuttling
                 ? abs(knobModeStore.shuttleRate)
-                : (TrackpadShuttleGesturePolicy.speedSteps.first ?? 1)
-            let rates = TrackpadShuttleGesturePolicy.speedSteps
+                : 1
+            let rates = TrackpadShuttleGesturePolicy.speedSteps(
+                maximumRate: Double(editorInterfaceSettings.fastSearchMaximumRate)
+            )
             let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(editorInterfaceSettings.palette.controlIslandBackground.opacity(0.92))
+                    .fill(editorInterfaceSettings.palette.controlIslandBackground)
 
                 Path { path in
                     let startX = PlaybackShuttleGuideLayoutPolicy.tickX(
@@ -1726,7 +1728,7 @@ private struct PlaybackShuttleSpeedGuideView: View {
                     )
                 }
                 .stroke(
-                    editorInterfaceSettings.palette.primaryText.opacity(0.72),
+                    editorInterfaceSettings.palette.controlIslandPrimaryText,
                     lineWidth: 1
                 )
 
@@ -1740,7 +1742,7 @@ private struct PlaybackShuttleSpeedGuideView: View {
                     let labelY: CGFloat = index.isMultiple(of: 2) ? 6 : 32
                     let color = isActive
                         ? editorInterfaceSettings.palette.playbackSearchModeAccent(.fast)
-                        : editorInterfaceSettings.palette.primaryText.opacity(0.82)
+                        : editorInterfaceSettings.palette.controlIslandPrimaryText
 
                     Rectangle()
                         .fill(color)
@@ -1771,9 +1773,7 @@ private struct PlaybackShuttleSpeedGuideView: View {
     }
 
     private static func label(for rate: Double) -> String {
-        rate.rounded() == rate
-            ? "x\(Int(rate))"
-            : String(format: "x%.1f", rate)
+        String(format: "x%.1f", rate)
     }
 }
 

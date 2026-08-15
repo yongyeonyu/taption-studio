@@ -119,9 +119,6 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     /// promoted topology (the one this surface exists for) always owns the
     /// glyph and is therefore always enabled.
     var gapActionIsEnabled = true
-    /// Selection controls emphasis only; it never removes the promoted
-    /// surface's direct add action.
-    var gapActionIsVisuallyActive = false
     /// Muted ink for the disabled glyph, resolved by the panel from the palette.
     var gapActionDisabledColor: UIColor = .gray
     var isGap = false
@@ -405,6 +402,19 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     stackY: textStackY
                 )
             }
+            if let primary = presentation.gapPrimaryActionText {
+                // Focus chrome changes without rebuilding retained row packets.
+                // Draw the silence action in this same dynamic layer so the
+                // playhead outline and active "+" update in one transaction.
+                drawGapAddControl(
+                    primary: primary,
+                    presentation: presentation,
+                    in: SubtitleEditorSilenceAddControlSlot.columnFrame(
+                        deleteControlFrame: deleteFrame
+                    ),
+                    isVisuallyActive: showsFocusChrome
+                )
+            }
             drawDeleteControl(
                 presentation,
                 in: deleteFrame,
@@ -483,20 +493,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             trailingX -= Self.trailingLaneSpacing
         }
 
-        if let primary = presentation.gapPrimaryActionText {
-            // Owner 2026-08-04 #6/#5: the "+" is drawn in the WARNING column,
-            // the same rectangle the shipping SwiftUI silence row lays its
-            // button into. Before this it was drawn at the leading edge of the
-            // free text lane — ~52pt left of the live button — so the visible
-            // control could never be the one that fires.
-            drawGapAddControl(
-                primary: primary,
-                presentation: presentation,
-                in: SubtitleEditorSilenceAddControlSlot.columnFrame(
-                    deleteControlFrame: deleteFrame
-                )
-            )
-        } else {
+        if presentation.gapPrimaryActionText == nil {
             drawSubtitleText(
                 presentation,
                 frame: CGRect(
@@ -835,7 +832,8 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     private func drawGapAddControl(
         primary: String,
         presentation: SubtitleEditorScrubTranscriptRowPresentation,
-        in column: CGRect
+        in column: CGRect,
+        isVisuallyActive: Bool
     ) {
         let frame = SubtitleEditorSilenceAddControlSlot.visualFrame(
             inColumn: column
@@ -843,7 +841,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         let isEnabled = presentation.gapActionIsEnabled
         let addPresentation = SubtitleEditorSilenceAddPresentation.resolve(
             actionState: isEnabled ? .enabled : .rowReadOnly,
-            isVisuallyActive: presentation.gapActionIsVisuallyActive
+            isVisuallyActive: isVisuallyActive
         )
         let visualOpacity = SubtitleEditorSilenceAddIconStyle.visualOpacity(
             presentation: addPresentation
@@ -1026,6 +1024,20 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
         rowBackgroundView.showsFocusChrome
     }
 
+    var gapAddPresentationForTesting:
+        SubtitleEditorSilenceAddPresentation? {
+        guard let presentation = focusControlsView.presentation,
+              presentation.gapPrimaryActionText != nil else {
+            return nil
+        }
+        return SubtitleEditorSilenceAddPresentation.resolve(
+            actionState: presentation.gapActionIsEnabled
+                ? .enabled
+                : .rowReadOnly,
+            isVisuallyActive: focusControlsView.showsFocusChrome
+        )
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         rowBackgroundView.frame = contentView.bounds
@@ -1141,6 +1153,18 @@ final class SubtitleEditorScrubTranscriptHostView:
             .compactMap { $0 as? SubtitleEditorScrubTranscriptCell }
             .filter(\.showsFocusChromeForTesting)
             .count
+    }
+
+    func gapAddPresentationForTesting(
+        id: UUID
+    ) -> SubtitleEditorSilenceAddPresentation? {
+        guard let index = indexByID[id],
+              let cell = collectionView.cellForItem(
+                  at: IndexPath(item: index, section: 0)
+              ) as? SubtitleEditorScrubTranscriptCell else {
+            return nil
+        }
+        return cell.gapAddPresentationForTesting
     }
 
     var collectionSelectionCountForTesting: Int {
@@ -1512,7 +1536,8 @@ final class SubtitleEditorScrubTranscriptHostView:
             - flowLayout.sectionInset.top
         guard let index = rowIndex(atContentY: contentY),
               presentations.indices.contains(index),
-              presentations[index].gapPrimaryActionText != nil else {
+              presentations[index].gapPrimaryActionText != nil,
+              presentations[index].gapActionIsEnabled else {
             return nil
         }
         let rowRect = CGRect(
@@ -1538,21 +1563,11 @@ final class SubtitleEditorScrubTranscriptHostView:
             }
             return nil
         }
-        // Edit mode windows the live shipping row through the mask. Inside that
-        // window the owner is looking at the real SwiftUI row — not at this
-        // surface's picture — so its own button keeps the tap. Recorded, so a
-        // device log can still name the surface that took it.
-        if let window = exposureWindowRect(), window.contains(point) {
-            if missReason != nil {
-                noteDeclinedGapAddTouch(
-                    at: point,
-                    rowIndex: index,
-                    hitTarget: slot.hitTarget,
-                    reason: "exposed_live_row"
-                )
-            }
-            return nil
-        }
+        // The promoted host keeps this shared action rectangle even when edit
+        // mode exposes the live focus row through its visual mask. That row can
+        // be read-only at the current zoom; this host still routes the visible
+        // "+" through the canonical add callback. Every other point in the
+        // exposed row continues to pass through unchanged.
         return GapAddHitTarget(
             index: index,
             id: presentations[index].id,

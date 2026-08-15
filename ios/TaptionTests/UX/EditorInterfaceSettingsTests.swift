@@ -196,7 +196,6 @@ struct EditorInterfaceSettingsTests {
             EditorInterfaceSettings.self,
             from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
         )
-
         #expect(defaultSettings.zoomWindowDurationSeconds == 8)
         #expect(defaultSettings.zoomWindowDurationDisplayText == "8s")
         #expect(short.zoomWindowDurationSeconds == 5)
@@ -295,6 +294,36 @@ struct EditorInterfaceSettingsTests {
                 ) < 0.0001
             )
         }
+    }
+
+    @Test func fastSearchMaximumRateClampsUpdatesPersistsAndDefaultsLegacyToSix() throws {
+        let defaultSettings = EditorInterfaceSettings()
+        let belowMinimum = EditorInterfaceSettings(fastSearchMaximumRate: -1)
+        let aboveMaximum = EditorInterfaceSettings(fastSearchMaximumRate: 99)
+        let updated = defaultSettings.updatingFastSearchMaximumRate(3)
+        let data = try JSONEncoder().encode(updated)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+        let legacyDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
+        )
+        let belowMinimumDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"fastSearchMaximumRate":-999}"#.data(using: .utf8))
+        )
+        let aboveMaximumDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"fastSearchMaximumRate":999}"#.data(using: .utf8))
+        )
+
+        #expect(defaultSettings.fastSearchMaximumRate == 6)
+        #expect(belowMinimum.fastSearchMaximumRate == 2)
+        #expect(aboveMaximum.fastSearchMaximumRate == 6)
+        #expect(updated.fastSearchMaximumRate == 3)
+        #expect(decoded.fastSearchMaximumRate == 3)
+        #expect(legacyDecoded.fastSearchMaximumRate == 6)
+        #expect(belowMinimumDecoded.fastSearchMaximumRate == 2)
+        #expect(aboveMaximumDecoded.fastSearchMaximumRate == 6)
     }
 
     @Test func magnetSnappingStrengthDisplayScaleRebasesFormerMinusFiveToZero() throws {

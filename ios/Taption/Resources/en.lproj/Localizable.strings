@@ -1496,6 +1496,12 @@
 "settingsTrackpadDetailSearchRateTitle" = "Detail Search Rate";
 "settings.trackpad_detail_search_rate.title" = "Detail Search Rate";
 "Detail Search Rate" = "Detail Search Rate";
+"settingsFastSearchMaximumRateDetail" = "Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps.";
+"settings.fast_search_maximum_rate.detail" = "Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps.";
+"Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps." = "Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps.";
+"settingsFastSearchMaximumRateTitle" = "Fast Search Maximum Rate";
+"settings.fast_search_maximum_rate.title" = "Fast Search Maximum Rate";
+"Fast Search Maximum Rate" = "Fast Search Maximum Rate";
 "settingsTrackpadHapticsDetail" = "Give touch-widget actions tactile feedback when supported by the device.";
 "settings.trackpad_haptics.detail" = "Give touch-widget actions tactile feedback when supported by the device.";
 "Give touch-widget actions tactile feedback when supported by the device." = "Give touch-widget actions tactile feedback when supported by the device.";

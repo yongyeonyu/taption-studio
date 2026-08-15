@@ -5,6 +5,9 @@ import TaptionCoreEngine
 /// Source-compatible app seam for package-owned fast-search shuttle math.
 nonisolated enum TrackpadShuttleGesturePolicy {
     static let speedSteps = TouchWidgetTrackpadShuttlePolicy.speedSteps
+    static func speedSteps(maximumRate: Double) -> [Double] {
+        TouchWidgetTrackpadShuttlePolicy.speedSteps(maximumRate: maximumRate)
+    }
     static var maximumRate: Double { TouchWidgetTrackpadShuttlePolicy.maximumRate }
     static let engagementDeadZone = TouchWidgetTrackpadShuttlePolicy.engagementDeadZone
     static let previousStepBandWidth =
@@ -21,16 +24,40 @@ nonisolated enum TrackpadShuttleGesturePolicy {
         TouchWidgetTrackpadShuttlePolicy.isEngaged(displacement: displacement)
     }
 
-    static func step(forDisplacement displacement: CGFloat) -> Int {
-        TouchWidgetTrackpadShuttlePolicy.step(forDisplacement: displacement)
+    static func step(
+        forDisplacement displacement: CGFloat,
+        maximumRate: Double = Double(
+            TouchWidgetTrackpadShuttlePolicy.defaultMaximumRate
+        )
+    ) -> Int {
+        TouchWidgetTrackpadShuttlePolicy.step(
+            forDisplacement: displacement,
+            maximumRate: maximumRate
+        )
     }
 
-    static func signedStep(forDisplacement displacement: CGFloat) -> Int {
-        TouchWidgetTrackpadShuttlePolicy.signedStep(forDisplacement: displacement)
+    static func signedStep(
+        forDisplacement displacement: CGFloat,
+        maximumRate: Double = Double(
+            TouchWidgetTrackpadShuttlePolicy.defaultMaximumRate
+        )
+    ) -> Int {
+        TouchWidgetTrackpadShuttlePolicy.signedStep(
+            forDisplacement: displacement,
+            maximumRate: maximumRate
+        )
     }
 
-    static func rate(forDisplacement displacement: CGFloat) -> Double {
-        TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: displacement)
+    static func rate(
+        forDisplacement displacement: CGFloat,
+        maximumRate: Double = Double(
+            TouchWidgetTrackpadShuttlePolicy.defaultMaximumRate
+        )
+    ) -> Double {
+        TouchWidgetTrackpadShuttlePolicy.rate(
+            forDisplacement: displacement,
+            maximumRate: maximumRate
+        )
     }
 
     static func frameAdvance(

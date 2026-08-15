@@ -1369,6 +1369,12 @@
 "settingsTrackpadDetailSearchRateTitle" = "정밀 탐색 배속";
 "settings.trackpad_detail_search_rate.title" = "정밀 탐색 배속";
 "Detail Search Rate" = "정밀 탐색 배속";
+"settingsFastSearchMaximumRateDetail" = "빠른 탐색의 최대 배속을 x2에서 x6 사이에서 선택합니다. 룰러는 x1.0부터 선택한 최대값까지 항상 11개의 동일한 단계로 나눕니다.";
+"settings.fast_search_maximum_rate.detail" = "빠른 탐색의 최대 배속을 x2에서 x6 사이에서 선택합니다. 룰러는 x1.0부터 선택한 최대값까지 항상 11개의 동일한 단계로 나눕니다.";
+"Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps." = "빠른 탐색의 최대 배속을 x2에서 x6 사이에서 선택합니다. 룰러는 x1.0부터 선택한 최대값까지 항상 11개의 동일한 단계로 나눕니다.";
+"settingsFastSearchMaximumRateTitle" = "빠른 탐색 최대 배속";
+"settings.fast_search_maximum_rate.title" = "빠른 탐색 최대 배속";
+"Fast Search Maximum Rate" = "빠른 탐색 최대 배속";
 "settingsTrackpadHapticsDetail" = "기기에서 지원하는 경우 터치 위젯 동작에 탭틱 피드백을 제공합니다.";
 "settings.trackpad_haptics.detail" = "기기에서 지원하는 경우 터치 위젯 동작에 탭틱 피드백을 제공합니다.";
 "Give touch-widget actions tactile feedback when supported by the device." = "기기에서 지원하는 경우 터치 위젯 동작에 탭틱 피드백을 제공합니다.";

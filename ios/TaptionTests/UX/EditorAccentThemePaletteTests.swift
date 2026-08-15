@@ -242,6 +242,28 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
+    @Test func fastSearchRulerInkClearsTheControlIslandInEveryTheme() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            let ratio = ContrastMath.ratio(
+                of: palette.controlIslandPrimaryText,
+                on: palette.controlIslandBackground
+            )
+            let activeRatio = ContrastMath.ratio(
+                of: palette.playbackSearchModeAccent(.fast),
+                on: palette.controlIslandBackground
+            )
+            #expect(
+                ratio >= 4.5,
+                "\(theme.rawValue) fast-search ruler contrast is \(ratio):1"
+            )
+            #expect(
+                activeRatio >= 3,
+                "\(theme.rawValue) active ruler contrast is \(activeRatio):1"
+            )
+        }
+    }
+
     @Test func softwareKeyboardFollowsTheEditorOrTouchWidgetAppearance() {
         for theme in EditorAccentTheme.allCases {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette

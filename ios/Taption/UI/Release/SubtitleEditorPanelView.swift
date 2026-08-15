@@ -1206,8 +1206,6 @@ struct SubtitleEditorPanelView: View {
                 allowsContentEditing: allowsEditing,
                 paintedGlyphIsOwnedByRetainedSurface: Self.usesPromotedScrubSurface
             ).isEnabled,
-            gapActionIsVisuallyActive:
-                segment.id == renderedSelectedSubtitleID,
             gapActionDisabledColor: UIColor(
                 editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
             )

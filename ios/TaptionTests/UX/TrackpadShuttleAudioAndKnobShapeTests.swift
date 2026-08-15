@@ -664,15 +664,29 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         )
     }
 
-    // MARK: - Precise scrub: slower, and inverted with the setting
+    // MARK: - Precise scrub speed and direction
 
-    @Test func preciseScrubIsSlowerThanItShippedWithoutBreakingTheDetent() throws {
+    @Test func selectedHalfModeIsExactlyTwiceAsFastWithoutBreakingTheDetent() throws {
         #expect(TrackpadFrameDetentPolicy.pointsPerFrame == 8)
         #expect(TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor == 2)
         #expect(TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame == 16)
+        #expect(TrackpadPreciseScrubRatePolicy.selectedModeRate == 0.5)
+        #expect(TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier == 2)
 
-        let interval = TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
-        // One frame per interval, and NOT one per the old interval.
+        let previousInterval = TrackpadPreciseScrubRatePolicy.pointsPerFrame(
+            base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
+            rate: TrackpadPreciseScrubRatePolicy.selectedModeRate
+        )
+        let interval = TrackpadPreciseScrubRatePolicy.pointsPerFrame(
+            base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
+            rate: TrackpadPreciseScrubRatePolicy.selectedModeRate,
+            speedMultiplier: TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier
+        )
+        #expect(previousInterval == 32)
+        #expect(interval == 16)
+        #expect(interval * 2 == previousInterval)
+
+        // One frame per new interval, with the published-frame detent unchanged.
         #expect(TrackpadFrameDetentPolicy.resolvedFrame(
             anchorFrame: 1_000,
             translationX: interval,
@@ -704,14 +718,21 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         }
         #expect(previousFrame == 1_010)
         #expect(detents == 10)
-        // The legacy zoom-dependent fallback slows down by the SAME factor.
+        // The fail-closed fallback receives the same exact 2x selected-mode
+        // multiplier as the fixed mapping.
         #expect(
             abs(
                 Self.preciseScrubFallbackSensitivity
                     - (1.0 / 3.0) / TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
             ) < 0.000_001
         )
-        #expect(Self.preciseScrubFallbackSensitivity < 1.0 / 3.0)
+        #expect(
+            abs(
+                Self.preciseScrubFallbackSensitivity
+                    * TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier
+                    - 1.0 / 3.0
+            ) < 0.000_001
+        )
     }
 
     @Test func preciseScrubAndPanningShareOneInversionFunction() throws {

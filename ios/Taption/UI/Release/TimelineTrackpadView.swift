@@ -193,6 +193,7 @@ struct TimelineTrackpadView: View {
                             tapTiming: tapTiming
                         )
                         triggerTrackpadLightHaptic()
+                        knobModeStore.setPlaybackSearchMode(.normal)
                         onTrackpadSingleTap()
                     },
                     onDoubleTap: { location, tapTiming in
@@ -356,7 +357,8 @@ struct TimelineTrackpadView: View {
                     },
                     forcesPlayheadMovementMode: forcePlayheadMovementMode
                         || knobModeStore.playbackSearchMode == .precise,
-                    recognizesTapsWhilePlayheadMovementForced: claimsOneFingerTaps,
+                    recognizesTapsWhilePlayheadMovementForced: claimsOneFingerTaps
+                        || knobModeStore.playbackSearchMode == .precise,
                     automationTwoFingerSliceReplayToken: automationTwoFingerSliceReplayToken
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
@@ -676,7 +678,8 @@ struct TimelineTrackpadView: View {
         shuttleController.begin(
             fromFrame: anchorFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: resolvedTotalFrames
+            totalFrames: resolvedTotalFrames,
+            maximumRate: Double(editorInterfaceSettings.fastSearchMaximumRate)
         )
         beginSegmentBoundaryHaptics(atFrame: anchorFrame)
         // Initial engagement and its first visible frame are one input
@@ -1158,7 +1161,10 @@ struct TimelineTrackpadView: View {
         // the one-tick-per-frame contract.
         let pointsPerFrame = TrackpadPreciseScrubRatePolicy.pointsPerFrame(
             base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
-            rate: preciseScrubRate
+            rate: preciseScrubRate,
+            speedMultiplier: knobModeStore.playbackSearchMode == .precise
+                ? TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier
+                : 1
         )
         // The shipped zoom-dependent mapping stays as the fail-closed fallback
         // and is used verbatim whenever the fixed mapping cannot be trusted
@@ -1174,6 +1180,9 @@ struct TimelineTrackpadView: View {
             contentWidth: layout.contentWidth,
             totalFrames: resolvedTotalFrames,
             sensitivity: Self.playheadDetailDragSensitivity
+                * (knobModeStore.playbackSearchMode == .precise
+                    ? TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier
+                    : 1)
         )
         // The callback owns the absolute default timeline contract: the complete
         // playhead stays at the shared center X while the active editor row,

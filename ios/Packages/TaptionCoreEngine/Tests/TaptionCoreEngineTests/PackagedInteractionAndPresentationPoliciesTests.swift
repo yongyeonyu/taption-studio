@@ -475,6 +475,17 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         #expect(terminal.frame == 99)
         #expect(terminal.frameToPublish == nil)
         #expect(terminal.effectiveAudioRate == 0)
+
+        var configured = TouchWidgetTrackpadShuttleSession()
+        _ = configured.begin(
+            fromFrame: 10,
+            fps: 30,
+            totalFrames: 1_000,
+            maximumRate: 2
+        )
+        let capped = configured.update(displacement: 10_000)
+        #expect(configured.maximumRate == 2)
+        #expect(capped.rate == 2)
     }
 
     @Test func detentBoundaryAndJitterSessionsResetAtGestureEnd() {
@@ -677,6 +688,50 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         #expect(TouchWidgetTrackpadShuttlePolicy.isEngaged(displacement: 24))
         #expect(TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: 24) == 1)
         #expect(TouchWidgetTrackpadShuttlePolicy.rate(forDisplacement: -24) == -1)
+        #expect(
+            TouchWidgetTrackpadShuttlePolicy.speedSteps(maximumRate: 2)
+                == [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2]
+        )
+        for maximum in 2...6 {
+            let rates = TouchWidgetTrackpadShuttlePolicy.speedSteps(
+                maximumRate: Double(maximum)
+            )
+            #expect(rates.count == 11)
+            #expect(rates.first == 1)
+            #expect(rates.last == Double(maximum))
+        }
+        let invalidMaximums: [(Double, Double)] = [
+            (.nan, 6),
+            (.infinity, 6),
+            (-.infinity, 6),
+            (.greatestFiniteMagnitude, 6),
+            (-.greatestFiniteMagnitude, 2)
+        ]
+        for (input, expected) in invalidMaximums {
+            #expect(
+                TouchWidgetTrackpadShuttlePolicy.normalizedMaximumRate(input)
+                    == expected
+            )
+            #expect(
+                TouchWidgetTrackpadShuttlePolicy.speedSteps(maximumRate: input).last
+                    == expected
+            )
+        }
+        var extremeMaximumSession = TouchWidgetTrackpadShuttleSession()
+        _ = extremeMaximumSession.begin(
+            fromFrame: 0,
+            fps: 30,
+            totalFrames: 1_000,
+            maximumRate: .greatestFiniteMagnitude
+        )
+        #expect(extremeMaximumSession.maximumRate == 6)
+        #expect(extremeMaximumSession.update(displacement: 10_000).rate == 6)
+        #expect(
+            TouchWidgetTrackpadShuttlePolicy.rate(
+                forDisplacement: 10_000,
+                maximumRate: 2
+            ) == 2
+        )
         #expect(TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
             previousSignedStep: 0,
             currentSignedStep: 1
@@ -696,6 +751,25 @@ struct PackagedInteractionAndPresentationPoliciesTests {
                 totalFrames: 100
             ) == 2
         )
+    }
+
+    @Test func selectedHalfSpeedModeDoublesNavigationWithoutChangingItsLabel() {
+        let base = TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame
+        let previous = TouchWidgetTrackpadPreciseScrubPolicy.pointsPerFrame(
+            base: base,
+            rate: TouchWidgetTrackpadPreciseScrubPolicy.defaultRate
+        )
+        let current = TouchWidgetTrackpadPreciseScrubPolicy.pointsPerFrame(
+            base: base,
+            rate: TouchWidgetTrackpadPreciseScrubPolicy.defaultRate,
+            speedMultiplier:
+                TouchWidgetTrackpadPreciseScrubPolicy.selectedModeSpeedMultiplier
+        )
+
+        #expect(TouchWidgetTrackpadPreciseScrubPolicy.defaultRate == 0.5)
+        #expect(TouchWidgetTrackpadPreciseScrubPolicy.label(for: 0.5) == "x0.5")
+        #expect(previous == 32)
+        #expect(current == 16)
     }
 
     @Test func homeRecentRoutingLivesBesideTheOtherPresentationGates() {

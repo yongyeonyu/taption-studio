@@ -2,16 +2,17 @@ import Foundation
 
 // MARK: - Source subtitle structure (소스 도메인 자막 2단계: 표시 전환 + 편집 write-back)
 //
-// Owner decision (2026-07-25): under the new structure the timeline caption
-// lane is a **pure projection** — raw source captions + the user's revision
-// overlay + the clip in/out list are the only truth. The displayed
-// `subtitles` array is always `NLESourceSubtitleProjection.subtitleSegments`,
-// every user edit is translated into source-frame overlay revisions through
-// `NLESourceSubtitleStore.updateOverlay`, and clip edits change captions only
-// through re-projection. Legacy projects take none of these paths: every hook
-// is behind `usesSourceSubtitleStructure`, which is `false` unless the
-// new-structure marker (stubbed until phase-2A lands the manifest field) says
-// otherwise.
+// Owner decision (2026-07-25): under the new structure real captions project
+// from raw source captions + the user's revision overlay + the clip in/out
+// list. Explicit silence rows are presentation state, not source-caption truth:
+// direct silence editing keeps them beside the projection in `subtitles`, and
+// the timeline-frame sidecar persists them for a save/reopen. Every real-caption
+// edit is translated into source-frame overlay revisions through
+// `NLESourceSubtitleStore.updateOverlay`, and clip edits change captions through
+// re-projection while retaining explicit silence. Legacy projects take none of
+// these paths: every hook is behind `usesSourceSubtitleStructure`, which is
+// `false` unless the new-structure marker (stubbed until phase-2A lands the
+// manifest field) says otherwise.
 extension ContentViewModel {
     /// Single gate for the new structure: the runtime flag the phase-2A marker
     /// work sets from `AISSProjectSourceSubtitleStructureMarker` (a create-time
@@ -83,8 +84,9 @@ extension ContentViewModel {
 
     // MARK: - Projection (표시 전환)
 
-    /// Re-derives the displayed caption lane from source truth. This is the ONE
-    /// place the new structure produces `subtitles`; the downstream
+    /// Re-derives the real captions in the displayed lane from source truth.
+    /// This is the ONE place the new structure produces real-caption rows;
+    /// explicit silence rows are retained from presentation state. The downstream
     /// (`FrameClockSegmentIndex`, `TimelineCache`, editor rows, SRT/FCPXML
     /// export) consumes the same `[SubtitleSegment]` shape it always has.
     ///
@@ -319,8 +321,9 @@ extension ContentViewModel {
     /// preserved); deletions become `.removed` revisions (or drop the
     /// insertion outright); new rows — split halves, manual adds, silence
     /// conversions — become overlay `insertions` anchored in source frames.
-    /// Gap rows are timeline presentation, never source truth, and are ignored
-    /// on both sides.
+    /// Gap rows are timeline presentation, never source-caption truth, and are
+    /// ignored by overlay translation. Explicit gaps in `after` are handed back
+    /// to projection so the frame sidecar can persist direct silence edits.
     func applySourceSubtitleWriteBackIfNeeded(
         before: [SubtitleSegment],
         after explicitAfter: [SubtitleSegment]? = nil,

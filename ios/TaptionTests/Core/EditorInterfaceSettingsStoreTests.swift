@@ -53,6 +53,17 @@ struct EditorInterfaceSettingsStoreTests {
         #expect(loaded.trackpadHorizontalSensitivityStep == -4.5)
     }
 
+    @Test func fastSearchMaximumRatePersistsAcrossSaveAndLoad() throws {
+        let suiteName = "EditorInterfaceSettingsStoreTests.fast-search-maximum.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = EditorInterfaceSettingsStore(defaults: defaults)
+        store.save(EditorInterfaceSettings(fastSearchMaximumRate: 4))
+
+        #expect(store.load().fastSearchMaximumRate == 4)
+    }
+
     @Test func zoomWindowDurationPersistsAcrossSaveAndLoad() throws {
         let suiteName = "EditorInterfaceSettingsStoreTests.zoom-window-duration.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

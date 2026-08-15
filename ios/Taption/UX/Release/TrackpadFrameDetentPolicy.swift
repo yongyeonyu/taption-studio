@@ -141,6 +141,8 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     /// The app-run playback search mode is an explicit x0.5 contract and must
     /// not inherit the user's legacy one-gesture detail-search setting.
     static let selectedModeRate = defaultRate
+    static let selectedModeSpeedMultiplier =
+        TouchWidgetTrackpadPreciseScrubPolicy.selectedModeSpeedMultiplier
     private static let settingsKey = "editor.trackpad.detailSearchRate"
 
     /// Input snapshots this persisted setting on gesture begin so a setting
@@ -169,10 +171,15 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
         return initialRate
     }
 
-    static func pointsPerFrame(base: CGFloat, rate: CGFloat) -> CGFloat {
+    static func pointsPerFrame(
+        base: CGFloat,
+        rate: CGFloat,
+        speedMultiplier: CGFloat = 1
+    ) -> CGFloat {
         TouchWidgetTrackpadPreciseScrubPolicy.pointsPerFrame(
             base: base,
-            rate: rate
+            rate: rate,
+            speedMultiplier: speedMultiplier
         )
     }
 

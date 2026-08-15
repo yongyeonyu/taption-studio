@@ -584,6 +584,9 @@ public struct TouchWidgetTrackpadShuttleSession: Equatable, Sendable {
     public private(set) var signedStep = 0
     public private(set) var fps: Double = 30
     public private(set) var totalFrames = 1
+    public private(set) var maximumRate = Double(
+        TouchWidgetTrackpadShuttlePolicy.defaultMaximumRate
+    )
 
     public init() {}
 
@@ -591,7 +594,10 @@ public struct TouchWidgetTrackpadShuttleSession: Equatable, Sendable {
     public mutating func begin(
         fromFrame: Int,
         fps: Double,
-        totalFrames: Int
+        totalFrames: Int,
+        maximumRate: Double = Double(
+            TouchWidgetTrackpadShuttlePolicy.defaultMaximumRate
+        )
     ) -> TouchWidgetTrackpadShuttleBeginResult {
         guard !isActive else {
             return TouchWidgetTrackpadShuttleBeginResult(
@@ -605,6 +611,8 @@ public struct TouchWidgetTrackpadShuttleSession: Equatable, Sendable {
         }
         self.fps = fps.isFinite && fps > 0 ? fps : 30
         self.totalFrames = max(1, totalFrames)
+        self.maximumRate = TouchWidgetTrackpadShuttlePolicy
+            .normalizedMaximumRate(maximumRate)
         frame = max(0, min(self.totalFrames - 1, fromFrame))
         displacement = 0
         accumulator = 0
@@ -622,7 +630,8 @@ public struct TouchWidgetTrackpadShuttleSession: Equatable, Sendable {
         self.displacement = displacement.isFinite ? displacement : 0
         let previousSignedStep = signedStep
         let nextSignedStep = TouchWidgetTrackpadShuttlePolicy.signedStep(
-            forDisplacement: self.displacement
+            forDisplacement: self.displacement,
+            maximumRate: maximumRate
         )
         let immediateAdvance =
             TouchWidgetTrackpadShuttlePolicy.immediateEngagementFrameAdvance(
@@ -700,7 +709,8 @@ public struct TouchWidgetTrackpadShuttleSession: Equatable, Sendable {
     public var rate: Double {
         isActive
             ? TouchWidgetTrackpadShuttlePolicy.rate(
-                forDisplacement: displacement
+                forDisplacement: displacement,
+                maximumRate: maximumRate
             )
             : 0
     }

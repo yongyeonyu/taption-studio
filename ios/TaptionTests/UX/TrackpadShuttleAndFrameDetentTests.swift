@@ -169,6 +169,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         let playButton = source[playStart.lowerBound..<playEnd.lowerBound]
         #expect(!playButton.contains("repositionLongPressAction:"))
         #expect(playButton.contains("longPressToggle: knobModeStore.cyclePlaybackSearchMode"))
+        #expect(playButton.contains("action: onTogglePlayback"))
 
         let nextStart = try #require(source.range(of: #"accessibilityID: "button.video.nextCut""#))
         let nextEnd = try #require(source.range(
@@ -404,6 +405,12 @@ struct TrackpadShuttleAndFrameDetentTests {
         // engagement. A released pair reaches the view and then the same
         // transport-I request used by the visible button.
         #expect(trackpad.contains("onTrackpadDoubleTap("))
+        #expect(trackpad.contains(
+            "recognizesTapsWhilePlayheadMovementForced: claimsOneFingerTaps"
+        ))
+        #expect(trackpad.contains(
+            "|| knobModeStore.playbackSearchMode == .precise"
+        ))
         #expect(!trackpad.contains("guard claimsOneFingerTaps else { return }"))
         #expect(factory.contains(
             "SubtitleSplitTrackpadHandleRoutingPolicy.routesDoubleTapToSplitConfirm("
@@ -629,7 +636,7 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     // MARK: - Shuttle speed ladder (owner Q2/Q3)
 
-    @Test func speedLadderIsSteppedAndCapsAtSixTimes() {
+    @Test func speedLadderUsesElevenProportionalStepsForEverySelectableMaximum() {
         #expect(
             TrackpadShuttleGesturePolicy.speedSteps
                 == [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6]
@@ -646,13 +653,35 @@ struct TrackpadShuttleAndFrameDetentTests {
 
         let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
         let band = TrackpadShuttleGesturePolicy.stepBandWidth
-        for (index, expected) in TrackpadShuttleGesturePolicy.speedSteps.enumerated() {
-            // Middle of each band, so a boundary rounding change is caught by
-            // the boundary test below rather than silently absorbed here.
-            let displacement = deadZone + band * CGFloat(index) + band / 2
-            #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: displacement) == expected)
-            #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -displacement) == -expected)
+        for maximum in 2...6 {
+            let rates = TrackpadShuttleGesturePolicy.speedSteps(
+                maximumRate: Double(maximum)
+            )
+            #expect(rates.count == 11)
+            #expect(rates.first == 1)
+            #expect(rates.last == Double(maximum))
+            for (index, expected) in rates.enumerated() {
+                // Middle of each band, so a boundary rounding change is caught
+                // by the boundary test below rather than absorbed here.
+                let displacement = deadZone + band * CGFloat(index) + band / 2
+                #expect(
+                    TrackpadShuttleGesturePolicy.rate(
+                        forDisplacement: displacement,
+                        maximumRate: Double(maximum)
+                    ) == expected
+                )
+                #expect(
+                    TrackpadShuttleGesturePolicy.rate(
+                        forDisplacement: -displacement,
+                        maximumRate: Double(maximum)
+                    ) == -expected
+                )
+            }
         }
+        #expect(
+            TrackpadShuttleGesturePolicy.speedSteps(maximumRate: 2)
+                == [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2]
+        )
         // Past the last band the rate saturates instead of running away.
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 6)
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -6)
@@ -676,6 +705,25 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(source.contains("onShuttleEnded()"))
     }
 
+    @Test func fastSearchMaximumLivesInControlSettingsAndFeedsTheRuntime() throws {
+        let settings = try Self.sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift"
+        )
+        let trackpad = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+
+        #expect(settings.contains("var fastSearchMaximumRateRow: some View"))
+        #expect(settings.contains("settingsFastSearchMaximumRateTitle"))
+        #expect(settings.contains("settingsFastSearchMaximumRateDetail"))
+        #expect(settings.contains("settings.updatingFastSearchMaximumRate("))
+        #expect(settings.contains("slider.settings.fast_search_maximum_rate"))
+        #expect(settings.contains("fastSearchMaximumRateRow"))
+        #expect(trackpad.contains(
+            "maximumRate: Double(editorInterfaceSettings.fastSearchMaximumRate)"
+        ))
+    }
+
     @Test func selectedOrEngagedFastSearchGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
@@ -694,18 +742,23 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
 
         #expect(shared.contains("private struct PlaybackShuttleSpeedGuideView"))
-        #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps"))
+        #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps("))
+        #expect(shared.contains(
+            "maximumRate: Double(editorInterfaceSettings.fastSearchMaximumRate)"
+        ))
         #expect(shared.contains("if knobModeStore.playbackSearchMode == .fast"))
         #expect(shared.contains("|| knobModeStore.isFastSearchTailHeld"))
         #expect(shared.contains("|| knobModeStore.isShuttling"))
         #expect(shared.contains("knobModeStore.isShuttling\n                ? abs(knobModeStore.shuttleRate)"))
-        #expect(shared.contains(": (TrackpadShuttleGesturePolicy.speedSteps.first ?? 1)"))
+        #expect(shared.contains(": 1"))
         #expect(shared.contains("guide.video.shuttle_speed"))
         #expect(shared.contains("accessibilityValue(Self.label(for: activeMagnitude))"))
         #expect(!shared.contains("TrackpadPreciseScrubRatePolicy.rates"))
         #expect(shared.contains("activeSpeedGuidePlacement?.alignment"))
         #expect(shared.contains("PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)"))
         #expect(shared.contains("playbackSearchModeAccent(.fast)"))
+        #expect(shared.contains("palette.controlIslandPrimaryText"))
+        #expect(!shared.contains("palette.primaryText.opacity(0.72)"))
 
         // MTE-14: the configured detail-search rate is fixed for a held
         // gesture; no vertical x0.1...x1.0 ruler or detent owner remains in
@@ -731,6 +784,12 @@ struct TrackpadShuttleAndFrameDetentTests {
         let transport = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
+        let normalPlayback = try Self.sourceText(
+            "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
+        )
+        let editingPlayback = try Self.sourceText(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
 
         #expect(trackpad.contains("private var usesPersistentFastSearchRouting"))
         #expect(trackpad.contains("private var resolvedPreciseScrubRate"))
@@ -740,7 +799,18 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(trackpad.contains("|| knobModeStore.playbackSearchMode == .precise"))
         #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.fast)"))
         #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.precise)"))
+        #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.normal)"))
+        #expect(trackpad.contains(
+            "maximumRate: Double(editorInterfaceSettings.fastSearchMaximumRate)"
+        ))
         #expect(transport.contains("longPressToggle: knobModeStore.cyclePlaybackSearchMode"))
+        #expect(transport.contains("action: onTogglePlayback"))
+        #expect(normalPlayback.contains(
+            "TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(.normal)"
+        ))
+        #expect(editingPlayback.contains(
+            "TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(.normal)"
+        ))
         #expect(!store.contains("UserDefaults"))
         #expect(store.contains("TrackpadPreciseScrubRatePolicy.selectedModeRate"))
         #expect(!store.contains("setPlaybackRate"))
@@ -931,6 +1001,25 @@ struct TrackpadShuttleAndFrameDetentTests {
         controller.tickForTesting(deltaTime: 1.0 / 60.0)
         #expect(publishedFrames.count == 2)
         #expect(controller.frame == settledFrame)
+    }
+
+    @MainActor
+    @Test func configuredMaximumRateCapsTheControllerSession() {
+        let controller = TrackpadShuttleController(audio: nil)
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+        controller.begin(
+            fromFrame: 100,
+            fps: 30,
+            totalFrames: 10_000,
+            maximumRate: 2
+        )
+
+        controller.update(
+            displacement: TrackpadShuttleGesturePolicy.maximumRateReachTravel + 1
+        )
+
+        #expect(controller.rate == 2)
+        #expect(controller.end() != nil)
     }
 
     @MainActor

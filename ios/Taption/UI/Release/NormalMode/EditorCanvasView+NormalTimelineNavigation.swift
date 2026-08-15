@@ -107,6 +107,7 @@ extension EditorCanvasView {
     }
 
     func togglePlaybackFromNormalTimeline(source: String = "timeline") {
+        TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(.normal)
         let willStartPlayback = !isPlaying
         releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
             reason: "normal_playback_toggle",

@@ -93,6 +93,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case whiteModeEnabled
         case accentTheme
         case trackpadHorizontalSensitivityStep
+        case fastSearchMaximumRate
         case textSizeStep
         case recordingQuality
         case recordingFormat
@@ -155,6 +156,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumTrackpadHorizontalSensitivityStep: Double = 32
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
+    static let minimumFastSearchMaximumRate = 2
+    static let maximumFastSearchMaximumRate = 6
+    static let defaultFastSearchMaximumRate = 6
     static let defaultTrackpadHapticsEnabled = true
     static let defaultShowsSubtitleEditLog = true
     static let minimumZoomWindowDurationSeconds: Double = 5
@@ -194,6 +198,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var whiteModeEnabled: Bool { accentTheme.prefersLightAppearance }
     var accentTheme: EditorAccentTheme = .blue
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
+    var fastSearchMaximumRate = defaultFastSearchMaximumRate
     var textSizeStep = defaultTextSizeStep
     var recordingQuality: RecordingQuality = .standard
     var recordingFormat: RecordingFormat = .wav
@@ -317,6 +322,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     init(
         invertsTrackpadDirection: Bool = true,
         trackpadHorizontalSensitivityStep: Double = defaultTrackpadHorizontalSensitivityStep,
+        fastSearchMaximumRate: Int = defaultFastSearchMaximumRate,
         textSizeStep: Int = defaultTextSizeStep,
         recordingQuality: RecordingQuality = .standard,
         recordingFormat: RecordingFormat = .wav,
@@ -381,6 +387,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawSpecialButtonKeyBindings: specialButtonKeyBindings,
             rawAccentTheme: accentTheme
         )
+        self.fastSearchMaximumRate = Self.clampedFastSearchMaximumRate(
+            fastSearchMaximumRate
+        )
         self.showsSubtitleEditLog = showsSubtitleEditLog
     }
 
@@ -423,6 +432,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // initializer's signature for every existing call site.
         normalized.autoCaptionEnabled = autoCaptionEnabled
         normalized.trackpadHapticsEnabled = trackpadHapticsEnabled
+        normalized.fastSearchMaximumRate = Self.clampedFastSearchMaximumRate(
+            fastSearchMaximumRate
+        )
         normalized.showsSubtitleEditLog = showsSubtitleEditLog
         normalized.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         normalized.autoCaptionUsesDL = autoCaptionUsesDL
@@ -583,6 +595,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingTrackpadHorizontalSensitivityStep(_ step: Double) -> EditorInterfaceSettings {
         var copy = self
         copy.trackpadHorizontalSensitivityStep = step
+        return copy.normalized
+    }
+
+    func updatingFastSearchMaximumRate(_ rate: Int) -> EditorInterfaceSettings {
+        var copy = self
+        copy.fastSearchMaximumRate = Self.clampedFastSearchMaximumRate(rate)
         return copy.normalized
     }
 
@@ -796,6 +814,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         ) ?? Self.defaultTrackpadHapticsEnabled
         _ = try container.decodeIfPresent(Bool.self, forKey: .whiteModeEnabled)
         let trackpadHorizontalSensitivityStep = try container.decodeIfPresent(Double.self, forKey: .trackpadHorizontalSensitivityStep) ?? Self.defaultTrackpadHorizontalSensitivityStep
+        let fastSearchMaximumRate = try container.decodeIfPresent(
+            Int.self,
+            forKey: .fastSearchMaximumRate
+        ) ?? Self.defaultFastSearchMaximumRate
         let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? Self.defaultTextSizeStep
         let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .standard
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .wav
@@ -929,6 +951,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
         decoded.autoCaptionEnabled = autoCaptionEnabled
         decoded.trackpadHapticsEnabled = trackpadHapticsEnabled
+        decoded.fastSearchMaximumRate = fastSearchMaximumRate
         decoded.showsSubtitleEditLog = showsSubtitleEditLog
         decoded.autoCaptionUsesLoRA = autoCaptionUsesLoRA
         decoded.autoCaptionUsesDL = autoCaptionUsesDL
@@ -946,6 +969,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.trackpadHapticsEnabled, forKey: .trackpadHapticsEnabled)
         try container.encode(normalized.accentTheme, forKey: .accentTheme)
         try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
+        try container.encode(normalized.fastSearchMaximumRate, forKey: .fastSearchMaximumRate)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)
         try container.encode(normalized.recordingQuality, forKey: .recordingQuality)
         try container.encode(normalized.recordingFormat, forKey: .recordingFormat)
@@ -1089,6 +1113,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
         return (clamped / trackpadHorizontalSensitivityStepInterval).rounded()
             * trackpadHorizontalSensitivityStepInterval
+    }
+
+    private static func clampedFastSearchMaximumRate(_ value: Int) -> Int {
+        min(max(value, minimumFastSearchMaximumRate), maximumFastSearchMaximumRate)
     }
 
     static func clampedZoomWindowDurationSeconds(_ value: Double) -> Double {

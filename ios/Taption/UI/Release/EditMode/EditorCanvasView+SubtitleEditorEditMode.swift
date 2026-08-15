@@ -89,6 +89,7 @@ extension EditorCanvasView {
 
     func togglePlaybackFromSubtitleEditingTimeline() {
         let _ = logKeyboardLifecycleFunction()
+        TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(.normal)
         let willStartPlayback = !isPlaying
         // Owner (07-18 final): play saves the current draft and removes only
         // the caret. The edit session and software keyboard stay alive; pause

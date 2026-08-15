@@ -98,6 +98,33 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var fastSearchMaximumRateRow: some View {
+        let minimumRate = Double(EditorInterfaceSettings.minimumFastSearchMaximumRate)
+        let maximumRate = Double(EditorInterfaceSettings.maximumFastSearchMaximumRate)
+        let maximumRateRange = minimumRate...maximumRate
+        return sliderValueRow(
+            title: uiText(AppUIStrings.settingsFastSearchMaximumRateTitle),
+            detail: uiText(AppUIStrings.settingsFastSearchMaximumRateDetail),
+            value: Binding(
+                get: { Double(settings.fastSearchMaximumRate) },
+                set: { newValue in
+                    onChange(
+                        settings.updatingFastSearchMaximumRate(
+                            Int(newValue.rounded())
+                        )
+                    )
+                }
+            ),
+            range: maximumRateRange,
+            step: 1,
+            valueText: "x\(settings.fastSearchMaximumRate)",
+            minLabel: "x\(EditorInterfaceSettings.minimumFastSearchMaximumRate)",
+            maxLabel: "x\(EditorInterfaceSettings.maximumFastSearchMaximumRate)",
+            accessibilityID: "slider.settings.fast_search_maximum_rate",
+            valueWidth: 58
+        )
+    }
+
 
     var accentThemeRow: AnyView {
         AnyView(
@@ -805,6 +832,7 @@ extension EditorSettingsPopupView {
             magnetSnappingStrengthRow
             trackpadHorizontalSensitivityRow
             trackpadDetailSearchRateRow
+            fastSearchMaximumRateRow
             zoomWindowDurationRow
         }
     }

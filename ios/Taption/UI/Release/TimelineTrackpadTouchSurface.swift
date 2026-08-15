@@ -204,10 +204,10 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
     var onPlayheadMovementModeChanged: (Bool) -> Void = { _ in }
     var forcesPlayheadMovementMode = false
-    /// True while a presentation-scoped gate gives the pad's one-finger taps a
-    /// meaning of their own (자막 분할 모드: 한 번 탭 = 취소, 두 번 탭 = 확인). Only
-    /// then may a forced precise-scrub mode still classify a stationary lift as
-    /// a tap.
+    /// True while the active presentation or playback-search mode gives the
+    /// pad's one-finger taps a meaning of their own. This includes split-dialog
+    /// cancel/confirm and selected x0.5-mode exit/transport-I actions, so a
+    /// forced precise scrub may still classify a stationary lift as a tap.
     var recognizesTapsWhilePlayheadMovementForced = false
 
     private var activeTouches: [UITouch: CGPoint] = [:]

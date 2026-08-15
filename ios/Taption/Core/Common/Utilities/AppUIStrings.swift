@@ -129,6 +129,8 @@ enum AppUIStrings {
     static let settingsTrackpadHorizontalSensitivityDetail = "Adjust one-finger horizontal timeline movement. 0 is 1.00x; negative values are slower and positive values are faster."
     static let settingsTrackpadDetailSearchRateTitle = "Detail Search Rate"
     static let settingsTrackpadDetailSearchRateDetail = "Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing."
+    static let settingsFastSearchMaximumRateTitle = "Fast Search Maximum Rate"
+    static let settingsFastSearchMaximumRateDetail = "Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps."
     static let settingsAccentThemeTitle = "Accent Theme"
     static let settingsAccentThemeDetail = "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls."
     static let settingsAccentThemeDarkGroupTitle = "Dark"

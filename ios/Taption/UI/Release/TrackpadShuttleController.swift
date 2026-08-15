@@ -56,11 +56,19 @@ final class TrackpadShuttleController {
 
     /// Wakes the tick. Idempotent: a second begin on an already-active shuttle
     /// is not a second activation, so the wake/park counts stay paired.
-    func begin(fromFrame: Int, fps: Double, totalFrames: Int) {
+    func begin(
+        fromFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        maximumRate: Double = Double(
+            TouchWidgetTrackpadShuttlePolicy.defaultMaximumRate
+        )
+    ) {
         let transition = session.begin(
             fromFrame: fromFrame,
             fps: fps,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            maximumRate: maximumRate
         )
         guard transition.didActivate else { return }
         lastAudioRate = 0

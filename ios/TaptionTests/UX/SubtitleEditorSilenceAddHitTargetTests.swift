@@ -175,29 +175,52 @@ struct SubtitleEditorSilenceAddHitTargetTests {
         #expect(target?.paintedGlyph.contains(center) == true)
     }
 
-    /// Edit mode windows the live shipping row through the mask. Inside that
-    /// window the owner is looking at the real SwiftUI row, so its own button
-    /// keeps the tap and the surface stands aside — exactly one control per
-    /// visible glyph, never two.
-    @Test func ExposedLiveRowKeepsItsOwnButton() {
+    /// Edit mode windows the live shipping row through the visual mask, but
+    /// that row can be read-only at the current zoom. The promoted host keeps
+    /// ownership of the shared "+" rectangle so the highlighted gap never
+    /// displays an action that cannot fire.
+    @Test func ExposedHighlightedGapKeepsThePromotedAddAction() {
         let fixture = GapHostFixture()
         fixture.mount()
         fixture.promote(
             editMode: true,
+            mirroredActiveSubtitleID:
+                fixture.segments[GapHostFixture.gapRowIndex].id,
             exposedRowID: fixture.segments[GapHostFixture.gapRowIndex].id
         )
 
         let center = fixture.paintedGlyphCenter(rowIndex: GapHostFixture.gapRowIndex)
-        #expect(fixture.host.gapAddHitTarget(at: center) == nil)
-        #expect(fixture.host.hitTest(center, with: nil) == nil)
+        #expect(
+            fixture.host.gapAddHitTarget(at: center)?.id
+                == fixture.segments[GapHostFixture.gapRowIndex].id
+        )
+        #expect(fixture.host.hitTest(center, with: nil) === fixture.host)
+        #expect(
+            fixture.host.gapAddPresentationForTesting(
+                id: fixture.segments[GapHostFixture.gapRowIndex].id
+            ) == .active
+        )
+        var addedIDs: [UUID] = []
+        fixture.host.onGapAddTapped = { addedIDs.append($0) }
+        if let target = fixture.host.gapAddHitTarget(at: center) {
+            fixture.host.performGapAdd(target)
+        }
+        #expect(
+            addedIDs == [fixture.segments[GapHostFixture.gapRowIndex].id]
+        )
 
-        // Another silence row outside the window is still owned by the surface.
+        // Another silence row remains tappable but keeps the inactive palette.
         let otherCenter = fixture.paintedGlyphCenter(
             rowIndex: GapHostFixture.secondGapRowIndex
         )
         #expect(
             fixture.host.gapAddHitTarget(at: otherCenter)?.id
                 == fixture.segments[GapHostFixture.secondGapRowIndex].id
+        )
+        #expect(
+            fixture.host.gapAddPresentationForTesting(
+                id: fixture.segments[GapHostFixture.secondGapRowIndex].id
+            ) == .inactive
         )
     }
 
@@ -309,7 +332,8 @@ struct SubtitleEditorSilenceAddHitTargetTests {
         #expect(hitTest.contains("return nil"))
         #expect(hitTest.contains("return self"))
         #expect(surfaceSource.contains("silence_add_tap_missed"))
-        #expect(surfaceSource.contains("\"exposed_live_row\""))
+        #expect(!surfaceSource.contains("\"exposed_live_row\""))
+        #expect(surfaceSource.contains("isVisuallyActive: showsFocusChrome"))
         #expect(
             surfaceSource.contains(
                 "SubtitleEditorSilenceAddControlSlot.paintedGlyphAndHitTarget("
@@ -441,6 +465,7 @@ private final class GapHostFixture {
     func promote(
         editMode: Bool,
         isPromoted: Bool = true,
+        mirroredActiveSubtitleID: UUID? = nil,
         exposedRowID: UUID? = nil
     ) {
         host.configurePromotion(
@@ -448,7 +473,8 @@ private final class GapHostFixture {
                 isPromoted: isPromoted,
                 usesEditModeRowPresentation: editMode,
                 isPlaybackFollowActive: false,
-                mirroredActiveSubtitleID: segments.first?.id,
+                mirroredActiveSubtitleID:
+                    mirroredActiveSubtitleID ?? segments.first?.id,
                 exposedRowID: exposedRowID,
                 exposedRowExtensionHeight: 0
             ),

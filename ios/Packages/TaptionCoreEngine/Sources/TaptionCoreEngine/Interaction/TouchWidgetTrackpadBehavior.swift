@@ -372,9 +372,11 @@ public enum TouchWidgetTrackpadPanPolicy {
 }
 
 public enum TouchWidgetTrackpadShuttlePolicy {
-    public static let speedSteps: [Double] = [
-        1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6
-    ]
+    public static let minimumSelectableMaximumRate = 2
+    public static let maximumSelectableMaximumRate = 6
+    public static let defaultMaximumRate = maximumSelectableMaximumRate
+    public static let speedStepCount = 11
+    public static let speedSteps = speedSteps(maximumRate: Double(defaultMaximumRate))
     public static var maximumRate: Double { speedSteps.last ?? 1 }
     public static let engagementDeadZone: CGFloat =
         TouchWidgetTrackpadTapPolicy.doubleTapMaximumDistance
@@ -387,30 +389,67 @@ public enum TouchWidgetTrackpadShuttlePolicy {
     }
     public static let maximumFrameAdvancePerTick = 240
 
+    /// Eleven evenly spaced rates from x1.0 through the selected integer
+    /// ceiling. Rounding to one decimal keeps the visual ruler, detents and
+    /// runtime rate on the exact same values for every supported maximum.
+    public static func speedSteps(maximumRate: Double) -> [Double] {
+        let maximum = normalizedMaximumRate(maximumRate)
+        let interval = (maximum - 1) / Double(speedStepCount - 1)
+        return (0..<speedStepCount).map { index in
+            ((1 + Double(index) * interval) * 10).rounded() / 10
+        }
+    }
+
+    public static func normalizedMaximumRate(_ maximumRate: Double) -> Double {
+        guard maximumRate.isFinite else { return Double(defaultMaximumRate) }
+        let minimum = Double(minimumSelectableMaximumRate)
+        let maximum = Double(maximumSelectableMaximumRate)
+        guard maximumRate > minimum else { return minimum }
+        guard maximumRate < maximum else { return maximum }
+        return maximumRate.rounded()
+    }
+
     public static func isEngaged(displacement: CGFloat) -> Bool {
         displacement.isFinite && abs(displacement) >= engagementDeadZone
     }
 
-    public static func step(forDisplacement displacement: CGFloat) -> Int {
+    public static func step(
+        forDisplacement displacement: CGFloat,
+        maximumRate: Double = Double(defaultMaximumRate)
+    ) -> Int {
         guard isEngaged(displacement: displacement) else { return 0 }
+        let rates = speedSteps(maximumRate: maximumRate)
         let travel = abs(displacement) - engagementDeadZone
         let rawStep = floor(travel / max(1, stepBandWidth)) + 1
-        guard rawStep < CGFloat(speedSteps.count) else {
-            return speedSteps.count
+        guard rawStep < CGFloat(rates.count) else {
+            return rates.count
         }
         return max(1, Int(rawStep))
     }
 
-    public static func signedStep(forDisplacement displacement: CGFloat) -> Int {
-        let magnitude = step(forDisplacement: displacement)
+    public static func signedStep(
+        forDisplacement displacement: CGFloat,
+        maximumRate: Double = Double(defaultMaximumRate)
+    ) -> Int {
+        let magnitude = step(
+            forDisplacement: displacement,
+            maximumRate: maximumRate
+        )
         guard magnitude > 0 else { return 0 }
         return displacement < 0 ? -magnitude : magnitude
     }
 
-    public static func rate(forDisplacement displacement: CGFloat) -> Double {
-        let step = step(forDisplacement: displacement)
+    public static func rate(
+        forDisplacement displacement: CGFloat,
+        maximumRate: Double = Double(defaultMaximumRate)
+    ) -> Double {
+        let rates = speedSteps(maximumRate: maximumRate)
+        let step = step(
+            forDisplacement: displacement,
+            maximumRate: maximumRate
+        )
         guard step > 0 else { return 0 }
-        let magnitude = speedSteps[step - 1]
+        let magnitude = rates[step - 1]
         return displacement < 0 ? -magnitude : magnitude
     }
 
@@ -479,14 +518,22 @@ public enum TouchWidgetTrackpadPreciseScrubPolicy {
         0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1
     ]
     public static let defaultRate: CGFloat = 0.5
+    public static let selectedModeSpeedMultiplier: CGFloat = 2
 
     public static func normalizedRate(_ rate: CGFloat) -> CGFloat {
         rates.min(by: { abs($0 - rate) < abs($1 - rate) }) ?? defaultRate
     }
 
-    public static func pointsPerFrame(base: CGFloat, rate: CGFloat) -> CGFloat {
+    public static func pointsPerFrame(
+        base: CGFloat,
+        rate: CGFloat,
+        speedMultiplier: CGFloat = 1
+    ) -> CGFloat {
         let resolvedRate = max(rates.first ?? 0.1, min(1, rate))
-        return base / resolvedRate
+        let resolvedMultiplier = speedMultiplier.isFinite
+            ? max(1, speedMultiplier)
+            : 1
+        return base / resolvedRate / resolvedMultiplier
     }
 
     public static func label(for rate: CGFloat) -> String {

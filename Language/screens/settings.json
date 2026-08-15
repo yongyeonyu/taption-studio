@@ -1904,6 +1904,34 @@
       "key": "settings.trackpad_detail_search_rate.title"
     },
     {
+      "variable": "settingsFastSearchMaximumRateDetail",
+      "source": "Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps.",
+      "eng": "Choose the maximum fast-search rate from x2 to x6. The ruler always divides x1.0 through the selected maximum into 11 equal steps.",
+      "kor": "빠른 탐색의 최대 배속을 x2에서 x6 사이에서 선택합니다. 룰러는 x1.0부터 선택한 최대값까지 항상 11개의 동일한 단계로 나눕니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "settings.fast_search_maximum_rate.detail"
+    },
+    {
+      "variable": "settingsFastSearchMaximumRateTitle",
+      "source": "Fast Search Maximum Rate",
+      "eng": "Fast Search Maximum Rate",
+      "kor": "빠른 탐색 최대 배속",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "settings.fast_search_maximum_rate.title"
+    },
+    {
       "variable": "settingsTrackpadHapticsDetail",
       "source": "Give touch-widget actions tactile feedback when supported by the device.",
       "eng": "Give touch-widget actions tactile feedback when supported by the device.",

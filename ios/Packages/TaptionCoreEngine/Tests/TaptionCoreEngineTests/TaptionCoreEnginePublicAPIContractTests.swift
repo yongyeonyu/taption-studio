@@ -660,6 +660,14 @@ struct TaptionCoreEnginePublicAPIContractTests {
         #expect(retainedPresentation.correctionX == 0)
 
         #expect(TrackpadFrameDetentMetrics.preciseScrubPointsPerFrame == 16)
+        #expect(
+            TouchWidgetTrackpadShuttlePolicy.speedSteps(maximumRate: 2)
+                == [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2]
+        )
+        #expect(
+            TouchWidgetTrackpadPreciseScrubPolicy.selectedModeSpeedMultiplier
+                == 2
+        )
         #expect(TrackpadFrameDetentMetrics.stepDelta(translation: 32) == 2)
         #expect(
             TouchWidgetTrackpadPresentationPolicy.presentation(

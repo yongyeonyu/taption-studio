@@ -112,7 +112,7 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         let draw = try sourceSlice(
             in: scrubSource,
             from: "var trailingX = deleteFrame.minX",
-            to: "if let primary = presentation.gapPrimaryActionText"
+            to: "if presentation.gapPrimaryActionText == nil"
         )
 
         // Drawn right-to-left, so the source order is the reverse of the

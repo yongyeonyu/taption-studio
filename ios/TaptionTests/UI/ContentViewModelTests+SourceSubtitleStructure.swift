@@ -540,6 +540,76 @@ struct ContentViewModelSourceSubtitleStructureTests {
     }
 
     @Test
+    func syntheticSilenceMoveWritesBackReprojectsAndCommitsOnce() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 60,
+            endFrame: 90,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+            entries: [first, second]
+        )
+        let before = model.subtitles
+        let gap = try #require(model.timelineSubtitles.first { segment in
+            segment.isGap && Self.frameRange(of: segment) == 30..<60
+        })
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.beginSubtitleSegmentMove(segmentID: gap.id)
+        model.finishSubtitleSegmentMove(
+            segmentID: gap.id,
+            targetStartFrame: 90
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 1,
+            undoEntries: 1,
+            saveRequests: 1
+        )
+        #expect(model.subtitles.map(Self.frameRange) == [0..<30, 30..<60, 60..<90])
+        #expect(model.subtitles.map(\.isGap) == [false, false, true])
+        #expect(model.timelineSubtitles.contains { segment in
+            segment.isGap && Self.frameRange(of: segment) == 60..<90
+        })
+        let projection = try #require(model.latestSourceSubtitleProjection)
+        #expect(
+            NLESourceSubtitleProjection.subtitleSegments(for: projection)
+                == model.subtitles.filter { !$0.isGap }
+        )
+        #expect(!model.normalizedSourceSubtitleOverlays.isEmpty)
+
+        // Direct silence edits persist outside the source-caption overlay in
+        // the frame sidecar. Prove that exact save/reopen representation here,
+        // including the moved gap's stable identity and frame range.
+        let persistedFrames = ContentViewModel.timelineSubtitleFrameRecords(
+            from: model.subtitles,
+            fps: Self.fps
+        )
+        let reopenedRows = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: persistedFrames,
+            fps: Self.fps
+        )
+        #expect(reopenedRows == model.subtitles)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.normalizedSourceSubtitleOverlays.isEmpty)
+        #expect(model.timelineSubtitles.contains { segment in
+            segment.isGap && Self.frameRange(of: segment) == 30..<60
+        })
+    }
+
+    @Test
     func overwriteReleaseCommitsOneCanonicalRevisionUndoAndSaveRequest() throws {
         let first = NLESourceSubtitleEntry(
             startFrame: 0,
