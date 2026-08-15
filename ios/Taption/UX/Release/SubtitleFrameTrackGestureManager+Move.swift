@@ -71,6 +71,7 @@ extension SubtitleFrameTrackGestureManager {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
         clearLiveWholeSegmentMoveReplacementSegmentIDs()
+        resetWholeSegmentMoveAutoScrollState()
         let anchorFrame = segmentStartAnchorFrame(segmentID: segmentID, subtitles: subtitles, videoState: videoState)
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
         activeSegmentMoveVisualKind = visualKind
@@ -170,8 +171,11 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
+        latestSegmentMoveGestureTargetStartFrame = targetStartFrame
+        let autoScrollAdjustedTargetStartFrame =
+            targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta
         let acceptedTargetStartFrame = acceptedSegmentMoveTargetStartFrame(
-            requestedFrame: targetStartFrame,
+            requestedFrame: autoScrollAdjustedTargetStartFrame,
             segmentID: segmentID,
             phase: "preview",
             source: segmentMoveOriginalSubtitles ?? subtitles,
@@ -227,8 +231,11 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
+        latestSegmentMoveGestureTargetStartFrame = targetStartFrame
+        let autoScrollAdjustedTargetStartFrame =
+            targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta
         let acceptedTargetStartFrame = acceptedSegmentMoveTargetStartFrame(
-            requestedFrame: targetStartFrame,
+            requestedFrame: autoScrollAdjustedTargetStartFrame,
             segmentID: segmentID,
             phase: "release",
             source: segmentMoveOriginalSubtitles ?? subtitles,
@@ -305,6 +312,9 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames
         )
         fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["auto_scroll_adjusted_target_start_frame"] = .int(
+            autoScrollAdjustedTargetStartFrame
+        )
         fields["accepted_target_start_frame"] = .int(acceptedTargetStartFrame)
         fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
         fields["preview_start_frame"] = .int(resolution.previewStartFrame)
@@ -357,6 +367,7 @@ extension SubtitleFrameTrackGestureManager {
             resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
+            resetWholeSegmentMoveAutoScrollState()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -828,6 +839,7 @@ extension SubtitleFrameTrackGestureManager {
             resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
+            resetWholeSegmentMoveAutoScrollState()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -855,6 +867,7 @@ extension SubtitleFrameTrackGestureManager {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
         clearLiveWholeSegmentMoveReplacementSegmentIDs()
+        resetWholeSegmentMoveAutoScrollState()
         segmentMoveSourceSessionRevision &+= 1
         wholeSegmentMoveObservedAffectedSegmentIDs = Set(
             selection.selectedSegmentIDs
@@ -863,6 +876,7 @@ extension SubtitleFrameTrackGestureManager {
         lastWholeSegmentMovePresentationDiagnosticIDs = []
         lastWholeSegmentMovePresentationCheapAnomaly = false
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
+        activeSelectionMoveAction = selection
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
@@ -928,7 +942,12 @@ extension SubtitleFrameTrackGestureManager {
         let measuresSelectionMoveStages = SelectionMoveLatencyStageProbe.isEnabled
         let stageStarted = measuresSelectionMoveStages ? CACurrentMediaTime() : 0
         #endif
-        let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
+        latestSelectionMoveGestureTargetStartFrame = targetStartFrame
+        let autoScrollAdjustedTargetStartFrame =
+            targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta
+        let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(
+            autoScrollAdjustedTargetStartFrame
+        )
         #if DEBUG
         let stagePreflightEnded = measuresSelectionMoveStages
             ? CACurrentMediaTime()
@@ -1133,7 +1152,12 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
-        let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(targetStartFrame)
+        latestSelectionMoveGestureTargetStartFrame = targetStartFrame
+        let autoScrollAdjustedTargetStartFrame =
+            targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta
+        let smoothedTargetStartFrame = selectionMoveFrameSmoother.filteredFrame(
+            autoScrollAdjustedTargetStartFrame
+        )
         let source = selectionMoveOriginalSubtitles ?? subtitles
         let requestedMovedFrameRangeDelta = SubtitleBoundaryAdjustment.movedSelectionFrameRangeDelta(
             from: source,
@@ -1166,6 +1190,9 @@ extension SubtitleFrameTrackGestureManager {
         )
         var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
         fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["auto_scroll_adjusted_target_start_frame"] = .int(
+            autoScrollAdjustedTargetStartFrame
+        )
         fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
         fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
         fields["requested_moved_range_count"] = .int(requestedMovedFrameRangeDelta.count)
@@ -1183,12 +1210,14 @@ extension SubtitleFrameTrackGestureManager {
             selectionMoveOriginalSubtitles = nil
             selectionMoveContext = nil
             selectionMovePreviewContext = nil
+            activeSelectionMoveAction = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
             lastSelectionMoveDiagnosticUptime = 0
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
+            resetWholeSegmentMoveAutoScrollState()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -1226,12 +1255,14 @@ extension SubtitleFrameTrackGestureManager {
             selectionMoveOriginalSubtitles = nil
             selectionMoveContext = nil
             selectionMovePreviewContext = nil
+            activeSelectionMoveAction = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
             lastSelectionMoveDiagnosticUptime = 0
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
+            resetWholeSegmentMoveAutoScrollState()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -1249,6 +1280,66 @@ extension SubtitleFrameTrackGestureManager {
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
         lastWholeSegmentMovePresentationCheapAnomaly = false
+    }
+
+    /// Advances the active whole-subtitle/selection preview by the distance
+    /// the viewport actually scrolled. Re-running the existing update path
+    /// publishes the retained replacement synchronously on every display-link
+    /// tick; document/undo/save still commit only once on release.
+    func consumeWholeSegmentMoveAutoScroll(
+        _ consumedContentOffsetDelta: CGFloat,
+        contentWidth: CGFloat,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        totalFrames: Int,
+        enableMagnetSnapping: Bool,
+        magnetSnappingStrengthStep: Int
+    ) {
+        guard activeSegmentMoveDragKey != nil || activeSelectionMoveDragKey != nil else {
+            return
+        }
+        let frameDelta = TimelineDragEdgeAutoScrollPolicy
+            .frameDeltaForConsumedContentOffset(
+                consumedContentOffsetDelta,
+                contentWidth: contentWidth,
+                totalFrames: totalFrames
+            )
+        guard frameDelta != 0 else { return }
+        wholeSegmentMoveAutoScrollFrameDelta += frameDelta
+
+        if let segmentID = dragSegmentID(from: activeSegmentMoveDragKey),
+           let rawTargetStartFrame = latestSegmentMoveGestureTargetStartFrame {
+            _ = updateSegmentMove(
+                segmentID: segmentID,
+                targetStartFrame: rawTargetStartFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+            return
+        }
+
+        if activeSelectionMoveDragKey != nil,
+           let selection = activeSelectionMoveAction,
+           let rawTargetStartFrame = latestSelectionMoveGestureTargetStartFrame {
+            _ = updateSelectionMove(
+                selection,
+                targetStartFrame: rawTargetStartFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+        }
+    }
+
+    func resetWholeSegmentMoveAutoScrollState() {
+        wholeSegmentMoveAutoScrollFrameDelta = 0
+        latestSegmentMoveGestureTargetStartFrame = nil
+        latestSelectionMoveGestureTargetStartFrame = nil
     }
 
     func segmentStartAnchorFrame(

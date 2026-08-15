@@ -86,14 +86,23 @@ enum NLEClipStripVisualStyle {
         EditorAccentThemeRuntime.currentTheme.clipEmphasis
     }
 
+    /// Mirrors the protected whole-subtitle move treatment: the object being
+    /// moved owns one opaque black surface, white text and one destructive-red
+    /// outline. The clip itself is the destination preview, so no separate
+    /// insertion/highlight line is needed.
+    static let movingClipSurface = Color.black
+    static let movingClipFilenameForeground = Color.white
+
+    static var movingClipBoxStroke: Color {
+        EditorAccentThemeRuntime.currentTheme.destructiveAccent
+    }
+
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
     static let movingClipBoxStrokeLineWidth: CGFloat = 2
     static let clipLabelCornerRadius: CGFloat = 4
     static let filenameHorizontalPadding: CGFloat = 5
     static let selectedFilenameTrimInset: CGFloat =
         SubtitleBoundaryArrowMetrics.visibleWidth / 2 + filenameHorizontalPadding
-    static let reorderInsertionGuideWidth: CGFloat = 3
-    static let reorderInsertionGuideDash: [CGFloat] = [5, 4]
 }
 
 /// Clip length-adjust arrows on the selected NLE clip. Re-enabled by default

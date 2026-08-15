@@ -4789,6 +4789,20 @@ struct SubtitleFrameTrackView: View, Equatable {
                     totalFrames: totalFrames,
                     targetFrame: dragEdgeAutoScrollTargetFrame,
                     viewportState: context.viewportState,
+                    onContentOffsetConsumed: { consumedDelta in
+                        gestureManager.consumeWholeSegmentMoveAutoScroll(
+                            consumedDelta,
+                            contentWidth: layout.contentWidth,
+                            subtitles: context.subtitles,
+                            videoState: context.videoState,
+                            totalFrames: totalFrames,
+                            enableMagnetSnapping:
+                                editorInterfaceSettings.enableMagnetSnapping,
+                            magnetSnappingStrengthStep:
+                                editorInterfaceSettings
+                                    .magnetSnappingStrengthStep
+                        )
+                    },
                     onFixedCenterFrameNudge: { frame in
                         callbacks.onScrubToFrame(frame, false)
                     }

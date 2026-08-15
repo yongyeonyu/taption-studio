@@ -9716,6 +9716,9 @@ struct TimelineClipSurfaceLayerConfig: Equatable {
     let arrowHeight: CGFloat
     let displayScale: CGFloat
     let isPlaying: Bool
+    /// The SwiftUI drag layer owns this clip's transient move preview. Hiding
+    /// its canonical retained node prevents a stale border/title at the source.
+    let suppressedClipID: String?
     /// Marker pins are passive chrome. They stay behind clip borders and trim
     /// controls, but above the waveform and attach to the clip lane's bottom
     /// edge at the exact frame X.
@@ -10861,6 +10864,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
         if let candidateRange {
             for index in candidateRange {
                 let clip = visibilityOrderedClips[index]
+                if clip.id == config.suppressedClipID {
+                    nodesByClipID[clip.id]?.hide()
+                    continue
+                }
                 let geometry = projection.geometry(
                     startFrame: clip.startFrame,
                     endFrame: clip.endFrame

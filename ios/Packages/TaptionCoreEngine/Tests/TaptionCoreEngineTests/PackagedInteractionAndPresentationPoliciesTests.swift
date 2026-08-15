@@ -758,7 +758,7 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         let metrics = tracker.release(magnification: 1.40, timestamp: 0.13)
         #expect(
             TouchWidgetTrackpadPinchFlingPolicy.destination(for: metrics)
-                == .trianglePreset
+                == .continuous
         )
 
         var insufficientRun = TouchWidgetTrackpadPinchMotionTracker()

@@ -8,13 +8,95 @@ extension ContentViewModel {
             deferredWaveformStartTask?.cancel()
             waveformCachedPreviewTask?.cancel()
             waveformCachedPreviewTask = nil
-            // rev430 atomic D: restore the project-bundled canonical waveform
-            // directly BEFORE scheduling any extraction. A valid bundle presents
-            // the peaks with zero extractor invocations; a missing/stale/corrupt
-            // bundle falls closed to the normal extraction path below.
-            if restoreProjectBundledWaveformPeaksIfPossible(url: url, requestID: requestID) {
+            // Project bundles can contain hundreds of thousands of peaks.
+            // Reading, hashing, decoding and building the render cache must not
+            // occupy MainActor before the first timeline interaction.
+            if scheduleProjectBundledWaveformRestoreIfPossible(
+                from: url,
+                requestID: requestID
+            ) {
                 return
             }
+            startWaveformExtraction(from: url, requestID: requestID)
+        }
+
+        private func scheduleProjectBundledWaveformRestoreIfPossible(
+            from url: URL,
+            requestID: UUID
+        ) -> Bool {
+            guard let projectURL = loadedAISSProjectURL,
+                  let fingerprint = WaveformAsyncLoader
+                    .canonicalMediaCacheKey(for: url),
+                  !fingerprint.isEmpty else {
+                return false
+            }
+            let sourceID = AutomationLogger.pathTail(url)
+            let durationHint = videoState.duration > 0
+                ? videoState.duration
+                : nil
+            let fps = videoState.fps
+            deferredWaveformStartTask = Task { @MainActor [weak self] in
+                let preparation = await Self.prepareProjectBundledWaveformRestore(
+                    projectURL: projectURL,
+                    fingerprint: fingerprint,
+                    sourceID: sourceID,
+                    requestID: requestID,
+                    durationHint: durationHint,
+                    fps: fps
+                )
+                guard let self,
+                      !Task.isCancelled,
+                      self.waveformRequestID == requestID,
+                      self.loadedAISSProjectURL?.standardizedFileURL
+                        == projectURL.standardizedFileURL,
+                      WaveformAsyncLoader.canonicalMediaCacheKey(for: url)
+                        == fingerprint else {
+                    return
+                }
+                self.deferredWaveformStartTask = nil
+                switch preparation {
+                case .restored(
+                    let result,
+                    let peakCount,
+                    let elapsedMilliseconds
+                ):
+                    self.applyWaveformLoadResult(result, filename: sourceID)
+                    self.logAutomation(
+                        "project_waveform_peak_asset_restored",
+                        fields: [
+                            "project": .string(projectURL.lastPathComponent),
+                            "filename": .string(sourceID),
+                            "peak_count": .int(peakCount),
+                            "restore_background_elapsed_ms":
+                                .int(elapsedMilliseconds),
+                            "extraction_scheduled": .bool(false),
+                            "status": .string("ok")
+                        ]
+                    )
+                case .miss(let reason, let elapsedMilliseconds):
+                    if reason != "manifest_missing" {
+                        self.logAutomation(
+                            "project_waveform_peak_asset_fallback",
+                            fields: [
+                                "project": .string(projectURL.lastPathComponent),
+                                "filename": .string(sourceID),
+                                "reason": .string(reason),
+                                "restore_background_elapsed_ms":
+                                    .int(elapsedMilliseconds),
+                                "status": .string("extraction_fallback")
+                            ]
+                        )
+                    }
+                    self.startWaveformExtraction(
+                        from: url,
+                        requestID: requestID
+                    )
+                }
+            }
+            return true
+        }
+
+        private func startWaveformExtraction(from url: URL, requestID: UUID) {
             let request = WaveformAsyncLoadRequest(
                 requestID: requestID,
                 url: url,
@@ -22,7 +104,10 @@ extension ContentViewModel {
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
                 publishesProgress: false,
-                refreshesCachedResult: true
+                // The cache key includes canonical URL, file size and mtime.
+                // An exact hit is current; refreshing it only decodes the same
+                // media again and delays waveform availability.
+                refreshesCachedResult: false
             )
             logAutomation(
                 "waveform_load_started",
@@ -64,7 +149,7 @@ extension ContentViewModel {
                 // completed waveform, so one full pass is both faster and stable.
                 priorityFrameWindow: nil,
                 publishesProgress: false,
-                refreshesCachedResult: true
+                refreshesCachedResult: false
             )
             logAutomation(
                 "waveform_load_started",

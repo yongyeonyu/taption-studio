@@ -58,6 +58,31 @@ enum TimelineDragEdgeAutoScrollPolicy {
         return rawTranslationX - consumedContentOffsetDelta
     }
 
+    /// Converts the viewport distance actually consumed by edge scrolling
+    /// into the frame delta a held whole-object drag must add. Right-edge
+    /// scrolling consumes a negative content offset and therefore advances
+    /// the dragged object to later frames; left-edge scrolling is symmetric.
+    static func frameDeltaForConsumedContentOffset(
+        _ consumedContentOffsetDelta: CGFloat,
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> Int {
+        guard consumedContentOffsetDelta.isFinite,
+              consumedContentOffsetDelta != 0,
+              contentWidth.isFinite,
+              contentWidth > 0,
+              totalFrames > 0 else {
+            return 0
+        }
+        let rawFrameDelta = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).frameDelta(forContentDelta: -consumedContentOffsetDelta)
+        return rawFrameDelta >= 0
+            ? max(1, Int(rawFrameDelta.rounded()))
+            : min(-1, Int(rawFrameDelta.rounded()))
+    }
+
     static func fixedCenterNudge(
         requestedContentOffsetDelta: CGFloat,
         contentWidth: CGFloat,
@@ -75,12 +100,11 @@ enum TimelineDragEdgeAutoScrollPolicy {
             contentWidth: contentWidth,
             totalFrames: totalFrames
         )
-        let rawFrameDelta = transform.frameDelta(
-            forContentDelta: -requestedContentOffsetDelta
+        let signedFrameDelta = frameDeltaForConsumedContentOffset(
+            requestedContentOffsetDelta,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
         )
-        let signedFrameDelta = rawFrameDelta >= 0
-            ? max(1, Int(rawFrameDelta.rounded()))
-            : min(-1, Int(rawFrameDelta.rounded()))
         let targetFrame = FrameClockSync.clampedFrame(
             currentFrame + signedFrameDelta,
             totalFrames: totalFrames

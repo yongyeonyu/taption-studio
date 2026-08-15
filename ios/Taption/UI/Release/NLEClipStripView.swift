@@ -11,6 +11,13 @@ private final class NLEClipTrimEdgeAutoScrollSession {
     var currentFrame = 0
 }
 
+@MainActor
+private final class NLEClipMoveEdgeAutoScrollSession {
+    var isActive = false
+    var dragScreenX: CGFloat = 0
+    var currentFrame = 0
+}
+
 /// Per-drag magnet target index for the clip-trim boundary snap (owner
 /// 2026-07-25 "컷 길이 조정 자석 스냅"). The static candidates (subtitle edges,
 /// cut/clip boundaries, VAD, timeline ends) are frozen at handle touch-down —
@@ -225,6 +232,9 @@ struct NLEClipStripView: View {
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
     let onMoveClip: (String, Int) -> Bool
+    /// Hides the moving clip's canonical retained node while the SwiftUI
+    /// gesture layer owns its transient preview, then restores it on release.
+    var onMovePreviewChanged: (String?) -> Void = { _ in }
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -269,6 +279,8 @@ struct NLEClipStripView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
+    @State private var moveEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
+    @State private var moveEdgeAutoScrollSession = NLEClipMoveEdgeAutoScrollSession()
     @State private var trimSnapCandidateSession = NLEClipTrimSnapCandidateSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
     /// The immutable trim context captured at the current drag's touch-down. It
@@ -285,8 +297,10 @@ struct NLEClipStripView: View {
     @State private var activeTrimDiagnosticPreviewLogged = false
     @State private var activeTrimDragKey: String?
     @State private var activeMoveClipID: String?
+    @State private var activeMoveRawTranslationX: CGFloat?
     @State private var activeMoveTranslationX: CGFloat = 0
     @State private var activeMoveTargetIndex: Int?
+    @State private var activeMoveConsumedContentOffsetDelta: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -301,37 +315,6 @@ struct NLEClipStripView: View {
 
             ForEach(visibleBlocks) { block in
                 clipButton(block)
-            }
-
-            if let insertionGuideX = clipMoveInsertionGuideX {
-                Path { path in
-                    path.move(to: CGPoint(x: 1.1, y: 0))
-                    path.addLine(to: CGPoint(x: 1.1, y: Self.height - 4))
-                }
-                    .stroke(
-                        editorInterfaceSettings.palette.destructiveAccent.opacity(0.96),
-                        style: StrokeStyle(
-                            lineWidth: 2.2,
-                            lineCap: .round,
-                            dash: NLEClipStripVisualStyle.reorderInsertionGuideDash
-                        )
-                    )
-                    .frame(
-                        width: NLEClipStripVisualStyle.reorderInsertionGuideWidth,
-                        height: Self.height - 4
-                    )
-                    .position(x: insertionGuideX, y: Self.height / 2)
-                    .shadow(
-                        color: editorInterfaceSettings.palette.destructiveAccent.opacity(0.42),
-                        radius: 1.5
-                    )
-                    .animation(
-                        .interactiveSpring(response: 0.18, dampingFraction: 0.82),
-                        value: insertionGuideX
-                    )
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .zIndex(12)
             }
 
             ForEach(visibleBlocks.filter(\.deletableTrailingBoundary)) { block in
@@ -378,6 +361,7 @@ struct NLEClipStripView: View {
                 source: "nle_clip_trim"
             )
             endClipTrimLivePreview(committed: false)
+            resetClipMoveDragPreview()
         }
     }
 
@@ -498,7 +482,11 @@ struct NLEClipStripView: View {
             } label: {
                 Text(block.displayName)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(NLEClipStripVisualStyle.filenameForeground)
+                    .foregroundStyle(
+                        activeMoveClipID == block.id
+                            ? NLEClipStripVisualStyle.movingClipFilenameForeground
+                            : NLEClipStripVisualStyle.filenameForeground
+                    )
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.horizontal, filenameInset)
@@ -514,18 +502,6 @@ struct NLEClipStripView: View {
                     // A second filename-rail fill made the waveform read as two
                     // independently highlighted upper/lower bands.
                     .background(Color.clear)
-                    .overlay {
-                        if activeMoveClipID == block.id {
-                            RoundedRectangle(
-                                cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
-                                style: .continuous
-                            )
-                            .stroke(
-                                NLEClipStripVisualStyle.selectedClipBoxStroke,
-                                lineWidth: NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
-                            )
-                        }
-                    }
                     .frame(
                         width: hitWidth,
                         height: trimHandleSurfaceHeight,
@@ -537,14 +513,14 @@ struct NLEClipStripView: View {
                                 cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
                                 style: .continuous
                             )
-                            .fill(NLEClipStripVisualStyle.selectedClipWaveformSurface)
+                            .fill(NLEClipStripVisualStyle.movingClipSurface)
                             .overlay {
                                 RoundedRectangle(
                                     cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
                                     style: .continuous
                                 )
                                 .stroke(
-                                    NLEClipStripVisualStyle.selectedClipBoxStroke,
+                                    NLEClipStripVisualStyle.movingClipBoxStroke,
                                     lineWidth: NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
                                 )
                             }
@@ -820,11 +796,19 @@ struct NLEClipStripView: View {
             coordinateSpace: .named(dragCoordinateSpaceName)
         )
             .onChanged { value in
-                activeMoveClipID = block.id
-                activeMoveTranslationX = value.translation.width
+                if activeMoveClipID != block.id {
+                    resetClipMoveDragPreview()
+                    activeMoveClipID = block.id
+                    onMovePreviewChanged(block.id)
+                }
+                activeMoveRawTranslationX = value.translation.width
+                let effectiveTranslationX = effectiveClipMoveTranslation(
+                    value.translation.width
+                )
+                activeMoveTranslationX = effectiveTranslationX
                 let targetIndex = clipMoveTargetIndex(
                     blockID: block.id,
-                    translationX: value.translation.width
+                    translationX: effectiveTranslationX
                 )
                 if targetIndex != activeMoveTargetIndex {
                     activeMoveTargetIndex = targetIndex
@@ -834,23 +818,30 @@ struct NLEClipStripView: View {
                             "clip_id": .string(block.id),
                             "from_index": .int(blockIndex(block.id) ?? -1),
                             "to_index": .int(targetIndex ?? -1),
-                            "translation_x": .double(Double(value.translation.width)),
+                            "translation_x": .double(Double(effectiveTranslationX)),
                             "status": .string(targetIndex == nil ? "unavailable" : "ok")
                         ]
                     )
                 }
+                updateClipMoveEdgeAutoScrollSession(
+                    dragScreenX: value.location.x
+                )
             }
             .onEnded { value in
+                activeMoveRawTranslationX = value.translation.width
+                let effectiveTranslationX = effectiveClipMoveTranslation(
+                    value.translation.width
+                )
                 defer { resetClipMoveDragPreview() }
                 let threshold = max(
                     Self.moveDragMinimumTranslation,
                     min(96, max(visualWidth, Self.selectedMinimumWidth) * 0.24)
                 )
-                guard abs(value.translation.width) >= threshold else { return }
+                guard abs(effectiveTranslationX) >= threshold else { return }
                 guard let fromIndex = blockIndex(block.id),
                       let targetIndex = clipMoveTargetIndex(
                         blockID: block.id,
-                        translationX: value.translation.width
+                        translationX: effectiveTranslationX
                       ),
                       targetIndex != fromIndex else {
                     return
@@ -862,7 +853,7 @@ struct NLEClipStripView: View {
                         "clip_id": .string(block.id),
                         "from_index": .int(fromIndex),
                         "to_index": .int(targetIndex),
-                        "translation_x": .double(Double(value.translation.width)),
+                        "translation_x": .double(Double(effectiveTranslationX)),
                         "model_applied": .bool(modelApplied),
                         "status": .string(modelApplied ? "ok" : "ignored")
                     ]
@@ -889,25 +880,90 @@ struct NLEClipStripView: View {
         )
     }
 
-    private var clipMoveInsertionGuideX: CGFloat? {
-        guard let activeMoveClipID,
-              let sourceIndex = blockIndex(activeMoveClipID),
-              let targetIndex = activeMoveTargetIndex,
-              blocks.indices.contains(targetIndex),
-              targetIndex != sourceIndex else {
-            return nil
-        }
-        let target = blocks[targetIndex]
-        let insertionFrame = targetIndex < sourceIndex
-            ? target.timelineStartFrame
-            : target.timelineEndFrame
-        return contentX(forFrame: insertionFrame)
+    private func effectiveClipMoveTranslation(_ rawTranslationX: CGFloat) -> CGFloat {
+        TimelineDragEdgeAutoScrollPolicy.effectiveDragTranslation(
+            rawTranslationX: rawTranslationX,
+            consumedContentOffsetDelta: activeMoveConsumedContentOffsetDelta
+        )
     }
 
     private func resetClipMoveDragPreview() {
+        let hadActiveMove = activeMoveClipID != nil
+        let didAutoScroll = activeMoveConsumedContentOffsetDelta != 0
+        let finalAutoScrollFrame = moveEdgeAutoScrollSession.currentFrame
+        moveEdgeAutoScrollClock.stop()
+        moveEdgeAutoScrollSession.isActive = false
+        activeMoveRawTranslationX = nil
+        activeMoveConsumedContentOffsetDelta = 0
         activeMoveClipID = nil
         activeMoveTranslationX = 0
         activeMoveTargetIndex = nil
+        if hadActiveMove {
+            onMovePreviewChanged(nil)
+        }
+        if didAutoScroll {
+            onEdgeAutoScrollFrameNudge(finalAutoScrollFrame, true)
+        }
+    }
+
+    private func updateClipMoveEdgeAutoScrollSession(dragScreenX: CGFloat) {
+        moveEdgeAutoScrollSession.dragScreenX = dragScreenX
+        guard !moveEdgeAutoScrollSession.isActive else { return }
+
+        moveEdgeAutoScrollSession.isActive = true
+        moveEdgeAutoScrollSession.currentFrame = currentFrame
+        moveEdgeAutoScrollClock.configure { dt in
+            let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: moveEdgeAutoScrollSession.dragScreenX,
+                viewportWidth: layout.viewportWidth
+            )
+            guard velocity != 0 else { return }
+
+            let requestedDelta = velocity * CGFloat(dt)
+            let consumedDelta: CGFloat
+            if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) {
+                guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                    requestedContentOffsetDelta: requestedDelta,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames,
+                    currentFrame: moveEdgeAutoScrollSession.currentFrame
+                ) else { return }
+                moveEdgeAutoScrollSession.currentFrame = nudge.targetFrame
+                consumedDelta = nudge.consumedContentOffsetDelta
+                onEdgeAutoScrollFrameNudge(nudge.targetFrame, false)
+            } else {
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                var resolvedConsumedDelta: CGFloat = 0
+                withTransaction(transaction) {
+                    resolvedConsumedDelta = viewportState.nudgeContentOffset(
+                        by: requestedDelta,
+                        viewportWidth: layout.viewportWidth,
+                        contentWidth: layout.contentWidth
+                    )
+                }
+                consumedDelta = resolvedConsumedDelta
+            }
+            guard consumedDelta != 0,
+                  let rawTranslationX = activeMoveRawTranslationX,
+                  let activeMoveClipID else {
+                return
+            }
+
+            activeMoveConsumedContentOffsetDelta += consumedDelta
+            let effectiveTranslationX = effectiveClipMoveTranslation(
+                rawTranslationX
+            )
+            activeMoveTranslationX = effectiveTranslationX
+            activeMoveTargetIndex = clipMoveTargetIndex(
+                blockID: activeMoveClipID,
+                translationX: effectiveTranslationX
+            )
+        }
+        moveEdgeAutoScrollClock.start(immediateTickInterval: 1.0 / 60.0)
     }
 
     private func handleClipTrimDirectTouch(

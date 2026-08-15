@@ -207,10 +207,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
-    @Test func clipMoveVisualPolicyUsesEmphasizedBorderAndDashedDirectionGuide() {
+    @Test func clipMoveVisualPolicyUsesSubtitleLikeSingleSurfaceWithoutDirectionGuide() {
+        #expect(NLEClipStripVisualStyle.movingClipSurface == .black)
+        #expect(NLEClipStripVisualStyle.movingClipFilenameForeground == .white)
         #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
-        #expect(NLEClipStripVisualStyle.reorderInsertionGuideWidth == 3)
-        #expect(NLEClipStripVisualStyle.reorderInsertionGuideDash == [5, 4])
     }
 
     @Test func selectedClipUsesOneFullHeightWaveformSurface() {
@@ -241,8 +241,6 @@ struct NLEClipStripTimelineLayoutTests {
         )
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
         #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
-        #expect(NLEClipStripVisualStyle.reorderInsertionGuideWidth == 3)
-        #expect(NLEClipStripVisualStyle.reorderInsertionGuideDash == [5, 4])
 
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
@@ -261,12 +259,17 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains(".background(Color.clear)"))
         #expect(!stripSource.contains("selectedClipLabelSurface"))
         #expect(!stripSource.contains("clipLabelSurface"))
-        #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
-        #expect(stripSource.contains("clipMoveInsertionGuideX"))
+        #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
+        #expect(!stripSource.contains("clipMoveInsertionGuideX"))
+        #expect(stripSource.contains("NLEClipStripVisualStyle.movingClipSurface"))
+        #expect(stripSource.contains("NLEClipStripVisualStyle.movingClipFilenameForeground"))
+        #expect(stripSource.contains("NLEClipStripVisualStyle.movingClipBoxStroke"))
         #expect(stripSource.contains(".scaleEffect(activeMoveClipID == block.id ? 1.04 : 1)"))
-        #expect(stripSource.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.96)"))
-        #expect(stripSource.contains("dash: NLEClipStripVisualStyle.reorderInsertionGuideDash"))
         #expect(stripSource.contains(".interactiveSpring(response: 0.20, dampingFraction: 0.76)"))
+        #expect(stripSource.contains("onMovePreviewChanged(block.id)"))
+        #expect(stripSource.contains("onMovePreviewChanged(nil)"))
+        #expect(stripSource.contains("updateClipMoveEdgeAutoScrollSession("))
+        #expect(stripSource.contains("effectiveClipMoveTranslation("))
     }
 
     @Test func waveformRemainsAboveClipFillWhileClipChromeStaysAboveTheWaveform() throws {
@@ -448,7 +451,16 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(styleSource.contains("static var filenameForeground: Color"))
         #expect(styleSource.contains("Color.white"))
-        #expect(source.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
+        #expect(
+            clipLabelSource.contains(
+                "? NLEClipStripVisualStyle.movingClipFilenameForeground"
+            )
+        )
+        #expect(
+            clipLabelSource.contains(
+                ": NLEClipStripVisualStyle.filenameForeground"
+            )
+        )
         #expect(!clipLabelSource.contains(".opacity(1)"))
     }
 
@@ -555,7 +567,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
         #expect(source.contains(".highPriorityGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
-        #expect(source.contains("activeMoveTranslationX = value.translation.width"))
+        #expect(source.contains("activeMoveTranslationX = effectiveTranslationX"))
         #expect(source.contains("let modelApplied = onMoveClip(block.id, targetIndex)"))
         #expect(source.contains("defer { resetClipMoveDragPreview() }"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
@@ -864,6 +876,20 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(appearSource.contains("refreshTick()"))
         #expect(appearSource.contains("if isActive"))
         #expect(appearSource.contains("clock.start()"))
+    }
+
+    @Test func wholeSubtitleMoveConsumesEdgeScrollIntoItsPreviewTarget() throws {
+        let trackSource = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        let managerSource = try sourceText(
+            "Taption/UX/Release/SubtitleFrameTrackGestureManager+Move.swift"
+        )
+
+        #expect(trackSource.contains("onContentOffsetConsumed: { consumedDelta in"))
+        #expect(trackSource.contains("consumeWholeSegmentMoveAutoScroll("))
+        #expect(managerSource.contains("wholeSegmentMoveAutoScrollFrameDelta += frameDelta"))
+        #expect(managerSource.contains("targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta"))
+        #expect(managerSource.contains("latestSegmentMoveGestureTargetStartFrame"))
+        #expect(managerSource.contains("latestSelectionMoveGestureTargetStartFrame"))
     }
 
     @Test func waveformPanelHostsUnifiedClipStripOverlay() throws {
@@ -2230,7 +2256,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!waveformRenderSource.contains("isSelectedClip"))
         #expect(waveformRenderSource.contains("isPlayheadClip: true,"))
         #expect(clipLabelSource.contains("Text(block.displayName)"))
-        #expect(clipLabelSource.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
+        #expect(clipLabelSource.contains("NLEClipStripVisualStyle.movingClipFilenameForeground"))
+        #expect(clipLabelSource.contains("NLEClipStripVisualStyle.filenameForeground"))
         #expect(!clipLabelSource.contains(".shadow("))
         #expect(!clipLabelSource.contains(".foregroundStyle(Color.white.opacity"))
         #expect(!clipLabelSource.contains(".opacity(1)"))

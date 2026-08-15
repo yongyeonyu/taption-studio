@@ -605,7 +605,7 @@ extension ContentViewModelTests {
     /// A valid bundled waveform is restored directly into the presentation with
     /// ZERO extraction — the injected loader (which stands in for the extractor)
     /// is never invoked.
-    @Test func projectOpenRestoresBundledWaveformWithZeroExtraction() throws {
+    @Test func projectOpenRestoresBundledWaveformWithZeroExtraction() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wf-open-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -634,6 +634,9 @@ extension ContentViewModelTests {
         model.startWaveformLoad(from: videoURL, requestID: requestID)
 
         #expect(box.count == 0)
+        await waitForViewModelTasks(until: {
+            model.waveformPeaks == bundledPeaks
+        })
         #expect(model.waveformPeaks == bundledPeaks)
         if case .loaded = model.waveformLoadState {} else {
             Issue.record("expected loaded waveform state after bundle restore")
@@ -794,7 +797,7 @@ extension ContentViewModelTests {
 
     /// A corrupt bundle fails closed: the normal extraction path runs (the
     /// injected loader IS invoked once).
-    @Test func projectOpenWithCorruptBundleFallsBackToExtraction() throws {
+    @Test func projectOpenWithCorruptBundleFallsBackToExtraction() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wf-open-corrupt-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -826,6 +829,7 @@ extension ContentViewModelTests {
 
         model.startWaveformLoad(from: videoURL, requestID: requestID)
 
+        await waitForViewModelTasks(until: { box.count == 1 })
         #expect(box.count == 1)
     }
 

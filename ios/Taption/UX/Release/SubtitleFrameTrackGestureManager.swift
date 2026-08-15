@@ -337,6 +337,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMoveTargetStartFrameSpan: ClosedRange<Int>?
     var lastSegmentMoveTargetStartFrame: Int?
     var hasAcceptedSegmentMovePreviewSample = false
+    /// Edge auto-scroll moves the viewport while the finger stays at the edge.
+    /// Keep that consumed distance in frame space and add it to every later
+    /// gesture sample, so the preview cannot snap back to the raw touch delta.
+    var wholeSegmentMoveAutoScrollFrameDelta = 0
+    var latestSegmentMoveGestureTargetStartFrame: Int?
     /// Body and arrow-origin whole-subtitle movement share one visual owner:
     /// every affected segment uses the black/white/red live replacement.
     var activeSegmentMoveVisualKind:
@@ -354,6 +359,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var lastSelectionMoveDiagnosticUptime: TimeInterval = 0
     var selectionMoveContext: SubtitleBoundaryDragContext?
     var selectionMovePreviewContext: SubtitleSelectionMovePreviewContext?
+    var activeSelectionMoveAction: SubtitleSegmentSelectionActionState?
+    var latestSelectionMoveGestureTargetStartFrame: Int?
     #if DEBUG
     var selectionMoveLatencyStageProbe = SelectionMoveLatencyStageProbe()
     #endif

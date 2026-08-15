@@ -5,7 +5,7 @@ import Testing
 @testable import Taption
 
 struct TimelineTrackpadGesturePolicyTests {
-    @Test func pinchFlingRequiresTravelTerminalVelocityAndDirectionInBothDirections() {
+    @Test func pinchFlingRequiresTravelTerminalVelocityAndDirectionForFitWhileZoomInStaysContinuous() {
         let travel = TimelineTrackpadPinchFlingPolicy.minimumCumulativeScaleTravel
         let velocity = TimelineTrackpadPinchFlingPolicy.minimumTerminalScaleVelocity
         for direction: CGFloat in [-1, 1] {
@@ -13,7 +13,7 @@ struct TimelineTrackpadGesturePolicyTests {
             let terminalVelocity = direction * velocity
             let expected: TimelineTrackpadPinchFlingDestination = direction < 0
                 ? .fitToView
-                : .trianglePreset
+                : .continuous
             #expect(TimelineTrackpadPinchFlingPolicy.destination(
                 for: TimelineTrackpadPinchReleaseMetrics(
                     magnification: magnification,
@@ -137,7 +137,7 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(outward.cumulativeScaleTravel >= 0.39)
         #expect(outward.terminalScaleVelocity > 0)
         #expect(outward.terminalDirectionIsConsistent)
-        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: outward) == .trianglePreset)
+        #expect(TimelineTrackpadPinchFlingPolicy.destination(for: outward) == .continuous)
     }
 
     @Test func pinchMotionTrackerRejectsShortOrSlowTerminalRuns() {

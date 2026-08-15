@@ -60,6 +60,30 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
     }
 
+    @Test func consumedViewportMovementConvertsToSymmetricWholeMoveFrameDelta() {
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.frameDeltaForConsumedContentOffset(
+                -120,
+                contentWidth: 1_200,
+                totalFrames: 1_200
+            ) == 120
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.frameDeltaForConsumedContentOffset(
+                120,
+                contentWidth: 1_200,
+                totalFrames: 1_200
+            ) == -120
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.frameDeltaForConsumedContentOffset(
+                -0.1,
+                contentWidth: 10_000,
+                totalFrames: 1_000
+            ) == 1
+        )
+    }
+
     @Test func fixedCenterNudgeConvertsOffsetDirectionToPlayheadFrame() throws {
         let later = try #require(
             TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(

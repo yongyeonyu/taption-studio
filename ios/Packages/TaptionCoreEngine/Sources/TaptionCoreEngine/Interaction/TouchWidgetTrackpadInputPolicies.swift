@@ -155,7 +155,6 @@ public struct TouchWidgetTrackpadPinchMotionTracker: Equatable, Sendable {
 public enum TouchWidgetTrackpadPinchFlingDestination: Equatable, Sendable {
     case continuous
     case fitToView
-    case trianglePreset
 }
 
 public enum TouchWidgetTrackpadPinchFlingPolicy {
@@ -179,9 +178,8 @@ public enum TouchWidgetTrackpadPinchFlingPolicy {
         if metrics.magnification < 1, metrics.terminalScaleVelocity < 0 {
             return .fitToView
         }
-        if metrics.magnification > 1, metrics.terminalScaleVelocity > 0 {
-            return .trianglePreset
-        }
+        // Outward/zoom-in release always keeps the measured continuous scale.
+        // The explicit triangle button is the only owner of that preset.
         return .continuous
     }
 }
