@@ -58,8 +58,19 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                     onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
                 )
+                .allowsHitTesting(!context.clipReorderModePresentation.isActive)
 
-                if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+                if context.clipReorderModePresentation.isActive {
+                    ClipReorderTouchpadView(
+                        presentation: context.clipReorderModePresentation,
+                        onMove: callbacks.onMoveNLEClipReorderThumbnail,
+                        onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag
+                    )
+                    .zIndex(20)
+                }
+
+                if !context.clipReorderModePresentation.isActive,
+                   TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
                     hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
                 ) {
                     EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
@@ -78,6 +89,9 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
+        if context.clipReorderModePresentation.isActive {
+            return .popupPresented
+        }
         // ui15 parity (review C2): a split draft keeps the trackpad live for
         // the split-playhead scrub in landscape too — .popupPresented froze
         // the whole pad until confirm/cancel.
@@ -188,6 +202,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("toolbar.trackpad.zoom")
         }
+        .allowsHitTesting(!context.clipReorderModePresentation.isActive)
     }
 
     /// Flexible cell: even when the slot height clamps the square button size,
@@ -348,7 +363,15 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                     choice,
                     scope
                 )
-            }
+            },
+            isClipReorderModeActive: context.clipReorderModePresentation.isActive,
+            canBeginClipReorderMode:
+                context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
+            onBeginClipReorderMode: {
+                callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
+            },
+            onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode,
+            onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode
         )
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)

@@ -877,6 +877,399 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func clipReorderModePreviewAndCancelRestoreClipsSubtitlesAndHistory() {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1080, height: 1920)
+        )
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "first"),
+            SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "second")
+        ]
+        model.subtitles = subtitlesBefore
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first"])
+        #expect(model.subtitles.map(\.text) == ["second", "first"])
+        #expect(!model.canUndoSubtitleEdit)
+
+        model.cancelNLEClipReorder(from: snapshot)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func clipReorderModeMultiplePreviewsConfirmAsOneUndoTransaction() {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "first"),
+            SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "second"),
+            SubtitleSegment(index: 3, start: 5.2, end: 5.6, text: "third")
+        ]
+        model.subtitles = subtitlesBefore
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_2_third", "clip_0_first", "clip_1_second"],
+            activeClipID: "clip_2_third"
+        ))
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_2_third", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.confirmNLEClipReorder(from: snapshot))
+        #expect(model.nleTimelineClips.map(\.id) == [
+            "clip_1_second", "clip_2_third", "clip_0_first"
+        ])
+        #expect(model.subtitles.map(\.text) == ["second", "third", "first"])
+        #expect(model.canUndoSubtitleEdit)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == [
+            "clip_0_first", "clip_1_second", "clip_2_third"
+        ])
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func clipReorderConflictCancelPreservesNewerSubtitleInOriginalClipOrder() {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "first"),
+            SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "second")
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession()
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        model.subtitles = model.subtitles.map { segment in
+            segment.text == "second"
+                ? segment.updatingText("second edited", source: "conflict test")
+                : segment
+        }
+
+        #expect(model.cancelNLEClipReorderPreservingConcurrentChanges(from: snapshot))
+        model.endNLEClipReorderPreviewSession()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.subtitles.map(\.text) == ["first", "second edited"])
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func clipReorderConflictCancelExitsAfterSourceDomainsAreEvicted() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let sourceKeys = [
+            "clip_0_first": "cancel_source_first",
+            "clip_1_second": "cancel_source_second"
+        ]
+        model.sourceSubtitleKeyByClipIDOverride = sourceKeys
+        model.projectSourceSubtitleStructureEnabled = true
+        let firstDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 90,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 15,
+                    endFrame: 27,
+                    text: "first source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        let secondDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 60,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 6,
+                    endFrame: 18,
+                    text: "second source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        model.nleSourceSubtitleStore.promote(firstDomain, for: sourceKeys["clip_0_first"]!)
+        model.nleSourceSubtitleStore.promote(secondDomain, for: sourceKeys["clip_1_second"]!)
+        #expect(model.reprojectSourceSubtitles(reason: "clip_reorder_cancel_test_activation"))
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession()
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        model.subtitles = model.subtitles.map { segment in
+            segment.text == "second source"
+                ? segment.updatingText("second edited", source: "conflict test")
+                : segment
+        }
+        model.nleSourceSubtitleStore.removeAll()
+
+        #expect(model.cancelNLEClipReorderPreservingConcurrentChanges(from: snapshot))
+        model.endNLEClipReorderPreviewSession()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.subtitles.map(\.text) == ["first source", "second edited"])
+        #expect(!model.isNLEClipReorderPreviewSessionActive)
+    }
+
+    @Test func clipReorderModePreviewUsesSourceSubtitleProjectionWithoutCommittingIt() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1080, height: 1920)
+        )
+        let sourceKeys = [
+            "clip_0_first": "reorder_source_first",
+            "clip_1_second": "reorder_source_second"
+        ]
+        model.sourceSubtitleKeyByClipIDOverride = sourceKeys
+        model.projectSourceSubtitleStructureEnabled = true
+        let firstDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 90,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 15,
+                    endFrame: 27,
+                    text: "first source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        let secondDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 60,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 6,
+                    endFrame: 18,
+                    text: "second source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        model.nleSourceSubtitleStore.promote(firstDomain, for: sourceKeys["clip_0_first"]!)
+        model.nleSourceSubtitleStore.promote(secondDomain, for: sourceKeys["clip_1_second"]!)
+        #expect(model.reprojectSourceSubtitles(reason: "clip_reorder_test_activation"))
+        let projectionBeforePreview = model.latestSourceSubtitleProjection
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.subtitles.map(\.text) == ["second source", "first source"])
+        #expect(model.latestSourceSubtitleProjection == projectionBeforePreview)
+
+        #expect(model.confirmNLEClipReorder(from: snapshot))
+        #expect(model.subtitles.map(\.text) == ["second source", "first source"])
+        #expect(model.latestSourceSubtitleProjection != projectionBeforePreview)
+    }
+
+    @Test func clipReorderModeFailsClosedWhenSourceSubtitleProjectionIsUnavailable() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        model.projectSourceSubtitleStructureEnabled = true
+        model.sourceSubtitleKeyByClipIDOverride = [
+            "clip_0_first": "missing_first",
+            "clip_1_second": "missing_second"
+        ]
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "unhydrated")
+        ]
+        model.subtitles = subtitlesBefore
+        let clipsBefore = model.nleTimelineClips
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(!model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+    }
+
+    @Test func clipReorderModeFailsClosedWhenAnySourceSubtitleDomainIsMissing() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let sourceKeys = [
+            "clip_0_first": "hydrated_first",
+            "clip_1_second": "missing_second"
+        ]
+        model.projectSourceSubtitleStructureEnabled = true
+        model.sourceSubtitleKeyByClipIDOverride = sourceKeys
+        let firstDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 90,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 15,
+                    endFrame: 27,
+                    text: "first source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        model.nleSourceSubtitleStore.promote(firstDomain, for: sourceKeys["clip_0_first"]!)
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "first source"),
+            SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "second pending")
+        ]
+        model.subtitles = subtitlesBefore
+        let clipsBefore = model.nleTimelineClips
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(!model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+    }
+
+    @Test func clipReorderPreviewSessionBlocksPersistenceUntilItEnds() {
+        let model = ContentViewModel(previewMode: false)
+
+        model.beginNLEClipReorderPreviewSession()
+        #expect(model.isNLEClipReorderPreviewSessionActive)
+        model.requestProjectSave()
+        #expect(model.statusMessage == AppUIStrings.clipReorderModeFinishBeforeSaveMessage)
+        #expect(model.explicitProjectSaveTask == nil)
+        #expect(!model.isSRTExportPresented)
+
+        model.routeConfirmedSRTSave(.saveAs)
+        #expect(!model.isSRTExportPresented)
+        #expect(model.pendingSRTSaveAction == nil)
+        model.handleSRTExportCompletion(
+            .success(URL(fileURLWithPath: "/tmp/blocked-clip-reorder.srt"))
+        )
+        #expect(model.selectedSrtURL == nil)
+
+        model.requestFCPXMLExport()
+        model.requestLumaExport(action: .newProject)
+        model.requestFinalCutBundleExport()
+        #expect(!model.isSubtitleVideoExportInProgress)
+        #expect(!model.isImportPickerPresented)
+        #expect(model.statusMessage == AppUIStrings.clipReorderModeFinishBeforeSaveMessage)
+
+        model.endNLEClipReorderPreviewSession()
+        #expect(!model.isNLEClipReorderPreviewSessionActive)
+    }
+
     @Test func selectedNLEClipShortenRipplesClipsSubtitlesSpeechRangesAndUndoSnapshot() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

@@ -91,42 +91,44 @@ extension EditorCanvasView {
                             callbacks: callbacks
                         )
 
-                        EditModeSubtitleOverlayView(
-                            subtitles: timelineContext.subtitles,
-                            subtitlesRevision: timelineContext.subtitlesRevision,
-                            editingSubtitleID: timelineContext.editingSubtitleID,
-                            selectedSubtitleID: timelineContext.selectedSubtitleID,
-                            activeSubtitleID: timelineContext.activeSubtitleID,
-                            focusedEditingSubtitleID: timelineContext.focusedEditingSubtitleID,
-                            fps: timelineContext.videoState.normalizedFPS,
-                            keyboardNavigationController: timelineContext.keyboardNavigationController,
-                            keyboardNavigationMode: timelineContext.keyboardNavigationMode,
-                            suppressesTextFocusAcquisition:
-                                timelineContext.suppressesInlineTextFocusAcquisition,
-                            // Owner: tapping a row that is not the current one
-                            // moves the playhead there. This is the host's
-                            // `selectTimelineSubtitleSegment`, which reaches the
-                            // discrete-seek path fixed on 2026-07-29 so the jump
-                            // is published on the live position bus.
-                            onSelectRow: { callbacks.onSelectSubtitleSegment($0, nil) },
-                            onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
-                            onEditText: callbacks.onEditSubtitleText,
-                            onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
-                            onSplitAtCursor: { segmentID, cursor, text in
-                                splitSubtitleFromOverlayCursor(
-                                    segmentID: segmentID,
-                                    cursor: cursor,
-                                    text: text
-                                )
-                            },
-                            onMergeWithPrevious: { segmentID in
-                                mergeSubtitleWithPreviousFromOverlay(segmentID: segmentID)
-                            },
-                            onEscapePressed: callbacks.onKeyboardEscapePressed
-                        )
-                        // Spec 10 budget: skip the body entirely unless the
-                        // resolved window identity actually changed.
-                        .equatable()
+                        if !timelineContext.clipReorderModePresentation.isActive {
+                            EditModeSubtitleOverlayView(
+                                subtitles: timelineContext.subtitles,
+                                subtitlesRevision: timelineContext.subtitlesRevision,
+                                editingSubtitleID: timelineContext.editingSubtitleID,
+                                selectedSubtitleID: timelineContext.selectedSubtitleID,
+                                activeSubtitleID: timelineContext.activeSubtitleID,
+                                focusedEditingSubtitleID: timelineContext.focusedEditingSubtitleID,
+                                fps: timelineContext.videoState.normalizedFPS,
+                                keyboardNavigationController: timelineContext.keyboardNavigationController,
+                                keyboardNavigationMode: timelineContext.keyboardNavigationMode,
+                                suppressesTextFocusAcquisition:
+                                    timelineContext.suppressesInlineTextFocusAcquisition,
+                                // Owner: tapping a row that is not the current one
+                                // moves the playhead there. This is the host's
+                                // `selectTimelineSubtitleSegment`, which reaches the
+                                // discrete-seek path fixed on 2026-07-29 so the jump
+                                // is published on the live position bus.
+                                onSelectRow: { callbacks.onSelectSubtitleSegment($0, nil) },
+                                onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
+                                onEditText: callbacks.onEditSubtitleText,
+                                onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
+                                onSplitAtCursor: { segmentID, cursor, text in
+                                    splitSubtitleFromOverlayCursor(
+                                        segmentID: segmentID,
+                                        cursor: cursor,
+                                        text: text
+                                    )
+                                },
+                                onMergeWithPrevious: { segmentID in
+                                    mergeSubtitleWithPreviousFromOverlay(segmentID: segmentID)
+                                },
+                                onEscapePressed: callbacks.onKeyboardEscapePressed
+                            )
+                            // Spec 10 budget: skip the body entirely unless the
+                            // resolved window identity actually changed.
+                            .equatable()
+                        }
                     }
                 case .timelineStack:
                     landscapeEditingTimelineStackFrameView(

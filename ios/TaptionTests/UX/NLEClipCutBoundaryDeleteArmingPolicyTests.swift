@@ -356,7 +356,7 @@ struct NLEClipCutBoundaryDeleteArmingPolicyTests {
         let tapSource = try sourceSlice(
             in: stripSource,
             from: "SpatialTapGesture()",
-            to: ".highPriorityGesture(clipMoveDragGesture("
+            to: "LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)"
         )
         // The exact binding form, not just the symbol: a disabled condition
         // (`if false, let ...`) would keep the call text and the ordering while

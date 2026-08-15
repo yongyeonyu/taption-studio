@@ -72,8 +72,8 @@ public struct PackagedTimelineTrackpadSurfaceLayout: Equatable, Sendable {
     public static let controlColumnTrailingInset: CGFloat = controlColumnTopInset
     public static let controlColumnSpacing: CGFloat = controlMargin
     public static let specialAreaBottomInset: CGFloat = controlMargin
-    public static let specialAreaRowCount = 3
-    public static let compactSpecialAreaHeight: CGFloat = 168
+    public static let specialAreaRowCount = 4
+    public static let compactSpecialAreaHeight: CGFloat = 224
     public static let minimumMainTrackpadWidth: CGFloat = 72
     public static let topPlaybackBorderBottomExtension: CGFloat = 10
     public static let topPlaybackTransportLiftExtension: CGFloat = 10

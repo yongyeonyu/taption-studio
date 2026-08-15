@@ -1,0 +1,223 @@
+import Combine
+import CoreGraphics
+import Foundation
+import TaptionCoreEngine
+
+struct ClipReorderDocumentIdentity: Equatable {
+    let loadedProjectURL: URL?
+    let editableFinalTrackURL: URL?
+    let selectedVideoURL: URL?
+    let photoLibraryIdentifier: String?
+}
+
+struct ClipReorderDocumentSnapshot: Equatable {
+    let documentIdentity: ClipReorderDocumentIdentity
+    let timeline: NLETimelineEditSnapshot
+    let subtitles: [SubtitleSegment]
+    let subtitleSourceRevision: Int
+    let selectedSubtitleID: UUID?
+    let playheadFrame: Int
+}
+
+struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
+    let id: String
+    let displayName: String
+    let sourceURL: URL?
+    let sourceFrame: Int
+    let aspectRatio: CGFloat
+    let cacheIdentity: String
+
+    init(
+        clip: AISSProjectMappedClip,
+        resolvedSourceURL: URL? = nil
+    ) {
+        let effectiveSourceURL = resolvedSourceURL ?? clip.sourceURL
+        id = clip.id
+        displayName = clip.displayName
+        sourceURL = effectiveSourceURL
+        let sourceCount = max(0, clip.sourceEndFrame - clip.sourceStartFrame)
+        sourceFrame = clip.sourceStartFrame + (sourceCount / 2)
+        if let size = clip.sourceSize,
+           size.width.isFinite,
+           size.height.isFinite,
+           size.width > 0,
+           size.height > 0 {
+            aspectRatio = size.width / size.height
+        } else {
+            aspectRatio = 16.0 / 9.0
+        }
+        let fileRevision: String
+        if let effectiveSourceURL, effectiveSourceURL.isFileURL,
+           let attributes = try? FileManager.default.attributesOfItem(
+            atPath: effectiveSourceURL.path
+           ) {
+            fileRevision = [
+                String((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0),
+                String((attributes[.size] as? NSNumber)?.uint64Value ?? 0)
+            ].joined(separator: "|")
+        } else {
+            fileRevision = "immutable"
+        }
+        cacheIdentity = [
+            clip.id,
+            clip.sourceInstanceID,
+            effectiveSourceURL?.absoluteString ?? "missing",
+            fileRevision,
+            String(clip.sourceStartFrame),
+            String(clip.sourceEndFrame),
+            String(format: "%.4f", aspectRatio)
+        ].joined(separator: "|")
+    }
+}
+
+struct ClipReorderModePresentation: Equatable {
+    static let idle = ClipReorderModePresentation(
+        isActive: false,
+        orderedThumbnails: [],
+        activeClipID: nil,
+        draggedClipID: nil,
+        hasChanges: false,
+        revision: 0
+    )
+
+    let isActive: Bool
+    let orderedThumbnails: [ClipReorderThumbnailDescriptor]
+    let activeClipID: String?
+    let draggedClipID: String?
+    let hasChanges: Bool
+    let revision: Int
+}
+
+@MainActor
+final class ClipReorderModeCoordinator: ObservableObject {
+    @Published private(set) var presentation: ClipReorderModePresentation = .idle
+
+    private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
+    private(set) var expectedTimelineSignature: [String]?
+    private(set) var expectedSubtitleSourceRevision: Int?
+    private var policySnapshot: NLEClipReorderModeSnapshot?
+    private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
+
+    @discardableResult
+    func begin(
+        documentSnapshot: ClipReorderDocumentSnapshot,
+        clips: [AISSProjectMappedClip],
+        preferredClipID: String?,
+        resolvedSourceURLByClipID: [String: URL] = [:]
+    ) -> Bool {
+        guard !presentation.isActive else { return false }
+        let orderedClips = clips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard case let .success(snapshot) = NLEClipReorderModePolicy.begin(
+            clipIDs: orderedClips.map(\.id)
+        ), snapshot.canReorder else {
+            return false
+        }
+        let descriptors = orderedClips.map { clip in
+            ClipReorderThumbnailDescriptor(
+                clip: clip,
+                resolvedSourceURL: resolvedSourceURLByClipID[clip.id]
+            )
+        }
+        thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
+        self.documentSnapshot = documentSnapshot
+        expectedSubtitleSourceRevision = documentSnapshot.subtitleSourceRevision
+        policySnapshot = snapshot
+        let activeClipID = preferredClipID.flatMap { id in
+            snapshot.orderedClipIDs.contains(id) ? id : nil
+        } ?? snapshot.orderedClipIDs.first
+        publish(snapshot: snapshot, activeClipID: activeClipID, draggedClipID: nil)
+        return true
+    }
+
+    @discardableResult
+    func move(clipID: String, to targetIndex: Int) -> [String]? {
+        guard let snapshot = policySnapshot else { return nil }
+        guard case let .success(updated) = NLEClipReorderModePolicy.moving(
+            clipID: clipID,
+            to: targetIndex,
+            expectedRevision: snapshot.revision,
+            in: snapshot
+        ) else {
+            return nil
+        }
+        policySnapshot = updated
+        publish(snapshot: updated, activeClipID: clipID, draggedClipID: clipID)
+        return updated.orderedClipIDs
+    }
+
+    func recordExpectedTimelineSignature(_ signature: [String]) {
+        guard presentation.isActive else { return }
+        expectedTimelineSignature = signature
+    }
+
+    func recordExpectedSubtitleSourceRevision(_ revision: Int) {
+        guard presentation.isActive else { return }
+        expectedSubtitleSourceRevision = revision
+    }
+
+    @discardableResult
+    func refreshThumbnails(
+        clips: [AISSProjectMappedClip],
+        resolvedSourceURLByClipID: [String: URL]
+    ) -> Bool {
+        guard let snapshot = policySnapshot else { return false }
+        let clipByID = Dictionary(
+            clips.filter(\.isVideoTimelineClip).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let descriptors = snapshot.orderedClipIDs.compactMap { clipID in
+            clipByID[clipID].map {
+                ClipReorderThumbnailDescriptor(
+                    clip: $0,
+                    resolvedSourceURL: resolvedSourceURLByClipID[clipID]
+                )
+            }
+        }
+        guard descriptors.count == snapshot.orderedClipIDs.count,
+              descriptors != presentation.orderedThumbnails else {
+            return false
+        }
+        thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
+        publish(
+            snapshot: snapshot,
+            activeClipID: presentation.activeClipID,
+            draggedClipID: presentation.draggedClipID
+        )
+        return true
+    }
+
+    func endDrag() {
+        guard let snapshot = policySnapshot else { return }
+        publish(
+            snapshot: snapshot,
+            activeClipID: presentation.activeClipID,
+            draggedClipID: nil
+        )
+    }
+
+    func finish() {
+        documentSnapshot = nil
+        expectedTimelineSignature = nil
+        expectedSubtitleSourceRevision = nil
+        policySnapshot = nil
+        thumbnailsByID.removeAll(keepingCapacity: true)
+        presentation = .idle
+    }
+
+    private func publish(
+        snapshot: NLEClipReorderModeSnapshot,
+        activeClipID: String?,
+        draggedClipID: String?
+    ) {
+        presentation = ClipReorderModePresentation(
+            isActive: true,
+            orderedThumbnails: snapshot.orderedClipIDs.compactMap { thumbnailsByID[$0] },
+            activeClipID: activeClipID,
+            draggedClipID: draggedClipID,
+            hasChanges: snapshot.hasChanges,
+            revision: snapshot.revision
+        )
+    }
+}

@@ -448,6 +448,9 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
+        if context.clipReorderModePresentation.isActive {
+            return .popupPresented
+        }
         if context.subtitleSplitDraft != nil {
             return .subtitleSplitPresented
         }
@@ -737,6 +740,20 @@ struct SubtitleSegmentsPanelView: View {
                 onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                 onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
             )
+            .allowsHitTesting(!context.clipReorderModePresentation.isActive)
+
+            if context.clipReorderModePresentation.isActive {
+                ClipReorderTouchpadView(
+                    presentation: context.clipReorderModePresentation,
+                    onMove: callbacks.onMoveNLEClipReorderThumbnail,
+                    onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag
+                )
+                .padding(
+                    showsControlColumnOnLeft ? .leading : .trailing,
+                    showsControlColumn ? specialColumnLayout.controlColumnFrame.width : 0
+                )
+                .zIndex(70)
+            }
 
         }
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
@@ -760,7 +777,7 @@ struct SubtitleSegmentsPanelView: View {
         // portrait with `portraitKeyboardPosition == .aboveTrackpad` the widget
         // moves to the TOP of the timeline stack and the badge has to ride along.
         .overlay(alignment: trackpadContextHelpAlignment) {
-            if showsContextHelpBadge {
+            if showsContextHelpBadge && !context.clipReorderModePresentation.isActive {
                 ContextHelpBadgeOverlay(surface: .trackpad)
                     .padding(ContextHelpBadgePolicy.edgeInset)
                     .allowsHitTesting(!isTouchWidgetPopupPresented)
@@ -780,7 +797,8 @@ struct SubtitleSegmentsPanelView: View {
         // it stays fully visible and tappable whenever no popup is presented —
         // which is what `EditorTouchWidgetPopupZOrder` pins.
         .overlay(alignment: navigationWidgetAlignment) {
-            if voiceSurfaceState.showsSpeechPanel,
+            if !context.clipReorderModePresentation.isActive,
+               voiceSurfaceState.showsSpeechPanel,
                let voiceInputSpeechSessionState = context.voiceInputSpeechSessionState {
                 // CORE UX: keep the special touch column visible and move the voice menu
                 // left into the main touch widget area. 삭제 금지 - voice panel must not
@@ -813,7 +831,10 @@ struct SubtitleSegmentsPanelView: View {
 
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
-            .allowsHitTesting(!isTouchWidgetPopupPresented)
+            .allowsHitTesting(
+                !isTouchWidgetPopupPresented
+                    && !context.clipReorderModePresentation.isActive
+            )
         let trackpadSpecialArea =
             ZStack(alignment: .topLeading) {
                 TrackpadSpecialTouchAreaView(
@@ -872,7 +893,15 @@ struct SubtitleSegmentsPanelView: View {
                     // Owner 07-29: 1s hold on the special area's play button.
                     onEnterControlColumnReposition: {
                         repositionController.activate(.controlColumn)
-                    }
+                    },
+                    isClipReorderModeActive: context.clipReorderModePresentation.isActive,
+                    canBeginClipReorderMode:
+                        context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
+                    onBeginClipReorderMode: {
+                        callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
+                    },
+                    onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode,
+                    onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode
                 )
             }
             .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialAreaHeight)
@@ -930,7 +959,8 @@ struct SubtitleSegmentsPanelView: View {
                     )
             }
 
-            if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+            if !context.clipReorderModePresentation.isActive,
+               TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
                 hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
             ) {
                 EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
@@ -1061,7 +1091,10 @@ struct SubtitleSegmentsPanelView: View {
         )
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
-            .allowsHitTesting(!isTouchWidgetPopupPresented)
+            .allowsHitTesting(
+                !isTouchWidgetPopupPresented
+                    && !context.clipReorderModePresentation.isActive
+            )
         let trackpadSpecialArea = TrackpadSpecialTouchAreaView(
             isVideoLoaded: context.isVideoLoaded,
             isPlaying: context.isPlaying,
@@ -1114,7 +1147,15 @@ struct SubtitleSegmentsPanelView: View {
                 logTrackpadSpecialAction("script_record_toggle")
             },
             speakerAvatarTarget: selectedSpeakerAvatarTarget,
-            onChooseSpeakerAvatarExpression: chooseSelectedSpeakerAvatarExpression
+            onChooseSpeakerAvatarExpression: chooseSelectedSpeakerAvatarExpression,
+            isClipReorderModeActive: context.clipReorderModePresentation.isActive,
+            canBeginClipReorderMode:
+                context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
+            onBeginClipReorderMode: {
+                callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
+            },
+            onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode,
+            onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 

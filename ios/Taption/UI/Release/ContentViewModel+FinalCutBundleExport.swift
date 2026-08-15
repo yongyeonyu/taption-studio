@@ -17,6 +17,7 @@ extension ContentViewModel {
     private var finalCutCaptionLanguageCode: String { "ko" }
 
     func requestFinalCutBundleExport() {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         guard !isSubtitleVideoExportInProgress else {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
             return

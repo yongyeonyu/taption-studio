@@ -60,6 +60,7 @@ extension ContentViewModel {
         widthMode: SubtitleVideoExportWidthMode,
         customWidth: Int?
     ) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         if isSubtitleVideoExportInProgress {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
             logAutomation(
@@ -251,6 +252,7 @@ extension ContentViewModel {
     }
 
     func requestVideoWithSubtitlesExport(styleSettings: SubtitleStyleSettings) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         guard featureAccessSnapshot.videoWithSubtitlesExport.isVisible else {
             statusMessage = AppUIStrings.videoWithSubtitlesExportUnavailableMessage
             logAutomation(

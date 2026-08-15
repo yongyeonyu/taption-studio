@@ -9,12 +9,21 @@ extension ContentViewModel {
     /// working until this path is promoted to the default after device proof.
     @discardableResult
     func saveProjectAsFCPXML(to fcpxmlURL: URL, reason: String, silent: Bool = false) async -> Bool {
+        guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
+            return false
+        }
         guard let video = await resolveFinalCutProjectExportVideo() else {
             // Owner B3: the instant autosave stays invisible — a project with no
             // resolvable video simply has nothing durable to write yet.
             if !silent {
                 statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
             }
+            return false
+        }
+        // `resolveFinalCutProjectExportVideo` suspends. A reorder session can
+        // begin while that media lookup is in flight, so validate again before
+        // capturing any cancelable clip/subtitle preview for the durable write.
+        guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
         let correctedSubtitles = subtitlesApplyingPreparedBilingualTrack(

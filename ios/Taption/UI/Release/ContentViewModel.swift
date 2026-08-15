@@ -467,6 +467,7 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
+    @Published private(set) var nleRuntimeMediaRevision = 0
     @Published var selectedNLEClipID: String? {
         didSet {
             #if DEBUG
@@ -1005,7 +1006,13 @@ final class ContentViewModel: ObservableObject {
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     var pendingNLETimelineMediaOpen: PendingNLETimelineMediaOpen?
-    var nleRuntimeAssetByClipID: [String: AVAsset] = [:]
+    var nleRuntimeAssetByClipID: [String: AVAsset] = [:] {
+        didSet {
+            nleRuntimeMediaRevision = nleRuntimeMediaRevision == Int.max
+                ? 1
+                : nleRuntimeMediaRevision + 1
+        }
+    }
     var nleClipSourceKeyByID: [String: String] = [:]
     var nleSecurityScopedSourceURLByKey: [String: URL] = [:]
     var nleResolvedSourceURLByKey: [String: URL] = [:]
@@ -1472,6 +1479,13 @@ final class ContentViewModel: ObservableObject {
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
     var isSubtitleEditingSessionActive = false
+    /// Clip reorder previews mutate the visible model before one explicit
+    /// confirm/cancel transaction. Durable writers and unrelated autosave work
+    /// must stay suspended until that transient session ends.
+    var isNLEClipReorderPreviewSessionActive = false
+    var nleClipReorderPreviewPlayerRebuildTask: Task<Void, Never>?
+    var nleClipReorderPreviewPendingFocusFrame: Int?
+    var nleClipReorderPreviewLastPlayerRebuildUptime: TimeInterval = 0
     // Owner B3: serialize the instant durable autosave so writes never overlap;
     // edits arriving mid-save coalesce into one pending re-run (see the state
     // machine for the guarantee).

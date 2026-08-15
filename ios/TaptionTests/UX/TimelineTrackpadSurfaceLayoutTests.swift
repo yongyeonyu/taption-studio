@@ -4,9 +4,9 @@ import Testing
 @testable import Taption
 
 struct TimelineTrackpadSurfaceLayoutTests {
-    @Test func specialAreaUsesTwoColumnsAndThreeRows() {
-        #expect(TimelineTrackpadSurfaceLayout.specialAreaRowCount == 3)
-        #expect(TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight == 168)
+    @Test func specialAreaUsesTwoColumnsAndFourRows() {
+        #expect(TimelineTrackpadSurfaceLayout.specialAreaRowCount == 4)
+        #expect(TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight == 224)
     }
 
     @Test func specialAreaSitsUnderZoomToolbarInRightControlColumn() {
@@ -45,9 +45,9 @@ struct TimelineTrackpadSurfaceLayoutTests {
     }
 
     @Test func compactSpecialAreaDoesNotStretchInNormalTouchWidgetMode() {
-        let stretchedLayout = TimelineTrackpadSurfaceLayout(totalSize: CGSize(width: 360, height: 240))
+        let stretchedLayout = TimelineTrackpadSurfaceLayout(totalSize: CGSize(width: 360, height: 300))
         let compactLayout = TimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: 360, height: 240),
+            totalSize: CGSize(width: 360, height: 300),
             stretchesSpecialArea: false
         )
 

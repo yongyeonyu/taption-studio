@@ -191,6 +191,12 @@ struct EditorCanvasView: View {
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
+    var clipReorderModePresentation: ClipReorderModePresentation = .idle
+    var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
+    var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
+    var onCancelNLEClipReorderMode: () -> Void = {}
+    var onConfirmNLEClipReorderMode: () -> Void = {}
     /// Sources the 영상 정보 popup reads metadata from, paired with the runtime
     /// asset the model resolved for each of them. A closure, not a value: the
     /// card asks for it once when it appears, so a heavily split timeline never

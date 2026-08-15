@@ -53,6 +53,7 @@ extension ContentViewModel {
 
         guard !previewMode,
               !isSubtitleEditingSessionActive,
+              !isNLEClipReorderPreviewSessionActive,
               hasAutosaveEligibleEditChanges else {
             return
         }
@@ -91,7 +92,9 @@ extension ContentViewModel {
             ]
         )
 
-        guard !isActive, hasAutosaveEligibleEditChanges else { return }
+        guard !isActive,
+              !isNLEClipReorderPreviewSessionActive,
+              hasAutosaveEligibleEditChanges else { return }
         subtitleAutosaveTask = Task { [weak self] in
             guard let self else { return }
             await self.runInstantDurableAutosave(reason: SubtitleAutosaveTrigger.editModeExit.rawValue)
@@ -112,6 +115,7 @@ extension ContentViewModel {
     ) async {
         guard !previewMode,
               !isSubtitleEditingSessionActive,
+              !isNLEClipReorderPreviewSessionActive,
               hasAutosaveEligibleEditChanges else {
             return
         }
@@ -190,6 +194,7 @@ extension ContentViewModel {
 
     func performAutosaveBackup(reason: String) {
         guard !previewMode,
+              !isNLEClipReorderPreviewSessionActive,
               hasAutosaveEligibleEditChanges else {
             return
         }

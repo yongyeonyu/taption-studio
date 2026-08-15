@@ -437,6 +437,9 @@ enum AppUIStrings {
     static let videoCanvasAppliedAllMessage = "Video canvas applied to all clips."
     static let subtitleScissorsSelectedMessage = "Subtitle scissors selected."
     static let clipScissorsSelectedMessage = "Clip scissors selected."
+    static let clipReorderModeButtonTitle = "Reorder Clips"
+    static let clipReorderModeHint = "Drag clip thumbnails to reorder."
+    static let clipReorderModeFinishBeforeSaveMessage = "Finish reordering clips before saving."
     static let videoTransportEraserMenuTitle = "Eraser"
     /// Phase 2 (batch 2026-08-04 #10): accessibility label of the phone
     /// video-corner speaker toggle that presents the volume slider.

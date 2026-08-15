@@ -2315,6 +2315,12 @@
 "This boundary joins separate clips and cannot be deleted." = "This boundary joins separate clips and cannot be deleted.";
 "clipScissorsSelectedMessage" = "Clip scissors selected.";
 "Clip scissors selected." = "Clip scissors selected.";
+"clipReorderModeButtonTitle" = "Reorder Clips";
+"Reorder Clips" = "Reorder Clips";
+"clipReorderModeHint" = "Drag clip thumbnails to reorder.";
+"Drag clip thumbnails to reorder." = "Drag clip thumbnails to reorder.";
+"clipReorderModeFinishBeforeSaveMessage" = "Finish reordering clips before saving.";
+"Finish reordering clips before saving." = "Finish reordering clips before saving.";
 "deleteNLEClipButtonTitle" = "Delete Clip";
 "Delete Clip" = "Delete Clip";
 "deleteNLEClipCancelButtonTitle" = "Cancel";

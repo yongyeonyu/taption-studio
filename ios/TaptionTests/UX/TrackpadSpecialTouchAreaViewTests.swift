@@ -239,4 +239,57 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(source.contains("? appUILocalization.text(descriptor.accessibilityLabel)"))
         #expect(source.components(separatedBy: ".disabled(!enabled)").count - 1 == 2)
     }
+
+    @Test func clipReorderControlsOccupyTheFourthTwoColumnRow() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("let rowCount = max(rows.count + 1, 1)"))
+        #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
+        #expect(source.contains("button.trackpad.clip_reorder.begin"))
+        #expect(source.contains("button.trackpad.clip_reorder.cancel"))
+        #expect(source.contains("button.trackpad.clip_reorder.confirm"))
+        #expect(source.contains("enabled: isEnabled && !isClipReorderModeActive"))
+    }
+
+    @Test func clipReorderSuppressesEveryTrackpadCompositionIncludingLandscapeEditing() throws {
+        let releaseDirectory = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Taption/UI/Release")
+        let standardSource = try String(
+            contentsOf: releaseDirectory.appendingPathComponent("VideoTimelinePanels.swift"),
+            encoding: .utf8
+        )
+        let landscapeControlsSource = try String(
+            contentsOf: releaseDirectory.appendingPathComponent(
+                "TimelineLandscapeEditingFrameControls.swift"
+            ),
+            encoding: .utf8
+        )
+        let landscapeFrameSource = try String(
+            contentsOf: releaseDirectory.appendingPathComponent(
+                "Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+            ),
+            encoding: .utf8
+        )
+
+        for source in [standardSource, landscapeControlsSource] {
+            #expect(source.contains("ClipReorderTouchpadView("))
+            #expect(source.contains(".allowsHitTesting(!context.clipReorderModePresentation.isActive)"))
+            #expect(source.contains("return .popupPresented"))
+            #expect(source.contains("onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode"))
+            #expect(source.contains("onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode"))
+        }
+        #expect(landscapeFrameSource.contains(
+            "if !timelineContext.clipReorderModePresentation.isActive"
+        ))
+    }
 }

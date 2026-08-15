@@ -5,6 +5,7 @@ import AVFoundation
 // MARK: - Export Third Party Extension (FCPXML & LumaFusion)
 extension ContentViewModel {
     func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .ipad) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         pendingFCPXMLVideoMode = videoMode
         guard featureAccessSnapshot.finalCutProjectExport.isVisible else {
             statusMessage = AppUIStrings.fcpxmlExportUnavailableMessage
@@ -143,6 +144,7 @@ extension ContentViewModel {
     }
 
     func requestLumaExport(action: LumaProjectAction) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         guard featureAccessSnapshot.lumaTools.isVisible else {
             statusMessage = AppUIStrings.lumaProjectUnavailableMessage
             EditorStatusEventCenter.post(AppUIStrings.lumaProjectUnavailableMessage)
@@ -198,6 +200,7 @@ extension ContentViewModel {
     }
 
     func handleLumaProjectPickerResult(_ result: Result<[URL], Error>) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         importPickerMode = .files
         switch result {
         case .success(let urls):
@@ -272,6 +275,10 @@ extension ContentViewModel {
     }
 
     func confirmLumaTrackPrompt(optionID: String) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else {
+            lumaTrackPrompt = nil
+            return
+        }
         guard let prompt = lumaTrackPrompt,
               let option = prompt.options.first(where: { $0.id == optionID }) else {
             return
@@ -294,6 +301,7 @@ extension ContentViewModel {
         option: LumaProjectTrackOption,
         preparationID: UUID
     ) async {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         let exportSubtitles = correctedSubtitlesForCurrentFPS()
         let styleSettings = subtitleStyleSettings
         do {

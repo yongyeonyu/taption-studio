@@ -102,6 +102,7 @@ extension EditorCanvasView {
             selectedNLEClipID: selectedNLEClipID,
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
+            onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onClipTrimLivePreviewEvent: { event in
                 if case .began = event {

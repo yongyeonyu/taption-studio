@@ -257,6 +257,11 @@ struct TrackpadSpecialTouchAreaView: View {
     /// share one `controlColumnFrame` and already flip sides together). `nil`
     /// disables the feature for this instance.
     var onEnterControlColumnReposition: (() -> Void)? = nil
+    var isClipReorderModeActive = false
+    var canBeginClipReorderMode = false
+    var onBeginClipReorderMode: () -> Void = {}
+    var onCancelClipReorderMode: () -> Void = {}
+    var onConfirmClipReorderMode: () -> Void = {}
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
@@ -329,7 +334,7 @@ struct TrackpadSpecialTouchAreaView: View {
     private func specialGrid(isRecording: Bool) -> some View {
         let rows = scriptKeyRows(isRecording: isRecording)
         GeometryReader { proxy in
-            let rowCount = max(rows.count, 1)
+            let rowCount = max(rows.count + 1, 1)
             let rowHeight = proxy.size.height / CGFloat(rowCount)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -337,14 +342,90 @@ struct TrackpadSpecialTouchAreaView: View {
                     let columnWidth = proxy.size.width / CGFloat(columnCount)
                     HStack(spacing: 0) {
                         ForEach(row) { descriptor in
-                            scriptButton(descriptor: descriptor, enabled: isEnabled)
+                            scriptButton(
+                                descriptor: descriptor,
+                                enabled: isEnabled && !isClipReorderModeActive
+                            )
                                 .frame(width: columnWidth, height: rowHeight)
                         }
                     }
                     .frame(height: rowHeight)
                 }
+                clipReorderControlRow(rowHeight: rowHeight)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+    }
+
+    private func clipReorderControlRow(rowHeight: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            if isClipReorderModeActive {
+                clipReorderControlButton(
+                    systemName: "xmark",
+                    enabled: true,
+                    accessibilityID: "button.trackpad.clip_reorder.cancel",
+                    accessibilityLabel: AppUIStrings.deleteNLEClipCancelButtonTitle,
+                    diagnosticsAction: "clip_reorder_cancel",
+                    action: onCancelClipReorderMode
+                )
+                clipReorderControlButton(
+                    systemName: "checkmark",
+                    enabled: true,
+                    accessibilityID: "button.trackpad.clip_reorder.confirm",
+                    accessibilityLabel: AppUIStrings.projectCardRenameConfirmTitle,
+                    diagnosticsAction: "clip_reorder_confirm",
+                    action: onConfirmClipReorderMode
+                )
+            } else {
+                clipReorderControlButton(
+                    systemName: "rectangle.3.group",
+                    enabled: canBeginClipReorderMode,
+                    accessibilityID: "button.trackpad.clip_reorder.begin",
+                    accessibilityLabel: AppUIStrings.clipReorderModeButtonTitle,
+                    diagnosticsAction: "clip_reorder_begin",
+                    action: onBeginClipReorderMode
+                )
+                Rectangle()
+                    .fill(specialBackgroundFill)
+                    .overlay(
+                        Rectangle()
+                            .stroke(
+                                editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
+                                lineWidth: 0.5
+                            )
+                    )
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(height: rowHeight)
+    }
+
+    private func clipReorderControlButton(
+        systemName: String,
+        enabled: Bool,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        diagnosticsAction: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        SpecialTouchAreaKeyboardPreservingButton(
+            enabled: enabled,
+            preservesKeyboardOnTouch: false,
+            endsPreservationOnTouchUp: true,
+            firesActionOnTouchDown: false,
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor,
+            iconColorOverride: isClipReorderModeActive ? accentColor : nil,
+            backgroundFill: specialBackgroundFill,
+            accessibilityID: accessibilityID,
+            accessibilityLabel: appUILocalization.text(accessibilityLabel),
+            diagnosticsAction: diagnosticsAction,
+            onPressBegan: {},
+            onPressEnded: {},
+            action: action
+        ) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .bold))
         }
     }
 

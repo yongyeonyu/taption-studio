@@ -8,6 +8,9 @@ extension ContentViewModel {
         projectNameOverride: String? = nil
     ) -> LocalAISSProjectSaveResult? {
 #if DEBUG
+        guard !blocksPersistenceForNLEClipReorder(silent: !updatesStatus) else {
+            return nil
+        }
         // Legacy snapshot construction remains only as a DEBUG fixture seam for
         // older project-browser automation. Public Release can never create an
         // `.aissproj`; FCPXML + assets is the sole project save route.

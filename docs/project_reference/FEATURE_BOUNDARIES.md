@@ -88,6 +88,48 @@ A net-new feature is not ready to merge until:
 6. source FPS, frames, subtitle timing, project data and export truth remain
    unchanged unless the owner explicitly approved that product-contract change.
 
+## Clip reorder touch-widget mode boundary
+
+- `UI/Release/Features/ClipReorderMode/` owns one transient session: its source
+  snapshot, stable clip order, dragged thumbnail, media-aspect presentation,
+  interruption handling and the `begin -> preview -> confirm/cancel` lifecycle.
+- `Packages/TaptionCoreEngine/NLE/NLEClipReorderModePolicy.swift` owns UI-free
+  stable-ID validation and permutation. It never imports UI frameworks, decodes
+  media or mutates a project.
+- `ContentViewModel+NLEClipReorderMode.swift` converts a session order into the
+  existing single-video-track NLE result. Each changed drop target publishes a
+  matching clip/subtitle preview before the input callback returns. Confirm
+  registers document, Undo and unsaved state exactly once; cancel restores the
+  source snapshot without history or persistence side effects. A cancelable
+  50 ms throttle coalesces the newest player-composition request while a drag is
+  active, and drag release immediately settles the latest order. Autosave,
+  project/subtitle writers and media/third-party exporters reject the transient
+  preview until confirm or cancel, including a save that suspended before mode
+  entry. A same-document clip or subtitle mutation that does not match the
+  coordinator's expected revision is preserved while the transient permutation
+  is projected back to the source clip order, then the mode is cancelled. A
+  replaced document likewise never receives the old snapshot.
+- `NLEClipStripView.swift` may enter the mode from a clip-body hold, and the
+  lower-left control in `TrackpadSpecialTouchAreaView.swift` may enter it from
+  the touch widget. Thumbnail drag/drop is owned entirely by the touch-widget
+  overlay in `VideoTimelinePanels.swift`; all other touch-widget input is
+  suppressed while the mode is active. The absolute landscape-editing frame
+  uses the same overlay and suppression contract through
+  `TimelineLandscapeEditingFrameControls.swift`.
+- Clip thumbnails are asynchronous, bounded runtime presentation keyed by clip
+  and media identity. They preserve each clip's source aspect ratio, bypass the
+  shared path cache for local files, and refresh from the runtime-media revision
+  if a source resolves or relinks while the mode is active. They are not project
+  data.
+- Canonical clip order, source ranges, source identity, subtitle projection and
+  save/reopen continue through the existing NLE engine, subtitle projection,
+  `TaptionFCPXMLProjectWriter` and timeline-frame sidecar owners. The feature
+  adds no project schema or migration.
+- Focused proof starts with package permutation tests, coordinator lifecycle
+  tests, one-transaction ContentViewModel tests, touch-widget suppression and
+  layout tests, input-callback visibility tests, then physical portrait and
+  landscape long-press, drag, cancel, confirm and save/reopen verification.
+
 ## Persisted silence-segment editing boundary
 
 - `TaptionCoreEngine/SubtitleEditing/SubtitleSegmentInteractionPolicy.swift`

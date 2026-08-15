@@ -68,6 +68,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "clipReorderModeButtonTitle",
+      "source": "Reorder Clips",
+      "eng": "Reorder Clips",
+      "kor": "클립 순서 변경",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipReorderModeHint",
+      "source": "Drag clip thumbnails to reorder.",
+      "eng": "Drag clip thumbnails to reorder.",
+      "kor": "클립 썸네일을 드래그하여 순서를 변경하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipReorderModeFinishBeforeSaveMessage",
+      "source": "Finish reordering clips before saving.",
+      "eng": "Finish reordering clips before saving.",
+      "kor": "저장하기 전에 클립 순서 변경을 완료하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "deleteNLEClipButtonTitle",
       "source": "Delete Clip",
       "eng": "Delete Clip",

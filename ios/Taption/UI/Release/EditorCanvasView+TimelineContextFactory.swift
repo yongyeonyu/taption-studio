@@ -151,6 +151,7 @@ extension EditorCanvasView {
             speechRanges: waveformSpeechRanges,
             cutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            clipReorderModePresentation: clipReorderModePresentation,
             trackpadSegmentBoundaryIndex: trackpadSegmentBoundaryIndex,
             selectedNLEClipID: selectedNLEClipID,
             isPlayheadSnapped: isPlayheadSnapped,
@@ -321,7 +322,12 @@ extension EditorCanvasView {
                 onApplyEditorInterfaceSettings(
                     editorInterfaceSettings.updatingTrackpadToolColumnSide(side)
                 )
-            }
+            },
+            onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
+            onMoveNLEClipReorderThumbnail: onMoveNLEClipReorderThumbnail,
+            onEndNLEClipReorderThumbnailDrag: onEndNLEClipReorderThumbnailDrag,
+            onCancelNLEClipReorderMode: onCancelNLEClipReorderMode,
+            onConfirmNLEClipReorderMode: onConfirmNLEClipReorderMode
         )
     }
 

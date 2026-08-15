@@ -13,6 +13,7 @@ extension ContentViewModel {
     // The paid-upfront app has no ads: SRT save proceeds directly (in place /
     // into the project). There is no separate Save As affordance.
     func requestProjectSave() {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         guard explicitProjectSaveTask == nil else {
             logAutomation(
                 "project_save_duplicate_ignored",
@@ -82,6 +83,12 @@ extension ContentViewModel {
 
 
     func routeConfirmedSRTSave(_ action: SRTSaveAction) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else {
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            subtitleSpeakerSavePrompt = nil
+            return
+        }
         pendingSRTSaveAction = action
         if shouldPromptForSpeakerTaggedSRTSave {
             subtitleSpeakerSavePrompt = SubtitleSpeakerSavePromptState(
@@ -104,6 +111,12 @@ extension ContentViewModel {
     }
 
     func confirmSpeakerTaggedSRTSave(useSpeakerColors: Bool) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else {
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            subtitleSpeakerSavePrompt = nil
+            return
+        }
         guard let action = pendingSRTSaveAction else { return }
         let selectedFormat: SRTSpeakerColorMode = useSpeakerColors ? .speakerColorTags : .plain
         subtitleSpeakerSavePrompt = nil
@@ -125,6 +138,12 @@ extension ContentViewModel {
         _ action: SRTSaveAction,
         saveFormat: SRTSpeakerColorMode
     ) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else {
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            subtitleSpeakerSavePrompt = nil
+            return
+        }
         pendingSRTSaveFormat = saveFormat
         switch action {
         case .save:
@@ -190,6 +209,14 @@ extension ContentViewModel {
 
 
     func handleSRTExportCompletion(_ result: Result<URL, Error>) {
+        if case .success = result,
+           blocksPersistenceForNLEClipReorder(silent: false) {
+            isSRTExportPresented = false
+            pendingSRTSaveAction = nil
+            pendingSRTSaveFormat = nil
+            subtitleSpeakerSavePrompt = nil
+            return
+        }
         if pendingSRTSavePurpose == .finalCutProjectSidecar {
             handleFCPXMLSidecarSRTCompletion(result)
             return
@@ -397,6 +424,9 @@ extension ContentViewModel {
 
 
         func saveLoadedAISSProjectFinalTrackIfNeeded() -> Bool {
+            guard !blocksPersistenceForNLEClipReorder(silent: false) else {
+                return true
+            }
             guard loadedAISSProjectURL != nil || projectEditableFinalTrackURL != nil else {
                 return false
             }
@@ -516,6 +546,9 @@ extension ContentViewModel {
 
         @discardableResult
         func saveSelectedSRTIfNeeded() -> Bool {
+            guard !blocksPersistenceForNLEClipReorder(silent: false) else {
+                return true
+            }
             guard loadedAISSProjectURL == nil,
                   projectEditableFinalTrackURL == nil,
                   let selectedSrtURL else {

@@ -150,6 +150,10 @@ struct TimelinePresentationContext {
     /// Video clip manifest for the NLE timeline strip.
     let nleTimelineClips: [AISSProjectMappedClip]
 
+    /// Transient thumbnail-order mode. The feature coordinator owns this value;
+    /// the timeline only renders it and routes intents back to that owner.
+    var clipReorderModePresentation: ClipReorderModePresentation = .idle
+
     /// Prebuilt boundary lookup for touch-widget haptics. Constructed only
     /// when subtitle/clip source state changes; 240 Hz gesture samples perform
     /// binary searches without rebuilding or allocating.
@@ -287,6 +291,7 @@ extension TimelinePresentationContext: Equatable {
             lhs.isPremiumActive == rhs.isPremiumActive &&
             lhs.isBetaMode == rhs.isBetaMode &&
             lhs.nleTimelineClips == rhs.nleTimelineClips &&
+            lhs.clipReorderModePresentation == rhs.clipReorderModePresentation &&
             lhs.speechRanges == rhs.speechRanges &&
             lhs.cutBoundaryCandidates == rhs.cutBoundaryCandidates
     }
@@ -461,6 +466,11 @@ struct TimelineInteractionCallbacks {
     /// to the swiped side. Defaulted so existing construction sites — including
     /// the landscape editing controls — compile and stay opted out.
     var onCommitTrackpadToolColumnSide: (EditorInterfaceSettings.TrackpadToolColumnSide) -> Void = { _ in }
+    var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
+    var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
+    var onCancelNLEClipReorderMode: () -> Void = {}
+    var onConfirmNLEClipReorderMode: () -> Void = {}
 
     func togglePlayback(for mode: TimelineInteractionMode) {
         switch mode {

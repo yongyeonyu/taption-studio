@@ -232,6 +232,7 @@ struct NLEClipStripView: View {
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
     let onMoveClip: (String, Int) -> Bool
+    var onBeginClipReorderMode: (String) -> Void = { _ in }
     /// Hides the moving clip's canonical retained node while the SwiftUI
     /// gesture layer owns its transient preview, then restores it on release.
     var onMovePreviewChanged: (String?) -> Void = { _ in }
@@ -572,17 +573,16 @@ struct NLEClipStripView: View {
                         onEdgeAutoScrollFrameNudge(targetFrame, true)
                     }
             )
-            // The surrounding timeline also owns a zero-distance scrub drag.
-            // Reordering must win when the touch starts on a clip body; trim
-            // handles remain separate, higher-z hit targets with their own
-            // high-priority drag.
-            .highPriorityGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))
-            .accessibilityLabel(block.displayName)
-            .accessibilityValue(
-                block.isSelected
-                    ? appUILocalization.text("Selected clip, drag left or right to reorder")
-                    : appUILocalization.text("Clip, drag left or right to reorder")
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)
+                    .onEnded { completed in
+                        guard completed else { return }
+                        onSelectClip(block.id)
+                        onBeginClipReorderMode(block.id)
+                    }
             )
+            .accessibilityLabel(block.displayName)
+            .accessibilityValue(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 

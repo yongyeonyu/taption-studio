@@ -101,7 +101,10 @@ struct ExpandedGeometryPoliciesTests {
 
     @Test func trackpadLayoutKeepsOneSharedRightRailWidth() {
         let layout = PackagedTimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: 360, height: 240),
+            totalSize: CGSize(
+                width: 360,
+                height: PackagedTimelineTrackpadSurfaceLayout.compactControlColumnHeight
+            ),
             stretchesSpecialArea: false
         )
         #expect(layout.zoomToolbarFrame.width == layout.specialAreaFrame.width)

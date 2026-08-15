@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
+    @StateObject private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @State private var isLaunchSplashComplete = false
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
@@ -25,6 +26,71 @@ struct ContentView: View {
 
     init(previewMode: Bool = false) {
         _model = StateObject(wrappedValue: ContentViewModel(previewMode: previewMode))
+        _clipReorderModeCoordinator = StateObject(
+            wrappedValue: ClipReorderModeCoordinator()
+        )
+    }
+
+    private func cancelNLEClipReorderModeIfNeeded() {
+        guard clipReorderModeCoordinator.presentation.isActive else { return }
+        if let snapshot = clipReorderModeCoordinator.documentSnapshot,
+           snapshot.documentIdentity == model.nleClipReorderDocumentIdentity() {
+            let hasTimelineConflict =
+                clipReorderModeCoordinator.expectedTimelineSignature.map {
+                    $0 != Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
+                } ?? false
+            let hasSubtitleConflict =
+                clipReorderModeCoordinator.expectedSubtitleSourceRevision.map {
+                    $0 != model.subtitleSourceRevision
+                } ?? false
+            if hasTimelineConflict || hasSubtitleConflict {
+                guard model.cancelNLEClipReorderPreservingConcurrentChanges(
+                    from: snapshot
+                ) else {
+                    return
+                }
+            } else {
+                model.cancelNLEClipReorder(from: snapshot)
+            }
+        }
+        clipReorderModeCoordinator.finish()
+        model.endNLEClipReorderPreviewSession()
+    }
+
+    private func refreshNLEClipReorderThumbnailsIfNeeded() {
+        guard clipReorderModeCoordinator.presentation.isActive else { return }
+        clipReorderModeCoordinator.refreshThumbnails(
+            clips: model.nleTimelineClips,
+            resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID()
+        )
+    }
+
+    private var currentNLEClipReorderDocumentIdentity: ClipReorderDocumentIdentity {
+        model.nleClipReorderDocumentIdentity()
+    }
+
+    private static func nleClipReorderTimelineSignature(
+        for clips: [AISSProjectMappedClip]
+    ) -> [String] {
+        clips.sorted(by: AISSProjectMappedClip.timelineOrderPrecedes).map { clip in
+            [
+                clip.id,
+                clip.timelineTrackID,
+                clip.timelineTrackType,
+                String(clip.timelineTrackOrder),
+                String(clip.order),
+                clip.kind.rawValue,
+                clip.sourceInstanceID,
+                clip.sourceURL?.absoluteString ?? "",
+                clip.displayName,
+                String(clip.timelineStartFrame),
+                String(clip.timelineEndFrame),
+                String(clip.sourceStartFrame),
+                String(clip.sourceEndFrame),
+                String(clip.sourceMediaFrameCount),
+                String(clip.fps)
+            ].joined(separator: "|")
+        }
     }
 
     private var forceHelpScreen: Bool {
@@ -626,6 +692,9 @@ struct ContentView: View {
                     applyAppUILanguage(currentAppLanguage)
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
+                    if nextPhase != .active {
+                        cancelNLEClipReorderModeIfNeeded()
+                    }
                     let continuedAnalysisCoordinator = ContinuedAnalysisTaskCoordinator.shared
                     if continuedAnalysisCoordinator.isActive
                         || continuedAnalysisCoordinator.hasExpiredBackgroundContinuation {
@@ -678,6 +747,7 @@ struct ContentView: View {
                     )
                 }
                 .onDisappear {
+                    cancelNLEClipReorderModeIfNeeded()
                     model.tearDownPlaybackObservers()
                 }
                 .modifier(HelpScreenshotScenarioMarkerModifier())
@@ -704,6 +774,34 @@ struct ContentView: View {
             // selected interface language as the editor itself.
             .environment(\.appUILocalization, appUILocalization)
             .environment(\.locale, Locale(identifier: currentAppLanguage.id))
+            .onChange(of: currentNLEClipReorderDocumentIdentity) { _, currentIdentity in
+                guard let snapshot = clipReorderModeCoordinator.documentSnapshot,
+                      currentIdentity != snapshot.documentIdentity else { return }
+                cancelNLEClipReorderModeIfNeeded()
+            }
+            .onChange(of: model.nleTimelineClipsRevision) { _, _ in
+                guard clipReorderModeCoordinator.presentation.isActive,
+                      let expectedSignature = clipReorderModeCoordinator.expectedTimelineSignature else {
+                    return
+                }
+                let signature = Self.nleClipReorderTimelineSignature(
+                    for: model.nleTimelineClips
+                )
+                guard signature != expectedSignature else { return }
+                cancelNLEClipReorderModeIfNeeded()
+            }
+            .onChange(of: model.subtitleSourceRevision) { _, currentRevision in
+                guard clipReorderModeCoordinator.presentation.isActive,
+                      let expectedRevision =
+                        clipReorderModeCoordinator.expectedSubtitleSourceRevision,
+                      currentRevision != expectedRevision else {
+                    return
+                }
+                cancelNLEClipReorderModeIfNeeded()
+            }
+            .onChange(of: model.nleRuntimeMediaRevision) { _, _ in
+                refreshNLEClipReorderThumbnailsIfNeeded()
+            }
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
@@ -1086,6 +1184,65 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: model.nleTimelineClips,
+            clipReorderModePresentation: clipReorderModeCoordinator.presentation,
+            onBeginNLEClipReorderMode: { preferredClipID in
+                guard !model.isSubtitleVideoExportInProgress else { return }
+                let didBegin = clipReorderModeCoordinator.begin(
+                    documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
+                    clips: model.nleTimelineClips,
+                    preferredClipID: preferredClipID,
+                    resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID()
+                )
+                if didBegin {
+                    clipReorderModeCoordinator.recordExpectedTimelineSignature(
+                        Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
+                    )
+                    model.beginNLEClipReorderPreviewSession()
+                }
+            },
+            onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
+                refreshNLEClipReorderThumbnailsIfNeeded()
+                guard let orderedClipIDs = clipReorderModeCoordinator.move(
+                    clipID: clipID,
+                    to: targetIndex
+                ), let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+                    return
+                }
+                let didPreview = model.previewNLEClipReorder(
+                    from: snapshot,
+                    orderedClipIDs: orderedClipIDs,
+                    activeClipID: clipID
+                )
+                guard didPreview else {
+                    cancelNLEClipReorderModeIfNeeded()
+                    return
+                }
+                clipReorderModeCoordinator.recordExpectedTimelineSignature(
+                    Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
+                )
+                clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+                    model.subtitleSourceRevision
+                )
+            },
+            onEndNLEClipReorderThumbnailDrag: {
+                clipReorderModeCoordinator.endDrag()
+                if let snapshot = clipReorderModeCoordinator.documentSnapshot {
+                    model.settleNLEClipReorderPreview(from: snapshot)
+                }
+            },
+            onCancelNLEClipReorderMode: {
+                cancelNLEClipReorderModeIfNeeded()
+            },
+            onConfirmNLEClipReorderMode: {
+                guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+                    clipReorderModeCoordinator.finish()
+                    return
+                }
+                if model.confirmNLEClipReorder(from: snapshot) {
+                    clipReorderModeCoordinator.finish()
+                    model.endNLEClipReorderPreviewSession()
+                }
+            },
             resolveVideoInfoSourceReferences: { model.videoInfoSourceReferences },
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
@@ -1191,7 +1348,10 @@ struct ContentView: View {
             onOpenVideoInfo: { model.openVideoInfo() },
             videoPlayerClipDeletionConfirmation: model.currentNLEClipDeletionConfirmation(),
             allowsVideoPlayerClose: model.nleTimelineClips.count <= 1,
-            onCloseVideo: { model.closeCurrentVideo() },
+            onCloseVideo: {
+                cancelNLEClipReorderModeIfNeeded()
+                model.closeCurrentVideo()
+            },
             onDeleteNLEClipFromVideoPlayer: { model.deleteFocusedNLEClipFromVideoPlayer() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
             onEditSpeakerAvatar: { segmentID, lineIndex, choice, scope in
