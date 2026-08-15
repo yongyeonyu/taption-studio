@@ -21,7 +21,17 @@
 
 ## Evidence status
 
-- Candidate source, focused regression, serialized device build, installation,
-  installed identity readback and requested iPad interaction checks are pending
-  for this `00.01.27 (128)` candidate.
+- Candidate source and static version/document agreement passed at
+  `f5cdc2bbe5b8e72ec61ee046110dffc425a1a289`.
+- Focused Simulator regression executed `3/3` tests with 0 failures and 0
+  skips: the version checkpoint, fixed-center subtitle edge auto-scroll and
+  synthetic-silence-row move commit.
+- Serialized Release build and strict code-signature verification passed. The
+  resulting app embeds `main@f5cdc2bbe5b8` and was installed and launched on
+  the connected iPad Pro 12.9-inch (6th generation), iPadOS 26.6.
+- Installed identity readback passed for `com.taption.studio`, version
+  `00.01.27`, build `128` at the newly installed device bundle path.
+- Direct owner-finger checks for far-end fixed-speed auto-scroll and
+  silence-row placement through release/save/reopen remain unproved; install,
+  launch and readback do not close those interaction gates.
 - TestFlight/App Store upload is not authorized for this cycle.
