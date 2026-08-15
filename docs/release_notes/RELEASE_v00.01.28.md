@@ -35,8 +35,16 @@
   checkpoint.
 - Static version/build/release-note agreement, documentation validation and
   `git diff --check` passed before candidate admission.
-- Candidate source commit, clean-worktree Release build, push and installed SHA
-  readback are pending this owner-authorized device cycle.
+- Candidate source `48871d5231bcf8e649e077964f9a63c58c73e279` was
+  committed and pushed to `main`; the freshly fetched tracking ref matched it.
+- A clean detached worktree at that exact candidate passed the serialized
+  generic-iOS Release build and strict code-signature verification. The built
+  app reports bundle `com.taption.studio`, version `00.01.28`, build `129`, and
+  embeds provenance SHA `48871d5231bcf8e649e077964f9a63c58c73e279`.
+- The exact built app installed and launched on the connected iPad Pro
+  12.9-inch (6th generation), iPadOS 26.6. Installed-app readback reports
+  `com.taption.studio`, version `00.01.28`, build `129` at the newly installed
+  device bundle path.
 - Direct owner-finger verification of silence reorder, boundary ripple and
   save/reopen on the iPad remains unproved until observed on the installed
   candidate; install and launch alone do not close these interaction gates.
