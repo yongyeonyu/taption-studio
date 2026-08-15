@@ -511,15 +511,17 @@ extension ContentViewModel {
         }) {
             assertionFailureCount += 1
         }
+        let splitFixtureForJoin = NLEMulticlipTimelinePlanner.splittingClip(
+            targetClipID: middleClip.id,
+            at: cutFrame,
+            in: clipFixture,
+            timelineFPS: fps,
+            minimumSideFrames: 1
+        )
         if !measure(caseID: "I3", name: "Join adjacent split clips", operation: {
             let started = ProcessInfo.processInfo.systemUptime
-            guard let split = NLEMulticlipTimelinePlanner.splittingClip(
-                targetClipID: middleClip.id,
-                at: cutFrame,
-                in: clipFixture,
-                timelineFPS: fps,
-                minimumSideFrames: 1
-            ), let joined = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+            guard let split = splitFixtureForJoin,
+                  let joined = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
                 clipID: split.rightClipID,
                 direction: .previous,
                 in: split.clips,

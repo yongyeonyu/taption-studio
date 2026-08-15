@@ -1002,8 +1002,7 @@ struct TimelineTrackpadView: View {
             projectFrame: videoState.currentFrame,
             baseScale: zoomState.scale
         )
-        switch TimelineTrackpadPinchFlingPolicy.destination(for: metrics) {
-        case .fitToView:
+        if TimelineTrackpadPinchFlingPolicy.destination(for: metrics) == .fitToView {
             let targetScale = TimelineZoomState.fitScale
             TimelinePinchSurfaceCoordinator.shared.finish(
                 sourceRole: "timeline_trackpad",
@@ -1019,36 +1018,12 @@ struct TimelineTrackpadView: View {
             triggerTrackpadMediumHaptic()
             trackpadPinchAnchor = nil
             return
-        case .trianglePreset:
-            let totalDuration = videoState.duration > 0
-                ? videoState.duration
-                : Double(max(totalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
-            let visibleSeconds = editorInterfaceSettings.zoomWindowDurationSeconds
-            let targetScale = TimelineZoomState.triangleZoomScale(
-                totalDuration: totalDuration,
-                visibleSeconds: visibleSeconds
-            )
-            TimelinePinchSurfaceCoordinator.shared.finish(
-                sourceRole: "timeline_trackpad",
-                scaleX: pinchScaleX(
-                    for: targetScale,
-                    baseScale: anchor.baseScale
-                ),
-                projectFrame: anchor.projectFrame,
-                targetScale: targetScale
-            )
-            zoomState.setVisibleDuration(
-                seconds: visibleSeconds,
-                totalDuration: totalDuration,
-                probeSource: "timeline_trackpad_outward_fling"
-            )
-            alignViewportToPlayhead(layout: layout)
-            triggerTrackpadMediumHaptic()
-            trackpadPinchAnchor = nil
-            return
-        case .continuous:
-            break
         }
+        // Outward fling used to jump to the triangle preset here. That second,
+        // unrelated scale commit could replace the measured release scale and
+        // briefly leave the UIKit scrub overlay ahead of the clip hit geometry.
+        // Every non-fit release now stays continuous; the explicit triangle
+        // button remains the sole owner of the preset.
         let magnification = metrics.magnification
         let targetScale = zoomState.detailedPinchEndScale(
             magnification: magnification,

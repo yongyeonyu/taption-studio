@@ -163,10 +163,49 @@ nonisolated enum NLEClipTrimEndcapPlacementPolicy {
     }
 }
 
+/// The 52pt trim view remains mounted for accessibility and stable layout, but
+/// only the painted arrow owns a direct drag. Transparent padding otherwise
+/// steals a short/split clip's whole body from the clip-move gesture beneath it.
+nonisolated enum NLEClipTrimArrowHitTestingPolicy {
+    static func hitRect(
+        in bounds: CGRect,
+        arrowVisualOffsetX: CGFloat
+    ) -> CGRect {
+        let width = min(
+            max(0, bounds.width),
+            BoundaryHandleInteractionTuning.arrowVisibleWidth
+        )
+        let height = min(
+            max(0, bounds.height),
+            BoundaryHandleInteractionTuning.arrowVisibleHeight
+        )
+        let rect = CGRect(
+            x: bounds.midX + arrowVisualOffsetX - width / 2,
+            y: bounds.midY - height / 2,
+            width: width,
+            height: height
+        )
+        return rect.intersection(bounds)
+    }
+}
+
+private struct NLEClipTrimVisibleArrowHitShape: Shape {
+    let arrowVisualOffsetX: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(
+            NLEClipTrimArrowHitTestingPolicy.hitRect(
+                in: rect,
+                arrowVisualOffsetX: arrowVisualOffsetX
+            )
+        )
+    }
+}
+
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     nonisolated static let selectedMinimumWidth: CGFloat = 148
-    private static let moveDragMinimumDistance: CGFloat = 22
+    private static let moveDragMinimumDistance: CGFloat = 10
     private static let moveDragMinimumTranslation: CGFloat = 32
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
@@ -487,6 +526,31 @@ struct NLEClipStripView: View {
                             )
                         }
                     }
+                    .frame(
+                        width: hitWidth,
+                        height: trimHandleSurfaceHeight,
+                        alignment: .top
+                    )
+                    .background {
+                        if activeMoveClipID == block.id {
+                            RoundedRectangle(
+                                cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
+                                style: .continuous
+                            )
+                            .fill(NLEClipStripVisualStyle.selectedClipWaveformSurface)
+                            .overlay {
+                                RoundedRectangle(
+                                    cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
+                                    style: .continuous
+                                )
+                                .stroke(
+                                    NLEClipStripVisualStyle.selectedClipBoxStroke,
+                                    lineWidth: NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
+                                )
+                            }
+                            .frame(width: visualWidth, height: trimHandleSurfaceHeight)
+                        }
+                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -498,9 +562,11 @@ struct NLEClipStripView: View {
                         // a CLEAR tap reaches here (SpatialTapGesture fails once
                         // the finger travels), which is exactly the tap/drag
                         // split the ✕ could not perform on its own.
+                        let visualLocalX = value.location.x
+                            - max(0, hitWidth - visualWidth) / 2
                         if let seamFrame = cutBoundarySeamDeleteTarget(
                             block: block,
-                            localX: value.location.x,
+                            localX: visualLocalX,
                             localY: value.location.y,
                             visualWidth: visualWidth
                         ) {
@@ -522,7 +588,7 @@ struct NLEClipStripView: View {
                         }
                         onSelectClip(block.id)
                         let targetFrame = NLEClipTapSeekPolicy.targetFrame(
-                            localX: value.location.x,
+                            localX: visualLocalX,
                             visualWidth: visualWidth,
                             startFrame: block.timelineStartFrame,
                             endFrame: block.timelineEndFrame
@@ -664,7 +730,11 @@ struct NLEClipStripView: View {
             // the full 52pt trim hit target without painting a stale duplicate.
             showsVisual: !usesRetainedVectorBase
         )
-            .contentShape(Rectangle())
+            .contentShape(
+                NLEClipTrimVisibleArrowHitShape(
+                    arrowVisualOffsetX: arrowVisualOffsetX
+                )
+            )
             // The UIKit scrub overlay yields this selected edge's complete
             // pass-through column. Own the resulting SwiftUI touch with a
             // high-priority zero-distance drag so physical input and XCUI

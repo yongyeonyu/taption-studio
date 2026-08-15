@@ -1470,8 +1470,9 @@ struct WaveformPanelView: View {
         let hitSize = BoundaryHandleInteractionTuning.touchTargetSize
         // The scrub gesture is `.highPriority`, i.e. a blocking TouchView overlay
         // over the whole lane; only touches inside these rects fall through to
-        // clip gestures. The 34pt filename rail owns clip selection/reordering,
-        // while the waveform beneath it remains a scrub surface.
+        // clip gestures. Match subtitle-segment direct manipulation: the complete
+        // clip surface owns select/reorder, and a clear tap still seeks through
+        // `NLEClipTapSeekPolicy` in the strip button.
         let hitY = max(0, widgetTopY)
         let availableHeight = max(1, canvasSize.height - hitY)
         var rects: [CGRect] = nleTimelineClips.compactMap { clip in
@@ -1489,7 +1490,7 @@ struct WaveformPanelView: View {
                 x: geometry.centerX + layout.contentOffsetX - hitWidth / 2,
                 y: hitY,
                 width: hitWidth,
-                height: min(NLEClipStripView.height, availableHeight)
+                height: availableHeight
             )
             guard rect.maxX >= 0,
                   rect.minX <= canvasSize.width,

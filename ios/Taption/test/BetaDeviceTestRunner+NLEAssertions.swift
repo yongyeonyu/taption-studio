@@ -286,6 +286,40 @@ extension ContentViewModel {
             }
         let derivedTimeMetadataChanged = nleTimelineClips != clipsBeforeTrim
         let realSubtitlesAfterTrim = subtitles.filter { !$0.isGap }
+        let realSubtitlesAfterTrimByID = Dictionary(
+            realSubtitlesAfterTrim.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var unrelatedSubtitleMissingCount = 0
+        var unrelatedSubtitleIndexChangedCount = 0
+        var unrelatedSubtitleTimingChangedCount = 0
+        var unrelatedSubtitleContentChangedCount = 0
+        for original in unrelatedSubtitlesBeforeTrim {
+            guard let current = realSubtitlesAfterTrimByID[original.id] else {
+                unrelatedSubtitleMissingCount += 1
+                continue
+            }
+            if original.index != current.index {
+                unrelatedSubtitleIndexChangedCount += 1
+            }
+            if FrameClockSync.segmentFrameRange(
+                for: original,
+                fps: nleTimelinePrimaryFPS
+            ) != FrameClockSync.segmentFrameRange(
+                for: current,
+                fps: nleTimelinePrimaryFPS
+            ) {
+                unrelatedSubtitleTimingChangedCount += 1
+            }
+            if original.text != current.text
+                || original.speaker != current.speaker
+                || original.speakerLineAssignments != current.speakerLineAssignments
+                || original.speakerAvatarLinePerformances
+                    != current.speakerAvatarLinePerformances
+                || original.source != current.source {
+                unrelatedSubtitleContentChangedCount += 1
+            }
+        }
         let unrelatedSubtitlesPreserved = unrelatedSubtitlesBeforeTrim.allSatisfy {
             realSubtitlesAfterTrim.contains($0)
         }
@@ -321,6 +355,16 @@ extension ContentViewModel {
                 "derived_time_metadata_changed": .bool(derivedTimeMetadataChanged),
                 "unrelated_subtitle_count": .int(unrelatedSubtitlesBeforeTrim.count),
                 "unrelated_subtitles_preserved": .bool(unrelatedSubtitlesPreserved),
+                "unrelated_subtitle_missing_count": .int(unrelatedSubtitleMissingCount),
+                "unrelated_subtitle_index_changed_count": .int(
+                    unrelatedSubtitleIndexChangedCount
+                ),
+                "unrelated_subtitle_timing_changed_count": .int(
+                    unrelatedSubtitleTimingChangedCount
+                ),
+                "unrelated_subtitle_content_changed_count": .int(
+                    unrelatedSubtitleContentChangedCount
+                ),
                 "touching_subtitle_preserved": .bool(touchingSubtitlePreserved),
                 "status": .string(
                     shortened

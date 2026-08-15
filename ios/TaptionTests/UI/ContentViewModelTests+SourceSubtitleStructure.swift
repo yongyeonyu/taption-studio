@@ -188,6 +188,71 @@ struct ContentViewModelSourceSubtitleStructureTests {
         #expect(model.nleSourceSubtitleStore.overlays[Self.sourceKey]?.isEmpty ?? true)
     }
 
+    @Test
+    func nleClipEditPreservesPreEditPersistentSubtitleIndices() throws {
+        let entries = [
+            NLESourceSubtitleEntry(
+                startFrame: 10,
+                endFrame: 40,
+                text: "첫 번째",
+                origin: .importedFile
+            ),
+            NLESourceSubtitleEntry(
+                startFrame: 50,
+                endFrame: 80,
+                text: "두 번째",
+                origin: .importedFile
+            ),
+            NLESourceSubtitleEntry(
+                startFrame: 250,
+                endFrame: 300,
+                text: "끝 자막",
+                origin: .importedFile
+            )
+        ]
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: entries
+        )
+        let projected = model.subtitles
+        model.subtitles = [
+            projected[0].updatingIndex(2),
+            projected[1].updatingIndex(1),
+            projected[2]
+        ]
+        let expectedIndices = Dictionary(
+            uniqueKeysWithValues: model.subtitles.map { ($0.id, $0.index) }
+        )
+
+        let snapshotBeforeShorten = model.currentNLETimelineEditSnapshot()
+        let subtitlesBeforeShorten = model.subtitles
+        model.nleTimelineClips = [Self.clip(timeline: 0..<290, source: 0..<290)]
+        model.subtitles = model.renumberSubtitleSegments(model.subtitles)
+        model.registerNLETimelineEdit(
+            before: snapshotBeforeShorten,
+            beforeSubtitles: subtitlesBeforeShorten
+        )
+
+        #expect(
+            Dictionary(uniqueKeysWithValues: model.subtitles.map { ($0.id, $0.index) })
+                == expectedIndices
+        )
+
+        let snapshotBeforeLengthen = model.currentNLETimelineEditSnapshot()
+        let subtitlesBeforeLengthen = model.subtitles
+        model.nleTimelineClips = [Self.clip(timeline: 0..<300, source: 0..<300)]
+        model.subtitles = model.renumberSubtitleSegments(model.subtitles)
+        model.registerNLETimelineEdit(
+            before: snapshotBeforeLengthen,
+            beforeSubtitles: subtitlesBeforeLengthen
+        )
+
+        #expect(
+            Dictionary(uniqueKeysWithValues: model.subtitles.map { ($0.id, $0.index) })
+                == expectedIndices
+        )
+    }
+
     // MARK: - 편집 write-back: 수정본이 트림·재확장에도 유지
 
     @Test

@@ -162,6 +162,30 @@ struct NLESubtitleTrimSyncTests {
         #expect(result[0].id == subtitles[0].id)
     }
 
+    @Test func outOfOrderRowsFallBackAfterTheMonotonicCursorAdvances() {
+        let clips = [
+            clip("A", tl: 0, src: 0, frames: 100, sourceMediaFrameCount: 300),
+            clip("B", tl: 100, src: 100, frames: 100, sourceMediaFrameCount: 300),
+            clip("C", tl: 200, src: 200, frames: 100, sourceMediaFrameCount: 300)
+        ]
+        let subtitles = [
+            SubtitleSegment(index: 1, start: t(220), end: t(230), text: "C"),
+            SubtitleSegment(index: 2, start: t(20), end: t(30), text: "A"),
+            SubtitleSegment(index: 3, start: t(120), end: t(130), text: "B")
+        ]
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: clips,
+            updatedClips: clips,
+            subtitles: subtitles,
+            fps: fps
+        )
+
+        #expect(result.map(\.text) == ["A", "B", "C"])
+        #expect(result.map(\.index) == [1, 2, 3])
+        #expect(result.map(\.id) == [subtitles[1].id, subtitles[2].id, subtitles[0].id])
+    }
+
     // KPD-154 #5 (a): the SAME file added twice as two independent clips must NOT
     // cross-place. Both clips share every source-identity field (same file from
     // source frame 0), so pre-lineage they'd collide; distinct minted lineages

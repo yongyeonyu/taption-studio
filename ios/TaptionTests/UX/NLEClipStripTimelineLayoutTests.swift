@@ -401,7 +401,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains(".highPriorityGesture("))
         #expect(stripSource.contains("clipTrimDragGesture("))
         #expect(stripSource.contains(".zIndex(3)"))
-        #expect(exclusionSource.contains("height: min(NLEClipStripView.height, availableHeight)"))
+        #expect(exclusionSource.contains("height: availableHeight"))
         #expect(exclusionSource.contains("for clip in nleTimelineClips where clip.id == selectedNLEClipID"))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled else"))
     }
@@ -762,6 +762,31 @@ struct NLEClipStripTimelineLayoutTests {
                 isSelected: false
             ) == 22
         )
+    }
+
+    @Test func transparentTrimPaddingYieldsToDirectSplitClipMove() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
+        let centered = NLEClipTrimArrowHitTestingPolicy.hitRect(
+            in: bounds,
+            arrowVisualOffsetX: 0
+        )
+        #expect(centered == CGRect(x: 14, y: 14, width: 24, height: 24))
+        #expect(centered.contains(CGPoint(x: 26, y: 26)))
+        #expect(!centered.contains(CGPoint(x: 26, y: 12)))
+
+        let projectStart = NLEClipTrimArrowHitTestingPolicy.hitRect(
+            in: bounds,
+            arrowVisualOffsetX: -14
+        )
+        #expect(projectStart == CGRect(x: 0, y: 14, width: 24, height: 24))
+
+        let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        #expect(stripSource.contains("moveDragMinimumDistance: CGFloat = 10"))
+        #expect(stripSource.contains("NLEClipTrimVisibleArrowHitShape("))
+        #expect(stripSource.contains("width: hitWidth"))
+        #expect(stripSource.contains("height: trimHandleSurfaceHeight"))
+        #expect(waveformSource.contains("height: availableHeight"))
     }
 
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {

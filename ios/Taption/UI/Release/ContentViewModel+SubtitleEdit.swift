@@ -454,7 +454,8 @@ extension ContentViewModel {
         before: NLETimelineEditSnapshot,
         beforeSubtitles: [SubtitleSegment]? = nil
     ) {
-        var subtitleSnapshotBefore = beforeSubtitles ?? subtitles
+        let persistentIndexBaseline = beforeSubtitles ?? subtitles
+        var subtitleSnapshotBefore = persistentIndexBaseline
         var beforeSourceOverlays: [String: NLESourceSubtitleOverlay]?
         var afterSourceOverlays: [String: NLESourceSubtitleOverlay]?
         if usesSourceSubtitleStructure {
@@ -470,9 +471,17 @@ extension ContentViewModel {
             if let projectionTruthBefore = latestSourceSubtitleProjection.map({
                 NLESourceSubtitleProjection.subtitleSegments(for: $0)
             }) {
-                subtitleSnapshotBefore = projectionTruthBefore
+                subtitleSnapshotBefore = preservingSubtitlePersistentIndices(
+                    projectionTruthBefore,
+                    basedOn: persistentIndexBaseline
+                )
             }
-            reprojectSourceSubtitles(reason: "nle_clip_edit_commit")
+            if reprojectSourceSubtitles(reason: "nle_clip_edit_commit") {
+                subtitles = preservingSubtitlePersistentIndices(
+                    subtitles,
+                    basedOn: persistentIndexBaseline
+                )
+            }
             let overlaysAfter = normalizedSourceSubtitleOverlays
             if overlaysBefore != overlaysAfter {
                 beforeSourceOverlays = overlaysBefore

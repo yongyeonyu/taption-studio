@@ -170,7 +170,7 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
-    @Test func trackpadPinchReleaseUsesPresetDestinationsAndContinuousFallback() throws {
+    @Test func trackpadPinchReleaseKeepsOutwardFlingContinuous() throws {
         let source = try Self.sourceFile("Taption/UI/Release/TimelineTrackpadView.swift")
         let finish = try Self.sourceSlice(
             source,
@@ -179,10 +179,11 @@ struct TimelineTrackpadGesturePolicyTests {
         )
 
         #expect(finish.contains("TimelineTrackpadPinchFlingPolicy.destination(for: metrics)"))
-        #expect(finish.contains("case .fitToView:"))
-        #expect(finish.contains("case .trianglePreset:"))
-        #expect(finish.contains("TimelineZoomState.triangleZoomScale("))
-        #expect(finish.contains("zoomState.setVisibleDuration("))
+        #expect(finish.contains("== .fitToView"))
+        #expect(!finish.contains("case .trianglePreset"))
+        #expect(!finish.contains("TimelineZoomState.triangleZoomScale("))
+        #expect(!finish.contains("zoomState.setVisibleDuration("))
+        #expect(!finish.contains("timeline_trackpad_outward_fling"))
         #expect(Self.occurrences(of: "fitThreshold: 0", in: finish) == 2)
         #expect(!finish.contains("TouchWidgetTrackpadPinchPolicy.shouldFitToView"))
     }

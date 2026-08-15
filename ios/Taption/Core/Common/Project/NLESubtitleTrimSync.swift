@@ -86,22 +86,43 @@ nonisolated enum NLESubtitleTrimSync {
         var recomputed: [SubtitleSegment] = []
         recomputed.reserveCapacity(subtitles.count)
         var changed = false
+        var previousOverlapCursor = 0
+        var previousSubtitleStartFrame = Int.min
+        var usesMonotonicOverlapCursor = true
+        var cachedOwnerID: String?
+        var cachedDirectPlacementCandidates: DirectPlacementCandidates?
         for subtitle in subtitles {
             let startFrame = frame(for: subtitle.start)
             let endFrame = max(
                 startFrame + 1,
                 frame(for: subtitle.end)
             )
-            let previousOverlaps = previousTimelineIndex.overlapping(
-                startFrame: startFrame,
-                endFrame: endFrame
-            )
+            let previousOverlaps: ArraySlice<AISSProjectMappedClip>
+            if usesMonotonicOverlapCursor,
+               startFrame >= previousSubtitleStartFrame {
+                previousOverlaps = previousTimelineIndex.overlappingMonotonic(
+                    startFrame: startFrame,
+                    endFrame: endFrame,
+                    cursor: &previousOverlapCursor
+                )
+            } else {
+                usesMonotonicOverlapCursor = false
+                previousOverlaps = previousTimelineIndex.overlapping(
+                    startFrame: startFrame,
+                    endFrame: endFrame
+                )
+            }
+            previousSubtitleStartFrame = startFrame
             guard !subtitle.isGap,
                   previousOverlaps.contains(where: {
                       $0.timelineStartFrame <= startFrame && startFrame < $0.timelineEndFrame
                   }) else {
                 // Gap row, or not inside any clip → unaffected by the trim.
-                recomputed.append(subtitle)
+                recomputed.append(
+                    subtitle.index == recomputed.count + 1
+                        ? subtitle
+                        : subtitle.updatingIndex(recomputed.count + 1)
+                )
                 continue
             }
             changed = true
@@ -123,7 +144,15 @@ nonisolated enum NLESubtitleTrimSync {
                 // allocating an anchor, filtered clip array and placement array
                 // for each of 1,000 rows. The math is identical to
                 // `NLESubtitleClipSync.placements`.
-                if let candidates = directPlacementIndex?.candidates(for: previous) {
+                let directCandidates: DirectPlacementCandidates?
+                if cachedOwnerID == previous.id {
+                    directCandidates = cachedDirectPlacementCandidates
+                } else {
+                    directCandidates = directPlacementIndex?.candidates(for: previous)
+                    cachedOwnerID = previous.id
+                    cachedDirectPlacementCandidates = directCandidates
+                }
+                if let candidates = directCandidates {
                     switch candidates {
                     case .one(let updated):
                         appendVisiblePlacement(
@@ -197,9 +226,9 @@ nonisolated enum NLESubtitleTrimSync {
         }
         if !isAlreadyTimelineOrdered {
             recomputed.sort { $0.start < $1.start }
-        }
-        for index in recomputed.indices where recomputed[index].index != index + 1 {
-            recomputed[index] = recomputed[index].updatingIndex(index + 1)
+            for index in recomputed.indices where recomputed[index].index != index + 1 {
+                recomputed[index] = recomputed[index].updatingIndex(index + 1)
+            }
         }
         return recomputed
     }
@@ -350,7 +379,7 @@ nonisolated enum NLESubtitleTrimSync {
         result.append(
             SubtitleSegment(
                 id: subtitle.id,
-                index: subtitle.index,
+                index: result.count + 1,
                 start: time(for: timelineStart),
                 end: time(for: timelineStart + (visibleEnd - visibleStart)),
                 text: subtitle.text,
@@ -395,6 +424,27 @@ nonisolated enum NLESubtitleTrimSync {
                 lowerBound -= 1
             }
             return clips[lowerBound..<upperBound]
+        }
+
+        /// Subtitle rows are normally shipped in timeline order. Advancing a
+        /// shared cursor removes a binary search per row while retaining the
+        /// exact overlap semantics; callers fall back to `overlapping` as soon
+        /// as an out-of-order row is observed.
+        func overlappingMonotonic(
+            startFrame: Int,
+            endFrame: Int,
+            cursor: inout Int
+        ) -> ArraySlice<AISSProjectMappedClip> {
+            while cursor < clips.count,
+                  clips[cursor].timelineEndFrame <= startFrame {
+                cursor += 1
+            }
+            var upperBound = cursor
+            while upperBound < clips.count,
+                  clips[upperBound].timelineStartFrame < endFrame {
+                upperBound += 1
+            }
+            return clips[cursor..<upperBound]
         }
 
         private func firstIndexWithTimelineStart(atLeast frame: Int) -> Int {
