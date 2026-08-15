@@ -35,11 +35,18 @@
   synchronous-work budget.
 - Release checkpoint, version agreement and documentation validation passed for
   this exact closed change set.
-- A serialized Release device build, signing, install, launch and installed
-  bundle/version/build/source-SHA readback must pass for the committed candidate
-  revision.
-- Connected-iPad automation and owner-finger observation remain separate. In
-  particular, subtitle body long-press release, cancellation and fixed-speed
-  edge scrolling require representative subtitles; automation cannot be
-  reported as owner-finger feel.
+- Serialized Release build, signing, install, launch and installed identity
+  readback passed for source revision
+  `3934670570559ce1eb914c9c998b04bbd15d636e`: the connected iPad reports
+  `com.taption.studio`, version `00.01.26`, build `127`, and the signed app
+  provenance embeds that exact source SHA.
+- Connected-iPad automation passed `1/1` with eight UIKit trackpad drags across
+  0%, 20%, 50% and 100% zoom. Per-drag move-to-visual p95 peaked at `2.268 ms`
+  and callback max at `3.420 ms`, below the `4.167 ms` synchronous-work budget.
+  Separately observed main-run-loop busy spans reached `483.96 ms`; this lane
+  does not classify those unattributed spans as gesture-callback work or prove
+  stall-free 240 Hz presentation.
+- Automation and owner-finger observation remain separate. Subtitle body
+  long-press release, cancellation, moving-only chrome and fixed-speed edge
+  scrolling still require a representative owner-finger observation.
 - TestFlight/App Store upload is not authorized for this cycle.
