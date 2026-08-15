@@ -34,6 +34,47 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         #expect(velocity == -540)
     }
 
+    @Test func subtitleMoveUsesConstantMaximumSpeedThroughoutEdgeBands() {
+        let leftVelocities = [0.0, 16.0, 63.9].map { x in
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: x,
+                viewportWidth: 1_000,
+                edgeThreshold: 64,
+                maximumVelocity: 720,
+                speedMode: .constantMaximum
+            )
+        }
+        let rightVelocities = [936.1, 984.0, 1_000.0].map { x in
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: x,
+                viewportWidth: 1_000,
+                edgeThreshold: 64,
+                maximumVelocity: 720,
+                speedMode: .constantMaximum
+            )
+        }
+
+        #expect(leftVelocities == [720, 720, 720])
+        #expect(rightVelocities == [-720, -720, -720])
+    }
+
+    @Test func subtitleMoveStopsImmediatelyOutsideConstantEdgeBands() {
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 64,
+                viewportWidth: 1_000,
+                speedMode: .constantMaximum
+            ) == 0
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 936,
+                viewportWidth: 1_000,
+                speedMode: .constantMaximum
+            ) == 0
+        )
+    }
+
     @Test func clampsThresholdForTinyViewports() {
         let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
             dragScreenX: 1,

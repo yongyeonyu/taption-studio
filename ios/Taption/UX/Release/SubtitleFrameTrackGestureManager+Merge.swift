@@ -5,7 +5,8 @@ extension SubtitleFrameTrackGestureManager {
         segmentID: UUID,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        inputRoute: String = "per_block_overlay"
+        inputRoute: String = "per_block_overlay",
+        dragScreenX: CGFloat? = nil
     ) {
         guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
             return
@@ -15,6 +16,11 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentLongPressCorrelationID = UUID().uuidString
         activeSegmentLongPressUpdateCount = 0
         activeSegmentLongPressStartedUptime = ProcessInfo.processInfo.systemUptime
+        let resolvedDragScreenX = dragScreenX.flatMap { value in
+            value.isFinite ? value : nil
+        }
+        segmentMoveInitialDragScreenX = resolvedDragScreenX
+        activeSegmentMoveDragScreenX = resolvedDragScreenX
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -71,6 +77,7 @@ extension SubtitleFrameTrackGestureManager {
         magnetSnappingStrengthStep: Int = 0
     ) -> Int? {
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
+        updateSegmentMoveDragScreenX(translationX: translationX)
         guard SubtitleSegmentLongPressMergeGesturePolicy.direction(
             for: translationX
         ) != nil else {
@@ -110,6 +117,7 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
+        updateSegmentMoveDragScreenX(translationX: translationX)
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else {
             AutomationLogger.shared.log(
                 "subtitle_segment_long_press_selection_release_rejected",
@@ -214,6 +222,16 @@ extension SubtitleFrameTrackGestureManager {
         clearSegmentLongPressMerge()
     }
 
+    func cancelSegmentMoveForSystemInterruption() {
+        if let segmentID = activeSegmentLongPressSelectionAction?
+            .anchorSegmentID {
+            cancelSegmentLongPressMerge(segmentID: segmentID)
+            return
+        }
+        guard activeSegmentMoveDragKey != nil else { return }
+        cancelSegmentMove()
+    }
+
     func clearSegmentLongPressMerge() {
         if let selection = activeSegmentLongPressSelectionAction {
             AutomationLogger.shared.log(
@@ -230,6 +248,17 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentLongPressCorrelationID = ""
         activeSegmentLongPressUpdateCount = 0
         activeSegmentLongPressStartedUptime = nil
+        segmentMoveInitialDragScreenX = nil
+        activeSegmentMoveDragScreenX = nil
+    }
+
+    private func updateSegmentMoveDragScreenX(translationX: CGFloat) {
+        guard translationX.isFinite,
+              let segmentMoveInitialDragScreenX else {
+            return
+        }
+        activeSegmentMoveDragScreenX =
+            segmentMoveInitialDragScreenX + translationX
     }
 
     func forcedSegmentSelectionAction(

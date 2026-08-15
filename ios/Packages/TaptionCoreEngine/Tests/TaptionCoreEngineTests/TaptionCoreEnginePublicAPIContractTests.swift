@@ -306,11 +306,6 @@ struct TaptionCoreEnginePublicAPIContractTests {
             currentDistance: 42,
             elapsedTime: 0.1
         ))
-        #expect(TouchWidgetTrackpadPinchPolicy.shouldFitToView(
-            finalMagnification: 0.7,
-            duration: 0.2
-        ))
-
         let suppressedSequence: TouchWidgetTrackpadSuppressedSequence = .doubleTap
         let interactionMode: TouchWidgetTrackpadInteractionMode = .singleFingerPending
         let terminalPhase: TouchWidgetTrackpadTerminalPhase = .cancelled
@@ -521,19 +516,6 @@ struct TaptionCoreEnginePublicAPIContractTests {
         let measuredSample: TouchWidgetTrackpadMeasuredTouchSample = touchSamples[0]
         #expect(measuredSample.location.x == 1)
         #expect(touchSamples.map(\.timestamp) == [1, 2])
-        var pinchTracker = TouchWidgetTrackpadPinchMotionTracker()
-        pinchTracker.reset(timestamp: 0)
-        pinchTracker.record(magnification: 0.88, timestamp: 0.04)
-        pinchTracker.record(magnification: 0.76, timestamp: 0.08)
-        pinchTracker.record(magnification: 0.64, timestamp: 0.12)
-        let pinchMetrics = pinchTracker.release(
-            magnification: 0.60,
-            timestamp: 0.13
-        )
-        let publicMetrics: TouchWidgetTrackpadPinchReleaseMetrics = pinchMetrics
-        let flingDestination: TouchWidgetTrackpadPinchFlingDestination =
-            TouchWidgetTrackpadPinchFlingPolicy.destination(for: publicMetrics)
-        #expect(flingDestination == .fitToView)
         #expect(
             TouchWidgetTrackpadPredictedTouchPolicy.previewPoint(
                 actual: .zero,

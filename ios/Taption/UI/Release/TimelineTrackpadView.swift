@@ -314,11 +314,11 @@ struct TimelineTrackpadView: View {
                         }
                         updatePinch(magnification)
                     },
-                    onPinchEnded: { metrics in
+                    onPinchEnded: { magnification in
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
                             return
                         }
-                        finishPinch(metrics, layout: layout)
+                        finishPinch(magnification, layout: layout)
                     },
                     onPlayheadDragBegan: { location in
                         beginPlayheadDrag(
@@ -995,36 +995,13 @@ struct TimelineTrackpadView: View {
     }
 
     private func finishPinch(
-        _ metrics: TimelineTrackpadPinchReleaseMetrics,
+        _ magnification: CGFloat,
         layout: TimelineViewportLayout
     ) {
         let anchor = trackpadPinchAnchor ?? (
             projectFrame: videoState.currentFrame,
             baseScale: zoomState.scale
         )
-        if TimelineTrackpadPinchFlingPolicy.destination(for: metrics) == .fitToView {
-            let targetScale = TimelineZoomState.fitScale
-            TimelinePinchSurfaceCoordinator.shared.finish(
-                sourceRole: "timeline_trackpad",
-                scaleX: pinchScaleX(
-                    for: targetScale,
-                    baseScale: anchor.baseScale
-                ),
-                projectFrame: anchor.projectFrame,
-                targetScale: targetScale
-            )
-            zoomState.fitToView(probeSource: "timeline_trackpad_quick_pinch")
-            alignViewportToPlayhead(layout: layout)
-            triggerTrackpadMediumHaptic()
-            trackpadPinchAnchor = nil
-            return
-        }
-        // Outward fling used to jump to the triangle preset here. That second,
-        // unrelated scale commit could replace the measured release scale and
-        // briefly leave the UIKit scrub overlay ahead of the clip hit geometry.
-        // Every non-fit release now stays continuous; the explicit triangle
-        // button remains the sole owner of the preset.
-        let magnification = metrics.magnification
         let targetScale = zoomState.detailedPinchEndScale(
             magnification: magnification,
             fitThreshold: 0,

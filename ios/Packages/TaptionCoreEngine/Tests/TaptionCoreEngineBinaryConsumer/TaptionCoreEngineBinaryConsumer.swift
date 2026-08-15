@@ -90,10 +90,6 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         currentDistance: 42,
         elapsedTime: 0.1
     )
-    _ = TouchWidgetTrackpadPinchPolicy.shouldFitToView(
-        finalMagnification: 0.7,
-        duration: 0.2
-    )
     let _: TouchWidgetTrackpadSuppressedSequence = .doubleTap
     let _: TouchWidgetTrackpadInteractionMode = .singleFingerPending
     let terminalPhase: TouchWidgetTrackpadTerminalPhase = .cancelled
@@ -272,16 +268,6 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         timestamp: 1,
         location: .zero
     )
-    var pinchTracker = TouchWidgetTrackpadPinchMotionTracker()
-    pinchTracker.reset(timestamp: 0)
-    pinchTracker.record(magnification: 1.30, timestamp: 0.1)
-    let pinchMetrics = pinchTracker.release(
-        magnification: 1.40,
-        timestamp: 0.15
-    )
-    let _: TouchWidgetTrackpadPinchReleaseMetrics = pinchMetrics
-    let _: TouchWidgetTrackpadPinchFlingDestination =
-        TouchWidgetTrackpadPinchFlingPolicy.destination(for: pinchMetrics)
     _ = TouchWidgetTrackpadPredictedTouchPolicy.previewPoint(
         actual: .zero,
         coalesced: CGPoint(x: 1, y: 0),

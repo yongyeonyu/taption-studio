@@ -28,8 +28,6 @@ struct SubtitleBoundaryArrowHandleView: View {
     var isSelectedSegment = false
     let isMergePreviewActive: Bool
     let isErrorSegment: Bool
-    let isMovingMode: Bool
-    let allowsMovingMode: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
     /// Live viewport geometry of the timeline content this handle drags in.
@@ -51,9 +49,6 @@ struct SubtitleBoundaryArrowHandleView: View {
     /// The retained vector subtitle scene can own the arrow pixels while this
     /// SwiftUI view remains mounted as the complete interactive hit target.
     var showsVisual: Bool = true
-    /// A promoted reorder keeps this recognizer mounted to finish the physical
-    /// drop, but the lifted independent segment owns the visible pixels.
-    var hidesVisualInMovingMode: Bool = false
     let preservesKeyboardOnTouch: Bool
     let isPlaying: Bool
     let onTouchBegan: () -> Void
@@ -70,8 +65,6 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didSelectByTouch = false
-    @State private var localIsMovingMode = false
-    @State private var longPressWorkItem: DispatchWorkItem? = nil
     @State private var didBeginKeyboardPreservingTouch = false
     /// Last drag sample that passed the coordinate-space continuity check.
     /// A rejected sample keeps this value and is not forwarded, so a mid-drag
@@ -97,8 +90,7 @@ struct SubtitleBoundaryArrowHandleView: View {
             // SwiftUI handle owns edit-mode/exterior pixels and transient press
             // feedback so an opaque text editor cannot cover the arrows and a
             // press still changes colour immediately.
-            if !(hidesVisualInMovingMode && (isMovingMode || localIsMovingMode))
-                && (showsVisual || isExteriorPlacement || isInteractionActive) {
+            if showsVisual || isExteriorPlacement || isInteractionActive {
                 SubtitleBoundaryArrowShape(edge: glyphEdge)
                     .fill(Color(arrowVisualState.fill))
                     .overlay(
@@ -166,7 +158,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 || isReleaseGraceActive,
             isMergePreviewActive: isMergePreviewActive,
             isErrorSegment: isErrorSegment,
-            isMovingMode: isMovingMode || localIsMovingMode
+            isMovingMode: false
         )
     }
 
@@ -191,7 +183,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 if wasFirstDragChange {
                     logHandleInteraction(
                         phase: "boundary_drag_route_order",
-                        behavior: localIsMovingMode ? .singleEdgeMove : .singleEdge,
+                        behavior: .singleEdge,
                         targetFrame: nil,
                         value: value,
                         extraFields: [
@@ -219,7 +211,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                         dragTouchOffsetSource = "start_location"
                     }
                     beginTouchFeedback()
-                    onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)
+                    onBeginDrag(.singleEdge)
                     // Edit mode begins its boundary-preservation session before
                     // changing selection so a different segment's arrow can
                     // become the active target without dropping the keyboard.
@@ -230,30 +222,9 @@ struct SubtitleBoundaryArrowHandleView: View {
                         onSelectSegment()
                     }
                     
-                    let workItem = DispatchWorkItem {
-                        guard allowsMovingMode else { return }
-                        localIsMovingMode = true
-                        EditorHaptics.triggerMediumFeedback()
-                        logHandleInteraction(
-                            phase: "move_mode_activated",
-                            behavior: .singleEdgeMove,
-                            targetFrame: nil
-                        )
-                        onBeginDrag(.singleEdgeMove)
-                    }
-                    longPressWorkItem = workItem
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: workItem)
                 }
-                
-                if !localIsMovingMode {
-                    let travel = sqrt(value.translation.width * value.translation.width + value.translation.height * value.translation.height)
-                    if travel > 10 {
-                        longPressWorkItem?.cancel()
-                        longPressWorkItem = nil
-                    }
-                }
-                
-                let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
+
+                let behavior: SubtitleBoundaryDragBehavior = .singleEdge
                 let targetFrame = targetFrame(locationX: value.location.x)
                 lastAcceptedTargetFrame = targetFrame
                 logHandleInteraction(
@@ -265,10 +236,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onDragChanged(targetFrame, behavior)
             }
             .onEnded { value in
-                longPressWorkItem?.cancel()
-                longPressWorkItem = nil
-
-                let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
+                let behavior: SubtitleBoundaryDragBehavior = .singleEdge
                 let releaseContinuity = dragSampleContinuity(locationX: value.location.x)
                 // Fail-closed release: a final sample from a different
                 // coordinate space commits the last frame the drag actually
@@ -297,7 +265,6 @@ struct SubtitleBoundaryArrowHandleView: View {
                 lastAcceptedTargetFrame = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
-                localIsMovingMode = false
                 endKeyboardPreservingTouchIfNeeded()
             }
     }
@@ -331,7 +298,7 @@ struct SubtitleBoundaryArrowHandleView: View {
         }
         logHandleInteraction(
             phase: "coordinate_space_sample_rejected",
-            behavior: localIsMovingMode ? .singleEdgeMove : .singleEdge,
+            behavior: .singleEdge,
             targetFrame: nil,
             value: value,
             extraFields: extra,
@@ -353,8 +320,6 @@ struct SubtitleBoundaryArrowHandleView: View {
         let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
             hadInteractionState: hasActiveInteractionState
         )
-        longPressWorkItem?.cancel()
-        longPressWorkItem = nil
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
         isTouchActive = false
@@ -362,7 +327,6 @@ struct SubtitleBoundaryArrowHandleView: View {
         releaseGraceToken = UUID()
         isHovered = false
         didSelectByTouch = false
-        localIsMovingMode = false
         if shouldLogReset {
             logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
         }
@@ -375,8 +339,6 @@ struct SubtitleBoundaryArrowHandleView: View {
             isReleaseGraceActive ||
             isHovered ||
             didSelectByTouch ||
-            localIsMovingMode ||
-            longPressWorkItem != nil ||
             didBeginKeyboardPreservingTouch
     }
 
@@ -417,9 +379,9 @@ struct SubtitleBoundaryArrowHandleView: View {
             "edge": .string(edge.rawValue),
             "drag_edge": .string(edge.rawValue),
             "preserves_keyboard": .bool(preservesKeyboardOnTouch),
-            "is_moving_mode": .bool(localIsMovingMode),
-            "is_long_press_activated": .bool(localIsMovingMode),
-            "allows_moving_mode": .bool(allowsMovingMode),
+            "is_moving_mode": .bool(false),
+            "is_long_press_activated": .bool(false),
+            "allows_moving_mode": .bool(false),
             "is_merge_preview_active": .bool(isMergePreviewActive),
             "is_error_segment": .bool(isErrorSegment),
             "is_touch_active": .bool(isTouchActive),

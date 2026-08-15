@@ -7382,10 +7382,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         for (index, segment) in visibilityOrderedSegments.enumerated() {
             segmentIndexByID[segment.id] = index
         }
+        let preservesLiveWholeSegmentMove =
+            livePreviewVisualKind.isWholeSegmentMove
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
-        livePreviewVisualKind = .none
-        liveSharpSegmentIDs = []
-        liveDimmedSegmentIDs = []
+        if !preservesLiveWholeSegmentMove {
+            livePreviewVisualKind = .none
+            liveSharpSegmentIDs = []
+            liveDimmedSegmentIDs = []
+        }
         rebuildDocumentSubtitleFrameRuns()
         densityStripBandFrameSpan = 0
         densityStripBands = []
@@ -8233,20 +8237,30 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let state = node.wholeMoveLayerDiagnosticState
             guard state.isVisible else { continue }
             visibleReplacementIDs.insert(segmentID)
-            if state.hasVisibleCanonicalOutline {
-                visibleCanonicalOutlineIDs.insert(segmentID)
-            }
-            if !state.hasExclusiveReplacementStyle {
-                visibleNonExclusiveStyleIDs.insert(segmentID)
-            }
-            if state.hasUncontainedTextLine {
-                uncontainedTextLineIDs.insert(segmentID)
-                uncontainedTextLineCount += state.uncontainedTextLineCount
-            }
-            whiteTextLineTotal += state.whiteTextLineCount
-            nonWhiteTextLineTotal += state.nonWhiteTextLineCount
-            if state.hasNonWhiteReplacementTextLine {
-                nonWhiteTextLineIDs.insert(segmentID)
+            let usesDirectMovingStyle =
+                SubtitleWholeSegmentMoveVisualPolicy
+                .usesDirectMovingStyle(
+                    segmentID: segmentID,
+                    selectedSegmentID: packet.selectedSegmentID,
+                    visualKind: packet.visualKind,
+                    replacementSegmentIDs: replacementIDs
+                )
+            if usesDirectMovingStyle {
+                if state.hasVisibleCanonicalOutline {
+                    visibleCanonicalOutlineIDs.insert(segmentID)
+                }
+                if !state.hasExclusiveReplacementStyle {
+                    visibleNonExclusiveStyleIDs.insert(segmentID)
+                }
+                if state.hasUncontainedTextLine {
+                    uncontainedTextLineIDs.insert(segmentID)
+                    uncontainedTextLineCount += state.uncontainedTextLineCount
+                }
+                whiteTextLineTotal += state.whiteTextLineCount
+                nonWhiteTextLineTotal += state.nonWhiteTextLineCount
+                if state.hasNonWhiteReplacementTextLine {
+                    nonWhiteTextLineIDs.insert(segmentID)
+                }
             }
             if layerStates.count < 32 {
                 layerStates.append(
@@ -8883,6 +8897,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 let segmentID = visibilityOrderedSegmentIDs[index]
                 let isLiveWholeSegmentMoveReplacement =
                     liveWholeSegmentMoveReplacementSegmentIDs.contains(segmentID)
+                let usesDirectMovingStyle =
+                    SubtitleWholeSegmentMoveVisualPolicy
+                    .usesDirectMovingStyle(
+                        segmentID: segmentID,
+                        selectedSegmentID: effectiveSelectedSegmentID,
+                        visualKind: livePreviewVisualKind,
+                        replacementSegmentIDs:
+                            liveWholeSegmentMoveReplacementSegmentIDs
+                    )
                 // Strip mode still presents the highlighted subtitle and every
                 // whole-move replacement as retained blocks.  Skipping the
                 // replacement here left its canonical strip/outline visible.
@@ -8907,10 +8930,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 let bodyContentOpacity: Float
                 if isLiveWholeSegmentMoveReplacement
                     || liveSharpSegmentIDs.contains(segment.id) {
-                    // The moving subtitle remains fully legible even if a
-                    // malformed packet also lists it among crossed captions.
-                    // Crossed subtitles join the same fully opaque live
-                    // replacement so no gray text survives inside a move.
+                    // Live geometry stays fully legible for both the directly
+                    // moved subtitle and every crossed subtitle. Styling is
+                    // resolved independently below, so crossed subtitles keep
+                    // their canonical colours at the new geometry.
                     bodyContentOpacity =
                         SubtitleSegmentVisualContract.sharpSegmentOpacity
                 } else if liveDimmedSegmentIDs.contains(segment.id) {
@@ -8922,11 +8945,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 }
                 let presentedLiveVisualKind:
                     SubtitleTimelineLivePresentationPacket.VisualKind
-                if isLiveWholeSegmentMoveReplacement {
-                    // Whole-segment movement has one replacement style.  The
-                    // moving item and every affected neighbour share the
-                    // black/white/red body, never a canonical blue fallback.
+                if usesDirectMovingStyle {
+                    // Only the subtitle under the finger owns move-mode
+                    // black/white/red chrome. Crossed live replacements keep
+                    // their existing visual style at their updated geometry.
                     presentedLiveVisualKind = .segmentReorder
+                } else if livePreviewVisualKind.isWholeSegmentMove {
+                    // Crossed subtitles participate in live geometry only.
+                    // They intentionally keep canonical fill/text/outline
+                    // instead of inheriting the direct subtitle's move chrome.
+                    presentedLiveVisualKind = .none
                 } else if livePreviewSegmentIndices.contains(index) {
                     presentedLiveVisualKind = livePreviewVisualKind
                 } else {
@@ -8941,8 +8969,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // during drag/playback and during pinch. Derive exactly one
                     // highlight from the same shared project frame in every
                     // phase so releasing a pinch cannot change text contrast.
-                    // A reorder replacement owns the full black/red body.
-                    // Do not retain a selected-blue fill beneath it merely
+                    // The directly moved subtitle owns the full black/red
+                    // body. Do not retain a selected-blue fill beneath it merely
                     // because the playhead still falls in the source range.
                     //
                     // The explicit selection is highlighted too. The SwiftUI
@@ -8952,14 +8980,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // carried-over selection lands in on the first edit-mode
                     // entry — had no outline owner left at all.
                     isHighlighted:
-                        isLiveWholeSegmentMoveReplacement
+                        usesDirectMovingStyle
                         ? false
                         : (isHighlighted
                             || segment.id == effectiveSelectedSegmentID),
                     // The body-reorder preview owns the whole visible block.
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.
-                    showsBoundaryArrows: !isLiveWholeSegmentMoveReplacement,
+                    showsBoundaryArrows: !usesDirectMovingStyle,
                     // Owner directive 2026-08-04 ("다이아몬드는 항상 앞"): unlike
                     // the source arrows above, attached diamonds are NOT source
                     // chrome — `applyDiamonds` places them on the live rect, so
@@ -8999,15 +9027,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     diamondIsSelected:
-                        !isLiveWholeSegmentMoveReplacement
+                        !usesDirectMovingStyle
                         && segment.id == effectiveSelectedSegmentID,
                     diamondIsMergePreview:
-                        !isLiveWholeSegmentMoveReplacement
+                        !usesDirectMovingStyle
                         && effectiveMergePreviewSegmentIDs.contains(segment.id),
                     liveVisualKind: presentedLiveVisualKind,
-                    isLiveMoveSegment: isLiveWholeSegmentMoveReplacement,
+                    isLiveMoveSegment: usesDirectMovingStyle,
                     hidesCanonicalBodyOutline:
-                        isLiveWholeSegmentMoveReplacement,
+                        usesDirectMovingStyle,
                     bodyContentOpacity: bodyContentOpacity,
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration

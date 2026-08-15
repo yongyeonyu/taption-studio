@@ -82,11 +82,6 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             if abs(segment.start - baseline.start) > tolerance ||
                 abs(segment.end - baseline.end) > tolerance {
                 timingChangedIDs.insert(segment.id)
-            }
-
-            let baselineDuration = baseline.end - baseline.start
-            let currentDuration = segment.end - segment.start
-            if abs(currentDuration - baselineDuration) > tolerance {
                 timingHighlightedIDs.insert(segment.id)
             }
 
@@ -162,10 +157,6 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             if abs(segment.start - baseline.start) > tolerance
                 || abs(segment.end - baseline.end) > tolerance {
                 timingChangedIDs.insert(segment.id)
-            }
-            let baselineDuration = baseline.end - baseline.start
-            let currentDuration = segment.end - segment.start
-            if abs(currentDuration - baselineDuration) > tolerance {
                 timingHighlightedIDs.insert(segment.id)
             }
             if segment.text != baseline.text {
@@ -237,10 +228,6 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             if abs(segment.start - baseline.start) > tolerance
                 || abs(segment.end - baseline.end) > tolerance {
                 timingChangedIDs.insert(segment.id)
-            }
-            let baselineDuration = baseline.end - baseline.start
-            let currentDuration = segment.end - segment.start
-            if abs(currentDuration - baselineDuration) > tolerance {
                 timingHighlightedIDs.insert(segment.id)
             }
             if segment.text != baseline.text {
@@ -305,10 +292,6 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             if abs(segment.start - baseline.start) > tolerance
                 || abs(segment.end - baseline.end) > tolerance {
                 timingChangedIDs.insert(segment.id)
-            }
-            let baselineDuration = baseline.end - baseline.start
-            let currentDuration = segment.end - segment.start
-            if abs(currentDuration - baselineDuration) > tolerance {
                 timingHighlightedIDs.insert(segment.id)
             }
             if segment.text != baseline.text {

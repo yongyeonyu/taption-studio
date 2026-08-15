@@ -166,11 +166,13 @@ requires the same owner. Each extraction remains its own reviewed change.
 ## Touch-widget trackpad behavior boundary
 
 - `TaptionCoreEngine/Interaction/TouchWidgetTrackpadBehavior.swift` owns the
-  UI-free tap history, quick-pinch fit, pan direction, held-double-tap shuttle
-  and subtitle/clip-boundary crossing decisions.
+  UI-free tap history, pan direction, held-double-tap shuttle and
+  subtitle/clip-boundary crossing decisions.
 - `TimelineTrackpadTouchSurface.swift` samples UIKit touches only.
-  `TimelineTrackpadView.swift` coordinates existing zoom and playhead owners,
-  while `TrackpadShuttleController.swift` emits the selected haptic effect.
+  It forwards the final measured pinch magnification without classifying
+  release speed or direction. `TimelineTrackpadView.swift` coordinates
+  existing zoom and playhead owners, while `TrackpadShuttleController.swift`
+  emits the selected haptic effect.
 - Canonical frame, subtitle and clip mutations remain with their existing
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.

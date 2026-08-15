@@ -886,6 +886,8 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(trackSource.contains("onContentOffsetConsumed: { consumedDelta in"))
         #expect(trackSource.contains("consumeWholeSegmentMoveAutoScroll("))
+        #expect(trackSource.contains("dragScreenX: gestureManager.activeSegmentMoveDragScreenX"))
+        #expect(trackSource.contains("? .edgeProximity\n                        : .constantMaximum"))
         #expect(managerSource.contains("wholeSegmentMoveAutoScrollFrameDelta += frameDelta"))
         #expect(managerSource.contains("targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta"))
         #expect(managerSource.contains("latestSegmentMoveGestureTargetStartFrame"))

@@ -210,6 +210,7 @@ extension EditorCanvasView {
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
+            onCancelSubtitleSegmentMove: onCancelSubtitleSegmentMove,
             onJumpToTimelineMarker: { marker in
                 scrubGlobalCanvasTimelineNavigation(
                     toFrame: marker.frame,

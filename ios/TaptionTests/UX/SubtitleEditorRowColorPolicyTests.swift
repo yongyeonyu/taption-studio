@@ -4,6 +4,36 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorRowColorPolicyTests {
+    @Test func unsavedTimingUsesWarningYellowInSwiftUIAndScrubRows() throws {
+        let sourceRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let components = try String(
+            contentsOf: sourceRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+            ),
+            encoding: .utf8
+        )
+        let panel = try String(
+            contentsOf: sourceRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleEditorPanelView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(
+            components.contains(
+                "var unsavedTimingAccent: Color {\n        editorInterfaceSettings.palette.accentWarning"
+            )
+        )
+        #expect(
+            panel.contains(
+                "case .unsavedTiming:\n            return UIColor(editorInterfaceSettings.palette.accentWarning)"
+            )
+        )
+    }
+
     @Test func rowWarningStaysCompactImmediatelyBeforeDeleteControl() {
         #expect(SubtitleEditorRowWarningPresentation.iconPointSize == 9)
         #expect(SubtitleEditorRowWarningPresentation.reservedWidth == 14)

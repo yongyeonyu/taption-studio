@@ -775,14 +775,15 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(handleSource.contains("SubtitleBoundaryArrowShape(edge: glyphEdge)"))
         // Same touch tuning, same drag callbacks.
         #expect(handleSource.contains("SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth"))
-        #expect(handleSource.contains("onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)"))
+        #expect(handleSource.contains("onBeginDrag(.singleEdge)"))
+        #expect(!handleSource.contains(".singleEdgeMove"))
     }
 
     @Test func editingArrowSelectsItsSegmentBeforeTheFirstPreviewUpdate() throws {
         // Edit-mode arrows begin the drag first so the active text responder is
         // retained, but they must still select an unhighlighted segment in the
-        // same input callback before either boundary trim or whole-segment move
-        // receives its first preview sample.
+        // same input callback before boundary trim receives its first preview
+        // sample. Boundary arrows never promote into whole-segment movement.
         let source = try sourceText("Taption/UI/Release/TimelineDiamondHandleView.swift")
         let dragStart = try #require(source.range(of: "private var dragGesture: some Gesture"))
         let dragEnd = try #require(
@@ -793,7 +794,7 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         let body = String(source[dragStart.lowerBound..<dragEnd.lowerBound])
         let begin = try #require(
             body.range(
-                of: "onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)"
+                of: "onBeginDrag(.singleEdge)"
             )
         )
         let deferredSelection = try #require(
@@ -801,12 +802,12 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
                 of: "if skipsTouchSelectForKeyboardPreservation && !didSelectByTouch"
             )
         )
-        let moveModeArm = try #require(body.range(of: "let workItem = DispatchWorkItem"))
         let preview = try #require(body.range(of: "onDragChanged(targetFrame, behavior)"))
 
         #expect(begin.lowerBound < deferredSelection.lowerBound)
-        #expect(deferredSelection.lowerBound < moveModeArm.lowerBound)
         #expect(deferredSelection.lowerBound < preview.lowerBound)
+        #expect(!body.contains("DispatchWorkItem"))
+        #expect(!body.contains("singleEdgeMove"))
     }
 
     @Test func idleDiamondSelectsItsSegmentBeforeTheFirstPreviewUpdate() throws {

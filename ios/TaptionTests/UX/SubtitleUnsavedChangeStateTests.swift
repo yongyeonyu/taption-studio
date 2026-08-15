@@ -77,7 +77,7 @@ struct SubtitleUnsavedChangeStateTests {
         ])
 
         #expect(changed.hasTimingChange(for: first.id))
-        #expect(!changed.hasTimingHighlight(for: first.id))
+        #expect(changed.hasTimingHighlight(for: first.id))
         #expect(!changed.hasTextChange(for: first.id))
         #expect(!changed.hasTimingChange(for: second.id))
         #expect(!changed.hasTimingHighlight(for: second.id))
@@ -109,7 +109,7 @@ struct SubtitleUnsavedChangeStateTests {
         #expect(changed.hasTimingHighlight(for: first.id))
     }
 
-    @Test func positionOnlyReflowDoesNotCreateTimingHighlight() {
+    @Test func positionOnlyReflowCreatesTimingHighlightForEveryMovedSegment() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
         let third = SubtitleSegment(index: 3, start: 4, end: 5, text: "Third")
@@ -123,8 +123,25 @@ struct SubtitleUnsavedChangeStateTests {
 
         #expect(changed.hasTimingChange(for: second.id))
         #expect(changed.hasTimingChange(for: third.id))
-        #expect(!changed.hasTimingHighlight(for: second.id))
-        #expect(!changed.hasTimingHighlight(for: third.id))
+        #expect(changed.hasTimingHighlight(for: second.id))
+        #expect(changed.hasTimingHighlight(for: third.id))
+    }
+
+    @Test func positionOnlyReflowCreatesTimingHighlightInIncrementalRefresh() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let baseline = SubtitleSavedChangeBaseline([first, second])
+        let movedSecond = second.updatingTiming(start: 4, end: 5)
+
+        let changed = baseline.changes(
+            in: [first, movedSecond],
+            updating: .empty,
+            changedSegmentIDs: [second.id]
+        )
+
+        #expect(changed.hasTimingChange(for: second.id))
+        #expect(changed.hasTimingHighlight(for: second.id))
+        #expect(!changed.hasTimingHighlight(for: first.id))
     }
 
     @Test func attachedTrimHighlightsOnlySegmentsWhoseLengthsChanged() {

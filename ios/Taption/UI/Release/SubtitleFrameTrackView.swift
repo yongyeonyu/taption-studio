@@ -3534,12 +3534,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                         // tap/pan/body arbitration entirely.
                         suppressesGapTouchForLaneOverlay:
                             laneOverlayOwnedGapIDs.contains(segmentID),
-                        onBeginLongPressMerge: {
+                        onBeginLongPressMerge: { dragScreenX in
                             gestureManager.beginSegmentLongPressMerge(
                                 segmentID: segmentID,
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
-                                inputRoute: "per_block_overlay"
+                                inputRoute: "per_block_overlay",
+                                dragScreenX: dragScreenX
                             )
                         },
                         onUpdateLongPressMerge: { translationX, targetFrame in
@@ -3710,7 +3711,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 segmentID: hit.layout.block.segment.id,
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
-                                inputRoute: "dense_track_overlay"
+                                inputRoute: "dense_track_overlay",
+                                dragScreenX: startX + layout.contentOffsetX
                             )
                         },
                         onLongPressChanged: { startX, currentX in
@@ -3880,13 +3882,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 ForEach(c114BoundaryHandleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
-                    // Render-path eligibility is row-local. Never sort/renumber
-                    // the complete subtitle document from each visible row:
-                    // 648 rows made this closure quadratic during every drag.
-                    let allowsWholeSegmentMove = SubtitleBoundaryAdjustment
-                        .canEnterWholeSegmentMove(
-                            segment: block.segment
-                        )
                     let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
                         isGap: block.segment.isGap,
                         isEditing: preservesKeyboardOnTouch,
@@ -4164,26 +4159,20 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
 
-                    if !hidesCanonicalWholeMoveChrome && ((!isSegmentReorder
-                        || gestureManager.isBoundaryHandleSegmentReordering(
-                            block.segment.id,
-                            edge: .start
-                        )) && (
+                    if !hidesCanonicalWholeMoveChrome && !isSegmentReorder && (
                         SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                             arrowsVisible: showsStartBoundaryArrowForBlock,
                             isEditing: preservesKeyboardOnTouch,
                             isGap: block.segment.isGap,
                             allowsEditingBoundaryControls: preservesKeyboardOnTouch
                         ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
-                    )) {
+                    ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
                         isSelectedSegment: isBoundaryArrowActive,
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
-                        isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
-                        allowsMovingMode: allowsWholeSegmentMove,
                         originX: startSnapBoundaryX,
                         contentWidth: layout.contentWidth,
                         dragViewportContentOffsetX: layout.contentOffsetX,
@@ -4199,26 +4188,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             swiftUIPageBuildsBaseArtwork
                             || ownsInlineEditingOverlay
                             || usesExteriorBoundaryArrows,
-                        hidesVisualInMovingMode:
-                            gestureManager.isBoundaryHandleSegmentReordering(
-                                block.segment.id,
-                                edge: .start
-                            ),
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
-                            if behavior == .singleEdgeMove {
-                                gestureManager.promoteBoundaryHandleDragToSegmentReorder(
-                                    segmentID: block.segment.id,
-                                    edge: .start,
-                                    subtitles: context.subtitles,
-                                    videoState: context.videoState
-                                )
-                            } else {
-                                gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
-                            }
+                            gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
                         onSelectSegment: {
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
@@ -4234,40 +4209,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                             callbacks.onRequestSubtitleMergeProposal(proposal)
                         },
                         onDragChanged: { targetFrame, behavior in
-                            if behavior == .singleEdgeMove {
-                                let targetStartFrame = gestureManager.boundaryHandleSegmentReorderTargetStartFrame(
-                                    segmentID: block.segment.id,
-                                    edge: .start,
-                                    boundaryTargetFrame: targetFrame,
-                                    subtitles: context.subtitles,
-                                    fps: context.videoState.normalizedFPS
-                                )
-                                _ = gestureManager.updateSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            } else {
-                                let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
-                                    behavior: behavior,
-                                    speechRanges: context.speechRanges
-                                )
-                                gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            }
+                            let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
+                                behavior: behavior,
+                                speechRanges: context.speechRanges
+                            )
+                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         },
                         onDragEnded: { targetFrame, behavior in
-                            if behavior == .singleEdgeMove {
-                                let targetStartFrame = gestureManager.boundaryHandleSegmentReorderTargetStartFrame(
-                                    segmentID: block.segment.id,
-                                    edge: .start,
-                                    boundaryTargetFrame: targetFrame,
-                                    subtitles: context.subtitles,
-                                    fps: context.videoState.normalizedFPS
-                                )
-                                gestureManager.finishSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            } else {
-                                let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
-                                    behavior: behavior,
-                                    speechRanges: context.speechRanges
-                                )
-                                gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            }
+                            let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
+                                behavior: behavior,
+                                speechRanges: context.speechRanges
+                            )
+                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         }
                     )
                         .id("\(block.segment.id)-start-arrow")
@@ -4362,26 +4315,20 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 : Double(SubtitleSegmentVisualContract.inactiveHandleZ)
                         )
                     }
-                    if !hidesCanonicalWholeMoveChrome && ((!isSegmentReorder
-                        || gestureManager.isBoundaryHandleSegmentReordering(
-                            block.segment.id,
-                            edge: .end
-                        )) && (
+                    if !hidesCanonicalWholeMoveChrome && !isSegmentReorder && (
                         SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                             arrowsVisible: showsEndBoundaryArrowForBlock,
                             isEditing: preservesKeyboardOnTouch,
                             isGap: block.segment.isGap,
                             allowsEditingBoundaryControls: preservesKeyboardOnTouch
                         ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
-                    )) {
+                    ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,
                         isSelectedSegment: isBoundaryArrowActive,
                         isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                         isErrorSegment: context.overlappingSubtitleIDs.contains(block.segment.id),
-                        isMovingMode: gestureManager.isSegmentMovingAsWhole(block.segment.id),
-                        allowsMovingMode: allowsWholeSegmentMove,
                         originX: endSnapBoundaryX,
                         contentWidth: layout.contentWidth,
                         dragViewportContentOffsetX: layout.contentOffsetX,
@@ -4395,26 +4342,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             swiftUIPageBuildsBaseArtwork
                             || ownsInlineEditingOverlay
                             || usesExteriorBoundaryArrows,
-                        hidesVisualInMovingMode:
-                            gestureManager.isBoundaryHandleSegmentReordering(
-                                block.segment.id,
-                                edge: .end
-                            ),
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
-                            if behavior == .singleEdgeMove {
-                                gestureManager.promoteBoundaryHandleDragToSegmentReorder(
-                                    segmentID: block.segment.id,
-                                    edge: .end,
-                                    subtitles: context.subtitles,
-                                    videoState: context.videoState
-                                )
-                            } else {
-                                gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
-                            }
+                            gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, subtitles: context.subtitles, videoState: context.videoState)
                         },
                         onSelectSegment: {
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
@@ -4430,40 +4363,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                             callbacks.onRequestSubtitleMergeProposal(proposal)
                         },
                         onDragChanged: { targetFrame, behavior in
-                            if behavior == .singleEdgeMove {
-                                let targetStartFrame = gestureManager.boundaryHandleSegmentReorderTargetStartFrame(
-                                    segmentID: block.segment.id,
-                                    edge: .end,
-                                    boundaryTargetFrame: targetFrame,
-                                    subtitles: context.subtitles,
-                                    fps: context.videoState.normalizedFPS
-                                )
-                                _ = gestureManager.updateSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            } else {
-                                let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
-                                    behavior: behavior,
-                                    speechRanges: context.speechRanges
-                                )
-                                gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            }
+                            let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
+                                behavior: behavior,
+                                speechRanges: context.speechRanges
+                            )
+                            gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         },
                         onDragEnded: { targetFrame, behavior in
-                            if behavior == .singleEdgeMove {
-                                let targetStartFrame = gestureManager.boundaryHandleSegmentReorderTargetStartFrame(
-                                    segmentID: block.segment.id,
-                                    edge: .end,
-                                    boundaryTargetFrame: targetFrame,
-                                    subtitles: context.subtitles,
-                                    fps: context.videoState.normalizedFPS
-                                )
-                                gestureManager.finishSegmentMove(segmentID: block.segment.id, targetStartFrame: targetStartFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            } else {
-                                let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
-                                    behavior: behavior,
-                                    speechRanges: context.speechRanges
-                                )
-                                gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                            }
+                            let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
+                                behavior: behavior,
+                                speechRanges: context.speechRanges
+                            )
+                            gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                         }
                     )
                         .id("\(block.segment.id)-end-arrow")
@@ -4590,6 +4501,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     onFinishSubtitleSelectionMove: callbacks.onFinishSubtitleSelectionMove,
                     onBeginSubtitleSegmentMove: callbacks.onBeginSubtitleSegmentMove,
                     onFinishSubtitleSegmentMove: callbacks.onFinishSubtitleSegmentMove,
+                    onCancelSubtitleSegmentMove: callbacks.onCancelSubtitleSegmentMove,
                     onTouchSelectSubtitleSegment: callbacks.onTouchSelectSubtitleSegment,
                     onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
                     onUserNavigationStarted: callbacks.onUserNavigationStarted
@@ -4775,6 +4687,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                 )
                 gestureManager.stopDragPreviewClock()
             }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: UIApplication.willResignActiveNotification
+                )
+            ) { _ in
+                gestureManager.cancelSegmentMoveForSystemInterruption()
+            }
             .simultaneousGesture(segmentSweepSelectionGesture)
             .simultaneousGesture(cancelSegmentSelectionGesture)
             .onChange(of: renderedSnapFeedback) { _, newValue in
@@ -4788,6 +4707,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                     layout: layout,
                     totalFrames: totalFrames,
                     targetFrame: dragEdgeAutoScrollTargetFrame,
+                    dragScreenX: gestureManager.activeSegmentMoveDragScreenX,
+                    speedMode:
+                        gestureManager.activeSegmentMoveDragScreenX == nil
+                        ? .edgeProximity
+                        : .constantMaximum,
                     viewportState: context.viewportState,
                     onContentOffsetConsumed: { consumedDelta in
                         gestureManager.consumeWholeSegmentMoveAutoScroll(

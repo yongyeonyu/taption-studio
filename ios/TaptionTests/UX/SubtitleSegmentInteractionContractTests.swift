@@ -4,6 +4,29 @@ import Testing
 
 @Suite("Protected subtitle segment interaction")
 struct SubtitleSegmentInteractionContractTests {
+    @Test func onlyDirectlyMovedSubtitleUsesMoveModeChrome() {
+        let movingID = UUID()
+        let crossedID = UUID()
+        let replacements: Set<UUID> = [movingID, crossedID]
+
+        #expect(
+            SubtitleWholeSegmentMoveVisualPolicy.usesDirectMovingStyle(
+                segmentID: movingID,
+                selectedSegmentID: movingID,
+                visualKind: .segmentReorder,
+                replacementSegmentIDs: replacements
+            )
+        )
+        #expect(
+            !SubtitleWholeSegmentMoveVisualPolicy.usesDirectMovingStyle(
+                segmentID: crossedID,
+                selectedSegmentID: movingID,
+                visualKind: .segmentReorder,
+                replacementSegmentIDs: replacements
+            )
+        )
+    }
+
     private let fps = 30.0
 
     @Test func overwriteSweepNoOpPreservesTheAnchorAndCreatesNoProposal() {
@@ -418,16 +441,14 @@ struct SubtitleSegmentInteractionContractTests {
         #expect(swiftUISurface.contains("SubtitleSegmentVisualContract.movingSegmentZ"))
         #expect(swiftUISurface.contains("allowsSubtitleSegmentMovement"))
         #expect(swiftUISurface.contains("usesZoomIndependentMoveOverlay"))
-        #expect(
-            swiftUISurface.contains(
-                "promoteBoundaryHandleDragToSegmentReorder("
-            )
+        #expect(!swiftUISurface.contains("promoteBoundaryHandleDragToSegmentReorder("))
+        #expect(!swiftUISurface.contains("boundaryHandleSegmentReorderTargetStartFrame("))
+        let arrowHandle = try sourceText(
+            "Taption/UI/Release/TimelineDiamondHandleView.swift"
         )
-        #expect(
-            swiftUISurface.contains(
-                "boundaryHandleSegmentReorderTargetStartFrame("
-            )
-        )
+        #expect(arrowHandle.contains("onBeginDrag(.singleEdge)"))
+        #expect(!arrowHandle.contains("singleEdgeMove"))
+        #expect(!arrowHandle.contains("DispatchWorkItem"))
 
         let gestureOwner = try sourceText(
             "Taption/UX/Release/SubtitleFrameTrackGestureManager+Drag.swift"

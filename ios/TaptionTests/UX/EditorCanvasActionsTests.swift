@@ -37,6 +37,7 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
     var deletedSelection: SubtitleSegmentSelectionActionState?
     var beganSegmentMoveID: UUID?
     var finishedSegmentMove: (UUID, Int)?
+    var cancelledSegmentMoveID: UUID?
 
     func createTemporaryVoiceInputSegment(startFrame: Int, endFrame: Int) -> Bool {
         createdTemporarySegmentArgs = (startFrame, endFrame)
@@ -164,6 +165,10 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
 
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
         finishedSegmentMove = (segmentID, targetStartFrame)
+    }
+
+    func cancelSubtitleSegmentMove(segmentID: UUID) {
+        cancelledSegmentMoveID = segmentID
     }
 }
 
@@ -304,6 +309,7 @@ struct EditorCanvasActionsTests {
         actions.onDeleteSubtitleSelection(selection)
         actions.onBeginSubtitleSegmentMove(segmentID)
         actions.onFinishSubtitleSegmentMove(segmentID, 99)
+        actions.onCancelSubtitleSegmentMove(segmentID)
 
         #expect(router.mergedSelection?.anchorSegmentID == selection.anchorSegmentID)
         #expect(router.overwrittenSelection?.anchorSegmentID == selection.anchorSegmentID)
@@ -315,5 +321,6 @@ struct EditorCanvasActionsTests {
         #expect(router.beganSegmentMoveID == segmentID)
         #expect(router.finishedSegmentMove?.0 == segmentID)
         #expect(router.finishedSegmentMove?.1 == 99)
+        #expect(router.cancelledSegmentMoveID == segmentID)
     }
 }

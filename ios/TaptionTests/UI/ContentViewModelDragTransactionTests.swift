@@ -65,9 +65,31 @@ struct ContentViewModelDragTransactionTests {
         #expect(FrameClockSync.segmentFrameRange(for: moved, fps: 30).lowerBound == 30)
         #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
         #expect(model.canUndoSubtitleEdit == true)
+        #expect(model.selectedSubtitleID == nil)
 
         model.undoSubtitleEdit()
         #expect(model.subtitles == [previous, current, next])
+    }
+
+    @Test func segmentMoveCancellationRestoresNormalStateWithoutMutation() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "Movable"
+        )
+        model.subtitles = [segment]
+
+        model.beginSubtitleSegmentMove(segmentID: segment.id)
+        #expect(model.selectedSubtitleID == segment.id)
+
+        model.cancelSubtitleSegmentMove(segmentID: segment.id)
+
+        #expect(model.subtitles == [segment])
+        #expect(model.timelineDragSession == nil)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.canUndoSubtitleEdit == false)
     }
 
     @Test func boundaryDragCancellationDiscardsSessionWithoutDocumentMutation() {

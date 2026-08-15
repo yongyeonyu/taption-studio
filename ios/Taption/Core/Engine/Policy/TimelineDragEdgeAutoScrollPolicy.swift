@@ -1,5 +1,10 @@
 import CoreGraphics
 
+enum TimelineDragEdgeAutoScrollSpeedMode: Equatable, Sendable {
+    case edgeProximity
+    case constantMaximum
+}
+
 /// Commercial-NLE-style edge auto-scroll: while a boundary/segment drag's
 /// target frame sits near the visible viewport edge, nudge the viewport
 /// toward it so the user doesn't have to release and re-grab. Clean-room
@@ -22,7 +27,8 @@ enum TimelineDragEdgeAutoScrollPolicy {
         dragScreenX: CGFloat,
         viewportWidth: CGFloat,
         edgeThreshold: CGFloat = edgeThreshold,
-        maximumVelocity: CGFloat = maximumVelocity
+        maximumVelocity: CGFloat = maximumVelocity,
+        speedMode: TimelineDragEdgeAutoScrollSpeedMode = .edgeProximity
     ) -> CGFloat {
         guard dragScreenX.isFinite,
               viewportWidth.isFinite,
@@ -35,6 +41,9 @@ enum TimelineDragEdgeAutoScrollPolicy {
         guard resolvedThreshold > 0 else { return 0 }
 
         if dragScreenX < resolvedThreshold {
+            if speedMode == .constantMaximum {
+                return maximumVelocity
+            }
             let distanceIntoEdge = resolvedThreshold - max(0, dragScreenX)
             let proximity = min(1, distanceIntoEdge / resolvedThreshold)
             return maximumVelocity * proximity
@@ -42,6 +51,9 @@ enum TimelineDragEdgeAutoScrollPolicy {
 
         let rightEdgeStart = viewportWidth - resolvedThreshold
         if dragScreenX > rightEdgeStart {
+            if speedMode == .constantMaximum {
+                return -maximumVelocity
+            }
             let distanceIntoEdge = min(dragScreenX, viewportWidth) - rightEdgeStart
             let proximity = min(1, distanceIntoEdge / resolvedThreshold)
             return -maximumVelocity * proximity

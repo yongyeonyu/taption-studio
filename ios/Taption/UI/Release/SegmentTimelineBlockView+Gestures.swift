@@ -119,9 +119,9 @@ extension SegmentTimelineBlockView {
                 guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else { return }
                 switch value {
                 case .first(true):
-                    beginLongPressMergeIfNeeded()
+                    beginLongPressMergeIfNeeded(dragScreenX: nil)
                 case .second(true, let dragValue):
-                    beginLongPressMergeIfNeeded()
+                    beginLongPressMergeIfNeeded(dragScreenX: nil)
                     guard let dragValue else { return }
                     let targetFrame = filteredLongPressTargetStartFrame(for: dragValue)
                     guard shouldDispatchLongPressMergeUpdate(
@@ -171,14 +171,14 @@ extension SegmentTimelineBlockView {
             }
     }
 
-    func beginLongPressMergeIfNeeded() {
+    func beginLongPressMergeIfNeeded(dragScreenX: CGFloat?) {
         guard !isLongPressMergeActive else { return }
         resetLongPressMergeUpdateTracking()
         isLongPressMergeActive = true
         longPressMoveAnchorStartFrame = block.startFrame
         bodyMoveFrameSmoother.reset(anchorFrame: block.startFrame)
         EditorHaptics.triggerMediumFeedback()
-        onBeginLongPressMerge()
+        onBeginLongPressMerge(dragScreenX)
     }
 
     func primeTouchSelectionIfNeeded() {

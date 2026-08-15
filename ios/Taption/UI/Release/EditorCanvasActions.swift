@@ -50,6 +50,7 @@ protocol TimelineSubtitleEditActionRouting: AnyObject {
     func deleteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState)
     func beginSubtitleSegmentMove(segmentID: UUID)
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int)
+    func cancelSubtitleSegmentMove(segmentID: UUID)
 }
 
 @MainActor
@@ -93,6 +94,7 @@ struct EditorCanvasActions {
     let onDeleteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
+    let onCancelSubtitleSegmentMove: (UUID) -> Void
 
     @MainActor
     static func make(router: EditorCanvasActionRouting) -> Self {
@@ -202,6 +204,9 @@ struct EditorCanvasActions {
             },
             onFinishSubtitleSegmentMove: { segmentID, targetStartFrame in
                 router.finishSubtitleSegmentMove(segmentID: segmentID, targetStartFrame: targetStartFrame)
+            },
+            onCancelSubtitleSegmentMove: { segmentID in
+                router.cancelSubtitleSegmentMove(segmentID: segmentID)
             }
         )
     }

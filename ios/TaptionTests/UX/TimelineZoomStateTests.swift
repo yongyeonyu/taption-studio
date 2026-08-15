@@ -307,7 +307,7 @@ struct TimelineZoomStateTests {
         state.setVisibleDuration(
             seconds: visibleSeconds,
             totalDuration: totalDuration,
-            probeSource: "test.trackpad_outward_fling"
+            probeSource: "test.triangle_preset"
         )
 
         #expect(target == 12)

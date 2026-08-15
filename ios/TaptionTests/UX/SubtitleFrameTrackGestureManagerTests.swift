@@ -76,7 +76,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             segmentID: pressed.id,
             subtitles: [previous, pressed],
             videoState: videoState,
-            inputRoute: "dense_track_overlay"
+            inputRoute: "dense_track_overlay",
+            dragScreenX: 32
         )
 
         let packet = try #require(liveProbe.livePackets.last)
@@ -93,12 +94,25 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(packet.sharpSegmentIDs == [pressed.id])
         #expect(manager.isSegmentReordering(pressed.id))
         #expect(manager.activeSegmentLongPressInputRoute == "dense_track_overlay")
+        #expect(manager.activeSegmentMoveDragScreenX == 32)
+
+        _ = manager.updateSegmentLongPressMerge(
+            segmentID: pressed.id,
+            translationX: 40,
+            targetFrame: 70,
+            subtitles: [previous, pressed],
+            videoState: videoState,
+            totalFrames: 90,
+            enableMagnetSnapping: false
+        )
+        #expect(manager.activeSegmentMoveDragScreenX == 72)
 
         manager.cancelSegmentLongPressMerge(segmentID: pressed.id)
         #expect(!manager.isSegmentReordering(pressed.id))
+        #expect(manager.activeSegmentMoveDragScreenX == nil)
     }
 
-    @Test func heldBoundaryArrowPromotesTrimIntoIndependentSegmentReorder() throws {
+    @Test func systemInterruptionCancelsBodyReorderAndRestoresCanonicalPresentation() throws {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let moving = SubtitleSegment(index: 2, start: 1, end: 2, text: "Moving")
         let third = SubtitleSegment(index: 3, start: 2, end: 3, text: "Third")
@@ -117,72 +131,40 @@ struct SubtitleFrameTrackGestureManagerTests {
         let liveProbe = LivePresentationProbe()
         coordinator.register(liveProbe)
         manager.configureLivePresentationCoordinator(coordinator)
-        var cancelledBoundaryCount = 0
-        var beganSegmentIDs: [UUID] = []
-        var requestedProposalCount = 0
+        var cancelledSegmentIDs: [UUID] = []
         manager.configureCallbacks(
             Self.callbacks(
-                onCancelSubtitleBoundaryDrag: {
-                    cancelledBoundaryCount += 1
-                },
-                onRequestSubtitleMergeProposal: { _ in
-                    requestedProposalCount += 1
-                },
-                onBeginSubtitleSegmentMove: { segmentID in
-                    beganSegmentIDs.append(segmentID)
+                onCancelSubtitleSegmentMove: { segmentID in
+                    cancelledSegmentIDs.append(segmentID)
                 }
             )
         )
 
-        manager.beginBoundaryDrag(
+        manager.beginSegmentLongPressMerge(
             segmentID: moving.id,
-            edge: .end,
-            behavior: .singleEdge,
             subtitles: subtitles,
-            videoState: videoState
-        )
-        manager.promoteBoundaryHandleDragToSegmentReorder(
-            segmentID: moving.id,
-            edge: .end,
-            subtitles: subtitles,
-            videoState: videoState
+            videoState: videoState,
+            inputRoute: "per_block_overlay"
         )
 
-        #expect(cancelledBoundaryCount == 1)
-        #expect(beganSegmentIDs == [moving.id])
-        #expect(manager.activeBoundaryDragKey == nil)
         #expect(manager.isSegmentReordering(moving.id))
-        #expect(manager.isBoundaryHandleSegmentReordering(moving.id, edge: .end))
-        #expect(!manager.isBoundaryHandleSegmentReordering(moving.id, edge: .start))
-        #expect(!liveProbe.phases.contains(.cancelled))
-        let promotedPacket = try #require(liveProbe.livePackets.last)
-        #expect(promotedPacket.visualKind == .segmentReorder)
-        #expect(promotedPacket.sourceGhostFrameRanges.isEmpty)
-
-        let targetStartFrame = manager.boundaryHandleSegmentReorderTargetStartFrame(
-            segmentID: moving.id,
-            edge: .end,
-            boundaryTargetFrame: 150,
-            subtitles: subtitles,
-            fps: 30
-        )
-        #expect(targetStartFrame == 120)
         _ = manager.updateSegmentMove(
             segmentID: moving.id,
-            targetStartFrame: targetStartFrame,
+            targetStartFrame: 60,
             subtitles: subtitles,
             videoState: videoState,
             totalFrames: 180,
             enableMagnetSnapping: false
         )
+        #expect(manager.boundaryDragPreviewFrameRanges != nil)
 
-        let preview = manager.boundaryDragPreviewFrameRanges ?? [:]
-        #expect(preview[third.id]?.startFrame == 30)
-        #expect(preview[moving.id]?.startFrame == 60)
-        #expect(requestedProposalCount == 0)
+        manager.cancelSegmentMoveForSystemInterruption()
 
-        manager.cancelSegmentMove()
-        #expect(manager.activeBoundaryHandleSegmentReorderEdge == nil)
+        #expect(cancelledSegmentIDs == [moving.id])
+        #expect(!manager.isSegmentReordering(moving.id))
+        #expect(manager.activeSegmentLongPressSelectionAction == nil)
+        #expect(manager.boundaryDragPreviewFrameRanges == nil)
+        #expect(liveProbe.phases.contains(.cancelled))
     }
 
     @Test func unchangedGeometryPublishesTrimToMoveChromeTransition() {
@@ -2705,6 +2687,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         onApplySubtitleSegmentUXCommitPlan: @escaping (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void = { _, _ in },
         onBeginSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
+        onCancelSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {}
     ) -> SubtitleFrameTrackGestureCallbacks {
@@ -2719,6 +2702,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
+            onCancelSubtitleSegmentMove: onCancelSubtitleSegmentMove,
             onTouchSelectSubtitleSegment: { _ in },
             onCancelSubtitleSelectionAction: {},
             onUserNavigationStarted: onUserNavigationStarted

@@ -50,20 +50,6 @@ typealias TimelineTrackpadMeasuredTouchSample =
 typealias TimelineTrackpadMeasuredTouchPolicy =
     TouchWidgetTrackpadMeasuredTouchPolicy
 
-/// Actual terminal motion measured by the UIKit touch surface. Predicted
-/// samples never enter this value, so a release commits the same geometry the
-/// fingers actually reached.
-typealias TimelineTrackpadPinchReleaseMetrics =
-    TouchWidgetTrackpadPinchReleaseMetrics
-
-typealias TimelineTrackpadPinchMotionTracker =
-    TouchWidgetTrackpadPinchMotionTracker
-
-typealias TimelineTrackpadPinchFlingDestination =
-    TouchWidgetTrackpadPinchFlingDestination
-typealias TimelineTrackpadPinchFlingPolicy =
-    TouchWidgetTrackpadPinchFlingPolicy
-
 typealias TimelineTrackpadPredictedTouchPolicy =
     TouchWidgetTrackpadPredictedTouchPolicy
 

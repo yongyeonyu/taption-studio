@@ -157,10 +157,10 @@ nonisolated enum SubtitleSegmentVisualContract {
     }
 }
 
-/// One whole-subtitle move has exactly one live visual treatment across the
-/// retained and SwiftUI lanes.  The moved subtitle and every subtitle affected
-/// by that move replace their canonical pixels with the same black body, red
-/// outline and white text until the gesture resolves.
+/// One whole-subtitle move keeps every changed subtitle on the live geometry
+/// path, but only the subtitle under the finger receives move-mode chrome.
+/// Crossed subtitles still replace their stale canonical geometry so they can
+/// move synchronously, while retaining their normal fill, text and outline.
 nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
     static func replacementSegmentIDs(
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
@@ -198,6 +198,17 @@ nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
                 affectedSegmentIDs: affectedSegmentIDs
             )
         )
+    }
+
+    static func usesDirectMovingStyle(
+        segmentID: UUID,
+        selectedSegmentID: UUID?,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        replacementSegmentIDs: Set<UUID>
+    ) -> Bool {
+        visualKind.isWholeSegmentMove
+            && selectedSegmentID == segmentID
+            && replacementSegmentIDs.contains(segmentID)
     }
 }
 

@@ -743,35 +743,18 @@ struct PackagedInteractionAndPresentationPoliciesTests {
         ))
     }
 
-    @Test func measuredPinchAndGesturePoliciesArePackageOwned() {
+    @Test func measuredAndPredictedTouchPoliciesArePackageOwned() {
         let samples = TouchWidgetTrackpadMeasuredTouchPolicy.chronological([
             .init(timestamp: 2, location: CGPoint(x: 2, y: 0)),
             .init(timestamp: 1, location: CGPoint(x: 1, y: 0))
         ])
         #expect(samples.map(\.timestamp) == [1, 2])
-
-        var tracker = TouchWidgetTrackpadPinchMotionTracker()
-        tracker.reset(timestamp: 0)
-        tracker.record(magnification: 1.12, timestamp: 0.04)
-        tracker.record(magnification: 1.24, timestamp: 0.08)
-        tracker.record(magnification: 1.36, timestamp: 0.12)
-        let metrics = tracker.release(magnification: 1.40, timestamp: 0.13)
         #expect(
-            TouchWidgetTrackpadPinchFlingPolicy.destination(for: metrics)
-                == .continuous
-        )
-
-        var insufficientRun = TouchWidgetTrackpadPinchMotionTracker()
-        insufficientRun.reset(timestamp: 1)
-        insufficientRun.record(magnification: 0.80, timestamp: 1.04)
-        let insufficientMetrics = insufficientRun.release(
-            magnification: 0.60,
-            timestamp: 1.05
-        )
-        #expect(!insufficientMetrics.terminalDirectionIsConsistent)
-        #expect(
-            TouchWidgetTrackpadPinchFlingPolicy.destination(for: insufficientMetrics)
-                == .continuous
+            TouchWidgetTrackpadPredictedTouchPolicy.previewPoint(
+                actual: .zero,
+                coalesced: CGPoint(x: 1, y: 0),
+                predicted: nil
+            ) == CGPoint(x: 1, y: 0)
         )
     }
 
@@ -859,21 +842,6 @@ struct PackagedInteractionAndPresentationPoliciesTests {
             isSecondNearbyTwoFingerTap: true,
             allowsBoundaryAlignment: false
         ) == .scheduleUndo)
-    }
-
-    @Test func onlyFastPinchInFlickFitsTheTimeline() {
-        #expect(TouchWidgetTrackpadPinchPolicy.shouldFitToView(
-            finalMagnification: 0.70,
-            duration: 0.20
-        ))
-        #expect(!TouchWidgetTrackpadPinchPolicy.shouldFitToView(
-            finalMagnification: 0.70,
-            duration: 0.50
-        ))
-        #expect(!TouchWidgetTrackpadPinchPolicy.shouldFitToView(
-            finalMagnification: 1.30,
-            duration: 0.20
-        ))
     }
 
     @Test func boundaryIndexFindsSubtitleAndClipCrossingsInBothDirections() {

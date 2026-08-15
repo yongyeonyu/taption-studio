@@ -290,7 +290,7 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         )
         #expect(
             handle.contains(
-                "&& (showsVisual || isExteriorPlacement || isInteractionActive) {"
+                "if showsVisual || isExteriorPlacement || isInteractionActive {"
             )
         )
     }
@@ -311,12 +311,10 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
             )
         )
         #expect(host.contains("guard ownsPresentation else {"))
-        // Whole-move body reorder: the lifted replacement block owns the whole
-        // visible segment, so the source boundary arrows hide for exactly that
-        // window and return on release. Everywhere else the retained node
-        // still presents its arrows.
+        // Whole-move body reorder: only the subtitle under the finger hides
+        // its source arrows; crossed subtitles retain their existing chrome.
         #expect(host.contains(
-            "showsBoundaryArrows: !isLiveWholeSegmentMoveReplacement,"
+            "showsBoundaryArrows: !usesDirectMovingStyle,"
         ))
         #expect(
             !host.contains(

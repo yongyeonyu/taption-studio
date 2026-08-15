@@ -9,9 +9,9 @@ An explicit current owner request may change edit-mode behavior.
 
 1. A single tap selects a subtitle segment.
 2. Every real subtitle segment is an independent drag-and-drop item. Holding
-   either its body or an active boundary arrow for `0.4 s` lifts that complete
-   item into Reorder mode.
-3. Dragging a boundary arrow before the hold threshold enters Trim mode.
+   its body for `0.4 s` lifts that complete item into Reorder mode.
+3. A boundary arrow always enters Trim mode. Holding an arrow never promotes
+   the gesture into Reorder.
 4. A selection sweep selects multiple segments and exposes one horizontal
    `Merge | Overwrite | Delete` menu.
 5. Multi-selected blocks move directly by drag; there is no separate Move
@@ -52,6 +52,16 @@ During a gesture:
 - a `.none` move, self-snap or same-frame release preserves the current index,
   ordering and every frame range as a complete no-op; it must not publish a
   replacement subtitle document, undo entry or save request.
+- releasing a body Reorder removes its move-mode chrome in the release
+  callback. The row then uses only the normal playhead-contained highlight;
+  otherwise it returns to normal styling.
+- system interruption or app deactivation cancels the body Reorder in the
+  same callback, restores canonical geometry and creates no document, undo or
+  save mutation.
+- while a body Reorder finger remains inside either `64 pt` viewport edge
+  band, the viewport scrolls continuously at a fixed `720 pt/s` toward that
+  edge. Leaving the band, releasing or cancelling stops the clock immediately.
+  Clip movement does not inherit this subtitle-specific speed contract.
 
 The immediate visible state includes the complete subtitle block: fill and
 border, subtitle text, arrows, attached diamonds and guide lines, snap/merge
@@ -82,14 +92,16 @@ The visual stack is fixed from back to front:
 4. red dashed boundary guides;
 5. diamonds and active arrows.
 
-Independent Reorder hides the canonical pixels for the moving subtitle and
-every crossed subtitle whose frame range changes. It then shows exactly one
-`100%`-opaque live replacement per changed subtitle. The moving item and every
-crossed item use the same black fill, white current subtitle text and solid red
-outline. Old text, old-position bodies, secondary body outlines and extended
-boundary guide lines are absent. Every crossed subtitle moves to its new slot
-in the same input callback. Cancelling removes the live replacements and
-restores the complete canonical A/B/C order in that callback; release
+Independent Reorder hides the stale canonical pixels for the moving subtitle
+and every crossed subtitle whose frame range changes. It then shows exactly one
+`100%`-opaque live replacement per changed subtitle. Only the subtitle under
+the finger uses black fill, white current subtitle text and a solid red
+outline. Every crossed subtitle keeps its existing fill, text, speaker and
+selection styling at its new geometry. Old-position bodies, duplicate text,
+secondary outlines on the moving item and extended boundary guide lines are
+absent. Every crossed subtitle moves to its new slot in the same input callback.
+Cancelling removes the live replacements and restores the complete canonical
+A/B/C order in that callback; release
 publishes the final delta, commits once and exposes the committed order before
 the release callback returns. Boundary operations may show the original
 boundary at `30%` opacity or as a red dashed guide. Diamonds and active arrows
@@ -178,7 +190,9 @@ tests.
 ## Multi-selection and overlap
 
 - Selection movement preserves each selected segment's duration.
-- Drop reorders by exact frame and highlights only changed segments.
+- Drop reorders by exact frame. After a committed move, every subtitle whose
+  start or end differs from the saved baseline receives the warning-yellow
+  timing accent on each visible time tag.
 - The action popup always retains three slots in one row.
 - Overlap-error chrome is dimmed when unselected and full-strength when
   selected.
@@ -200,7 +214,9 @@ sizes. `SubtitleRowTimeLabelPolicy` also supports absolute frame display.
 `SubtitleEditorTimeTagVisibilityPolicy` owns normal/edit-mode visibility, while
 `SubtitleEditorEditModeRowEmphasisPolicy` owns selected-row emphasis and
 non-selected row tone. Warning, overlap, unsaved and gap colors retain their
-semantic priority.
+semantic priority. No-op, cancelled and within-tolerance releases remain
+unmarked; overlap-error red overrides unsaved timing yellow. A successful
+project or SRT save resets the timing baseline and restores normal tag colors.
 
 Selection borders and time tags keep sufficient horizontal separation.
 
@@ -243,8 +259,8 @@ receives a deterministic numeric suffix instead of being overwritten.
 Prove on the current representative project that:
 
 - tap, long-press Reorder and quick arrow Trim do not trigger one another;
-- body and held-arrow Reorder both show one lifted item and shift every crossed
-  segment before release, without an overwrite popup;
+- body Reorder shows one lifted item and shifts every crossed segment before
+  release, while every boundary-arrow gesture remains Trim;
 - snap, merge, overwrite and delete select the intended segment;
 - an exact one-gap close stays popup-free, while fully covering a real segment
   across that gap opens the three-action proposal before any model deletion;
@@ -257,9 +273,13 @@ Prove on the current representative project that:
 - attached seams draw once, detached seams remain independent, and the selected
   subtitle's two diamonds stay topmost and active through every live delta in
   normal and edit mode;
-- reorder previews hide every affected canonical body/text, show each changed
-  item with the same black/white/red live style and shift every crossed item
-  into its new slot without old text, a source ghost or an overwrite seam;
+- reorder previews hide every affected old-position body/text, show only the
+  directly moving item with black/white/red move style, retain every crossed
+  item's existing style at its new slot, and show no source ghost or overwrite
+  seam;
+- holding a body at either viewport edge scrolls continuously at fixed
+  `720 pt/s`; leaving the `64 pt` band, release, cancel and app deactivation
+  stop scrolling immediately;
 - reorder cancellation restores the complete canonical order in the same
   callback, and release exposes the committed order before returning while the
   retained live path stays within the `4.167 ms` budget;

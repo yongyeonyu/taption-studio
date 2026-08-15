@@ -35,7 +35,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
-    let onPinchEnded: (TimelineTrackpadPinchReleaseMetrics) -> Void
+    let onPinchEnded: (CGFloat) -> Void
     let onPlayheadDragBegan: (CGPoint) -> Void
     let onPlayheadDragChanged: (CGPoint) -> Void
     let onPlayheadDragEnded: (CGPoint) -> Void
@@ -198,7 +198,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
-    var onPinchEnded: (TimelineTrackpadPinchReleaseMetrics) -> Void = { _ in }
+    var onPinchEnded: (CGFloat) -> Void = { _ in }
     var onPlayheadDragBegan: (CGPoint) -> Void = { _ in }
     var onPlayheadDragChanged: (CGPoint) -> Void = { _ in }
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
@@ -219,7 +219,6 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     private var panTranslationCarryoverX: CGFloat = 0
     private var pinchStartDistance: CGFloat = 1
     private var lastPinchMagnification: CGFloat = 1
-    private var pinchMotionTracker = TimelineTrackpadPinchMotionTracker()
     private var twoFingerStartCentroid: CGPoint = .zero
     private var twoFingerLatestCentroid: CGPoint = .zero
     private var twoFingerStartTimestamp: CFTimeInterval = 0
@@ -854,9 +853,6 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         let sample = currentTwoFingerTouchSample()
         pinchStartDistance = max(1, sample.distance)
         lastPinchMagnification = 1
-        pinchMotionTracker.reset(
-            timestamp: currentPinchSampleTimestamp()
-        )
         logTouchMode("pinch")
         emitMeasuredPinchBegan()
     }
@@ -877,7 +873,6 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         dragSummaryDiagnostic?.recordTwoFingerPending(at: twoFingerStartTimestamp)
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
-        pinchMotionTracker.reset(timestamp: twoFingerStartTimestamp)
         didEmitPlayheadDragChange = false
         logTouchMode("two_finger_pending")
     }
@@ -1085,13 +1080,6 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func handleTwoFingerMove() {
-        if mode == .twoFingerPending || mode == .pinch {
-            let actualSample = currentTwoFingerTouchSample()
-            pinchMotionTracker.record(
-                magnification: currentPinchMagnification(distance: actualSample.distance),
-                timestamp: currentPinchSampleTimestamp()
-            )
-        }
         switch mode {
         case .pinch:
             let sample = projectedTwoFingerVisualSample ?? currentTwoFingerTouchSample()
@@ -1653,12 +1641,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             clearTwoFingerDoubleTapCandidate()
             let actualMagnification = currentPinchMagnification()
             lastPinchMagnification = actualMagnification
-            onPinchEnded(
-                pinchMotionTracker.release(
-                    magnification: actualMagnification,
-                    timestamp: currentPinchSampleTimestamp()
-                )
-            )
+            onPinchEnded(actualMagnification)
             recordModelCommitCallback()
             setPlayheadMovementModeActive(false)
         case .twoFingerSlice:
@@ -1928,18 +1911,6 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             currentDistance: distance ?? currentTouchDistance(),
             startDistance: pinchStartDistance
         )
-    }
-
-    private func currentPinchSampleTimestamp() -> TimeInterval {
-        var latestTimestamp: TimeInterval?
-        for touch in activeTouches.keys {
-            if let currentLatest = latestTimestamp {
-                latestTimestamp = max(currentLatest, touch.timestamp)
-            } else {
-                latestTimestamp = touch.timestamp
-            }
-        }
-        return latestTimestamp ?? CACurrentMediaTime()
     }
 
     private func currentTouchDistance() -> CGFloat {

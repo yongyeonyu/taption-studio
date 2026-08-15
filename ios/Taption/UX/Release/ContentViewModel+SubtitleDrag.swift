@@ -120,7 +120,7 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame
         )
         timelineDragSession = nil
-        selectedSubtitleID = segmentID
+        selectedSubtitleID = nil
         guard rows != before else {
             logAutomation(
                 "subtitle_segment_move_unchanged",
@@ -167,6 +167,29 @@ extension ContentViewModel {
         flushPendingSpeechAutoCaptionSegmentsAfterDrag(
             reason: "segment_move_finished",
             preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
+        )
+    }
+
+    func cancelSubtitleSegmentMove(segmentID: UUID) {
+        guard timelineDragSession?.segmentMove?.segmentID == segmentID else {
+            return
+        }
+        timelineDragSession = nil
+        selectedSubtitleID = nil
+        PerformanceInteractionIntervalRecorder.shared.end(.drag)
+        flushPendingWhisperProgressiveSnapshotAfterDrag(
+            reason: "segment_move_cancelled"
+        )
+        flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+            reason: "segment_move_cancelled"
+        )
+        logAutomation(
+            "subtitle_segment_move_cancelled",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "subtitles_revision": .int(subtitleSourceRevision),
+                "status": .string("cancelled")
+            ]
         )
     }
 

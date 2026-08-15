@@ -143,33 +143,6 @@ public enum TouchWidgetTrackpadLongPressPolicy {
     }
 }
 
-/// A fast pinch-in release is a discrete fit-to-screen command. Ordinary
-/// pinches remain continuous zoom and pinch-out can never trigger a fit.
-public enum TouchWidgetTrackpadPinchPolicy {
-    public static let minimumFitContraction = 0.16
-    public static let maximumFitDuration: TimeInterval = 0.28
-    public static let minimumFitContractionRate = 0.80
-
-    public static func shouldFitToView(
-        finalMagnification: Double,
-        duration: TimeInterval,
-        minimumContraction: Double = Self.minimumFitContraction,
-        maximumDuration: TimeInterval = Self.maximumFitDuration,
-        minimumContractionRate: Double = Self.minimumFitContractionRate
-    ) -> Bool {
-        guard finalMagnification.isFinite,
-              duration.isFinite,
-              duration > 0,
-              duration <= maximumDuration,
-              finalMagnification < 1 else {
-            return false
-        }
-        let contraction = 1 - finalMagnification
-        return contraction >= minimumContraction
-            && contraction / duration >= minimumContractionRate
-    }
-}
-
 public struct TouchWidgetSegmentBoundaryCrossing: OptionSet, Sendable {
     public let rawValue: UInt8
 

@@ -542,7 +542,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.frameRangeForTesting(segmentID: c) ==
             SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200))
         #expect(
-            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 2
+            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1
         )
         let movingPreviewStyle = try #require(
             host.livePreviewStyleForTesting(segmentID: b)
@@ -551,13 +551,10 @@ struct TimelineSegmentSurfaceHostTests {
             host.livePreviewStyleForTesting(segmentID: c)
         )
         #expect(movingPreviewStyle.kind == .segmentReorder)
-        #expect(crossedPreviewStyle.kind == .segmentReorder)
-        #expect(crossedPreviewStyle.dashPattern == movingPreviewStyle.dashPattern)
-        #expect(crossedPreviewStyle.shadowOpacity == movingPreviewStyle.shadowOpacity)
-        #expect(
-            crossedPreviewStyle.hasPinnedShadowPath
-                == movingPreviewStyle.hasPinnedShadowPath
-        )
+        #expect(crossedPreviewStyle.kind == .none)
+        #expect(crossedPreviewStyle.dashPattern.isEmpty)
+        #expect(crossedPreviewStyle.shadowOpacity == 0)
+        #expect(!crossedPreviewStyle.hasPinnedShadowPath)
         let liveAStyle = try #require(
             host.bodyTextOpacityForTesting(segmentID: a)
         )
@@ -569,9 +566,9 @@ struct TimelineSegmentSurfaceHostTests {
         )
         #expect(liveAStyle.bodyOutline > 0)
         #expect(liveBStyle.bodyOutline == 0)
-        #expect(liveCStyle.bodyOutline == 0)
+        #expect(liveCStyle.bodyOutline > 0)
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: b))
-        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: c))
+        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: c))
         let liveSelectedDiamond = try #require(
             host.diamondSelectionStateForTesting(segmentID: b)
         )
@@ -618,7 +615,7 @@ struct TimelineSegmentSurfaceHostTests {
     /// `canonicalGrayInk`, and the first assertion below states that the
     /// canonical colour really is distinct from white, so the whiteness checks
     /// carry information.
-    @Test func bodyReorderKeepsEveryWrappedLineWhiteAcrossRegenerations() throws {
+    @Test func bodyReorderKeepsMovingLinesWhiteAndCrossedLinesCanonicalAcrossRegenerations() throws {
         #expect(
             Self.canonicalGrayInk.cgColor != UIColor.white.cgColor,
             "the fixture must be able to observe a canonical-colour leak"
@@ -667,25 +664,31 @@ struct TimelineSegmentSurfaceHostTests {
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
 
-        func expectEveryLineIsLiveMoveWhite(_ stage: Comment) {
+        func expectMovingWhiteAndCrossedCanonical(_ stage: Comment) {
             let movingStyles = host.presentedTextLineStylesForTesting(
                 segmentID: movingID
             )
             #expect(movingStyles.count >= 2, stage)
-            for id in [movingID, neighbourID] {
-                let styles = host.presentedTextLineStylesForTesting(
-                    segmentID: id
-                )
-                #expect(!styles.isEmpty, stage)
-                #expect(
-                    styles.allSatisfy {
-                        $0.color == UIColor.white.cgColor
-                            && $0.opacity == SubtitleSegmentVisualContract
-                            .sharpSegmentOpacity
-                    },
-                    stage
-                )
-            }
+            #expect(
+                movingStyles.allSatisfy {
+                    $0.color == UIColor.white.cgColor
+                        && $0.opacity == SubtitleSegmentVisualContract
+                        .sharpSegmentOpacity
+                },
+                stage
+            )
+            let crossedStyles = host.presentedTextLineStylesForTesting(
+                segmentID: neighbourID
+            )
+            #expect(!crossedStyles.isEmpty, stage)
+            #expect(
+                crossedStyles.allSatisfy {
+                    $0.color == Self.canonicalGrayInk.cgColor
+                        && $0.opacity == SubtitleSegmentVisualContract
+                        .sharpSegmentOpacity
+                },
+                stage
+            )
         }
 
         let summary = coordinator.publishLive(
@@ -700,7 +703,7 @@ struct TimelineSegmentSurfaceHostTests {
             wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
         )
         #expect(summary.allMountedConsumersApplied)
-        expectEveryLineIsLiveMoveWhite("live packet")
+        expectMovingWhiteAndCrossedCanonical("live packet")
 
         // A replacement that crosses the legibility width mid-move hides and
         // then re-shows its overflow lines without a new wrap.
@@ -726,22 +729,22 @@ struct TimelineSegmentSurfaceHostTests {
             sharpSegmentIDs: [movingID, neighbourID],
             wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
         )
-        expectEveryLineIsLiveMoveWhite("legibility width round trip")
+        expectMovingWhiteAndCrossedCanonical("legibility width round trip")
 
         // A text-layout generation mid-move re-wraps and can grow new overflow
         // line layers underneath the live packet.
         host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
-        expectEveryLineIsLiveMoveWhite("pinch text-layout generation")
+        expectMovingWhiteAndCrossedCanonical("pinch text-layout generation")
         host.finishTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
         host.resetTimelinePinchGeometry()
-        expectEveryLineIsLiveMoveWhite("pinch commit text-layout generation")
+        expectMovingWhiteAndCrossedCanonical("pinch commit text-layout generation")
 
         // A configuration generation (theme/selection/mode config) mid-move
         // reconfigures every node while the packet is still live.
         host.configure(
             config(subtitleFill: .systemBlue, selectedSegmentID: movingID)
         )
-        expectEveryLineIsLiveMoveWhite("configuration generation")
+        expectMovingWhiteAndCrossedCanonical("configuration generation")
 
         // The committed document lands while the packet is still live: this is
         // the exact ordering the owner screenshotted at release.
@@ -768,7 +771,7 @@ struct TimelineSegmentSurfaceHostTests {
             clips: []
         )
         host.applyFrame(snapshot: committedSnapshot, frameInput: frameInput)
-        expectEveryLineIsLiveMoveWhite("committed document during live packet")
+        expectMovingWhiteAndCrossedCanonical("committed document during live packet")
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
         host.applyFrame(snapshot: committedSnapshot, frameInput: frameInput)
@@ -802,7 +805,8 @@ struct TimelineSegmentSurfaceHostTests {
     /// added above that layer and was never affected, which is exactly why the
     /// symptom is always "the SECOND line".
     ///
-    /// `bodyReorderKeepsEveryWrappedLineWhiteAcrossRegenerations` above cannot
+    /// `bodyReorderKeepsMovingLinesWhiteAndCrossedLinesCanonicalAcrossRegenerations`
+    /// above cannot
     /// fail on this: it reads each line's own `foregroundColor`/`opacity`, and
     /// so does the device audit. This test states the missing dimension — every
     /// presented line must composite above the body chrome that can darken it.
@@ -2142,12 +2146,14 @@ struct TimelineSegmentSurfaceHostTests {
                     startFrame: 620,
                     endFrame: 700
                 )
-            ]
+            ],
+            selectedSegmentID: firstID,
+            wholeSegmentMoveReplacementSegmentIDs: [firstID, secondID]
         )
         let moveStyle = try #require(
             host.livePreviewStyleForTesting(segmentID: firstID)
         )
-        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 2)
+        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1)
         #expect(moveStyle.kind == .segmentReorder)
         #expect(moveStyle.dashPattern.isEmpty)
         #expect(moveStyle.shadowOpacity > 0)
@@ -2279,6 +2285,7 @@ struct TimelineSegmentSurfaceHostTests {
                 )
             ],
             overwriteBoundaryFrames: [350, 500, 650],
+            selectedSegmentID: movingID,
             sharpSegmentIDs: [movingID],
             dimmedSegmentIDs: [firstCrossedID],
             wholeSegmentMoveReplacementSegmentIDs: [
@@ -2308,6 +2315,7 @@ struct TimelineSegmentSurfaceHostTests {
                 )
             ],
             overwriteBoundaryFrames: [350, 500, 650],
+            selectedSegmentID: movingID,
             sharpSegmentIDs: [movingID],
             dimmedSegmentIDs: [secondCrossedID],
             wholeSegmentMoveReplacementSegmentIDs: [
@@ -2332,15 +2340,15 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(movingOpacity.bodyOutline == 0)
         #expect(abs(movingOpacity.text - sharp) < 0.001)
         #expect(abs(firstCrossedOpacity.bodyFill - CGFloat(sharp)) < 0.001)
-        #expect(firstCrossedOpacity.bodyOutline == 0)
+        #expect(firstCrossedOpacity.bodyOutline > 0)
         #expect(abs(firstCrossedOpacity.text - sharp) < 0.001)
         #expect(abs(secondCrossedOpacity.bodyFill - CGFloat(sharp)) < 0.001)
-        #expect(secondCrossedOpacity.bodyOutline == 0)
+        #expect(secondCrossedOpacity.bodyOutline > 0)
         #expect(abs(secondCrossedOpacity.text - sharp) < 0.001)
-        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 3)
+        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1)
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
-        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: firstCrossedID))
-        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: secondCrossedID))
+        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: firstCrossedID))
+        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: secondCrossedID))
         #expect(!host.sourceGhostIsVisibleForTesting)
 
         _ = coordinator.publishLive(
@@ -2461,7 +2469,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(firstSelected.zPosition > secondIdle.zPosition)
     }
 
-    @Test func selectedDiamondChromeRendersAboveSegmentMovePreview() throws {
+    @Test func directMoveSelectionSupersedesStaleSelectedDiamondChrome() throws {
         let movingID = UUID()
         let selectedNeighbourID = UUID()
         let snapshot = TimelineSnapshot(
@@ -2524,7 +2532,8 @@ struct TimelineSegmentSurfaceHostTests {
                     startFrame: 260,
                     endFrame: 460
                 )
-            ]
+            ],
+            selectedSegmentID: movingID
         )
 
         #expect(summary.allMountedConsumersApplied)
@@ -2534,15 +2543,13 @@ struct TimelineSegmentSurfaceHostTests {
         let selectedDuringMove = try #require(
             host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
         )
-        #expect(selectedDuringMove.zPosition > movingDuringMove.zPosition)
-        #expect(
-            selectedDuringMove.zPosition
-                == SubtitleSegmentVisualContract.activeHandleZ
-        )
+        #expect(movingDuringMove.isSelected)
+        #expect(!selectedDuringMove.isSelected)
         #expect(
             movingDuringMove.zPosition
-                == SubtitleSegmentVisualContract.movingSegmentZ
+                == SubtitleSegmentVisualContract.activeHandleZ
         )
+        #expect(movingDuringMove.zPosition > selectedDuringMove.zPosition)
 
         _ = coordinator.publishLive(
             phase: .cancelled,
@@ -2556,10 +2563,17 @@ struct TimelineSegmentSurfaceHostTests {
             movingAfterCancel.zPosition
                 == SubtitleSegmentVisualContract.normalSegmentZ
         )
+        #expect(
+            try #require(
+                host.diamondSelectionStateForTesting(
+                    segmentID: selectedNeighbourID
+                )
+            ).zPosition == SubtitleSegmentVisualContract.activeHandleZ
+        )
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
-    @Test func inactiveDiamondChromeRendersAboveSegmentMovePreview() throws {
+    @Test func inactiveDiamondChromeStaysCanonicalDuringDirectMove() throws {
         let idleDiamondOwnerID = UUID()
         let attachedNeighbourID = UUID()
         let movingID = UUID()
@@ -2627,7 +2641,8 @@ struct TimelineSegmentSurfaceHostTests {
                     startFrame: 360,
                     endFrame: 460
                 )
-            ]
+            ],
+            selectedSegmentID: movingID
         )
 
         #expect(summary.allMountedConsumersApplied)
@@ -2643,9 +2658,9 @@ struct TimelineSegmentSurfaceHostTests {
         )
         #expect(
             movingDuringMove.zPosition
-                == SubtitleSegmentVisualContract.movingSegmentZ
+                == SubtitleSegmentVisualContract.activeHandleZ
         )
-        #expect(idleDuringMove.zPosition > movingDuringMove.zPosition)
+        #expect(movingDuringMove.zPosition > idleDuringMove.zPosition)
 
         _ = coordinator.publishLive(
             phase: .cancelled,

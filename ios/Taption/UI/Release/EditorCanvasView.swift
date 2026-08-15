@@ -681,6 +681,10 @@ struct EditorCanvasView: View {
         editorCanvasActions.onFinishSubtitleSegmentMove
     }
 
+    var onCancelSubtitleSegmentMove: (UUID) -> Void {
+        editorCanvasActions.onCancelSubtitleSegmentMove
+    }
+
     var voiceInputPresentationState: VoiceInputPresentationState {
         voiceInputMenuContext.presentationState
     }

@@ -93,17 +93,12 @@ performance improvements do not require a version bump.
   classification.
 - `TouchWidgetTrackpadMeasuredTouchSample`,
   `TouchWidgetTrackpadMeasuredTouchPolicy`,
-  `TouchWidgetTrackpadPinchReleaseMetrics`,
-  `TouchWidgetTrackpadPinchMotionTracker`,
-  `TouchWidgetTrackpadPinchFlingDestination`,
-  `TouchWidgetTrackpadPinchFlingPolicy` and
   `TouchWidgetTrackpadPredictedTouchPolicy`: measured-sample ordering,
-  allocation-free terminal pinch classification and presentation-only
-  predicted-point selection. Predicted UIKit points can never change the
-  release decision.
+  and presentation-only predicted-point selection. Predicted UIKit points can
+  never change the committed input position.
 - `TouchWidgetTrackpadHistoryAction`,
   `TouchWidgetTrackpadMultiFingerTapResolution`,
-  `TouchWidgetTrackpadTapPolicy`, `TouchWidgetTrackpadPinchPolicy`,
+  `TouchWidgetTrackpadTapPolicy`,
   `TouchWidgetSegmentBoundaryCrossing`, `TouchWidgetSegmentBoundaryIndex`,
   `TouchWidgetTrackpadInputKind`, `TouchWidgetTrackpadPresentation`,
   `TouchWidgetTrackpadPresentationPolicy`,

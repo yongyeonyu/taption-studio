@@ -75,7 +75,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     /// tile keeps its pixels and stands down from tap/pan/body arbitration, so
     /// one finger can never drive two owners.
     let suppressesGapTouchForLaneOverlay: Bool
-    let onBeginLongPressMerge: () -> Void
+    let onBeginLongPressMerge: (CGFloat?) -> Void
     let onUpdateLongPressMerge: (CGFloat, Int?) -> Int?
     let onFinishLongPressMerge: (CGFloat, Int?) -> Void
     let onCancelLongPressMerge: () -> Void
@@ -146,7 +146,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         usesLiveMovePreview: Bool = false,
         allowsLongPressMerge: Bool = false,
         suppressesGapTouchForLaneOverlay: Bool = false,
-        onBeginLongPressMerge: @escaping () -> Void = {},
+        onBeginLongPressMerge: @escaping (CGFloat?) -> Void = { _ in },
         onUpdateLongPressMerge: @escaping (CGFloat, Int?) -> Int? = { _, _ in nil },
         onFinishLongPressMerge: @escaping (CGFloat, Int?) -> Void = { _, _ in },
         onCancelLongPressMerge: @escaping () -> Void = {},
@@ -437,7 +437,12 @@ struct SegmentTimelineBlockView: View, Equatable {
                             },
                             onLongPressBegan: { startX in
                                 guard allowsLongPressMerge else { return }
-                                beginLongPressMergeIfNeeded()
+                                beginLongPressMergeIfNeeded(
+                                    dragScreenX:
+                                        contentStartX
+                                        + startX
+                                        + interactionViewportOffsetX
+                                )
                             },
                             onLongPressChanged: { startX, currentX in
                                 guard allowsLongPressMerge, isLongPressMergeActive else { return }

@@ -1236,7 +1236,7 @@ struct SubtitleEditorPanelView: View {
                 editorInterfaceSettings.palette.destructiveAccent
             ).withAlphaComponent(0.96)
         case .unsavedTiming:
-            return UIColor(editorInterfaceSettings.palette.timingEditAccent)
+            return UIColor(editorInterfaceSettings.palette.accentWarning)
         case .unsavedText:
             return UIColor(editorInterfaceSettings.palette.accentWarning)
         case .recognizedVoiceInputText:

@@ -1042,7 +1042,7 @@ extension SubtitleEditorRowView {
     }
 
     var unsavedTimingAccent: Color {
-        editorInterfaceSettings.palette.timingEditAccent
+        editorInterfaceSettings.palette.accentWarning
     }
 
     var unsavedTextAccent: Color {

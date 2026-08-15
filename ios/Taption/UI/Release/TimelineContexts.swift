@@ -397,6 +397,7 @@ struct TimelineInteractionCallbacks {
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
+    let onCancelSubtitleSegmentMove: (UUID) -> Void
     let onJumpToTimelineMarker: (TimelineMarker) -> Void
     let onScrubToFrame: (Int, Bool) -> Void
     let onTogglePlaybackNormal: () -> Void

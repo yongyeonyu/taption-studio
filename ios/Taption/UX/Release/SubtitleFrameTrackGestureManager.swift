@@ -14,6 +14,7 @@ struct SubtitleFrameTrackGestureCallbacks {
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
+    let onCancelSubtitleSegmentMove: (UUID) -> Void
     let onTouchSelectSubtitleSegment: (UUID) -> Void
     let onCancelSubtitleSelectionAction: () -> Void
     let onUserNavigationStarted: () -> Void
@@ -342,14 +343,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     /// gesture sample, so the preview cannot snap back to the raw touch delta.
     var wholeSegmentMoveAutoScrollFrameDelta = 0
     var latestSegmentMoveGestureTargetStartFrame: Int?
-    /// Body and arrow-origin whole-subtitle movement share one visual owner:
-    /// every affected segment uses the black/white/red live replacement.
+    @Published var activeSegmentMoveDragScreenX: CGFloat?
+    var segmentMoveInitialDragScreenX: CGFloat?
+    /// Body-origin whole-subtitle movement uses the dedicated reorder visual.
     var activeSegmentMoveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove
-    /// Keeps only the arrow that owns a promoted reorder mounted until that
-    /// physical drag ends. Removing the source recognizer mid-gesture would
-    /// cancel the drop as soon as the independent lifted segment appears.
-    @Published var activeBoundaryHandleSegmentReorderEdge: SubtitleBoundaryEdge?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
@@ -464,14 +462,6 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     func isSegmentReordering(_ segmentID: UUID) -> Bool {
         activeSegmentMoveVisualKind == .segmentReorder
             && dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
-    }
-
-    func isBoundaryHandleSegmentReordering(
-        _ segmentID: UUID,
-        edge: SubtitleBoundaryEdge
-    ) -> Bool {
-        isSegmentReordering(segmentID)
-            && activeBoundaryHandleSegmentReorderEdge == edge
     }
 
     func applyBoundaryPreviewFrameRanges(

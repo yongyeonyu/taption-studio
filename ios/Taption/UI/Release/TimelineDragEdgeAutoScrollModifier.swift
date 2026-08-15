@@ -12,6 +12,7 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
     let totalFrames: Int
     let targetFrame: Int?
     var dragScreenX: CGFloat? = nil
+    var speedMode: TimelineDragEdgeAutoScrollSpeedMode = .edgeProximity
     let viewportState: Binding<TimelineViewportState>
     var diagnosticSource: String? = nil
     var onContentOffsetConsumed: (CGFloat) -> Void = { _ in }
@@ -42,6 +43,7 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
             .onChange(of: layout) { _, _ in refreshTick() }
             .onChange(of: targetFrame) { _, _ in refreshTick() }
             .onChange(of: dragScreenX) { _, _ in refreshTick() }
+            .onChange(of: speedMode) { _, _ in refreshTick() }
             .onDisappear { clock.stop() }
     }
 
@@ -65,7 +67,8 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
             }
             let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: resolvedDragScreenX,
-                viewportWidth: layout.viewportWidth
+                viewportWidth: layout.viewportWidth,
+                speedMode: speedMode
             )
             logProbe(
                 "tick",
