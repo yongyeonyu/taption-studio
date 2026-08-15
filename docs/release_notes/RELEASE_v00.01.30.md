@@ -37,8 +37,17 @@
   playback-search routing, highlighted-silence add, source projection, Undo and
   frame-sidecar round-trip. Result: `ios/Reports/RV6N3K8Q2M-final.xcresult`.
 - Version checkpoint and localization catalog/generated-resource checks pass.
-  Release build and device readback are recorded only after the clean candidate
-  is committed and installed.
+  Clean `main` candidate `47d58004361779e625b9e1c8b4976a31f6c97999`
+  was pushed to `upstream/main` before the device cycle.
+- Serialized generic-iOS Release package resolution, build and signing pass.
+  Strict signature verification reports team `4FWG8XXYM7` and CDHash
+  `39ec81c937adeed01ba875126ff5d53eaf05b02f`; the built app reads back bundle
+  `com.taption.studio`, version `00.01.30`, build `131`, and embedded source SHA
+  `47d58004361779e625b9e1c8b4976a31f6c97999`.
+- The exact Release app installed and launched on connected iPad Pro
+  (12.9-inch, 6th generation), iPadOS 26.6 (`23G71`). Installed-app readback
+  reports bundle `com.taption.studio`, version `00.01.30`, and build `131`.
+  Cycle evidence: `handoff/00.01.30-131-20260815T205459Z/`.
 - Connected-device install/readback is a separate evidence lane from direct
   owner-finger verification. x0.5 speed/double-tap/exit, fast-search ruler and
   maximum, and silence-row movement/highlight/add remain physical observations
