@@ -42,15 +42,12 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
         sourceURL = effectiveSourceURL
         let sourceCount = max(0, clip.sourceEndFrame - clip.sourceStartFrame)
         sourceFrame = clip.sourceStartFrame + (sourceCount / 2)
-        if let size = clip.sourceSize,
-           size.width.isFinite,
-           size.height.isFinite,
-           size.width > 0,
-           size.height > 0 {
-            aspectRatio = size.width / size.height
-        } else {
-            aspectRatio = 16.0 / 9.0
-        }
+        aspectRatio = clip.sourceSize.flatMap {
+            ClipReorderThumbnailLayoutPolicy.aspectRatio(
+                width: $0.width,
+                height: $0.height
+            )
+        } ?? ClipReorderThumbnailLayoutPolicy.fallbackAspectRatio
         let fileRevision: String
         if let effectiveSourceURL, effectiveSourceURL.isFileURL,
            let attributes = try? FileManager.default.attributesOfItem(

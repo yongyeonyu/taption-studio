@@ -152,6 +152,24 @@ struct TimelineLaneSilenceAddHitTargetTests {
         #expect(fixture.addedTargets.count == 1)
     }
 
+    @Test func LongPressOnTheGapBodyMovesTheSilenceWithoutAdding() {
+        let fixture = LaneOverlayFixture()
+        let moved = CGPoint(
+            x: fixture.gapBodyOffGlyph.x - 80,
+            y: fixture.gapBodyOffGlyph.y
+        )
+
+        fixture.view.beginTouch(at: fixture.gapBodyOffGlyph, timestamp: 0)
+        fixture.view.beginLongPressMove(at: fixture.gapBodyOffGlyph)
+        fixture.view.updateLongPressMove(to: moved)
+        fixture.view.endLongPressMove(at: moved)
+
+        #expect(fixture.addedTargets.isEmpty)
+        #expect(fixture.panEvents.isEmpty)
+        #expect(fixture.moveEvents.map(\.phase) == [.began, .changed, .ended])
+        #expect(fixture.moveEvents.last?.translationX == -80)
+    }
+
     /// Owner 2026-08-05, measured (`silence-inert-rP2`): the lane's "+" tap
     /// reached `hitTest` and was CLAIMED, then arrived as
     /// `began -> cancelled` — never `ended`.

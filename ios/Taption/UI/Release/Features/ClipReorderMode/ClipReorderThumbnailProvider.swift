@@ -16,12 +16,99 @@ nonisolated enum ClipReorderThumbnailRenderPolicy {
     }
 }
 
+/// Prevents malformed media metadata or transient container geometry from
+/// reaching SwiftUI's clipping mask as a non-finite frame.
+nonisolated enum ClipReorderThumbnailLayoutPolicy {
+    static let fallbackAspectRatio: CGFloat = 16.0 / 9.0
+    private static let minimumDisplayWidth: CGFloat = 62
+    private static let minimumDisplayHeight: CGFloat = 1
+    private static let fallbackDisplayHeight: CGFloat = 54
+
+    static func isUsable(aspectRatio: CGFloat) -> Bool {
+        aspectRatio.isFinite && aspectRatio > 0
+    }
+
+    static func aspectRatio(width: CGFloat, height: CGFloat) -> CGFloat? {
+        guard width.isFinite,
+              height.isFinite,
+              width > 0,
+              height > 0 else {
+            return nil
+        }
+        let ratio = width / height
+        return isUsable(aspectRatio: ratio) ? ratio : nil
+    }
+
+    static func displaySize(
+        proposedHeight: CGFloat,
+        aspectRatio: CGFloat
+    ) -> CGSize {
+        let maximumSize = ClipReorderThumbnailRenderPolicy.maximumDisplaySize
+        let safeHeight = proposedHeight.isFinite && proposedHeight > 0
+            ? min(maximumSize.height, max(fallbackDisplayHeight, proposedHeight))
+            : fallbackDisplayHeight
+        let safeAspectRatio = isUsable(aspectRatio: aspectRatio)
+            ? aspectRatio
+            : fallbackAspectRatio
+        let proposedWidth = safeHeight * safeAspectRatio
+        let width = proposedWidth.isFinite
+            ? min(maximumSize.width, max(minimumDisplayWidth, proposedWidth))
+            : maximumSize.width
+        let proposedResolvedHeight = width / safeAspectRatio
+        let height = proposedResolvedHeight.isFinite && proposedResolvedHeight > 0
+            ? min(maximumSize.height, max(minimumDisplayHeight, proposedResolvedHeight))
+            : safeHeight
+        return CGSize(width: width, height: height)
+    }
+}
+
 nonisolated enum ClipReorderTouchWidgetChromePolicy {
     static func showsBoundary(
         isClipReorderModeActive: Bool,
         isOtherwiseHidden: Bool = false
     ) -> Bool {
         !isClipReorderModeActive && !isOtherwiseHidden
+    }
+}
+
+nonisolated struct ClipReorderSelectionMoveAvailability: Equatable {
+    let canMoveLeft: Bool
+    let canMoveRight: Bool
+
+    static func resolve(
+        selectedIndex: Int?,
+        clipCount: Int,
+        isDragActive: Bool
+    ) -> Self {
+        guard !isDragActive,
+              let selectedIndex,
+              selectedIndex >= 0,
+              selectedIndex < clipCount else {
+            return Self(canMoveLeft: false, canMoveRight: false)
+        }
+        return Self(
+            canMoveLeft: selectedIndex > 0,
+            canMoveRight: selectedIndex + 1 < clipCount
+        )
+    }
+}
+
+nonisolated enum ClipReorderDragGestureLifecyclePolicy {
+    static func shouldEndLocalDrag(
+        previousGestureClipID: String?,
+        currentGestureClipID: String?,
+        locallyDraggedClipID: String?
+    ) -> Bool {
+        previousGestureClipID != nil
+            && currentGestureClipID == nil
+            && locallyDraggedClipID != nil
+    }
+
+    static func shouldSettleBeforeSelection(
+        locallyDraggedClipID: String?,
+        presentedDraggedClipID: String?
+    ) -> Bool {
+        locallyDraggedClipID != nil || presentedDraggedClipID != nil
     }
 }
 
@@ -158,13 +245,11 @@ private struct ClipReorderThumbnailImage: View {
             guard !Task.isCancelled else { return }
             image = resolvedImage
             if let resolvedImage,
-               resolvedImage.size.width.isFinite,
-               resolvedImage.size.height.isFinite,
-               resolvedImage.size.width > 0,
-               resolvedImage.size.height > 0 {
-                onAspectRatioResolved(
-                    resolvedImage.size.width / resolvedImage.size.height
-                )
+               let resolvedAspectRatio = ClipReorderThumbnailLayoutPolicy.aspectRatio(
+                   width: resolvedImage.size.width,
+                   height: resolvedImage.size.height
+               ) {
+                onAspectRatioResolved(resolvedAspectRatio)
             }
         }
     }
@@ -178,6 +263,71 @@ struct ClipReorderThumbnailFramePreferenceKey: PreferenceKey {
         nextValue: () -> [String: CGRect]
     ) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// Keeps transient SwiftUI layout sentinels out of Core Animation transforms.
+/// During an in-place `ForEach` reorder, `GeometryReader.frame(in:)` can briefly
+/// publish a null or non-finite rectangle before the new slot is resolved.
+/// Passing a translation derived from that rectangle to `.offset` terminates
+/// the process inside `CALayer.setPosition`.
+nonisolated enum ClipReorderDragGeometryPolicy {
+    static func isUsable(frame: CGRect) -> Bool {
+        !frame.isNull
+            && !frame.isInfinite
+            && frame.origin.x.isFinite
+            && frame.origin.y.isFinite
+            && frame.width.isFinite
+            && frame.height.isFinite
+            && frame.midX.isFinite
+            && frame.midY.isFinite
+            && frame.maxX.isFinite
+            && frame.maxY.isFinite
+            && frame.width > 0
+            && frame.height > 0
+    }
+
+    static func grabOffset(
+        startLocation: CGPoint,
+        frame: CGRect
+    ) -> CGSize? {
+        guard startLocation.x.isFinite,
+              startLocation.y.isFinite,
+              isUsable(frame: frame) else {
+            return nil
+        }
+        let offset = CGSize(
+            width: startLocation.x - frame.midX,
+            height: startLocation.y - frame.midY
+        )
+        guard offset.width.isFinite,
+              offset.height.isFinite else {
+            return nil
+        }
+        return offset
+    }
+
+    static func translation(
+        pointer: CGPoint,
+        grabOffset: CGSize,
+        frame: CGRect
+    ) -> CGSize? {
+        guard pointer.x.isFinite,
+              pointer.y.isFinite,
+              grabOffset.width.isFinite,
+              grabOffset.height.isFinite,
+              isUsable(frame: frame) else {
+            return nil
+        }
+        let translation = CGSize(
+            width: pointer.x - frame.midX - grabOffset.width,
+            height: pointer.y - frame.midY - grabOffset.height
+        )
+        guard translation.width.isFinite,
+              translation.height.isFinite else {
+            return nil
+        }
+        return translation
     }
 }
 
@@ -266,6 +416,7 @@ struct ClipReorderTouchpadView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @EnvironmentObject private var clipReorderModeCoordinator: ClipReorderModeCoordinator
+    @GestureState private var activeGestureClipID: String?
     @State private var thumbnailFrames: [String: CGRect] = [:]
     @State private var resolvedAspectRatioByClipID: [String: CGFloat] = [:]
     @State private var draggedClipID: String?
@@ -291,6 +442,12 @@ struct ClipReorderTouchpadView: View {
     }
 
     var body: some View {
+        let moveAvailability = ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: selectedIndex,
+            clipCount: presentation.orderedThumbnails.count,
+            isDragActive: draggedClipID != nil
+                || presentation.draggedClipID != nil
+        )
         GeometryReader { proxy in
             let horizontalPadding: CGFloat = proxy.size.width < 600 ? 10 : 14
             let thumbnailHeight = min(
@@ -322,13 +479,13 @@ struct ClipReorderTouchpadView: View {
                         moveButton(
                             systemName: "arrow.left",
                             accessibilityLabel: AppUIStrings.clipReorderMoveLeftTitle,
-                            enabled: canMoveSelectionLeft,
+                            enabled: moveAvailability.canMoveLeft,
                             action: { moveSelection(by: -1) }
                         )
                         moveButton(
                             systemName: "arrow.right",
                             accessibilityLabel: AppUIStrings.clipReorderMoveRightTitle,
-                            enabled: canMoveSelectionRight,
+                            enabled: moveAvailability.canMoveRight,
                             action: { moveSelection(by: 1) }
                         )
 
@@ -365,6 +522,14 @@ struct ClipReorderTouchpadView: View {
         .onChange(of: presentation.activeClipID) { _, clipID in
             guard draggedClipID == nil else { return }
             requestScroll(to: clipID, anchor: .center)
+        }
+        .onChange(of: activeGestureClipID) { previousClipID, currentClipID in
+            guard ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
+                previousGestureClipID: previousClipID,
+                currentGestureClipID: currentClipID,
+                locallyDraggedClipID: draggedClipID
+            ) else { return }
+            resetLocalDragState()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("widget.trackpad.clip_reorder")
@@ -432,8 +597,10 @@ struct ClipReorderTouchpadView: View {
     ) -> some View {
         let aspectRatio = resolvedAspectRatioByClipID[descriptor.id]
             ?? descriptor.aspectRatio
-        let width = min(280, max(62, height * aspectRatio))
-        let resolvedHeight = width / aspectRatio
+        let thumbnailSize = ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: height,
+            aspectRatio: aspectRatio
+        )
         let isDragging = draggedClipID == descriptor.id
         let isSelected = presentation.activeClipID == descriptor.id
         let showsInsertionGuide = draggedClipID != nil
@@ -443,6 +610,9 @@ struct ClipReorderTouchpadView: View {
             ClipReorderThumbnailImage(
                 descriptor: descriptor,
                 onAspectRatioResolved: { resolvedAspectRatio in
+                    guard ClipReorderThumbnailLayoutPolicy.isUsable(
+                        aspectRatio: resolvedAspectRatio
+                    ) else { return }
                     guard resolvedAspectRatioByClipID[descriptor.id]
                         != resolvedAspectRatio else { return }
                     resolvedAspectRatioByClipID[descriptor.id] = resolvedAspectRatio
@@ -457,7 +627,7 @@ struct ClipReorderTouchpadView: View {
                 .clipShape(Capsule())
                 .padding(5)
         }
-        .frame(width: width, height: resolvedHeight)
+        .frame(width: thumbnailSize.width, height: thumbnailSize.height)
         // Measure the layout slot before the drag transform. When the HStack
         // reorders, `updateThumbnailGeometry` can compensate the base-center
         // change and keep the lifted card locked under the finger.
@@ -490,7 +660,7 @@ struct ClipReorderTouchpadView: View {
             if showsInsertionGuide {
                 Capsule()
                     .fill(editorInterfaceSettings.palette.destructiveAccent)
-                    .frame(width: 4, height: resolvedHeight + 12)
+                    .frame(width: 4, height: thumbnailSize.height + 12)
                     .offset(x: -7)
                     .allowsHitTesting(false)
             }
@@ -547,6 +717,10 @@ struct ClipReorderTouchpadView: View {
                 )
             )
             .exclusively(before: SpatialTapGesture())
+            .updating($activeGestureClipID) { phase, activeClipID, _ in
+                guard case .first = phase else { return }
+                activeClipID = descriptor.id
+            }
             .onChanged { phase in
                 guard case let .first(reorderPhase) = phase else { return }
                 switch reorderPhase {
@@ -571,6 +745,7 @@ struct ClipReorderTouchpadView: View {
                 case .first:
                     endDragIfNeeded(selectAfterDrop: true)
                 case .second:
+                    prepareForThumbnailSelection()
                     onSelect(descriptor.id)
                     requestScroll(to: descriptor.id, anchor: .center)
                 }
@@ -598,15 +773,20 @@ struct ClipReorderTouchpadView: View {
         value: DragGesture.Value,
         viewportWidth: CGFloat
     ) {
+        guard value.location.x.isFinite,
+              value.location.y.isFinite else {
+            return
+        }
         if dragPointerLocation != value.location {
             dragPointerLocation = value.location
         }
         if dragGrabOffsetFromCenter == nil,
-           let frame = thumbnailFrames[clipID] {
-            dragGrabOffsetFromCenter = CGSize(
-                width: value.startLocation.x - frame.midX,
-                height: value.startLocation.y - frame.midY
-            )
+           let frame = thumbnailFrames[clipID],
+           let grabOffset = ClipReorderDragGeometryPolicy.grabOffset(
+               startLocation: value.startLocation,
+               frame: frame
+           ) {
+            dragGrabOffsetFromCenter = grabOffset
         }
         updateDragTranslation(clipID: clipID)
         if dragViewportX != value.location.x {
@@ -673,9 +853,31 @@ struct ClipReorderTouchpadView: View {
     }
 
     private func endDragIfNeeded(selectAfterDrop: Bool) {
+        guard let droppedClipID = resetLocalDragState() else { return }
+        onDragEnded()
+        if selectAfterDrop {
+            onSelect(droppedClipID)
+            requestScroll(to: droppedClipID, anchor: .center)
+        }
+    }
+
+    private func prepareForThumbnailSelection() {
+        let shouldSettle = ClipReorderDragGestureLifecyclePolicy
+            .shouldSettleBeforeSelection(
+                locallyDraggedClipID: draggedClipID,
+                presentedDraggedClipID: presentation.draggedClipID
+            )
+        resetLocalDragState()
+        if shouldSettle {
+            onDragEnded()
+        }
+    }
+
+    @discardableResult
+    private func resetLocalDragState() -> String? {
         guard let droppedClipID = draggedClipID else {
             edgeAutoScrollClock.stop()
-            return
+            return nil
         }
         edgeAutoScrollClock.stop()
         draggedClipID = nil
@@ -686,11 +888,7 @@ struct ClipReorderTouchpadView: View {
         insertionTargetIndex = nil
         dragViewportX = nil
         edgeAutoScrollAccumulator = 0
-        onDragEnded()
-        if selectAfterDrop {
-            onSelect(droppedClipID)
-            requestScroll(to: droppedClipID, anchor: .center)
-        }
+        return droppedClipID
     }
 
     private func nearestTargetIndex(to location: CGPoint) -> Int? {
@@ -703,13 +901,19 @@ struct ClipReorderTouchpadView: View {
     }
 
     private func updateThumbnailGeometry(_ frames: [String: CGRect]) {
-        guard frames != thumbnailFrames else { return }
+        guard !frames.isEmpty,
+              frames.values.allSatisfy({
+                  ClipReorderDragGeometryPolicy.isUsable(frame: $0)
+              }),
+              frames != thumbnailFrames else {
+            return
+        }
         thumbnailFrames = frames
         orderedTargetCenters = ClipReorderTargetIndexResolver.completeOrderedCenters(
             clipIDs: orderedClipIDs,
             framesByClipID: frames
         ) ?? []
-        let widths = frames.values.map(\.width).filter { $0 > 0 }.sorted()
+        let widths = frames.values.map(\.width).sorted()
         cachedMedianThumbnailWidth = widths.isEmpty
             ? 120
             : widths[widths.count / 2]
@@ -721,13 +925,14 @@ struct ClipReorderTouchpadView: View {
     private func updateDragTranslation(clipID: String) {
         guard let pointer = dragPointerLocation,
               let grabOffset = dragGrabOffsetFromCenter,
-              let frame = thumbnailFrames[clipID] else {
+              let frame = thumbnailFrames[clipID],
+              let translation = ClipReorderDragGeometryPolicy.translation(
+                  pointer: pointer,
+                  grabOffset: grabOffset,
+                  frame: frame
+              ) else {
             return
         }
-        let translation = CGSize(
-            width: pointer.x - frame.midX - grabOffset.width,
-            height: pointer.y - frame.midY - grabOffset.height
-        )
         guard dragTranslation != translation else { return }
         dragTranslation = translation
     }
@@ -742,17 +947,6 @@ struct ClipReorderTouchpadView: View {
         guard let selectedIndex else { return "-- / \(max(0, total))" }
         let width = max(2, String(total).count)
         return String(format: "%0*d / %0*d", width, selectedIndex + 1, width, total)
-    }
-
-    private var canMoveSelectionLeft: Bool {
-        guard let selectedIndex else { return false }
-        return selectedIndex > 0 && draggedClipID == nil
-    }
-
-    private var canMoveSelectionRight: Bool {
-        guard let selectedIndex else { return false }
-        return selectedIndex + 1 < presentation.orderedThumbnails.count
-            && draggedClipID == nil
     }
 
     private func moveSelection(by delta: Int) {

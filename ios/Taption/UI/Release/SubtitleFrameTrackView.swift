@@ -3709,8 +3709,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         onLongPressBegan: { startX in
                             guard allowsSubtitleSegmentMovement,
-                                  let hit = hitTestLayout(startX),
-                                  !hit.layout.block.segment.isGap else {
+                                  let hit = hitTestLayout(startX) else {
                                 return
                             }
                             gestureManager.beginSegmentLongPressMerge(
@@ -4931,7 +4930,12 @@ struct SubtitleFrameTrackView: View, Equatable {
             .modifier(
                 TimelineDragEdgeAutoScrollModifier(
                     clock: dragEdgeAutoScrollClock,
-                    isActive: dragEdgeAutoScrollTargetFrame != nil,
+                    isActive: SubtitleSegmentMoveEdgeAutoScrollPolicy
+                        .isInteractionActive(
+                            dragScreenX:
+                                gestureManager.activeSegmentMoveDragScreenX,
+                            targetFrame: dragEdgeAutoScrollTargetFrame
+                        ),
                     layout: layout,
                     totalFrames: totalFrames,
                     targetFrame: dragEdgeAutoScrollTargetFrame,
@@ -4940,6 +4944,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         gestureManager.activeSegmentMoveDragScreenX == nil
                         ? .edgeProximity
                         : .constantMaximum,
+                    constantMaximumEdgeThreshold:
+                        SubtitleSegmentMoveEdgeAutoScrollPolicy.edgeThreshold(
+                            viewportWidth: layout.viewportWidth
+                        ),
                     viewportState: context.viewportState,
                     onContentOffsetConsumed: { consumedDelta in
                         gestureManager.consumeWholeSegmentMoveAutoScroll(

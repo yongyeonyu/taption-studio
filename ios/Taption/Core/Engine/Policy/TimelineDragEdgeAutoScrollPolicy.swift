@@ -5,6 +5,27 @@ enum TimelineDragEdgeAutoScrollSpeedMode: Equatable, Sendable {
     case constantMaximum
 }
 
+nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
+    static let viewportEdgeFraction: CGFloat = 0.10
+
+    static func edgeThreshold(viewportWidth: CGFloat) -> CGFloat {
+        guard viewportWidth.isFinite, viewportWidth > 0 else { return 0 }
+        return viewportWidth * viewportEdgeFraction
+    }
+
+    /// A held body move remains active from the finger coordinate even when
+    /// the insertion cursor temporarily has no slot at the far-left edge.
+    static func isInteractionActive(
+        dragScreenX: CGFloat?,
+        targetFrame: Int?
+    ) -> Bool {
+        if let dragScreenX, dragScreenX.isFinite {
+            return true
+        }
+        return targetFrame != nil
+    }
+}
+
 /// Commercial-NLE-style edge auto-scroll: while a boundary/segment drag's
 /// target frame sits near the visible viewport edge, nudge the viewport
 /// toward it so the user doesn't have to release and re-grab. Clean-room
@@ -40,7 +61,7 @@ enum TimelineDragEdgeAutoScrollPolicy {
         let resolvedThreshold = max(0, min(edgeThreshold, viewportWidth / 2))
         guard resolvedThreshold > 0 else { return 0 }
 
-        if dragScreenX < resolvedThreshold {
+        if dragScreenX <= resolvedThreshold {
             if speedMode == .constantMaximum {
                 return maximumVelocity
             }
@@ -50,7 +71,7 @@ enum TimelineDragEdgeAutoScrollPolicy {
         }
 
         let rightEdgeStart = viewportWidth - resolvedThreshold
-        if dragScreenX > rightEdgeStart {
+        if dragScreenX >= rightEdgeStart {
             if speedMode == .constantMaximum {
                 return -maximumVelocity
             }

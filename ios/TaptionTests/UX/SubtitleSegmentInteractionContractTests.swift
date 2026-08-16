@@ -581,6 +581,7 @@ struct SubtitleSegmentInteractionContractTests {
         #expect(singleTap.contains("guard allowsTimelineEditing else"))
         #expect(longPress.contains("guard allowsSubtitleSegmentMovement"))
         #expect(!longPress.contains("guard allowsTimelineEditing"))
+        #expect(!longPress.contains("!hit.layout.block.segment.isGap"))
     }
 
     @Test func reorderHidesSourceChromeTogetherWithCanonicalPixels() throws {

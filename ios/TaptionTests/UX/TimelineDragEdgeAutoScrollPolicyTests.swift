@@ -61,17 +61,101 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
     @Test func subtitleMoveStopsImmediatelyOutsideConstantEdgeBands() {
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 64,
+                dragScreenX: 64.01,
                 viewportWidth: 1_000,
                 speedMode: .constantMaximum
             ) == 0
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 936,
+                dragScreenX: 935.99,
                 viewportWidth: 1_000,
                 speedMode: .constantMaximum
             ) == 0
+        )
+    }
+
+    @Test func subtitleMoveUsesTheOuterTenPercentOfTheVisibleViewport() {
+        let viewportWidth: CGFloat = 100
+        let threshold = SubtitleSegmentMoveEdgeAutoScrollPolicy.edgeThreshold(
+            viewportWidth: viewportWidth
+        )
+
+        #expect(threshold == 10)
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 0,
+                viewportWidth: viewportWidth,
+                edgeThreshold: threshold,
+                speedMode: .constantMaximum
+            ) == 720
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 10,
+                viewportWidth: viewportWidth,
+                edgeThreshold: threshold,
+                speedMode: .constantMaximum
+            ) == 720
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 10.01,
+                viewportWidth: viewportWidth,
+                edgeThreshold: threshold,
+                speedMode: .constantMaximum
+            ) == 0
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 89.99,
+                viewportWidth: viewportWidth,
+                edgeThreshold: threshold,
+                speedMode: .constantMaximum
+            ) == 0
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 90,
+                viewportWidth: viewportWidth,
+                edgeThreshold: threshold,
+                speedMode: .constantMaximum
+            ) == -720
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 100,
+                viewportWidth: viewportWidth,
+                edgeThreshold: threshold,
+                speedMode: .constantMaximum
+            ) == -720
+        )
+    }
+
+    @Test func subtitleMoveStaysActiveFromTheFingerWhenNoInsertionCursorExists() {
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+                dragScreenX: 0,
+                targetFrame: nil
+            )
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+                dragScreenX: nil,
+                targetFrame: 120
+            )
+        )
+        #expect(
+            !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+                dragScreenX: .nan,
+                targetFrame: nil
+            )
+        )
+        #expect(
+            !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+                dragScreenX: nil,
+                targetFrame: nil
+            )
         )
     }
 

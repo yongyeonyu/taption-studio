@@ -130,6 +130,171 @@ struct ClipReorderModeCoordinatorTests {
         ) == 3)
     }
 
+    @Test func dragGeometryRejectsTransientNonFiniteLayoutBeforeOffsetPublication() {
+        let frame = CGRect(x: 120, y: 24, width: 160, height: 90)
+        #expect(ClipReorderDragGeometryPolicy.isUsable(frame: frame))
+        #expect(ClipReorderDragGeometryPolicy.grabOffset(
+            startLocation: CGPoint(x: 190, y: 65),
+            frame: frame
+        ) == CGSize(width: -10, height: -4))
+        #expect(ClipReorderDragGeometryPolicy.translation(
+            pointer: CGPoint(x: 250, y: 80),
+            grabOffset: CGSize(width: 10, height: 4),
+            frame: frame
+        ) == CGSize(width: 40, height: 7))
+
+        #expect(!ClipReorderDragGeometryPolicy.isUsable(frame: .null))
+        #expect(!ClipReorderDragGeometryPolicy.isUsable(
+            frame: CGRect(x: 0, y: 0, width: 160, height: 0)
+        ))
+        #expect(ClipReorderDragGeometryPolicy.translation(
+            pointer: CGPoint(x: CGFloat.nan, y: 80),
+            grabOffset: .zero,
+            frame: frame
+        ) == nil)
+        #expect(ClipReorderDragGeometryPolicy.translation(
+            pointer: CGPoint(x: 250, y: 80),
+            grabOffset: .zero,
+            frame: CGRect(x: CGFloat.infinity, y: 0, width: 160, height: 90)
+        ) == nil)
+        let derivedCoordinateOverflow = CGRect(
+            x: CGFloat.greatestFiniteMagnitude,
+            y: 0,
+            width: CGFloat.greatestFiniteMagnitude,
+            height: 90
+        )
+        #expect(!ClipReorderDragGeometryPolicy.isUsable(
+            frame: derivedCoordinateOverflow
+        ))
+        #expect(ClipReorderDragGeometryPolicy.grabOffset(
+            startLocation: .zero,
+            frame: derivedCoordinateOverflow
+        ) == nil)
+    }
+
+    @Test func thumbnailLayoutAlwaysProducesFinitePositiveMaskGeometry() throws {
+        let ratio = try #require(ClipReorderThumbnailLayoutPolicy.aspectRatio(
+            width: 1920,
+            height: 1080
+        ))
+        #expect(abs(ratio - (16.0 / 9.0)) < 0.000_001)
+        #expect(ClipReorderThumbnailLayoutPolicy.aspectRatio(
+            width: CGFloat.greatestFiniteMagnitude,
+            height: CGFloat.leastNormalMagnitude
+        ) == nil)
+
+        let normalSize = ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: 90,
+            aspectRatio: ratio
+        )
+        #expect(abs(normalSize.width - 160) < 0.000_001)
+        #expect(abs(normalSize.height - 90) < 0.000_001)
+
+        let malformedInputs: [(CGFloat, CGFloat)] = [
+            (CGFloat.nan, CGFloat.nan),
+            (CGFloat.infinity, ratio),
+            (90, CGFloat.infinity),
+            (90, CGFloat.greatestFiniteMagnitude),
+            (90, CGFloat.leastNonzeroMagnitude)
+        ]
+        for (height, aspectRatio) in malformedInputs {
+            let size = ClipReorderThumbnailLayoutPolicy.displaySize(
+                proposedHeight: height,
+                aspectRatio: aspectRatio
+            )
+            #expect(size.width.isFinite)
+            #expect(size.height.isFinite)
+            #expect(size.width > 0)
+            #expect(size.height > 0)
+        }
+    }
+
+    @Test func selectedThumbnailEnablesOnlyAvailableArrowMoves() {
+        #expect(ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: 0,
+            clipCount: 3,
+            isDragActive: false
+        ) == ClipReorderSelectionMoveAvailability(
+            canMoveLeft: false,
+            canMoveRight: true
+        ))
+        #expect(ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: 1,
+            clipCount: 3,
+            isDragActive: false
+        ) == ClipReorderSelectionMoveAvailability(
+            canMoveLeft: true,
+            canMoveRight: true
+        ))
+        #expect(ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: 2,
+            clipCount: 3,
+            isDragActive: false
+        ) == ClipReorderSelectionMoveAvailability(
+            canMoveLeft: true,
+            canMoveRight: false
+        ))
+        #expect(ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: 1,
+            clipCount: 3,
+            isDragActive: true
+        ) == ClipReorderSelectionMoveAvailability(
+            canMoveLeft: false,
+            canMoveRight: false
+        ))
+        #expect(ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: nil,
+            clipCount: 3,
+            isDragActive: false
+        ) == ClipReorderSelectionMoveAvailability(
+            canMoveLeft: false,
+            canMoveRight: false
+        ))
+        #expect(ClipReorderSelectionMoveAvailability.resolve(
+            selectedIndex: 3,
+            clipCount: 3,
+            isDragActive: false
+        ) == ClipReorderSelectionMoveAvailability(
+            canMoveLeft: false,
+            canMoveRight: false
+        ))
+    }
+
+    @Test func cancelledLongPressEndsStaleLocalDragState() {
+        #expect(ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
+            previousGestureClipID: "b",
+            currentGestureClipID: nil,
+            locallyDraggedClipID: "b"
+        ))
+        #expect(!ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
+            previousGestureClipID: nil,
+            currentGestureClipID: nil,
+            locallyDraggedClipID: "b"
+        ))
+        #expect(!ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
+            previousGestureClipID: "b",
+            currentGestureClipID: "b",
+            locallyDraggedClipID: "b"
+        ))
+        #expect(!ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
+            previousGestureClipID: "b",
+            currentGestureClipID: nil,
+            locallyDraggedClipID: nil
+        ))
+        #expect(ClipReorderDragGestureLifecyclePolicy.shouldSettleBeforeSelection(
+            locallyDraggedClipID: "b",
+            presentedDraggedClipID: nil
+        ))
+        #expect(ClipReorderDragGestureLifecyclePolicy.shouldSettleBeforeSelection(
+            locallyDraggedClipID: nil,
+            presentedDraggedClipID: "b"
+        ))
+        #expect(!ClipReorderDragGestureLifecyclePolicy.shouldSettleBeforeSelection(
+            locallyDraggedClipID: nil,
+            presentedDraggedClipID: nil
+        ))
+    }
+
     @Test func cachedLayoutPlanMatchesDurableSingleTrackMove() throws {
         let clips = (0..<5).map {
             Self.clip(
