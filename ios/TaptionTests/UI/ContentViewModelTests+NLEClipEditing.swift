@@ -1138,6 +1138,9 @@ extension ContentViewModelTests {
         #expect(model.reprojectSourceSubtitles(reason: "clip_reorder_test_activation"))
         let projectionBeforePreview = model.latestSourceSubtitleProjection
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+        #expect(model.nleClipReorderSubtitlePreviewPlan != nil)
 
         #expect(model.previewNLEClipReorder(
             from: snapshot,

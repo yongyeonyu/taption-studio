@@ -97,12 +97,17 @@ A net-new feature is not ready to merge until:
   stable-ID validation and permutation. It never imports UI frameworks, decodes
   media or mutates a project.
 - `ContentViewModel+NLEClipReorderMode.swift` converts a session order into the
-  existing single-video-track NLE result. Each changed drop target publishes a
-  matching clip/subtitle preview before the input callback returns. Confirm
-  registers document, Undo and unsaved state exactly once; cancel restores the
-  source snapshot without history or persistence side effects. A cancelable
-  50 ms throttle coalesces the newest player-composition request while a drag is
-  active, and drag release immediately settles the latest order. Autosave,
+  existing single-video-track NLE result. Each changed drop target publishes
+  its thumbnail permutation before the input callback returns; a scene-shared
+  display-refresh consumer coalesces pending document work to the newest order
+  and publishes the matching clip/subtitle/waveform preview at most once per
+  display frame. Clip slot layout, visible/source-structured subtitle ownership
+  and VAD range ownership are prepared at mode entry, so the live consumer does
+  not repeat durable-command validation, source projection or range-by-clip
+  scans. Player-composition rebuilding never runs in the pointer path and
+  occurs once when the drag settles. Confirm registers
+  document, Undo and unsaved state exactly once; cancel restores the source
+  snapshot without history or persistence side effects. Autosave,
   project/subtitle writers and media/third-party exporters reject the transient
   preview until confirm or cancel, including a save that suspended before mode
   entry. A same-document clip or subtitle mutation that does not match the

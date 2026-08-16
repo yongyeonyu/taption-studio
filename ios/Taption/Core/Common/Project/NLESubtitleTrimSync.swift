@@ -16,6 +16,377 @@ import Foundation
 /// Gap rows and subtitles not owned by any previous clip (e.g. sitting in a gap)
 /// are left untouched — they are timeline structure, not source-anchored content.
 nonisolated enum NLESubtitleTrimSync {
+    /// Precomputes subtitle-to-source ownership once at clip-reorder entry.
+    /// Every live order then performs direct clip-ID bucket placement plus a
+    /// linear gap merge, instead of rebuilding interval indexes, recovering
+    /// source slices and sorting all rows on every display refresh.
+    nonisolated struct ClipReorderPlan: Sendable {
+        private struct SourcePiece: Sendable {
+            let id: UUID
+            let ownerClipID: String
+            let sourceStartFrame: Int
+            let sourceEndFrame: Int
+        }
+
+        private enum PreparedRow: Sendable {
+            case passthrough(SubtitleSegment)
+            case sourceOwned(SubtitleSegment, [SourcePiece])
+        }
+
+        private struct PreparedPlacement: Sendable {
+            let id: UUID
+            let subtitle: SubtitleSegment
+            let start: TimeInterval
+            let end: TimeInterval
+            let sourceOrder: Int
+        }
+
+        private struct OwnedPlacementTemplate: Sendable {
+            let id: UUID
+            let subtitle: SubtitleSegment
+            let sourceStartFrame: Int
+            let sourceEndFrame: Int
+            let sourceOrder: Int
+        }
+
+        private let previousClipsByID: [String: AISSProjectMappedClip]
+        private let previousClipCount: Int
+        private let sourceRows: [SubtitleSegment]
+        private let preparedRows: [PreparedRow]
+        private let ownedTemplatesByClipID: [String: [OwnedPlacementTemplate]]
+        private let passthroughPlacements: [PreparedPlacement]
+        private let supportsOrderedBucketPlacement: Bool
+        private let hasSourceOwnedRows: Bool
+        private let frameRateNumerator: Double
+        private let frameRateDenominator: Double
+
+        init?(
+            previousClips: [AISSProjectMappedClip],
+            subtitles: [SubtitleSegment],
+            fps: Double
+        ) {
+            let rate = FrameTimeQuantizer.rate(for: fps)
+            let numerator = Double(rate.numerator)
+            let denominator = Double(rate.denominator)
+            frameRateNumerator = numerator
+            frameRateDenominator = denominator
+            previousClipCount = previousClips.count
+            let clipsByID = Dictionary(
+                previousClips.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            guard clipsByID.count == previousClips.count else { return nil }
+            previousClipsByID = clipsByID
+            sourceRows = subtitles
+
+            @inline(__always)
+            func frame(for time: TimeInterval) -> Int {
+                guard time.isFinite, time > 0 else { return 0 }
+                return Int(
+                    (time * numerator / denominator)
+                        .rounded(.toNearestOrAwayFromZero)
+                )
+            }
+
+            let previousTimelineIndex = TimelineClipIntervalIndex(clips: previousClips)
+            var rows: [PreparedRow] = []
+            rows.reserveCapacity(subtitles.count)
+            var overlapCursor = 0
+            var previousSubtitleStartFrame = Int.min
+            var usesMonotonicOverlapCursor = true
+            var containsSourceOwnedRow = false
+            var ownedTemplates: [String: [OwnedPlacementTemplate]] = [:]
+            var passthrough: [PreparedPlacement] = []
+            var sourceOrder = 0
+
+            for subtitle in subtitles {
+                let startFrame = frame(for: subtitle.start)
+                let endFrame = max(startFrame + 1, frame(for: subtitle.end))
+                let overlaps: ArraySlice<AISSProjectMappedClip>
+                if usesMonotonicOverlapCursor,
+                   startFrame >= previousSubtitleStartFrame {
+                    overlaps = previousTimelineIndex.overlappingMonotonic(
+                        startFrame: startFrame,
+                        endFrame: endFrame,
+                        cursor: &overlapCursor
+                    )
+                } else {
+                    usesMonotonicOverlapCursor = false
+                    overlaps = previousTimelineIndex.overlapping(
+                        startFrame: startFrame,
+                        endFrame: endFrame
+                    )
+                }
+                previousSubtitleStartFrame = startFrame
+                guard !subtitle.isGap,
+                      overlaps.contains(where: {
+                          $0.timelineStartFrame <= startFrame
+                              && startFrame < $0.timelineEndFrame
+                      }) else {
+                    rows.append(.passthrough(subtitle))
+                    passthrough.append(PreparedPlacement(
+                        id: subtitle.id,
+                        subtitle: subtitle,
+                        start: subtitle.start,
+                        end: subtitle.end,
+                        sourceOrder: sourceOrder
+                    ))
+                    sourceOrder += 1
+                    continue
+                }
+
+                containsSourceOwnedRow = true
+                var pieces: [SourcePiece] = []
+                pieces.reserveCapacity(overlaps.count)
+                for previous in overlaps {
+                    let overlapStartFrame = max(startFrame, previous.timelineStartFrame)
+                    let overlapEndFrame = min(endFrame, previous.timelineEndFrame)
+                    guard overlapEndFrame > overlapStartFrame else { continue }
+                    let sourceStartFrame = previous.sourceStartFrame
+                        + (overlapStartFrame - previous.timelineStartFrame)
+                    pieces.append(SourcePiece(
+                        id: subtitle.id,
+                        ownerClipID: previous.id,
+                        sourceStartFrame: sourceStartFrame,
+                        sourceEndFrame: sourceStartFrame
+                            + (overlapEndFrame - overlapStartFrame)
+                    ))
+                }
+                let stablePieces = pieces.count > 1
+                    ? pieces.map { piece in
+                        SourcePiece(
+                            id: UUID(),
+                            ownerClipID: piece.ownerClipID,
+                            sourceStartFrame: piece.sourceStartFrame,
+                            sourceEndFrame: piece.sourceEndFrame
+                        )
+                    }
+                    : pieces
+                rows.append(.sourceOwned(subtitle, stablePieces))
+                for piece in stablePieces {
+                    ownedTemplates[piece.ownerClipID, default: []].append(
+                        OwnedPlacementTemplate(
+                            id: piece.id,
+                            subtitle: subtitle,
+                            sourceStartFrame: piece.sourceStartFrame,
+                            sourceEndFrame: piece.sourceEndFrame,
+                            sourceOrder: sourceOrder
+                        )
+                    )
+                    sourceOrder += 1
+                }
+            }
+            preparedRows = rows
+            for clipID in Array(ownedTemplates.keys) {
+                ownedTemplates[clipID]?.sort { lhs, rhs in
+                    if lhs.sourceStartFrame != rhs.sourceStartFrame {
+                        return lhs.sourceStartFrame < rhs.sourceStartFrame
+                    }
+                    return lhs.sourceOrder < rhs.sourceOrder
+                }
+            }
+            ownedTemplatesByClipID = ownedTemplates
+            passthroughPlacements = passthrough.sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                return lhs.sourceOrder < rhs.sourceOrder
+            }
+            let timelineOrderedClips = previousClips.sorted { lhs, rhs in
+                if lhs.timelineStartFrame != rhs.timelineStartFrame {
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.timelineEndFrame < rhs.timelineEndFrame
+            }
+            supportsOrderedBucketPlacement = timelineOrderedClips.allSatisfy { clip in
+                guard let first = timelineOrderedClips.first else { return false }
+                return clip.timelineTrackID == first.timelineTrackID
+                    && clip.timelineTrackType == first.timelineTrackType
+                    && clip.timelineTrackOrder == first.timelineTrackOrder
+            } && zip(timelineOrderedClips, timelineOrderedClips.dropFirst()).allSatisfy {
+                $0.timelineEndFrame <= $1.timelineStartFrame
+            }
+            hasSourceOwnedRows = containsSourceOwnedRow
+        }
+
+        func recomputedSubtitles(
+            updatedClips: [AISSProjectMappedClip]
+        ) -> [SubtitleSegment]? {
+            guard updatedClips.count == previousClipCount else { return nil }
+            let updatedByID = Dictionary(
+                updatedClips.map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            guard updatedByID.count == previousClipsByID.count,
+                  updatedByID.allSatisfy({ clipID, updated in
+                      guard let previous = previousClipsByID[clipID] else { return false }
+                      return previous.sourceStartFrame == updated.sourceStartFrame
+                          && previous.sourceEndFrame == updated.sourceEndFrame
+                          && previous.sourceInstanceID == updated.sourceInstanceID
+                          && previous.sourceURL == updated.sourceURL
+                  }) else {
+                return nil
+            }
+            guard hasSourceOwnedRows else { return sourceRows }
+
+            @inline(__always)
+            func time(for frame: Int) -> TimeInterval {
+                guard frame > 0 else { return 0 }
+                return Double(frame) * frameRateDenominator / frameRateNumerator
+            }
+
+            let orderedUpdatedClips: [AISSProjectMappedClip]? = {
+                guard supportsOrderedBucketPlacement else { return nil }
+                let isTimelineOrdered = updatedClips.indices.dropFirst().allSatisfy { index in
+                    updatedClips[index - 1].timelineStartFrame
+                        <= updatedClips[index].timelineStartFrame
+                }
+                let ordered = isTimelineOrdered
+                    ? updatedClips
+                    : updatedClips.sorted {
+                        if $0.timelineStartFrame != $1.timelineStartFrame {
+                            return $0.timelineStartFrame < $1.timelineStartFrame
+                        }
+                        return $0.timelineEndFrame < $1.timelineEndFrame
+                    }
+                guard let first = ordered.first,
+                      ordered.allSatisfy({ clip in
+                          clip.timelineTrackID == first.timelineTrackID
+                              && clip.timelineTrackType == first.timelineTrackType
+                              && clip.timelineTrackOrder == first.timelineTrackOrder
+                      }),
+                      zip(ordered, ordered.dropFirst()).allSatisfy({ pair in
+                          pair.0.timelineEndFrame <= pair.1.timelineStartFrame
+                      }) else {
+                    return nil
+                }
+                return ordered
+            }()
+            var placements: [PreparedPlacement]
+            if let orderedUpdatedClips {
+                var ownedPlacements: [PreparedPlacement] = []
+                ownedPlacements.reserveCapacity(sourceRows.count)
+                for updatedClip in orderedUpdatedClips {
+                    guard let templates = ownedTemplatesByClipID[updatedClip.id] else {
+                        continue
+                    }
+                    for template in templates {
+                        let timelineStartFrame = updatedClip.timelineStartFrame
+                            + (template.sourceStartFrame - updatedClip.sourceStartFrame)
+                        ownedPlacements.append(PreparedPlacement(
+                            id: template.id,
+                            subtitle: template.subtitle,
+                            start: time(for: timelineStartFrame),
+                            end: time(
+                                for: timelineStartFrame
+                                    + (template.sourceEndFrame - template.sourceStartFrame)
+                            ),
+                            sourceOrder: template.sourceOrder
+                        ))
+                    }
+                }
+                if passthroughPlacements.isEmpty {
+                    placements = ownedPlacements
+                } else {
+                    placements = []
+                    placements.reserveCapacity(
+                        ownedPlacements.count + passthroughPlacements.count
+                    )
+                    var ownedIndex = 0
+                    var passthroughIndex = 0
+                    while ownedIndex < ownedPlacements.count,
+                          passthroughIndex < passthroughPlacements.count {
+                        let owned = ownedPlacements[ownedIndex]
+                        let passthrough = passthroughPlacements[passthroughIndex]
+                        if owned.start < passthrough.start
+                            || (owned.start == passthrough.start
+                                && owned.sourceOrder < passthrough.sourceOrder) {
+                            placements.append(owned)
+                            ownedIndex += 1
+                        } else {
+                            placements.append(passthrough)
+                            passthroughIndex += 1
+                        }
+                    }
+                    placements.append(contentsOf: ownedPlacements[ownedIndex...])
+                    placements.append(contentsOf: passthroughPlacements[passthroughIndex...])
+                }
+            } else {
+                placements = []
+                placements.reserveCapacity(sourceRows.count)
+                var sourceOrder = 0
+                for row in preparedRows {
+                    switch row {
+                    case .passthrough(let subtitle):
+                        placements.append(PreparedPlacement(
+                            id: subtitle.id,
+                            subtitle: subtitle,
+                            start: subtitle.start,
+                            end: subtitle.end,
+                            sourceOrder: sourceOrder
+                        ))
+                        sourceOrder += 1
+                    case .sourceOwned(let subtitle, let pieces):
+                        for piece in pieces {
+                            guard let updatedClip = updatedByID[piece.ownerClipID] else {
+                                return nil
+                            }
+                            let visibleStart = max(
+                                piece.sourceStartFrame,
+                                updatedClip.sourceStartFrame
+                            )
+                            let visibleEnd = min(
+                                piece.sourceEndFrame,
+                                updatedClip.sourceEndFrame
+                            )
+                            guard visibleStart < visibleEnd else { continue }
+                            let timelineStartFrame = updatedClip.timelineStartFrame
+                                + (visibleStart - updatedClip.sourceStartFrame)
+                            placements.append(PreparedPlacement(
+                                id: piece.id,
+                                subtitle: subtitle,
+                                start: time(for: timelineStartFrame),
+                                end: time(
+                                    for: timelineStartFrame + (visibleEnd - visibleStart)
+                                ),
+                                sourceOrder: sourceOrder
+                            ))
+                            sourceOrder += 1
+                        }
+                    }
+                }
+
+                let isAlreadyTimelineOrdered = placements.indices.dropFirst().allSatisfy { index in
+                    placements[index - 1].start <= placements[index].start
+                }
+                if !isAlreadyTimelineOrdered {
+                    placements.sort { lhs, rhs in
+                        if lhs.start != rhs.start { return lhs.start < rhs.start }
+                        return lhs.sourceOrder < rhs.sourceOrder
+                    }
+                }
+            }
+            var result: [SubtitleSegment] = []
+            result.reserveCapacity(placements.count)
+            for (offset, placement) in placements.enumerated() {
+                let index = offset + 1
+                let subtitle = placement.subtitle
+                if placement.id == subtitle.id,
+                   index == subtitle.index,
+                   placement.start == subtitle.start,
+                   placement.end == subtitle.end {
+                    result.append(subtitle)
+                    continue
+                }
+                result.append(subtitle.relocatingForClipReorder(
+                    id: placement.id,
+                    index: index,
+                    start: placement.start,
+                    end: placement.end
+                ))
+            }
+            return result
+        }
+    }
+
     nonisolated static func recomputedSubtitles(
         previousClips: [AISSProjectMappedClip],
         updatedClips: [AISSProjectMappedClip],

@@ -211,6 +211,44 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         )
     }
 
+    /// Clip-reorder previews change only identity/index/timing while carrying
+    /// already-normalized text, speaker and avatar metadata byte-for-byte.
+    /// Bypassing the public ingest normalizers prevents 1,000-row previews
+    /// from re-normalizing unchanged speaker arrays on every display refresh.
+    func relocatingForClipReorder(
+        id newID: UUID,
+        index newIndex: Int,
+        start newStart: TimeInterval,
+        end newEnd: TimeInterval
+    ) -> SubtitleSegment {
+        SubtitleSegment(
+            preservedMetadataFrom: self,
+            id: newID,
+            index: newIndex,
+            start: newStart,
+            end: newEnd
+        )
+    }
+
+    private init(
+        preservedMetadataFrom sourceSegment: SubtitleSegment,
+        id: UUID,
+        index: Int,
+        start: TimeInterval,
+        end: TimeInterval
+    ) {
+        self.id = id
+        self.index = index
+        self.start = start
+        self.end = end
+        text = sourceSegment.text
+        speaker = sourceSegment.speaker
+        speakerLineAssignments = sourceSegment.speakerLineAssignments
+        speakerAvatarLinePerformances = sourceSegment.speakerAvatarLinePerformances
+        isGap = sourceSegment.isGap
+        source = sourceSegment.source
+    }
+
     func updatingTiming(start newStart: TimeInterval, end newEnd: TimeInterval) -> SubtitleSegment {
         let normalizedStart = max(0, newStart.isFinite ? newStart : 0)
         let normalizedEnd = max(normalizedStart + 0.1, newEnd.isFinite ? newEnd : 0)

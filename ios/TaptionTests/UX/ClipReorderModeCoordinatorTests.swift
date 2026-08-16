@@ -56,6 +56,303 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
+    @Test func documentPreviewSchedulerKeepsOnlyNewestOrderUntilDisplayConsumption() {
+        let clips = (0..<3).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let refreshCoordinator = SceneDisplayRefreshCoordinator(
+            sceneID: .init(rawValue: "clip-reorder-scheduler-test")
+        )
+        let scheduler = ClipReorderDocumentPreviewScheduler(
+            refreshCoordinator: refreshCoordinator
+        )
+        let coordinator = ClipReorderModeCoordinator(
+            documentPreviewScheduler: scheduler
+        )
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_1"
+        ))
+        var consumed: [Int] = []
+        coordinator.scheduleDocumentPreview { consumed.append(1) }
+        coordinator.scheduleDocumentPreview { consumed.append(2) }
+
+        #expect(consumed.isEmpty)
+        refreshCoordinator.displayLinkTickForTesting()
+        #expect(consumed == [2])
+        #expect(!coordinator.flushScheduledDocumentPreview())
+        coordinator.finish()
+    }
+
+    @Test func targetResolverUsesBinarySlotsAndAdjacentHysteresis() {
+        let centers: [CGFloat] = [50, 150, 300, 520]
+        #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
+            clipIDs: ["a", "b"],
+            framesByClipID: [
+                "a": CGRect(x: 200, y: 0, width: 100, height: 50),
+                "b": CGRect(x: 20, y: 0, width: 100, height: 50)
+            ]
+        ) == [70, 250])
+        #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
+            clipIDs: ["a", "b"],
+            framesByClipID: [
+                "a": CGRect(x: 200, y: 0, width: 100, height: 50)
+            ]
+        ) == nil)
+        #expect(ClipReorderTargetIndexResolver.targetIndex(
+            pointerX: 12,
+            orderedCenters: centers,
+            currentIndex: nil,
+            hysteresis: 8
+        ) == 0)
+        #expect(ClipReorderTargetIndexResolver.targetIndex(
+            pointerX: 224,
+            orderedCenters: centers,
+            currentIndex: 1,
+            hysteresis: 8
+        ) == 1)
+        #expect(ClipReorderTargetIndexResolver.targetIndex(
+            pointerX: 234,
+            orderedCenters: centers,
+            currentIndex: 1,
+            hysteresis: 8
+        ) == 2)
+        #expect(ClipReorderTargetIndexResolver.targetIndex(
+            pointerX: 900,
+            orderedCenters: centers,
+            currentIndex: 2,
+            hysteresis: 8
+        ) == 3)
+    }
+
+    @Test func cachedLayoutPlanMatchesDurableSingleTrackMove() throws {
+        let clips = (0..<5).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let plan = try #require(NLEClipReorderPreviewLayoutPlan(
+            clips: clips,
+            timelineFPS: 30
+        ))
+        let preview = try #require(plan.reorderedClips(
+            orderedClipIDs: ["clip_2", "clip_0", "clip_1", "clip_3", "clip_4"]
+        ))
+        guard case let .success(.moved(durable)) = NLESingleVideoTrackEditor.apply(
+            .moveToIndex(clipID: "clip_2", sameTrackIndex: 0),
+            to: clips,
+            timelineFPS: 30
+        ) else {
+            Issue.record("durable move failed")
+            return
+        }
+
+        #expect(preview == durable.clips)
+    }
+
+    @MainActor
+    @Test func cachedSpeechPlanMatchesGeneralRemapIncludingTimelineGaps() throws {
+        let clips = [
+            Self.clip(
+                id: "a",
+                order: 0,
+                sourceSize: CGSize(width: 16, height: 9),
+                timelineStartFrame: 0
+            ),
+            Self.clip(
+                id: "b",
+                order: 1,
+                sourceSize: CGSize(width: 16, height: 9),
+                timelineStartFrame: 40
+            ),
+            Self.clip(
+                id: "c",
+                order: 2,
+                sourceSize: CGSize(width: 16, height: 9),
+                timelineStartFrame: 80
+            )
+        ]
+        let layoutPlan = try #require(NLEClipReorderPreviewLayoutPlan(
+            clips: clips,
+            timelineFPS: 30
+        ))
+        let updated = try #require(layoutPlan.reorderedClips(
+            orderedClipIDs: ["c", "a", "b"]
+        ))
+        let ranges = [
+            WaveformSpeechRange(start: 0.2, end: 0.5),
+            WaveformSpeechRange(start: 1.05, end: 1.2),
+            WaveformSpeechRange(start: 1.5, end: 1.8),
+            WaveformSpeechRange(start: 2.8, end: 3.1)
+        ]
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        let reference = model.remappedSpeechRangesAfterNLETimelineClipMapping(
+            previousClips: clips,
+            updatedClips: updated,
+            from: ranges
+        ).ranges
+        let speechPlan = try #require(NLEClipReorderSpeechPreviewPlan(
+            previousClips: clips,
+            ranges: ranges,
+            fps: 30
+        ))
+
+        #expect(speechPlan.recomputedRanges(updatedClips: updated) == reference)
+    }
+
+    @MainActor
+    @Test func threeHundredClipSynchronousMovePathFits240HzBudget() throws {
+        let clips = (0..<300).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let refreshCoordinator = SceneDisplayRefreshCoordinator(
+            sceneID: .init(rawValue: "clip-reorder-240hz-test")
+        )
+        let coordinator = ClipReorderModeCoordinator(
+            documentPreviewScheduler: ClipReorderDocumentPreviewScheduler(
+                refreshCoordinator: refreshCoordinator
+            )
+        )
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_150"
+        ))
+        let coldStartedAt = ProcessInfo.processInfo.systemUptime
+        _ = try #require(coordinator.move(clipID: "clip_150", to: 0))
+        coordinator.scheduleDocumentPreview {}
+        let coldMilliseconds = (
+            ProcessInfo.processInfo.systemUptime - coldStartedAt
+        ) * 1_000
+        #expect(coldMilliseconds <= 4.167)
+        // Keep the first lease pending so the measured region matches multiple
+        // input samples delivered before one display refresh. Whole-document
+        // preview work is deliberately not consumed inside this path.
+        var samples: [Double] = []
+        samples.reserveCapacity(240)
+        for index in 0..<240 {
+            let target = index.isMultiple(of: 2) ? 299 : 0
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            let order = coordinator.move(clipID: "clip_150", to: target)
+            coordinator.scheduleDocumentPreview {}
+            samples.append(
+                (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+            )
+            _ = try #require(order)
+        }
+        coordinator.cancelScheduledDocumentPreview()
+        let sorted = samples.sorted()
+        let p95Index = min(
+            sorted.count - 1,
+            max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
+        )
+        print(
+            "clip_reorder_input_240hz"
+                + " cold_ms=\(coldMilliseconds)"
+                + " p50_ms=\(sorted[sorted.count / 2])"
+                + " p95_ms=\(sorted[p95Index])"
+                + " max_ms=\(sorted.last ?? 0)"
+        )
+        #expect(sorted[p95Index] <= 4.167)
+    }
+
+    @MainActor
+    @Test func coalescedDocumentPreviewFitsOneHundredTwentyHertzDisplayBudget() throws {
+        let clipCount = 300
+        let clips = (0..<clipCount).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let subtitles = (0..<1_000).map { cueIndex -> SubtitleSegment in
+            let clipIndex = cueIndex % clipCount
+            let localSlot = cueIndex / clipCount
+            let startFrame = clipIndex * 30 + 2 + localSlot * 6
+            return SubtitleSegment(
+                index: cueIndex + 1,
+                start: Double(startFrame) / 30,
+                end: Double(startFrame + 3) / 30,
+                text: "\(clipIndex):\(localSlot)"
+            )
+        }
+        .sorted { $0.start < $1.start }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.subtitles = subtitles
+        model.waveformSpeechRanges = subtitles.map {
+            WaveformSpeechRange(start: $0.start, end: $0.end)
+        }
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+        let refreshCoordinator = SceneDisplayRefreshCoordinator(
+            sceneID: .init(rawValue: "clip-reorder-display-test")
+        )
+        let scheduler = ClipReorderDocumentPreviewScheduler(
+            refreshCoordinator: refreshCoordinator
+        )
+        let forward = clips.map(\.id)
+        let reverse = forward.reversed()
+        let orders = [Array(reverse), forward]
+
+        for index in 0..<4 {
+            scheduler.schedule {
+                #expect(model.previewNLEClipReorder(
+                    from: snapshot,
+                    orderedClipIDs: orders[index % orders.count],
+                    activeClipID: "clip_150"
+                ))
+            }
+            refreshCoordinator.displayLinkTickForTesting()
+        }
+        var samples: [Double] = []
+        samples.reserveCapacity(60)
+        for index in 0..<60 {
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            var didPreview = false
+            scheduler.schedule {
+                didPreview = model.previewNLEClipReorder(
+                    from: snapshot,
+                    orderedClipIDs: orders[index % orders.count],
+                    activeClipID: "clip_150"
+                )
+            }
+            refreshCoordinator.displayLinkTickForTesting()
+            samples.append(
+                (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+            )
+            #expect(didPreview)
+        }
+        let sorted = samples.sorted()
+        let p95Index = min(
+            sorted.count - 1,
+            max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
+        )
+        print(
+            "clip_reorder_display_preview_120hz"
+                + " p50_ms=\(sorted[sorted.count / 2])"
+                + " p95_ms=\(sorted[p95Index])"
+                + " max_ms=\(sorted.last ?? 0)"
+        )
+        #expect(sorted[p95Index] <= 8.333)
+    }
+
+    @MainActor
     @Test func oneClipDuplicateIdentifiersAndDuplicateBeginFailClosed() {
         let onlyClip = Self.clip(id: "only", order: 0, sourceSize: .init(width: 16, height: 9))
         let coordinator = ClipReorderModeCoordinator()
@@ -307,9 +604,10 @@ struct ClipReorderModeCoordinatorTests {
         sourceSize: CGSize,
         timelineTrackType: String = "video",
         timelineTrackID: String = "video_track_0",
-        timelineTrackOrder: Int = 0
+        timelineTrackOrder: Int = 0,
+        timelineStartFrame: Int? = nil
     ) -> AISSProjectMappedClip {
-        let start = order * 30
+        let start = timelineStartFrame ?? order * 30
         return AISSProjectMappedClip(
             id: id,
             timelineTrackID: timelineTrackID,

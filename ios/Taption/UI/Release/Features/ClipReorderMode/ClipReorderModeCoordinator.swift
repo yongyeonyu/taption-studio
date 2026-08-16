@@ -93,6 +93,65 @@ struct ClipReorderModePresentation: Equatable {
     let revision: Int
 }
 
+/// Coalesces the potentially whole-document clip/subtitle preview to the
+/// scene's display cadence. The thumbnail permutation itself is still
+/// published synchronously by `ClipReorderModeCoordinator.move`, so a 240 Hz
+/// pointer stream never waits for subtitle remapping or player work. At most
+/// the newest order is consumed on a 120 Hz display tick.
+@MainActor
+final class ClipReorderDocumentPreviewScheduler: SceneDisplayRefreshClient {
+    private var refreshCoordinator: SceneDisplayRefreshCoordinator?
+    private var hasRefreshLease = false
+    private var pendingApply: (() -> Void)?
+
+    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
+        self.refreshCoordinator = refreshCoordinator
+    }
+
+    func schedule(_ apply: @escaping () -> Void) {
+        pendingApply = apply
+        guard !hasRefreshLease else { return }
+        let coordinator = refreshCoordinator
+            ?? SceneDisplayRefreshCoordinatorRegistry.shared.coordinator(
+                for: .current
+            )
+        refreshCoordinator = coordinator
+        coordinator.acquireContinuousLease(
+            reason: .timelineDragPreview,
+            client: self
+        )
+        hasRefreshLease = true
+    }
+
+    @discardableResult
+    func flush() -> Bool {
+        guard let apply = pendingApply else {
+            stop()
+            return false
+        }
+        pendingApply = nil
+        stop()
+        apply()
+        return true
+    }
+
+    func cancel() {
+        pendingApply = nil
+        stop()
+    }
+
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
+        _ = tick
+        _ = flush()
+    }
+
+    private func stop() {
+        guard hasRefreshLease else { return }
+        refreshCoordinator?.releaseLease(self)
+        hasRefreshLease = false
+    }
+}
+
 @MainActor
 final class ClipReorderModeCoordinator: ObservableObject {
     @Published private(set) var presentation: ClipReorderModePresentation = .idle
@@ -102,6 +161,14 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private(set) var expectedSubtitleSourceRevision: Int?
     private var policySnapshot: NLEClipReorderModeEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
+    private let documentPreviewScheduler: ClipReorderDocumentPreviewScheduler
+
+    init(
+        documentPreviewScheduler: ClipReorderDocumentPreviewScheduler? = nil
+    ) {
+        self.documentPreviewScheduler = documentPreviewScheduler
+            ?? ClipReorderDocumentPreviewScheduler()
+    }
 
     @discardableResult
     func begin(
@@ -240,7 +307,22 @@ final class ClipReorderModeCoordinator: ObservableObject {
         )
     }
 
+    func scheduleDocumentPreview(_ apply: @escaping () -> Void) {
+        guard presentation.isActive else { return }
+        documentPreviewScheduler.schedule(apply)
+    }
+
+    @discardableResult
+    func flushScheduledDocumentPreview() -> Bool {
+        documentPreviewScheduler.flush()
+    }
+
+    func cancelScheduledDocumentPreview() {
+        documentPreviewScheduler.cancel()
+    }
+
     func finish() {
+        documentPreviewScheduler.cancel()
         documentSnapshot = nil
         expectedTimelineSignature = nil
         expectedSubtitleSourceRevision = nil

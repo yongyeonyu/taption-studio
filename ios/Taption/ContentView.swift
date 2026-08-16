@@ -33,6 +33,7 @@ struct ContentView: View {
 
     private func cancelNLEClipReorderModeIfNeeded() {
         guard clipReorderModeCoordinator.presentation.isActive else { return }
+        clipReorderModeCoordinator.cancelScheduledDocumentPreview()
         if let snapshot = clipReorderModeCoordinator.documentSnapshot,
            snapshot.documentIdentity == model.nleClipReorderDocumentIdentity() {
             if clipReorderModeCoordinator.hasDocumentConflict(
@@ -53,6 +54,44 @@ struct ContentView: View {
         }
         clipReorderModeCoordinator.finish()
         model.endNLEClipReorderPreviewSession()
+    }
+
+    /// Runs at most once per display refresh. The immediate input callback has
+    /// already published the latest thumbnail permutation; this stage carries
+    /// that newest order into clips, subtitles and waveform state without
+    /// allowing a 240 Hz pointer stream to queue whole-document remaps.
+    private func applyScheduledNLEClipReorderPreview(
+        orderedClipIDs: [String],
+        activeClipID: String
+    ) {
+        guard clipReorderModeCoordinator.presentation.isActive,
+              let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+            return
+        }
+        guard !clipReorderModeCoordinator.hasDocumentConflict(
+            currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+            timelineSignature: Self.nleClipReorderTimelineSignature(
+                for: model.nleTimelineClips
+            ),
+            subtitleSourceRevision: model.subtitleSourceRevision
+        ) else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        guard model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: orderedClipIDs,
+            activeClipID: activeClipID
+        ) else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        clipReorderModeCoordinator.recordExpectedTimelineSignature(
+            Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
+        )
+        clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+            model.subtitleSourceRevision
+        )
     }
 
     private func refreshNLEClipReorderThumbnailsIfNeeded() {
@@ -1195,47 +1234,31 @@ struct ContentView: View {
                     clipReorderModeCoordinator.recordExpectedTimelineSignature(
                         Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
                     )
-                    model.beginNLEClipReorderPreviewSession()
+                    if let snapshot = clipReorderModeCoordinator.documentSnapshot {
+                        model.beginNLEClipReorderPreviewSession(from: snapshot)
+                    }
                 }
             },
             onSelectNLEClipReorderThumbnail: { clipID in
                 _ = clipReorderModeCoordinator.select(clipID: clipID)
             },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
-                refreshNLEClipReorderThumbnailsIfNeeded()
-                guard !clipReorderModeCoordinator.hasDocumentConflict(
-                    currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
-                    timelineSignature: Self.nleClipReorderTimelineSignature(
-                        for: model.nleTimelineClips
-                    ),
-                    subtitleSourceRevision: model.subtitleSourceRevision
-                ) else {
-                    cancelNLEClipReorderModeIfNeeded()
-                    return
-                }
                 guard let orderedClipIDs = clipReorderModeCoordinator.move(
                     clipID: clipID,
                     to: targetIndex
-                ), let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+                ) else {
                     return
                 }
-                let didPreview = model.previewNLEClipReorder(
-                    from: snapshot,
-                    orderedClipIDs: orderedClipIDs,
-                    activeClipID: clipID
-                )
-                guard didPreview else {
-                    cancelNLEClipReorderModeIfNeeded()
-                    return
+                clipReorderModeCoordinator.scheduleDocumentPreview {
+                    applyScheduledNLEClipReorderPreview(
+                        orderedClipIDs: orderedClipIDs,
+                        activeClipID: clipID
+                    )
                 }
-                clipReorderModeCoordinator.recordExpectedTimelineSignature(
-                    Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
-                )
-                clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
-                    model.subtitleSourceRevision
-                )
             },
             onEndNLEClipReorderThumbnailDrag: {
+                clipReorderModeCoordinator.flushScheduledDocumentPreview()
+                guard clipReorderModeCoordinator.presentation.isActive else { return }
                 clipReorderModeCoordinator.endDrag()
                 if let snapshot = clipReorderModeCoordinator.documentSnapshot {
                     model.settleNLEClipReorderPreview(from: snapshot)
@@ -1245,6 +1268,7 @@ struct ContentView: View {
                 cancelNLEClipReorderModeIfNeeded()
             },
             onConfirmNLEClipReorderMode: {
+                clipReorderModeCoordinator.flushScheduledDocumentPreview()
                 guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
                     clipReorderModeCoordinator.finish()
                     return

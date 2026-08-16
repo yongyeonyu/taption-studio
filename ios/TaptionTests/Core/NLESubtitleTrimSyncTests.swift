@@ -301,27 +301,40 @@ struct NLESubtitleTrimSyncTests {
         }
         .sorted { $0.start < $1.start }
 
+        let reference = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous,
+            updatedClips: updated,
+            subtitles: subtitles,
+            fps: fps
+        )
+        let previewPlan = try! #require(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: previous,
+            subtitles: subtitles,
+            fps: fps
+        ))
         var result: [SubtitleSegment] = []
         var samplesMS: [Double] = []
-        for _ in 0..<12 {
+        for _ in 0..<120 {
             let started = ProcessInfo.processInfo.systemUptime
-            result = NLESubtitleTrimSync.recomputedSubtitles(
-                previousClips: previous,
-                updatedClips: updated,
-                subtitles: subtitles,
-                fps: fps
-            )
+            result = previewPlan.recomputedSubtitles(updatedClips: updated) ?? []
             samplesMS.append(
                 (ProcessInfo.processInfo.systemUptime - started) * 1_000
             )
         }
         let sortedSamples = samplesMS.sorted()
+        let p95Index = min(
+            sortedSamples.count - 1,
+            max(0, Int(ceil(Double(sortedSamples.count) * 0.95)) - 1)
+        )
         print(
-            "NLESubtitleTrimSyncTests.thirtyMinuteThousandSubtitleReorder"
+            "NLESubtitleTrimSyncTests.thirtyMinuteThousandSubtitleReorderPreviewPlan"
                 + " p50_ms=\(sortedSamples[sortedSamples.count / 2])"
-                + " p95_ms=\(sortedSamples.last ?? 0)"
+                + " p95_ms=\(sortedSamples[p95Index])"
+                + " max_ms=\(sortedSamples.last ?? 0)"
         )
 
+        #expect(result == reference)
+        #expect(sortedSamples[p95Index] <= 4.167)
         #expect(result.count == 1_000)
         #expect(Set(result.map(\.id)) == Set(subtitles.map(\.id)))
         for segment in result {
@@ -333,6 +346,36 @@ struct NLESubtitleTrimSyncTests {
             #expect(abs(segment.start - t(expectedStartFrame)) < 0.001)
             #expect(abs(segment.end - t(expectedStartFrame + 10)) < 0.001)
         }
+    }
+
+    @Test func cachedReorderPlanKeepsSplitPieceIdentityStableAcrossPreviews() throws {
+        let previous = [
+            clip("A", tl: 0, src: 0, frames: 100, sourceMediaFrameCount: 200),
+            clip("B", tl: 100, src: 100, frames: 100, sourceMediaFrameCount: 200)
+        ]
+        let updated = [
+            clip("B", tl: 0, src: 100, frames: 100, sourceMediaFrameCount: 200),
+            clip("A", tl: 100, src: 0, frames: 100, sourceMediaFrameCount: 200)
+        ]
+        let source = SubtitleSegment(
+            index: 1,
+            start: t(90),
+            end: t(110),
+            text: "split"
+        )
+        let plan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: previous,
+            subtitles: [source],
+            fps: fps
+        ))
+
+        let first = try #require(plan.recomputedSubtitles(updatedClips: updated))
+        let second = try #require(plan.recomputedSubtitles(updatedClips: updated))
+
+        #expect(first == second)
+        #expect(first.count == 2)
+        #expect(Set(first.map(\.id)).count == 2)
+        #expect(!first.contains(where: { $0.id == source.id }))
     }
 
     @Test func thirtyMinuteThousandSubtitleTrimUsesStableClipIdentity() {

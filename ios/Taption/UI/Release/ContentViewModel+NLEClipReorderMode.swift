@@ -1,6 +1,405 @@
 import AVFoundation
 import Foundation
 
+/// Immutable slot layout built once when clip-reorder mode begins. The regular
+/// package edit path validates and converts the full document twice, which is
+/// appropriate for a durable command but too expensive for a live preview.
+/// This plan reuses the already validated source clips and changes only order
+/// plus timeline slot bounds; confirm still registers the ordinary document
+/// transaction and Undo snapshot.
+nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
+    private let sourceClips: [AISSProjectMappedClip]
+    private let sourceVideoIDs: [String]
+    private let sourceVideoIDSet: Set<String>
+    private let videoByID: [String: AISSProjectMappedClip]
+    private let slotOrders: [Int]
+    private let slotGaps: [Int]
+    private let firstTimelineStartFrame: Int
+    private let timelineFPS: Double
+    private let containsOnlyVideo: Bool
+
+    init?(clips: [AISSProjectMappedClip], timelineFPS: Double) {
+        let orderedVideo = clips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard orderedVideo.count > 1,
+              Set(clips.map(\.id)).count == clips.count,
+              let first = orderedVideo.first,
+              orderedVideo.allSatisfy({ clip in
+                  clip.timelineTrackID == first.timelineTrackID
+                      && clip.timelineTrackType == first.timelineTrackType
+                      && clip.timelineTrackOrder == first.timelineTrackOrder
+                      && clip.timelineStartFrame >= 0
+                      && clip.timelineEndFrame > clip.timelineStartFrame
+              }),
+              zip(orderedVideo, orderedVideo.dropFirst()).allSatisfy({ pair in
+                  pair.0.timelineEndFrame <= pair.1.timelineStartFrame
+              }) else {
+            return nil
+        }
+        let ids = orderedVideo.map(\.id)
+        sourceClips = clips
+        sourceVideoIDs = ids
+        sourceVideoIDSet = Set(ids)
+        videoByID = Dictionary(uniqueKeysWithValues: orderedVideo.map { ($0.id, $0) })
+        slotOrders = orderedVideo.map(\.order)
+        slotGaps = zip(orderedVideo, orderedVideo.dropFirst()).map { previous, next in
+            max(0, next.timelineStartFrame - previous.timelineEndFrame)
+        }
+        firstTimelineStartFrame = first.timelineStartFrame
+        self.timelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        containsOnlyVideo = clips.allSatisfy(\.isVideoTimelineClip)
+    }
+
+    func reorderedClips(orderedClipIDs: [String]) -> [AISSProjectMappedClip]? {
+        guard orderedClipIDs.count == sourceVideoIDs.count,
+              Set(orderedClipIDs) == sourceVideoIDSet else {
+            return nil
+        }
+        var reordered: [AISSProjectMappedClip] = []
+        reordered.reserveCapacity(orderedClipIDs.count)
+        var cursor = firstTimelineStartFrame
+        for (index, clipID) in orderedClipIDs.enumerated() {
+            guard let clip = videoByID[clipID] else { return nil }
+            let frameCount = max(1, clip.timelineEndFrame - clip.timelineStartFrame)
+            let (endFrame, endOverflow) = cursor.addingReportingOverflow(frameCount)
+            guard !endOverflow else { return nil }
+            let order = slotOrders[index]
+            if clip.order == order,
+               clip.timelineStartFrame == cursor,
+               clip.timelineEndFrame == endFrame {
+                reordered.append(clip)
+            } else {
+                reordered.append(Self.remapping(
+                    clip,
+                    order: order,
+                    timelineStartFrame: cursor,
+                    timelineEndFrame: endFrame,
+                    timelineFPS: timelineFPS
+                ))
+            }
+            cursor = endFrame
+            if slotGaps.indices.contains(index) {
+                let (nextCursor, gapOverflow) = cursor.addingReportingOverflow(slotGaps[index])
+                guard !gapOverflow else { return nil }
+                cursor = nextCursor
+            }
+        }
+        guard !containsOnlyVideo else { return reordered }
+
+        let replacements = Dictionary(uniqueKeysWithValues: reordered.map { ($0.id, $0) })
+        return sourceClips.map { clip in
+            clip.isVideoTimelineClip ? (replacements[clip.id] ?? clip) : clip
+        }.sorted(by: Self.canonicalTimelineOrder)
+    }
+
+    private static func remapping(
+        _ clip: AISSProjectMappedClip,
+        order: Int,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        timelineFPS: Double
+    ) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: clip.id,
+            timelineTrackID: clip.timelineTrackID,
+            timelineTrackType: clip.timelineTrackType,
+            timelineTrackOrder: clip.timelineTrackOrder,
+            order: order,
+            kind: clip.kind,
+            sourceURL: clip.sourceURL,
+            displayName: clip.displayName,
+            timelineStartFrame: timelineStartFrame,
+            timelineEndFrame: timelineEndFrame,
+            timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: timelineFPS),
+            timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: timelineFPS),
+            sourceFrameCount: clip.sourceFrameCount,
+            sourceDuration: clip.sourceDuration,
+            sourceStartFrame: clip.sourceStartFrame,
+            sourceEndFrame: clip.sourceEndFrame,
+            sourceStart: clip.sourceStart,
+            sourceEnd: clip.sourceEnd,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            sourceMediaDuration: clip.sourceMediaDuration,
+            fps: clip.fps,
+            sourceSize: clip.sourceSize,
+            sourceInstanceID: clip.sourceInstanceID
+        )
+    }
+
+    private static func canonicalTimelineOrder(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        if lhs.timelineTrackOrder != rhs.timelineTrackOrder {
+            return lhs.timelineTrackOrder < rhs.timelineTrackOrder
+        }
+        if lhs.timelineTrackType != rhs.timelineTrackType {
+            return lhs.timelineTrackType < rhs.timelineTrackType
+        }
+        if lhs.timelineStartFrame != rhs.timelineStartFrame {
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
+        if lhs.timelineEndFrame != rhs.timelineEndFrame {
+            return lhs.timelineEndFrame < rhs.timelineEndFrame
+        }
+        return lhs.id < rhs.id
+    }
+}
+
+/// Frame-native VAD ownership prepared once for a pure clip reorder. The
+/// general speech-range remapper supports trim, delete and topology changes,
+/// but its range-by-clip scan is unnecessary while IDs and source bounds stay
+/// fixed. This plan reduces every display preview to two ordered linear passes:
+/// clip-owned range placement and preservation of still-uncovered gap ranges.
+nonisolated struct NLEClipReorderSpeechPreviewPlan: Sendable {
+    private struct FrameRange: Sendable {
+        var start: Int
+        var end: Int
+    }
+
+    private struct OwnedPiece: Sendable {
+        let localStartFrame: Int
+        let localEndFrame: Int
+    }
+
+    private let previousClipsByID: [String: AISSProjectMappedClip]
+    private let previousClipCount: Int
+    private let ownedPiecesByClipID: [String: [OwnedPiece]]
+    private let ownedPieceCount: Int
+    private let gapRanges: [FrameRange]
+    private let frameRateNumerator: Double
+    private let frameRateDenominator: Double
+
+    init?(
+        previousClips: [AISSProjectMappedClip],
+        ranges: [WaveformSpeechRange],
+        fps: Double
+    ) {
+        let rate = FrameTimeQuantizer.rate(for: fps)
+        let numerator = Double(rate.numerator)
+        let denominator = Double(rate.denominator)
+        frameRateNumerator = numerator
+        frameRateDenominator = denominator
+        previousClipCount = previousClips.count
+        let clipsByID = Dictionary(
+            previousClips.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard clipsByID.count == previousClips.count else { return nil }
+        previousClipsByID = clipsByID
+
+        let orderedClips = previousClips.sorted { lhs, rhs in
+            if lhs.timelineStartFrame != rhs.timelineStartFrame {
+                return lhs.timelineStartFrame < rhs.timelineStartFrame
+            }
+            return lhs.timelineEndFrame < rhs.timelineEndFrame
+        }
+        guard let first = orderedClips.first,
+              orderedClips.allSatisfy({ clip in
+                  clip.timelineTrackID == first.timelineTrackID
+                      && clip.timelineTrackType == first.timelineTrackType
+                      && clip.timelineTrackOrder == first.timelineTrackOrder
+                      && clip.timelineEndFrame > clip.timelineStartFrame
+              }),
+              zip(orderedClips, orderedClips.dropFirst()).allSatisfy({ pair in
+                  pair.0.timelineEndFrame <= pair.1.timelineStartFrame
+              }) else {
+            return nil
+        }
+
+        @inline(__always)
+        func frame(for time: TimeInterval) -> Int {
+            guard time.isFinite, time > 0 else { return 0 }
+            return Int(
+                (time * numerator / denominator)
+                    .rounded(.toNearestOrAwayFromZero)
+            )
+        }
+
+        var normalizedRanges = ranges.map { range in
+            let start = frame(for: range.start)
+            return FrameRange(
+                start: start,
+                end: max(start + 1, frame(for: range.end))
+            )
+        }.sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            return lhs.end < rhs.end
+        }
+        if normalizedRanges.count > 1 {
+            var merged: [FrameRange] = []
+            merged.reserveCapacity(normalizedRanges.count)
+            for range in normalizedRanges {
+                if let lastIndex = merged.indices.last,
+                   range.start <= merged[lastIndex].end {
+                    merged[lastIndex].end = max(merged[lastIndex].end, range.end)
+                } else {
+                    merged.append(range)
+                }
+            }
+            normalizedRanges = merged
+        }
+
+        var owned: [String: [OwnedPiece]] = [:]
+        var gaps: [FrameRange] = []
+        var clipCursor = 0
+        for range in normalizedRanges {
+            while clipCursor < orderedClips.count,
+                  orderedClips[clipCursor].timelineEndFrame <= range.start {
+                clipCursor += 1
+            }
+            var cursor = range.start
+            var clipIndex = clipCursor
+            while clipIndex < orderedClips.count {
+                let clip = orderedClips[clipIndex]
+                guard clip.timelineStartFrame < range.end else { break }
+                let overlapStart = max(cursor, clip.timelineStartFrame)
+                let overlapEnd = min(range.end, clip.timelineEndFrame)
+                if clip.timelineStartFrame > cursor {
+                    gaps.append(FrameRange(
+                        start: cursor,
+                        end: min(range.end, clip.timelineStartFrame)
+                    ))
+                }
+                if overlapEnd > overlapStart {
+                    owned[clip.id, default: []].append(OwnedPiece(
+                        localStartFrame: overlapStart - clip.timelineStartFrame,
+                        localEndFrame: overlapEnd - clip.timelineStartFrame
+                    ))
+                    cursor = max(cursor, overlapEnd)
+                }
+                guard cursor < range.end else { break }
+                clipIndex += 1
+            }
+            if cursor < range.end {
+                gaps.append(FrameRange(start: cursor, end: range.end))
+            }
+        }
+        ownedPiecesByClipID = owned
+        ownedPieceCount = owned.values.reduce(into: 0) { count, pieces in
+            count += pieces.count
+        }
+        gapRanges = gaps
+    }
+
+    func recomputedRanges(
+        updatedClips: [AISSProjectMappedClip]
+    ) -> [WaveformSpeechRange]? {
+        guard updatedClips.count == previousClipCount else { return nil }
+        let updatedByID = Dictionary(
+            updatedClips.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard updatedByID.count == previousClipsByID.count,
+              updatedByID.allSatisfy({ clipID, updated in
+                  guard let previous = previousClipsByID[clipID] else { return false }
+                  return previous.sourceStartFrame == updated.sourceStartFrame
+                      && previous.sourceEndFrame == updated.sourceEndFrame
+                      && previous.sourceInstanceID == updated.sourceInstanceID
+                      && previous.sourceURL == updated.sourceURL
+              }) else {
+            return nil
+        }
+        let isTimelineOrdered = updatedClips.indices.dropFirst().allSatisfy { index in
+            updatedClips[index - 1].timelineStartFrame
+                <= updatedClips[index].timelineStartFrame
+        }
+        let orderedClips = isTimelineOrdered
+            ? updatedClips
+            : updatedClips.sorted { lhs, rhs in
+                if lhs.timelineStartFrame != rhs.timelineStartFrame {
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.timelineEndFrame < rhs.timelineEndFrame
+            }
+        guard let first = orderedClips.first,
+              orderedClips.allSatisfy({ clip in
+                  clip.timelineTrackID == first.timelineTrackID
+                      && clip.timelineTrackType == first.timelineTrackType
+                      && clip.timelineTrackOrder == first.timelineTrackOrder
+              }),
+              zip(orderedClips, orderedClips.dropFirst()).allSatisfy({ pair in
+                  pair.0.timelineEndFrame <= pair.1.timelineStartFrame
+              }) else {
+            return nil
+        }
+
+        var ownedRanges: [FrameRange] = []
+        ownedRanges.reserveCapacity(ownedPieceCount)
+        for clip in orderedClips {
+            guard let pieces = ownedPiecesByClipID[clip.id] else { continue }
+            for piece in pieces {
+                ownedRanges.append(FrameRange(
+                    start: clip.timelineStartFrame + piece.localStartFrame,
+                    end: clip.timelineStartFrame + piece.localEndFrame
+                ))
+            }
+        }
+
+        var retainedGaps: [FrameRange] = []
+        retainedGaps.reserveCapacity(gapRanges.count)
+        var coverageCursor = 0
+        for gap in gapRanges {
+            while coverageCursor < orderedClips.count,
+                  orderedClips[coverageCursor].timelineEndFrame <= gap.start {
+                coverageCursor += 1
+            }
+            var cursor = gap.start
+            var clipIndex = coverageCursor
+            while clipIndex < orderedClips.count {
+                let clip = orderedClips[clipIndex]
+                guard clip.timelineStartFrame < gap.end else { break }
+                if clip.timelineStartFrame > cursor {
+                    retainedGaps.append(FrameRange(
+                        start: cursor,
+                        end: min(gap.end, clip.timelineStartFrame)
+                    ))
+                }
+                cursor = max(cursor, clip.timelineEndFrame)
+                guard cursor < gap.end else { break }
+                clipIndex += 1
+            }
+            if cursor < gap.end {
+                retainedGaps.append(FrameRange(start: cursor, end: gap.end))
+            }
+        }
+
+        var orderedRanges: [FrameRange] = []
+        orderedRanges.reserveCapacity(ownedRanges.count + retainedGaps.count)
+        var ownedIndex = 0
+        var gapIndex = 0
+        while ownedIndex < ownedRanges.count, gapIndex < retainedGaps.count {
+            if ownedRanges[ownedIndex].start <= retainedGaps[gapIndex].start {
+                orderedRanges.append(ownedRanges[ownedIndex])
+                ownedIndex += 1
+            } else {
+                orderedRanges.append(retainedGaps[gapIndex])
+                gapIndex += 1
+            }
+        }
+        orderedRanges.append(contentsOf: ownedRanges[ownedIndex...])
+        orderedRanges.append(contentsOf: retainedGaps[gapIndex...])
+
+        var merged: [FrameRange] = []
+        merged.reserveCapacity(orderedRanges.count)
+        for range in orderedRanges where range.end > range.start {
+            if let lastIndex = merged.indices.last,
+               range.start <= merged[lastIndex].end {
+                merged[lastIndex].end = max(merged[lastIndex].end, range.end)
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged.map { range in
+            WaveformSpeechRange(
+                start: Double(range.start) * frameRateDenominator / frameRateNumerator,
+                end: Double(range.end) * frameRateDenominator / frameRateNumerator
+            )
+        }
+    }
+}
+
 extension ContentViewModel {
     func makeNLEClipReorderDocumentSnapshot() -> ClipReorderDocumentSnapshot {
         ClipReorderDocumentSnapshot(
@@ -39,12 +438,44 @@ extension ContentViewModel {
         )
     }
 
-    func beginNLEClipReorderPreviewSession() {
+    func beginNLEClipReorderPreviewSession(
+        from snapshot: ClipReorderDocumentSnapshot? = nil
+    ) {
         isNLEClipReorderPreviewSessionActive = true
-        nleClipReorderPreviewPlayerRebuildTask?.cancel()
-        nleClipReorderPreviewPlayerRebuildTask = nil
-        nleClipReorderPreviewPendingFocusFrame = nil
-        nleClipReorderPreviewLastPlayerRebuildUptime = 0
+        nleClipReorderPreviewLayoutPlan = snapshot.flatMap {
+            NLEClipReorderPreviewLayoutPlan(
+                clips: $0.timeline.nleTimelineClips,
+                timelineFPS: $0.timeline.nleTimelinePrimaryFPS
+            )
+        }
+        nleClipReorderSubtitlePreviewPlan = snapshot.flatMap { snapshot in
+            let sourceSubtitles: [SubtitleSegment]
+            switch snapshot.subtitleAuthority {
+            case .visibleTimeline:
+                sourceSubtitles = snapshot.subtitles
+            case .sourceStructure:
+                guard let projected = sourceStructuredSubtitlesForNLEClipReorder(
+                    clips: snapshot.timeline.nleTimelineClips,
+                    timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS,
+                    fallbackSubtitles: snapshot.subtitles
+                ) else {
+                    return nil
+                }
+                sourceSubtitles = projected
+            }
+            return NLESubtitleTrimSync.ClipReorderPlan(
+                previousClips: snapshot.timeline.nleTimelineClips,
+                subtitles: sourceSubtitles,
+                fps: snapshot.timeline.nleTimelinePrimaryFPS
+            )
+        }
+        nleClipReorderSpeechPreviewPlan = snapshot.flatMap {
+            NLEClipReorderSpeechPreviewPlan(
+                previousClips: $0.timeline.nleTimelineClips,
+                ranges: $0.timeline.waveformSpeechRanges,
+                fps: $0.timeline.nleTimelinePrimaryFPS
+            )
+        }
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = nil
     }
@@ -52,10 +483,9 @@ extension ContentViewModel {
     func endNLEClipReorderPreviewSession() {
         guard isNLEClipReorderPreviewSessionActive else { return }
         isNLEClipReorderPreviewSessionActive = false
-        nleClipReorderPreviewPlayerRebuildTask?.cancel()
-        nleClipReorderPreviewPlayerRebuildTask = nil
-        nleClipReorderPreviewPendingFocusFrame = nil
-        nleClipReorderPreviewLastPlayerRebuildUptime = 0
+        nleClipReorderPreviewLayoutPlan = nil
+        nleClipReorderSubtitlePreviewPlan = nil
+        nleClipReorderSpeechPreviewPlan = nil
         scheduleAutosaveBackupIfNeeded()
     }
 
@@ -75,25 +505,37 @@ extension ContentViewModel {
         orderedClipIDs: [String],
         activeClipID: String?
     ) -> Bool {
-        guard let reordered = nleClipsMovedForPreview(
+        let reordered = nleClipReorderPreviewLayoutPlan?.reorderedClips(
+            orderedClipIDs: orderedClipIDs
+        ) ?? nleClipsMovedForPreview(
             nleTimelineClips,
             orderedClipIDs: orderedClipIDs,
             activeClipID: activeClipID,
             timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS
-        ) else {
+        )
+        guard let reordered else {
             return false
         }
         let reorderedSubtitles: [SubtitleSegment]
         switch snapshot.subtitleAuthority {
         case .sourceStructure:
-            guard let projectedSubtitles = sourceStructuredSubtitlesForNLEClipReorder(
-                clips: reordered,
-                timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS,
-                fallbackSubtitles: snapshot.subtitles
-            ) else {
-                return false
+            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
+                guard let plannedSubtitles = previewPlan.recomputedSubtitles(
+                    updatedClips: reordered
+                ) else {
+                    return false
+                }
+                reorderedSubtitles = plannedSubtitles
+            } else {
+                guard let projectedSubtitles = sourceStructuredSubtitlesForNLEClipReorder(
+                    clips: reordered,
+                    timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS,
+                    fallbackSubtitles: snapshot.subtitles
+                ) else {
+                    return false
+                }
+                reorderedSubtitles = projectedSubtitles
             }
-            reorderedSubtitles = projectedSubtitles
         case .visibleTimeline:
             // A newly saved project can carry the source-structure marker but
             // no source domain assets. That document's frame sidecar remains
@@ -105,22 +547,31 @@ extension ContentViewModel {
             ) else {
                 return false
             }
-            reorderedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
-                previousClips: snapshot.timeline.nleTimelineClips,
-                updatedClips: reordered,
-                subtitles: snapshot.subtitles,
-                fps: snapshot.timeline.nleTimelinePrimaryFPS
-            )
+            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
+                guard let plannedSubtitles = previewPlan.recomputedSubtitles(
+                    updatedClips: reordered
+                ) else {
+                    return false
+                }
+                reorderedSubtitles = plannedSubtitles
+            } else {
+                reorderedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
+                    previousClips: snapshot.timeline.nleTimelineClips,
+                    updatedClips: reordered,
+                    subtitles: snapshot.subtitles,
+                    fps: snapshot.timeline.nleTimelinePrimaryFPS
+                )
+            }
         }
-        let currentClips = nleTimelineClips
-        reconcileNLERuntimeAssets(previousClips: currentClips, updatedClips: reordered)
         nleTimelineClips = reordered
-        let speechRemap = remappedSpeechRangesAfterNLETimelineClipMapping(
+        let reorderedSpeechRanges = nleClipReorderSpeechPreviewPlan?.recomputedRanges(
+            updatedClips: reordered
+        ) ?? remappedSpeechRangesAfterNLETimelineClipMapping(
             previousClips: snapshot.timeline.nleTimelineClips,
             updatedClips: reordered,
             from: snapshot.timeline.waveformSpeechRanges
-        )
-        waveformSpeechRanges = speechRemap.ranges
+        ).ranges
+        waveformSpeechRanges = reorderedSpeechRanges
         resetWaveformSpeechRegionDisplayProgress()
         waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
             ? .idle
@@ -130,17 +581,16 @@ extension ContentViewModel {
                 detectorLabel: "Reused VAD"
             )
         subtitles = reorderedSubtitles
-        if let activeClipID, reordered.contains(where: { $0.id == activeClipID }) {
+        if let activeClipID,
+           selectedNLEClipID != activeClipID,
+           reordered.contains(where: { $0.id == activeClipID }) {
             selectedNLEClipID = activeClipID
         }
-        scheduleNLEClipReorderLivePlayerPreview(focusFrame: snapshot.playheadFrame)
         return true
     }
 
-    /// Each drag sample moves exactly one active clip from the currently
-    /// visible order. Subtitle and speech remapping still use the immutable
-    /// entry snapshot below, avoiding cumulative frame rounding while keeping
-    /// the hot path to one package edit instead of rebuilding every prefix.
+    /// Compatibility fallback for callers that did not begin a cached preview
+    /// session. Shipping drag previews use `NLEClipReorderPreviewLayoutPlan`.
     private func nleClipsMovedForPreview(
         _ sourceClips: [AISSProjectMappedClip],
         orderedClipIDs: [String],
@@ -176,9 +626,6 @@ extension ContentViewModel {
     }
 
     func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) {
-        nleClipReorderPreviewPlayerRebuildTask?.cancel()
-        nleClipReorderPreviewPlayerRebuildTask = nil
-        nleClipReorderPreviewPendingFocusFrame = nil
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else { return }
         publishNLEClipReorderPresentation(
             focusFrame: snapshot.playheadFrame,
@@ -187,9 +634,6 @@ extension ContentViewModel {
     }
 
     func cancelNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) {
-        nleClipReorderPreviewPlayerRebuildTask?.cancel()
-        nleClipReorderPreviewPlayerRebuildTask = nil
-        nleClipReorderPreviewPendingFocusFrame = nil
         let previousClips = nleTimelineClips
         nleTimelinePrimaryFPS = snapshot.timeline.nleTimelinePrimaryFPS
         reconcileNLERuntimeAssets(
@@ -226,10 +670,6 @@ extension ContentViewModel {
     func cancelNLEClipReorderPreservingConcurrentChanges(
         from snapshot: ClipReorderDocumentSnapshot
     ) -> Bool {
-        nleClipReorderPreviewPlayerRebuildTask?.cancel()
-        nleClipReorderPreviewPlayerRebuildTask = nil
-        nleClipReorderPreviewPendingFocusFrame = nil
-
         if snapshot.subtitleAuthority == .visibleTimeline,
            !nleClipReorderVisibleTimelineAuthorityIsStillValid(
                for: snapshot.timeline.nleTimelineClips
@@ -336,9 +776,6 @@ extension ContentViewModel {
 
     @discardableResult
     func confirmNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) -> Bool {
-        nleClipReorderPreviewPlayerRebuildTask?.cancel()
-        nleClipReorderPreviewPlayerRebuildTask = nil
-        nleClipReorderPreviewPendingFocusFrame = nil
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
             return true
         }
@@ -626,46 +1063,6 @@ extension ContentViewModel {
             return
         }
         _ = reprojectSourceSubtitles(reason: reason)
-    }
-
-    private func scheduleNLEClipReorderLivePlayerPreview(focusFrame: Int) {
-        nleClipReorderPreviewPendingFocusFrame = focusFrame
-        guard nleClipReorderPreviewPlayerRebuildTask == nil else { return }
-        nleClipReorderPreviewPlayerRebuildTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { self.nleClipReorderPreviewPlayerRebuildTask = nil }
-            while self.isNLEClipReorderPreviewSessionActive, !Task.isCancelled {
-                let elapsed = ProcessInfo.processInfo.systemUptime
-                    - self.nleClipReorderPreviewLastPlayerRebuildUptime
-                if self.nleClipReorderPreviewLastPlayerRebuildUptime > 0,
-                   elapsed < 0.05 {
-                    do {
-                        try await Task.sleep(
-                            nanoseconds: UInt64(((0.05 - elapsed) * 1_000_000_000).rounded(.up))
-                        )
-                    } catch {
-                        return
-                    }
-                }
-                guard self.isNLEClipReorderPreviewSessionActive,
-                      !Task.isCancelled,
-                      let latestFocusFrame = self.nleClipReorderPreviewPendingFocusFrame else {
-                    return
-                }
-                self.nleClipReorderPreviewPendingFocusFrame = nil
-                self.nleClipReorderPreviewLastPlayerRebuildUptime =
-                    ProcessInfo.processInfo.systemUptime
-                self.scheduleNLEMultisourcePlayerRebuild(
-                    reason: "clip_reorder_live_preview",
-                    focusFrame: latestFocusFrame,
-                    preservesExistingSpeechRanges: true,
-                    preservesExistingWaveform: true
-                )
-                guard self.nleClipReorderPreviewPendingFocusFrame != nil else {
-                    return
-                }
-            }
-        }
     }
 
     private func publishNLEClipReorderPresentation(

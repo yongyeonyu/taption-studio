@@ -1522,9 +1522,9 @@ final class ContentViewModel: ObservableObject {
     /// confirm/cancel transaction. Durable writers and unrelated autosave work
     /// must stay suspended until that transient session ends.
     var isNLEClipReorderPreviewSessionActive = false
-    var nleClipReorderPreviewPlayerRebuildTask: Task<Void, Never>?
-    var nleClipReorderPreviewPendingFocusFrame: Int?
-    var nleClipReorderPreviewLastPlayerRebuildUptime: TimeInterval = 0
+    var nleClipReorderPreviewLayoutPlan: NLEClipReorderPreviewLayoutPlan?
+    var nleClipReorderSubtitlePreviewPlan: NLESubtitleTrimSync.ClipReorderPlan?
+    var nleClipReorderSpeechPreviewPlan: NLEClipReorderSpeechPreviewPlan?
     // Owner B3: serialize the instant durable autosave so writes never overlap;
     // edits arriving mid-save coalesce into one pending re-run (see the state
     // machine for the guarantee).
