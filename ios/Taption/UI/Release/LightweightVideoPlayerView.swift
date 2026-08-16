@@ -122,6 +122,23 @@ final class LightweightPlayerLayerViewStore {
         }
     }
 
+    /// Applies a gesture preview directly to the mounted retained player
+    /// surface. SwiftUI reconciliation follows with the same value, but the
+    /// visible AVPlayerLayer mutation is complete before the input callback
+    /// returns.
+    @discardableResult
+    func applyRetainedCanvasPreview(
+        displaySettings: VideoCanvasDisplaySettings,
+        renderTargetRect: CGRect
+    ) -> Bool {
+        guard liveHostCount > 0, let retainedView else { return false }
+        retainedView.apply(
+            displaySettings,
+            renderTargetRect: renderTargetRect
+        )
+        return true
+    }
+
     /// Total hosts mounted, and how many of those reused the retained surface.
     /// A mode transition must raise both by the same amount.
     var diagnosticCounts: (mounted: Int, reused: Int, live: Int) {

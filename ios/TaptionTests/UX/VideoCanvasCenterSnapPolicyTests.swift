@@ -4,15 +4,16 @@ import Testing
 @testable import Taption
 
 struct VideoCanvasCenterSnapPolicyTests {
-    @Test func visualGridIsTwiceAsDenseWithoutChangingTheSnapLattice() {
+    @Test func visualGridMatchesTheMovementSnapLatticeAndUsesTheRequestedFrameStroke() {
         #expect(VideoCanvasCenterSnapPolicy.defaultGridSpacing == 10)
         #expect(
             VideoCanvasAdjustmentVisualContract.visualGridSpacing
-                == VideoCanvasCenterSnapPolicy.defaultGridSpacing / 2
+                == VideoCanvasCenterSnapPolicy.defaultGridSpacing
         )
+        #expect(VideoCanvasAdjustmentVisualContract.reducedContentFrameBorderLineWidth == 2)
     }
 
-    @Test func previewPublicationIsDistinctAndClockedAtTwoHundredFortyHertz() {
+    @Test func previewPublicationDoesNotThrottleDistinctInputSamples() {
         let baseline = VideoCanvasDisplaySettings.default
         #expect(VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: nil, next: baseline))
         #expect(!VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: baseline, next: baseline))
@@ -20,18 +21,6 @@ struct VideoCanvasCenterSnapPolicyTests {
         var moved = baseline
         moved.positionX += 0.1
         #expect(VideoCanvasAdjustmentPreviewPolicy.shouldPublish(previous: baseline, next: moved))
-        #expect(
-            !VideoCanvasAdjustmentPreviewPolicy.isPublicationDue(
-                lastUptime: 1,
-                currentUptime: 1 + (1.0 / 240.0) - 0.000_001
-            )
-        )
-        #expect(
-            VideoCanvasAdjustmentPreviewPolicy.isPublicationDue(
-                lastUptime: 1,
-                currentUptime: 1 + (1.0 / 240.0)
-            )
-        )
     }
 
     @Test func twoHundredFortyPreviewSamplesStayInsideOneInputBudget() {

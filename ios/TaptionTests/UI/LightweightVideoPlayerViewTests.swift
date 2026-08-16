@@ -112,4 +112,23 @@ struct LightweightVideoPlayerViewTests {
         #expect(view.playerLayer.videoGravity == .resize)
         #expect(view.playerLayer.affineTransform() == .identity)
     }
+
+    @Test func retainedCanvasPreviewAppliesBeforeTheInputCallbackReturns() {
+        let store = LightweightPlayerLayerViewStore()
+        let player = AVPlayer()
+        let view = store.acquire(for: player)
+        defer { store.release(view) }
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        view.layoutIfNeeded()
+        let targetRect = CGRect(x: 14.1, y: 22.4, width: 144, height: 81)
+
+        let applied = store.applyRetainedCanvasPreview(
+            displaySettings: VideoCanvasDisplaySettings(fitMethod: .stretch),
+            renderTargetRect: targetRect
+        )
+
+        #expect(applied)
+        #expect(view.playerLayer.bounds == CGRect(origin: .zero, size: targetRect.size))
+        #expect(view.playerLayer.position == CGPoint(x: targetRect.midX, y: targetRect.midY))
+    }
 }

@@ -200,8 +200,11 @@ performance improvements do not require a version bump.
   These values own candidate eligibility, exact tap-token consumption, duplicate
   completion suppression, fast-search lifecycle, frame integration, detent and
   boundary bookkeeping, playhead jitter filtering, touch geometry, navigation
-  transforms and history-suppression expiry arithmetic. UIKit touch collection
-  and recognizers, `DispatchWorkItem` or timer scheduling, display-link clocks,
+  transforms and history-suppression expiry arithmetic. The suppression enum
+  distinguishes a playback-search-mode toggle from double-tap, edit-dismiss,
+  and palm suppression so one held contact cannot also emit its release action.
+  UIKit touch collection and recognizers, `DispatchWorkItem` or timer scheduling,
+  display-link clocks,
   AVPlayer/audio control, haptic emission, SwiftUI publication, diagnostics,
   persistence and every document/app mutation remain in app adapters.
 - `VideoSurfaceDragOwnershipGeometry`: video-stage claim geometry, multi-stage

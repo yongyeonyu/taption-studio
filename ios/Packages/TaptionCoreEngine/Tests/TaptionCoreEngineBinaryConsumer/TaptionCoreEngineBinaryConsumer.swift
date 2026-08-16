@@ -96,6 +96,7 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         elapsedTime: 0.1
     )
     let _: TouchWidgetTrackpadSuppressedSequence = .doubleTap
+    let _: TouchWidgetTrackpadSuppressedSequence = .playbackSearchModeToggle
     let _: TouchWidgetTrackpadInteractionMode = .singleFingerPending
     let terminalPhase: TouchWidgetTrackpadTerminalPhase = .cancelled
     let cancelledContext = TouchWidgetTrackpadCancelledTapCandidateContext(

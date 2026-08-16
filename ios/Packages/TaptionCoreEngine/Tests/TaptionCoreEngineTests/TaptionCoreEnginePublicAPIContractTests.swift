@@ -312,9 +312,12 @@ struct TaptionCoreEnginePublicAPIContractTests {
             elapsedTime: 0.1
         ))
         let suppressedSequence: TouchWidgetTrackpadSuppressedSequence = .doubleTap
+        let playbackToggleSuppression: TouchWidgetTrackpadSuppressedSequence =
+            .playbackSearchModeToggle
         let interactionMode: TouchWidgetTrackpadInteractionMode = .singleFingerPending
         let terminalPhase: TouchWidgetTrackpadTerminalPhase = .cancelled
         #expect(suppressedSequence == .doubleTap)
+        #expect(playbackToggleSuppression == .playbackSearchModeToggle)
         #expect(interactionMode == .singleFingerPending)
         #expect(terminalPhase == .cancelled)
         let cancelledContext = TouchWidgetTrackpadCancelledTapCandidateContext(

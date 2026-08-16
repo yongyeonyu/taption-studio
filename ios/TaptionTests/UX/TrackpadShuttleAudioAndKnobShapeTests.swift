@@ -225,6 +225,35 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(store.knobShape == .circle)
     }
 
+    @Test func touchWidgetLongPressTogglesOnlyThePreciseSelection() {
+        #expect(PlaybackSearchMode.normal.touchWidgetLongPressDestination == .precise)
+        #expect(PlaybackSearchMode.fast.touchWidgetLongPressDestination == .precise)
+        #expect(PlaybackSearchMode.precise.touchWidgetLongPressDestination == .normal)
+
+        // The visible transport button keeps its separate three-state cycle.
+        #expect(PlaybackSearchMode.normal.next == .fast)
+        #expect(PlaybackSearchMode.fast.next == .precise)
+        #expect(PlaybackSearchMode.precise.next == .normal)
+    }
+
+    @MainActor
+    @Test func repeatedFastSearchGestureReturnsToNormalMode() {
+        let store = TimelinePlayheadKnobModeStore.shared
+        store.setPlaybackSearchMode(.normal)
+        defer { store.setPlaybackSearchMode(.normal) }
+
+        #expect(store.applyTouchWidgetFastSearchGesture() == .fast)
+        #expect(store.playbackSearchMode == .fast)
+        #expect(store.applyTouchWidgetFastSearchGesture() == .normal)
+        #expect(store.playbackSearchMode == .normal)
+
+        // The gesture always owns fast search from x0.5, while its next repeat
+        // still exits to the same normal x1 route.
+        store.setPlaybackSearchMode(.precise)
+        #expect(store.applyTouchWidgetFastSearchGesture() == .fast)
+        #expect(store.applyTouchWidgetFastSearchGesture() == .normal)
+    }
+
     @MainActor
     @Test func shuttleRateLabelTracksHalfStepsAndClearsOnRelease() {
         let store = TimelinePlayheadKnobModeStore.shared

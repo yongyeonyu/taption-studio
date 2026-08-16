@@ -49,6 +49,13 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
         playbackSearchMode = mode
     }
 
+    @discardableResult
+    func applyTouchWidgetFastSearchGesture() -> PlaybackSearchMode {
+        let destination = playbackSearchMode.touchWidgetFastSearchDestination
+        setPlaybackSearchMode(destination)
+        return destination
+    }
+
     func setShuttling(_ isShuttling: Bool) {
         if !isShuttling, shuttleRate != 0 {
             shuttleRate = 0

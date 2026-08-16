@@ -5,6 +5,7 @@ public enum TouchWidgetTrackpadSuppressedSequence: Equatable, Sendable {
     case none
     case doubleTap
     case editingDismiss
+    case playbackSearchModeToggle
     case palm
 }
 

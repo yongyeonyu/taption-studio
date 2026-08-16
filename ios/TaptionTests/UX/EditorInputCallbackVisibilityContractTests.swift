@@ -326,6 +326,36 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("DispatchQueue.main.async"))
     }
 
+    @Test func canvasAdjustmentPublishesTheRetainedPlayerBeforeInputReturns() throws {
+        let panelSource = try sourceFile(
+            "Taption/UI/Release/VideoPlayerPanelView.swift"
+        )
+        let publisher = try sourceSlice(
+            panelSource,
+            from: "private func publishCanvasAdjustmentPreview(",
+            to: "private static func videoPlayerRenderSettings("
+        )
+        try expect(
+            "liveCanvasAdjustmentPreview = settings",
+            before: "applyRetainedCanvasPreview(",
+            in: publisher
+        )
+        #expect(!publisher.contains("DispatchQueue"))
+        #expect(!publisher.contains("Task"))
+
+        let playerSource = try sourceFile(
+            "Taption/UI/Release/LightweightVideoPlayerView.swift"
+        )
+        let retainedApply = try sourceSlice(
+            playerSource,
+            from: "func applyRetainedCanvasPreview(",
+            to: "/// Total hosts mounted"
+        )
+        #expect(retainedApply.contains("retainedView.apply("))
+        #expect(!retainedApply.contains("DispatchQueue"))
+        #expect(!retainedApply.contains("Task"))
+    }
+
     @Test func subtitleSplitOutsideContactCancelsBeforeUIKitInputReturns() throws {
         let popupSource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+Popups.swift"

@@ -4,6 +4,11 @@ import SwiftUI
 import TaptionCoreEngine
 import UIKit
 
+enum TimelineTrackpadPlayheadHoldAction {
+    case beginPlayheadDrag
+    case consume
+}
+
 struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let accessibilityLabel: String
     let accessibilityValue: String
@@ -36,6 +41,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
     let onPinchEnded: (CGFloat) -> Void
+    let onPlayheadHold: () -> TimelineTrackpadPlayheadHoldAction
     let onPlayheadDragBegan: (CGPoint) -> Void
     let onPlayheadDragChanged: (CGPoint) -> Void
     let onPlayheadDragEnded: (CGPoint) -> Void
@@ -89,6 +95,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPinchBegan = onPinchBegan
         view.onPinchChanged = onPinchChanged
         view.onPinchEnded = onPinchEnded
+        view.onPlayheadHold = onPlayheadHold
         view.onPlayheadDragBegan = onPlayheadDragBegan
         view.onPlayheadDragChanged = onPlayheadDragChanged
         view.onPlayheadDragEnded = onPlayheadDragEnded
@@ -199,6 +206,9 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
     var onPinchEnded: (CGFloat) -> Void = { _ in }
+    var onPlayheadHold: () -> TimelineTrackpadPlayheadHoldAction = {
+        .beginPlayheadDrag
+    }
     var onPlayheadDragBegan: (CGPoint) -> Void = { _ in }
     var onPlayheadDragChanged: (CGPoint) -> Void = { _ in }
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
@@ -226,6 +236,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
     private var singleFingerPlayheadHoldWorkItem: DispatchWorkItem?
     private var lastPlayheadDragLocation: CGPoint = .zero
     private var didEmitPlayheadDragChange = false
+    private var playheadDragBeganFromStationaryHold = false
     private var isPlayheadMovementModeActive = false
     private var tapSequenceState = TouchWidgetTrackpadTapSequenceState()
     private var pendingSingleTapWorkItem: DispatchWorkItem?
@@ -993,10 +1004,15 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         )
     }
 
-    private func beginPlayheadDragFromSingleFingerPending(at point: CGPoint, emitCurrentLocation: Bool) {
+    private func beginPlayheadDragFromSingleFingerPending(
+        at point: CGPoint,
+        emitCurrentLocation: Bool,
+        beganFromStationaryHold: Bool = false
+    ) {
         guard mode == .singleFingerPending else { return }
         cancelSingleFingerPlayheadHoldLock()
         mode = .singleFingerPlayheadDrag
+        playheadDragBeganFromStationaryHold = beganFromStationaryHold
         lastPlayheadDragLocation = point
         didEmitPlayheadDragChange = false
         setPlayheadMovementModeActive(true)
@@ -1520,6 +1536,18 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
         guard activeTouches.count == 1, let location = activeTouches.values.first else { return }
         let tapTravelLimit = TimelineTrackpadGesturePolicy.singleFingerTapMaximumTravel
         let now = CACurrentMediaTime()
+        if mode == .singleFingerPlayheadDrag,
+           playheadDragBeganFromStationaryHold {
+            // The hold already selected x0.5. Its release is the end of that
+            // intent, never the separate single-tap command that exits x0.5.
+            // Only a travelled hold starts the ordinary post-scrub grace; a
+            // still hold must leave the next deliberate single-tap exit live.
+            if currentSingleFingerTravelDistanceSquared()
+                >= tapTravelLimit * tapTravelLimit {
+                noteHandleScrubEnded(at: now)
+            }
+            return
+        }
         let decision = TimelineTrackpadGesturePolicy.presentationTapDecision(
             presentationClaimsTaps: recognizesTapsWhilePlayheadMovementForced,
             contactDuration: max(0, now - singleFingerStartTimestamp),
@@ -1637,6 +1665,7 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                 recordModelCommitCallback()
             }
             setPlayheadMovementModeActive(false)
+            playheadDragBeganFromStationaryHold = false
         case .pinch:
             clearTwoFingerDoubleTapCandidate()
             let actualMagnification = currentPinchMagnification()
@@ -1819,10 +1848,22 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
                   ) else {
                 return
             }
-            self.beginPlayheadDragFromSingleFingerPending(
-                at: point,
-                emitCurrentLocation: true
-            )
+            switch self.onPlayheadHold() {
+            case .beginPlayheadDrag:
+                self.beginPlayheadDragFromSingleFingerPending(
+                    at: point,
+                    emitCurrentLocation: true,
+                    beganFromStationaryHold: true
+                )
+            case .consume:
+                // The hold already changed the selected playback-search mode.
+                // Suppress the rest of this contact so its release cannot also
+                // become the x0.5 single-tap exit or transport double-tap.
+                self.cancelSingleFingerPlayheadHoldLock()
+                self.suppressedTouchSequence = .playbackSearchModeToggle
+                self.mode = .none
+                self.logTouchMode("playback_search_mode_toggle", flush: true)
+            }
         }
         singleFingerPlayheadHoldWorkItem = workItem
         DispatchQueue.main.asyncAfter(

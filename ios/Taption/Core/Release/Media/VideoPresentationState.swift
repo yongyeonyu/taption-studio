@@ -547,6 +547,25 @@ enum VideoCanvasDisplayLayout {
             || contentRect.maxY > containerRect.maxY + tolerance
     }
 
+    nonisolated static func contentIsSmallerThanContainer(
+        contentRect: CGRect,
+        containerRect: CGRect,
+        tolerance: CGFloat = 0.5
+    ) -> Bool {
+        guard contentRect.width.isFinite,
+              contentRect.height.isFinite,
+              containerRect.width.isFinite,
+              containerRect.height.isFinite,
+              contentRect.width > 0,
+              contentRect.height > 0,
+              containerRect.width > 0,
+              containerRect.height > 0 else {
+            return false
+        }
+        return contentRect.width < containerRect.width - tolerance
+            || contentRect.height < containerRect.height - tolerance
+    }
+
     nonisolated static func movableAxes(
         contentRect: CGRect,
         containerRect: CGRect,
@@ -563,8 +582,8 @@ enum VideoCanvasDisplayLayout {
             return (false, false)
         }
         return (
-            horizontal: contentRect.width > containerRect.width + tolerance,
-            vertical: contentRect.height > containerRect.height + tolerance
+            horizontal: abs(contentRect.width - containerRect.width) > tolerance,
+            vertical: abs(contentRect.height - containerRect.height) > tolerance
         )
     }
 
@@ -582,8 +601,12 @@ enum VideoCanvasDisplayLayout {
             guideRect: guideRect,
             settings: centeredSettings
         )
-        let maxX = max(0, (centeredRect.width - guideRect.width) / 2)
-        let maxY = max(0, (centeredRect.height - guideRect.height) / 2)
+        // Oversized content moves behind the frame until its edge reaches the
+        // frame edge. Undersized content moves inside the frame by the same
+        // geometric allowance, which enables fine placement without letting
+        // the video leave the exported canvas.
+        let maxX = abs(centeredRect.width - guideRect.width) / 2
+        let maxY = abs(centeredRect.height - guideRect.height) / 2
         return CGPoint(
             x: min(max(position.x, -maxX), maxX),
             y: min(max(position.y, -maxY), maxY)

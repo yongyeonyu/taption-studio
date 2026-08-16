@@ -10,6 +10,11 @@ import Testing
 struct VideoPlayerPanelViewportPolicyTests {
     @Test func canvasAdjustmentDimsOnlyOverflowAtFiftyPercentAndKeepsGuidesAboveIt() throws {
         #expect(VideoCanvasAdjustmentVisualContract.outsideGuideDimmingOpacity == 0.50)
+        #expect(VideoCanvasAdjustmentVisualContract.reducedContentFrameBorderLineWidth == 2)
+        #expect(
+            VideoCanvasAdjustmentVisualContract.visualGridSpacing
+                == VideoCanvasCenterSnapPolicy.defaultGridSpacing
+        )
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -21,6 +26,9 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(source.contains("isCanvasAdjustModeActive && activeVideoContentOverflowsGuide"))
         #expect(source.contains("style: FillStyle(eoFill: true)"))
         #expect(source.contains("showsAdjustmentGrid: isCanvasAdjustModeActive"))
+        #expect(source.contains("frameBorderLineWidth: activeVideoContentIsSmallerThanGuide"))
+        #expect(source.contains(".strokeBorder("))
+        #expect(source.contains("lineWidth: frameBorderLineWidth"))
         #expect(source.contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
         #expect(source.contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
         let dim = try #require(source.range(of: "VideoCanvasOverflowDimmingOverlay("))

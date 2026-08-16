@@ -1543,6 +1543,12 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             }
             return text.split(separator: "\n")
         }
+        func automationRows() -> [Substring] {
+            guard let text = try? String(contentsOf: logURL, encoding: .utf8) else {
+                return []
+            }
+            return text.split(separator: "\n")
+        }
         let baselineRowCount = interactionRows().count
 
         let playheadFrameBefore = try XCTUnwrap(
@@ -1623,6 +1629,75 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         XCTAssertFalse(
             app.descendants(matching: .any)["popup.playhead_knob_action"].firstMatch.exists,
             "One-finger touch-widget double tap must not reopen the former marker popup route"
+        )
+
+        // The boundary fallback above may have needed a second held pair,
+        // which now intentionally toggles fast mode back off. Normalize to an
+        // engaged fast selection before proving that one more identical
+        // gesture restores ordinary x1 panning.
+        let fastSearchEngagementCount = Array(
+            interactionRows().dropFirst(baselineRowCount)
+        ).filter {
+            $0.contains("\"event\":\"input_touch_trackpad_mode\"")
+                && $0.contains("\"mode\":\"fast_search\"")
+        }.count
+        if fastSearchEngagementCount.isMultiple(of: 2) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            performFastSearch(toward: 0.90)
+            let normalized = waitForHarnessCondition(timeout: 5) {
+                Array(interactionRows().dropFirst(baselineRowCount)).filter {
+                    $0.contains("\"event\":\"input_touch_trackpad_mode\"")
+                        && $0.contains("\"mode\":\"fast_search\"")
+                }.count > fastSearchEngagementCount
+            }
+            XCTAssertTrue(
+                normalized.satisfied,
+                "Could not normalize the held-double-tap test to fast mode"
+            )
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let exitBaselineRowCount = automationRows().count
+        performFastSearch(toward: 0.10)
+        let fastModeExited = waitForHarnessCondition(timeout: 5) {
+            Array(automationRows().dropFirst(exitBaselineRowCount)).contains {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"fast_search_mode_exit\"")
+            }
+        }
+        XCTAssertTrue(
+            fastModeExited.satisfied,
+            "Repeated held one-finger double tap did not restore x1 mode"
+        )
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let normalPanBaselineRowCount = automationRows().count
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: trackpad.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.70, dy: 0.5)
+            ),
+            withVelocity: .slow,
+            thenHoldForDuration: 0
+        )
+        let normalPanRestored = waitForHarnessCondition(timeout: 5) {
+            Array(automationRows().dropFirst(normalPanBaselineRowCount)).contains {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"pan\"")
+            }
+        }
+        let normalPanRows = Array(
+            automationRows().dropFirst(normalPanBaselineRowCount)
+        )
+        XCTAssertTrue(
+            normalPanRestored.satisfied,
+            "A drag after fast-mode exit did not use ordinary x1 panning"
+        )
+        XCTAssertFalse(
+            normalPanRows.contains {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"shuttle\"")
+            },
+            "A drag after fast-mode exit still used persistent fast search"
         )
         #endif
     }
@@ -1740,8 +1815,8 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     }
 
     /// A stationary one-finger hold must publish the precise-scrub route and
-    /// its current frame before release; requiring a later move made the mode
-    /// appear inactive even though the hold timer had fired.
+    /// its current frame before release. Repeating the same hold exits x0.5,
+    /// consumes that contact, and restores the ordinary x1 pan route.
     @MainActor
     func testTouchWidgetStationaryLongPressPublishesPreciseSearch() throws {
         #if !targetEnvironment(simulator)
@@ -1779,9 +1854,10 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             return text.split(separator: "\n")
         }
         let baselineRowCount = automationRows().count
-        trackpad.coordinate(
+        let touchPoint = trackpad.coordinate(
             withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
-        ).press(forDuration: 0.30)
+        )
+        touchPoint.press(forDuration: 0.30)
 
         let published = waitForHarnessCondition(timeout: 5) {
             let rows = Array(automationRows().dropFirst(baselineRowCount))
@@ -1805,6 +1881,47 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         XCTAssertTrue(
             published.satisfied,
             "Stationary one-finger long press did not publish precise search before release"
+        )
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let exitBaselineRowCount = automationRows().count
+        touchPoint.press(forDuration: 0.30)
+        let exited = waitForHarnessCondition(timeout: 5) {
+            Array(automationRows().dropFirst(exitBaselineRowCount)).contains {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"precise_search_mode_exit\"")
+            }
+        }
+        let exitRows = Array(automationRows().dropFirst(exitBaselineRowCount))
+        XCTAssertTrue(
+            exited.satisfied,
+            "Repeated stationary long press did not exit x0.5 search mode"
+        )
+        XCTAssertFalse(
+            exitRows.contains {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"precise_scrub\"")
+            },
+            "The x0.5 exit hold incorrectly began another precise scrub"
+        )
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        let normalPanBaselineRowCount = automationRows().count
+        touchPoint.press(
+            forDuration: 0.05,
+            thenDragTo: touchPoint.withOffset(CGVector(dx: 80, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0
+        )
+        let restoredNormalPan = waitForHarnessCondition(timeout: 5) {
+            Array(automationRows().dropFirst(normalPanBaselineRowCount)).contains {
+                $0.contains("\"event\":\"trackpad_gesture_route_resolved\"")
+                    && $0.contains("\"gesture\":\"pan\"")
+            }
+        }
+        XCTAssertTrue(
+            restoredNormalPan.satisfied,
+            "Touch widget did not restore the x1 normal pan route after exiting x0.5"
         )
         #endif
     }

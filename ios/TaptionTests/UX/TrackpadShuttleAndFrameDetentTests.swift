@@ -453,6 +453,12 @@ struct TrackpadShuttleAndFrameDetentTests {
         let surface = try Self.sourceText(
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
+        let trackpad = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let runtimeState = try Self.sourceText(
+            "Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/Interaction/TouchWidgetTrackpadRuntimeState.swift"
+        )
         #expect(surface.contains("scheduleSingleFingerPlayheadHoldLock()"))
         #expect(surface.contains(
             "TimelineTrackpadGesturePolicy.shouldBeginLongPressSlowSearch("
@@ -469,11 +475,32 @@ struct TrackpadShuttleAndFrameDetentTests {
         let holdSchedule = surface[
             holdScheduleStart.lowerBound..<holdScheduleEnd.lowerBound
         ]
+        #expect(holdSchedule.contains("switch self.onPlayheadHold()"))
         #expect(holdSchedule.contains("self.beginPlayheadDragFromSingleFingerPending("))
         #expect(holdSchedule.contains("emitCurrentLocation: true"))
+        #expect(holdSchedule.contains("beganFromStationaryHold: true"))
+        #expect(holdSchedule.contains(
+            "self.suppressedTouchSequence = .playbackSearchModeToggle"
+        ))
+        #expect(surface.contains("playheadDragBeganFromStationaryHold"))
+        #expect(surface.contains(
+            "mode == .singleFingerPlayheadDrag,\n           playheadDragBeganFromStationaryHold"
+        ))
+        #expect(trackpad.contains(
+            ".touchWidgetLongPressDestination"
+        ))
+        #expect(trackpad.contains(
+            "logTrackpadGestureRoute(gesture: \"precise_search_mode_exit\")"
+        ))
+        #expect(trackpad.contains(
+            "return destination == .precise ? .beginPlayheadDrag : .consume"
+        ))
+        #expect(runtimeState.contains("case playbackSearchModeToggle"))
         #expect(surface.contains("fastSearchTailState.engageFastSearch()"))
         #expect(surface.contains("onShuttleBegan(displacement)"))
         #expect(surface.contains("fastSearchTailState.finish(recognizesTap:"))
+        #expect(trackpad.contains(".applyTouchWidgetFastSearchGesture()"))
+        #expect(trackpad.contains("gesture: \"fast_search_mode_exit\""))
         #expect(surface.contains("onShuttleEnded()"))
         #expect(surface.contains("activeTouches.count <= 1"))
         #expect(surface.contains("finishFastSearchTail(recognizesTap: false)"))
@@ -797,7 +824,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(trackpad.contains("if usesPersistentFastSearchRouting"))
         #expect(trackpad.contains("shuttleController.update("))
         #expect(trackpad.contains("|| knobModeStore.playbackSearchMode == .precise"))
-        #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.fast)"))
+        #expect(trackpad.contains(".applyTouchWidgetFastSearchGesture()"))
         #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.precise)"))
         #expect(trackpad.contains("knobModeStore.setPlaybackSearchMode(.normal)"))
         #expect(trackpad.contains(

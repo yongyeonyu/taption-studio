@@ -330,6 +330,51 @@ struct VideoPresentationStateTests {
         #expect(centered == .zero)
     }
 
+    @Test func smallerCustomVideoMovesPreciselyInsideTheCanvasFrame() {
+        let sourceSize = CGSize(width: 1920, height: 1080)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let settings = VideoCanvasDisplaySettings(
+            fitMethod: .custom,
+            linkedScale: 0.5
+        )
+        let guide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: settings
+        )
+        let source = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+        let axes = VideoCanvasDisplayLayout.movableAxes(
+            contentRect: source,
+            containerRect: guide
+        )
+        let finePosition = VideoCanvasDisplayLayout.clampedSourcePosition(
+            CGPoint(x: 0.1, y: -0.1),
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+        let clampedEdge = VideoCanvasDisplayLayout.clampedSourcePosition(
+            CGPoint(x: 10_000, y: -10_000),
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+
+        #expect(VideoCanvasDisplayLayout.contentIsSmallerThanContainer(
+            contentRect: source,
+            containerRect: guide
+        ))
+        #expect(axes.horizontal)
+        #expect(axes.vertical)
+        #expect(finePosition == CGPoint(x: 0.1, y: -0.1))
+        #expect(clampedEdge.x == (guide.width - source.width) / 2)
+        #expect(clampedEdge.y == -(guide.height - source.height) / 2)
+    }
+
     @Test func formatsPlayerLabelsLikeDesktopBar() {
         let state = VideoPresentationState(
             currentTime: 666,

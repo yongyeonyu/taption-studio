@@ -271,7 +271,13 @@ struct TimelineTrackpadView: View {
                     onFastSearchTailHoldChanged: { isHeld in
                         knobModeStore.setFastSearchTailHeld(isHeld)
                         if isHeld {
-                            knobModeStore.setPlaybackSearchMode(.fast)
+                            let destination = knobModeStore
+                                .applyTouchWidgetFastSearchGesture()
+                            if destination == .normal {
+                                logTrackpadGestureRoute(
+                                    gesture: "fast_search_mode_exit"
+                                )
+                            }
                         }
                     },
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
@@ -320,6 +326,19 @@ struct TimelineTrackpadView: View {
                             return
                         }
                         finishPinch(magnification, layout: layout)
+                    },
+                    onPlayheadHold: {
+                        guard !forcePlayheadMovementMode,
+                              !claimsOneFingerTaps else {
+                            return .beginPlayheadDrag
+                        }
+                        let destination = knobModeStore.playbackSearchMode
+                            .touchWidgetLongPressDestination
+                        knobModeStore.setPlaybackSearchMode(destination)
+                        if destination == .normal {
+                            logTrackpadGestureRoute(gesture: "precise_search_mode_exit")
+                        }
+                        return destination == .precise ? .beginPlayheadDrag : .consume
                     },
                     onPlayheadDragBegan: { location in
                         beginPlayheadDrag(

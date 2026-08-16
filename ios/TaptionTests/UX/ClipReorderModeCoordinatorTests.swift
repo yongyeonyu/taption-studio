@@ -260,6 +260,24 @@ struct ClipReorderModeCoordinatorTests {
         ))
     }
 
+    @Test func touchDownHighlightImmediatelyReplacesThePreviouslyActiveThumbnail() {
+        #expect(ClipReorderSelectionHighlightPolicy.isHighlighted(
+            clipID: "b",
+            activeClipID: "a",
+            touchDownClipID: "b"
+        ))
+        #expect(!ClipReorderSelectionHighlightPolicy.isHighlighted(
+            clipID: "a",
+            activeClipID: "a",
+            touchDownClipID: "b"
+        ))
+        #expect(ClipReorderSelectionHighlightPolicy.isHighlighted(
+            clipID: "a",
+            activeClipID: "a",
+            touchDownClipID: nil
+        ))
+    }
+
     @Test func cancelledLongPressEndsStaleLocalDragState() {
         #expect(ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
             previousGestureClipID: "b",

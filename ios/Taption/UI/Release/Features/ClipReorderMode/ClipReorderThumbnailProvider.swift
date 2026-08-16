@@ -93,6 +93,16 @@ nonisolated struct ClipReorderSelectionMoveAvailability: Equatable {
     }
 }
 
+nonisolated enum ClipReorderSelectionHighlightPolicy {
+    static func isHighlighted(
+        clipID: String,
+        activeClipID: String?,
+        touchDownClipID: String?
+    ) -> Bool {
+        clipID == (touchDownClipID ?? activeClipID)
+    }
+}
+
 nonisolated enum ClipReorderDragGestureLifecyclePolicy {
     static func shouldEndLocalDrag(
         previousGestureClipID: String?,
@@ -431,6 +441,7 @@ struct ClipReorderTouchpadView: View {
     @State private var orderedTargetCenters: [CGFloat] = []
     @State private var cachedMedianThumbnailWidth: CGFloat = 120
     @State private var orderedClipIDs: [String] = []
+    @GestureState private var touchDownHighlightedClipID: String?
     @State private var edgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var scrollRequestClipID: String?
     @State private var scrollRequestAnchor = UnitPoint.center
@@ -602,7 +613,11 @@ struct ClipReorderTouchpadView: View {
             aspectRatio: aspectRatio
         )
         let isDragging = draggedClipID == descriptor.id
-        let isSelected = presentation.activeClipID == descriptor.id
+        let isSelected = ClipReorderSelectionHighlightPolicy.isHighlighted(
+            clipID: descriptor.id,
+            activeClipID: presentation.activeClipID,
+            touchDownClipID: touchDownHighlightedClipID
+        )
         let showsInsertionGuide = draggedClipID != nil
             && insertionTargetIndex == index
             && !isDragging
@@ -676,6 +691,9 @@ struct ClipReorderTouchpadView: View {
                 viewportWidth: viewportWidth
             )
         )
+        .simultaneousGesture(
+            immediateHighlightGesture(clipID: descriptor.id)
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(descriptor.displayName)
         .accessibilityValue("\(index + 1)")
@@ -703,6 +721,13 @@ struct ClipReorderTouchpadView: View {
             requestScroll(to: descriptor.id, anchor: .center)
         }
         .accessibilityIdentifier("button.trackpad.clip_reorder.thumbnail.\(descriptor.id)")
+    }
+
+    private func immediateHighlightGesture(clipID: String) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($touchDownHighlightedClipID) { _, highlightedClipID, _ in
+                highlightedClipID = clipID
+            }
     }
 
     private func thumbnailGesture(

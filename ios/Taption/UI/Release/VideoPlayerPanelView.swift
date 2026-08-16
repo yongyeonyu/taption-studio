@@ -1256,9 +1256,12 @@ nonisolated enum VideoFullscreenHandleVisualContract {
 
 nonisolated enum VideoCanvasAdjustmentVisualContract {
     static let outsideGuideDimmingOpacity = 0.50
-    /// Visual guidance is twice as dense as the stable 10pt snap lattice.
-    /// Keeping the two values separate avoids changing drag/haptic semantics.
-    static let visualGridSpacing = VideoCanvasCenterSnapPolicy.defaultGridSpacing / 2
+    static let defaultFrameBorderLineWidth: CGFloat = 1
+    static let reducedContentFrameBorderLineWidth: CGFloat = 2
+    /// Every visible line is one actual movement/snap interval.
+    static let visualGridSpacing = VideoCanvasCenterSnapPolicy.defaultGridSpacing
+    static let adjustmentGridLineWidth: CGFloat = 1
+    static let adjustmentGridOpacity = 0.30
 }
 
 struct VideoPlayerPanelView: View {
@@ -1399,6 +1402,10 @@ struct VideoPlayerPanelView: View {
                     contentRect: adjustedVideoContentRect,
                     containerRect: canvasGuideRect
                 )
+                let activeVideoContentIsSmallerThanGuide = VideoCanvasDisplayLayout.contentIsSmallerThanContainer(
+                    contentRect: adjustedVideoContentRect,
+                    containerRect: canvasGuideRect
+                )
                 let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea
                     || !videoCanvasDisplaySettings.isCustomAdjustIdentity
                 // Keep one stable player host and resolve the visible video into
@@ -1408,14 +1415,8 @@ struct VideoPlayerPanelView: View {
                 // black margins even though the committed settings were correct.
                 let videoPlayerHostRect = localVideoContainerRect
                 let videoPlayerRenderTargetRect = adjustedVideoContentRect
-                let videoPlayerRenderSettings = VideoCanvasDisplaySettings(
-                    resolutionPreset: activeVideoCanvasDisplaySettings.resolutionPreset,
-                    aspectRatioPreset: activeVideoCanvasDisplaySettings.aspectRatioPreset,
-                    fitMethod: .stretch,
-                    customWidth: activeVideoCanvasDisplaySettings.customWidth,
-                    customHeight: activeVideoCanvasDisplaySettings.customHeight,
-                    customAspectWidth: activeVideoCanvasDisplaySettings.customAspectWidth,
-                    customAspectHeight: activeVideoCanvasDisplaySettings.customAspectHeight
+                let videoPlayerRenderSettings = Self.videoPlayerRenderSettings(
+                    for: activeVideoCanvasDisplaySettings
                 )
                 let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
                 let _ = EditorTopChromePresentation.controlsTopInset(
@@ -1515,6 +1516,9 @@ struct VideoPlayerPanelView: View {
                                 showsFillMovementGuides: isCanvasAdjustModeActive
                                     && activeVideoCanvasDisplaySettings.fitMethod == .fill,
                                 showsAdjustmentGrid: isCanvasAdjustModeActive,
+                                frameBorderLineWidth: activeVideoContentIsSmallerThanGuide
+                                    ? VideoCanvasAdjustmentVisualContract.reducedContentFrameBorderLineWidth
+                                    : VideoCanvasAdjustmentVisualContract.defaultFrameBorderLineWidth,
                                 snappedHorizontal: canvasCenterSnap.snappedHorizontal,
                                 snappedVertical: canvasCenterSnap.snappedVertical
                             )
@@ -1530,7 +1534,11 @@ struct VideoPlayerPanelView: View {
                                 sourceSize: videoState.resolution,
                                 guideRect: canvasGuideRect,
                                 onPreview: { next in
-                                    liveCanvasAdjustmentPreview = next
+                                    publishCanvasAdjustmentPreview(
+                                        next,
+                                        sourceSize: videoState.resolution,
+                                        guideRect: canvasGuideRect
+                                    )
                                 },
                                 onCommit: { next in
                                     commitCanvasAdjustment(next)
@@ -2156,6 +2164,37 @@ struct VideoPlayerPanelView: View {
         (onCommitCanvasAdjustment ?? onUpdateVideoCanvasDisplaySettings)(settings)
     }
 
+    private func publishCanvasAdjustmentPreview(
+        _ settings: VideoCanvasDisplaySettings,
+        sourceSize: CGSize,
+        guideRect: CGRect
+    ) {
+        liveCanvasAdjustmentPreview = settings
+        let renderTargetRect = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guideRect,
+            settings: settings
+        )
+        LightweightPlayerLayerViewStore.shared.applyRetainedCanvasPreview(
+            displaySettings: Self.videoPlayerRenderSettings(for: settings),
+            renderTargetRect: renderTargetRect
+        )
+    }
+
+    private static func videoPlayerRenderSettings(
+        for settings: VideoCanvasDisplaySettings
+    ) -> VideoCanvasDisplaySettings {
+        VideoCanvasDisplaySettings(
+            resolutionPreset: settings.resolutionPreset,
+            aspectRatioPreset: settings.aspectRatioPreset,
+            fitMethod: .stretch,
+            customWidth: settings.customWidth,
+            customHeight: settings.customHeight,
+            customAspectWidth: settings.customAspectWidth,
+            customAspectHeight: settings.customAspectHeight
+        )
+    }
+
     private static func videoSafeContainerRect(
         in size: CGSize,
         compact: Bool,
@@ -2424,6 +2463,7 @@ private struct VideoCanvasOverflowDimmingOverlay: View {
 private struct VideoCanvasGuideOverlay: View {
     let showsFillMovementGuides: Bool
     let showsAdjustmentGrid: Bool
+    let frameBorderLineWidth: CGFloat
     // Owner O4: the axis that is currently centre-snapped turns its guide line
     // solid yellow; the other stays the resting blue dashed guide.
     var snappedHorizontal: Bool = false
@@ -2451,14 +2491,21 @@ private struct VideoCanvasGuideOverlay: View {
                     }
                     context.stroke(
                         grid,
-                        with: .color(editorInterfaceSettings.palette.accentPrimary.opacity(0.18)),
-                        lineWidth: 0.5
+                        with: .color(
+                            editorInterfaceSettings.palette.accentPrimary.opacity(
+                                VideoCanvasAdjustmentVisualContract.adjustmentGridOpacity
+                            )
+                        ),
+                        lineWidth: VideoCanvasAdjustmentVisualContract.adjustmentGridLineWidth
                     )
                 }
             }
 
             Rectangle()
-                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.50), lineWidth: 1)
+                .strokeBorder(
+                    editorInterfaceSettings.palette.accentPrimary.opacity(0.50),
+                    lineWidth: frameBorderLineWidth
+                )
 
             if showsFillMovementGuides {
                 GeometryReader { proxy in
@@ -2506,7 +2553,6 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     @State private var dragStartPosition: CGPoint?
     @State private var pinchStartScale: Double?
     @State private var lastPreviewSettings: VideoCanvasDisplaySettings?
-    @State private var lastPreviewUptime: TimeInterval?
     @State private var lastSnapHapticTarget: VideoCanvasCenterSnapPolicy.HapticTarget?
     @Environment(\.appUILocalization) private var appUILocalization
 
@@ -2562,7 +2608,6 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 onCommit(next)
                 pinchStartScale = nil
                 lastPreviewSettings = nil
-                lastPreviewUptime = nil
             }
     }
 
@@ -2598,7 +2643,6 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 onCommit(next)
                 dragStartPosition = nil
                 lastPreviewSettings = nil
-                lastPreviewUptime = nil
                 lastSnapHapticTarget = nil
                 onSnapStateChanged(VideoCanvasCenterSnapPolicy.Result(
                     position: .zero,
@@ -2634,13 +2678,6 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             previous: lastPreviewSettings,
             next: next
         ) else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        guard VideoCanvasAdjustmentPreviewPolicy.isPublicationDue(
-            lastUptime: lastPreviewUptime,
-            currentUptime: now,
-            force: force
-        ) else { return }
-        lastPreviewUptime = now
         lastPreviewSettings = next
         onPreview(next)
     }
