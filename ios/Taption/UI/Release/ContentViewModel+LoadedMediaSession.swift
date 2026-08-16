@@ -143,7 +143,11 @@ extension ContentViewModel {
             )
         }
 
-        func prepareLoadedMediaPlayer(for asset: AVAsset) {
+        func prepareLoadedMediaPlayer(
+            for asset: AVAsset,
+            videoComposition: AVVideoComposition? = nil,
+            audioMix: AVAudioMix? = nil
+        ) {
             // Attaching media starts a new session, so a close snapshot from the
             // previous one can never be restored again (the restore itself
             // clears the snapshot before it reaches this call). Release its
@@ -162,6 +166,8 @@ extension ContentViewModel {
                 for: asset,
                 disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
                 sourceFPS: sourceFPS,
+                videoComposition: videoComposition,
+                audioMix: audioMix,
                 onTimeUpdate: { [weak self] currentTime, _ in
                     guard let self else { return }
                     self.syncPlaybackState(currentTime: currentTime)

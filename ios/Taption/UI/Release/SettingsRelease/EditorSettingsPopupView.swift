@@ -305,30 +305,41 @@ struct EditorSettingsPopupView: View {
 
     var footer: some View {
         HStack(spacing: 8) {
+            Menu {
+                Button(uiText(AppUIStrings.settingsSaveAsUserDefaultTitle)) {
+                    saveDraftSettingsAsUserDefault()
+                }
+                Button(uiText(AppUIStrings.settingsLoadUserDefaultTitle)) {
+                    onLoadUserDefault()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(uiText(AppUIStrings.settingsMyDefaultsTitle))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                .padding(
+                    .horizontal,
+                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                )
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
+            }
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
+            .accessibilityIdentifier("menu.settings.my_defaults")
+
             Spacer(minLength: 0)
 
             settingsFooterButton(
-                title: uiText(AppUIStrings.settingsDefaultTitle),
-                accessibilityID: "button.settings.default",
-                isProminent: false,
-                action: {
-                    onChange(EditorInterfaceSettings())
-                }
-            )
-
-            settingsFooterButton(
-                title: uiText(AppUIStrings.settingsLoadTitle),
-                accessibilityID: "button.settings.load_user_default",
-                isProminent: false,
-                action: onLoadUserDefault
-            )
-
-            settingsFooterButton(
                 title: uiText(AppUIStrings.settingsSaveTitle),
-                accessibilityID: "button.settings.save_user_default",
+                accessibilityID: "button.settings.save",
                 isProminent: true
             ) {
-                saveDraftSettingsAsUserDefault()
+                applyDraftSettingsKeepingPopupOpen()
             }
 
         }
@@ -365,6 +376,14 @@ struct EditorSettingsPopupView: View {
             onChange(applied)
         }
         onSaveUserDefault(applied)
+        originalSettingsSnapshot = applied
+    }
+
+    func applyDraftSettingsKeepingPopupOpen() {
+        let applied = effectiveSettingsForSave.normalized
+        if applied != settings.normalized {
+            onChange(applied)
+        }
         originalSettingsSnapshot = applied
     }
 }

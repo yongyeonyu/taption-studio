@@ -356,7 +356,11 @@ struct PhoneBottomMenuBarView: View {
         Button(action: onMoreMenu) {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.moreMenuTitle, key: TabTranslationKey.more),
+                iconDescriptor: .system(
+                    isMoreSelected ? "ellipsis.circle.fill" : "ellipsis.circle"
+                ),
                 fontSize: tabFontSize,
+                iconSize: 23,
                 minWidth: 44,
                 minHeight: TaptionControlMetrics.minimumTouchTargetHeight
             )

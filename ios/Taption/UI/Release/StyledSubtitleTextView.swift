@@ -135,11 +135,7 @@ struct StyledSubtitleTextView: View {
 
     private func overlayFontSize(baseFontSize: Int) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.fontSize(
-                baseFontSize: baseFontSize,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
-            )
+            return max(1, CGFloat(baseFontSize))
         }
         let scale = compact ? 0.28 : 0.34
         return max(compact ? 12 : 14, min(compact ? 26 : 34, CGFloat(baseFontSize) * scale))
@@ -167,8 +163,8 @@ struct StyledSubtitleTextView: View {
                     ? SpeakerPalette.color(hex: style.shadowColorHex).opacity(0.78)
                     : .clear,
                 radius: 0,
-                x: CGFloat(style.shadowOffsetX) * 0.28,
-                y: CGFloat(style.shadowOffsetY) * 0.28
+                x: fixedPointMetric(CGFloat(style.shadowOffsetX), legacyScale: 0.28),
+                y: fixedPointMetric(CGFloat(style.shadowOffsetY), legacyScale: 0.28)
             )
             .padding(.horizontal, padding.horizontal)
             .padding(.vertical, padding.vertical)
@@ -196,14 +192,7 @@ struct StyledSubtitleTextView: View {
 
     private func prefixBackgroundCornerRadius(for style: ResolvedSubtitlePrefixStyle) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return max(
-                0,
-                SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
-                    baseCornerRadius: style.backgroundCornerRadius,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
-                ) * 0.6
-            )
+            return max(0, CGFloat(style.backgroundCornerRadius) * 0.6)
         }
         return max(
             0,
@@ -213,11 +202,7 @@ struct StyledSubtitleTextView: View {
 
     private func scaledBackgroundMargin(_ baseMargin: Int) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.backgroundMargin(
-                baseMargin: baseMargin,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
-            )
+            return CGFloat(baseMargin)
         }
         return min(28, CGFloat(baseMargin) * 0.7)
     }
@@ -230,11 +215,7 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return max(
                 8,
-                SubtitleOverlayPresentationMetrics.backgroundMargin(
-                    baseMargin: settings.backgroundMargin,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
-                ) * 0.7
+                CGFloat(settings.backgroundMargin) * 0.7
             ) + manualBackgroundAdditionalInset(for: settings)
         }
         return max(8, min(28, CGFloat(settings.backgroundMargin) * 0.7))
@@ -245,11 +226,7 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return max(
                 5,
-                SubtitleOverlayPresentationMetrics.backgroundMargin(
-                    baseMargin: settings.backgroundMargin,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
-                ) * 0.5
+                CGFloat(settings.backgroundMargin) * 0.5
             )
         }
         return max(5, min(18, CGFloat(settings.backgroundMargin) * 0.36))
@@ -257,14 +234,7 @@ struct StyledSubtitleTextView: View {
 
     private func backgroundCornerRadius(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return max(
-                0,
-                SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
-                    baseCornerRadius: settings.backgroundCornerRadius,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
-                )
-            )
+            return max(0, CGFloat(settings.backgroundCornerRadius))
         }
         return max(0, min(compact ? 20 : 30, CGFloat(settings.backgroundCornerRadius) * (compact ? 0.22 : 0.32)))
     }
@@ -278,11 +248,7 @@ struct StyledSubtitleTextView: View {
             return 0
         }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            let totalAdditionalWidth = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
-                baseWidth: settings.backgroundWidth,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
-            )
+            let totalAdditionalWidth = CGFloat(settings.backgroundWidth)
             return max(0, totalAdditionalWidth / 2)
         }
         let totalAdditionalWidthScale: CGFloat = compact ? 0.62 : 0.78
@@ -295,22 +261,14 @@ struct StyledSubtitleTextView: View {
 
     private func resolvedLineSpacing(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.lineSpacing(
-                baseLineSpacing: settings.lineSpacing,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
-            )
+            return CGFloat(settings.lineSpacing)
         }
         return CGFloat(settings.lineSpacing) * (compact ? 0.08 : 0.14)
     }
 
     private func resolvedVerticalOffset(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.verticalOffset(
-                baseOffset: settings.verticalOffset,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight ?? presentationContainerWidth
-            )
+            return CGFloat(settings.verticalOffset)
         }
         return CGFloat(settings.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0
     }
@@ -365,6 +323,16 @@ struct StyledSubtitleTextView: View {
             return max(24, presentationContainerWidth)
         }
         return compact ? 320 : 520
+    }
+
+    private func fixedPointMetric(
+        _ value: CGFloat,
+        legacyScale: CGFloat
+    ) -> CGFloat {
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return value
+        }
+        return value * legacyScale
     }
 
     @ViewBuilder

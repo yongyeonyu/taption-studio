@@ -514,6 +514,7 @@ extension ContentViewModel {
         savedSubtitleBaseline = SubtitleSavedChangeBaseline(timelineSubtitles)
         savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
         savedNLETimelineClips = nleTimelineClips
+        savedNLEClipTransitions = nleClipTransitions
         savedSelectedNLEClipID = selectedNLEClipID
         savedNLETimelinePrimaryFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         savedCutBoundaries = currentProjectCutBoundariesForPersistence()
@@ -610,6 +611,7 @@ extension ContentViewModel {
     func refreshNLETimelineUnsavedChanges(scheduleAutosave: Bool = true) {
         hasUnsavedNLETimelineChanges =
             nleTimelineClips != savedNLETimelineClips ||
+            nleClipTransitions != savedNLEClipTransitions ||
             selectedNLEClipID != savedSelectedNLEClipID ||
             FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS
         if scheduleAutosave {

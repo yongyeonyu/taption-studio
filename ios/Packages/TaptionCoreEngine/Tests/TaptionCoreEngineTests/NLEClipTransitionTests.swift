@@ -1,0 +1,183 @@
+import Foundation
+import Testing
+@testable import TaptionCoreEngine
+
+@Suite("NLE clip transitions")
+struct NLEClipTransitionTests {
+    @Test func projectsOverlapAndRipplesFollowingClips() {
+        let clips = [clip("a", order: 0, start: 0, length: 30),
+                     clip("b", order: 1, start: 30, length: 40),
+                     clip("c", order: 2, start: 70, length: 20)]
+        let transitions = [
+            NLEClipTransition(leftClipID: "a", rightClipID: "b", durationFrames: 9),
+            NLEClipTransition(leftClipID: "b", rightClipID: "c", durationFrames: 6)
+        ]
+
+        let projection = NLEClipTransitionPlanner.project(
+            clips: clips,
+            transitions: transitions
+        )
+
+        #expect(projection.totalFrames == 75)
+        #expect(projection.clips.map(\.timelineStartFrame) == [0, 21, 55])
+        #expect(projection.clips.map(\.timelineEndFrame) == [30, 61, 75])
+        #expect(projection.overlaps.map(\.timelineStartFrame) == [21, 55])
+        #expect(projection.overlaps.map(\.timelineEndFrame) == [30, 61])
+        #expect(projection.overlaps[0].leftSideFrameCount == 4)
+        #expect(projection.overlaps[0].rightSideFrameCount == 5)
+        #expect(projection.overlaps[0].editPointFrame == 25)
+        #expect(projection.rejectedTransitions.isEmpty)
+    }
+
+    @Test func newDurationCannotConsumeExistingNeighborTransition() {
+        let clips = [clip("a", order: 0, start: 0, length: 20),
+                     clip("b", order: 1, start: 20, length: 10),
+                     clip("c", order: 2, start: 30, length: 20)]
+        let existing = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "b",
+            durationFrames: 6
+        )
+        let request = NLEClipTransition(
+            leftClipID: "b",
+            rightClipID: "c",
+            durationFrames: 8
+        )
+
+        let mutation = NLEClipTransitionPlanner.upserting(
+            request,
+            for: request.pair,
+            in: [existing],
+            clips: clips
+        )
+
+        #expect(mutation.maximumDurationFrames == 4)
+        #expect(mutation.appliedTransition?.durationFrames == 4)
+        #expect(mutation.wasClamped)
+        #expect(mutation.transitions.first == existing)
+    }
+
+    @Test func corruptOverBudgetRecordIsRejectedWithoutChangingCanonicalClips() {
+        let clips = [clip("a", order: 0, start: 0, length: 10),
+                     clip("b", order: 1, start: 10, length: 10),
+                     clip("c", order: 2, start: 20, length: 10)]
+        let first = NLEClipTransition(leftClipID: "a", rightClipID: "b", durationFrames: 8)
+        let invalid = NLEClipTransition(leftClipID: "b", rightClipID: "c", durationFrames: 8)
+
+        let projection = NLEClipTransitionPlanner.project(
+            clips: clips,
+            transitions: [first, invalid]
+        )
+
+        #expect(projection.acceptedTransitions == [first])
+        #expect(projection.rejectedTransitions == [invalid])
+        #expect(projection.clips.map(\.clip) == clips)
+        #expect(projection.totalFrames == 22)
+    }
+
+    @Test func reorderingInvalidatesSeparatedAndReversedPairs() {
+        let ab = NLEClipTransition(leftClipID: "a", rightClipID: "b", durationFrames: 3)
+        let bc = NLEClipTransition(leftClipID: "b", rightClipID: "c", durationFrames: 3)
+
+        #expect(NLEClipTransitionPlanner.transitionsInvalidated(
+            by: ["b", "a", "c"],
+            transitions: [ab, bc]
+        ) == [ab, bc])
+        #expect(NLEClipTransitionPlanner.transitionsInvalidated(
+            by: ["a", "b", "c"],
+            transitions: [ab, bc]
+        ).isEmpty)
+    }
+
+    @Test func removingAllButOneClipInvalidatesEveryTransition() {
+        let ab = NLEClipTransition(leftClipID: "a", rightClipID: "b", durationFrames: 3)
+        let bc = NLEClipTransition(leftClipID: "b", rightClipID: "c", durationFrames: 3)
+
+        #expect(NLEClipTransitionPlanner.transitionsInvalidated(
+            by: ["b"],
+            transitions: [ab, bc]
+        ) == [ab, bc])
+        #expect(NLEClipTransitionPlanner.transitionsInvalidated(
+            by: [],
+            transitions: [ab, bc]
+        ) == [ab, bc])
+    }
+
+    @Test func subtitleSplitMeetsAtMidpointWithoutOverlap() {
+        let split = NLEClipTransitionPlanner.subtitleSplit(
+            range: 10..<30,
+            atEditPoint: 21
+        )
+        #expect(split?.firstRange == 10..<21)
+        #expect(split?.secondRange == 21..<30)
+        #expect(NLEClipTransitionPlanner.subtitleSplit(
+            range: 21..<30,
+            atEditPoint: 21
+        ) == nil)
+    }
+
+    @Test func codableRoundTripPreservesExactFrameValue() throws {
+        let transition = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            kind: .dissolve,
+            audioMode: .equalPower,
+            durationFrames: 17
+        )
+        let data = try JSONEncoder().encode(transition)
+        #expect(try JSONDecoder().decode(NLEClipTransition.self, from: data) == transition)
+    }
+
+    @Test func duplicateStableClipIDsFailClosedWithoutTrapping() {
+        let clips = [
+            clip("duplicate", order: 0, start: 0, length: 10),
+            clip("duplicate", order: 1, start: 10, length: 20)
+        ]
+        let transition = NLEClipTransition(
+            leftClipID: "duplicate",
+            rightClipID: "duplicate",
+            durationFrames: 4
+        )
+
+        let projection = NLEClipTransitionPlanner.project(
+            clips: clips,
+            transitions: [transition]
+        )
+        let mutation = NLEClipTransitionPlanner.upserting(
+            transition,
+            for: transition.pair,
+            in: [],
+            clips: clips
+        )
+
+        #expect(projection.totalFrames == 30)
+        #expect(projection.acceptedTransitions.isEmpty)
+        #expect(projection.rejectedTransitions == [transition])
+        #expect(mutation.maximumDurationFrames == 0)
+        #expect(mutation.appliedTransition == nil)
+        #expect(mutation.wasClamped)
+    }
+
+    private func clip(
+        _ id: String,
+        order: Int,
+        start: Int,
+        length: Int
+    ) -> NLETimelineClip {
+        NLETimelineClip(
+            id: id,
+            trackID: "video_track_0",
+            trackType: "video",
+            trackOrder: 0,
+            order: order,
+            timelineStartFrame: start,
+            timelineEndFrame: start + length,
+            sourceStartFrame: 0,
+            sourceEndFrame: length,
+            sourceMediaFrameCount: length,
+            sourceFPS: 30,
+            sourceInstanceID: id,
+            isVideo: true
+        )
+    }
+}

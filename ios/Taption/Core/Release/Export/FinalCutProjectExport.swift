@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 nonisolated struct FinalCutProjectExportVideo: Equatable, Sendable {
     let fileURL: URL?
@@ -48,6 +49,10 @@ nonisolated struct FinalCutProjectExportVideo: Equatable, Sendable {
 }
 
 nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
+    /// Taption's stable timeline identity. FCPXML does not require this value,
+    /// but the paired project sidecar uses it to bind ordered-pair transitions
+    /// back to the same clips after reopen.
+    let stableClipID: String?
     let fileURL: URL?
     let displayName: String
     let timelineStart: TimeInterval
@@ -64,6 +69,7 @@ nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
     let sourceMediaFrameCount: Int?
 
     nonisolated init(
+        stableClipID: String? = nil,
         fileURL: URL?,
         displayName: String,
         timelineStart: TimeInterval,
@@ -72,6 +78,8 @@ nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
         sourceInstanceID: String? = nil,
         sourceMediaFrameCount: Int? = nil
     ) {
+        let trimmedClipID = stableClipID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.stableClipID = (trimmedClipID?.isEmpty == false) ? trimmedClipID : nil
         self.fileURL = fileURL?.standardizedFileURL
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.displayName = trimmedName.isEmpty
@@ -216,6 +224,7 @@ nonisolated enum FinalCutProjectExport {
         projectName: String? = nil,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
+        clipTransitions: [NLEClipTransition] = [],
         allowsEmptySubtitles: Bool = false,
         subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title
     ) throws -> String {
@@ -229,6 +238,12 @@ nonisolated enum FinalCutProjectExport {
             mediaReferenceMode: mediaReferenceMode
         )
         let isMulticlip = !resolvedClips.isEmpty
+        let resolvedTimeline = resolvedMulticlipTimeline(
+            clips: resolvedClips,
+            transitions: clipTransitions,
+            fps: video.fps
+        )
+        let timelineClips = resolvedTimeline.clips
 
         if videoMode.includesVideoReference, video.fileURL == nil, !isMulticlip {
             throw FinalCutProjectExportError.missingFilesVideoReference
@@ -259,7 +274,7 @@ nonisolated enum FinalCutProjectExport {
         let maxSubtitleFrame = captionPlacements.map(\.endFrame).max() ?? 0
         let videoDurationFrames = FrameClockSync.frame(for: video.duration, fps: video.fps, mode: .ceil)
         let assetDurationFrames = max(1, videoDurationFrames)
-        let multiclipEndFrame = resolvedClips.map(\.endFrame).max() ?? 0
+        let multiclipEndFrame = resolvedTimeline.totalFrames
         let sequenceDurationFrames = isMulticlip
             ? max(1, max(multiclipEndFrame, maxSubtitleFrame))
             : max(assetDurationFrames, maxSubtitleFrame)
@@ -303,6 +318,18 @@ nonisolated enum FinalCutProjectExport {
 
         if isMulticlip {
             lines.append(contentsOf: multiclipAssetResourceLines(clips: resolvedClips, timebase: timebase))
+            if !resolvedTimeline.overlaps.isEmpty {
+                lines.append(
+                    #"    <effect id="r4" name="Cross Dissolve" uid=".../Transitions.localized/Dissolves.localized/Cross Dissolve.localized/Cross Dissolve.motr"/>"#
+                )
+                if resolvedTimeline.overlaps.contains(where: {
+                    $0.transition.audioMode == .equalPower
+                }) {
+                    lines.append(
+                        #"    <effect id="r5" name="Crossfade" uid="FFAudioTransition"/>"#
+                    )
+                }
+            }
         } else if let fileURL = video.fileURL, videoMode.includesVideoReference {
             let mediaReference = mediaReferenceString(
                 for: fileURL,
@@ -329,16 +356,27 @@ nonisolated enum FinalCutProjectExport {
         let calibratedYStr = String(format: "%.3f", calibratedY)
 
         if isMulticlip {
-            lines.append(contentsOf: multiclipSpineLines(
-                elements: multiclipSpineElements(
-                    clips: resolvedClips,
-                    sequenceDurationFrames: sequenceDurationFrames
-                ),
-                placements: captionPlacements,
-                timebase: timebase,
-                calibratedYStr: calibratedYStr,
-                subtitleRepresentation: subtitleRepresentation
-            ))
+            if resolvedTimeline.overlaps.isEmpty {
+                lines.append(contentsOf: multiclipSpineLines(
+                    elements: multiclipSpineElements(
+                        clips: timelineClips,
+                        sequenceDurationFrames: sequenceDurationFrames
+                    ),
+                    placements: captionPlacements,
+                    timebase: timebase,
+                    calibratedYStr: calibratedYStr,
+                    subtitleRepresentation: subtitleRepresentation
+                ))
+            } else {
+                lines.append(contentsOf: transitionAwareMulticlipSpineLines(
+                    clips: timelineClips,
+                    overlaps: resolvedTimeline.overlaps,
+                    placements: captionPlacements,
+                    timebase: timebase,
+                    calibratedYStr: calibratedYStr,
+                    subtitleRepresentation: subtitleRepresentation
+                ))
+            }
         } else {
             if videoMode.includesVideoReference {
                 lines.append(
@@ -652,7 +690,7 @@ nonisolated enum FinalCutProjectExport {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         var assetIDByReference: [String: String] = [:]
         var resolved: [ResolvedMulticlipClip] = []
-        for clip in clips {
+        for (index, clip) in clips.enumerated() {
             guard let fileURL = clip.fileURL else { continue }
             let reference = mediaReferenceString(for: fileURL, mode: mediaReferenceMode)
             let assetID: String
@@ -663,6 +701,7 @@ nonisolated enum FinalCutProjectExport {
                 assetIDByReference[reference] = assetID
             }
             resolved.append(ResolvedMulticlipClip(
+                stableClipID: clip.stableClipID ?? "fcpxml_export_clip_\(index)",
                 assetID: assetID,
                 reference: reference,
                 displayName: clip.displayName,
@@ -680,6 +719,59 @@ nonisolated enum FinalCutProjectExport {
                 return $0.element.startFrame < $1.element.startFrame
             }
             .map(\.element)
+    }
+
+    private nonisolated static func resolvedMulticlipTimeline(
+        clips: [ResolvedMulticlipClip],
+        transitions: [NLEClipTransition],
+        fps: Double
+    ) -> ResolvedMulticlipTimeline {
+        guard !clips.isEmpty else {
+            return ResolvedMulticlipTimeline(clips: [], overlaps: [], totalFrames: 0)
+        }
+        // Preserve the established primary-storyline gaps when no transition
+        // exists. The overlap projection intentionally packs a transitioned
+        // chain, but must not alter a plain multiclip export.
+        guard !transitions.isEmpty else {
+            return ResolvedMulticlipTimeline(
+                clips: clips,
+                overlaps: [],
+                totalFrames: clips.map(\.endFrame).max() ?? 0
+            )
+        }
+        let engineClips = clips.enumerated().map { index, clip in
+            NLETimelineClip(
+                id: clip.stableClipID,
+                trackID: "fcpxml_primary_video",
+                trackType: "video",
+                trackOrder: 0,
+                order: index,
+                timelineStartFrame: clip.startFrame,
+                timelineEndFrame: clip.endFrame,
+                sourceStartFrame: clip.sourceStartFrame,
+                sourceEndFrame: clip.sourceStartFrame + clip.durationFrames,
+                sourceMediaFrameCount: clip.sourceStartFrame + clip.durationFrames,
+                sourceFPS: fps,
+                sourceInstanceID: clip.assetID,
+                isVideo: true
+            )
+        }
+        let projection = NLEClipTransitionPlanner.project(
+            clips: engineClips,
+            transitions: transitions
+        )
+        let projectedByID = Dictionary(
+            uniqueKeysWithValues: projection.clips.map { ($0.clip.id, $0) }
+        )
+        let projectedClips = clips.compactMap { clip -> ResolvedMulticlipClip? in
+            guard let projected = projectedByID[clip.stableClipID] else { return nil }
+            return clip.replacingStartFrame(projected.timelineStartFrame)
+        }
+        return ResolvedMulticlipTimeline(
+            clips: projectedClips,
+            overlaps: projection.overlaps,
+            totalFrames: projection.totalFrames
+        )
     }
 
     private nonisolated static func multiclipAssetResourceLines(
@@ -866,6 +958,69 @@ nonisolated enum FinalCutProjectExport {
         return lines
     }
 
+    /// Emits standard FCPXML transition story elements between adjacent clips.
+    /// Captions are assigned to the left clip through the displayed edit point
+    /// and to the right clip after it, so a crossing caption never renders twice
+    /// during the overlap.
+    private nonisolated static func transitionAwareMulticlipSpineLines(
+        clips: [ResolvedMulticlipClip],
+        overlaps: [NLEClipTransitionOverlap],
+        placements: [CaptionPlacement],
+        timebase: FinalCutProjectTimebase,
+        calibratedYStr: String,
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation
+    ) -> [String] {
+        let incomingByClipID = Dictionary(
+            uniqueKeysWithValues: overlaps.map { ($0.transition.rightClipID, $0) }
+        )
+        let outgoingByClipID = Dictionary(
+            uniqueKeysWithValues: overlaps.map { ($0.transition.leftClipID, $0) }
+        )
+        var lines: [String] = []
+        for clip in clips {
+            let offset = timebase.timeString(frame: clip.startFrame)
+            let sourceStart = timebase.timeString(frame: clip.sourceStartFrame)
+            let duration = timebase.timeString(frame: clip.durationFrames)
+            lines.append(
+                #"            <asset-clip ref="\#(clip.assetID)" offset="\#(offset)" name="\#(xmlAttribute(clip.displayName))" start="\#(sourceStart)" duration="\#(duration)">"#
+            )
+
+            let responsibleStart = incomingByClipID[clip.stableClipID]?.editPointFrame
+                ?? clip.startFrame
+            let responsibleEnd = outgoingByClipID[clip.stableClipID]?.editPointFrame
+                ?? clip.endFrame
+            for placement in placements {
+                let start = max(placement.startFrame, responsibleStart)
+                let end = min(placement.endFrame, responsibleEnd)
+                guard end > start else { continue }
+                lines.append(contentsOf: subtitleSpineLines(
+                    text: placement.subtitle.text,
+                    lane: placement.lane,
+                    offset: timebase.timeString(frame: max(0, start - clip.startFrame)),
+                    duration: timebase.timeString(frame: end - start),
+                    representation: subtitleRepresentation,
+                    calibratedYStr: calibratedYStr,
+                    indent: "              "
+                ))
+            }
+            lines.append(#"            </asset-clip>"#)
+
+            if let overlap = outgoingByClipID[clip.stableClipID] {
+                let transitionOffset = timebase.timeString(frame: overlap.timelineStartFrame)
+                let transitionDuration = timebase.timeString(frame: overlap.durationFrames)
+                lines.append(
+                    #"            <transition name="Cross Dissolve" offset="\#(transitionOffset)" duration="\#(transitionDuration)">"#
+                )
+                lines.append(#"              <filter-video ref="r4" name="Cross Dissolve"/>"#)
+                if overlap.transition.audioMode == .equalPower {
+                    lines.append(#"              <filter-audio ref="r5" name="Crossfade"/>"#)
+                }
+                lines.append(#"            </transition>"#)
+            }
+        }
+        return lines
+    }
+
     private nonisolated static func scalarSafeForXML(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { scalar in
             scalar.value == 0x09
@@ -884,6 +1039,7 @@ private nonisolated struct CaptionPlacement {
 }
 
 private nonisolated struct ResolvedMulticlipClip {
+    let stableClipID: String
     let assetID: String
     let reference: String
     let displayName: String
@@ -892,6 +1048,24 @@ private nonisolated struct ResolvedMulticlipClip {
     let durationFrames: Int
 
     var endFrame: Int { startFrame + durationFrames }
+
+    func replacingStartFrame(_ startFrame: Int) -> Self {
+        Self(
+            stableClipID: stableClipID,
+            assetID: assetID,
+            reference: reference,
+            displayName: displayName,
+            startFrame: startFrame,
+            sourceStartFrame: sourceStartFrame,
+            durationFrames: durationFrames
+        )
+    }
+}
+
+private nonisolated struct ResolvedMulticlipTimeline {
+    let clips: [ResolvedMulticlipClip]
+    let overlaps: [NLEClipTransitionOverlap]
+    let totalFrames: Int
 }
 
 private nonisolated struct SpineElement {

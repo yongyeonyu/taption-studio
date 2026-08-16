@@ -338,6 +338,10 @@ enum AppUIStrings {
     static let settingsDefaultTitle = "Default"
     static let settingsSaveTitle = "Save"
     static let settingsLoadTitle = "Load"
+    static let settingsMyDefaultsTitle = "My Defaults"
+    static let settingsSaveAsUserDefaultTitle = "Save as My Default"
+    static let settingsLoadUserDefaultTitle = "Load My Default"
+    static let settingsFactoryResetTitle = "Factory Reset"
     static let clearCacheMenuTitle = "Clear Cache"
     static let exitMenuTitle = "Exit"
     /// Editor bottom-menu label: pressing it saves and returns to Home
@@ -442,6 +446,29 @@ enum AppUIStrings {
     static let clipReorderMoveLeftTitle = "Move selected clip left"
     static let clipReorderMoveRightTitle = "Move selected clip right"
     static let clipReorderModeFinishBeforeSaveMessage = "Finish reordering clips before saving."
+    static let clipReorderTransitionRemovalTitle = "Remove disconnected transitions?"
+    static let clipReorderTransitionRemovalMessage =
+        "This order disconnects {count} transition(s). Continue and remove them?"
+    static let clipReorderTransitionRemovalConfirmTitle = "Remove and Reorder"
+    static let clipTransitionBoundaryHandleTitle = "Edit clip transition"
+    static let clipTransitionEditorTitle = "Clip Transition"
+    static let clipTransitionEffectTitle = "Effect"
+    static let clipTransitionNoneTitle = "None"
+    static let clipTransitionDissolveTitle = "Dissolve"
+    static let clipTransitionDurationTitle = "Duration"
+    static let clipTransitionAdvancedDurationTitle = "Advanced"
+    static let clipTransitionSecondsPlaceholder = "Seconds"
+    static let clipTransitionSecondsUnitTitle = "sec"
+    static let clipTransitionAboveRecommendedMessage =
+        "Above the recommended 2-second range."
+    static let clipTransitionInsufficientMediaMessage =
+        "The adjacent clips do not have enough frames for this transition."
+    static let clipTransitionAudioDissolveTitle = "Audio Dissolve"
+    static let clipTransitionAudioUnavailableMessage =
+        "Neither adjacent clip contains audio."
+    static let unsupportedTransitionImportTitle = "Unsupported transitions replaced"
+    static let unsupportedTransitionImportMessage =
+        "{count} unsupported transition(s) were replaced with hard cuts at {locations}."
     static let videoTransportEraserMenuTitle = "Eraser"
     /// Phase 2 (batch 2026-08-04 #10): accessibility label of the phone
     /// video-corner speaker toggle that presents the volume slider.
@@ -1151,6 +1178,7 @@ enum AppUIStrings {
 
     static let autoCaptionStartingMessage = "Auto Caption starting"
     static let autoCaptionStartAllButtonTitle = "Start All"
+    static let autoCaptionStopAllButtonTitle = "Stop"
     static let autoCaptionRunPlanTemplate = "Will run: {value1}"
     static let autoCaptionRunFailuresTemplate = "Failed: {value1}"
     static let autoCaptionNoFunctionsSelectedTitle = "No functions selected"

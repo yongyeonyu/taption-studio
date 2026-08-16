@@ -704,6 +704,15 @@ struct EditorChromePalette {
         )
     }
 
+    /// Bottom-menu icons are monochrome template artwork. These semantic
+    /// leaves keep every state theme-aware without embedding colors in SF
+    /// Symbols or custom vector glyphs.
+    var bottomMenuIconDefault: Color { chromeInk(0.72) }
+    var bottomMenuIconSelected: Color { menuSelectionAccent }
+    var bottomMenuIconDisabled: Color { mutedText }
+    var bottomMenuIconProgress: Color { infoAccentColor }
+    var bottomMenuIconError: Color { destructiveAccent }
+
     var timingEditAccent: Color {
         roleColor(
             EditorThemeRoleID.timelineEdit,
@@ -1013,6 +1022,16 @@ struct EditorChromePalette {
     var controlAccentB: Color {
         roleColor(
             EditorThemeRoleID.secondaryAction,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    /// Stable semantic ink for the selected card in clip-reorder mode. It is
+    /// sourced from each theme's authored selection role, so the thumbnail
+    /// view never branches on a theme name or embeds an RGB value.
+    var clipReorderSelectionAccent: Color {
+        roleColor(
+            EditorThemeRoleID.selection,
             onLightSurface: usesLightControlAppearance
         )
     }

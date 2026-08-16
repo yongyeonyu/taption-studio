@@ -367,6 +367,59 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     _ = nleIndex.videoClip(at: 30)
     _ = NLETrackIdentity(id: "video_track_0", type: "video", order: 0)
     _ = nleClip.trackIdentity
+    let secondNLEClip = NLETimelineClip(
+        id: "clip_2",
+        trackID: "video_track_0",
+        trackType: "video",
+        trackOrder: 0,
+        order: 1,
+        timelineStartFrame: 60,
+        timelineEndFrame: 120,
+        sourceStartFrame: 0,
+        sourceEndFrame: 60,
+        sourceMediaFrameCount: 120,
+        sourceFPS: 30,
+        sourceInstanceID: "instance_2",
+        isVideo: true
+    )
+    let transitionPair = NLEClipTransitionPair(
+        leftClipID: nleClip.id,
+        rightClipID: secondNLEClip.id
+    )
+    let transition = NLEClipTransition(
+        leftClipID: transitionPair.leftClipID,
+        rightClipID: transitionPair.rightClipID,
+        kind: .dissolve,
+        audioMode: .equalPower,
+        durationFrames: 15
+    )
+    _ = transition.pair
+    _ = transition.replacing(audioMode: .none, durationFrames: 10)
+    let transitionProjection: NLEClipTransitionProjection =
+        NLEClipTransitionPlanner.project(
+            clips: [nleClip, secondNLEClip],
+            transitions: [transition]
+        )
+    let _: NLEProjectedTimelineClip? = transitionProjection.clips.first
+    let _: NLEClipTransitionOverlap? = transitionProjection.overlaps.first
+    let transitionMutation: NLEClipTransitionMutation =
+        NLEClipTransitionPlanner.upserting(
+            transition,
+            for: transitionPair,
+            in: [],
+            clips: [nleClip, secondNLEClip]
+        )
+    _ = transitionMutation.appliedTransition
+    _ = NLEClipTransitionPlanner.transitionsInvalidated(
+        by: [secondNLEClip.id, nleClip.id],
+        transitions: [transition]
+    )
+    _ = NLEClipTransitionPlanner.retainingValidTransitions(
+        afterReorderingTo: [nleClip.id, secondNLEClip.id],
+        transitions: [transition]
+    )
+    let _: NLETransitionSubtitleSplit? =
+        NLEClipTransitionPlanner.subtitleSplit(range: 0..<30, atEditPoint: 15)
     let nleTrimResult = NLETrimResult(
         clipID: "clip",
         clips: [nleClip],

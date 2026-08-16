@@ -325,6 +325,10 @@ struct PadBottomMenuBarView: View {
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
+                iconDescriptor: BottomMenuIconCatalog.descriptor(
+                    for: .youTubeChapters,
+                    isSelected: selectedMenuID == .youTubeChapters
+                ),
                 fontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
                 minWidth: TaptionControlMetrics.minimumTouchTargetHeight,
                 minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
@@ -358,6 +362,10 @@ struct PadBottomMenuBarView: View {
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.projectMenuTitle),
+                iconDescriptor: BottomMenuIconCatalog.descriptor(
+                    for: .openProject,
+                    isSelected: selectedMenuID == .openProject
+                ),
                 fontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
                 minWidth: TaptionControlMetrics.minimumTouchTargetHeight,
                 minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,

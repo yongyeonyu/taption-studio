@@ -901,6 +901,24 @@ extension EditorSettingsPopupView {
             bugReportRow
             speakerSettingsSection
             videoExportSettingsSection
+            Button {
+                onChange(EditorInterfaceSettings())
+            } label: {
+                Text(uiText(AppUIStrings.settingsFactoryResetTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .background(editorInterfaceSettings.palette.subtleControlFill)
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.destructiveAccent.opacity(0.5)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.settings.factory_reset")
         }
     }
 

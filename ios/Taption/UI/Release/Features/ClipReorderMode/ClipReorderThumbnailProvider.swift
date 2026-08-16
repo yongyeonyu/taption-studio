@@ -94,6 +94,10 @@ nonisolated struct ClipReorderSelectionMoveAvailability: Equatable {
 }
 
 nonisolated enum ClipReorderSelectionHighlightPolicy {
+    static let previousSelectionLineWidth: CGFloat = 2
+    static let selectionLineWidth: CGFloat = previousSelectionLineWidth * 2
+    static let draggingLineWidth: CGFloat = 6
+
     static func isHighlighted(
         clipID: String,
         activeClipID: String?,
@@ -467,7 +471,7 @@ struct ClipReorderTouchpadView: View {
             )
 
             ZStack(alignment: .bottom) {
-                editorInterfaceSettings.palette.panelBackground
+                editorInterfaceSettings.palette.touchWidgetBase
                     .contentShape(Rectangle())
 
                 VStack(spacing: 8) {
@@ -568,6 +572,14 @@ struct ClipReorderTouchpadView: View {
                         }
                     }
                     .padding(.horizontal, 10)
+                    .animation(
+                        .interactiveSpring(
+                            response: 0.22,
+                            dampingFraction: 0.88,
+                            blendDuration: 0.08
+                        ),
+                        value: presentation.orderedThumbnails.map(\.id)
+                    )
                 }
                 .coordinateSpace(name: "clip_reorder_filmstrip")
                 .scrollDisabled(draggedClipID != nil)
@@ -666,9 +678,13 @@ struct ClipReorderTouchpadView: View {
                     isDragging
                         ? editorInterfaceSettings.palette.destructiveAccent
                         : isSelected
-                            ? NLEClipStripVisualStyle.selectedClipBoxStroke
+                            ? editorInterfaceSettings.palette.clipReorderSelectionAccent
                             : editorInterfaceSettings.palette.controlIslandDivider,
-                    lineWidth: isDragging ? 3 : isSelected ? 2 : 1
+                    lineWidth: isDragging
+                        ? ClipReorderSelectionHighlightPolicy.draggingLineWidth
+                        : isSelected
+                            ? ClipReorderSelectionHighlightPolicy.selectionLineWidth
+                            : 1
                 )
         )
         .overlay(alignment: .leading) {
@@ -727,6 +743,12 @@ struct ClipReorderTouchpadView: View {
         DragGesture(minimumDistance: 0)
             .updating($touchDownHighlightedClipID) { _, highlightedClipID, _ in
                 highlightedClipID = clipID
+            }
+            .onChanged { _ in
+                // Publish stable-ID selection during the same touch callback;
+                // the later tap end no longer has to make the highlight appear.
+                guard presentation.activeClipID != clipID else { return }
+                onSelect(clipID)
             }
     }
 

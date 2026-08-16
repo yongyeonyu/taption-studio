@@ -1741,7 +1741,7 @@ struct VideoPlayerPanelView: View {
                                 controlCenterInset: sideWidgetControlCenterInset
                             )
                         )
-                        .padding(.bottom, VideoVolumeSliderLayoutMetrics.trailingInset)
+                        .padding(.bottom, VideoVolumeSliderLayoutMetrics.loweredGroupBottomInset)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {

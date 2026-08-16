@@ -531,7 +531,8 @@ extension ContentViewModel {
                 replaceNLETimeline(
                     with: env.nleTimelineClips,
                     selectedClipID: env.selectedNLEClipID,
-                    primaryFPS: env.nleTimelinePrimaryFPS
+                    primaryFPS: env.nleTimelinePrimaryFPS,
+                    transitions: env.nleClipTransitions
                 )
                 refreshNLETimelineUnsavedChanges()
             }

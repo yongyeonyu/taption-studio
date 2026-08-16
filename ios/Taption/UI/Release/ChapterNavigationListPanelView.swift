@@ -5,8 +5,8 @@ import SwiftUI
 /// Owner 07-30: also the *only* copy-out. There used to be a separate
 /// `ChapterExportPopupView` reached from a second bottom-menu row — a modal box
 /// showing the same block with its own Copy button. Two surfaces, one action;
-/// the owner called it duplicate and it is gone. This panel keeps its light
-/// scrim because it is a jump list you leave open while the video plays.
+/// the owner called it duplicate and it is gone. This panel uses the same
+/// primary-editor popup chrome and dismissal policy as the other editor menus.
 /// The subtitle editor panel is owner-frozen, so this never touches it.
 struct ChapterNavigationListPanelView: View {
     let entries: [ChapterNavigationEntry]
@@ -40,10 +40,8 @@ struct ChapterNavigationListPanelView: View {
                 viewport: proxy.size
             )
             ZStack {
-            // Lighter than the export popup's 0.58: the point of this surface is
-            // to watch the playhead land while it stays open.
             PrimaryEditorPopupScrim(
-                color: Color.black.opacity(0.28),
+                color: editorInterfaceSettings.palette.overlayScrim,
                 onDismiss: onClose
             )
 
@@ -98,9 +96,7 @@ struct ChapterNavigationListPanelView: View {
                     chapterFooterButton(
                         title: appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
                         accessibilityID: "button.chapters.add_at_playhead",
-                        foreground: editorInterfaceSettings.palette.chromeInk(1),
-                        background: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24),
-                        border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
+                        isProminent: false,
                         action: onAddChapterAtPlayhead
                     )
                     Spacer(minLength: 0)
@@ -111,19 +107,8 @@ struct ChapterNavigationListPanelView: View {
                         title: appUILocalization.text(AppUIStrings.chapterExportCopyTitle),
                         accessibilityID: "button.chapters.copy",
                         isEnabled: !entries.isEmpty,
-                        foreground: editorInterfaceSettings.palette.accentOnPrimary,
-                        background: editorInterfaceSettings.palette.clipEmphasisAccent,
-                        border: editorInterfaceSettings.palette.border,
+                        isProminent: true,
                         action: onCopyChapters
-                    )
-
-                    chapterFooterButton(
-                        title: appUILocalization.text(AppUIStrings.chapterExportCloseTitle),
-                        accessibilityID: "button.chapters.list_close",
-                        foreground: editorInterfaceSettings.palette.chromeInk(0.86),
-                        background: editorInterfaceSettings.palette.subtleControlFill,
-                        border: editorInterfaceSettings.palette.chromeOutline(0.20),
-                        action: onClose
                     )
                 }
             }
@@ -168,34 +153,34 @@ struct ChapterNavigationListPanelView: View {
         title: String,
         accessibilityID: String,
         isEnabled: Bool = true,
-        foreground: Color,
-        background: Color,
-        border: Color,
+        isProminent: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Text(title)
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(foreground)
+                .foregroundStyle(
+                    isEnabled
+                        ? (isProminent
+                            ? editorInterfaceSettings.palette.accentOnPrimary
+                            : editorInterfaceSettings.palette.chromeInk(0.8))
+                        : editorInterfaceSettings.palette.mutedText
+                )
                 .frame(minWidth: 82)
                 .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
                 .padding(
                     .horizontal,
                     TaptionButtonFamily.listRowAction.metrics.horizontalPadding
                 )
-                .background(background)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
+                .background(
+                    isProminent
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                        : editorInterfaceSettings.palette.subtleControlFill
                 )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(
+                        isProminent ? 0.16 : 0.14
                     )
-                    .stroke(border, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)

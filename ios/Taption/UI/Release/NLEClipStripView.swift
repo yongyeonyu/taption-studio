@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import SwiftUI
 import QuartzCore
+import TaptionCoreEngine
 import UIKit
 
 @MainActor
@@ -94,10 +95,9 @@ nonisolated struct NLEClipTrimHandlePlacement: Equatable, Sendable {
     let arrowVisualOffsetX: CGFloat
 }
 
-/// Keeps project-end trim controls wholly inside the retained content bounds.
-/// The arrow tip remains on the exact frame boundary while its complete 52pt
-/// touch surface moves inward. Interior cut boundaries keep their centered
-/// placement.
+/// Places the selected clip's trim controls outside the clip on both edges.
+/// The complete 52pt touch surface grows away from the clip, while the fixed
+/// arrow glyph keeps the same 3pt boundary gap used by subtitle arrows.
 nonisolated enum NLEClipTrimEndcapPlacementPolicy {
     static func touchesProjectBoundary(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -120,25 +120,25 @@ nonisolated enum NLEClipTrimEndcapPlacementPolicy {
         touchTargetSize: CGFloat,
         arrowVisibleWidth: CGFloat
     ) -> NLEClipTrimHandlePlacement {
-        guard touchesProjectBoundary else {
-            return NLEClipTrimHandlePlacement(
-                touchTargetCenterX: boundaryX,
-                arrowVisualOffsetX: 0
-            )
-        }
+        _ = touchesProjectBoundary
         let targetInset = max(0, touchTargetSize) / 2
         let arrowInset = max(0, arrowVisibleWidth) / 2
-        let visualOffset = max(0, targetInset - arrowInset)
+        let visualOffset = max(
+            0,
+            targetInset
+                - arrowInset
+                - BoundaryHandleInteractionTuning.arrowInteriorInset
+        )
         switch edge {
         case .leading:
             return NLEClipTrimHandlePlacement(
-                touchTargetCenterX: boundaryX + targetInset,
-                arrowVisualOffsetX: -visualOffset
+                touchTargetCenterX: boundaryX - targetInset,
+                arrowVisualOffsetX: visualOffset
             )
         case .trailing:
             return NLEClipTrimHandlePlacement(
-                touchTargetCenterX: boundaryX - targetInset,
-                arrowVisualOffsetX: visualOffset
+                touchTargetCenterX: boundaryX + targetInset,
+                arrowVisualOffsetX: -visualOffset
             )
         }
     }
@@ -150,7 +150,9 @@ nonisolated enum NLEClipTrimEndcapPlacementPolicy {
 nonisolated enum NLEClipTrimArrowHitTestingPolicy {
     static func hitRect(
         in bounds: CGRect,
-        arrowVisualOffsetX: CGFloat
+        arrowVisualOffsetX: CGFloat,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge? = nil,
+        protectsSharedTransitionBoundary: Bool = false
     ) -> CGRect {
         let width = min(
             max(0, bounds.width),
@@ -160,27 +162,90 @@ nonisolated enum NLEClipTrimArrowHitTestingPolicy {
             max(0, bounds.height),
             BoundaryHandleInteractionTuning.arrowVisibleHeight
         )
-        let rect = CGRect(
+        var rect = CGRect(
             x: bounds.midX + arrowVisualOffsetX - width / 2,
             y: bounds.midY - height / 2,
             width: width,
             height: height
         )
+        if protectsSharedTransitionBoundary, let edge {
+            let protectedInset = NLEClipTransitionBoundaryHitTestingPolicy
+                .protectedTrimInset
+            switch edge {
+            case .leading:
+                rect.size.width = max(
+                    0,
+                    min(rect.maxX, bounds.maxX - protectedInset) - rect.minX
+                )
+            case .trailing:
+                let protectedMinX = bounds.minX + protectedInset
+                let maxX = rect.maxX
+                rect.origin.x = max(rect.minX, protectedMinX)
+                rect.size.width = max(0, maxX - rect.minX)
+            }
+        }
         return rect.intersection(bounds)
     }
 }
 
 private struct NLEClipTrimVisibleArrowHitShape: Shape {
     let arrowVisualOffsetX: CGFloat
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let protectsSharedTransitionBoundary: Bool
 
     func path(in rect: CGRect) -> Path {
         Path(
             NLEClipTrimArrowHitTestingPolicy.hitRect(
                 in: rect,
-                arrowVisualOffsetX: arrowVisualOffsetX
+                arrowVisualOffsetX: arrowVisualOffsetX,
+                edge: edge,
+                protectsSharedTransitionBoundary: protectsSharedTransitionBoundary
             )
         )
     }
+}
+
+nonisolated enum NLEClipTransitionBoundaryHitTestingPolicy {
+    static let visualSize: CGFloat = 14
+    static let protectedTrimInset: CGFloat = visualSize / 2 + 1
+
+    static func hitRect(in bounds: CGRect) -> CGRect {
+        CGRect(
+            x: bounds.midX - visualSize / 2,
+            y: bounds.midY - visualSize / 2,
+            width: visualSize,
+            height: visualSize
+        ).intersection(bounds)
+    }
+}
+
+private struct NLEClipTransitionBoundaryHitShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(NLEClipTransitionBoundaryHitTestingPolicy.hitRect(in: rect))
+    }
+}
+
+private struct NLEClipTransitionBowtieShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct NLEClipSharedTransitionBoundary: Identifiable {
+    let pair: NLEClipTransitionPair
+    let seamFrame: Int
+    let transition: NLEClipTransition?
+
+    var id: String { "\(pair.leftClipID)|\(pair.rightClipID)" }
 }
 
 struct NLEClipStripView: View {
@@ -188,6 +253,7 @@ struct NLEClipStripView: View {
     nonisolated static let selectedMinimumWidth: CGFloat = 148
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    var transitions: [NLEClipTransition] = []
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
     let totalFrames: Int
     let layout: TimelineViewportLayout
@@ -204,6 +270,7 @@ struct NLEClipStripView: View {
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
     var onBeginClipReorderMode: (String) -> Void = { _ in }
+    var onEditClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -283,6 +350,10 @@ struct NLEClipStripView: View {
                 cutBoundaryDeleteControl(block)
             }
 
+            ForEach(sharedTransitionBoundaries) { boundary in
+                sharedTransitionBoundaryControl(boundary)
+            }
+
             if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
                let selectedTrimBlock {
                 Button {
@@ -310,11 +381,9 @@ struct NLEClipStripView: View {
             width: max(layout.contentWidth, layout.viewportWidth),
             height: trimHandleSurfaceHeight
         )
-        // IMPORTANT!! Project-start/end handles are moved inward by
-        // NLEClipTrimEndcapPlacementPolicy before this content-bound clip.
-        // Their arrow tips still mark the exact boundary, while the complete
-        // visual and 52pt physical touch surfaces remain inside this frame.
-        .clipped()
+        // Selected trim handles intentionally overhang the clip and the time
+        // content at project ends. The outer TimelineViewportCanvas remains the
+        // viewport clip and supplies the dedicated start/end touch margin.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
         .onDisappear {
@@ -332,6 +401,88 @@ struct NLEClipStripView: View {
             totalFrames: totalFrames,
             layout: layout
         )
+    }
+
+    private var sharedTransitionBoundaries: [NLEClipSharedTransitionBoundary] {
+        guard blocks.count > 1,
+              let visibleRange = NLEClipStripRenderWindow.indexRange(
+                blocks: blocks,
+                totalFrames: totalFrames,
+                layout: layout
+              ) else {
+            return []
+        }
+        let lower = max(blocks.startIndex + 1, visibleRange.lowerBound)
+        let upper = min(blocks.index(before: blocks.endIndex), visibleRange.upperBound + 1)
+        guard lower <= upper else { return [] }
+        let transitionByPair = Dictionary(
+            uniqueKeysWithValues: transitions.map { ($0.pair, $0) }
+        )
+        return (lower...upper).compactMap { index in
+            let left = blocks[index - 1]
+            let right = blocks[index]
+            guard left.timelineEndFrame == right.timelineStartFrame else { return nil }
+            let pair = NLEClipTransitionPair(
+                leftClipID: left.id,
+                rightClipID: right.id
+            )
+            return NLEClipSharedTransitionBoundary(
+                pair: pair,
+                seamFrame: right.timelineStartFrame,
+                transition: transitionByPair[pair]
+            )
+        }
+    }
+
+    private func sharedTransitionBoundaryControl(
+        _ boundary: NLEClipSharedTransitionBoundary
+    ) -> some View {
+        Button {
+            onEditClipTransition(boundary.pair)
+        } label: {
+            Group {
+                if boundary.transition != nil {
+                    NLEClipTransitionBowtieShape()
+                        .fill(editorInterfaceSettings.palette.accentPrimary)
+                } else {
+                    Rectangle()
+                        .fill(Color.clear)
+                        .overlay(
+                            Rectangle()
+                                .stroke(
+                                    editorInterfaceSettings.palette.primaryText,
+                                    lineWidth: 1.5
+                                )
+                        )
+                }
+            }
+            .frame(width: 14, height: 14)
+            .frame(width: 44, height: 44)
+            // The visual square/bowtie alone owns the tap. Its adjacent trim
+            // arrows exclude this exact centre band, so the three controls
+            // never compete for one first contact.
+            .contentShape(NLEClipTransitionBoundaryHitShape())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.clipTransitionBoundaryHandleTitle)
+        )
+        .accessibilityValue(
+            appUILocalization.text(
+                boundary.transition == nil
+                    ? AppUIStrings.clipTransitionNoneTitle
+                    : AppUIStrings.clipTransitionDissolveTitle
+            )
+        )
+        .accessibilityIdentifier("button.nle_clip.transition.\(boundary.id)")
+        .position(
+            x: contentX(forFrame: boundary.seamFrame),
+            // Keep the 44pt tap-only transition target in the upper rail. The
+            // selected clip's outside trim arrows own the vertical centre, so
+            // neither control can steal the other's first contact.
+            y: min(trimHandleSurfaceHeight / 2, 22)
+        )
+        .zIndex(8)
     }
 
     // Owner 349: tappable "delete cut boundary" control at a same-source seam.
@@ -500,7 +651,15 @@ struct NLEClipStripView: View {
                             timelineStartFrame: block.timelineStartFrame,
                             timelineEndFrame: block.timelineEndFrame,
                             totalFrames: totalFrames
-                        )
+                        ),
+                    protectsLeadingSharedTransitionBoundary:
+                        sharedTransitionBoundaries.contains {
+                            $0.pair.rightClipID == block.id
+                        },
+                    protectsTrailingSharedTransitionBoundary:
+                        sharedTransitionBoundaries.contains {
+                            $0.pair.leftClipID == block.id
+                        }
                 )
                 .frame(
                     width: visualWidth,
@@ -597,7 +756,9 @@ struct NLEClipStripView: View {
         totalFrames: Int,
         visualWidth: CGFloat,
         leadingTouchesProjectBoundary: Bool,
-        trailingTouchesProjectBoundary: Bool
+        trailingTouchesProjectBoundary: Bool,
+        protectsLeadingSharedTransitionBoundary: Bool,
+        protectsTrailingSharedTransitionBoundary: Bool
     ) -> some View {
         let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
@@ -618,7 +779,9 @@ struct NLEClipStripView: View {
                 blockID: blockID,
                 edge: .leading,
                 totalFrames: totalFrames,
-                arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX
+                arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX,
+                protectsSharedTransitionBoundary:
+                    protectsLeadingSharedTransitionBoundary
             )
             .position(
                 x: leadingPlacement.touchTargetCenterX,
@@ -628,7 +791,9 @@ struct NLEClipStripView: View {
                 blockID: blockID,
                 edge: .trailing,
                 totalFrames: totalFrames,
-                arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX
+                arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX,
+                protectsSharedTransitionBoundary:
+                    protectsTrailingSharedTransitionBoundary
             )
             .position(
                 x: trailingPlacement.touchTargetCenterX,
@@ -642,7 +807,8 @@ struct NLEClipStripView: View {
         blockID: String,
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int,
-        arrowVisualOffsetX: CGFloat
+        arrowVisualOffsetX: CGFloat,
+        protectsSharedTransitionBoundary: Bool
     ) -> some View {
         let trimPhase = trimArrowHandlePhase(edge: edge)
         return NLEClipTrimArrowHandleView(
@@ -657,7 +823,10 @@ struct NLEClipStripView: View {
         )
             .contentShape(
                 NLEClipTrimVisibleArrowHitShape(
-                    arrowVisualOffsetX: arrowVisualOffsetX
+                    arrowVisualOffsetX: arrowVisualOffsetX,
+                    edge: edge,
+                    protectsSharedTransitionBoundary:
+                        protectsSharedTransitionBoundary
                 )
             )
             // The UIKit scrub overlay yields this selected edge's complete
@@ -2207,7 +2376,6 @@ private struct NLEClipTrimArrowHandleView: View {
     let showsVisual: Bool
 
     var body: some View {
-        let subtitleEdge: SubtitleBoundaryEdge = edge == .leading ? .start : .end
         let visualState = SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
             isSelected: phase == .armed,
@@ -2222,10 +2390,10 @@ private struct NLEClipTrimArrowHandleView: View {
             Rectangle()
                 .fill(Color.clear)
             if showsVisual {
-                SubtitleBoundaryArrowShape(edge: subtitleEdge)
+                SubtitleBoundaryArrowShape(edge: glyphEdge)
                     .fill(fill)
                     .overlay(
-                        SubtitleBoundaryArrowShape(edge: subtitleEdge)
+                        SubtitleBoundaryArrowShape(edge: glyphEdge)
                             .stroke(
                                 Color.black.opacity(0.94),
                                 lineWidth: phase == .inactive ? 1 : 1.4
@@ -2247,5 +2415,11 @@ private struct NLEClipTrimArrowHandleView: View {
             height: BoundaryHandleInteractionTuning.touchTargetSize
         )
         .accessibilityHidden(true)
+    }
+
+    /// Exterior arrows point back toward the clip boundary, matching subtitle
+    /// segment exterior handles.
+    private var glyphEdge: SubtitleBoundaryEdge {
+        edge == .leading ? .end : .start
     }
 }

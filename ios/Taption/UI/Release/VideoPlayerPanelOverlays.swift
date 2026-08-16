@@ -877,7 +877,7 @@ struct VideoCanvasControlsMenuView: View {
                         title: uiText(AppUIStrings.videoCanvasResetTitle),
                         systemImage: "arrow.counterclockwise"
                     ) {
-                        update { $0.resetToSourcePresentation() }
+                        resetCanvasPresentation()
                     }
                 }
         }
@@ -1104,21 +1104,51 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private func syncSliderValues() {
+        syncSliderValues(from: settings)
+    }
+
+    private func syncSliderValues(from value: VideoCanvasDisplaySettings) {
         guard !isResolutionSliderEditing,
               !isAspectSliderEditing,
               !isFitSliderEditing else {
             return
         }
-        let options = resolutionOptions
-        if let index = options.firstIndex(where: { $0.preset == settings.resolutionPreset }) {
+        let options = value.resolutionOptions(sourceSize: sourceSize)
+        if let index = options.firstIndex(where: { $0.preset == value.resolutionPreset }) {
             resolutionSliderValue = Double(index)
+        } else {
+            resolutionSliderValue = 0
         }
-        if let index = standardAspectRatios.firstIndex(of: settings.aspectRatioPreset) {
+        if let index = standardAspectRatios.firstIndex(of: value.aspectRatioPreset) {
             aspectSliderValue = Double(index)
+        } else {
+            aspectSliderValue = 0
         }
-        if let index = standardFitMethods.firstIndex(of: settings.fitMethod) {
+        if let index = standardFitMethods.firstIndex(of: value.fitMethod) {
             fitSliderValue = Double(index)
+        } else {
+            fitSliderValue = 0
         }
+    }
+
+    private func resetCanvasPresentation() {
+        var next = settings
+        next.resetToSourcePresentation()
+        // Publish the visible control state in this same button callback. The
+        // parent model update arrives afterward and must not be required to
+        // make the three sliders look reset.
+        syncSliderValues(from: next)
+        isCanvasSizeEditorPresented = false
+        guard next != settings else { return }
+        AutomationLogger.shared.log(
+            "video_canvas_settings_updated",
+            fields: [
+                "compact": .bool(compact),
+                "settings": .string(next.summaryText),
+                "status": .string("reset")
+            ]
+        )
+        onUpdate(next)
     }
 
     private func resolutionValueText(options: [VideoCanvasResolutionOption]) -> String {

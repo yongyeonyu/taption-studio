@@ -737,7 +737,12 @@ struct STTRecognitionMenuButton: View {
         } label: {
             BottomMenuTextLabel(
                 title: sttMenuTitle,
+                iconDescriptor: BottomMenuIconCatalog.descriptor(
+                    for: .stt,
+                    isSelected: selectedMenuID == .stt
+                ),
                 fontSize: compact ? 13 : 16,
+                iconSize: compact ? 23 : 25,
                 minWidth: compact ? 44 : 56,
                 minHeight: compact ? 30 : 34,
                 progressFraction: visibleProgressFraction,
@@ -2846,20 +2851,101 @@ private struct TransportEraserModeIcon: View {
     }
 }
 
+enum BottomMenuIconDescriptor: Equatable {
+    case system(String)
+    case templateAsset(String)
+}
+
+enum BottomMenuIconCatalog {
+    static func descriptor(
+        for itemID: BottomMenuItemID,
+        isSelected: Bool
+    ) -> BottomMenuIconDescriptor {
+        switch itemID {
+        case .exit:
+            return .system(isSelected ? "house.fill" : "house")
+        case .openFiles:
+            return .system(isSelected ? "folder.fill" : "folder")
+        case .openVideo:
+            return .system("photo")
+        case .openProject:
+            return .templateAsset("BottomMenuProjectTimeline")
+        case .save:
+            return .system(isSelected ? "externaldrive.fill" : "externaldrive")
+        case .voice:
+            return .system(isSelected ? "person.wave.2.fill" : "person.wave.2")
+        case .youTubeChapters:
+            return .system(isSelected ? "flag.fill" : "flag")
+        case .style:
+            return .system("textformat")
+        case .stt:
+            return .templateAsset("BottomMenuAutoCaption")
+        case .settings:
+            return .system(isSelected ? "gearshape.fill" : "gearshape")
+        case .help:
+            return .system(isSelected ? "questionmark.circle.fill" : "questionmark.circle")
+        case .fcpxml:
+            return .system("doc.badge.gearshape")
+        case .luma:
+            return .system("circle.lefthalf.filled")
+        }
+    }
+}
+
+private struct BottomMenuIconGlyph: View {
+    let descriptor: BottomMenuIconDescriptor
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            switch descriptor {
+            case .system(let name):
+                Image(systemName: name)
+                    .font(.system(size: size, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+            case .templateAsset(let name):
+                Image(name)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size, height: size)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct BottomMenuTextLabel: View {
     let title: String
+    var iconDescriptor: BottomMenuIconDescriptor? = nil
     var fontSize: CGFloat = 16
+    var iconSize: CGFloat = 25
     var minWidth: CGFloat = 44
     var minHeight: CGFloat = 34
     var showsPremiumBadge = false
     var progressFraction: Double? = nil
     var progressAccessibilityID: String? = nil
-    // Stored-property defaults are evaluated outside the SwiftUI environment,
-    // so these read the process-wide theme mirror instead of `palette.accentPrimary`.
-    var progressTint: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
+    var progressTint: Color? = nil
     var reservesProgressSlot = false
     var showsActivityDot = false
     var activityDotColor: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    @ViewBuilder
+    private var visibleContent: some View {
+        if let iconDescriptor {
+            BottomMenuIconGlyph(
+                descriptor: iconDescriptor,
+                size: iconSize
+            )
+        } else {
+            Text(title)
+                .font(.system(size: fontSize, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+        }
+    }
 
     var body: some View {
         // Progress is shown by filling the label TEXT itself left→right with the
@@ -2868,18 +2954,15 @@ struct BottomMenuTextLabel: View {
         // its inherited color; an identically-styled tinted copy is overlaid and
         // masked to the visible fill fraction, so the glyphs fill blue as the
         // work progresses.
-        Text(title)
-            .font(.system(size: fontSize, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.78)
+        visibleContent
             .overlay(alignment: .leading) {
                 if let progressFraction {
                     GeometryReader { proxy in
-                        Text(title)
-                            .font(.system(size: fontSize, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                            .foregroundStyle(progressTint)
+                        visibleContent
+                            .foregroundStyle(
+                                progressTint
+                                    ?? editorInterfaceSettings.palette.bottomMenuIconProgress
+                            )
                             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                             .mask(alignment: .leading) {
                                 Rectangle()
@@ -2938,8 +3021,7 @@ struct BottomMenuTextButton: View {
     var borderColor: Color? = nil
     var progressFraction: Double? = nil
     var progressAccessibilityID: String? = nil
-    // See `BottomMenuTextLabel.progressTint`: no environment at default-value time.
-    var progressTint: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
+    var progressTint: Color? = nil
     var diagnosticSurface: String = "bottom_menu"
     let action: () -> Void
 
@@ -2959,6 +3041,10 @@ struct BottomMenuTextButton: View {
         } label: {
             BottomMenuTextLabel(
                 title: title,
+                iconDescriptor: BottomMenuIconCatalog.descriptor(
+                    for: itemID,
+                    isSelected: isSelected
+                ),
                 fontSize: compactMenuFontSize,
                 minWidth: 44,
                 minHeight: minHeight,
@@ -3051,12 +3137,10 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(
-                (overrideColor ?? BottomMenuItemPresentation.foregroundColor(
-                    isSelected: isSelected,
-                    isPressed: configuration.isPressed,
-                    whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
-                ))
-                .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
+                overrideColor
+                    ?? bottomMenuIconColor(
+                        isPressed: configuration.isPressed
+                    )
             )
             // Owner batch 2026-08-04 #9d: quiet text buttons — the filled
             // selection capsule is gone. The ACTIVE item is marked by primary
@@ -3071,6 +3155,16 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                 }
             }
             .offset(y: textOffsetY)
+    }
+
+    private func bottomMenuIconColor(isPressed: Bool) -> Color {
+        guard isEnabled else {
+            return editorInterfaceSettings.palette.bottomMenuIconDisabled
+        }
+        if isSelected || isPressed {
+            return editorInterfaceSettings.palette.bottomMenuIconSelected
+        }
+        return editorInterfaceSettings.palette.bottomMenuIconDefault
     }
 }
 

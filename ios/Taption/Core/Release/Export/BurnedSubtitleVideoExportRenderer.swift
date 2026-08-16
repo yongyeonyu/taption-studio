@@ -11,6 +11,22 @@ nonisolated struct BurnedSubtitleVideoExportRuntimeAsset: Equatable, @unchecked 
     let sourceID: String
     let displayName: String
     let asset: AVAsset
+    let videoComposition: AVVideoComposition?
+    let audioMix: AVAudioMix?
+
+    init(
+        sourceID: String,
+        displayName: String,
+        asset: AVAsset,
+        videoComposition: AVVideoComposition? = nil,
+        audioMix: AVAudioMix? = nil
+    ) {
+        self.sourceID = sourceID
+        self.displayName = displayName
+        self.asset = asset
+        self.videoComposition = videoComposition
+        self.audioMix = audioMix
+    }
 
     static func == (
         lhs: BurnedSubtitleVideoExportRuntimeAsset,
@@ -46,6 +62,16 @@ enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
         case .runtimeAsset(let runtimeAsset):
             return runtimeAsset.asset
         }
+    }
+
+    nonisolated var runtimeVideoComposition: AVVideoComposition? {
+        guard case .runtimeAsset(let runtimeAsset) = self else { return nil }
+        return runtimeAsset.videoComposition
+    }
+
+    nonisolated var runtimeAudioMix: AVAudioMix? {
+        guard case .runtimeAsset(let runtimeAsset) = self else { return nil }
+        return runtimeAsset.audioMix
     }
 }
 
@@ -159,10 +185,56 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         let outputURL = try await render(
             asset: asset,
+            sourceVideoComposition: source.runtimeVideoComposition,
+            sourceAudioMix: source.runtimeAudioMix,
             plan: plan,
             cues: cues,
             settings: settings.normalized,
             allowExportSessionFallback: allowExportSessionFallback,
+            reportProgress: reportProgress
+        )
+        return (outputURL, plan)
+    }
+
+    /// Renders the shared runtime composition without burning subtitle cues.
+    /// External project formats that cannot preserve Taption's native A/B
+    /// transition model use this media while keeping subtitles as a separate,
+    /// editable track in their own package.
+    nonisolated static func prepareAndRenderFlattenedVideo(
+        source: BurnedSubtitleVideoExportSource?,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        fallbackBaseName: String,
+        fps: Double,
+        canvasSettings: VideoCanvasDisplaySettings = .default,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+    ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
+        guard let source else {
+            throw BurnedSubtitleVideoExportValidationError.missingVideoSource
+        }
+
+        let asset = try await source.loadAsset()
+        let metadata = await VideoFileMetadata.load(from: asset)
+        let sourceProfile = BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: metadata)
+        let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
+        let plan = try await makePlan(
+            asset: asset,
+            sourceDisplayName: source.displayName,
+            fallbackBaseName: fallbackBaseName,
+            outputFormat: outputFormat,
+            fps: fps,
+            sourceProfile: sourceProfile,
+            deviceProfile: deviceProfile,
+            canvasSettings: canvasSettings,
+            outputFilenameSuffix: "flattened"
+        )
+        let outputURL = try await render(
+            asset: asset,
+            sourceVideoComposition: source.runtimeVideoComposition,
+            sourceAudioMix: source.runtimeAudioMix,
+            plan: plan,
+            cues: [],
+            settings: .desktopDefault,
+            allowExportSessionFallback: true,
             reportProgress: reportProgress
         )
         return (outputURL, plan)
@@ -194,7 +266,8 @@ enum BurnedSubtitleVideoExportRenderer {
         fps: Double,
         sourceProfile: BurnedSubtitleVideoSourceProfile,
         deviceProfile: BurnedSubtitleVideoDeviceProfile,
-        canvasSettings: VideoCanvasDisplaySettings
+        canvasSettings: VideoCanvasDisplaySettings,
+        outputFilenameSuffix: String = "자막입힘"
     ) async throws -> BurnedSubtitleVideoExportPlan {
         let tracks = try? await asset.load(.tracks)
         guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
@@ -235,7 +308,7 @@ enum BurnedSubtitleVideoExportRenderer {
             canvasSettings: canvasSettings,
             fps: normalizedFPS,
             duration: duration,
-            outputFilename: "\(baseName)_자막입힘.\(outputFormat.rawValue)",
+            outputFilename: "\(baseName)_\(outputFilenameSuffix).\(outputFormat.rawValue)",
             sourceCodec: sourceProfile.codec,
             sourceBitrate: sourceProfile.bitrate,
             sourceColorPrimaries: sourceProfile.colorPrimaries,
@@ -259,6 +332,8 @@ enum BurnedSubtitleVideoExportRenderer {
     /// color are the remaining Dex device-confirm items).
     private nonisolated static func render(
         asset: AVAsset,
+        sourceVideoComposition: AVVideoComposition?,
+        sourceAudioMix: AVAudioMix?,
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
         settings: SubtitleStyleSettings,
@@ -268,6 +343,8 @@ enum BurnedSubtitleVideoExportRenderer {
         do {
             return try await renderViaAVAssetWriter(
                 asset: asset,
+                sourceVideoComposition: sourceVideoComposition,
+                sourceAudioMix: sourceAudioMix,
                 plan: plan,
                 cues: cues,
                 settings: settings,
@@ -282,7 +359,12 @@ enum BurnedSubtitleVideoExportRenderer {
             // AVAssetExportSession path so a P2 regression never blocks an export.
             // Tests pass `allowExportSessionFallback: false` to force the writer
             // path so a writer-path failure surfaces instead of being masked.
-            guard allowExportSessionFallback else { throw error }
+            // A runtime A/B composition must never silently fall back to the
+            // legacy single-track exporter: doing so would produce a valid file
+            // with missing transition frames or unmixed audio.
+            guard allowExportSessionFallback,
+                  sourceVideoComposition == nil,
+                  sourceAudioMix == nil else { throw error }
             return try await renderViaExportSession(
                 asset: asset,
                 plan: plan,
@@ -391,16 +473,20 @@ enum BurnedSubtitleVideoExportRenderer {
     /// Simulator (SDR/bt709); hvc1-strict + HDR color are Dex device-confirm items.
     private nonisolated static func renderViaAVAssetWriter(
         asset: AVAsset,
+        sourceVideoComposition: AVVideoComposition?,
+        sourceAudioMix: AVAudioMix?,
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
         let tracks = try? await asset.load(.tracks)
-        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
+        let videoTracks = tracks?.filter { $0.mediaType == .video } ?? []
+        guard let videoTrack = videoTracks.first else {
             throw BurnedSubtitleVideoExportRenderError.missingVideoTrack
         }
-        let audioTrack = tracks?.first(where: { $0.mediaType == .audio })
+        let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
+        let audioTrack = audioTracks.first
 
         let width = plan.renderWidth
         let height = plan.renderHeight
@@ -460,8 +546,30 @@ enum BurnedSubtitleVideoExportRenderer {
         )
 
         var audioInput: AVAssetWriterInput?
-        var audioOutput: AVAssetReaderTrackOutput?
-        if let audioTrack {
+        var audioOutput: AVAssetReaderOutput?
+        if let sourceAudioMix, !audioTracks.isEmpty {
+            let candidateAudioInput = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: 48_000,
+                    AVNumberOfChannelsKey: 2,
+                    AVEncoderBitRateKey: 192_000
+                ]
+            )
+            candidateAudioInput.expectsMediaDataInRealTime = false
+            if writer.canAdd(candidateAudioInput) {
+                writer.add(candidateAudioInput)
+                audioInput = candidateAudioInput
+                let candidateAudioOutput = AVAssetReaderAudioMixOutput(
+                    audioTracks: audioTracks,
+                    audioSettings: nil
+                )
+                candidateAudioOutput.audioMix = sourceAudioMix
+                candidateAudioOutput.alwaysCopiesSampleData = false
+                audioOutput = candidateAudioOutput
+            }
+        } else if let audioTrack {
             let formatHint = (try? await audioTrack.load(.formatDescriptions))?.first
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
@@ -479,17 +587,32 @@ enum BurnedSubtitleVideoExportRenderer {
         }
 
         let reader = try AVAssetReader(asset: asset)
-        var exceptionMessage: NSString?
-        guard let videoOutput = AISSAssetReaderOutputFactory.trackOutput(
-            for: videoTrack,
-            outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA],
-            exceptionMessage: &exceptionMessage
-        ) else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                exceptionMessage as String? ?? unavailableReason
+        let videoSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]
+        let videoOutput: AVAssetReaderOutput
+        if let sourceVideoComposition {
+            let compositedOutput = AVAssetReaderVideoCompositionOutput(
+                videoTracks: videoTracks,
+                videoSettings: videoSettings
             )
+            compositedOutput.videoComposition = sourceVideoComposition
+            compositedOutput.alwaysCopiesSampleData = false
+            videoOutput = compositedOutput
+        } else {
+            var exceptionMessage: NSString?
+            guard let trackOutput = AISSAssetReaderOutputFactory.trackOutput(
+                for: videoTrack,
+                outputSettings: videoSettings,
+                exceptionMessage: &exceptionMessage
+            ) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    exceptionMessage as String? ?? unavailableReason
+                )
+            }
+            trackOutput.alwaysCopiesSampleData = false
+            videoOutput = trackOutput
         }
-        videoOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(videoOutput) else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }

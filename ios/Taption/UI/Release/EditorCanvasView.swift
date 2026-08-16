@@ -191,8 +191,10 @@ struct EditorCanvasView: View {
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
+    var nleClipTransitions: [NLEClipTransition] = []
     var clipReorderModePresentation: ClipReorderModePresentation = .idle
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
     var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}

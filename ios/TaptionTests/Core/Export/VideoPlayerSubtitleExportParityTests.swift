@@ -177,6 +177,43 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect(displayed.height > 0)
     }
 
+    @Test func fixedPointPlayerPreviewKeepsAuthoredFontSizeAcrossAspectRatios() throws {
+        var settings = paritySettings
+        settings.fontSize = 40
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        settings.borderWidth = 0
+        settings.lineSpacing = 0
+        settings.verticalOffset = 0
+
+        let landscape = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: "H",
+            segment: nil,
+            settings: settings,
+            sourceVideoSize: CGSize(width: 1920, height: 1080),
+            previewCanvasSize: CGSize(width: 640, height: 360)
+        )
+        let portrait = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: "H",
+            segment: nil,
+            settings: settings,
+            sourceVideoSize: CGSize(width: 1080, height: 1920),
+            previewCanvasSize: CGSize(width: 360, height: 640)
+        )
+        let square = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: "H",
+            segment: nil,
+            settings: settings,
+            sourceVideoSize: CGSize(width: 1080, height: 1080),
+            previewCanvasSize: CGSize(width: 540, height: 540)
+        )
+        let profiles = try [landscape, portrait, square].map {
+            try inkProfile(of: $0.image)
+        }
+
+        #expect(profiles.map(\.bounds.height).max()! - profiles.map(\.bounds.height).min()! <= 1)
+    }
+
     @Test func previewAndStillExportShareFrameExactAvatarRaster() throws {
         var settings = paritySettings
         settings.setSpeakerAvatarCharacter(

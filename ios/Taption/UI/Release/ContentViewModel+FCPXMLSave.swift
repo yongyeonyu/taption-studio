@@ -121,6 +121,7 @@ extension ContentViewModel {
                 video: video,
                 subtitles: subtitles,
                 clips: clips,
+                clipTransitions: nleClipTransitions,
                 environment: environment,
                 styleSettings: subtitleStyleSettings,
                 projectUserSettings: currentProjectUserSettingsAsset,

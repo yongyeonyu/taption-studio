@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionCoreEngine
 import TaptionSubtitlePolicy
 
 /// Immutable input captured on the main actor before project disk I/O begins.
@@ -12,6 +13,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
     let video: FinalCutProjectExportVideo
     let subtitles: [SubtitleSegment]
     let clips: [FinalCutProjectExportClip]
+    let clipTransitions: [NLEClipTransition]
     let environment: TaptionEditEnvironment
     let styleSettings: SubtitleStyleSettings
     let projectUserSettings: TaptionProjectUserSettingsAsset?
@@ -35,6 +37,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         clips: [FinalCutProjectExportClip],
+        clipTransitions: [NLEClipTransition] = [],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
@@ -57,6 +60,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         self.video = video
         self.subtitles = subtitles
         self.clips = clips
+        self.clipTransitions = clipTransitions
         self.environment = environment
         self.styleSettings = styleSettings
         self.projectUserSettings = projectUserSettings
@@ -153,6 +157,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             video: snapshot.video,
             subtitles: snapshot.subtitles,
             clips: snapshot.clips,
+            clipTransitions: snapshot.clipTransitions,
             environment: snapshot.environment,
             styleSettings: snapshot.styleSettings,
             projectUserSettings: snapshot.projectUserSettings,
@@ -178,6 +183,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         clips: [FinalCutProjectExportClip],
+        clipTransitions: [NLEClipTransition] = [],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
@@ -290,6 +296,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 mediaReferenceMode: .absolute,
                 styleSettings: styleSettings,
                 clips: fcpxmlClips,
+                clipTransitions: clipTransitions,
                 allowsEmptySubtitles: true
             )
             try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
@@ -309,8 +316,10 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 speechAnalysisProvenances: speechAnalysisProvenances,
                 markers: markers,
                 referenceTracks: referenceTracks,
+                clipTransitions: clipTransitions,
                 clips: clips.map {
                     TaptionFCPXMLProjectAssetState.ClipState(
+                        clipID: $0.stableClipID,
                         displayName: $0.displayName,
                         timelineStart: $0.timelineStart,
                         sourceStart: $0.sourceStart,
@@ -653,6 +662,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     }
 
     struct ClipState: Codable, Equatable, Sendable {
+        let clipID: String?
         let displayName: String
         let timelineStart: TimeInterval
         let sourceStart: TimeInterval
@@ -667,6 +677,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         let sourceMediaFrameCount: Int?
 
         init(
+            clipID: String? = nil,
             displayName: String,
             timelineStart: TimeInterval,
             sourceStart: TimeInterval,
@@ -675,6 +686,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
             sourceInstanceID: String? = nil,
             sourceMediaFrameCount: Int? = nil
         ) {
+            self.clipID = clipID
             self.displayName = displayName
             self.timelineStart = timelineStart
             self.sourceStart = sourceStart
@@ -683,6 +695,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
             self.sourceInstanceID = sourceInstanceID
             self.sourceMediaFrameCount = sourceMediaFrameCount
         }
+
     }
 
     struct ReferenceTrackState: Codable, Equatable, Sendable {
@@ -719,6 +732,10 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     /// decode so projects written before marker persistence remain valid.
     let markers: [AISSProjectMarker]?
     let referenceTracks: [ReferenceTrackState]
+    /// Optional storage keeps v1 sidecars byte-compatible. Public project
+    /// semantics always expose a concrete empty collection for a missing key.
+    private let storedClipTransitions: [NLEClipTransition]?
+    var clipTransitions: [NLEClipTransition] { storedClipTransitions ?? [] }
     let clips: [ClipState]
 
     init(
@@ -734,6 +751,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         markers: [AISSProjectMarker],
         referenceTracks: [ReferenceTrackState],
+        clipTransitions: [NLEClipTransition] = [],
         clips: [ClipState]
     ) {
         self.schemaVersion = Self.schema
@@ -752,6 +770,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         )
         self.markers = markers
         self.referenceTracks = referenceTracks
+        self.storedClipTransitions = clipTransitions.isEmpty ? nil : clipTransitions
         self.clips = clips
     }
 
@@ -770,6 +789,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         case speechAnalysisProvenances = "speech_analysis_provenances"
         case markers = "timeline_markers"
         case referenceTracks = "reference_subtitle_tracks"
+        case storedClipTransitions = "clip_transitions"
         case clips = "project_graph_clips"
     }
 }

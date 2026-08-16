@@ -460,6 +460,8 @@ extension ContentViewModel {
                 fps: fps,
                 clips: clips,
                 importedSubtitles: subtitles,
+                clipTransitions: assetState.clipTransitions,
+                unsupportedTransitionLocations: [],
                 subtitleSource: "canonical_frame_sidecar",
                 assetState: assetState,
                 projectUserSettings: projectUserSettings,

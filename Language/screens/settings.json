@@ -1034,6 +1034,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "settingsFactoryResetTitle",
+      "source": "Factory Reset",
+      "eng": "Factory Reset",
+      "kor": "공장 초기화",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "settingsInvertTrackpadDirectionDetail",
       "source": "Invert one-finger trackpad direction for subtitle scrolling.",
       "eng": "Invert one-finger trackpad direction for subtitle scrolling.",
@@ -1066,6 +1079,19 @@
       "source": "Load",
       "eng": "Load",
       "kor": "불러오기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsLoadUserDefaultTitle",
+      "source": "Load My Default",
+      "eng": "Load My Default",
+      "kor": "내 기본값 불러오기",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1381,6 +1407,32 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "settings.recording_quality.title"
+    },
+    {
+      "variable": "settingsMyDefaultsTitle",
+      "source": "My Defaults",
+      "eng": "My Defaults",
+      "kor": "내 기본값",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsSaveAsUserDefaultTitle",
+      "source": "Save as My Default",
+      "eng": "Save as My Default",
+      "kor": "내 기본값으로 저장",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     },
     {
       "variable": "settingsSaveFailedTemplate",

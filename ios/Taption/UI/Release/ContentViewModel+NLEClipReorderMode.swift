@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 /// Immutable slot layout built once when clip-reorder mode begins. The regular
 /// package edit path validates and converts the full document twice, which is
@@ -728,6 +729,7 @@ extension ContentViewModel {
             updatedClips: snapshot.timeline.nleTimelineClips
         )
         nleTimelineClips = snapshot.timeline.nleTimelineClips
+        nleClipTransitions = snapshot.timeline.nleClipTransitions
         selectedNLEClipID = snapshot.timeline.selectedNLEClipID
         waveformSpeechRanges = snapshot.timeline.waveformSpeechRanges
         resetWaveformSpeechRegionDisplayProgress()
@@ -884,6 +886,14 @@ extension ContentViewModel {
                 return true
             }
         }
+        let orderedClipIDs = nleTimelineClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            .map(\.id)
+        nleClipTransitions = NLEClipTransitionPlanner.retainingValidTransitions(
+            afterReorderingTo: orderedClipIDs,
+            transitions: snapshot.timeline.nleClipTransitions
+        )
         registerNLETimelineEdit(
             before: snapshot.timeline,
             beforeSubtitles: snapshot.subtitles
@@ -901,6 +911,19 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    func invalidatedNLEClipTransitionCount(
+        afterReorderFrom snapshot: ClipReorderDocumentSnapshot
+    ) -> Int {
+        let orderedClipIDs = nleTimelineClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            .map(\.id)
+        return NLEClipTransitionPlanner.transitionsInvalidated(
+            by: orderedClipIDs,
+            transitions: snapshot.timeline.nleClipTransitions
+        ).count
     }
 
     private func nleClipsReordered(

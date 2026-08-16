@@ -493,11 +493,23 @@ final class ContentViewModel: ObservableObject {
             nleTimelineClipsRevision = nleTimelineClipsRevision == Int.max
                 ? 1
                 : nleTimelineClipsRevision + 1
-            var maximumEndFrame = 0
-            for clip in nleTimelineClips where clip.timelineEndFrame > maximumEndFrame {
-                maximumEndFrame = clip.timelineEndFrame
+            if nleClipTransitions.isEmpty {
+                // Keep the established hard-cut geometry and avoid allocating a
+                // transition projection on every reorder preview frame.
+                nleTimelineTotalFramesCache = nleTimelineClips.reduce(into: 0) {
+                    $0 = max($0, $1.timelineEndFrame)
+                }
+            } else {
+                let transitionProjection = NLEClipTransitionEngineAdapter.projection(
+                    clips: nleTimelineClips,
+                    transitions: nleClipTransitions
+                )
+                nleTimelineTotalFramesCache = transitionProjection.totalFrames
+                if transitionProjection.acceptedTransitions != nleClipTransitions,
+                   !isNLEClipReorderPreviewSessionActive {
+                    nleClipTransitions = transitionProjection.acceptedTransitions
+                }
             }
-            nleTimelineTotalFramesCache = maximumEndFrame
             trackpadSegmentBoundaryIndexCache = nil
             nleSyncedClipIndex = nil
             nleLastPlaybackClipDiagnosticID = nil
@@ -509,6 +521,33 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
+    /// Canonical ordered-pair transitions. Clip geometry stays non-overlapping;
+    /// playback and export consume the derived overlap projection instead.
+    @Published var nleClipTransitions: [NLEClipTransition] {
+        didSet {
+            guard nleClipTransitions != oldValue else { return }
+            nleClipTransitionsRevision = nleClipTransitionsRevision == Int.max
+                ? 1
+                : nleClipTransitionsRevision + 1
+            if nleClipTransitions.isEmpty {
+                nleTimelineTotalFramesCache = nleTimelineClips.reduce(into: 0) {
+                    $0 = max($0, $1.timelineEndFrame)
+                }
+            } else {
+                nleTimelineTotalFramesCache = NLEClipTransitionEngineAdapter.projection(
+                    clips: nleTimelineClips,
+                    transitions: nleClipTransitions
+                ).totalFrames
+            }
+            invalidateTimelineCache(
+                defersPlaybackSnapshotDuringActivePlayback: true,
+                reason: .clipTimelineChanged
+            )
+            invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
+        }
+    }
+    @Published var nleClipTransitionEditPresentation: ClipTransitionEditPresentation?
+    @Published var unsupportedTransitionImportLocations: [Int] = []
     @Published private(set) var nleRuntimeMediaRevision = 0
     @Published var selectedNLEClipID: String? {
         didSet {
@@ -1243,6 +1282,7 @@ final class ContentViewModel: ObservableObject {
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
     var hasUnsavedSubtitleStyleChanges = false
     var savedNLETimelineClips: [AISSProjectMappedClip]
+    var savedNLEClipTransitions: [NLEClipTransition]
     var savedSelectedNLEClipID: String?
     var savedNLETimelinePrimaryFPS: Double
     var hasUnsavedNLETimelineChanges = false
@@ -1472,6 +1512,10 @@ final class ContentViewModel: ObservableObject {
     var subtitleSourceRevision = 0
     var waveformSpeechRangesRevision = 0
     var nleTimelineClipsRevision = 0
+    var nleClipTransitionsRevision = 0
+    var nleClipTransitionEditSession: ClipTransitionEditSession?
+    var nleClipTransitionPreviewTransitions: [NLEClipTransition]?
+    var nleClipTransitionPreviewLoopRange: ClosedRange<TimeInterval>?
     var timelineCutBoundaryCandidatesRevision = 0
     var nleTimelineTotalFramesCache = 0
     var timelineCache: TimelineCache?
@@ -1655,10 +1699,13 @@ final class ContentViewModel: ObservableObject {
         self.videoState = previewMode ? .preview : .empty
         self.silentVideoState = previewMode ? .preview : .empty
         self.nleTimelineClips = []
+        self.nleClipTransitions = []
+        self.nleClipTransitionEditPresentation = nil
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.videoCanvasDisplaySettings = .default
         self.savedNLETimelineClips = []
+        self.savedNLEClipTransitions = []
         self.savedSelectedNLEClipID = nil
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.savedCutBoundaries = []
@@ -2695,6 +2742,13 @@ final class ContentViewModel: ObservableObject {
     var burnedSubtitleVideoExportSource: BurnedSubtitleVideoExportSource? {
         if let override = loadedMediaRuntimeOverrides?.exportSource {
             return override
+        }
+        // A transition timeline is never byte-identical to the loaded source,
+        // even when every clip is a pure split of that source. Wait for the
+        // shared composition/export override instead of silently exporting a
+        // hard-cut direct file.
+        guard nleClipTransitions.isEmpty else {
+            return nil
         }
         // rev430: a pure same-source split keeps a single direct-loaded-source
         // identity timeline — no composition override is built, yet it emits

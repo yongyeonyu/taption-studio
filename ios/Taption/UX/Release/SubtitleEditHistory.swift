@@ -1,10 +1,58 @@
 import Foundation
+import TaptionCoreEngine
 
 struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]
+    let nleClipTransitions: [NLEClipTransition]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
+
+    init(
+        nleTimelineClips: [AISSProjectMappedClip],
+        nleClipTransitions: [NLEClipTransition] = [],
+        selectedNLEClipID: String?,
+        nleTimelinePrimaryFPS: Double,
+        waveformSpeechRanges: [WaveformSpeechRange]
+    ) {
+        self.nleTimelineClips = nleTimelineClips
+        self.nleClipTransitions = nleClipTransitions
+        self.selectedNLEClipID = selectedNLEClipID
+        self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
+        self.waveformSpeechRanges = waveformSpeechRanges
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case nleTimelineClips
+        case nleClipTransitions
+        case selectedNLEClipID
+        case nleTimelinePrimaryFPS
+        case waveformSpeechRanges
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        nleTimelineClips = try container.decode(
+            [AISSProjectMappedClip].self,
+            forKey: .nleTimelineClips
+        )
+        nleClipTransitions = try container.decodeIfPresent(
+            [NLEClipTransition].self,
+            forKey: .nleClipTransitions
+        ) ?? []
+        selectedNLEClipID = try container.decodeIfPresent(
+            String.self,
+            forKey: .selectedNLEClipID
+        )
+        nleTimelinePrimaryFPS = try container.decode(
+            Double.self,
+            forKey: .nleTimelinePrimaryFPS
+        )
+        waveformSpeechRanges = try container.decode(
+            [WaveformSpeechRange].self,
+            forKey: .waveformSpeechRanges
+        )
+    }
 }
 
 struct SubtitleEditHistoryRestore: Equatable {

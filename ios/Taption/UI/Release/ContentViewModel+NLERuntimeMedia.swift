@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     func refreshNLETimelinePresentation(
@@ -9,7 +10,14 @@ extension ContentViewModel {
         details: VideoFileExtendedMetadata,
         sourceTimecode: VideoSourceTimecode?
     ) {
-        let totalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        let canonicalTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        let transitionTotalFrames = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        ).totalFrames
+        let totalFrames = nleClipTransitions.isEmpty
+            ? canonicalTotalFrames
+            : transitionTotalFrames
         guard totalFrames > 0 else { return }
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let clampedFocusFrame = FrameClockSync.clampedFrame(focusFrame, totalFrames: totalFrames)

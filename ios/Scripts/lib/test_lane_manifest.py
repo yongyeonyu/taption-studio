@@ -52,7 +52,7 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     # --- NLE clip real-drag / real-tap latency proofs (press+drag / move / trim / split) ---
     "TaptionUITests/TaptionUITests/testNLETimelineDragLogsLatencyForcedFixture",
     "TaptionUITests/TaptionUITests/testNLEClipTapFocusLogsLatencyForcedFixture",
-    "TaptionUITests/TaptionUITests/testNLEClipMoveLogsLatencyForcedFixture",
+    "TaptionUITests/TaptionUITests/testNLEClipReorderArrowMovesSelectedThumbnailForcedFixture",
     "TaptionUITests/TaptionUITests/testNLEClipTrimAdjustLogsLatencyForcedFixture",
     "TaptionUITests/TaptionUITests/testNLEClipSplitLogsLatencyForcedFixture",
 

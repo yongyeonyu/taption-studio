@@ -1558,17 +1558,12 @@ extension EditorCanvasView {
                         }
                     ),
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
-                    // 적용 (owner 2026-08-05): one press commits the WHOLE
-                    // menu. The VAD tab's drafted settings are the only pending
-                    // state, so they land first and the model then closes the
-                    // action for every tab — including the controls that
-                    // already applied themselves as they were touched.
-                    onApply: { settings, startFresh in
+                    // Save commits only this project's menu settings and keeps
+                    // the popup open. A fresh-timeline reset belongs solely to
+                    // an explicit Start action.
+                    onApply: { settings in
                         onApplyEditorInterfaceSettings(settings)
-                        if startFresh {
-                            onResetNLETimelineForFreshVAD()
-                        }
-                        onApplyAutoCaptionMenuSettings(startFresh)
+                        onApplyAutoCaptionMenuSettings(false)
                     },
                     onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled in
                         onSaveAutoCaptionMenuUserSettings(

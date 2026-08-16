@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 nonisolated struct SubtitleAutosaveBackupContext: Codable, Equatable, Sendable {
     let displayStem: String
@@ -33,6 +34,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let zoomScale: Double
     let editHistory: SubtitleEditHistory?
     let nleTimelineClips: [AISSProjectMappedClip]
+    let nleClipTransitions: [NLEClipTransition]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
     let cutBoundaries: [AISSProjectCutBoundary]
@@ -47,6 +49,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         zoomScale: Double,
         editHistory: SubtitleEditHistory?,
         nleTimelineClips: [AISSProjectMappedClip] = [],
+        nleClipTransitions: [NLEClipTransition] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
         cutBoundaries: [AISSProjectCutBoundary] = [],
@@ -59,6 +62,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.zoomScale = zoomScale
         self.editHistory = editHistory
         self.nleTimelineClips = nleTimelineClips
+        self.nleClipTransitions = nleClipTransitions
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
         self.cutBoundaries = cutBoundaries
@@ -73,6 +77,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case zoomScale
         case editHistory
         case nleTimelineClips
+        case nleClipTransitions
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
         case cutBoundaries
@@ -86,6 +91,10 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         zoomScale = try container.decode(Double.self, forKey: .zoomScale)
         editHistory = try container.decodeIfPresent(SubtitleEditHistory.self, forKey: .editHistory)
         nleTimelineClips = try container.decodeIfPresent([AISSProjectMappedClip].self, forKey: .nleTimelineClips) ?? []
+        nleClipTransitions = try container.decodeIfPresent(
+            [NLEClipTransition].self,
+            forKey: .nleClipTransitions
+        ) ?? []
         selectedNLEClipID = try container.decodeIfPresent(String.self, forKey: .selectedNLEClipID)
         nleTimelinePrimaryFPS = try container.decodeIfPresent(Double.self, forKey: .nleTimelinePrimaryFPS)
         if let decodedCutBoundaries = try container.decodeIfPresent(
@@ -117,6 +126,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encode(zoomScale, forKey: .zoomScale)
         try container.encodeIfPresent(editHistory, forKey: .editHistory)
         try container.encode(nleTimelineClips, forKey: .nleTimelineClips)
+        try container.encode(nleClipTransitions, forKey: .nleClipTransitions)
         try container.encodeIfPresent(selectedNLEClipID, forKey: .selectedNLEClipID)
         try container.encodeIfPresent(nleTimelinePrimaryFPS, forKey: .nleTimelinePrimaryFPS)
         try container.encode(cutBoundaries, forKey: .cutBoundaries)

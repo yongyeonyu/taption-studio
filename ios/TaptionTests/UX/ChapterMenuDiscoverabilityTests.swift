@@ -160,8 +160,8 @@ struct ChapterMenuDiscoverabilityTests {
         let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
         let footer = try sourceSlice(
             in: panel,
-            from: "AppUIStrings.chapterExportCopyTitle",
-            to: "AppUIStrings.chapterExportCloseTitle"
+            from: "HStack(spacing: 10) {",
+            to: "private func chapterFooterButton("
         )
         #expect(footer.contains("isEnabled: !entries.isEmpty"))
         let helper = try sourceSlice(
@@ -170,8 +170,7 @@ struct ChapterMenuDiscoverabilityTests {
             to: "@ViewBuilder"
         )
         #expect(helper.contains(".disabled(!isEnabled)"))
-        #expect(footer.contains("editorInterfaceSettings.palette.accentOnPrimary"))
-        #expect(footer.contains("editorInterfaceSettings.palette.clipEmphasisAccent"))
+        #expect(footer.contains("isProminent: true"))
         #expect(!footer.contains("entries.isEmpty ?"))
         #expect(!footer.contains("Color(red:"))
         #expect(!footer.contains("#colorLiteral"))
@@ -195,7 +194,9 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(!emptyBranch.contains("button.chapters.add_at_playhead"))
         #expect(footer.contains("button.chapters.add_at_playhead"))
         #expect(footer.contains("button.chapters.copy"))
-        #expect(footer.contains("button.chapters.list_close"))
+        #expect(!footer.contains("button.chapters.list_close"))
+        #expect(panel.contains("PrimaryEditorPopupScrim("))
+        #expect(panel.contains("onDismiss: onClose"))
         #expect(!footer.contains("if !entries.isEmpty"))
     }
 

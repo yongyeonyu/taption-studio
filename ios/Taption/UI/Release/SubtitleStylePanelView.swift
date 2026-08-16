@@ -951,16 +951,17 @@ struct SubtitleStylePopupView: View {
                 draftSubtitleSaveFormat = .plain
             }
             .buttonStyle(.plain)
-            .font(.system(
-                size: TaptionTypographyMetrics.buttonFontSize,
-                weight: .semibold
-            ))
+            .font(TaptionButtonFamily.listRowAction.metrics.font())
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
-            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 14)
+            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+            .padding(
+                .horizontal,
+                TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+            )
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.14)
             )
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityIdentifier("button.subtitle_style.reset")
 
             Menu {
@@ -983,17 +984,18 @@ struct SubtitleStylePopupView: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 10, weight: .bold))
                 }
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 14)
+                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+                .padding(
+                    .horizontal,
+                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                )
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
                 )
             }
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityIdentifier("menu.subtitle_style.my_defaults")
 
             Spacer()
@@ -1003,17 +1005,18 @@ struct SubtitleStylePopupView: View {
                 onApply(draft.normalized)
             }
             .buttonStyle(.plain)
-            .font(.system(
-                size: TaptionTypographyMetrics.buttonFontSize,
-                weight: .semibold
-            ))
+            .font(TaptionButtonFamily.listRowAction.metrics.font())
             .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 14)
+            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+            .padding(
+                .horizontal,
+                TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+            )
             .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.16)
             )
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityIdentifier("button.subtitle_style.save")
         }
     }

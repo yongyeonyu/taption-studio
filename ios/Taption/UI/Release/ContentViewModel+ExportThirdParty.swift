@@ -2,6 +2,14 @@ import Foundation
 import Combine
 import AVFoundation
 
+private enum LumaTransitionFlatteningError: LocalizedError {
+    case missingRuntimeAsset(String)
+
+    var errorDescription: String? {
+        AppUIStrings.videoWithSubtitlesExportUnavailableMessage
+    }
+}
+
 // MARK: - Export Third Party Extension (FCPXML & LumaFusion)
 extension ContentViewModel {
     func requestFCPXMLExport(videoMode: FinalCutProjectExportVideoMode = .ipad) {
@@ -700,8 +708,6 @@ extension ContentViewModel {
     }
 
     private func prepareLumaNewProjectExport(subtitles: [SubtitleSegment]) {
-        // Emit the edited spine (cuts/trims); empty timeline = single full clip.
-        let exportClips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
         // Clip ids + their AS-STORED source URLs, in the same order the spine
         // uses. These, not the primary selection, decide whether the timeline is
         // packageable, and they name the offending clip when it is not.
@@ -722,38 +728,87 @@ extension ContentViewModel {
             return
         }
 
-        // Resolve the media the package must embed from the LIVE timeline, not
-        // from the export video's standardized copy: a Files-imported source is
-        // readable only through the URL object the app still holds, so a
-        // re-derived URL cannot take its security scope.
-        let resolution = LumaProjectExportSourcePolicy.resolve(
-            primaryVideoURL: primaryVideoURL ?? video.fileURL,
-            photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
-            clipSources: clipSources,
-            scopeCarryingURLs: lumaExportScopeCarryingURLs
-        )
-        guard case .sources(let mediaSources) = resolution else {
-            guard case .blocked(let block) = resolution else { return }
-            failLumaNewProjectExport(
-                reason: lumaExportBlockReason(block),
-                message: lumaExportBlockMessage(block),
-                originTrace: originTrace,
-                clipCount: clipSources.count,
-                blockedClipID: lumaExportBlockedClipID(block)
+        let transitionFlatteningInput: NLEMultisourceDetachedBuildInput?
+        let packageVideo: FinalCutProjectExportVideo
+        let packageClips: [FinalCutProjectExportClip]
+        let packageMediaSources: [LumaProjectExportMediaSource]
+        let scopeCarryingURLs: [URL]
+
+        if nleClipTransitions.isEmpty {
+            // Resolve the media the package must embed from the LIVE timeline,
+            // not from a standardized copy. The original URL object carries the
+            // Files sandbox grant.
+            let resolution = LumaProjectExportSourcePolicy.resolve(
+                primaryVideoURL: primaryVideoURL ?? video.fileURL,
+                photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
+                clipSources: clipSources,
+                scopeCarryingURLs: lumaExportScopeCarryingURLs
             )
-            return
+            guard case .sources(let mediaSources) = resolution else {
+                guard case .blocked(let block) = resolution else { return }
+                failLumaNewProjectExport(
+                    reason: lumaExportBlockReason(block),
+                    message: lumaExportBlockMessage(block),
+                    originTrace: originTrace,
+                    clipCount: clipSources.count,
+                    blockedClipID: lumaExportBlockedClipID(block)
+                )
+                return
+            }
+            transitionFlatteningInput = nil
+            packageVideo = lumaExportPackageVideo(video, mediaSources: mediaSources)
+            packageClips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
+            packageMediaSources = mediaSources
+            scopeCarryingURLs = mediaSources.map(\.url)
+        } else {
+            // LumaFusion has no lossless representation for Taption's native
+            // transition graph. Snapshot the exact A/B inputs now and flatten
+            // only the video; the existing subtitle list remains a separate,
+            // editable package track.
+            let clips = nleTimelineClips
+            let runtimeAssets = nleRuntimeAssetByClipID
+            let runtimeSourceURLs = Dictionary(
+                uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
+                    guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else {
+                        return nil
+                    }
+                    return (clip.id, sourceURL)
+                }
+            )
+            let missingClipIDs = clips.compactMap { clip -> String? in
+                runtimeAssets[clip.id] == nil && runtimeSourceURLs[clip.id] == nil
+                    ? clip.id
+                    : nil
+            }
+            guard missingClipIDs.isEmpty else {
+                failLumaNewProjectExport(
+                    reason: "transition_runtime_media_missing",
+                    message: AppUIStrings.videoWithSubtitlesExportUnavailableMessage,
+                    originTrace: originTrace,
+                    clipCount: clipSources.count,
+                    blockedClipID: missingClipIDs.first
+                )
+                return
+            }
+            transitionFlatteningInput = NLEMultisourceDetachedBuildInput(
+                clips: clips,
+                transitions: nleClipTransitions,
+                runtimeAssets: runtimeAssets,
+                runtimeSourceURLs: runtimeSourceURLs,
+                seekPreviewAssetsByClipID: [:],
+                timelineFPS: nleTimelinePrimaryFPS
+            )
+            packageVideo = video
+            packageClips = []
+            packageMediaSources = []
+            scopeCarryingURLs = Array(Set(runtimeSourceURLs.values))
         }
 
-        // A multi-clip project can carry file-backed clips while its primary
-        // selection is Photos-backed or unresolved. The package is named and
-        // titled from the media it actually embeds in that case.
-        let packageVideo = lumaExportPackageVideo(video, mediaSources: mediaSources)
-
-        let accessedURLs = mediaSources
-            .map(\.url)
+        let accessedURLs = scopeCarryingURLs
             .filter { $0.startAccessingSecurityScopedResource() }
-        if let failure = LumaProjectExportPreflight.evaluate(
-            sources: mediaSources,
+        if transitionFlatteningInput == nil,
+           let failure = LumaProjectExportPreflight.evaluate(
+            sources: packageMediaSources,
             byteCount: { LumaProjectExportPreflight.readableByteCount(at: $0) },
             availableByteCount: Self.lumaExportAvailableByteCount()
         ) {
@@ -768,6 +823,8 @@ extension ContentViewModel {
         }
 
         let styleSettings = subtitleStyleSettings
+        let outputFormat = editorInterfaceSettings.videoExportFormat
+        let canvasSettings = videoCanvasDisplaySettings
         statusMessage = AppUIStrings.lumaProjectPreparingMessage
         let preparationID = beginLumaProjectPreparation()
         beginLumaExportProgress()
@@ -782,18 +839,49 @@ extension ContentViewModel {
             Task { await progressRelay.report(progress) }
         }
         let preparationTask = Task { [weak self] in
+            var flattenedOutputDirectory: URL?
             defer {
                 accessedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
+                if let flattenedOutputDirectory {
+                    try? FileManager.default.removeItem(at: flattenedOutputDirectory)
+                }
             }
             guard let self else { return }
             do {
+                let resolvedPackageVideo: FinalCutProjectExportVideo
+                let resolvedPackageClips: [FinalCutProjectExportClip]
+                let resolvedMediaSources: [LumaProjectExportMediaSource]
+                let packageProgress: @Sendable (Double) -> Void
+                if let transitionFlatteningInput {
+                    let flattened = try await Self.prepareFlattenedLumaTransitionVideo(
+                        input: transitionFlatteningInput,
+                        fallbackVideo: packageVideo,
+                        outputFormat: outputFormat,
+                        canvasSettings: canvasSettings,
+                        reportProgress: { progress in
+                            reportProgress(progress * 0.8)
+                        }
+                    )
+                    flattenedOutputDirectory = flattened.outputURL.deletingLastPathComponent()
+                    resolvedPackageVideo = flattened.video
+                    resolvedPackageClips = []
+                    resolvedMediaSources = [flattened.mediaSource]
+                    packageProgress = { progress in
+                        reportProgress(0.8 + (progress * 0.2))
+                    }
+                } else {
+                    resolvedPackageVideo = packageVideo
+                    resolvedPackageClips = packageClips
+                    resolvedMediaSources = packageMediaSources
+                    packageProgress = reportProgress
+                }
                 let preparedPackage = try await Self.prepareNewLumaProjectPackage(
-                    video: packageVideo,
+                    video: resolvedPackageVideo,
                     subtitles: subtitles,
                     styleSettings: styleSettings,
-                    clips: exportClips,
-                    mediaSources: mediaSources,
-                    reportProgress: reportProgress
+                    clips: resolvedPackageClips,
+                    mediaSources: resolvedMediaSources,
+                    reportProgress: packageProgress
                 )
                 await MainActor.run {
                     guard self.lumaProjectPreparationID == preparationID else { return }
@@ -809,10 +897,11 @@ extension ContentViewModel {
                         fields: [
                             "status": .string("ok"),
                             "action": .string(LumaProjectAction.newProject.rawValue),
-                            "media_source_count": .int(mediaSources.count),
+                            "media_source_count": .int(resolvedMediaSources.count),
                             "media_filenames": .string(
-                                mediaSources.map(\.packagedFilename).joined(separator: ",")
+                                resolvedMediaSources.map(\.packagedFilename).joined(separator: ",")
                             ),
+                            "transition_video_flattened": .bool(transitionFlatteningInput != nil),
                             "clip_origins": .string(originTrace),
                             "export_file_count": .int(preparedPackage.exportURLs.count),
                             "output_filenames": .string(preparedPackage.exportURLs.map { AutomationLogger.pathTail($0) }.joined(separator: ","))
@@ -857,6 +946,76 @@ extension ContentViewModel {
         lumaProjectPreparationTask = preparationTask
         // The shared export progress popup cancels through this task.
         subtitleVideoExportTask = preparationTask
+    }
+
+    private nonisolated static func prepareFlattenedLumaTransitionVideo(
+        input: NLEMultisourceDetachedBuildInput,
+        fallbackVideo: FinalCutProjectExportVideo,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        canvasSettings: VideoCanvasDisplaySettings,
+        reportProgress: @escaping @Sendable (Double) -> Void
+    ) async throws -> (
+        outputURL: URL,
+        video: FinalCutProjectExportVideo,
+        mediaSource: LumaProjectExportMediaSource
+    ) {
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: input.clips,
+            transitions: input.transitions,
+            assetForClip: { clip in
+                if let asset = input.runtimeAssets[clip.id] {
+                    return asset
+                }
+                guard let sourceURL = input.runtimeSourceURLs[clip.id] else {
+                    throw LumaTransitionFlatteningError.missingRuntimeAsset(clip.id)
+                }
+                return AVURLAsset(url: sourceURL)
+            },
+            timelineFPS: input.timelineFPS
+        )
+        let sourceID = "luma_transition_flatten:" + nleMultisourceWaveformCacheKey(
+            clips: input.clips,
+            timelineFPS: input.timelineFPS,
+            transitions: input.transitions
+        )
+        let runtimeSource = BurnedSubtitleVideoExportSource.runtimeAsset(
+            BurnedSubtitleVideoExportRuntimeAsset(
+                sourceID: sourceID,
+                displayName: fallbackVideo.displayName,
+                asset: product.composition,
+                videoComposition: product.videoComposition,
+                audioMix: product.audioMix
+            )
+        )
+        let rendered = try await BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo(
+            source: runtimeSource,
+            outputFormat: outputFormat,
+            fallbackBaseName: fallbackVideo.displayName,
+            fps: input.timelineFPS,
+            canvasSettings: canvasSettings,
+            reportProgress: { progress in
+                reportProgress(progress)
+            }
+        )
+        let outputURL = rendered.0
+        let plan = rendered.1
+        let video = FinalCutProjectExportVideo(
+            fileURL: outputURL,
+            displayName: outputURL.lastPathComponent,
+            duration: plan.duration,
+            fps: plan.fps,
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            sourceTimecode: fallbackVideo.sourceTimecode
+        )
+        return (
+            outputURL,
+            video,
+            LumaProjectExportMediaSource(
+                packagedFilename: outputURL.lastPathComponent,
+                url: outputURL
+            )
+        )
     }
 
     /// Cancels an in-flight Luma package build from the shared export progress

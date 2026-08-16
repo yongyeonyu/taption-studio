@@ -55,11 +55,14 @@ nonisolated enum FinalCutProjectBundlePlanner {
             guard let clipURL = clip.fileURL else { return clip }
             let name = bundleFilename(for: clipURL)
             return FinalCutProjectExportClip(
+                stableClipID: clip.stableClipID,
                 fileURL: mediaPlaceholderURL(named: name),
                 displayName: clip.displayName,
                 timelineStart: clip.timelineStart,
                 sourceStart: clip.sourceStart,
-                duration: clip.duration
+                duration: clip.duration,
+                sourceInstanceID: clip.sourceInstanceID,
+                sourceMediaFrameCount: clip.sourceMediaFrameCount
             )
         }
 

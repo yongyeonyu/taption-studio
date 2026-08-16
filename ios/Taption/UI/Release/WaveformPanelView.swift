@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import QuartzCore
+import TaptionCoreEngine
 import UIKit
 import os
 
@@ -42,6 +43,7 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
+    var nleClipTransitions: [NLEClipTransition] = []
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
     var onCreateTimelineMarker: (_ frame: Int) -> TimelineMarker? = { _ in nil }
@@ -59,6 +61,7 @@ struct WaveformPanelView: View {
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -240,6 +243,9 @@ struct WaveformPanelView: View {
                             arrowHeight:
                                 BoundaryHandleInteractionTuning
                                     .arrowVisibleHeight,
+                            arrowInset:
+                                BoundaryHandleInteractionTuning
+                                    .arrowInteriorInset,
                             displayScale: displayScale,
                             isPlaying: isPlaying,
                             suppressedClipID: nil,
@@ -1293,6 +1299,7 @@ struct WaveformPanelView: View {
             ZStack(alignment: .topLeading) {
                 NLEClipStripView(
                     blocks: mergeDisplayGatedBlocks(blocks),
+                    transitions: nleClipTransitions,
                     selectedAvailability: availability.selectedAvailability,
                     totalFrames: resolvedTotalFrames,
                     layout: layout,
@@ -1314,6 +1321,7 @@ struct WaveformPanelView: View {
                     onBeginClipReorderMode: { clipID in
                         onBeginNLEClipReorderMode(clipID)
                     },
+                    onEditClipTransition: onEditNLEClipTransition,
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()
                         return onAdjustSelectedNLEClip(edge, direction, frameDelta)

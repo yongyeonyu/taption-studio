@@ -2249,15 +2249,15 @@ final class TaptionUITests: XCTestCase {
         print("DEBUG HIERARCHY FOR TEST: \n\(app.debugDescription)")
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
 
-        XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button")
-        XCTAssertTrue(app.buttons[videoTitle].waitForExistence(timeout: 5), "Missing Video button")
-        XCTAssertTrue(app.buttons[settingsTitle].waitForExistence(timeout: 5), "Missing Settings button")
-        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 5), "Missing Save button")
-        XCTAssertTrue(app.buttons[captionTitle].waitForExistence(timeout: 5), "Missing Caption button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.openFiles"].firstMatch.waitForExistence(timeout: 5), "Missing Open File button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.openVideo"].firstMatch.waitForExistence(timeout: 5), "Missing Video button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.settings"].firstMatch.waitForExistence(timeout: 5), "Missing Settings button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.save"].firstMatch.waitForExistence(timeout: 5), "Missing Save button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.style"].firstMatch.waitForExistence(timeout: 5), "Missing Caption button")
         XCTAssertFalse(app.buttons["button.subtitle_undo"].exists, "Undo bottom-menu button should be removed")
         XCTAssertFalse(app.buttons["button.subtitle_redo"].exists, "Redo bottom-menu button should be removed")
-        XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button")
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.help"].firstMatch.waitForExistence(timeout: 5), "Missing Help button")
+        XCTAssertTrue(app.descendants(matching: .any)["button.exit"].firstMatch.waitForExistence(timeout: 5), "Missing Home button")
 
         XCTAssertTrue(app.buttons["button.video.playPause"].firstMatch.waitForExistence(timeout: 5), "Missing play button")
         XCTAssertTrue(app.buttons[seekZeroTitle].waitForExistence(timeout: 5), "Missing seek-zero button")
@@ -2280,13 +2280,21 @@ final class TaptionUITests: XCTestCase {
             "Subtitle editor rows should not show the legacy x delete icon"
         )
 
-        let subtitleTextPredicate = NSPredicate(
-            format: "label CONTAINS %@ OR value CONTAINS %@",
-            firstSubtitleText,
-            firstSubtitleText
-        )
-        let subtitleText = app.descendants(matching: .any).matching(subtitleTextPredicate).firstMatch
-        XCTAssertTrue(subtitleText.waitForExistence(timeout: 5), "Loaded SRT text was not shown")
+        if usesPhysicalDeviceStagedFixture {
+            XCTAssertTrue(
+                app.descendants(matching: .any)["row.subtitle_segment.1"].firstMatch
+                    .waitForExistence(timeout: 5),
+                "Bundled physical-device subtitle row was not shown"
+            )
+        } else {
+            let subtitleTextPredicate = NSPredicate(
+                format: "label CONTAINS %@ OR value CONTAINS %@",
+                firstSubtitleText,
+                firstSubtitleText
+            )
+            let subtitleText = app.descendants(matching: .any).matching(subtitleTextPredicate).firstMatch
+            XCTAssertTrue(subtitleText.waitForExistence(timeout: 5), "Loaded SRT text was not shown")
+        }
     }
 
     @MainActor
@@ -2905,50 +2913,84 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testNLEClipMoveLogsLatencyForcedFixture() throws {
+    func testNLEClipReorderArrowMovesSelectedThumbnailForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_PROOF_SESSION_LOG_RESET": "1"
             ]
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        let forcedFixture = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_multiclip_forced_fixture",
-            timeout: 12
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_count"] as? Int) == 2
+        let clipButtons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
+        )
+        XCTAssertEqual(clipButtons.count, 2, "Forced reorder fixture must contain two clips")
+        let orderedButtons = clipButtons.allElementsBoundByIndex.sorted {
+            $0.frame.midX < $1.frame.midX
         }
-        guard let leftClipID = forcedFixture["left_clip_id"] as? String,
-              let rightClipID = forcedFixture["right_clip_id"] as? String else {
-            XCTFail("Missing forced fixture clip ids")
+        guard let leftButton = orderedButtons.first,
+              let rightButton = orderedButtons.last else {
+            XCTFail("Missing forced reorder fixture clip buttons")
             return
         }
+        let leftClipID = leftButton.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        let rightClipID = rightButton.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
 
         let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
-        leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
-            .press(
-                forDuration: 0.05,
-                thenDragTo: leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 1.45, dy: 0.50))
-            )
 
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_moved",
-            timeout: 8
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["moved_clip_id"] as? String) == leftClipID
-                && ($0["displaced_clip_id"] as? String) == rightClipID
-                && ($0["direction"] as? String) == "next"
-                && ($0["from_index"] as? Int) == 0
-                && ($0["to_index"] as? Int) == 1
-                && ($0["clip_count_after"] as? Int) == 2
-                && (($0["clip_move_elapsed_ms"] as? Int) ?? -1) >= 0
+        // The shipping contract is now clip-body hold -> touchpad reorder
+        // panel. A short direct timeline drag must no longer reorder clips.
+        leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
+            .press(forDuration: 0.45)
+
+        let reorderPanel = app.descendants(matching: .any)["widget.trackpad.clip_reorder"].firstMatch
+        XCTAssertTrue(reorderPanel.waitForExistence(timeout: 8), "Missing clip reorder panel after clip-body hold")
+        let leftThumbnail = app.descendants(matching: .any)[
+            "button.trackpad.clip_reorder.thumbnail.\(leftClipID)"
+        ].firstMatch
+        XCTAssertTrue(leftThumbnail.waitForExistence(timeout: 8), "Missing left clip reorder thumbnail")
+        leftThumbnail.tap()
+        let initialLeftClipMidX = leftThumbnail.frame.midX
+
+        let moveRightButton = app.buttons["Move selected clip right"].firstMatch
+        XCTAssertTrue(moveRightButton.waitForExistence(timeout: 5), "Missing clip reorder right-arrow button")
+        XCTAssertTrue(moveRightButton.isEnabled, "Selected left clip must enable the right-arrow button")
+        moveRightButton.tap()
+
+        let deadline = Date().addingTimeInterval(8)
+        var finalLeftClipMidX = initialLeftClipMidX
+        while Date() < deadline {
+            let movedThumbnail = app.descendants(matching: .any)[
+                "button.trackpad.clip_reorder.thumbnail.\(leftClipID)"
+            ].firstMatch
+            if movedThumbnail.exists {
+                finalLeftClipMidX = movedThumbnail.frame.midX
+            }
+            if finalLeftClipMidX > initialLeftClipMidX + 2 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
+        XCTAssertGreaterThan(
+            finalLeftClipMidX,
+            initialLeftClipMidX + 2,
+            "The selected clip thumbnail did not move right after tapping the arrow"
+        )
+
+        let confirmButton = app.buttons["OK"].firstMatch
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5), "Missing clip reorder confirm button")
+        confirmButton.tap()
+        XCTAssertTrue(reorderPanel.waitForNonExistence(timeout: 5), "Clip reorder panel did not close after confirm")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.nle_clip.\(rightClipID)"].exists,
+            "The displaced right clip must remain on the video track"
+        )
     }
 
     @MainActor
@@ -2984,16 +3026,26 @@ final class TaptionUITests: XCTestCase {
         )
         let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected first clip")
-        XCTAssertEqual(leftClipButton.value as? String, "Selected clip, drag left or right to reorder")
-        let initialLeftClipMidX = leftClipButton.frame.midX
-        // Drag the first clip's body onto the following clip. Both elements are
-        // fully visible in this compact two-clip fixture, so their own
-        // coordinates stay stable across iPad orientations.
+        XCTAssertEqual(leftClipButton.value as? String, "Reorder Clips")
         leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
+            .press(forDuration: 0.45)
+
+        let reorderPanel = app.descendants(matching: .any)["widget.trackpad.clip_reorder"].firstMatch
+        XCTAssertTrue(reorderPanel.waitForExistence(timeout: 8), "Missing clip reorder panel after clip-body hold")
+        let leftThumbnail = app.descendants(matching: .any)[
+            "button.trackpad.clip_reorder.thumbnail.\(leftClipID)"
+        ].firstMatch
+        let rightThumbnail = app.descendants(matching: .any)[
+            "button.trackpad.clip_reorder.thumbnail.\(rightClipID)"
+        ].firstMatch
+        XCTAssertTrue(leftThumbnail.waitForExistence(timeout: 8), "Missing first clip thumbnail")
+        XCTAssertTrue(rightThumbnail.waitForExistence(timeout: 8), "Missing following clip thumbnail")
+        let initialLeftClipMidX = leftThumbnail.frame.midX
+        leftThumbnail.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
             .press(
-                forDuration: 0.15,
-                thenDragTo: rightButton.coordinate(
-                    withNormalizedOffset: CGVector(dx: 0.75, dy: 0.50)
+                forDuration: 0.45,
+                thenDragTo: rightThumbnail.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.80, dy: 0.50)
                 )
             )
 
@@ -3001,7 +3053,7 @@ final class TaptionUITests: XCTestCase {
         var finalLeftClipMidX = initialLeftClipMidX
         while Date() < deadline {
             let movedButton = app.descendants(matching: .any)[
-                "button.nle_clip.\(leftClipID)"
+                "button.trackpad.clip_reorder.thumbnail.\(leftClipID)"
             ].firstMatch
             if movedButton.exists {
                 finalLeftClipMidX = movedButton.frame.midX
@@ -3012,13 +3064,20 @@ final class TaptionUITests: XCTestCase {
         XCTAssertGreaterThan(
             finalLeftClipMidX,
             initialLeftClipMidX + 2,
-            "The first clip did not move into the following timeline slot"
+            "The first clip thumbnail did not move into the following reorder slot"
         )
         XCTAssertTrue(
-            app.descendants(matching: .any)["button.nle_clip.\(rightClipID)"].exists,
-            "The displaced following clip must remain on the single video track"
+            app.descendants(matching: .any)[
+                "button.trackpad.clip_reorder.thumbnail.\(rightClipID)"
+            ].exists,
+            "The displaced following clip thumbnail must remain in the reorder panel"
         )
         attachDeviceScreenshot(name: "nle-clip-drag-reorder-after-release")
+
+        let confirmButton = app.buttons["OK"].firstMatch
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 5), "Missing clip reorder confirm button")
+        confirmButton.tap()
+        XCTAssertTrue(reorderPanel.waitForNonExistence(timeout: 5), "Clip reorder panel did not close after confirm")
     }
 
     @MainActor
@@ -4223,17 +4282,14 @@ final class TaptionUITests: XCTestCase {
         settingsButton.tap()
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"]
-        let defaultButton = app.descendants(matching: .any)["button.settings.default"]
-        let loadButton = app.descendants(matching: .any)["button.settings.load_user_default"]
-        let saveButton = app.descendants(matching: .any)["button.settings.save_user_default"]
+        let defaultsMenu = app.descendants(matching: .any)["menu.settings.my_defaults"]
+        let saveButton = app.descendants(matching: .any)["button.settings.save"]
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing settings panel")
-        XCTAssertTrue(defaultButton.waitForExistence(timeout: 3), "Missing settings Default footer button")
-        XCTAssertTrue(loadButton.waitForExistence(timeout: 3), "Missing settings Load footer button")
+        XCTAssertTrue(defaultsMenu.waitForExistence(timeout: 3), "Missing settings My Defaults footer menu")
         XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Missing settings Save footer button")
 
         let basePanelFrame = settingsPanel.frame
-        let baseDefaultFrame = defaultButton.frame
-        let baseLoadFrame = loadButton.frame
+        let baseDefaultsFrame = defaultsMenu.frame
         let baseSaveFrame = saveButton.frame
 
         let categoryChecks: [(buttonID: String, representativeID: String)] = [
@@ -4258,8 +4314,7 @@ final class TaptionUITests: XCTestCase {
             )
 
             assertStableFrame(settingsPanel.frame, basePanelFrame, label: "\(check.buttonID) panel")
-            assertStableFrame(defaultButton.frame, baseDefaultFrame, label: "\(check.buttonID) default footer")
-            assertStableFrame(loadButton.frame, baseLoadFrame, label: "\(check.buttonID) load footer")
+            assertStableFrame(defaultsMenu.frame, baseDefaultsFrame, label: "\(check.buttonID) defaults footer")
             assertStableFrame(saveButton.frame, baseSaveFrame, label: "\(check.buttonID) save footer")
         }
     }
@@ -4607,7 +4662,7 @@ final class TaptionUITests: XCTestCase {
             ? launchAppWithStagedTrackpadFixture(extraEnvironment: settingsEnvironment)
             : launchAppWithLocalFixture(extraEnvironment: settingsEnvironment)
         let settingsPanel = settingsApp.descendants(matching: .any)["panel.settings"].firstMatch
-        let settingsSaveButton = settingsApp.buttons["button.settings.save_user_default"].firstMatch
+        let settingsSaveButton = settingsApp.buttons["button.settings.save"].firstMatch
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing forced landscape settings panel")
         XCTAssertTrue(settingsSaveButton.waitForExistence(timeout: 3), "Missing landscape settings Save button")
         XCTAssertTrue(
@@ -9030,7 +9085,7 @@ final class TaptionUITests: XCTestCase {
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         let vadTab = app.buttons["button.video_analysis.tab.vad"].firstMatch
         let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
-        let applyButton = app.buttons["button.waveform_vad_run.apply"].firstMatch
+        let saveButton = app.buttons["button.auto_caption_menu.save"].firstMatch
         let startButton = app.buttons["button.waveform_vad_run.start"].firstMatch
 
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing merged Auto Caption menu")
@@ -9044,7 +9099,7 @@ final class TaptionUITests: XCTestCase {
             "Missing Auto Caption feature gate"
         )
         vadTab.tap()
-        XCTAssertTrue(applyButton.exists && startButton.exists, "Apply and Start must be separate controls")
+        XCTAssertTrue(saveButton.exists && startButton.exists, "Save and Start must be separate controls")
         XCTAssertTrue(
             app.buttons["toggle.auto_caption_menu.vad"].exists,
             "Missing VAD feature gate"
@@ -9055,9 +9110,9 @@ final class TaptionUITests: XCTestCase {
         )
         attachDeviceScreenshot(name: "kpd069-a1-a2-vad-tab")
 
-        applyButton.tap()
-        XCTAssertTrue(popup.waitForExistence(timeout: 2), "Apply should save settings without starting or dismissing")
-        XCTAssertFalse(app.descendants(matching: .any)["popup.waveform_vad_progress"].exists, "Apply unexpectedly started VAD")
+        saveButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 2), "Save should persist settings without starting or dismissing")
+        XCTAssertFalse(app.descendants(matching: .any)["popup.waveform_vad_progress"].exists, "Save unexpectedly started VAD")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
 

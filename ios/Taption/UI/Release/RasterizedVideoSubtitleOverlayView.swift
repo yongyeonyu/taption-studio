@@ -19,21 +19,30 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
         sourceVideoSize: CGSize,
+        previewCanvasSize: CGSize? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) throws -> VideoPlayerSubtitleRasterizedFrame {
-        let sourceWidth = sourceVideoSize.width.isFinite && sourceVideoSize.width > 0
-            ? Int(sourceVideoSize.width.rounded())
+        let renderSize = previewCanvasSize ?? sourceVideoSize
+        let sourceWidth = renderSize.width.isFinite && renderSize.width > 0
+            ? Int(renderSize.width.rounded())
             : 1280
-        let sourceHeight = sourceVideoSize.height.isFinite && sourceVideoSize.height > 0
-            ? Int(sourceVideoSize.height.rounded())
+        let sourceHeight = renderSize.height.isFinite && renderSize.height > 0
+            ? Int(renderSize.height.rounded())
             : 720
-        let plan = SubtitleOverlayLayoutPlan.make(
-            settings: settings,
-            renderWidth: sourceWidth,
-            sourceVideoWidth: sourceWidth,
-            sourceVideoHeight: sourceHeight
-        )
+        let plan = if previewCanvasSize != nil {
+            SubtitleOverlayLayoutPlan.fixedPointPreview(
+                settings: settings,
+                canvasSize: CGSize(width: sourceWidth, height: sourceHeight)
+            )
+        } else {
+            SubtitleOverlayLayoutPlan.make(
+                settings: settings,
+                renderWidth: sourceWidth,
+                sourceVideoWidth: sourceWidth,
+                sourceVideoHeight: sourceHeight
+            )
+        }
         let cue: SubtitleVideoExportRenderedCue
         if let segment {
             cue = SubtitleVideoExportRenderer.renderedCue(
@@ -56,7 +65,8 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
             width: plan.renderWidth,
             height: plan.renderHeight,
             settings: settings,
-            referenceHeight: CGFloat(plan.referenceVideoHeight)
+            referenceHeight: CGFloat(plan.referenceVideoHeight),
+            usesFixedPointMetrics: previewCanvasSize != nil
         )
         return VideoPlayerSubtitleRasterizedFrame(
             image: overlayFrame.image,
@@ -195,6 +205,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
         sourceVideoSize: CGSize,
+        previewCanvasSize: CGSize? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) -> String {
@@ -206,11 +217,13 @@ struct RasterizedVideoSubtitleOverlayView: View {
                 fps: fps
             ).renderSignature
         } ?? text
+        let renderSize = previewCanvasSize ?? sourceVideoSize
         return [
             text,
             cueSignature,
             String(reflecting: settings),
-            "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
+            "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))",
+            previewCanvasSize == nil ? "export_metrics" : "fixed_point_metrics"
         ].joined(separator: "|")
     }
 
@@ -220,6 +233,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
             segment: segment,
             settings: settings,
             sourceVideoSize: sourceVideoSize,
+            previewCanvasSize: videoContentRect.size,
             projectFrame: projectFrame,
             fps: fps
         )
@@ -230,7 +244,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
             text,
             String(reflecting: segment),
             String(reflecting: settings),
-            "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
+            "\(Int(videoContentRect.width.rounded()))x\(Int(videoContentRect.height.rounded()))"
         ].joined(separator: "|")
     }
 
@@ -347,6 +361,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     segment: segment,
                     settings: settings,
                     sourceVideoSize: sourceVideoSize,
+                    previewCanvasSize: videoContentRect.size,
                     projectFrame: projectFrame,
                     fps: fps
                 )
