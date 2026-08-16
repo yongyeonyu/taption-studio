@@ -35,7 +35,12 @@
   `4.167 ms` work budget.
 - Localization, documentation, version validation, and a generic iOS device
   build pass for the source batch. The version-cut checkpoint and signed
-  candidate build are rerun before device installation.
-- Physical iPad/iPhone interaction, installed version/build/SHA readback,
-  TaptionCoreEngine XCFramework generation, TestFlight processing, and final
+  candidate build pass before device installation.
+- The signed Release candidate installs and launches on the connected 12.9-inch
+  iPad Pro; device readback reports `00.01.37 (138)` and branch provenance
+  `4b27e4eddf87` before the final validation-only test update.
+- Release-configuration physical-iPad XCUITests execute the clip-reorder arrow
+  move and long-press drag/drop flows `2/2` with zero failures. Direct
+  owner-finger feel and multi-touch remain separate observations.
+- TaptionCoreEngine XCFramework generation, TestFlight processing, and final
   merge state are recorded separately when completed.
