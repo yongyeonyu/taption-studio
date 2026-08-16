@@ -2156,8 +2156,12 @@
 "Clip scissors selected." = "클립 가위로 전환했습니다.";
 "clipReorderModeButtonTitle" = "클립 순서 변경";
 "Reorder Clips" = "클립 순서 변경";
-"clipReorderModeHint" = "클립 썸네일을 드래그하여 순서를 변경하세요.";
-"Drag clip thumbnails to reorder." = "클립 썸네일을 드래그하여 순서를 변경하세요.";
+"clipReorderModeHint" = "클립 썸네일을 길게 누른 뒤 드래그하여 순서를 변경하세요.";
+"Drag clip thumbnails to reorder." = "클립 썸네일을 길게 누른 뒤 드래그하여 순서를 변경하세요.";
+"clipReorderMoveLeftTitle" = "선택한 클립을 왼쪽으로 이동";
+"Move selected clip left" = "선택한 클립을 왼쪽으로 이동";
+"clipReorderMoveRightTitle" = "선택한 클립을 오른쪽으로 이동";
+"Move selected clip right" = "선택한 클립을 오른쪽으로 이동";
 "clipReorderModeFinishBeforeSaveMessage" = "저장하기 전에 클립 순서 변경을 완료하세요.";
 "Finish reordering clips before saving." = "저장하기 전에 클립 순서 변경을 완료하세요.";
 "deleteNLEClipButtonTitle" = "클립 삭제";

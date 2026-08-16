@@ -63,8 +63,11 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                 if context.clipReorderModePresentation.isActive {
                     ClipReorderTouchpadView(
                         presentation: context.clipReorderModePresentation,
+                        onSelect: callbacks.onSelectNLEClipReorderThumbnail,
                         onMove: callbacks.onMoveNLEClipReorderThumbnail,
-                        onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag
+                        onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
+                        onCancel: callbacks.onCancelNLEClipReorderMode,
+                        onConfirm: callbacks.onConfirmNLEClipReorderMode
                     )
                     .zIndex(20)
                 }
@@ -369,9 +372,7 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                 context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
             onBeginClipReorderMode: {
                 callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-            },
-            onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode,
-            onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode
+            }
         )
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)

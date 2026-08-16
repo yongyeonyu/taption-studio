@@ -193,6 +193,7 @@ struct EditorCanvasView: View {
     let nleTimelineClips: [AISSProjectMappedClip]
     var clipReorderModePresentation: ClipReorderModePresentation = .idle
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
     var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}

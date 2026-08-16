@@ -290,7 +290,7 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         )
         #expect(
             handle.contains(
-                "if showsVisual || isExteriorPlacement || isInteractionActive {"
+                "if longPressRouting.route != .reorder\n                && (showsVisual || isExteriorPlacement || isInteractionActive) {"
             )
         )
     }
@@ -441,12 +441,11 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         }
     }
 
-    /// The retained node strokes only the plain selected/inactive body outline.
-    /// Overlap red, boundary-drag dashes, merge-preview accent and the silence
-    /// row stroke have no vector equivalent and stay page-owned.
+    /// The retained node owns plain subtitle and silence outlines. Overlap red,
+    /// boundary-drag dashes and merge-preview accent have no vector equivalent
+    /// and stay page-owned.
     @Test func vectorOwnedLaneKeepsTheStateOutlinesTheVectorNodeNeverDraws() {
         let stateCases: [(String, Bool, Bool, Bool, Bool)] = [
-            ("gap", true, false, false, false),
             ("overlap", false, true, false, false),
             ("boundary_adjusted", false, false, true, false),
             ("merge_preview", false, false, false, true)
@@ -464,6 +463,19 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
                 "\(name) outline must survive vector base ownership"
             )
         }
+    }
+
+    @Test func vectorOwnedLaneDropsTheDuplicateSilenceOutline() {
+        #expect(
+            !SubtitleLaneBasePresentationOwnerPolicy
+                .swiftUIPageDrawsSegmentOutline(
+                    vectorSceneEnabled: true,
+                    isGap: true,
+                    isOverlappingSegment: false,
+                    isBoundaryDragAdjustedSegment: false,
+                    isMergePreviewSegment: false
+                )
+        )
     }
 
     /// Both shipping chrome-overlay mounts must carry the ownership flag, or

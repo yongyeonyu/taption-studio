@@ -708,14 +708,17 @@ extension ContentViewModel {
             allowAttachedGapPairing: sourceIsAttachedToGap
         )
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
-        guard rows != before else { return nil }
+        timelineDragSession = nil
+        // `source` includes synthetic silence rows when the requested boundary
+        // belongs to a gap. Comparing against the real-only canonical document
+        // would turn a fixed outer-edge no-op into a materialization edit.
+        guard rows != source else { return nil }
         let resultingRealIDs = Set(rows.filter { !$0.isGap }.map(\.id))
         let overwrittenSegmentIDs = before
             .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
             .map(\.id)
+        guard commitSubtitleDragRows(rows, before: before) else { return nil }
         selectedSubtitleID = segmentID
-        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
-        registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         logAutomation(
             "subtitle_boundary_adjusted",

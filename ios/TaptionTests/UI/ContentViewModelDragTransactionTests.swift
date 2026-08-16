@@ -197,6 +197,55 @@ struct ContentViewModelDragTransactionTests {
         #expect(model.statusMessage != AppUIStrings.subtitleSegmentMovedMessage)
     }
 
+    @Test func fixedOuterSilenceBoundaryAdjustmentsAreCompleteNoOps() throws {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "fixed-outer-silence-boundary-no-op.mp4"
+        )
+        model.subtitles = [first, second]
+        model.resetSubtitleSaveBaseline()
+        let canonicalBefore = model.subtitles
+        let timelineBefore = model.timelineSubtitles
+        let revisionBefore = model.subtitleSourceRevision
+        let leadingGap = try #require(timelineBefore.first { segment in
+            segment.isGap
+                && FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+                    == 0...30
+        })
+        let trailingGap = try #require(timelineBefore.first { segment in
+            segment.isGap
+                && FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+                    == 90...120
+        })
+
+        _ = model.adjustSubtitleBoundary(
+            segmentID: leadingGap.id,
+            edge: .start,
+            targetFrame: 10
+        )
+        _ = model.adjustSubtitleBoundary(
+            segmentID: trailingGap.id,
+            edge: .end,
+            targetFrame: 100
+        )
+
+        #expect(model.subtitles == canonicalBefore)
+        #expect(model.timelineSubtitles == timelineBefore)
+        #expect(model.subtitleSourceRevision == revisionBefore)
+        #expect(model.timelineDragSession == nil)
+        #expect(!model.canUndoSubtitleEdit)
+        #expect(model.unsavedSubtitleChanges.isEmpty)
+        #expect(model.statusMessage != AppUIStrings.segmentBoundaryAdjustedMessage)
+    }
+
     @Test func silenceMoveHighlightsOnlyChangedRowsAndSaveBaselineClearsThem() throws {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")

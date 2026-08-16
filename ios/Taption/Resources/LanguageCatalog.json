@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "33ea20d93176143bf2e61c7e",
+  "signature": "6d2d20e62d38a1018272f046",
   "languageFields": [
     "eng",
     "kor",
@@ -17365,8 +17365,36 @@
     {
       "variable": "clipReorderModeHint",
       "source": "Drag clip thumbnails to reorder.",
-      "eng": "Drag clip thumbnails to reorder.",
-      "kor": "클립 썸네일을 드래그하여 순서를 변경하세요.",
+      "eng": "Press and hold a clip thumbnail, then drag to reorder.",
+      "kor": "클립 썸네일을 길게 누른 뒤 드래그하여 순서를 변경하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "timeline"
+    },
+    {
+      "variable": "clipReorderMoveLeftTitle",
+      "source": "Move selected clip left",
+      "eng": "Move selected clip left",
+      "kor": "선택한 클립을 왼쪽으로 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "timeline"
+    },
+    {
+      "variable": "clipReorderMoveRightTitle",
+      "source": "Move selected clip right",
+      "eng": "Move selected clip right",
+      "kor": "선택한 클립을 오른쪽으로 이동",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

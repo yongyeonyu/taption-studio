@@ -89,9 +89,11 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
     /// `subtitle_whole_move_packet_fanout` records with 0
     /// `subtitle_whole_move_swiftui_suppression_reconciled` records, so the
     /// page kept a stale blue selection box at the source frame range for the
-    /// whole drag. Under vector ownership the page therefore keeps only the
-    /// state outlines the vector node never draws — overlap, boundary-drag
-    /// adjustment, merge preview and the silence-row stroke.
+    /// whole drag. The same duplicate on a silence row also retained its blue
+    /// highlight colour during playhead scrubbing after the retained node had
+    /// already returned to the thin idle outline. Under vector ownership the
+    /// page therefore keeps only the state outlines the vector node never
+    /// draws — overlap, boundary-drag adjustment and merge preview.
     ///
     /// `isEditingSessionCoveredSegment` is the one state where "the vector node
     /// strokes it" stops being true on screen. The editing-session target's
@@ -116,8 +118,7 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
         if swiftUIPageBuildsBaseArtwork(vectorSceneEnabled: vectorSceneEnabled) {
             return true
         }
-        return isGap
-            || isOverlappingSegment
+        return isOverlappingSegment
             || isBoundaryDragAdjustedSegment
             || isMergePreviewSegment
             || isEditingSessionCoveredSegment

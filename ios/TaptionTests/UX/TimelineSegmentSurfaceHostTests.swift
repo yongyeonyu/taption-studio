@@ -141,6 +141,8 @@ struct TimelineSegmentSurfaceHostTests {
         displayScale: CGFloat = 2,
         gapActiveTextColor: UIColor = .systemRed,
         gapInactiveTextColor: UIColor = .darkGray,
+        gapSelectedFillColor: UIColor = .systemPurple,
+        gapInactiveStrokeColor: UIColor = .black,
         arrowSelectedFillColor: UIColor = .systemYellow,
         arrowIdleFillColor: UIColor = .lightGray
     ) -> TimelineSegmentSurfaceLayerConfig {
@@ -150,7 +152,9 @@ struct TimelineSegmentSurfaceHostTests {
             gapFillColor: .darkGray,
             subtitleFillColor: subtitleFill,
             selectedFillColor: .systemBlue,
+            selectedGapFillColor: gapSelectedFillColor,
             inactiveStrokeColor: .gray,
+            gapInactiveStrokeColor: gapInactiveStrokeColor,
             selectedStrokeColor: .cyan,
             textColor: textColor,
             gapTextColor: gapActiveTextColor,
@@ -277,6 +281,84 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(
             outline.lineWidth
                 == SubtitleSegmentVisualContract.emphasizedSegmentOutlineWidth
+        )
+    }
+
+    @Test func playheadLeavingGapRestoresIdleGapOutlineColorAndWidth() throws {
+        let gapID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 300,
+            fps: 30,
+            segments: [
+                .init(
+                    id: gapID,
+                    startFrame: 100,
+                    endFrame: 200,
+                    isGap: true,
+                    text: ""
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 600, height: 80)
+        )
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                gapInactiveStrokeColor: .black
+            )
+        )
+
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 5,
+                playheadFrame: 150,
+                contentOffsetX: 0,
+                contentWidth: 600,
+                viewportWidth: 600,
+                isPlaying: false
+            )
+        )
+        let highlightedOutline = try #require(
+            host.bodyOutlineStyleForTesting(segmentID: gapID)
+        )
+        #expect(
+            host.bodyFillColorForTesting(segmentID: gapID)
+                == UIColor.systemPurple.cgColor
+        )
+        #expect(highlightedOutline.strokeColor == UIColor.cyan.cgColor)
+        #expect(
+            highlightedOutline.lineWidth
+                == SubtitleSegmentVisualContract.emphasizedSegmentOutlineWidth
+        )
+
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 50,
+                contentOffsetX: 0,
+                contentWidth: 600,
+                viewportWidth: 600,
+                isPlaying: false
+            )
+        )
+
+        #expect(!host.isHighlightedForTesting(segmentID: gapID))
+        #expect(
+            host.bodyFillColorForTesting(segmentID: gapID)
+                == UIColor.darkGray.cgColor
+        )
+        let idleOutline = try #require(
+            host.bodyOutlineStyleForTesting(segmentID: gapID)
+        )
+        #expect(idleOutline.strokeColor == UIColor.black.cgColor)
+        #expect(
+            idleOutline.lineWidth
+                == SubtitleSegmentVisualContract.segmentOutlineWidth
         )
     }
 

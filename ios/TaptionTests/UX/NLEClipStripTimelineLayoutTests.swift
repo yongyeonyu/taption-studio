@@ -207,12 +207,6 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
-    @Test func clipMoveVisualPolicyUsesSubtitleLikeSingleSurfaceWithoutDirectionGuide() {
-        #expect(NLEClipStripVisualStyle.movingClipSurface == .black)
-        #expect(NLEClipStripVisualStyle.movingClipFilenameForeground == .white)
-        #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
-    }
-
     @Test func selectedClipUsesOneFullHeightWaveformSurface() {
         #expect(NLEClipSegmentBoxesLayout.surfaceRole(isSelected: false) == .regular)
         #expect(NLEClipSegmentBoxesLayout.surfaceRole(isSelected: true) == .selected)
@@ -225,7 +219,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
     }
 
-    @Test @MainActor func fullHeightClipSurfaceOwnsSelectionAndRailOnlyOwnsReorderChrome() throws {
+    @Test @MainActor func fullHeightClipSurfaceOwnsSelectionAndRailHasNoDirectMoveChrome() throws {
         // Theme overhaul (batch 2): the legacy Color.yellow/.blue literals
         // became per-theme family tokens. The semantic is unchanged — the
         // selected stroke is the theme's clip-emphasis (old "clip yellow")
@@ -240,8 +234,6 @@ struct NLEClipStripTimelineLayoutTests {
                 != NLEClipStripVisualStyle.clipBoxStroke
         )
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
-        #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
-
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let segmentBoxSource = try sourceSlice(
@@ -261,15 +253,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!stripSource.contains("clipLabelSurface"))
         #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(!stripSource.contains("clipMoveInsertionGuideX"))
-        #expect(stripSource.contains("NLEClipStripVisualStyle.movingClipSurface"))
-        #expect(stripSource.contains("NLEClipStripVisualStyle.movingClipFilenameForeground"))
-        #expect(stripSource.contains("NLEClipStripVisualStyle.movingClipBoxStroke"))
-        #expect(stripSource.contains(".scaleEffect(activeMoveClipID == block.id ? 1.04 : 1)"))
-        #expect(stripSource.contains(".interactiveSpring(response: 0.20, dampingFraction: 0.76)"))
-        #expect(stripSource.contains("onMovePreviewChanged(block.id)"))
-        #expect(stripSource.contains("onMovePreviewChanged(nil)"))
-        #expect(stripSource.contains("updateClipMoveEdgeAutoScrollSession("))
-        #expect(stripSource.contains("effectiveClipMoveTranslation("))
+        #expect(!stripSource.contains("movingClip"))
+        #expect(!stripSource.contains("activeMoveClipID"))
+        #expect(!stripSource.contains("clipMoveDragGesture("))
+        #expect(!stripSource.contains("onMovePreviewChanged"))
     }
 
     @Test func waveformRemainsAboveClipFillWhileClipChromeStaysAboveTheWaveform() throws {
@@ -451,16 +438,7 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(styleSource.contains("static var filenameForeground: Color"))
         #expect(styleSource.contains("Color.white"))
-        #expect(
-            clipLabelSource.contains(
-                "? NLEClipStripVisualStyle.movingClipFilenameForeground"
-            )
-        )
-        #expect(
-            clipLabelSource.contains(
-                ": NLEClipStripVisualStyle.filenameForeground"
-            )
-        )
+        #expect(clipLabelSource.contains("NLEClipStripVisualStyle.filenameForeground"))
         #expect(!clipLabelSource.contains(".opacity(1)"))
     }
 
@@ -474,35 +452,6 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(
             NLEClipStripVisualStyle.selectedFilenameTrimInset
                 > NLEClipStripVisualStyle.filenameHorizontalPadding
-        )
-    }
-
-    @Test func clipReorderDropPolicyResolvesFrontMiddleAndBackPositions() {
-        let centers: [CGFloat] = [40, 130, 250, 390]
-
-        #expect(
-            NLEClipReorderDropPolicy.targetIndex(
-                sourceIndex: 0,
-                draggedCenterX: centers[0],
-                translationX: 330,
-                candidateCenterXs: centers
-            ) == 3
-        )
-        #expect(
-            NLEClipReorderDropPolicy.targetIndex(
-                sourceIndex: 3,
-                draggedCenterX: centers[3],
-                translationX: -245,
-                candidateCenterXs: centers
-            ) == 1
-        )
-        #expect(
-            NLEClipReorderDropPolicy.targetIndex(
-                sourceIndex: 2,
-                draggedCenterX: centers[2],
-                translationX: -210,
-                candidateCenterXs: centers
-            ) == 0
         )
     }
 
@@ -553,8 +502,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 2, clipCount: 3, offset: 1) == nil)
     }
 
-    @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
+    @Test func clipStripSourceKeepsTrimHandlesAndRoutesBodyHoldOnlyToReorderModal() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
 
         // The UIKit scrub overlay yields the selected edge column. The handle
         // then owns one high-priority SwiftUI drag and its accessibility node.
@@ -566,9 +516,25 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("armClipTrimHandle(edge: edge)"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
-        #expect(!source.contains(".highPriorityGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
+        #expect(!source.contains("clipMoveDragGesture("))
+        #expect(!source.contains("onMoveClip:"))
+        #expect(!source.contains("onMovePreviewChanged"))
         #expect(source.contains("LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)"))
+        #expect(source.contains(".exclusively(before: SpatialTapGesture())"))
         #expect(source.contains("onBeginClipReorderMode(block.id)"))
+        let bodyGestureSource = try sourceSlice(
+            in: source,
+            from: "private func clipBodyGesture(",
+            to: "private func handleClipBodyTap("
+        )
+        #expect(!bodyGestureSource.contains("onSelectClip("))
+        let waveformReorderEntrySource = try sourceSlice(
+            in: waveformSource,
+            from: "onBeginClipReorderMode: { clipID in",
+            to: "onAdjustClip: { edge, direction, frameDelta in"
+        )
+        #expect(waveformReorderEntrySource.contains("onBeginNLEClipReorderMode(clipID)"))
+        #expect(!waveformReorderEntrySource.contains("onClipSliceEditTargetActivated()"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains("x: leadingPlacement.touchTargetCenterX"))
         #expect(source.contains("x: trailingPlacement.touchTargetCenterX"))
@@ -775,7 +741,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
     }
 
-    @Test func transparentTrimPaddingYieldsToDirectSplitClipMove() throws {
+    @Test func transparentTrimPaddingPreservesSplitClipBodyEntrySurface() throws {
         let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
         let centered = NLEClipTrimArrowHitTestingPolicy.hitRect(
             in: bounds,
@@ -793,7 +759,8 @@ struct NLEClipStripTimelineLayoutTests {
 
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
-        #expect(stripSource.contains("moveDragMinimumDistance: CGFloat = 10"))
+        #expect(stripSource.contains("private func clipBodyGesture("))
+        #expect(!stripSource.contains("clipMoveDragGesture("))
         #expect(stripSource.contains("NLEClipTrimVisibleArrowHitShape("))
         #expect(stripSource.contains("width: hitWidth"))
         #expect(stripSource.contains("height: trimHandleSurfaceHeight"))
@@ -2267,7 +2234,6 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!waveformRenderSource.contains("isSelectedClip"))
         #expect(waveformRenderSource.contains("isPlayheadClip: true,"))
         #expect(clipLabelSource.contains("Text(block.displayName)"))
-        #expect(clipLabelSource.contains("NLEClipStripVisualStyle.movingClipFilenameForeground"))
         #expect(clipLabelSource.contains("NLEClipStripVisualStyle.filenameForeground"))
         #expect(!clipLabelSource.contains(".shadow("))
         #expect(!clipLabelSource.contains(".foregroundStyle(Color.white.opacity"))

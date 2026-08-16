@@ -439,6 +439,8 @@ enum AppUIStrings {
     static let clipScissorsSelectedMessage = "Clip scissors selected."
     static let clipReorderModeButtonTitle = "Reorder Clips"
     static let clipReorderModeHint = "Drag clip thumbnails to reorder."
+    static let clipReorderMoveLeftTitle = "Move selected clip left"
+    static let clipReorderMoveRightTitle = "Move selected clip right"
     static let clipReorderModeFinishBeforeSaveMessage = "Finish reordering clips before saving."
     static let videoTransportEraserMenuTitle = "Eraser"
     /// Phase 2 (batch 2026-08-04 #10): accessibility label of the phone

@@ -2317,8 +2317,12 @@
 "Clip scissors selected." = "Clip scissors selected.";
 "clipReorderModeButtonTitle" = "Reorder Clips";
 "Reorder Clips" = "Reorder Clips";
-"clipReorderModeHint" = "Drag clip thumbnails to reorder.";
-"Drag clip thumbnails to reorder." = "Drag clip thumbnails to reorder.";
+"clipReorderModeHint" = "Press and hold a clip thumbnail, then drag to reorder.";
+"Drag clip thumbnails to reorder." = "Press and hold a clip thumbnail, then drag to reorder.";
+"clipReorderMoveLeftTitle" = "Move selected clip left";
+"Move selected clip left" = "Move selected clip left";
+"clipReorderMoveRightTitle" = "Move selected clip right";
+"Move selected clip right" = "Move selected clip right";
 "clipReorderModeFinishBeforeSaveMessage" = "Finish reordering clips before saving.";
 "Finish reordering clips before saving." = "Finish reordering clips before saving.";
 "deleteNLEClipButtonTitle" = "Delete Clip";

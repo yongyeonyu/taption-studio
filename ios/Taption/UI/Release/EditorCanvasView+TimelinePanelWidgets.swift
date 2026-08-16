@@ -101,7 +101,6 @@ extension EditorCanvasView {
             onCutBoundaryDelete: onCutBoundaryDelete,
             selectedNLEClipID: selectedNLEClipID,
             onSelectNLEClip: onSelectNLEClip,
-            onMoveNLEClip: onMoveNLEClip,
             onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onClipTrimLivePreviewEvent: { event in

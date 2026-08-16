@@ -154,6 +154,16 @@ final class ClipReorderModeCoordinator: ObservableObject {
         return updated.orderedClipIDs
     }
 
+    @discardableResult
+    func select(clipID: String) -> Bool {
+        guard let snapshot = policySnapshot,
+              snapshot.orderedClipIDs.contains(clipID) else {
+            return false
+        }
+        publish(snapshot: snapshot, activeClipID: clipID, draggedClipID: nil)
+        return true
+    }
+
     func recordExpectedTimelineSignature(_ signature: [String]) {
         guard presentation.isActive else { return }
         expectedTimelineSignature = signature

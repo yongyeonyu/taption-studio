@@ -253,12 +253,12 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(source.contains("let rowCount = max(rows.count + 1, 1)"))
         #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
         #expect(source.contains("button.trackpad.clip_reorder.begin"))
-        #expect(source.contains("button.trackpad.clip_reorder.cancel"))
-        #expect(source.contains("button.trackpad.clip_reorder.confirm"))
-        #expect(source.contains("enabled: isEnabled && !isClipReorderModeActive"))
+        #expect(!source.contains("button.trackpad.clip_reorder.cancel"))
+        #expect(!source.contains("button.trackpad.clip_reorder.confirm"))
+        #expect(source.contains("&& !isClipReorderModeActive"))
     }
 
-    @Test func clipReorderSuppressesEveryTrackpadCompositionIncludingLandscapeEditing() throws {
+    @Test func clipReorderUsesTheBuild132TouchpadSurfaceInEveryComposition() throws {
         let releaseDirectory = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -280,14 +280,34 @@ struct TrackpadSpecialTouchAreaViewTests {
             ),
             encoding: .utf8
         )
+        let editorCanvasSource = try String(
+            contentsOf: releaseDirectory.appendingPathComponent("EditorCanvasView.swift"),
+            encoding: .utf8
+        )
+        let touchpadSource = try String(
+            contentsOf: releaseDirectory.appendingPathComponent(
+                "Features/ClipReorderMode/ClipReorderThumbnailProvider.swift"
+            ),
+            encoding: .utf8
+        )
 
         for source in [standardSource, landscapeControlsSource] {
             #expect(source.contains("ClipReorderTouchpadView("))
             #expect(source.contains(".allowsHitTesting(!context.clipReorderModePresentation.isActive)"))
             #expect(source.contains("return .popupPresented"))
-            #expect(source.contains("onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode"))
-            #expect(source.contains("onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode"))
+            #expect(source.contains("onSelect: callbacks.onSelectNLEClipReorderThumbnail"))
+            #expect(source.contains("onCancel: callbacks.onCancelNLEClipReorderMode"))
+            #expect(source.contains("onConfirm: callbacks.onConfirmNLEClipReorderMode"))
         }
+        #expect(!editorCanvasSource.contains("ClipReorderModalView("))
+        #expect(!editorCanvasSource.contains("ClipReorderTouchpadView("))
+        #expect(touchpadSource.contains("struct ClipReorderTouchpadView: View"))
+        #expect(touchpadSource.contains("ZStack(alignment: .bottom)"))
+        #expect(touchpadSource.contains("LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)"))
+        #expect(touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))
+        #expect(touchpadSource.contains("TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity("))
+        #expect(touchpadSource.contains("requestScroll(to: descriptor.id, anchor: .center)"))
+        #expect(touchpadSource.contains("accessibilityIdentifier(\"widget.trackpad.clip_reorder\")"))
         #expect(landscapeFrameSource.contains(
             "if !timelineContext.clipReorderModePresentation.isActive"
         ))

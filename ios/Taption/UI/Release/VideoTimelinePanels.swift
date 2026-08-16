@@ -86,19 +86,7 @@ enum NLEClipStripVisualStyle {
         EditorAccentThemeRuntime.currentTheme.clipEmphasis
     }
 
-    /// Mirrors the protected whole-subtitle move treatment: the object being
-    /// moved owns one opaque black surface, white text and one destructive-red
-    /// outline. The clip itself is the destination preview, so no separate
-    /// insertion/highlight line is needed.
-    static let movingClipSurface = Color.black
-    static let movingClipFilenameForeground = Color.white
-
-    static var movingClipBoxStroke: Color {
-        EditorAccentThemeRuntime.currentTheme.destructiveAccent
-    }
-
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
-    static let movingClipBoxStrokeLineWidth: CGFloat = 2
     static let clipLabelCornerRadius: CGFloat = 4
     static let filenameHorizontalPadding: CGFloat = 5
     static let selectedFilenameTrimInset: CGFloat =
@@ -745,8 +733,11 @@ struct SubtitleSegmentsPanelView: View {
             if context.clipReorderModePresentation.isActive {
                 ClipReorderTouchpadView(
                     presentation: context.clipReorderModePresentation,
+                    onSelect: callbacks.onSelectNLEClipReorderThumbnail,
                     onMove: callbacks.onMoveNLEClipReorderThumbnail,
-                    onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag
+                    onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
+                    onCancel: callbacks.onCancelNLEClipReorderMode,
+                    onConfirm: callbacks.onConfirmNLEClipReorderMode
                 )
                 .padding(
                     showsControlColumnOnLeft ? .leading : .trailing,
@@ -899,9 +890,7 @@ struct SubtitleSegmentsPanelView: View {
                         context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
                     onBeginClipReorderMode: {
                         callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-                    },
-                    onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode,
-                    onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode
+                    }
                 )
             }
             .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialAreaHeight)
@@ -1153,9 +1142,7 @@ struct SubtitleSegmentsPanelView: View {
                 context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
             onBeginClipReorderMode: {
                 callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-            },
-            onCancelClipReorderMode: callbacks.onCancelNLEClipReorderMode,
-            onConfirmClipReorderMode: callbacks.onConfirmNLEClipReorderMode
+            }
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 

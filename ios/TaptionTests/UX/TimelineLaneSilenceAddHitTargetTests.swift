@@ -178,6 +178,14 @@ struct TimelineLaneSilenceAddHitTargetTests {
             longPresses.first?.minimumPressDuration
                 == TimelineSilenceAddTouchOverlayView.longPressActivationDuration
         )
+        #expect(
+            TimelineSilenceAddTouchOverlayView.touchSlop
+                == SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        )
+        #expect(
+            longPresses.first?.allowableMovement
+                == SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        )
         // It must not steal the raw phases the lane pan still needs.
         #expect(taps.first?.cancelsTouchesInView == false)
     }
@@ -200,6 +208,33 @@ struct TimelineLaneSilenceAddHitTargetTests {
         // A second commit inside the duplicate window is refused.
         fixture.view.commitAddForTesting(at: fixture.glyphCenter, heldFor: 0)
         #expect(fixture.addedTargets.count == 1)
+    }
+
+    /// The duplicate guard belongs to one physical target, not the whole lane:
+    /// two intentional taps on different gaps must both publish immediately.
+    @Test func RapidAddsOnDifferentGapsAreNotDeduplicated() {
+        let fixture = LaneOverlayFixture()
+        let secondTarget = TimelineSilenceAddTarget(
+            id: UUID(),
+            index: fixture.target.index + 1,
+            gapRect: fixture.target.gapRect.offsetBy(dx: 600, dy: 0),
+            hitTarget: fixture.target.hitTarget.offsetBy(dx: 600, dy: 0)
+        )
+        fixture.view.targets.append(secondTarget)
+
+        fixture.view.commitAddForTesting(at: fixture.glyphCenter, heldFor: 0)
+        fixture.view.commitAddForTesting(
+            at: CGPoint(
+                x: secondTarget.hitTarget.midX,
+                y: secondTarget.hitTarget.midY
+            ),
+            heldFor: 0
+        )
+
+        #expect(fixture.addedTargets.map(\.id) == [
+            fixture.target.id,
+            secondTarget.id,
+        ])
     }
 
     /// A gap has one single-finger interaction; extra fingers must not open a
@@ -299,6 +334,24 @@ struct TimelineLaneSilenceAddHitTargetTests {
         #expect(fixture.addedTargets.count == 1)
     }
 
+    /// Silence and subtitle bodies use the same 18-point preactivation budget.
+    /// A steady hold inside that budget must still reach move mode, not pan.
+    @Test func SharedPreactivationTravelStillAllowsSilenceMove() {
+        let fixture = LaneOverlayFixture()
+        let insideAllowance = CGPoint(
+            x: fixture.glyphCenter.x + 12,
+            y: fixture.glyphCenter.y
+        )
+
+        fixture.view.beginTouch(at: fixture.glyphCenter)
+        fixture.view.moveTouch(to: insideAllowance)
+        #expect(fixture.panEvents.isEmpty)
+
+        fixture.view.beginLongPressMove(at: insideAllowance)
+        #expect(fixture.moveEvents.map(\.phase) == [.began])
+        fixture.view.cancelLongPressMove()
+    }
+
     /// A cancelled pan releases the viewport anchor exactly once; otherwise the
     /// next pan would inherit a stale anchor frame.
     @Test func CancelledDragReleasesThePanExactlyOnce() {
@@ -313,6 +366,29 @@ struct TimelineLaneSilenceAddHitTargetTests {
 
         #expect(fixture.addedTargets.isEmpty)
         #expect(fixture.panEvents.filter { $0.phase == .ended }.count == 1)
+    }
+
+    @Test func CancelledActiveSilenceMoveCancelsExactlyOnce() {
+        let fixture = LaneOverlayFixture()
+        fixture.view.beginTouch(at: fixture.glyphCenter)
+        fixture.view.beginLongPressMove(at: fixture.glyphCenter)
+
+        fixture.view.cancelTouch(at: fixture.glyphCenter)
+        fixture.view.cancelTouch(at: fixture.glyphCenter)
+
+        #expect(fixture.moveEvents.map(\.phase) == [.began, .cancelled])
+    }
+
+    @Test func DisablingOverlayCancelsActiveSilenceMoveExactlyOnce() {
+        let fixture = LaneOverlayFixture()
+        fixture.view.beginTouch(at: fixture.glyphCenter)
+        fixture.view.beginLongPressMove(at: fixture.glyphCenter)
+
+        fixture.view.isEnabled = false
+        fixture.view.cancelTouch(at: fixture.glyphCenter)
+
+        #expect(fixture.moveEvents.map(\.phase) == [.began, .cancelled])
+        #expect(fixture.view.hitTest(fixture.glyphCenter, with: nil) == nil)
     }
 
     // MARK: - Diamonds are always in front

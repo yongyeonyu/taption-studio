@@ -1864,8 +1864,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                 selectedFillColor: UIColor(
                     editorInterfaceSettings.palette.selectedSubtitleSegmentFill
                 ).resolvedColor(with: traitCollection),
+                selectedGapFillColor: UIColor(
+                    editorInterfaceSettings.palette.selectedGapFill
+                ).resolvedColor(with: traitCollection),
                 inactiveStrokeColor: UIColor(
                     editorInterfaceSettings.palette.inactiveSegmentStroke
+                ).resolvedColor(with: traitCollection),
+                gapInactiveStrokeColor: UIColor(
+                    editorInterfaceSettings.palette.gapStroke
                 ).resolvedColor(with: traitCollection),
                 selectedStrokeColor: UIColor(
                     editorInterfaceSettings.palette.selectedSubtitleSegmentStroke

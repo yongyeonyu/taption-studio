@@ -1198,6 +1198,9 @@ struct ContentView: View {
                     model.beginNLEClipReorderPreviewSession()
                 }
             },
+            onSelectNLEClipReorderThumbnail: { clipID in
+                _ = clipReorderModeCoordinator.select(clipID: clipID)
+            },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
                 refreshNLEClipReorderThumbnailsIfNeeded()
                 guard !clipReorderModeCoordinator.hasDocumentConflict(

@@ -467,6 +467,7 @@ struct TimelineInteractionCallbacks {
     /// the landscape editing controls — compile and stay opted out.
     var onCommitTrackpadToolColumnSide: (EditorInterfaceSettings.TrackpadToolColumnSide) -> Void = { _ in }
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
     var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}

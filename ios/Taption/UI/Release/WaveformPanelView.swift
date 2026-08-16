@@ -58,7 +58,6 @@ struct WaveformPanelView: View {
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
-    var onMoveNLEClip: (String, Int) -> Bool = { _, _ in false }
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -96,7 +95,6 @@ struct WaveformPanelView: View {
     // frame-quantized ghost destination (edge + boundary frame), or nil while
     // idle. Rendered as a KPD-147-style shadow; the real clip box never moves.
     @State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?
-    @State private var activeClipMovePreviewID: String?
     // Owner: the loading placeholder must show extraction progress
     // ("Loading waveform… NN%"). Fed by the throttled fraction notifications
     // the extractor posts (~1%/250ms); reset whenever the request changes.
@@ -244,7 +242,7 @@ struct WaveformPanelView: View {
                                     .arrowVisibleHeight,
                             displayScale: displayScale,
                             isPlaying: isPlaying,
-                            suppressedClipID: activeClipMovePreviewID,
+                            suppressedClipID: nil,
                             midlineMarkers: timelineMarkers.map { marker in
                                 TimelineClipSurfaceMidlineMarker(
                                     id: marker.id,
@@ -1313,16 +1311,8 @@ struct WaveformPanelView: View {
                         onClipSliceEditTargetActivated()
                         onSelectNLEClip(clipID)
                     },
-                    onMoveClip: { clipID, targetIndex in
-                        onClipSliceEditTargetActivated()
-                        return onMoveNLEClip(clipID, targetIndex)
-                    },
                     onBeginClipReorderMode: { clipID in
-                        onClipSliceEditTargetActivated()
                         onBeginNLEClipReorderMode(clipID)
-                    },
-                    onMovePreviewChanged: { clipID in
-                        activeClipMovePreviewID = clipID
                     },
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()

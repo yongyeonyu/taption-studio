@@ -42,7 +42,8 @@ struct TimelineSilenceAddTarget: Equatable {
 /// canvas keep their existing owners and their existing behavior. Clipping the
 /// handle targets at the gap boundary is exactly what the owner asked for.
 final class TimelineSilenceAddTouchOverlayView: UIView {
-    static let touchSlop: CGFloat = 10
+    static let touchSlop =
+        SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
     /// One shared definition of "this was a hold, not a tap", so the gap and
     /// the subtitle blocks agree on when a press stops being a tap.
     static var longPressActivationDuration: TimeInterval {
@@ -50,7 +51,12 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     var targets: [TimelineSilenceAddTarget] = []
-    var isEnabled = true
+    var isEnabled = true {
+        didSet {
+            guard oldValue, !isEnabled else { return }
+            cancelCurrentInteraction(at: lastPanPoint)
+        }
+    }
     var onAdd: ((TimelineSilenceAddTarget) -> Void)?
     /// Lane surface pan, forwarded to the SAME owner the gap tile's
     /// `segmentSurfacePanGesture` uses. Claiming the gap's touch must not
@@ -76,9 +82,11 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     /// Time-based rather than sequence-based: the raw phases can be cancelled
     /// before `touchesBegan`, so a flag reset there is not always reached.
     private var lastConsumedAt: TimeInterval = -1
+    private var lastConsumedTargetID: UUID?
     private static let duplicateAddWindow: TimeInterval = 0.25
-    private var didConsumeCurrentTouch: Bool {
-        lastConsumedAt >= 0
+    private func didConsumeRecently(targetID: UUID) -> Bool {
+        lastConsumedTargetID == targetID
+            && lastConsumedAt >= 0
             && ProcessInfo.processInfo.systemUptime - lastConsumedAt
                 < Self.duplicateAddWindow
     }
@@ -339,6 +347,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         at point: CGPoint,
         timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
+        guard isEnabled else {
+            cancelCurrentInteraction(at: point)
+            return
+        }
         isForwardingPan = false
         trackedTarget = target(at: point)
         trackedBeganOnAddGlyph = trackedTarget?.hitTarget.contains(point) == true
@@ -348,6 +360,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     func moveTouch(to point: CGPoint) {
+        guard isEnabled else {
+            cancelCurrentInteraction(at: point)
+            return
+        }
         guard activeMoveTarget == nil else { return }
         if isForwardingPan {
             lastPanPoint = point
@@ -359,8 +375,8 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             || abs(point.y - trackedOrigin.y) > Self.touchSlop else {
             return
         }
-        // Same handoff the gap tile's DragGesture(minimumDistance: 10) makes:
-        // anchor at touch-down, then follow the live point every input frame.
+        // The shared segment preactivation allowance owns this handoff: anchor
+        // at touch-down, then follow the live point every input frame.
         // Nothing about the GAP moves — the viewport does.
         trackedTarget = nil
         trackedBeganOnAddGlyph = false
@@ -374,6 +390,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
         at point: CGPoint,
         timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
+        guard isEnabled else {
+            cancelCurrentInteraction(at: point)
+            return
+        }
         guard activeMoveTarget == nil else { return }
         if isForwardingPan {
             isForwardingPan = false
@@ -408,7 +428,8 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     func beginLongPressMove(at point: CGPoint) {
-        guard !isForwardingPan,
+        guard isEnabled,
+              !isForwardingPan,
               let target = target(at: point) else { return }
         trackedTarget = nil
         trackedBeganOnAddGlyph = false
@@ -419,12 +440,20 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     func updateLongPressMove(to point: CGPoint) {
+        guard isEnabled else {
+            cancelCurrentInteraction(at: point)
+            return
+        }
         guard let target = activeMoveTarget else { return }
         lastPanPoint = point
         onMoveChanged?(target, point.x - activeMoveOrigin.x, point)
     }
 
     func endLongPressMove(at point: CGPoint) {
+        guard isEnabled else {
+            cancelCurrentInteraction(at: point)
+            return
+        }
         guard let target = activeMoveTarget else { return }
         activeMoveTarget = nil
         lastPanPoint = point
@@ -438,21 +467,22 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     /// The one place a placeholder subtitle is created, shared by the raw touch
-    /// phases and by this view's own tap recognizer. `didConsumeCurrentTouch`
-    /// keeps one physical tap to one document action no matter which route
-    /// survives the arbitration.
+    /// phases and by this view's own tap recognizer. The target-aware duplicate
+    /// window keeps one physical tap to one document action without dropping a
+    /// rapid tap on a different silence row.
     private func commitAddIfPossible(
         at point: CGPoint,
         heldFor held: TimeInterval,
         route: String
     ) {
-        guard !didConsumeCurrentTouch, !isForwardingPan else { return }
+        guard isEnabled, !isForwardingPan else { return }
         guard let target = addTarget(at: point) else {
             if let gap = self.target(at: point) {
                 logInertTouch(gap, at: point, reason: "outside_add_target")
             }
             return
         }
+        guard !didConsumeRecently(targetID: target.id) else { return }
         guard held < Self.longPressActivationDuration else {
             // The long-press recognizer owns an activated hold; it must never
             // also create a subtitle through the tap route.
@@ -460,6 +490,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
             return
         }
         lastConsumedAt = ProcessInfo.processInfo.systemUptime
+        lastConsumedTargetID = target.id
         // One tap, one placeholder subtitle, published before this callback
         // returns (EDITOR_INPUT_CALLBACK_VISIBILITY).
         AutomationLogger.shared.log(
@@ -478,8 +509,13 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     func cancelTouch(at point: CGPoint) {
+        cancelCurrentInteraction(at: point)
+    }
+
+    private func cancelCurrentInteraction(at point: CGPoint) {
         trackedTarget = nil
         trackedBeganOnAddGlyph = false
+        cancelLongPressMove()
         guard isForwardingPan else { return }
         // Release the pan anchor exactly once, or the next pan inherits it.
         isForwardingPan = false

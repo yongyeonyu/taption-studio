@@ -260,8 +260,6 @@ struct TrackpadSpecialTouchAreaView: View {
     var isClipReorderModeActive = false
     var canBeginClipReorderMode = false
     var onBeginClipReorderMode: () -> Void = {}
-    var onCancelClipReorderMode: () -> Void = {}
-    var onConfirmClipReorderMode: () -> Void = {}
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
@@ -359,43 +357,26 @@ struct TrackpadSpecialTouchAreaView: View {
 
     private func clipReorderControlRow(rowHeight: CGFloat) -> some View {
         HStack(spacing: 0) {
-            if isClipReorderModeActive {
-                clipReorderControlButton(
-                    systemName: "xmark",
-                    enabled: true,
-                    accessibilityID: "button.trackpad.clip_reorder.cancel",
-                    accessibilityLabel: AppUIStrings.deleteNLEClipCancelButtonTitle,
-                    diagnosticsAction: "clip_reorder_cancel",
-                    action: onCancelClipReorderMode
+            clipReorderControlButton(
+                systemName: "rectangle.3.group",
+                enabled: isEnabled
+                    && canBeginClipReorderMode
+                    && !isClipReorderModeActive,
+                accessibilityID: "button.trackpad.clip_reorder.begin",
+                accessibilityLabel: AppUIStrings.clipReorderModeButtonTitle,
+                diagnosticsAction: "clip_reorder_begin",
+                action: onBeginClipReorderMode
+            )
+            Rectangle()
+                .fill(specialBackgroundFill)
+                .overlay(
+                    Rectangle()
+                        .stroke(
+                            editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
+                            lineWidth: 0.5
+                        )
                 )
-                clipReorderControlButton(
-                    systemName: "checkmark",
-                    enabled: true,
-                    accessibilityID: "button.trackpad.clip_reorder.confirm",
-                    accessibilityLabel: AppUIStrings.projectCardRenameConfirmTitle,
-                    diagnosticsAction: "clip_reorder_confirm",
-                    action: onConfirmClipReorderMode
-                )
-            } else {
-                clipReorderControlButton(
-                    systemName: "rectangle.3.group",
-                    enabled: canBeginClipReorderMode,
-                    accessibilityID: "button.trackpad.clip_reorder.begin",
-                    accessibilityLabel: AppUIStrings.clipReorderModeButtonTitle,
-                    diagnosticsAction: "clip_reorder_begin",
-                    action: onBeginClipReorderMode
-                )
-                Rectangle()
-                    .fill(specialBackgroundFill)
-                    .overlay(
-                        Rectangle()
-                            .stroke(
-                                editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
-                                lineWidth: 0.5
-                            )
-                    )
-                    .accessibilityHidden(true)
-            }
+                .accessibilityHidden(true)
         }
         .frame(height: rowHeight)
     }
@@ -415,7 +396,7 @@ struct TrackpadSpecialTouchAreaView: View {
             firesActionOnTouchDown: false,
             editorInterfaceSettings: editorInterfaceSettings,
             accentColor: accentColor,
-            iconColorOverride: isClipReorderModeActive ? accentColor : nil,
+            iconColorOverride: nil,
             backgroundFill: specialBackgroundFill,
             accessibilityID: accessibilityID,
             accessibilityLabel: appUILocalization.text(accessibilityLabel),

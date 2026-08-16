@@ -11,13 +11,6 @@ private final class NLEClipTrimEdgeAutoScrollSession {
     var currentFrame = 0
 }
 
-@MainActor
-private final class NLEClipMoveEdgeAutoScrollSession {
-    var isActive = false
-    var dragScreenX: CGFloat = 0
-    var currentFrame = 0
-}
-
 /// Per-drag magnet target index for the clip-trim boundary snap (owner
 /// 2026-07-25 "컷 길이 조정 자석 스냅"). The static candidates (subtitle edges,
 /// cut/clip boundaries, VAD, timeline ends) are frozen at handle touch-down —
@@ -56,25 +49,6 @@ private final class NLEClipTrimSnapCandidateSession {
             mergedPlayheadFrame = resolvedPlayheadFrame
         }
         return mergedCandidates
-    }
-}
-
-nonisolated enum NLEClipReorderDropPolicy {
-    static func targetIndex(
-        sourceIndex: Int,
-        draggedCenterX: CGFloat,
-        translationX: CGFloat,
-        candidateCenterXs: [CGFloat]
-    ) -> Int? {
-        guard candidateCenterXs.indices.contains(sourceIndex),
-              candidateCenterXs.count > 1 else {
-            return nil
-        }
-        let dropCenterX = draggedCenterX + translationX
-        return candidateCenterXs.indices.min { lhs, rhs in
-            abs(candidateCenterXs[lhs] - dropCenterX)
-                < abs(candidateCenterXs[rhs] - dropCenterX)
-        }
     }
 }
 
@@ -172,7 +146,7 @@ nonisolated enum NLEClipTrimEndcapPlacementPolicy {
 
 /// The 52pt trim view remains mounted for accessibility and stable layout, but
 /// only the painted arrow owns a direct drag. Transparent padding otherwise
-/// steals a short/split clip's whole body from the clip-move gesture beneath it.
+/// steals a short/split clip's whole body tap/hold entry gesture beneath it.
 nonisolated enum NLEClipTrimArrowHitTestingPolicy {
     static func hitRect(
         in bounds: CGRect,
@@ -212,8 +186,6 @@ private struct NLEClipTrimVisibleArrowHitShape: Shape {
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     nonisolated static let selectedMinimumWidth: CGFloat = 148
-    private static let moveDragMinimumDistance: CGFloat = 10
-    private static let moveDragMinimumTranslation: CGFloat = 32
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
@@ -231,11 +203,7 @@ struct NLEClipStripView: View {
     var trimHandleSurfaceHeight: CGFloat = Self.height
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
-    let onMoveClip: (String, Int) -> Bool
     var onBeginClipReorderMode: (String) -> Void = { _ in }
-    /// Hides the moving clip's canonical retained node while the SwiftUI
-    /// gesture layer owns its transient preview, then restores it on release.
-    var onMovePreviewChanged: (String?) -> Void = { _ in }
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -280,8 +248,6 @@ struct NLEClipStripView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
-    @State private var moveEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
-    @State private var moveEdgeAutoScrollSession = NLEClipMoveEdgeAutoScrollSession()
     @State private var trimSnapCandidateSession = NLEClipTrimSnapCandidateSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
     /// The immutable trim context captured at the current drag's touch-down. It
@@ -297,11 +263,6 @@ struct NLEClipStripView: View {
     @State private var activeTrimLivePreviewSequence: UUID?
     @State private var activeTrimDiagnosticPreviewLogged = false
     @State private var activeTrimDragKey: String?
-    @State private var activeMoveClipID: String?
-    @State private var activeMoveRawTranslationX: CGFloat?
-    @State private var activeMoveTranslationX: CGFloat = 0
-    @State private var activeMoveTargetIndex: Int?
-    @State private var activeMoveConsumedContentOffsetDelta: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -362,7 +323,6 @@ struct NLEClipStripView: View {
                 source: "nle_clip_trim"
             )
             endClipTrimLivePreview(committed: false)
-            resetClipMoveDragPreview()
         }
     }
 
@@ -483,21 +443,14 @@ struct NLEClipStripView: View {
             } label: {
                 Text(block.displayName)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(
-                        activeMoveClipID == block.id
-                            ? NLEClipStripVisualStyle.movingClipFilenameForeground
-                            : NLEClipStripVisualStyle.filenameForeground
-                    )
+                    .foregroundStyle(NLEClipStripVisualStyle.filenameForeground)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.horizontal, filenameInset)
                     .padding(.top, 3)
                     .frame(width: visualWidth, height: Self.height, alignment: .topLeading)
                     .opacity(
-                        usesRetainedVectorBase
-                            && activeMoveClipID != block.id
-                            ? 0
-                            : 1
+                        usesRetainedVectorBase ? 0 : 1
                     )
                     // The full-height clip Canvas below owns every clip fill.
                     // A second filename-rail fill made the waveform read as two
@@ -508,78 +461,16 @@ struct NLEClipStripView: View {
                         height: trimHandleSurfaceHeight,
                         alignment: .top
                     )
-                    .background {
-                        if activeMoveClipID == block.id {
-                            RoundedRectangle(
-                                cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
-                                style: .continuous
-                            )
-                            .fill(NLEClipStripVisualStyle.movingClipSurface)
-                            .overlay {
-                                RoundedRectangle(
-                                    cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
-                                    style: .continuous
-                                )
-                                .stroke(
-                                    NLEClipStripVisualStyle.movingClipBoxStroke,
-                                    lineWidth: NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
-                                )
-                            }
-                            .frame(width: visualWidth, height: trimHandleSurfaceHeight)
-                        }
-                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .simultaneousGesture(
-                SpatialTapGesture()
-                    .onEnded { value in
-                        // Build 664: the seam ✕ is paint only, so its tap has to
-                        // be recognized by the gesture owner underneath it. Only
-                        // a CLEAR tap reaches here (SpatialTapGesture fails once
-                        // the finger travels), which is exactly the tap/drag
-                        // split the ✕ could not perform on its own.
-                        let visualLocalX = value.location.x
-                            - max(0, hitWidth - visualWidth) / 2
-                        if let seamFrame = cutBoundarySeamDeleteTarget(
-                            block: block,
-                            localX: visualLocalX,
-                            localY: value.location.y,
-                            visualWidth: visualWidth
-                        ) {
-                            NLEClipCutBoundaryDeleteArmingStore.shared.noteActivation(
-                                seamFrame: seamFrame,
-                                gesture: .tap,
-                                travelPoints: 0
-                            )
-                            AutomationLogger.shared.log(
-                                "nle_clip_cut_boundary_delete_tap_routed",
-                                fields: [
-                                    "seam_frame": .int(seamFrame),
-                                    "route": .string("clip_rail_tap"),
-                                    "status": .string("ok")
-                                ]
-                            )
-                            onDeleteCutBoundary(seamFrame)
-                            return
-                        }
-                        onSelectClip(block.id)
-                        let targetFrame = NLEClipTapSeekPolicy.targetFrame(
-                            localX: visualLocalX,
-                            visualWidth: visualWidth,
-                            startFrame: block.timelineStartFrame,
-                            endFrame: block.timelineEndFrame
-                        )
-                        onEdgeAutoScrollFrameNudge(targetFrame, true)
-                    }
-            )
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)
-                    .onEnded { completed in
-                        guard completed else { return }
-                        onSelectClip(block.id)
-                        onBeginClipReorderMode(block.id)
-                    }
+            .highPriorityGesture(
+                clipBodyGesture(
+                    block: block,
+                    hitWidth: hitWidth,
+                    visualWidth: visualWidth
+                ),
+                including: .all
             )
             .accessibilityLabel(block.displayName)
             .accessibilityValue(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
@@ -621,19 +512,77 @@ struct NLEClipStripView: View {
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
-        .offset(x: activeMoveClipID == block.id ? activeMoveTranslationX : 0)
-        .opacity(activeMoveClipID == block.id ? 0.94 : 1)
-        .scaleEffect(activeMoveClipID == block.id ? 1.04 : 1)
-        .shadow(
-            color: Color.black.opacity(activeMoveClipID == block.id ? 0.44 : 0),
-            radius: activeMoveClipID == block.id ? 9 : 0,
-            y: activeMoveClipID == block.id ? 4 : 0
+    }
+
+    private func clipBodyGesture(
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock,
+        hitWidth: CGFloat,
+        visualWidth: CGFloat
+    ) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .exclusively(before: SpatialTapGesture())
+            .onChanged { phase in
+                guard case let .first(longPressPhase) = phase else { return }
+                switch longPressPhase {
+                case let .first(recognized):
+                    guard recognized else { return }
+                    onBeginClipReorderMode(block.id)
+                case .second:
+                    break
+                }
+            }
+            .onEnded { phase in
+                guard case let .second(tapValue) = phase else { return }
+                handleClipBodyTap(
+                    block: block,
+                    location: tapValue.location,
+                    hitWidth: hitWidth,
+                    visualWidth: visualWidth
+                )
+            }
+    }
+
+    private func handleClipBodyTap(
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock,
+        location: CGPoint,
+        hitWidth: CGFloat,
+        visualWidth: CGFloat
+    ) {
+        // Build 664: the seam ✕ is paint only, so its tap is routed by the
+        // clip body. The exclusive long-press/tap gesture also guarantees that
+        // releasing a successful reorder hold cannot select or seek the clip.
+        let visualLocalX = location.x - max(0, hitWidth - visualWidth) / 2
+        if let seamFrame = cutBoundarySeamDeleteTarget(
+            block: block,
+            localX: visualLocalX,
+            localY: location.y,
+            visualWidth: visualWidth
+        ) {
+            NLEClipCutBoundaryDeleteArmingStore.shared.noteActivation(
+                seamFrame: seamFrame,
+                gesture: .tap,
+                travelPoints: 0
+            )
+            AutomationLogger.shared.log(
+                "nle_clip_cut_boundary_delete_tap_routed",
+                fields: [
+                    "seam_frame": .int(seamFrame),
+                    "route": .string("clip_rail_tap"),
+                    "status": .string("ok")
+                ]
+            )
+            onDeleteCutBoundary(seamFrame)
+            return
+        }
+        onSelectClip(block.id)
+        let targetFrame = NLEClipTapSeekPolicy.targetFrame(
+            localX: visualLocalX,
+            visualWidth: visualWidth,
+            startFrame: block.timelineStartFrame,
+            endFrame: block.timelineEndFrame
         )
-        .animation(
-            .interactiveSpring(response: 0.20, dampingFraction: 0.76),
-            value: activeMoveClipID == block.id
-        )
-        .zIndex(activeMoveClipID == block.id ? 10 : 0)
+        onEdgeAutoScrollFrameNudge(targetFrame, true)
     }
 
     nonisolated static func interactionWidth(
@@ -785,185 +734,6 @@ struct NLEClipStripView: View {
                 )
                 activeTrimDragKey = nil
             }
-    }
-
-    private func clipMoveDragGesture(
-        block: NLEMulticlipTimelinePlanner.ClipStripBlock,
-        visualWidth: CGFloat
-    ) -> some Gesture {
-        DragGesture(
-            minimumDistance: Self.moveDragMinimumDistance,
-            coordinateSpace: .named(dragCoordinateSpaceName)
-        )
-            .onChanged { value in
-                if activeMoveClipID != block.id {
-                    resetClipMoveDragPreview()
-                    activeMoveClipID = block.id
-                    onMovePreviewChanged(block.id)
-                }
-                activeMoveRawTranslationX = value.translation.width
-                let effectiveTranslationX = effectiveClipMoveTranslation(
-                    value.translation.width
-                )
-                activeMoveTranslationX = effectiveTranslationX
-                let targetIndex = clipMoveTargetIndex(
-                    blockID: block.id,
-                    translationX: effectiveTranslationX
-                )
-                if targetIndex != activeMoveTargetIndex {
-                    activeMoveTargetIndex = targetIndex
-                    AutomationLogger.shared.log(
-                        "nle_clip_reorder_drag_preview",
-                        fields: [
-                            "clip_id": .string(block.id),
-                            "from_index": .int(blockIndex(block.id) ?? -1),
-                            "to_index": .int(targetIndex ?? -1),
-                            "translation_x": .double(Double(effectiveTranslationX)),
-                            "status": .string(targetIndex == nil ? "unavailable" : "ok")
-                        ]
-                    )
-                }
-                updateClipMoveEdgeAutoScrollSession(
-                    dragScreenX: value.location.x
-                )
-            }
-            .onEnded { value in
-                activeMoveRawTranslationX = value.translation.width
-                let effectiveTranslationX = effectiveClipMoveTranslation(
-                    value.translation.width
-                )
-                defer { resetClipMoveDragPreview() }
-                let threshold = max(
-                    Self.moveDragMinimumTranslation,
-                    min(96, max(visualWidth, Self.selectedMinimumWidth) * 0.24)
-                )
-                guard abs(effectiveTranslationX) >= threshold else { return }
-                guard let fromIndex = blockIndex(block.id),
-                      let targetIndex = clipMoveTargetIndex(
-                        blockID: block.id,
-                        translationX: effectiveTranslationX
-                      ),
-                      targetIndex != fromIndex else {
-                    return
-                }
-                let modelApplied = onMoveClip(block.id, targetIndex)
-                AutomationLogger.shared.log(
-                    "nle_clip_reorder_drop_committed",
-                    fields: [
-                        "clip_id": .string(block.id),
-                        "from_index": .int(fromIndex),
-                        "to_index": .int(targetIndex),
-                        "translation_x": .double(Double(effectiveTranslationX)),
-                        "model_applied": .bool(modelApplied),
-                        "status": .string(modelApplied ? "ok" : "ignored")
-                    ]
-                )
-            }
-    }
-
-    private func blockIndex(_ blockID: String) -> Int? {
-        blocks.firstIndex(where: { $0.id == blockID })
-    }
-
-    private func clipMoveTargetIndex(blockID: String, translationX: CGFloat) -> Int? {
-        guard let sourceIndex = blockIndex(blockID) else { return nil }
-        let centerXs = blocks.map { block in
-            let centerFrame = block.timelineStartFrame
-                + max(1, block.timelineEndFrame - block.timelineStartFrame) / 2
-            return contentX(forFrame: centerFrame)
-        }
-        return NLEClipReorderDropPolicy.targetIndex(
-            sourceIndex: sourceIndex,
-            draggedCenterX: centerXs[sourceIndex],
-            translationX: translationX,
-            candidateCenterXs: centerXs
-        )
-    }
-
-    private func effectiveClipMoveTranslation(_ rawTranslationX: CGFloat) -> CGFloat {
-        TimelineDragEdgeAutoScrollPolicy.effectiveDragTranslation(
-            rawTranslationX: rawTranslationX,
-            consumedContentOffsetDelta: activeMoveConsumedContentOffsetDelta
-        )
-    }
-
-    private func resetClipMoveDragPreview() {
-        let hadActiveMove = activeMoveClipID != nil
-        let didAutoScroll = activeMoveConsumedContentOffsetDelta != 0
-        let finalAutoScrollFrame = moveEdgeAutoScrollSession.currentFrame
-        moveEdgeAutoScrollClock.stop()
-        moveEdgeAutoScrollSession.isActive = false
-        activeMoveRawTranslationX = nil
-        activeMoveConsumedContentOffsetDelta = 0
-        activeMoveClipID = nil
-        activeMoveTranslationX = 0
-        activeMoveTargetIndex = nil
-        if hadActiveMove {
-            onMovePreviewChanged(nil)
-        }
-        if didAutoScroll {
-            onEdgeAutoScrollFrameNudge(finalAutoScrollFrame, true)
-        }
-    }
-
-    private func updateClipMoveEdgeAutoScrollSession(dragScreenX: CGFloat) {
-        moveEdgeAutoScrollSession.dragScreenX = dragScreenX
-        guard !moveEdgeAutoScrollSession.isActive else { return }
-
-        moveEdgeAutoScrollSession.isActive = true
-        moveEdgeAutoScrollSession.currentFrame = currentFrame
-        moveEdgeAutoScrollClock.configure { dt in
-            let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: moveEdgeAutoScrollSession.dragScreenX,
-                viewportWidth: layout.viewportWidth
-            )
-            guard velocity != 0 else { return }
-
-            let requestedDelta = velocity * CGFloat(dt)
-            let consumedDelta: CGFloat
-            if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
-            ) {
-                guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
-                    requestedContentOffsetDelta: requestedDelta,
-                    contentWidth: layout.contentWidth,
-                    totalFrames: totalFrames,
-                    currentFrame: moveEdgeAutoScrollSession.currentFrame
-                ) else { return }
-                moveEdgeAutoScrollSession.currentFrame = nudge.targetFrame
-                consumedDelta = nudge.consumedContentOffsetDelta
-                onEdgeAutoScrollFrameNudge(nudge.targetFrame, false)
-            } else {
-                var transaction = Transaction(animation: nil)
-                transaction.disablesAnimations = true
-                var resolvedConsumedDelta: CGFloat = 0
-                withTransaction(transaction) {
-                    resolvedConsumedDelta = viewportState.nudgeContentOffset(
-                        by: requestedDelta,
-                        viewportWidth: layout.viewportWidth,
-                        contentWidth: layout.contentWidth
-                    )
-                }
-                consumedDelta = resolvedConsumedDelta
-            }
-            guard consumedDelta != 0,
-                  let rawTranslationX = activeMoveRawTranslationX,
-                  let activeMoveClipID else {
-                return
-            }
-
-            activeMoveConsumedContentOffsetDelta += consumedDelta
-            let effectiveTranslationX = effectiveClipMoveTranslation(
-                rawTranslationX
-            )
-            activeMoveTranslationX = effectiveTranslationX
-            activeMoveTargetIndex = clipMoveTargetIndex(
-                blockID: activeMoveClipID,
-                translationX: effectiveTranslationX
-            )
-        }
-        moveEdgeAutoScrollClock.start(immediateTickInterval: 1.0 / 60.0)
     }
 
     private func handleClipTrimDirectTouch(

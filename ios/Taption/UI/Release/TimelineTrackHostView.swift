@@ -3820,7 +3820,14 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let gapFillColor: UIColor
     let subtitleFillColor: UIColor
     let selectedFillColor: UIColor
+    /// Active silence fill. This must match the SwiftUI fallback surface so a
+    /// playhead-highlighted gap does not change colour when ownership moves to
+    /// the retained vector host.
+    let selectedGapFillColor: UIColor
     let inactiveStrokeColor: UIColor
+    /// Idle silence outline. Silence uses the subtitle highlight stroke while
+    /// active, then returns to this role as soon as the playhead leaves.
+    let gapInactiveStrokeColor: UIColor
     let selectedStrokeColor: UIColor
     let textColor: UIColor
     /// Active/highlighted gap "+" ink. The existing label is retained for
@@ -3863,7 +3870,9 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         gapFillColor: UIColor,
         subtitleFillColor: UIColor,
         selectedFillColor: UIColor,
+        selectedGapFillColor: UIColor? = nil,
         inactiveStrokeColor: UIColor,
+        gapInactiveStrokeColor: UIColor? = nil,
         selectedStrokeColor: UIColor,
         textColor: UIColor,
         gapTextColor: UIColor? = nil,
@@ -3901,7 +3910,10 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         self.gapFillColor = gapFillColor
         self.subtitleFillColor = subtitleFillColor
         self.selectedFillColor = selectedFillColor
+        self.selectedGapFillColor = selectedGapFillColor ?? selectedFillColor
         self.inactiveStrokeColor = inactiveStrokeColor
+        self.gapInactiveStrokeColor =
+            gapInactiveStrokeColor ?? inactiveStrokeColor
         self.selectedStrokeColor = selectedStrokeColor
         self.textColor = textColor
         self.gapTextColor = gapTextColor ?? textColor
@@ -6034,7 +6046,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 UIColor.black
             } else {
                 isGap
-                    ? config.gapFillColor
+                    ? (highlighted
+                        ? config.selectedGapFillColor
+                        : config.gapFillColor)
                     : (highlighted
                         ? config.selectedFillColor
                         : config.subtitleFillColor)
@@ -6050,7 +6064,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             densityFillLayer.backgroundColor = resolvedFillColor.cgColor
             let strokeColor = highlighted
                 ? config.selectedStrokeColor
-                : config.inactiveStrokeColor
+                : isGap
+                    ? config.gapInactiveStrokeColor
+                    : config.inactiveStrokeColor
             rootLayer.borderColor = strokeColor.withAlphaComponent(
                 strokeColor.cgColor.alpha * CGFloat(clampedBodyContentOpacity)
             ).cgColor

@@ -496,7 +496,6 @@ extension EditorCanvasView {
                     markerSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
                     selectedNLEClipID: context.selectedNLEClipID,
                     onSelectNLEClip: callbacks.onSelectNLEClip,
-                    onMoveNLEClip: callbacks.onMoveNLEClip,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
                     onClipTrimLivePreviewEvent: { event in
                         if case .began = event {
