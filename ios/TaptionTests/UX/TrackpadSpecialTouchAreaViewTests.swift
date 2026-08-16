@@ -1,3 +1,4 @@
+import CoreGraphics
 import TaptionCoreEngine
 import Testing
 @testable import Taption
@@ -308,8 +309,38 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(touchpadSource.contains("TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity("))
         #expect(touchpadSource.contains("requestScroll(to: descriptor.id, anchor: .center)"))
         #expect(touchpadSource.contains("accessibilityIdentifier(\"widget.trackpad.clip_reorder\")"))
+        #expect(touchpadSource.contains(".interpolation(.high)"))
+        #expect(!touchpadSource.contains("accentPrimary.opacity(0.76)"))
         #expect(landscapeFrameSource.contains(
             "if !timelineContext.clipReorderModePresentation.isActive"
+        ))
+    }
+
+    @Test func clipReorderThumbnailDecodeMatchesTheRenderedPixelBudget() {
+        #expect(
+            ClipReorderThumbnailRenderPolicy.maximumPixelSize(displayScale: 2)
+                == CGSize(width: 560, height: 232)
+        )
+        #expect(
+            ClipReorderThumbnailRenderPolicy.maximumPixelSize(displayScale: 3)
+                == CGSize(width: 840, height: 348)
+        )
+        #expect(
+            ClipReorderThumbnailRenderPolicy.maximumPixelSize(displayScale: .nan)
+                == CGSize(width: 560, height: 232)
+        )
+    }
+
+    @Test func clipReorderModeSuppressesOnlyTheTouchWidgetBoundary() {
+        #expect(ClipReorderTouchWidgetChromePolicy.showsBoundary(
+            isClipReorderModeActive: false
+        ))
+        #expect(!ClipReorderTouchWidgetChromePolicy.showsBoundary(
+            isClipReorderModeActive: true
+        ))
+        #expect(!ClipReorderTouchWidgetChromePolicy.showsBoundary(
+            isClipReorderModeActive: false,
+            isOtherwiseHidden: true
         ))
     }
 }

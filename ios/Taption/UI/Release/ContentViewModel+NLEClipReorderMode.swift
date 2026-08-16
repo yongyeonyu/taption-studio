@@ -8,6 +8,9 @@ extension ContentViewModel {
             timeline: currentNLETimelineEditSnapshot(),
             subtitles: subtitles,
             subtitleSourceRevision: subtitleSourceRevision,
+            subtitleAuthority: nleClipReorderSubtitleAuthority(
+                for: nleTimelineClips
+            ),
             selectedSubtitleID: selectedSubtitleID,
             playheadFrame: videoState.currentFrame
         )
@@ -81,7 +84,8 @@ extension ContentViewModel {
             return false
         }
         let reorderedSubtitles: [SubtitleSegment]
-        if usesSourceSubtitleStructure {
+        switch snapshot.subtitleAuthority {
+        case .sourceStructure:
             guard let projectedSubtitles = sourceStructuredSubtitlesForNLEClipReorder(
                 clips: reordered,
                 timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS,
@@ -90,7 +94,17 @@ extension ContentViewModel {
                 return false
             }
             reorderedSubtitles = projectedSubtitles
-        } else {
+        case .visibleTimeline:
+            // A newly saved project can carry the source-structure marker but
+            // no source domain assets. That document's frame sidecar remains
+            // the only caption truth, exactly like a legacy project. Snapshot
+            // this authority at mode entry so a partially hydrating source
+            // project never falls through to the visible-array path.
+            guard nleClipReorderVisibleTimelineAuthorityIsStillValid(
+                for: snapshot.timeline.nleTimelineClips
+            ) else {
+                return false
+            }
             reorderedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: snapshot.timeline.nleTimelineClips,
                 updatedClips: reordered,
@@ -195,6 +209,10 @@ extension ContentViewModel {
             )
         subtitles = snapshot.subtitles
         selectedSubtitleID = snapshot.selectedSubtitleID
+        reconcileNLEClipReorderSourceProjectionAfterCancel(
+            fallbackSubtitles: snapshot.subtitles,
+            reason: "clip_reorder_cancel"
+        )
         publishNLEClipReorderPresentation(
             focusFrame: snapshot.playheadFrame,
             reason: "clip_reorder_cancel"
@@ -211,6 +229,19 @@ extension ContentViewModel {
         nleClipReorderPreviewPlayerRebuildTask?.cancel()
         nleClipReorderPreviewPlayerRebuildTask = nil
         nleClipReorderPreviewPendingFocusFrame = nil
+
+        if snapshot.subtitleAuthority == .visibleTimeline,
+           !nleClipReorderVisibleTimelineAuthorityIsStillValid(
+               for: snapshot.timeline.nleTimelineClips
+           ) {
+            // Source truth appearing during a frame-sidecar session is an
+            // infrastructure transition, not a concurrent user edit. Restore
+            // the complete entry document, then reconcile projection against
+            // that canonical clip order instead of inverse-mapping a partial
+            // hydration result that may already have omitted visible rows.
+            cancelNLEClipReorder(from: snapshot)
+            return true
+        }
 
         let currentClips = nleTimelineClips
         let currentSubtitles = subtitles
@@ -281,6 +312,10 @@ extension ContentViewModel {
                 detectorLabel: "Reused VAD"
             )
         subtitles = restoredSubtitles
+        reconcileNLEClipReorderSourceProjectionAfterCancel(
+            fallbackSubtitles: restoredSubtitles,
+            reason: "clip_reorder_conflict_cancel"
+        )
         if let selectedNLEClipID,
            !restoredClips.contains(where: { $0.id == selectedNLEClipID }) {
             self.selectedNLEClipID = restoredClips
@@ -289,7 +324,7 @@ extension ContentViewModel {
                 .first?.id
         }
         if let selectedSubtitleID,
-           !restoredSubtitles.contains(where: { $0.id == selectedSubtitleID }) {
+           !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
         }
         publishNLEClipReorderPresentation(
@@ -306,6 +341,24 @@ extension ContentViewModel {
         nleClipReorderPreviewPendingFocusFrame = nil
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
             return true
+        }
+        switch snapshot.subtitleAuthority {
+        case .sourceStructure:
+            guard sourceStructuredSubtitlesForNLEClipReorder(
+                clips: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS,
+                fallbackSubtitles: subtitles
+            ) != nil else {
+                cancelNLEClipReorder(from: snapshot)
+                return true
+            }
+        case .visibleTimeline:
+            guard nleClipReorderVisibleTimelineAuthorityIsStillValid(
+                for: snapshot.timeline.nleTimelineClips
+            ) else {
+                cancelNLEClipReorder(from: snapshot)
+                return true
+            }
         }
         registerNLETimelineEdit(
             before: snapshot.timeline,
@@ -462,6 +515,117 @@ extension ContentViewModel {
                 + fallbackSubtitles.filter(\.isGap),
             basedOn: fallbackSubtitles
         )
+    }
+
+    private func nleClipReorderSubtitleAuthority(
+        for clips: [AISSProjectMappedClip]
+    ) -> ClipReorderSubtitleAuthority {
+        guard usesSourceSubtitleStructure else { return .visibleTimeline }
+        guard let sourceKeys = nleClipReorderSourceKeys(for: clips) else {
+            // A marker project whose media identity has not resolved yet can
+            // still hydrate source truth later. Keep it on the fail-closed
+            // path instead of treating the missing key as missing content.
+            return .sourceStructure
+        }
+        let hasResidentSourceTruth = latestSourceSubtitleProjection != nil
+            || sourceKeys.contains { key in
+                nleSourceSubtitleStore.domains[key] != nil
+                    || !(nleSourceSubtitleStore.overlays[key]?.isEmpty ?? true)
+            }
+        let hasPendingRecognition = sourceSubtitleRecognitionTask != nil
+        let hasPersistedSourceTruth = nleClipReorderHasPersistedSourceTruth(
+            for: sourceKeys
+        )
+        return hasResidentSourceTruth || hasPendingRecognition || hasPersistedSourceTruth
+            ? .sourceStructure
+            : .visibleTimeline
+    }
+
+    /// The visible-timeline fallback is valid only while no source truth has
+    /// appeared since the entry snapshot. Source hydration and recognition
+    /// install on the main actor, so this synchronous check prevents a partial
+    /// source domain from being mixed with a frame-sidecar reorder.
+    private func nleClipReorderVisibleTimelineAuthorityIsStillValid(
+        for clips: [AISSProjectMappedClip]
+    ) -> Bool {
+        guard usesSourceSubtitleStructure else {
+            // The runtime gate outranks a stale projection left by an earlier
+            // source-backed session.
+            return sourceSubtitleRecognitionTask == nil
+        }
+        guard let sourceKeys = nleClipReorderSourceKeys(for: clips) else {
+            return false
+        }
+        return latestSourceSubtitleProjection == nil
+            && sourceKeys.allSatisfy { key in
+                nleSourceSubtitleStore.domains[key] == nil
+                    && (nleSourceSubtitleStore.overlays[key]?.isEmpty ?? true)
+            }
+            && sourceSubtitleRecognitionTask == nil
+            && !nleClipReorderHasPersistedSourceTruth(for: sourceKeys)
+    }
+
+    private func nleClipReorderSourceKeys(
+        for clips: [AISSProjectMappedClip]
+    ) -> Set<String>? {
+        let keyByClipID = sourceSubtitleKeyByClipID(for: clips)
+        var keys: Set<String> = []
+        for clip in clips where clip.isVideoTimelineClip {
+            guard let key = keyByClipID[clip.id], !key.isEmpty else {
+                return nil
+            }
+            keys.insert(key)
+        }
+        return keys
+    }
+
+    private func nleClipReorderHasPersistedSourceTruth(
+        for sourceKeys: Set<String>
+    ) -> Bool {
+        guard let projectURL = loadedAISSProjectURL else { return false }
+        return sourceKeys.contains { key in
+            let urls = [
+                AISSProjectSourceSubtitleAssetStore.domainURL(
+                    projectURL: projectURL,
+                    sourceKey: key
+                ),
+                AISSProjectSourceSubtitleAssetStore.domainManifestURL(
+                    projectURL: projectURL,
+                    sourceKey: key
+                ),
+                AISSProjectSourceSubtitleAssetStore.overlayURL(
+                    projectURL: projectURL,
+                    sourceKey: key
+                ),
+                AISSProjectSourceSubtitleAssetStore.overlayManifestURL(
+                    projectURL: projectURL,
+                    sourceKey: key
+                )
+            ]
+            return urls.contains { FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+
+    private func reconcileNLEClipReorderSourceProjectionAfterCancel(
+        fallbackSubtitles: [SubtitleSegment],
+        reason: String
+    ) {
+        guard usesSourceSubtitleStructure else {
+            latestSourceSubtitleProjection = nil
+            return
+        }
+        guard sourceStructuredSubtitlesForNLEClipReorder(
+            clips: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS,
+            fallbackSubtitles: fallbackSubtitles
+        ) != nil else {
+            // Never leave a projection describing the preview clip topology
+            // attached to the restored document. The next complete hydration
+            // pass will install fresh source truth on the canonical order.
+            latestSourceSubtitleProjection = nil
+            return
+        }
+        _ = reprojectSourceSubtitles(reason: reason)
     }
 
     private func scheduleNLEClipReorderLivePlayerPreview(focusFrame: Int) {

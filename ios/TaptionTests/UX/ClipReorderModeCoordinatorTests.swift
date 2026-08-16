@@ -295,6 +295,7 @@ struct ClipReorderModeCoordinatorTests {
             ),
             subtitles: [],
             subtitleSourceRevision: 0,
+            subtitleAuthority: .visibleTimeline,
             selectedSubtitleID: nil,
             playheadFrame: 0
         )

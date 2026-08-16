@@ -1152,7 +1152,7 @@ extension ContentViewModelTests {
         #expect(model.latestSourceSubtitleProjection != projectionBeforePreview)
     }
 
-    @Test func clipReorderModeFailsClosedWhenSourceSubtitleProjectionIsUnavailable() {
+    @Test func clipReorderModeUsesVisibleTimelineWhenMarkerHasNoSourceAssets() {
         let model = ContentViewModel(previewMode: false)
         appendNLEMetadataClip(
             to: model,
@@ -1180,13 +1180,214 @@ extension ContentViewModelTests {
         let clipsBefore = model.nleTimelineClips
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
 
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first"])
+        #expect(model.subtitles.map(\.text) == ["unhydrated"])
+        #expect(model.subtitles.map(\.start) == [2.5])
+        #expect(model.subtitles.map(\.end) == [2.9])
+
+        #expect(model.confirmNLEClipReorder(from: snapshot))
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips == clipsBefore)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first"])
+        #expect(model.subtitles.map(\.text) == ["unhydrated"])
+    }
+
+    @Test func clipReorderModeFailsClosedUntilEverySourceIdentityResolves() {
+        let fixture = makeMarkerOnlyClipReorderFixture(sourcePrefix: "identity")
+        let model = fixture.model
+        model.sourceSubtitleKeyByClipIDOverride = [
+            "clip_0_first": fixture.sourceKeys["clip_0_first"]!
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(snapshot.subtitleAuthority == .sourceStructure)
         #expect(!model.previewNLEClipReorder(
             from: snapshot,
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
+        #expect(model.nleTimelineClips == fixture.clipsBefore)
+        #expect(model.subtitles == fixture.subtitlesBefore)
+    }
+
+    @Test func clipReorderModeCancelsVisibleFallbackIfSourceTruthAppearsBeforeConfirm() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let sourceKeys = [
+            "clip_0_first": "late_first",
+            "clip_1_second": "late_second"
+        ]
+        model.projectSourceSubtitleStructureEnabled = true
+        model.sourceSubtitleKeyByClipIDOverride = sourceKeys
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "visible only")
+        ]
+        model.subtitles = subtitlesBefore
+        let clipsBefore = model.nleTimelineClips
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        let lateDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 90,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 15,
+                    endFrame: 27,
+                    text: "late source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        model.nleSourceSubtitleStore.promote(lateDomain, for: sourceKeys["clip_0_first"]!)
+        #expect(model.reprojectSourceSubtitles(reason: "late_reorder_hydration"))
+        #expect(model.latestSourceSubtitleProjection != nil)
+        #expect(model.subtitles != subtitlesBefore)
+
+        #expect(model.confirmNLEClipReorder(from: snapshot))
         #expect(model.nleTimelineClips == clipsBefore)
         #expect(model.subtitles == subtitlesBefore)
+        #expect(model.latestSourceSubtitleProjection == nil)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func clipReorderConflictCancelRestoresVisibleRowsAfterPartialHydration() throws {
+        let fixture = makeMarkerOnlyClipReorderFixture(sourcePrefix: "conflict")
+        let model = fixture.model
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        let lateDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 90,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 15,
+                    endFrame: 27,
+                    text: "late source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        model.nleSourceSubtitleStore.promote(
+            lateDomain,
+            for: fixture.sourceKeys["clip_0_first"]!
+        )
+        #expect(model.reprojectSourceSubtitles(reason: "late_conflict_hydration"))
+
+        #expect(model.cancelNLEClipReorderPreservingConcurrentChanges(from: snapshot))
+        #expect(model.nleTimelineClips == fixture.clipsBefore)
+        #expect(model.subtitles == fixture.subtitlesBefore)
+        #expect(model.latestSourceSubtitleProjection == nil)
+    }
+
+    @Test func clipReorderModeStopsVisibleFallbackWhenSourceAssetAppearsOnDisk() throws {
+        let fixture = makeMarkerOnlyClipReorderFixture(sourcePrefix: "disk")
+        let model = fixture.model
+        let temporaryRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: temporaryRoot) }
+        let projectURL = temporaryRoot.appendingPathComponent("Fixture.fcpxml")
+        model.loadedAISSProjectURL = projectURL
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let domainURL = AISSProjectSourceSubtitleAssetStore.domainURL(
+            projectURL: projectURL,
+            sourceKey: fixture.sourceKeys["clip_0_first"]!
+        )
+        try FileManager.default.createDirectory(
+            at: domainURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("pending source truth".utf8).write(to: domainURL)
+
+        #expect(!model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.nleTimelineClips == fixture.clipsBefore)
+        #expect(model.subtitles == fixture.subtitlesBefore)
+    }
+
+    @Test func clipReorderModeIgnoresStaleProjectionWhenSourceGateIsOff() throws {
+        let fixture = makeMarkerOnlyClipReorderFixture(sourcePrefix: "stale")
+        let model = fixture.model
+        let firstDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 90,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 15,
+                    endFrame: 27,
+                    text: "first source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        let secondDomain = try #require(NLESourceSubtitleDomain(
+            fps: 30,
+            mediaFrameCount: 60,
+            entries: [
+                NLESourceSubtitleEntry(
+                    startFrame: 6,
+                    endFrame: 18,
+                    text: "second source",
+                    origin: .importedFile
+                )
+            ]
+        ))
+        model.nleSourceSubtitleStore.promote(
+            firstDomain,
+            for: fixture.sourceKeys["clip_0_first"]!
+        )
+        model.nleSourceSubtitleStore.promote(
+            secondDomain,
+            for: fixture.sourceKeys["clip_1_second"]!
+        )
+        #expect(model.reprojectSourceSubtitles(reason: "stale_projection_fixture"))
+        #expect(model.latestSourceSubtitleProjection != nil)
+        model.projectSourceSubtitleStructureEnabled = false
+        model.nleSourceSubtitleStore.removeAll()
+        model.subtitles = fixture.subtitlesBefore
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        model.cancelNLEClipReorder(from: snapshot)
+        #expect(model.nleTimelineClips == fixture.clipsBefore)
+        #expect(model.subtitles == fixture.subtitlesBefore)
+        #expect(model.latestSourceSubtitleProjection == nil)
     }
 
     @Test func clipReorderModeFailsClosedWhenAnySourceSubtitleDomainIsMissing() throws {
@@ -1224,6 +1425,8 @@ extension ContentViewModelTests {
             ]
         ))
         model.nleSourceSubtitleStore.promote(firstDomain, for: sourceKeys["clip_0_first"]!)
+        #expect(model.reprojectSourceSubtitles(reason: "partial_reorder_fixture"))
+        #expect(model.latestSourceSubtitleProjection != nil)
         let subtitlesBefore = [
             SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "first source"),
             SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "second pending")
@@ -3367,6 +3570,42 @@ extension ContentViewModelTests {
 
         #expect(model.isSameRuntimeMedia(first, sameSourceDescendant))
         #expect(!model.isSameRuntimeMedia(first, distinctSource))
+    }
+
+    private func makeMarkerOnlyClipReorderFixture(
+        sourcePrefix: String
+    ) -> (
+        model: ContentViewModel,
+        sourceKeys: [String: String],
+        subtitlesBefore: [SubtitleSegment],
+        clipsBefore: [AISSProjectMappedClip]
+    ) {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let sourceKeys = [
+            "clip_0_first": "\(sourcePrefix)_first",
+            "clip_1_second": "\(sourcePrefix)_second"
+        ]
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "visible only")
+        ]
+        model.projectSourceSubtitleStructureEnabled = true
+        model.sourceSubtitleKeyByClipIDOverride = sourceKeys
+        model.subtitles = subtitlesBefore
+        return (model, sourceKeys, subtitlesBefore, model.nleTimelineClips)
     }
 
 }

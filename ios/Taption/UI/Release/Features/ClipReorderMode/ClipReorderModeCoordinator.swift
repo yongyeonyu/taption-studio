@@ -9,11 +9,17 @@ struct ClipReorderDocumentIdentity: Equatable {
     let photoLibraryIdentifier: String?
 }
 
+enum ClipReorderSubtitleAuthority: Equatable {
+    case visibleTimeline
+    case sourceStructure
+}
+
 struct ClipReorderDocumentSnapshot: Equatable {
     let documentIdentity: ClipReorderDocumentIdentity
     let timeline: NLETimelineEditSnapshot
     let subtitles: [SubtitleSegment]
     let subtitleSourceRevision: Int
+    let subtitleAuthority: ClipReorderSubtitleAuthority
     let selectedSubtitleID: UUID?
     let playheadFrame: Int
 }

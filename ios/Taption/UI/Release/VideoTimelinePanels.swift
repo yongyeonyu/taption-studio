@@ -998,7 +998,10 @@ struct SubtitleSegmentsPanelView: View {
             )
         )
         .overlay(alignment: .topLeading) {
-            if !shouldHideLandscapeEditingBoundary {
+            if ClipReorderTouchWidgetChromePolicy.showsBoundary(
+                isClipReorderModeActive: context.clipReorderModePresentation.isActive,
+                isOtherwiseHidden: shouldHideLandscapeEditingBoundary
+            ) {
                 Rectangle()
                     .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
                     .frame(width: totalWidth, height: trackpadHeight - 1)
@@ -1006,7 +1009,10 @@ struct SubtitleSegmentsPanelView: View {
             }
         }
         .overlay(alignment: .top) {
-            if !shouldHideLandscapeEditingBoundary {
+            if ClipReorderTouchWidgetChromePolicy.showsBoundary(
+                isClipReorderModeActive: context.clipReorderModePresentation.isActive,
+                isOtherwiseHidden: shouldHideLandscapeEditingBoundary
+            ) {
                 // ui357-B2: the waveform/global-segment bottom ↔ touch-surface top
                 // boundary uses the SAME canonical vertical-divider metric
                 // (palette.divider @ interWidgetDividerThickness, full opacity)

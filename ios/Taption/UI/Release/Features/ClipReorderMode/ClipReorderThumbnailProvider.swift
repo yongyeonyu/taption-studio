@@ -2,26 +2,58 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
+nonisolated enum ClipReorderThumbnailRenderPolicy {
+    static let maximumDisplaySize = CGSize(width: 280, height: 116)
+
+    static func maximumPixelSize(displayScale: CGFloat) -> CGSize {
+        let resolvedScale = displayScale.isFinite && displayScale > 0
+            ? min(3, max(1, displayScale))
+            : 2
+        return CGSize(
+            width: ceil(maximumDisplaySize.width * resolvedScale),
+            height: ceil(maximumDisplaySize.height * resolvedScale)
+        )
+    }
+}
+
+nonisolated enum ClipReorderTouchWidgetChromePolicy {
+    static func showsBoundary(
+        isClipReorderModeActive: Bool,
+        isOtherwiseHidden: Bool = false
+    ) -> Bool {
+        !isClipReorderModeActive && !isOtherwiseHidden
+    }
+}
+
 @MainActor
 final class ClipReorderThumbnailProvider {
     static let shared = ClipReorderThumbnailProvider()
 
     private init() {}
 
-    func image(for descriptor: ClipReorderThumbnailDescriptor) async -> UIImage? {
-        guard let sourceURL = descriptor.sourceURL else { return nil }
+    func image(
+        for descriptor: ClipReorderThumbnailDescriptor,
+        maximumPixelSize: CGSize
+    ) async -> UIImage? {
+        guard !Task.isCancelled,
+              let sourceURL = descriptor.sourceURL else { return nil }
         if sourceURL.isFileURL {
             return await Self.generateFileThumbnail(
                 sourceURL: sourceURL,
-                frame: descriptor.sourceFrame
+                frame: descriptor.sourceFrame,
+                maximumPixelSize: maximumPixelSize
             )
         }
         guard let identifier = ProjectPhotoLibraryIdentifierPolicy.identifier(from: sourceURL) else {
             return nil
         }
-        return await ProjectThumbnailProvider.shared.thumbnail(
-            forPhotoLibraryIdentifier: identifier,
-            frame: descriptor.sourceFrame
+        guard let playbackAsset = try? await PhotoLibraryVideoPlaybackPipeline.load(
+            localIdentifier: identifier
+        ), !Task.isCancelled else { return nil }
+        return await Self.generateThumbnail(
+            asset: playbackAsset.asset,
+            frame: descriptor.sourceFrame,
+            maximumPixelSize: maximumPixelSize
         )
     }
 
@@ -30,10 +62,24 @@ final class ClipReorderThumbnailProvider {
     /// this bounded decode therefore follows the descriptor's file revision.
     private nonisolated static func generateFileThumbnail(
         sourceURL: URL,
-        frame: Int
+        frame: Int,
+        maximumPixelSize: CGSize
     ) async -> UIImage? {
-        guard FileManager.default.fileExists(atPath: sourceURL.path) else { return nil }
-        let asset = AVURLAsset(url: sourceURL)
+        guard !Task.isCancelled,
+              FileManager.default.fileExists(atPath: sourceURL.path) else { return nil }
+        return await generateThumbnail(
+            asset: AVURLAsset(url: sourceURL),
+            frame: frame,
+            maximumPixelSize: maximumPixelSize
+        )
+    }
+
+    private nonisolated static func generateThumbnail(
+        asset: AVAsset,
+        frame: Int,
+        maximumPixelSize: CGSize
+    ) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
         let nominalFPS: Double?
         if let tracks = try? await asset.loadTracks(withMediaType: .video),
            let track = tracks.first,
@@ -42,6 +88,7 @@ final class ClipReorderThumbnailProvider {
         } else {
             nominalFPS = nil
         }
+        guard !Task.isCancelled else { return nil }
         let requestedSeconds = ProjectThumbnailPosterFramePolicy.requestedSeconds(
             frame: frame,
             nominalFPS: nominalFPS
@@ -49,19 +96,21 @@ final class ClipReorderThumbnailProvider {
         let duration = (try? await asset.load(.duration))
             .map { FrameTimeQuantizer.seconds(from: $0) }
             ?? requestedSeconds
+        guard !Task.isCancelled else { return nil }
         let time = FrameTimeQuantizer.cmTime(
             seconds: min(max(0, requestedSeconds), max(0, duration - 0.1)),
             preferredTimescale: 600
         )
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = ProjectThumbnailProvider.posterSize
+        generator.maximumSize = maximumPixelSize
         let tolerance = frame == 0
             ? CMTime.zero
             : FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
-        guard let result = try? await generator.image(at: time) else { return nil }
+        guard let result = try? await generator.image(at: time),
+              !Task.isCancelled else { return nil }
         return UIImage(cgImage: result.image)
     }
 }
@@ -70,13 +119,25 @@ private struct ClipReorderThumbnailImage: View {
     let descriptor: ClipReorderThumbnailDescriptor
     let onAspectRatioResolved: (CGFloat) -> Void
 
+    @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
+
+    private var maximumPixelSize: CGSize {
+        ClipReorderThumbnailRenderPolicy.maximumPixelSize(
+            displayScale: displayScale
+        )
+    }
+
+    private var requestIdentity: String {
+        "\(descriptor.cacheIdentity)|\(Int(maximumPixelSize.width))x\(Int(maximumPixelSize.height))"
+    }
 
     var body: some View {
         Group {
             if let image {
                 Image(uiImage: image)
                     .resizable()
+                    .interpolation(.high)
                     .scaledToFit()
             } else {
                 ZStack {
@@ -88,9 +149,12 @@ private struct ClipReorderThumbnailImage: View {
             }
         }
         .clipped()
-        .task(id: descriptor.cacheIdentity) {
+        .task(id: requestIdentity) {
             image = nil
-            let resolvedImage = await ClipReorderThumbnailProvider.shared.image(for: descriptor)
+            let resolvedImage = await ClipReorderThumbnailProvider.shared.image(
+                for: descriptor,
+                maximumPixelSize: maximumPixelSize
+            )
             guard !Task.isCancelled else { return }
             image = resolvedImage
             if let resolvedImage,
@@ -201,14 +265,6 @@ struct ClipReorderTouchpadView: View {
                 .padding(.bottom, 12)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .overlay(
-                Rectangle()
-                    .stroke(
-                        editorInterfaceSettings.palette.accentPrimary.opacity(0.76),
-                        lineWidth: 1
-                    )
-                    .allowsHitTesting(false)
-            )
         }
         .onAppear {
             orderedClipIDs = presentation.orderedThumbnails.map(\.id)

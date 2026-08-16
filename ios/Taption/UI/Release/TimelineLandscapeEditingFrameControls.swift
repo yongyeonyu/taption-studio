@@ -81,11 +81,18 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
 
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-            .overlay(
-                Rectangle()
-                    .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
-                    .allowsHitTesting(false)
-            )
+            .overlay {
+                if ClipReorderTouchWidgetChromePolicy.showsBoundary(
+                    isClipReorderModeActive: context.clipReorderModePresentation.isActive
+                ) {
+                    Rectangle()
+                        .strokeBorder(
+                            editorInterfaceSettings.palette.touchWidgetBorder,
+                            lineWidth: 1
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("panel.touchpad.frame")
         }
