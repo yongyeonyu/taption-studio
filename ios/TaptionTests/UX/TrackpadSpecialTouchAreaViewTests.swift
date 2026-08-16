@@ -285,6 +285,13 @@ struct TrackpadSpecialTouchAreaViewTests {
             contentsOf: releaseDirectory.appendingPathComponent("EditorCanvasView.swift"),
             encoding: .utf8
         )
+        let contentViewSource = try String(
+            contentsOf: releaseDirectory
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("ContentView.swift"),
+            encoding: .utf8
+        )
         let touchpadSource = try String(
             contentsOf: releaseDirectory.appendingPathComponent(
                 "Features/ClipReorderMode/ClipReorderThumbnailProvider.swift"
@@ -302,7 +309,19 @@ struct TrackpadSpecialTouchAreaViewTests {
         }
         #expect(!editorCanvasSource.contains("ClipReorderModalView("))
         #expect(!editorCanvasSource.contains("ClipReorderTouchpadView("))
+        #expect(contentViewSource.contains(
+            "@State private var clipReorderModeCoordinator: ClipReorderModeCoordinator"
+        ))
+        #expect(!contentViewSource.contains(
+            "@StateObject private var clipReorderModeCoordinator"
+        ))
+        #expect(contentViewSource.contains(
+            ".environmentObject(clipReorderModeCoordinator)"
+        ))
         #expect(touchpadSource.contains("struct ClipReorderTouchpadView: View"))
+        #expect(touchpadSource.contains(
+            "@EnvironmentObject private var clipReorderModeCoordinator"
+        ))
         #expect(touchpadSource.contains("ZStack(alignment: .bottom)"))
         #expect(touchpadSource.contains("LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)"))
         #expect(touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))

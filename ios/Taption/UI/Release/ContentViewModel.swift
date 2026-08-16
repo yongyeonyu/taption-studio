@@ -525,6 +525,8 @@ final class ContentViewModel: ObservableObject {
             advanceSubtitleSourceRevision()
             let timelineEditScript = pendingSubtitleTimelineEditScript
                 ?? Self.timelineSpliceEditScript(before: oldValue, after: subtitles)
+            let timelineCacheSourceOrderHint = pendingTimelineCacheSourceOrderHint
+            pendingTimelineCacheSourceOrderHint = nil
             #if DEBUG
             let profilesCommit = EditingLatencyScrubStageProbe.isEnabled
             #else
@@ -595,7 +597,8 @@ final class ContentViewModel: ObservableObject {
                 editScript: timelineEditScript,
                 timelineSpliceInstalled: timelineSpliceInstalled,
                 presentationReplacementRange: presentationReplacementRange,
-                preparedSnapshot: preparedProjectOpenPresentation?.snapshot
+                preparedSnapshot: preparedProjectOpenPresentation?.snapshot,
+                sourceIsSortedByStartTimeHint: timelineCacheSourceOrderHint
             )
             let presentationPublishFinishedAt = profilesCommit
                 ? ProcessInfo.processInfo.systemUptime
@@ -1480,6 +1483,10 @@ final class ContentViewModel: ObservableObject {
     /// `subtitles` remains the single side-effect seam; this hint only avoids
     /// comparing all canonical rows to rediscover an already-known splice.
     var pendingSubtitleTimelineEditScript: TimelineSpliceEditScript?
+    /// One-shot proof supplied by a prepared clip-reorder plan. Consumed by
+    /// the synchronous cache rebuild triggered by the matching subtitle
+    /// assignment; every other mutation performs the regular order check.
+    var pendingTimelineCacheSourceOrderHint: Bool?
     /// Cause stamped by the invalidation seam, consumed by the next full
     /// rebuild. Plain (never `@Published`) so the diagnostic can never invalidate
     /// the editor root.
@@ -1525,6 +1532,7 @@ final class ContentViewModel: ObservableObject {
     var nleClipReorderPreviewLayoutPlan: NLEClipReorderPreviewLayoutPlan?
     var nleClipReorderSubtitlePreviewPlan: NLESubtitleTrimSync.ClipReorderPlan?
     var nleClipReorderSpeechPreviewPlan: NLEClipReorderSpeechPreviewPlan?
+    var nleClipReorderSpeechRegionRequestID: UUID?
     // Owner B3: serialize the instant durable autosave so writes never overlap;
     // edits arriving mid-save coalesce into one pending re-run (see the state
     // machine for the guarantee).
@@ -2044,10 +2052,13 @@ final class ContentViewModel: ObservableObject {
         editScript: TimelineSpliceEditScript,
         timelineSpliceInstalled: Bool,
         presentationReplacementRange: Range<Int>?,
-        preparedSnapshot: TimelineSnapshot?
+        preparedSnapshot: TimelineSnapshot?,
+        sourceIsSortedByStartTimeHint: Bool?
     ) {
         guard subtitleSourceRevision == revision else { return }
-        let cache = timelineDerivedState()
+        let cache = timelineDerivedState(
+            sourceIsSortedByStartTimeHint: sourceIsSortedByStartTimeHint
+        )
         let normalizedFPS = canvasVideoState.normalizedFPS
         let mutationID = "subtitle-r\(revision)"
         let snapshot: TimelineSnapshot
@@ -2088,33 +2099,39 @@ final class ContentViewModel: ObservableObject {
         // tasks that can wake on a subsequent input frame. The retained-surface
         // coordinator owns detailed consumer timing; this event carries the
         // cross-owner revision and synchronous-visibility contract.
-        logAutomation(
-            "subtitle_committed_presentation_published",
-            fields: [
-                "mutation_id": .string(mutationID),
-                "mutation_kind": .string(packet.mutationKind),
-                "subtitles_revision": .int(revision),
-                "timeline_cache_revision": .int(timelineCacheRevision),
-                "snapshot_document_version": .string(String(snapshotDocumentVersion)),
-                "timeline_segment_count": .int(timelineSegmentCount),
-                "timeline_total_frames": .int(timelineTotalFrames),
-                "selected_segment_id": .string(
-                    selectedSegmentID?.uuidString ?? ""
-                ),
-                "timeline_splice_installed": .bool(timelineSpliceInstalled),
-                "mounted_consumer_count": .int(publishSummary.consumerCount),
-                "applied_consumer_count": .int(publishSummary.appliedConsumerCount),
-                "all_mounted_consumers_applied": .bool(
-                    publishSummary.allMountedConsumersApplied
-                ),
-                "publication_phase": .string("before_subtitles_did_set_return"),
-                "status": .string(
-                    publishSummary.allMountedConsumersApplied
-                        ? "presented_synchronously"
-                        : "consumer_rejected"
-                )
-            ]
-        )
+        // Clip reorder can publish a complete transient document once per
+        // display refresh. Keep its canonical retained-surface publication
+        // synchronous, but emit diagnostics once at drag settle instead of
+        // allocating and enqueueing a 120 Hz stream of equivalent log rows.
+        if !isNLEClipReorderPreviewSessionActive {
+            logAutomation(
+                "subtitle_committed_presentation_published",
+                fields: [
+                    "mutation_id": .string(mutationID),
+                    "mutation_kind": .string(packet.mutationKind),
+                    "subtitles_revision": .int(revision),
+                    "timeline_cache_revision": .int(timelineCacheRevision),
+                    "snapshot_document_version": .string(String(snapshotDocumentVersion)),
+                    "timeline_segment_count": .int(timelineSegmentCount),
+                    "timeline_total_frames": .int(timelineTotalFrames),
+                    "selected_segment_id": .string(
+                        selectedSegmentID?.uuidString ?? ""
+                    ),
+                    "timeline_splice_installed": .bool(timelineSpliceInstalled),
+                    "mounted_consumer_count": .int(publishSummary.consumerCount),
+                    "applied_consumer_count": .int(publishSummary.appliedConsumerCount),
+                    "all_mounted_consumers_applied": .bool(
+                        publishSummary.allMountedConsumersApplied
+                    ),
+                    "publication_phase": .string("before_subtitles_did_set_return"),
+                    "status": .string(
+                        publishSummary.allMountedConsumersApplied
+                            ? "presented_synchronously"
+                            : "consumer_rejected"
+                    )
+                ]
+            )
+        }
     }
 
     func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {
@@ -2149,7 +2166,9 @@ final class ContentViewModel: ObservableObject {
         return videoState.normalizedFPS
     }
 
-    func timelineDerivedState() -> TimelineCache {
+    func timelineDerivedState(
+        sourceIsSortedByStartTimeHint: Bool? = nil
+    ) -> TimelineCache {
         let sourceSubtitles = timelineSourceSubtitles()
         let usesPreviewExamples = subtitles.isEmpty && previewMode
         let normalizedFPS = canvasVideoState.normalizedFPS
@@ -2192,6 +2211,7 @@ final class ContentViewModel: ObservableObject {
                 normalizedFPS: normalizedFPS,
                 rawCanvasTotalFrames: canvasVideoState.totalFrames,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
+                sourceIsSortedByStartTimeHint: sourceIsSortedByStartTimeHint,
                 profileRecorder: profileRecorder
             )
         }
@@ -2269,6 +2289,7 @@ final class ContentViewModel: ObservableObject {
         normalizedFPS: Double,
         rawCanvasTotalFrames: Int,
         quantizationCorrectionFPS: Double?,
+        sourceIsSortedByStartTimeHint: Bool? = nil,
         profileRecorder: ((TimelineCacheBuildProfile) -> Void)? = nil
     ) -> TimelineCache {
         var profiler = TimelineCacheBuildProfiler(enabled: profileRecorder != nil)
@@ -2282,8 +2303,13 @@ final class ContentViewModel: ObservableObject {
         // its own O(n) re-verification. Correction only trims segment ends, so
         // `correctedSubtitles` preserves the source order and the same hint
         // stays valid for rows/overlap detection below.
-        let sourceIsSortedByStartTime = profiler.measure(\.sourceOrderCheckMilliseconds) {
-            SubtitleTimelineRows.areSortedByStartTime(sourceSubtitles)
+        let sourceIsSortedByStartTime: Bool
+        if let sourceIsSortedByStartTimeHint {
+            sourceIsSortedByStartTime = sourceIsSortedByStartTimeHint
+        } else {
+            sourceIsSortedByStartTime = profiler.measure(\.sourceOrderCheckMilliseconds) {
+                SubtitleTimelineRows.areSortedByStartTime(sourceSubtitles)
+            }
         }
         let correctedSubtitles = profiler.measure(\.quantizationCorrectionMilliseconds) {
             quantizationCorrectionFPS.map {

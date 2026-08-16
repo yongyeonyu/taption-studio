@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
-    @StateObject private var clipReorderModeCoordinator: ClipReorderModeCoordinator
+    @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
+    @State private var isClipReorderModeActive = false
     @State private var isLaunchSplashComplete = false
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
@@ -26,9 +27,7 @@ struct ContentView: View {
 
     init(previewMode: Bool = false) {
         _model = StateObject(wrappedValue: ContentViewModel(previewMode: previewMode))
-        _clipReorderModeCoordinator = StateObject(
-            wrappedValue: ClipReorderModeCoordinator()
-        )
+        _clipReorderModeCoordinator = State(initialValue: ClipReorderModeCoordinator())
     }
 
     private func cancelNLEClipReorderModeIfNeeded() {
@@ -38,9 +37,7 @@ struct ContentView: View {
            snapshot.documentIdentity == model.nleClipReorderDocumentIdentity() {
             if clipReorderModeCoordinator.hasDocumentConflict(
                 currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
-                timelineSignature: Self.nleClipReorderTimelineSignature(
-                    for: model.nleTimelineClips
-                ),
+                timelineRevision: model.nleTimelineClipsRevision,
                 subtitleSourceRevision: model.subtitleSourceRevision
             ) {
                 guard model.cancelNLEClipReorderPreservingConcurrentChanges(
@@ -53,6 +50,7 @@ struct ContentView: View {
             }
         }
         clipReorderModeCoordinator.finish()
+        isClipReorderModeActive = false
         model.endNLEClipReorderPreviewSession()
     }
 
@@ -70,9 +68,7 @@ struct ContentView: View {
         }
         guard !clipReorderModeCoordinator.hasDocumentConflict(
             currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
-            timelineSignature: Self.nleClipReorderTimelineSignature(
-                for: model.nleTimelineClips
-            ),
+            timelineRevision: model.nleTimelineClipsRevision,
             subtitleSourceRevision: model.subtitleSourceRevision
         ) else {
             cancelNLEClipReorderModeIfNeeded()
@@ -86,8 +82,8 @@ struct ContentView: View {
             cancelNLEClipReorderModeIfNeeded()
             return
         }
-        clipReorderModeCoordinator.recordExpectedTimelineSignature(
-            Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
+        clipReorderModeCoordinator.recordExpectedTimelineRevision(
+            model.nleTimelineClipsRevision
         )
         clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
             model.subtitleSourceRevision
@@ -104,30 +100,6 @@ struct ContentView: View {
 
     private var currentNLEClipReorderDocumentIdentity: ClipReorderDocumentIdentity {
         model.nleClipReorderDocumentIdentity()
-    }
-
-    private static func nleClipReorderTimelineSignature(
-        for clips: [AISSProjectMappedClip]
-    ) -> [String] {
-        clips.sorted(by: AISSProjectMappedClip.timelineOrderPrecedes).map { clip in
-            [
-                clip.id,
-                clip.timelineTrackID,
-                clip.timelineTrackType,
-                String(clip.timelineTrackOrder),
-                String(clip.order),
-                clip.kind.rawValue,
-                clip.sourceInstanceID,
-                clip.sourceURL?.absoluteString ?? "",
-                clip.displayName,
-                String(clip.timelineStartFrame),
-                String(clip.timelineEndFrame),
-                String(clip.sourceStartFrame),
-                String(clip.sourceEndFrame),
-                String(clip.sourceMediaFrameCount),
-                String(clip.fps)
-            ].joined(separator: "|")
-        }
     }
 
     private var forceHelpScreen: Bool {
@@ -818,13 +790,10 @@ struct ContentView: View {
             }
             .onChange(of: model.nleTimelineClipsRevision) { _, _ in
                 guard clipReorderModeCoordinator.presentation.isActive,
-                      let expectedSignature = clipReorderModeCoordinator.expectedTimelineSignature else {
+                      let expectedRevision = clipReorderModeCoordinator.expectedTimelineRevision else {
                     return
                 }
-                let signature = Self.nleClipReorderTimelineSignature(
-                    for: model.nleTimelineClips
-                )
-                guard signature != expectedSignature else { return }
+                guard model.nleTimelineClipsRevision != expectedRevision else { return }
                 cancelNLEClipReorderModeIfNeeded()
             }
             .onChange(of: model.subtitleSourceRevision) { _, currentRevision in
@@ -1221,7 +1190,9 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: model.nleTimelineClips,
-            clipReorderModePresentation: clipReorderModeCoordinator.presentation,
+            clipReorderModePresentation: isClipReorderModeActive
+                ? clipReorderModeCoordinator.presentation
+                : .idle,
             onBeginNLEClipReorderMode: { preferredClipID in
                 guard !model.isSubtitleVideoExportInProgress else { return }
                 let didBegin = clipReorderModeCoordinator.begin(
@@ -1231,8 +1202,9 @@ struct ContentView: View {
                     resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID()
                 )
                 if didBegin {
-                    clipReorderModeCoordinator.recordExpectedTimelineSignature(
-                        Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
+                    isClipReorderModeActive = true
+                    clipReorderModeCoordinator.recordExpectedTimelineRevision(
+                        model.nleTimelineClipsRevision
                     )
                     if let snapshot = clipReorderModeCoordinator.documentSnapshot {
                         model.beginNLEClipReorderPreviewSession(from: snapshot)
@@ -1271,13 +1243,13 @@ struct ContentView: View {
                 clipReorderModeCoordinator.flushScheduledDocumentPreview()
                 guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
                     clipReorderModeCoordinator.finish()
+                    isClipReorderModeActive = false
+                    model.endNLEClipReorderPreviewSession()
                     return
                 }
                 guard !clipReorderModeCoordinator.hasDocumentConflict(
                     currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
-                    timelineSignature: Self.nleClipReorderTimelineSignature(
-                        for: model.nleTimelineClips
-                    ),
+                    timelineRevision: model.nleTimelineClipsRevision,
                     subtitleSourceRevision: model.subtitleSourceRevision
                 ) else {
                     cancelNLEClipReorderModeIfNeeded()
@@ -1285,6 +1257,7 @@ struct ContentView: View {
                 }
                 if model.confirmNLEClipReorder(from: snapshot) {
                     clipReorderModeCoordinator.finish()
+                    isClipReorderModeActive = false
                     model.endNLEClipReorderPreviewSession()
                 }
             },
@@ -1566,6 +1539,7 @@ struct ContentView: View {
             timelineInteraction: model.timelineInteraction,
             isAppModalInputBlocked: isHelpPresented
         )
+        .environmentObject(clipReorderModeCoordinator)
         // iPad Home intentionally retains the editor-shaped shell. Replace
         // the editor subtree at the Home boundary so retained GPU/UIKit
         // surfaces, selections and popup drafts cannot display the prior

@@ -134,16 +134,26 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
         from segment: SubtitleSegment,
         normalizedFPS: Double
     ) -> Segment {
+        presentationSegment(
+            from: segment,
+            rate: FrameTimeQuantizer.rate(for: normalizedFPS)
+        )
+    }
+
+    private nonisolated static func presentationSegment(
+        from segment: SubtitleSegment,
+        rate: FrameTimeRate
+    ) -> Segment {
         Segment(
             id: segment.id,
-            startFrame: FrameClockSync.frame(
+            startFrame: FrameTimeQuantizer.frame(
                 for: segment.start,
-                fps: normalizedFPS,
+                rate: rate,
                 mode: .floor
             ),
-            endFrame: FrameClockSync.frame(
+            endFrame: FrameTimeQuantizer.frame(
                 for: segment.end,
-                fps: normalizedFPS,
+                rate: rate,
                 mode: .ceil
             ),
             isGap: segment.isGap,
@@ -155,10 +165,11 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
         from subtitles: [SubtitleSegment],
         normalizedFPS: Double
     ) -> [Segment] {
-        subtitles.map {
+        let rate = FrameTimeQuantizer.rate(for: normalizedFPS)
+        return subtitles.map {
             presentationSegment(
                 from: $0,
-                normalizedFPS: normalizedFPS
+                rate: rate
             )
         }
     }

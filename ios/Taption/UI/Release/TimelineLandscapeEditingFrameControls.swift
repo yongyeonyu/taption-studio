@@ -62,7 +62,6 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
 
                 if context.clipReorderModePresentation.isActive {
                     ClipReorderTouchpadView(
-                        presentation: context.clipReorderModePresentation,
                         onSelect: callbacks.onSelectNLEClipReorderThumbnail,
                         onMove: callbacks.onMoveNLEClipReorderThumbnail,
                         onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,

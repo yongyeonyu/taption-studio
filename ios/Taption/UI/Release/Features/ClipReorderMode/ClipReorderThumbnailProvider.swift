@@ -199,7 +199,10 @@ nonisolated enum ClipReorderTargetIndexResolver {
             return frame.midX
         }
         guard centers.count == clipIDs.count else { return nil }
-        return centers.sorted()
+        let isOrdered = centers.indices.dropFirst().allSatisfy { index in
+            centers[index - 1] <= centers[index]
+        }
+        return isOrdered ? centers : centers.sorted()
     }
 
     static func targetIndex(
@@ -254,7 +257,6 @@ nonisolated enum ClipReorderTargetIndexResolver {
 }
 
 struct ClipReorderTouchpadView: View {
-    let presentation: ClipReorderModePresentation
     let onSelect: (String) -> Void
     let onMove: (String, Int) -> Void
     let onDragEnded: () -> Void
@@ -263,9 +265,11 @@ struct ClipReorderTouchpadView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @EnvironmentObject private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @State private var thumbnailFrames: [String: CGRect] = [:]
     @State private var resolvedAspectRatioByClipID: [String: CGFloat] = [:]
     @State private var draggedClipID: String?
+    @State private var draggedClipIndex: Int?
     @State private var dragTranslation: CGSize = .zero
     @State private var dragPointerLocation: CGPoint?
     @State private var dragGrabOffsetFromCenter: CGSize?
@@ -281,6 +285,10 @@ struct ClipReorderTouchpadView: View {
     @State private var scrollRequestAnchor = UnitPoint.center
     @State private var scrollRequestIsAnimated = true
     @State private var scrollRequestRevision = 0
+
+    private var presentation: ClipReorderModePresentation {
+        clipReorderModeCoordinator.presentation
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -348,7 +356,11 @@ struct ClipReorderTouchpadView: View {
             requestScroll(to: presentation.activeClipID, anchor: .center)
         }
         .onChange(of: presentation.orderedThumbnails.map(\.id)) { _, clipIDs in
+            guard orderedClipIDs != clipIDs else { return }
             orderedClipIDs = clipIDs
+            if let draggedClipID {
+                draggedClipIndex = clipIDs.firstIndex(of: draggedClipID)
+            }
         }
         .onChange(of: presentation.activeClipID) { _, clipID in
             guard draggedClipID == nil else { return }
@@ -431,6 +443,8 @@ struct ClipReorderTouchpadView: View {
             ClipReorderThumbnailImage(
                 descriptor: descriptor,
                 onAspectRatioResolved: { resolvedAspectRatio in
+                    guard resolvedAspectRatioByClipID[descriptor.id]
+                        != resolvedAspectRatio else { return }
                     resolvedAspectRatioByClipID[descriptor.id] = resolvedAspectRatio
                 }
             )
@@ -569,7 +583,9 @@ struct ClipReorderTouchpadView: View {
         dragTranslation = .zero
         dragPointerLocation = nil
         dragGrabOffsetFromCenter = nil
-        insertionTargetIndex = orderedClipIDs.firstIndex(of: clipID)
+        let sourceIndex = orderedClipIDs.firstIndex(of: clipID)
+        draggedClipIndex = sourceIndex
+        insertionTargetIndex = sourceIndex
         edgeAutoScrollAccumulator = 0
         edgeAutoScrollClock.configure { dt in
             consumeEdgeAutoScrollTick(dt)
@@ -582,7 +598,9 @@ struct ClipReorderTouchpadView: View {
         value: DragGesture.Value,
         viewportWidth: CGFloat
     ) {
-        dragPointerLocation = value.location
+        if dragPointerLocation != value.location {
+            dragPointerLocation = value.location
+        }
         if dragGrabOffsetFromCenter == nil,
            let frame = thumbnailFrames[clipID] {
             dragGrabOffsetFromCenter = CGSize(
@@ -591,9 +609,14 @@ struct ClipReorderTouchpadView: View {
             )
         }
         updateDragTranslation(clipID: clipID)
-        dragViewportX = value.location.x
-        stripViewportWidth = viewportWidth
-        if let targetIndex = nearestTargetIndex(to: value.location) {
+        if dragViewportX != value.location.x {
+            dragViewportX = value.location.x
+        }
+        if stripViewportWidth != viewportWidth {
+            stripViewportWidth = viewportWidth
+        }
+        if let targetIndex = nearestTargetIndex(to: value.location),
+           targetIndex != draggedClipIndex {
             insertionTargetIndex = targetIndex
             moveDraggedClip(clipID: clipID, to: targetIndex)
         }
@@ -603,7 +626,7 @@ struct ClipReorderTouchpadView: View {
         guard let draggedClipID,
               let dragViewportX,
               stripViewportWidth > 0,
-              let sourceIndex = orderedClipIDs.firstIndex(of: draggedClipID) else {
+              let sourceIndex = draggedClipIndex else {
             return
         }
         let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
@@ -632,7 +655,9 @@ struct ClipReorderTouchpadView: View {
     }
 
     private func moveDraggedClip(clipID: String, to targetIndex: Int) {
-        guard let sourceIndex = orderedClipIDs.firstIndex(of: clipID),
+        guard let sourceIndex = draggedClipID == clipID
+                ? draggedClipIndex
+                : orderedClipIDs.firstIndex(of: clipID),
               orderedClipIDs.indices.contains(targetIndex),
               sourceIndex != targetIndex else {
             return
@@ -641,6 +666,9 @@ struct ClipReorderTouchpadView: View {
         let movedID = reordered.remove(at: sourceIndex)
         reordered.insert(movedID, at: targetIndex)
         orderedClipIDs = reordered
+        if draggedClipID == clipID {
+            draggedClipIndex = targetIndex
+        }
         onMove(clipID, targetIndex)
     }
 
@@ -651,6 +679,7 @@ struct ClipReorderTouchpadView: View {
         }
         edgeAutoScrollClock.stop()
         draggedClipID = nil
+        draggedClipIndex = nil
         dragTranslation = .zero
         dragPointerLocation = nil
         dragGrabOffsetFromCenter = nil
@@ -674,6 +703,7 @@ struct ClipReorderTouchpadView: View {
     }
 
     private func updateThumbnailGeometry(_ frames: [String: CGRect]) {
+        guard frames != thumbnailFrames else { return }
         thumbnailFrames = frames
         orderedTargetCenters = ClipReorderTargetIndexResolver.completeOrderedCenters(
             clipIDs: orderedClipIDs,
@@ -694,10 +724,12 @@ struct ClipReorderTouchpadView: View {
               let frame = thumbnailFrames[clipID] else {
             return
         }
-        dragTranslation = CGSize(
+        let translation = CGSize(
             width: pointer.x - frame.midX - grabOffset.width,
             height: pointer.y - frame.midY - grabOffset.height
         )
+        guard dragTranslation != translation else { return }
+        dragTranslation = translation
     }
 
     private var selectedIndex: Int? {

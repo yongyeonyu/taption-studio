@@ -34,8 +34,8 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.presentation.activeClipID == "clip_4")
         #expect(coordinator.presentation.draggedClipID == nil)
         #expect(!coordinator.select(clipID: "missing"))
-        coordinator.recordExpectedTimelineSignature(["initial"])
-        #expect(coordinator.expectedTimelineSignature == ["initial"])
+        coordinator.recordExpectedTimelineRevision(1)
+        #expect(coordinator.expectedTimelineRevision == 1)
         #expect(coordinator.expectedSubtitleSourceRevision == 0)
         coordinator.recordExpectedSubtitleSourceRevision(4)
         #expect(coordinator.expectedSubtitleSourceRevision == 4)
@@ -51,7 +51,7 @@ struct ClipReorderModeCoordinatorTests {
         coordinator.finish()
         #expect(coordinator.presentation == .idle)
         #expect(coordinator.documentSnapshot == nil)
-        #expect(coordinator.expectedTimelineSignature == nil)
+        #expect(coordinator.expectedTimelineRevision == nil)
         #expect(coordinator.expectedSubtitleSourceRevision == nil)
     }
 
@@ -206,6 +206,11 @@ struct ClipReorderModeCoordinatorTests {
         ))
 
         #expect(speechPlan.recomputedRanges(updatedClips: updated) == reference)
+        #expect(
+            speechPlan.recomputedRangesForValidatedClipReorder(
+                updatedClips: updated
+            ) == reference
+        )
     }
 
     @MainActor
@@ -269,7 +274,7 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
-    @Test func coalescedDocumentPreviewFitsOneHundredTwentyHertzDisplayBudget() throws {
+    @Test func coalescedDocumentPreviewWorkFitsTwoHundredFortyHertzBudget() throws {
         let clipCount = 300
         let clips = (0..<clipCount).map {
             Self.clip(
@@ -321,7 +326,15 @@ struct ClipReorderModeCoordinatorTests {
             refreshCoordinator.displayLinkTickForTesting()
         }
         var samples: [Double] = []
+        var didSetSamples: [Double] = []
+        var timelineSpliceSamples: [Double] = []
+        var presentationPublishSamples: [Double] = []
+        var followUpSamples: [Double] = []
         samples.reserveCapacity(60)
+        didSetSamples.reserveCapacity(60)
+        timelineSpliceSamples.reserveCapacity(60)
+        presentationPublishSamples.reserveCapacity(60)
+        followUpSamples.reserveCapacity(60)
         for index in 0..<60 {
             let startedAt = ProcessInfo.processInfo.systemUptime
             var didPreview = false
@@ -336,6 +349,14 @@ struct ClipReorderModeCoordinatorTests {
             samples.append(
                 (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
             )
+            if let profile = model.latestSubtitleTimingCommitProfile {
+                didSetSamples.append(profile.didSetMilliseconds)
+                timelineSpliceSamples.append(profile.timelineSpliceMilliseconds)
+                presentationPublishSamples.append(
+                    profile.presentationPublishMilliseconds
+                )
+                followUpSamples.append(profile.followUpMilliseconds)
+            }
             #expect(didPreview)
         }
         let sorted = samples.sorted()
@@ -344,12 +365,29 @@ struct ClipReorderModeCoordinatorTests {
             max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
         )
         print(
-            "clip_reorder_display_preview_120hz"
+            "clip_reorder_document_work_240hz"
                 + " p50_ms=\(sorted[sorted.count / 2])"
                 + " p95_ms=\(sorted[p95Index])"
                 + " max_ms=\(sorted.last ?? 0)"
         )
-        #expect(sorted[p95Index] <= 8.333)
+        if !didSetSamples.isEmpty {
+            func percentile95(_ values: [Double]) -> Double {
+                let sortedValues = values.sorted()
+                let index = min(
+                    sortedValues.count - 1,
+                    max(0, Int(ceil(Double(sortedValues.count) * 0.95)) - 1)
+                )
+                return sortedValues[index]
+            }
+            print(
+                "clip_reorder_display_preview_stages"
+                    + " did_set_p95_ms=\(percentile95(didSetSamples))"
+                    + " splice_p95_ms=\(percentile95(timelineSpliceSamples))"
+                    + " publish_p95_ms=\(percentile95(presentationPublishSamples))"
+                    + " follow_up_p95_ms=\(percentile95(followUpSamples))"
+            )
+        }
+        #expect(sorted[p95Index] <= 4.167)
     }
 
     @MainActor
@@ -427,12 +465,12 @@ struct ClipReorderModeCoordinatorTests {
             clips: clips,
             preferredClipID: nil
         ))
-        coordinator.recordExpectedTimelineSignature(["timeline-v1"])
+        coordinator.recordExpectedTimelineRevision(1)
         coordinator.recordExpectedSubtitleSourceRevision(3)
 
         #expect(!coordinator.hasDocumentConflict(
             currentDocumentIdentity: snapshot.documentIdentity,
-            timelineSignature: ["timeline-v1"],
+            timelineRevision: 1,
             subtitleSourceRevision: 3
         ))
         #expect(coordinator.hasDocumentConflict(
@@ -442,17 +480,17 @@ struct ClipReorderModeCoordinatorTests {
                 selectedVideoURL: nil,
                 photoLibraryIdentifier: nil
             ),
-            timelineSignature: ["timeline-v1"],
+            timelineRevision: 1,
             subtitleSourceRevision: 3
         ))
         #expect(coordinator.hasDocumentConflict(
             currentDocumentIdentity: snapshot.documentIdentity,
-            timelineSignature: ["timeline-v2"],
+            timelineRevision: 2,
             subtitleSourceRevision: 3
         ))
         #expect(coordinator.hasDocumentConflict(
             currentDocumentIdentity: snapshot.documentIdentity,
-            timelineSignature: ["timeline-v1"],
+            timelineRevision: 1,
             subtitleSourceRevision: 4
         ))
     }

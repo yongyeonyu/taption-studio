@@ -210,20 +210,48 @@ nonisolated enum NLESubtitleTrimSync {
         func recomputedSubtitles(
             updatedClips: [AISSProjectMappedClip]
         ) -> [SubtitleSegment]? {
-            guard updatedClips.count == previousClipCount else { return nil }
-            let updatedByID = Dictionary(
-                updatedClips.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
+            recomputedSubtitles(
+                updatedClips: updatedClips,
+                validatesSourceIdentity: true
             )
-            guard updatedByID.count == previousClipsByID.count,
-                  updatedByID.allSatisfy({ clipID, updated in
-                      guard let previous = previousClipsByID[clipID] else { return false }
-                      return previous.sourceStartFrame == updated.sourceStartFrame
-                          && previous.sourceEndFrame == updated.sourceEndFrame
-                          && previous.sourceInstanceID == updated.sourceInstanceID
-                          && previous.sourceURL == updated.sourceURL
-                  }) else {
-                return nil
+        }
+
+        /// The cached clip-reorder layout plan already proves stable clip IDs
+        /// and source bounds. Its display-refresh consumer can skip rebuilding
+        /// the same identity dictionary while retaining the topology checks
+        /// below and the regular fail-closed API for every other caller.
+        func recomputedSubtitlesForValidatedClipReorder(
+            updatedClips: [AISSProjectMappedClip]
+        ) -> [SubtitleSegment]? {
+            recomputedSubtitles(
+                updatedClips: updatedClips,
+                validatesSourceIdentity: false
+            )
+        }
+
+        private func recomputedSubtitles(
+            updatedClips: [AISSProjectMappedClip],
+            validatesSourceIdentity: Bool
+        ) -> [SubtitleSegment]? {
+            guard updatedClips.count == previousClipCount else { return nil }
+            let updatedByID: [String: AISSProjectMappedClip]
+            if validatesSourceIdentity || !supportsOrderedBucketPlacement {
+                updatedByID = Dictionary(
+                    updatedClips.map { ($0.id, $0) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                guard updatedByID.count == previousClipsByID.count,
+                      updatedByID.allSatisfy({ clipID, updated in
+                          guard let previous = previousClipsByID[clipID] else { return false }
+                          return previous.sourceStartFrame == updated.sourceStartFrame
+                              && previous.sourceEndFrame == updated.sourceEndFrame
+                              && previous.sourceInstanceID == updated.sourceInstanceID
+                              && previous.sourceURL == updated.sourceURL
+                      }) else {
+                    return nil
+                }
+            } else {
+                updatedByID = [:]
             }
             guard hasSourceOwnedRows else { return sourceRows }
 
@@ -235,6 +263,11 @@ nonisolated enum NLESubtitleTrimSync {
 
             let orderedUpdatedClips: [AISSProjectMappedClip]? = {
                 guard supportsOrderedBucketPlacement else { return nil }
+                if !validatesSourceIdentity {
+                    // The paired layout plan emits this exact canonical,
+                    // non-overlapping single-track order.
+                    return updatedClips
+                }
                 let isTimelineOrdered = updatedClips.indices.dropFirst().allSatisfy { index in
                     updatedClips[index - 1].timelineStartFrame
                         <= updatedClips[index].timelineStartFrame

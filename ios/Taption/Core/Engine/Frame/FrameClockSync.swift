@@ -117,8 +117,14 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             // If quantization reveals an order violation below, these are
             // rebuilt once from the sorted entries to preserve exact legacy
             // tie-breaking and first-ID semantics.
-            if offsetMap[entry.id] == nil {
-                offsetMap[entry.id] = sourceOrder
+            if let existingOffset = offsetMap.updateValue(
+                sourceOrder,
+                forKey: entry.id
+            ) {
+                // Preserve the first occurrence for malformed duplicate IDs,
+                // matching the previous fail-soft lookup semantics. Canonical
+                // rows take the single-probe insertion path.
+                offsetMap[entry.id] = existingOffset
             }
             maxUpper = max(maxUpper, entry.upperBound)
             prefix.append(maxUpper)
@@ -144,8 +150,11 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             prefix.removeAll(keepingCapacity: true)
             maxUpper = Int.min
             for (offset, entry) in sortedEntries.enumerated() {
-                if offsetMap[entry.id] == nil {
-                    offsetMap[entry.id] = offset
+                if let existingOffset = offsetMap.updateValue(
+                    offset,
+                    forKey: entry.id
+                ) {
+                    offsetMap[entry.id] = existingOffset
                 }
                 maxUpper = max(maxUpper, entry.upperBound)
                 prefix.append(maxUpper)

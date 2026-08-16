@@ -316,7 +316,9 @@ struct NLESubtitleTrimSyncTests {
         var samplesMS: [Double] = []
         for _ in 0..<120 {
             let started = ProcessInfo.processInfo.systemUptime
-            result = previewPlan.recomputedSubtitles(updatedClips: updated) ?? []
+            result = previewPlan.recomputedSubtitlesForValidatedClipReorder(
+                updatedClips: updated
+            ) ?? []
             samplesMS.append(
                 (ProcessInfo.processInfo.systemUptime - started) * 1_000
             )
@@ -370,7 +372,11 @@ struct NLESubtitleTrimSyncTests {
         ))
 
         let first = try #require(plan.recomputedSubtitles(updatedClips: updated))
-        let second = try #require(plan.recomputedSubtitles(updatedClips: updated))
+        let second = try #require(
+            plan.recomputedSubtitlesForValidatedClipReorder(
+                updatedClips: updated
+            )
+        )
 
         #expect(first == second)
         #expect(first.count == 2)

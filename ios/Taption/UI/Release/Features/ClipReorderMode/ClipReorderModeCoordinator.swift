@@ -157,7 +157,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     @Published private(set) var presentation: ClipReorderModePresentation = .idle
 
     private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
-    private(set) var expectedTimelineSignature: [String]?
+    private(set) var expectedTimelineRevision: Int?
     private(set) var expectedSubtitleSourceRevision: Int?
     private var policySnapshot: NLEClipReorderModeEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
@@ -237,9 +237,9 @@ final class ClipReorderModeCoordinator: ObservableObject {
         return true
     }
 
-    func recordExpectedTimelineSignature(_ signature: [String]) {
+    func recordExpectedTimelineRevision(_ revision: Int) {
         guard presentation.isActive else { return }
-        expectedTimelineSignature = signature
+        expectedTimelineRevision = revision
     }
 
     func recordExpectedSubtitleSourceRevision(_ revision: Int) {
@@ -249,15 +249,15 @@ final class ClipReorderModeCoordinator: ObservableObject {
 
     func hasDocumentConflict(
         currentDocumentIdentity: ClipReorderDocumentIdentity,
-        timelineSignature: [String],
+        timelineRevision: Int,
         subtitleSourceRevision: Int
     ) -> Bool {
         guard presentation.isActive, let documentSnapshot else { return true }
         if documentSnapshot.documentIdentity != currentDocumentIdentity {
             return true
         }
-        if let expectedTimelineSignature,
-           expectedTimelineSignature != timelineSignature {
+        if let expectedTimelineRevision,
+           expectedTimelineRevision != timelineRevision {
             return true
         }
         if let expectedSubtitleSourceRevision,
@@ -324,7 +324,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     func finish() {
         documentPreviewScheduler.cancel()
         documentSnapshot = nil
-        expectedTimelineSignature = nil
+        expectedTimelineRevision = nil
         expectedSubtitleSourceRevision = nil
         policySnapshot = nil
         thumbnailsByID.removeAll(keepingCapacity: true)
