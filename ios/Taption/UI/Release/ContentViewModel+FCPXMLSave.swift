@@ -109,14 +109,15 @@ extension ContentViewModel {
         // the bundle already has (legacy bundles stay legacy forever).
         let createsNewProjectBundle =
             loadedAISSProjectURL?.standardizedFileURL != fcpxmlURL.standardizedFileURL
+        let transcriptSnapshot = transcriptStore.snapshot
         do {
             let stagedSpeakerAvatarAssets = try SpeakerAvatarProjectAssetStore.stage(
                 configuration: subtitleStyleSettings
                     .speakerAvatarProjectConfiguration,
                 projectURL: fcpxmlURL
             )
-            let result = try TaptionFCPXMLProjectWriter().write(
-                to: fcpxmlURL,
+            let saveSnapshot = TaptionFCPXMLProjectSaveSnapshot(
+                destinationURL: fcpxmlURL,
                 video: video,
                 subtitles: subtitles,
                 clips: clips,
@@ -130,8 +131,8 @@ extension ContentViewModel {
                 waveformVADSettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 waveformVADEnabled: editorInterfaceSettings.waveformVADEnabled,
                 waveformVADNoiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
-                speechAnalysisProvenances: speechAnalysisProvenances,
-                speechTimelineAnalysis: speechTimelineAnalysis,
+                speechAnalysisProvenances: transcriptSnapshot.provenances,
+                speechTimelineAnalysis: transcriptSnapshot.analysis,
                 referenceTracks: projectReferenceTracks.map {
                     TaptionFCPXMLProjectAssetState.ReferenceTrackState(
                         key: $0.track.key,
@@ -147,6 +148,7 @@ extension ContentViewModel {
                 createsSubtitleBackup: !silent,
                 stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets
             )
+            let result = try TaptionFCPXMLProjectWriter().write(snapshot: saveSnapshot)
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
             // The Release app saves FCPXML, not the legacy DEBUG `.aissproj`

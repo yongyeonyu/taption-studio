@@ -48,7 +48,13 @@ extension ContentViewModelTests {
         defer { try? FileManager.default.removeItem(at: fcpxmlURL) }
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
-        model.loadFCPXMLProject(from: fcpxmlURL)
+        let staleRequestID = model.beginWhisperRecognitionRequest()
+        let staleRecognitionTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.whisperUserRecognitionTask = staleRecognitionTask
+
+        #expect(model.loadFCPXMLProject(from: fcpxmlURL))
 
         // Timeline + subtitles are installed synchronously (the multisource
         // composition rebuild that follows is async and not required here).
@@ -59,6 +65,117 @@ extension ContentViewModelTests {
         #expect(abs(model.videoState.fps - 30) < 0.01)
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles.first?.text == "hi")
+        #expect(model.whisperRecognitionRequestID == nil)
+        #expect(model.whisperUserRecognitionTask == nil)
+        #expect(staleRecognitionTask.isCancelled)
+
+        let stalePacket = makeWhisperProgressiveSnapshotPacket(
+            rows: [
+                WhisperRecognitionDraftRow(
+                    id: UUID(),
+                    start: 0,
+                    end: 1,
+                    text: "stale prior project caption",
+                    state: .finalized,
+                    sourceWindowID: UUID()
+                )
+            ],
+            isFinal: true
+        )
+        await model.applyWhisperProgressiveSnapshotPreparingOffMain(
+            stalePacket,
+            bypassPlaybackCoalescing: true,
+            recognitionRequestID: staleRequestID
+        )
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == "hi")
+    }
+
+    @Test func directFCPXMLOpenWinsOverQueuedOlderRecentFallback() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "FCPXMLGenerationRace-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let videoURL = root.appendingPathComponent("generation-race.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+
+        func makeProject(filename: String, subtitleText: String) throws -> URL {
+            let video = FinalCutProjectExportVideo(
+                fileURL: videoURL,
+                displayName: videoURL.lastPathComponent,
+                duration: 2,
+                fps: 30,
+                width: 160,
+                height: 90
+            )
+            let xml = try FinalCutProjectExport.makeXML(
+                video: video,
+                subtitles: [
+                    SubtitleSegment(
+                        index: 1,
+                        start: 0.1,
+                        end: 0.9,
+                        text: subtitleText
+                    )
+                ],
+                srtSidecarURL: root.appendingPathComponent("\(filename).srt"),
+                clips: []
+            )
+            let url = root.appendingPathComponent("\(filename).fcpxml")
+            try xml.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+
+        let olderURL = try makeProject(
+            filename: "older",
+            subtitleText: "older queued fallback"
+        )
+        let currentURL = try makeProject(
+            filename: "current",
+            subtitleText: "current direct project"
+        )
+        let olderResolverReturned = DispatchSemaphore(value: 0)
+        let olderPath = olderURL.standardizedFileURL.path
+        let model = ContentViewModel(
+            previewMode: false,
+            validatedFrameSidecarOpenResolver: { url in
+                if url.standardizedFileURL.path == olderPath {
+                    olderResolverReturned.signal()
+                }
+                return .declined(loggableReason: nil)
+            },
+            automationLogger: { _, _ in }
+        )
+        let olderEntry = RecentProjectEntry(
+            id: "older-fcpxml-project",
+            displayName: "Older FCPXML Project",
+            path: olderURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 1),
+            sourceKind: .fcpxmlProject
+        )
+
+        model.openRecentProject(olderEntry)
+        let resolverDidReturn = waitForFCPXMLResolverReturn(
+            olderResolverReturned
+        )
+        #expect(resolverDidReturn)
+        occupyFCPXMLTestThread(for: 0.1)
+
+        #expect(model.loadFCPXMLProject(from: currentURL))
+        #expect(model.subtitles.map(\.text) == ["current direct project"])
+
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(model.subtitles.map(\.text) == ["current direct project"])
+        #expect(model.projectOpenLoadSession.requestID == nil)
+        #expect(model.projectOpenLoadSession.task == nil)
     }
 
     @Test func projectOpenPreservesLiveSettingsAndRestoresProjectFeatureGates() async throws {
@@ -268,6 +385,25 @@ extension ContentViewModelTests {
                                       timelineStart: atFrame(30), sourceStart: atFrame(30), duration: lengthFrames(30))
         ]
         let subtitles = [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "hi")]
+        let transcriptProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "fcpxml-open-test",
+            strategyVersion: "1",
+            generatedByCommitSHA: "test",
+            components: [],
+            parameters: []
+        )
+        let transcriptAnalysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(uuidString: "12345678-1234-1234-1234-1234567890AB")!,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: subtitles,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 60,
+            sourceFrameMaps: [],
+            provenances: [transcriptProvenance]
+        ))
         // Sidecar selects the second clip (reconstruct assigns id "fcpxml_clip_1")
         // and a mid-timeline playhead — both must be restored on open.
         let env = TaptionEditEnvironment(
@@ -299,7 +435,11 @@ extension ContentViewModelTests {
         ]
         _ = try TaptionFCPXMLProjectWriter().write(
             to: fcpxmlURL, video: video, subtitles: subtitles, clips: clips,
-            environment: env, styleSettings: SubtitleStyleSettings(), markers: markers
+            environment: env,
+            styleSettings: SubtitleStyleSettings(),
+            markers: markers,
+            speechAnalysisProvenances: [transcriptProvenance],
+            speechTimelineAnalysis: transcriptAnalysis
         )
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
@@ -309,6 +449,9 @@ extension ContentViewModelTests {
         // Selected clip + playhead restored from the sidecar.
         #expect(model.selectedNLEClipID == "fcpxml_clip_1")
         #expect(model.videoState.currentFrame == 45)
+        let loadedTranscript = model.transcriptStore.snapshot
+        #expect(loadedTranscript.analysis == transcriptAnalysis)
+        #expect(loadedTranscript.provenances == [transcriptProvenance])
         #expect(model.timelineMarkers.markers == [
             TimelineMarker(
                 id: "marker-review",
@@ -1463,6 +1606,16 @@ extension ContentViewModelTests {
             },
             automationLogger: { _, _ in }
         )
+    }
+
+    private func waitForFCPXMLResolverReturn(
+        _ semaphore: DispatchSemaphore
+    ) -> Bool {
+        semaphore.wait(timeout: .now() + 2) == .success
+    }
+
+    private func occupyFCPXMLTestThread(for interval: TimeInterval) {
+        Thread.sleep(forTimeInterval: interval)
     }
 }
 

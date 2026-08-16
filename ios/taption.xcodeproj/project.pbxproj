@@ -39,6 +39,8 @@
 		D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4B1D0010000000000000002 /* TaptionWebMCodecs */; };
 		F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
+		FA01D0010000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
+		FA01D0010000000000000004 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -138,6 +140,7 @@
 				D4B1D0010000000000000004 /* TaptionWebMCodecs in Frameworks */,
 				F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */,
+				FA01D0010000000000000004 /* FluidAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -156,6 +159,7 @@
 				D4B1D0010000000000000003 /* TaptionWebMCodecs in Frameworks */,
 				F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */,
+				FA01D0010000000000000003 /* FluidAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -344,6 +348,7 @@
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
+				FA01D0010000000000000002 /* FluidAudio */,
 			);
 			productName = "Taption Tests";
 			productReference = 34131ADFCAE58AD7A5BDBD7E /* Taption Tests.app */;

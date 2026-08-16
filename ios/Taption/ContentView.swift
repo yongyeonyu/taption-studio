@@ -35,15 +35,13 @@ struct ContentView: View {
         guard clipReorderModeCoordinator.presentation.isActive else { return }
         if let snapshot = clipReorderModeCoordinator.documentSnapshot,
            snapshot.documentIdentity == model.nleClipReorderDocumentIdentity() {
-            let hasTimelineConflict =
-                clipReorderModeCoordinator.expectedTimelineSignature.map {
-                    $0 != Self.nleClipReorderTimelineSignature(for: model.nleTimelineClips)
-                } ?? false
-            let hasSubtitleConflict =
-                clipReorderModeCoordinator.expectedSubtitleSourceRevision.map {
-                    $0 != model.subtitleSourceRevision
-                } ?? false
-            if hasTimelineConflict || hasSubtitleConflict {
+            if clipReorderModeCoordinator.hasDocumentConflict(
+                currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+                timelineSignature: Self.nleClipReorderTimelineSignature(
+                    for: model.nleTimelineClips
+                ),
+                subtitleSourceRevision: model.subtitleSourceRevision
+            ) {
                 guard model.cancelNLEClipReorderPreservingConcurrentChanges(
                     from: snapshot
                 ) else {
@@ -1202,6 +1200,16 @@ struct ContentView: View {
             },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
                 refreshNLEClipReorderThumbnailsIfNeeded()
+                guard !clipReorderModeCoordinator.hasDocumentConflict(
+                    currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+                    timelineSignature: Self.nleClipReorderTimelineSignature(
+                        for: model.nleTimelineClips
+                    ),
+                    subtitleSourceRevision: model.subtitleSourceRevision
+                ) else {
+                    cancelNLEClipReorderModeIfNeeded()
+                    return
+                }
                 guard let orderedClipIDs = clipReorderModeCoordinator.move(
                     clipID: clipID,
                     to: targetIndex
@@ -1236,6 +1244,16 @@ struct ContentView: View {
             onConfirmNLEClipReorderMode: {
                 guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
                     clipReorderModeCoordinator.finish()
+                    return
+                }
+                guard !clipReorderModeCoordinator.hasDocumentConflict(
+                    currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+                    timelineSignature: Self.nleClipReorderTimelineSignature(
+                        for: model.nleTimelineClips
+                    ),
+                    subtitleSourceRevision: model.subtitleSourceRevision
+                ) else {
+                    cancelNLEClipReorderModeIfNeeded()
                     return
                 }
                 if model.confirmNLEClipReorder(from: snapshot) {

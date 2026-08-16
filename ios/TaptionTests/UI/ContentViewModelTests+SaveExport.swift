@@ -390,6 +390,30 @@ extension ContentViewModelTests {
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Saved project line")
         ]
+        let transcriptProvenance = SpeechAnalysisProvenance(
+            purpose: "word_boundary",
+            strategyID: "project-save-test",
+            strategyVersion: "1",
+            generatedByCommitSHA: "test",
+            components: [],
+            parameters: []
+        )
+        let transcriptAnalysis = try #require(SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(uuidString: "87654321-4321-4321-4321-BA0987654321")!,
+            wordTimings: [],
+            vadSpeechRanges: [],
+            vadStatus: "unavailable",
+            subtitleCues: model.subtitles,
+            canonicalFPS: 30,
+            totalCanonicalFrames: 90,
+            sourceFrameMaps: [],
+            provenances: [transcriptProvenance]
+        ))
+        model.transcriptStore.replace(
+            analysis: transcriptAnalysis,
+            provenances: [transcriptProvenance]
+        )
+        let transcriptGenerationBeforeSave = model.transcriptStore.snapshot.generation
 
         model.requestProjectSave()
         model.requestProjectSave()
@@ -402,6 +426,16 @@ extension ContentViewModelTests {
         let projectURL = try #require(model.loadedAISSProjectURL)
         #expect(projectURL.pathExtension == "fcpxml")
         #expect(FileManager.default.fileExists(atPath: projectURL.path))
+        let savedProjectState = try #require(
+            try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL)
+        )
+        #expect(savedProjectState.speechAnalysisProvenances == [transcriptProvenance])
+        #expect(
+            try TaptionFCPXMLProjectAssetsReader.validatedSpeechTimelineAnalysis(
+                for: projectURL
+            ) == transcriptAnalysis
+        )
+        #expect(model.transcriptStore.snapshot.generation == transcriptGenerationBeforeSave)
         #expect(recorder.events.filter { $0.0 == "srt_export_requested" }.count == 1)
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 1)
         #expect(recorder.events.filter { $0.0 == "project_save_duplicate_ignored" }.count == 1)

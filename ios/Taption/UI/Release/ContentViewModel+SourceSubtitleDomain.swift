@@ -82,9 +82,14 @@ extension ContentViewModel {
     /// clears the resident store and closes the gate. Called on editor exit and
     /// synchronously at the front of every project-open applicator, so one
     /// session's captions can never leak into the next.
-    func resetSourceSubtitleDomainSession(reason: String) {
+    func cancelSourceSubtitleRecognition() {
+        sourceSubtitleRecognitionRequestID = nil
         sourceSubtitleRecognitionTask?.cancel()
         sourceSubtitleRecognitionTask = nil
+    }
+
+    func resetSourceSubtitleDomainSession(reason: String) {
+        cancelSourceSubtitleRecognition()
         let hadResidentState = !nleSourceSubtitleStore.domains.isEmpty
             || !nleSourceSubtitleStore.overlays.isEmpty
         guard projectSourceSubtitleStructureEnabled || hadResidentState else { return }
@@ -737,14 +742,22 @@ extension ContentViewModel {
             return
         }
         let store = nleSourceSubtitleStore
+        let recognitionRequestID = UUID()
+        sourceSubtitleRecognitionRequestID = recognitionRequestID
         sourceSubtitleRecognitionTask = Task(priority: .utility) { @MainActor [weak self] in
             _ = await NLESourceSubtitleRecognitionScheduler.run(
                 jobs: jobs,
                 recognizer: recognizer,
                 pacing: .production(),
                 store: store,
+                isCurrent: { [weak self] in
+                    self?.sourceSubtitleRecognitionRequestID == recognitionRequestID
+                },
                 persist: { [weak self] sourceKey, domain in
-                    guard let self else { return }
+                    guard let self,
+                          self.sourceSubtitleRecognitionRequestID == recognitionRequestID else {
+                        return
+                    }
                     self.persistSourceSubtitleDomainAsset(
                         domain: domain,
                         sourceKey: sourceKey
@@ -754,7 +767,11 @@ extension ContentViewModel {
                     self.reprojectSourceSubtitles(reason: "background_recognition_chunk")
                 },
                 log: { [weak self] event, fields in
-                    self?.logAutomation(
+                    guard let self,
+                          self.sourceSubtitleRecognitionRequestID == recognitionRequestID else {
+                        return
+                    }
+                    self.logAutomation(
                         event,
                         fields: fields.merging(
                             ["trigger": .string(reason)]
@@ -762,7 +779,12 @@ extension ContentViewModel {
                     )
                 }
             )
-            self?.sourceSubtitleRecognitionTask = nil
+            guard let self,
+                  self.sourceSubtitleRecognitionRequestID == recognitionRequestID else {
+                return
+            }
+            self.sourceSubtitleRecognitionRequestID = nil
+            self.sourceSubtitleRecognitionTask = nil
         }
     }
 }

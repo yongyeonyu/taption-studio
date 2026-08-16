@@ -50,8 +50,7 @@ struct ContentViewModelCloseRestoreTests {
             WaveformSpeechRange(start: 5, end: 7)
         ]
         model.waveformVADProjectAssetResolvedCacheKey = "vad:video-close-restore"
-        model.speechAnalysisProvenances = [.legacyUnknown]
-        model.speechTimelineAnalysis = SpeechTimelineAnalysisBuilder.make(
+        let transcriptAnalysis = SpeechTimelineAnalysisBuilder.make(
             recognitionJobID: UUID(),
             wordTimings: [],
             vadSpeechRanges: [],
@@ -60,6 +59,10 @@ struct ContentViewModelCloseRestoreTests {
             canonicalFPS: 30,
             totalCanonicalFrames: 600,
             sourceFrameMaps: [],
+            provenances: [.legacyUnknown]
+        )
+        model.transcriptStore.replace(
+            analysis: transcriptAnalysis,
             provenances: [.legacyUnknown]
         )
         model.timelineMarkers = TimelineMarkerStore(
@@ -99,8 +102,7 @@ struct ContentViewModelCloseRestoreTests {
         model.loadedAISSProjectURL = URL(fileURLWithPath: "/tmp/close-restore.aissproj")
         model.projectEditableFinalTrackURL = URL(fileURLWithPath: "/tmp/close-restore-final.srt")
         model.waveformVADProjectAssetResolvedCacheKey = "vad:subtitle-close-restore"
-        model.speechAnalysisProvenances = [.legacyUnknown]
-        model.speechTimelineAnalysis = SpeechTimelineAnalysisBuilder.make(
+        let transcriptAnalysis = SpeechTimelineAnalysisBuilder.make(
             recognitionJobID: UUID(),
             wordTimings: [],
             vadSpeechRanges: [],
@@ -111,6 +113,10 @@ struct ContentViewModelCloseRestoreTests {
             sourceFrameMaps: [],
             provenances: [.legacyUnknown]
         )
+        model.transcriptStore.replace(
+            analysis: transcriptAnalysis,
+            provenances: [.legacyUnknown]
+        )
         return model
     }
 
@@ -119,9 +125,15 @@ struct ContentViewModelCloseRestoreTests {
     @Test func closingVideoArmsARestorePointAndEnablesUndo() {
         let recorder = AutomationEventRecorder()
         let model = loadedVideoModel(recorder: recorder)
+        let proofTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.whisperProgressiveProofTask = proofTask
 
         model.closeCurrentVideo()
 
+        #expect(proofTask.isCancelled)
+        #expect(model.whisperProgressiveProofTask == nil)
         #expect(model.canRestoreClosedEditorSession == true)
         #expect(model.canUndoSubtitleEdit == true)
         #expect(model.closedEditorRestorePoints.map(\.kind) == [.video])
@@ -151,15 +163,14 @@ struct ContentViewModelCloseRestoreTests {
         let clipSourceKeys = model.nleClipSourceKeyByID
         let resolvedSourceURLs = model.nleResolvedSourceURLByKey
         let vadCacheKey = model.waveformVADProjectAssetResolvedCacheKey
-        let speechProvenances = model.speechAnalysisProvenances
-        let speechTimelineAnalysis = model.speechTimelineAnalysis
+        let transcriptSnapshot = model.transcriptStore.snapshot
 
         model.closeCurrentVideo()
         #expect(model.waveformPeaks.isEmpty)
         #expect(model.videoState == .empty)
         #expect(model.waveformVADProjectAssetResolvedCacheKey == nil)
-        #expect(model.speechAnalysisProvenances.isEmpty)
-        #expect(model.speechTimelineAnalysis == nil)
+        #expect(model.transcriptStore.snapshot.provenances.isEmpty)
+        #expect(model.transcriptStore.snapshot.analysis == nil)
 
         let restored = model.undoSubtitleEdit()
 
@@ -182,8 +193,8 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.nleClipSourceKeyByID == clipSourceKeys)
         #expect(model.nleResolvedSourceURLByKey == resolvedSourceURLs)
         #expect(model.waveformVADProjectAssetResolvedCacheKey == vadCacheKey)
-        #expect(model.speechAnalysisProvenances == speechProvenances)
-        #expect(model.speechTimelineAnalysis == speechTimelineAnalysis)
+        #expect(model.transcriptStore.snapshot.provenances == transcriptSnapshot.provenances)
+        #expect(model.transcriptStore.snapshot.analysis == transcriptSnapshot.analysis)
         #expect(model.statusMessage == AppUIStrings.videoCloseUndoneMessage)
         #expect(model.canRestoreClosedEditorSession == false)
         #expect(recorder.events.contains { event, fields in
@@ -205,8 +216,7 @@ struct ContentViewModelCloseRestoreTests {
         let projectURL = model.loadedAISSProjectURL
         let finalTrackURL = model.projectEditableFinalTrackURL
         let vadCacheKey = model.waveformVADProjectAssetResolvedCacheKey
-        let speechProvenances = model.speechAnalysisProvenances
-        let speechTimelineAnalysis = model.speechTimelineAnalysis
+        let transcriptSnapshot = model.transcriptStore.snapshot
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/close-restore-source.mov")
 
         model.closeCurrentSubtitlesForRegeneration()
@@ -215,8 +225,8 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.loadedAISSProjectURL == projectURL)
         #expect(model.projectEditableFinalTrackURL == finalTrackURL)
         #expect(model.waveformVADProjectAssetResolvedCacheKey == nil)
-        #expect(model.speechAnalysisProvenances.isEmpty)
-        #expect(model.speechTimelineAnalysis == nil)
+        #expect(model.transcriptStore.snapshot.provenances.isEmpty)
+        #expect(model.transcriptStore.snapshot.analysis == nil)
         #expect(ContentViewModel.editorHomeExitSaveDecision(
             isVideoLoaded: model.isVideoLoaded,
             hasSavedProject: model.loadedAISSProjectURL != nil
@@ -233,8 +243,8 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.loadedAISSProjectURL == projectURL)
         #expect(model.projectEditableFinalTrackURL == finalTrackURL)
         #expect(model.waveformVADProjectAssetResolvedCacheKey == vadCacheKey)
-        #expect(model.speechAnalysisProvenances == speechProvenances)
-        #expect(model.speechTimelineAnalysis == speechTimelineAnalysis)
+        #expect(model.transcriptStore.snapshot.provenances == transcriptSnapshot.provenances)
+        #expect(model.transcriptStore.snapshot.analysis == transcriptSnapshot.analysis)
         #expect(model.statusMessage == AppUIStrings.subtitleCloseUndoneMessage)
         #expect(model.canRestoreClosedEditorSession == false)
         #expect(recorder.events.contains { event, fields in
@@ -356,9 +366,15 @@ struct ContentViewModelCloseRestoreTests {
 
         model.closeCurrentVideo()
         #expect(model.canRestoreClosedEditorSession == true)
+        let proofTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.whisperProgressiveProofTask = proofTask
 
         model.exitEditorSession()
 
+        #expect(proofTask.isCancelled)
+        #expect(model.whisperProgressiveProofTask == nil)
         #expect(model.canRestoreClosedEditorSession == false)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(recorder.events.contains { event, fields in
@@ -375,5 +391,38 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.canRestoreClosedEditorSession == false)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitlesClosedMessage)
+    }
+
+    @Test func closingSubtitlesCancelsProofBeforeItCanRepublish() async throws {
+        let model = loadedSubtitleModel()
+        model.whisperProgressiveRecognizingSegmentIDs = [UUID()]
+        model.whisperProgressivePlaceholderSegmentIDs = [UUID()]
+        model.whisperLowConfidenceSegmentIDs = [UUID()]
+        let proofTask = Task { @MainActor [weak model] in
+            do {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } catch {
+                return
+            }
+            model?.subtitles = [
+                SubtitleSegment(
+                    index: 1,
+                    start: 0,
+                    end: 1,
+                    text: "stale proof callback"
+                )
+            ]
+        }
+        model.whisperProgressiveProofTask = proofTask
+
+        model.closeCurrentSubtitlesForRegeneration()
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(proofTask.isCancelled)
+        #expect(model.whisperProgressiveProofTask == nil)
+        #expect(model.subtitles.isEmpty)
+        #expect(model.whisperProgressiveRecognizingSegmentIDs.isEmpty)
+        #expect(model.whisperProgressivePlaceholderSegmentIDs.isEmpty)
+        #expect(model.whisperLowConfidenceSegmentIDs.isEmpty)
     }
 }

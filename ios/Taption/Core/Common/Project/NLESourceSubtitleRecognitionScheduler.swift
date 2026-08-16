@@ -220,6 +220,7 @@ enum NLESourceSubtitleRecognitionScheduler {
         recognizer: any NLESourceSubtitleRangeRecognizing,
         pacing: NLESourceSubtitleRecognitionPacing,
         store: NLESourceSubtitleStore,
+        isCurrent: @MainActor () -> Bool = { true },
         persist: @MainActor (String, NLESourceSubtitleDomain) -> Void,
         log: @MainActor (String, [String: AutomationLogValue]) -> Void
     ) async -> Summary {
@@ -250,7 +251,7 @@ enum NLESourceSubtitleRecognitionScheduler {
 
         var failedSourceKeys: Set<String> = []
         for chunk in chunks {
-            if Task.isCancelled {
+            if Task.isCancelled || !isCurrent() {
                 summary.wasCancelled = true
                 log(
                     "source_subtitle_recognition_interrupted",
@@ -273,7 +274,7 @@ enum NLESourceSubtitleRecognitionScheduler {
                     ]) { _, new in new }
                 )
             }
-            if Task.isCancelled {
+            if Task.isCancelled || !isCurrent() {
                 summary.wasCancelled = true
                 log(
                     "source_subtitle_recognition_interrupted",
@@ -327,6 +328,18 @@ enum NLESourceSubtitleRecognitionScheduler {
                     ]) { _, new in new }
                 )
                 continue
+            }
+
+            if Task.isCancelled || !isCurrent() {
+                summary.wasCancelled = true
+                log(
+                    "source_subtitle_recognition_interrupted",
+                    chunkFields(chunk).merging([
+                        "completed_chunk_count": .int(summary.completedChunkCount),
+                        "status": .string("cancelled_resumable")
+                    ]) { _, new in new }
+                )
+                break
             }
 
             guard let incoming = NLESourceSubtitleIngest.automaticRecognitionDomain(

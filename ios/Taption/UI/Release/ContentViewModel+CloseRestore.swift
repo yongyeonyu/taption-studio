@@ -104,8 +104,7 @@ extension ContentViewModel {
             waveformCache: waveformCache,
             waveformLoadState: waveformLoadState,
             waveformVADProjectAssetResolvedCacheKey: waveformVADProjectAssetResolvedCacheKey,
-            speechAnalysisProvenances: speechAnalysisProvenances,
-            speechTimelineAnalysis: speechTimelineAnalysis,
+            transcriptSnapshot: transcriptStore.snapshot,
             timelineMarkers: timelineMarkers,
             timelineCutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
@@ -142,8 +141,7 @@ extension ContentViewModel {
             projectSourceSubtitleStructureEnabled: projectSourceSubtitleStructureEnabled,
             whisperProgressiveProtectedRanges: whisperProgressiveProtectedRanges,
             waveformVADProjectAssetResolvedCacheKey: waveformVADProjectAssetResolvedCacheKey,
-            speechAnalysisProvenances: speechAnalysisProvenances,
-            speechTimelineAnalysis: speechTimelineAnalysis,
+            transcriptSnapshot: transcriptStore.snapshot,
             subtitleEditHistory: subtitleEditHistory,
             savedSubtitleBaseline: savedSubtitleBaseline,
             savedSubtitleStyleBaseline: savedSubtitleStyleBaseline,
@@ -260,8 +258,7 @@ extension ContentViewModel {
         )
         waveformSpeechRanges = payload.waveformSpeechRanges
         waveformVADProjectAssetResolvedCacheKey = payload.waveformVADProjectAssetResolvedCacheKey
-        speechAnalysisProvenances = payload.speechAnalysisProvenances
-        speechTimelineAnalysis = payload.speechTimelineAnalysis
+        transcriptStore.restore(payload.transcriptSnapshot)
         timelineMarkers = payload.timelineMarkers
         timelineCutBoundaryCandidates = payload.timelineCutBoundaryCandidates
         // Reusing the retained asset is what keeps the restore free of a
@@ -290,8 +287,7 @@ extension ContentViewModel {
         selectedSubtitleID = payload.selectedSubtitleID
         whisperProgressiveProtectedRanges = payload.whisperProgressiveProtectedRanges
         waveformVADProjectAssetResolvedCacheKey = payload.waveformVADProjectAssetResolvedCacheKey
-        speechAnalysisProvenances = payload.speechAnalysisProvenances
-        speechTimelineAnalysis = payload.speechTimelineAnalysis
+        transcriptStore.restore(payload.transcriptSnapshot)
         subtitleEditHistory = payload.subtitleEditHistory
         subtitleEditHistoryFocusTarget = nil
         // The dirty state at close time is part of the session: re-baselining

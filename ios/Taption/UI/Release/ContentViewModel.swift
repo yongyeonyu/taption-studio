@@ -350,6 +350,48 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    /// Owns one asynchronous project-open generation. Cancellation is only a
+    /// resource hint; `requestID` is the authority that prevents a loader which
+    /// ignores cancellation from publishing into a newer document.
+    struct ProjectOpenLoadSession {
+        private(set) var requestID: UUID?
+        private(set) var task: Task<Void, Never>?
+
+        mutating func beginRequest() -> UUID {
+            cancel()
+            let nextRequestID = UUID()
+            requestID = nextRequestID
+            return nextRequestID
+        }
+
+        func matches(_ candidate: UUID) -> Bool {
+            requestID == candidate
+        }
+
+        mutating func install(_ task: Task<Void, Never>, for requestID: UUID) {
+            guard matches(requestID) else {
+                task.cancel()
+                return
+            }
+            self.task = task
+        }
+
+        /// Claims the accepted completion before applying it on the main actor.
+        /// A later request can therefore never be cleared by an older callback.
+        mutating func finishRequest(_ completedRequestID: UUID) -> Bool {
+            guard matches(completedRequestID) else { return false }
+            requestID = nil
+            task = nil
+            return true
+        }
+
+        mutating func cancel() {
+            requestID = nil
+            task?.cancel()
+            task = nil
+        }
+    }
+
     struct MediaLoadSessionContext {
         let metadataRequestID: UUID
         let waveformRequestID: UUID
@@ -710,13 +752,6 @@ final class ContentViewModel: ObservableObject {
     /// captured so a project save can export the analysis as a project asset
     /// (`AISSProjectVADAssetStore`). Plain var — not render state.
     var waveformVADProjectAssetResolvedCacheKey: String?
-    /// Reopen-safe audit metadata for the current project's speech/silence and
-    /// word-boundary results. Plain metadata; never contains media or subtitle
-    /// text and does not trigger editor rendering.
-    var speechAnalysisProvenances: [SpeechAnalysisProvenance] = []
-    /// Immutable word/grapheme/silence evidence from the last completed Auto
-    /// Caption pass. Plain project state; UI surfaces consume snapshots later.
-    var speechTimelineAnalysis: SpeechTimelineAnalysis?
     var waveformPeaks: [Float] {
         get { waveformPresentationStore.state.peaks }
         set {
@@ -1320,7 +1355,10 @@ final class ContentViewModel: ObservableObject {
     let photoLibraryVideoProjectLoader: @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset
     let photoLibraryAccessOutcomeProvider: @MainActor @Sendable () -> PhotoLibraryAccessOutcome
     let projectEditableTrackLoader: @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult
+    let validatedFrameSidecarOpenResolver:
+        @Sendable (URL) -> ValidatedFrameSidecarOpenResolution
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
+    let transcriptStore: TranscriptSnapshotStore
     let recentProjectStore: RecentProjectStore
     let localProjectStore: LocalAISSProjectStore
     let companionFolderAccessStore: CompanionFolderAccessStore
@@ -1362,6 +1400,7 @@ final class ContentViewModel: ObservableObject {
     var projectSourceSubtitleStructureEnabled = false
     /// The in-flight background source-caption recognition pass, if any.
     var sourceSubtitleRecognitionTask: Task<Void, Never>?
+    var sourceSubtitleRecognitionRequestID: UUID?
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
@@ -1373,7 +1412,7 @@ final class ContentViewModel: ObservableObject {
         id: UUID,
         continuation: CheckedContinuation<Void, Never>
     )?
-    var projectOpenLoadTask: Task<Void, Never>?
+    var projectOpenLoadSession = ProjectOpenLoadSession()
     var projectBrowserPrefetchTask: Task<Void, Never>?
     var projectBrowserPrefetchEntryID: String?
     var projectBrowserPrefetchModifiedAt: Date?
@@ -1511,6 +1550,7 @@ final class ContentViewModel: ObservableObject {
         sourceLabel: String
     )?
     var whisperProgressiveProofTask: Task<Void, Never>?
+    var whisperDeviceProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
     var whisperRecognitionRequestID: UUID?
     var whisperModelDownloadTask: Task<Void, Never>?
@@ -1554,9 +1594,13 @@ final class ContentViewModel: ObservableObject {
         },
         photoLibraryAccessOutcomeProvider: @escaping @MainActor @Sendable () -> PhotoLibraryAccessOutcome = ContentViewModel.currentPhotoLibraryAccessOutcome,
         projectEditableTrackLoader: @escaping @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult = AISSProjectEditableTrackLoader.loadEditableFinalTrack,
+        validatedFrameSidecarOpenResolver: @escaping @Sendable (URL) -> ValidatedFrameSidecarOpenResolution = {
+            ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: $0)
+        },
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
+        transcriptStore: TranscriptSnapshotStore? = nil,
         recentProjectStore: RecentProjectStore? = nil,
         localProjectStore: LocalAISSProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
@@ -1573,6 +1617,7 @@ final class ContentViewModel: ObservableObject {
         },
         subtitleEditHapticProvider: HapticFeedbackProviding? = nil
     ) {
+        let resolvedTranscriptStore = transcriptStore ?? TranscriptSnapshotStore()
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
         let resolvedLocalProjectStore = localProjectStore ?? LocalAISSProjectStore()
         let resolvedCompanionFolderAccessStore = companionFolderAccessStore ?? CompanionFolderAccessStore()
@@ -1684,7 +1729,9 @@ final class ContentViewModel: ObservableObject {
         self.photoLibraryVideoProjectLoader = photoLibraryVideoProjectLoader
         self.photoLibraryAccessOutcomeProvider = photoLibraryAccessOutcomeProvider
         self.projectEditableTrackLoader = projectEditableTrackLoader
+        self.validatedFrameSidecarOpenResolver = validatedFrameSidecarOpenResolver
         self.playbackResourceSampler = playbackResourceSampler
+        self.transcriptStore = resolvedTranscriptStore
         self.recentProjectStore = resolvedRecentProjectStore
         self.localProjectStore = resolvedLocalProjectStore
         self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
@@ -1789,6 +1836,7 @@ final class ContentViewModel: ObservableObject {
         metadataLoadTask?.cancel()
         cutBoundaryDetectionTask?.cancel()
         speakerDiarizationTask?.cancel()
+        projectOpenLoadSession.task?.cancel()
         subtitleAutosaveTask?.cancel()
         editorSessionExitSaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
@@ -1799,6 +1847,7 @@ final class ContentViewModel: ObservableObject {
         whisperModelDownloadProgressTask?.cancel()
         whisperModelPrewarmTask?.cancel()
         whisperProgressiveProofTask?.cancel()
+        whisperDeviceProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()
         previewProxyGenerationTask?.cancel()

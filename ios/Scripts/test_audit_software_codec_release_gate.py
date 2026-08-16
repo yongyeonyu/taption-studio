@@ -48,7 +48,8 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             "Open Source Notices dav1d 1.5.2 libwebm 1.0.0.32 libvpx 1.15.2 "
             "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License "
             "WhisperKit Argmax OSS 1.0.0 OpenAI Whisper libfvad first-party code "
-            "no third-party diarization library\n",
+            "Neural Speaker Model FluidAudio 0.15.5 fastcluster VBx "
+            "Apache License 2.0 CC BY 4.0\n",
             encoding="utf-8",
         )
         codec_dir = root / "ios/Taption/Core/Release/Media"
@@ -101,6 +102,10 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             "WebRTCAPM-PATENTS.txt",
             "WebRTCAPM-Abseil-LICENSE.txt",
             "WebRTCAPM-RNNoise-LICENSE.txt",
+            "FluidAudio-Apache-2.0.txt",
+            "FluidAudio-fastcluster-BSD-2-Clause.txt",
+            "FluidAudio-VBx-Apache-2.0.txt",
+            "FluidInference-Speaker-Diarization-CC-BY-4.0.txt",
         ]:
             self.assertIn(
                 f"ios/Taption/Resources/ThirdPartyNotices/{notice_name}",
@@ -167,7 +172,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             incomplete_result["gate_details"]["artifact_notice_files_present"]["missing_files"],
         )
 
-    def test_notice_index_must_disclose_first_party_diarization_boundary(self) -> None:
+    def test_notice_index_must_disclose_optional_diarization_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root, include_codec_surface=True)
@@ -179,8 +184,8 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             index_text = index_path.read_text(encoding="utf-8")
             index_path.write_text(
                 index_text.replace(
-                    "or download diarization weights",
-                    "uses only local resources",
+                    "downloaded only after the user chooses this engine",
+                    "available to the runtime",
                 ),
                 encoding="utf-8",
             )
@@ -190,7 +195,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["notice_index_complete"])
         self.assertIn(
-            "does not link a third-party diarization library or download diarization weights",
+            "downloaded only after the user chooses this engine",
             result["gate_details"]["notice_index_complete"]["missing_tokens"],
         )
 

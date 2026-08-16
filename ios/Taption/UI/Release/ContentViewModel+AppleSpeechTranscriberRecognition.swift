@@ -39,8 +39,7 @@ extension ContentViewModel {
             return
         }
 
-        sourceSubtitleRecognitionTask?.cancel()
-        sourceSubtitleRecognitionTask = nil
+        cancelSourceSubtitleRecognition()
         let shouldRunConcurrentCutAnalysis = editorInterfaceSettings.clipAnalysisEnabled
             && !combinedAutoCaptionMenuOwnsAutoCaptionStage
         ContinuedAnalysisTaskCoordinator.shared.begin(

@@ -32,7 +32,9 @@ extension ContentViewModel {
                 }
                 await MainActor.run {
                     guard let self, !Task.isCancelled else { return }
-                    self.clearSpeechAnalysisProjectState()
+                    self.beginSpeechAnalysisProjectTransition(
+                        reason: "media_batch_open"
+                    )
                     _ = self.beginMediaLoadSession()
                     let didReplaceTimeline = self.replaceNLETimelineWithBatchMedia(
                         drafts,
@@ -81,7 +83,9 @@ extension ContentViewModel {
                 }
                 await MainActor.run {
                     guard let self, !Task.isCancelled else { return }
-                    self.clearSpeechAnalysisProjectState()
+                    self.beginSpeechAnalysisProjectTransition(
+                        reason: "media_batch_open"
+                    )
                     _ = self.beginMediaLoadSession()
                     let didReplaceTimeline = self.replaceNLETimelineWithBatchMedia(
                         drafts,

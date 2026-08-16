@@ -30,6 +30,13 @@
     RNNoise RNN VAD 코드/가중치의 BSD notice. 즉 packaged 오디오 third-party 경계는
     VAD 하나가 아니라 둘이며, 유료·클로즈드소스 배포 판정은 동일(BSD/Apache-2.0,
     copyleft 없음)하다.
+- **선택형 화자 인식:** `FluidAudio` 0.15.5
+  (commit `19600a485baa4998812e4654b70d2bab8f2c9949`, Apache-2.0)와
+  `FluidInference/speaker-diarization-coreml` revision
+  `1ed7a662fdc7109e36d822db793ee6eebdaf8594`(CC BY 4.0)을 사용한다.
+  내장 음향 엔진은 first-party이고 다운로드가 없으며, 선택형 모델 가중치는 사용자가
+  해당 엔진을 선택한 뒤에만 다운로드된다. 앱은 파일별 크기·SHA-256 manifest를 검증한
+  뒤에만 FluidAudio에 로컬 경로를 넘긴다.
 
 ## 유지해야 할 notice 규칙
 
@@ -39,6 +46,11 @@
   `libfvad-BSD-3-Clause.txt`, `libfvad-PATENTS.txt`(libfvad) 및
   `WebRTCAPM-LICENSE.txt`, `WebRTCAPM-PATENTS.txt`, `WebRTCAPM-Abseil-LICENSE.txt`,
   `WebRTCAPM-RNNoise-LICENSE.txt`(APM 4종). `AUTHORS`는 소스 트리 보존만.
+- 선택형 화자 인식 notice:
+  `FluidAudio-Apache-2.0.txt`, `FluidAudio-fastcluster-BSD-2-Clause.txt`,
+  `FluidAudio-VBx-Apache-2.0.txt`와
+  `FluidInference-Speaker-Diarization-CC-BY-4.0.txt`. 후자는 모델 출처,
+  고정 revision, 변환 주체와 CC BY 4.0 원문을 함께 보존한다.
 - 릴리즈 게이트 `ios/Scripts/audit_software_codec_release_gate.py`가 notice 파일 존재를
   검사한다. 새 오디오 third-party를 추가하면 notice 파일과 이 게이트를 함께 갱신한다.
 - 새 backend를 검토할 때는 코드 라이선스와 모델 가중치 라이선스를 **각각** 확인하고 출처
@@ -62,3 +74,9 @@
 - WebRTC patents grant: [webrtc.github.io/webrtc-org/license/additional-ip-grant](https://webrtc.github.io/webrtc-org/license/additional-ip-grant/)
 - `libfvad` repository: [github.com/dpirch/libfvad](https://github.com/dpirch/libfvad)
 - `libfvad` public header: [github.com/dpirch/libfvad/blob/master/include/fvad.h](https://github.com/dpirch/libfvad/blob/master/include/fvad.h)
+- `FluidAudio` v0.15.5 license:
+  [github.com/FluidInference/FluidAudio/blob/v0.15.5/LICENSE](https://github.com/FluidInference/FluidAudio/blob/v0.15.5/LICENSE)
+- FluidInference speaker-diarization Core ML model card:
+  [huggingface.co/FluidInference/speaker-diarization-coreml](https://huggingface.co/FluidInference/speaker-diarization-coreml)
+- CC BY 4.0 legal code:
+  [creativecommons.org/licenses/by/4.0/legalcode.en](https://creativecommons.org/licenses/by/4.0/legalcode.en)

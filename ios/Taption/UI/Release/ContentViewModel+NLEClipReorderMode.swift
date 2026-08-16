@@ -72,9 +72,10 @@ extension ContentViewModel {
         orderedClipIDs: [String],
         activeClipID: String?
     ) -> Bool {
-        guard let reordered = nleClipsReordered(
-            snapshot.timeline.nleTimelineClips,
+        guard let reordered = nleClipsMovedForPreview(
+            nleTimelineClips,
             orderedClipIDs: orderedClipIDs,
+            activeClipID: activeClipID,
             timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS
         ) else {
             return false
@@ -120,6 +121,44 @@ extension ContentViewModel {
         }
         scheduleNLEClipReorderLivePlayerPreview(focusFrame: snapshot.playheadFrame)
         return true
+    }
+
+    /// Each drag sample moves exactly one active clip from the currently
+    /// visible order. Subtitle and speech remapping still use the immutable
+    /// entry snapshot below, avoiding cumulative frame rounding while keeping
+    /// the hot path to one package edit instead of rebuilding every prefix.
+    private func nleClipsMovedForPreview(
+        _ sourceClips: [AISSProjectMappedClip],
+        orderedClipIDs: [String],
+        activeClipID: String?,
+        timelineFPS: Double
+    ) -> [AISSProjectMappedClip]? {
+        let currentVideoIDs = sourceClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            .map(\.id)
+        guard currentVideoIDs.count == orderedClipIDs.count,
+              Set(currentVideoIDs) == Set(orderedClipIDs),
+              Set(orderedClipIDs).count == orderedClipIDs.count else {
+            return nil
+        }
+        guard currentVideoIDs != orderedClipIDs else { return sourceClips }
+        guard let activeClipID,
+              let targetIndex = orderedClipIDs.firstIndex(of: activeClipID),
+              currentVideoIDs.contains(activeClipID),
+              case let .success(.moved(result)) = NLESingleVideoTrackEditor.apply(
+                  .moveToIndex(clipID: activeClipID, sameTrackIndex: targetIndex),
+                  to: sourceClips,
+                  timelineFPS: timelineFPS
+              ) else {
+            return nil
+        }
+        let resultVideoIDs = result.clips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            .map(\.id)
+        guard resultVideoIDs == orderedClipIDs else { return nil }
+        return result.clips
     }
 
     func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) {

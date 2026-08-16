@@ -29,6 +29,46 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
         }
     }
 
+    private actor AsyncGate {
+        private var isOpen = false
+        private var continuation: CheckedContinuation<Void, Never>?
+
+        func wait() async {
+            guard !isOpen else { return }
+            await withCheckedContinuation { continuation in
+                self.continuation = continuation
+            }
+        }
+
+        func open() {
+            isOpen = true
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    private nonisolated struct CancellationIgnoringRecognizer: NLESourceSubtitleRangeRecognizing {
+        let started: AsyncGate
+        let release: AsyncGate
+
+        func recognizeEntries(
+            sourceKey: String,
+            sourceFPS: Double,
+            frameRange: Range<Int>
+        ) async throws -> [NLESourceSubtitleEntry] {
+            await started.open()
+            await release.wait()
+            return [
+                NLESourceSubtitleEntry(
+                    startFrame: frameRange.lowerBound,
+                    endFrame: min(frameRange.lowerBound + 15, frameRange.upperBound),
+                    text: "stale generation",
+                    origin: .automaticRecognition
+                )
+            ]
+        }
+    }
+
     private nonisolated struct FakeRecognizer: NLESourceSubtitleRangeRecognizing {
         let recorder: ChunkRecorder
         /// Chunk indexes (1-based call order) that throw `CancellationError`.
@@ -62,6 +102,11 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
         func append(_ event: String) {
             events.append(event)
         }
+    }
+
+    private final class RecognitionGenerationState {
+        var isCurrent = true
+        var persistedDomainCount = 0
     }
 
     private static func makeProjectURL() throws -> URL {
@@ -172,6 +217,47 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
         )
         #expect(summary.yieldedChunkCount == 1)
         #expect(logs.events.contains("source_subtitle_recognition_yielded"))
+    }
+
+    @Test("A replaced project generation cannot publish after recognition returns")
+    func replacedGenerationDoesNotPublishAfterRecognitionReturns() async {
+        let store = NLESourceSubtitleStore()
+        let started = AsyncGate()
+        let release = AsyncGate()
+        let generation = RecognitionGenerationState()
+        let job = NLESourceSubtitleRecognitionJob(
+            sourceKey: Self.sourceKey,
+            sourceFPS: Self.fps,
+            mediaFrameCount: Self.mediaFrameCount,
+            visibleRanges: [0..<30],
+            remainderRanges: []
+        )
+        let runTask = Task { @MainActor in
+            await NLESourceSubtitleRecognitionScheduler.run(
+                jobs: [job],
+                chunkDuration: 1,
+                recognizer: CancellationIgnoringRecognizer(
+                    started: started,
+                    release: release
+                ),
+                pacing: .immediate,
+                store: store,
+                isCurrent: { generation.isCurrent },
+                persist: { _, _ in generation.persistedDomainCount += 1 },
+                log: { _, _ in }
+            )
+        }
+
+        await started.wait()
+        generation.isCurrent = false
+        runTask.cancel()
+        await release.open()
+        let summary = await runTask.value
+
+        #expect(summary.wasCancelled)
+        #expect(summary.completedChunkCount == 0)
+        #expect(generation.persistedDomainCount == 0)
+        #expect(store.domain(for: Self.sourceKey) == nil)
     }
 
     @Test("Coverage already owned by the store — including the imported file's — is never re-transcribed")

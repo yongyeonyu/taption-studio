@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionSpeechPolicy
 import Testing
 import UIKit
 @testable import Taption

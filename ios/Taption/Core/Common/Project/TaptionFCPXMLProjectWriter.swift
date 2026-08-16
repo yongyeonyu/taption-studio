@@ -2,6 +2,81 @@ import CryptoKit
 import Foundation
 import TaptionSubtitlePolicy
 
+/// Immutable input captured on the main actor before project disk I/O begins.
+///
+/// The snapshot keeps the writer independent from `ContentViewModel` and makes
+/// one save generation's canonical inputs explicit. The writer still owns file
+/// staging, rollback and publication ordering.
+nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
+    let destinationURL: URL
+    let video: FinalCutProjectExportVideo
+    let subtitles: [SubtitleSegment]
+    let clips: [FinalCutProjectExportClip]
+    let environment: TaptionEditEnvironment
+    let styleSettings: SubtitleStyleSettings
+    let projectUserSettings: TaptionProjectUserSettingsAsset?
+    let markers: [AISSProjectMarker]
+    let cutCandidates: TimelineCutBoundaryCandidateStore
+    let speechRanges: [WaveformSpeechRange]
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    let waveformVADSettings: WaveformVADSensitivitySettings
+    let waveformVADEnabled: Bool
+    let waveformVADNoiseSuppressionEnabled: Bool
+    let speechAnalysisProvenances: [SpeechAnalysisProvenance]
+    let speechTimelineAnalysis: SpeechTimelineAnalysis?
+    let referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState]
+    let videoMode: FinalCutProjectExportVideoMode
+    let createsSubtitleBackup: Bool
+    let stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave?
+    let now: Date
+
+    init(
+        destinationURL: URL,
+        video: FinalCutProjectExportVideo,
+        subtitles: [SubtitleSegment],
+        clips: [FinalCutProjectExportClip],
+        environment: TaptionEditEnvironment,
+        styleSettings: SubtitleStyleSettings,
+        projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
+        markers: [AISSProjectMarker] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
+        speechRanges: [WaveformSpeechRange] = [],
+        videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
+        waveformVADSettings: WaveformVADSensitivitySettings = .default,
+        waveformVADEnabled: Bool = false,
+        waveformVADNoiseSuppressionEnabled: Bool = false,
+        speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
+        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+        referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
+        videoMode: FinalCutProjectExportVideoMode = .ipad,
+        createsSubtitleBackup: Bool = true,
+        stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave? = nil,
+        now: Date = Date()
+    ) {
+        self.destinationURL = destinationURL
+        self.video = video
+        self.subtitles = subtitles
+        self.clips = clips
+        self.environment = environment
+        self.styleSettings = styleSettings
+        self.projectUserSettings = projectUserSettings
+        self.markers = markers
+        self.cutCandidates = cutCandidates
+        self.speechRanges = speechRanges
+        self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        self.waveformVADSettings = waveformVADSettings
+        self.waveformVADEnabled = waveformVADEnabled
+        self.waveformVADNoiseSuppressionEnabled = waveformVADNoiseSuppressionEnabled
+        self.speechAnalysisProvenances = speechAnalysisProvenances
+        self.speechTimelineAnalysis = speechTimelineAnalysis
+        self.referenceTracks = referenceTracks
+        self.videoMode = videoMode
+        self.createsSubtitleBackup = createsSubtitleBackup
+        self.stagedSpeakerAvatarAssets = stagedSpeakerAvatarAssets
+        self.now = now
+    }
+}
+
 nonisolated struct TaptionFCPXMLProjectSaveResult: Equatable, Sendable {
     /// `<name>.fcpxml` — the project spine (clips/cuts/titles).
     let projectURL: URL
@@ -68,6 +143,34 @@ nonisolated struct TaptionFCPXMLProjectWriter {
 
     nonisolated static func manifestURL(for fcpxmlURL: URL) -> URL {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("manifest.json")
+    }
+
+    nonisolated func write(
+        snapshot: TaptionFCPXMLProjectSaveSnapshot
+    ) throws -> TaptionFCPXMLProjectSaveResult {
+        try write(
+            to: snapshot.destinationURL,
+            video: snapshot.video,
+            subtitles: snapshot.subtitles,
+            clips: snapshot.clips,
+            environment: snapshot.environment,
+            styleSettings: snapshot.styleSettings,
+            projectUserSettings: snapshot.projectUserSettings,
+            markers: snapshot.markers,
+            cutCandidates: snapshot.cutCandidates,
+            speechRanges: snapshot.speechRanges,
+            videoCanvasDisplaySettings: snapshot.videoCanvasDisplaySettings,
+            waveformVADSettings: snapshot.waveformVADSettings,
+            waveformVADEnabled: snapshot.waveformVADEnabled,
+            waveformVADNoiseSuppressionEnabled: snapshot.waveformVADNoiseSuppressionEnabled,
+            speechAnalysisProvenances: snapshot.speechAnalysisProvenances,
+            speechTimelineAnalysis: snapshot.speechTimelineAnalysis,
+            referenceTracks: snapshot.referenceTracks,
+            videoMode: snapshot.videoMode,
+            createsSubtitleBackup: snapshot.createsSubtitleBackup,
+            stagedSpeakerAvatarAssets: snapshot.stagedSpeakerAvatarAssets,
+            now: snapshot.now
+        )
     }
 
     nonisolated func write(

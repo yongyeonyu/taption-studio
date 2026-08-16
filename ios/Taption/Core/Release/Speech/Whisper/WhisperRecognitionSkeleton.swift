@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import CryptoKit
 import Foundation
+import TaptionSpeechPolicy
 import TaptionSubtitlePolicy
 
 nonisolated enum RecognitionStage: String, Codable, Sendable {

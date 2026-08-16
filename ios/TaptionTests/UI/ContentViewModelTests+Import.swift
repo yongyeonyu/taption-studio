@@ -419,6 +419,100 @@ struct ContentViewModelClearCacheTests {
 }
 
 extension ContentViewModelTests {
+    @Test func loadingSRTInvalidatesPriorRecognitionGeneration() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recognition-transition-\(UUID().uuidString).srt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Imported SRT
+        """.write(to: url, atomically: true, encoding: .utf8)
+        let model = ContentViewModel(previewMode: false)
+        let staleRequestID = model.beginWhisperRecognitionRequest()
+        let staleRecognitionTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.whisperUserRecognitionTask = staleRecognitionTask
+        model.transcriptStore.replace(
+            analysis: nil,
+            provenances: [.legacyUnknown]
+        )
+
+        #expect(model.loadSrt(from: url))
+        let importedTexts = model.subtitles.map(\.text)
+        #expect(importedTexts == ["Imported SRT"])
+        #expect(model.whisperRecognitionRequestID == nil)
+        #expect(model.whisperUserRecognitionTask == nil)
+        #expect(staleRecognitionTask.isCancelled)
+        #expect(model.transcriptStore.snapshot.provenances.isEmpty)
+
+        await model.applyWhisperProgressiveSnapshotPreparingOffMain(
+            makeWhisperProgressiveSnapshotPacket(
+                rows: [
+                    WhisperRecognitionDraftRow(
+                        id: UUID(),
+                        start: 0,
+                        end: 1,
+                        text: "stale prior document caption",
+                        state: .finalized,
+                        sourceWindowID: UUID()
+                    )
+                ],
+                isFinal: true
+            ),
+            bypassPlaybackCoalescing: true,
+            recognitionRequestID: staleRequestID
+        )
+
+        #expect(model.subtitles.map(\.text) == importedTexts)
+    }
+
+    @Test func loadingTextDocumentInvalidatesPriorRecognitionGeneration() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recognition-transition-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try "Imported text document".write(to: url, atomically: true, encoding: .utf8)
+        let model = ContentViewModel(previewMode: false)
+        let staleRequestID = model.beginWhisperRecognitionRequest()
+        let staleRecognitionTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.whisperUserRecognitionTask = staleRecognitionTask
+        model.transcriptStore.replace(
+            analysis: nil,
+            provenances: [.legacyUnknown]
+        )
+
+        model.loadTextDocument(from: url)
+        let importedTexts = model.subtitles.map(\.text)
+        #expect(!importedTexts.isEmpty)
+        #expect(model.whisperRecognitionRequestID == nil)
+        #expect(model.whisperUserRecognitionTask == nil)
+        #expect(staleRecognitionTask.isCancelled)
+        #expect(model.transcriptStore.snapshot.provenances.isEmpty)
+
+        await model.applyWhisperProgressiveSnapshotPreparingOffMain(
+            makeWhisperProgressiveSnapshotPacket(
+                rows: [
+                    WhisperRecognitionDraftRow(
+                        id: UUID(),
+                        start: 0,
+                        end: 1,
+                        text: "stale prior document caption",
+                        state: .finalized,
+                        sourceWindowID: UUID()
+                    )
+                ],
+                isFinal: true
+            ),
+            bypassPlaybackCoalescing: true,
+            recognitionRequestID: staleRequestID
+        )
+
+        #expect(model.subtitles.map(\.text) == importedTexts)
+    }
+
     @Test func manualAIReviewBundleUsesCurrentSubtitlesAndValidatesTextOnlyImport() throws {
         let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000301")!
         let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000302")!
@@ -1359,6 +1453,82 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
+    @Test func projectOpenSessionRejectsOlderCompletionWithoutClearingNewRequest() {
+        var session = ContentViewModel.ProjectOpenLoadSession()
+        let firstTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        let firstRequestID = session.beginRequest()
+        session.install(firstTask, for: firstRequestID)
+
+        let secondRequestID = session.beginRequest()
+        let secondTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        session.install(secondTask, for: secondRequestID)
+
+        #expect(firstTask.isCancelled)
+        let rejectedOlderCompletion = session.finishRequest(firstRequestID)
+        #expect(!rejectedOlderCompletion)
+        #expect(session.requestID == secondRequestID)
+        #expect(session.task != nil)
+        let acceptedCurrentCompletion = session.finishRequest(secondRequestID)
+        #expect(acceptedCurrentCompletion)
+        #expect(session.requestID == nil)
+        #expect(session.task == nil)
+        secondTask.cancel()
+    }
+
+    @Test func directProjectOpenWinsOverQueuedOlderRecentCompletion() async throws {
+        let first = try makePreloadedAISSProjectLoad()
+        let second = try makePreloadedAISSProjectLoad()
+        defer {
+            try? FileManager.default.removeItem(
+                at: first.url.deletingLastPathComponent()
+            )
+            try? FileManager.default.removeItem(
+                at: second.url.deletingLastPathComponent()
+            )
+        }
+        let firstLoaderReturned = DispatchSemaphore(value: 0)
+        let firstPath = first.url.standardizedFileURL.path
+        let model = ContentViewModel(
+            previewMode: false,
+            projectEditableTrackLoader: { url in
+                if url.standardizedFileURL.path == firstPath {
+                    firstLoaderReturned.signal()
+                    return first.result
+                }
+                return second.result
+            }
+        )
+        let firstEntry = RecentProjectEntry(
+            id: "first-project",
+            displayName: "First Project",
+            path: first.url.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 1)
+        )
+
+        model.openRecentProject(firstEntry)
+        let loaderDidReturn = waitForProjectLoaderReturn(firstLoaderReturned)
+        #expect(loaderDidReturn)
+        // Keep the main actor occupied long enough for the detached loader to
+        // pass its cancellation check and queue its completion callback.
+        occupyCurrentThread(for: 0.1)
+
+        model.loadAISSProject(from: second.url)
+        let acceptedProjectURL = try #require(model.loadedAISSProjectURL)
+        #expect(acceptedProjectURL.standardizedFileURL == second.url.standardizedFileURL)
+
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.url.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.url.standardizedFileURL)
+        #expect(model.projectOpenLoadSession.requestID == nil)
+        #expect(model.projectOpenLoadSession.task == nil)
+    }
+
 
     /// Owner device bug (v333): reopening the SAME project worked (synchronous
     /// prefetch fast path) while switching to a DIFFERENT project never
@@ -1367,7 +1537,8 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false)
         let openTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
         let prefetchTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
-        model.projectOpenLoadTask = openTask
+        let openRequestID = model.projectOpenLoadSession.beginRequest()
+        model.projectOpenLoadSession.install(openTask, for: openRequestID)
         model.projectBrowserPrefetchTask = prefetchTask
         model.projectBrowserPrefetchEntryID = "stale-entry"
         model.projectBrowserPrefetchedResult = nil
@@ -1376,7 +1547,8 @@ extension ContentViewModelTests {
 
         #expect(openTask.isCancelled)
         #expect(prefetchTask.isCancelled)
-        #expect(model.projectOpenLoadTask == nil)
+        #expect(model.projectOpenLoadSession.requestID == nil)
+        #expect(model.projectOpenLoadSession.task == nil)
         #expect(model.projectBrowserPrefetchTask == nil)
         #expect(model.projectBrowserPrefetchEntryID == nil)
         #expect(model.projectBrowserPrefetchedResult == nil)
@@ -1414,5 +1586,13 @@ extension ContentViewModelTests {
             (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         }
         return (fixture.projectURL, result)
+    }
+
+    private func waitForProjectLoaderReturn(_ semaphore: DispatchSemaphore) -> Bool {
+        semaphore.wait(timeout: .now() + 2) == .success
+    }
+
+    private func occupyCurrentThread(for interval: TimeInterval) {
+        Thread.sleep(forTimeInterval: interval)
     }
 }

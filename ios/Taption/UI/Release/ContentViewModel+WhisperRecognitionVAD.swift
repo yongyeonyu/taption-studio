@@ -23,8 +23,9 @@ extension ContentViewModel {
             from: waveformSpeechRanges,
             duration: duration
         )
+        let transcriptSnapshot = transcriptStore.snapshot
         if !cachedRanges.isEmpty,
-           let cachedProvenance = speechAnalysisProvenances.first(where: {
+           let cachedProvenance = transcriptSnapshot.provenances.first(where: {
                 $0.purpose == "vad_silence_boundaries"
             }) {
             let plan = Self.whisperRecognitionVADWindowPlan(

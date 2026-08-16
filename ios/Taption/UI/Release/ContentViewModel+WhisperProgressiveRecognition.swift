@@ -690,7 +690,12 @@ extension ContentViewModel {
         // model/30:70 VAD-gap resolution, and the final cut magnet. Installing
         // this plain project state first prevents a later timing pass.
         if packet.isFinal {
-            speechTimelineAnalysis = plan.speechTimelineAnalysis
+            let timelineProvenances = plan.speechTimelineAnalysis?
+                .provenanceTable.map(\.provenance) ?? []
+            transcriptStore.replace(
+                analysis: plan.speechTimelineAnalysis,
+                provenances: packet.speechAnalysisProvenances + timelineProvenances
+            )
         }
         let publishPatch = Self.makeWhisperProgressiveSubtitlePublishPatch(
             current: subtitles,
@@ -788,13 +793,6 @@ extension ContentViewModel {
                 current: runtimeFields
             )
             fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
-        }
-        if packet.isFinal {
-            let timelineProvenances = plan.speechTimelineAnalysis?
-                .provenanceTable.map(\.provenance) ?? []
-            speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
-                packet.speechAnalysisProvenances + timelineProvenances
-            )
         }
         if let analysis = plan.speechTimelineAnalysis {
             fields["speech_timeline_word_count"] = .int(analysis.wordCount)

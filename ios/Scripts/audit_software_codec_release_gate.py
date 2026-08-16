@@ -85,6 +85,10 @@ NOTICE_FILES = [
     "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-PATENTS.txt",
     "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-Abseil-LICENSE.txt",
     "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-RNNoise-LICENSE.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/FluidAudio-Apache-2.0.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/FluidAudio-fastcluster-BSD-2-Clause.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/FluidAudio-VBx-Apache-2.0.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/FluidInference-Speaker-Diarization-CC-BY-4.0.txt",
     "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt",
     "ios/Taption/Resources/ThirdPartyNotices/AOM-Patent-License-1.0.txt",
     "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt",
@@ -108,7 +112,12 @@ REQUIRED_HELP_TOKENS = [
     "OpenAI Whisper",
     "libfvad",
     "first-party code",
-    "no third-party diarization library",
+    "Neural Speaker Model",
+    "FluidAudio 0.15.5",
+    "fastcluster",
+    "VBx",
+    "Apache License 2.0",
+    "CC BY 4.0",
 ]
 
 RELEASE_EVIDENCE_FIELDS = {
@@ -316,7 +325,9 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         if Path(relative_path).name != notice_index_path.name
     ] + [
         "first-party code",
-        "does not link a third-party diarization library or download diarization weights",
+        "optional Neural Speaker Model",
+        "FluidAudio 0.15.5",
+        "downloaded only after the user chooses this engine",
     ]
     missing_notice_index_tokens = [
         token for token in required_notice_index_tokens

@@ -305,13 +305,12 @@ extension ContentViewModel {
         scheduleHomePosterCapture(reason: "exit_editor_session")
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
         // Open-scoped work must die with the session. A surviving
-        // projectOpenLoadTask / browser prefetch kept running after Home —
+        // project-open load session / browser prefetch kept running after Home —
         // holding a security scope on the OLD project's URL — and raced the
         // next open. Reopening the SAME project dodged this through the
         // synchronous prefetch fast path, which is why only switching to a
         // DIFFERENT project failed to enter the editor (owner, device v333).
-        projectOpenLoadTask?.cancel()
-        projectOpenLoadTask = nil
+        projectOpenLoadSession.cancel()
         projectBrowserPrefetchTask?.cancel()
         projectBrowserPrefetchTask = nil
         projectBrowserPrefetchEntryID = nil
@@ -338,7 +337,7 @@ extension ContentViewModel {
         disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "exit_editor_session")
         clearPreparedSubtitleVideoExport(removeFile: true)
         clearPreparedTaptionProjectExport(removeFiles: true)
-        clearSpeechAnalysisProjectState()
+        beginSpeechAnalysisProjectTransition(reason: "exit_editor_session")
         if let lumaPreparedDirectoryURL {
             try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)
         }
@@ -430,12 +429,12 @@ extension ContentViewModel {
         // the subtitle-file security scope, which is why `clearSelectedSrtURL()`
         // is bypassed when a snapshot exists.
         let restorePoint = captureSubtitleCloseRestorePoint()
-        clearSpeechAnalysisProjectState()
 
         clearCombinedAutoCaptionMenuRunSummary(reason: source)
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
+        beginSpeechAnalysisProjectTransition(reason: source)
         voiceInputSpeechSessionState = nil
         voiceScriptState = VoiceScriptAuthoringState()
         if restorePoint == nil {
@@ -502,12 +501,15 @@ extension ContentViewModel {
         // never has to re-acquire access (re-acquisition can fail, which would
         // turn the restore into a partial restore).
         let restorePoint = captureVideoCloseRestorePoint()
-        clearSpeechAnalysisProjectState()
 
         clearCombinedAutoCaptionMenuRunSummary(reason: source)
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
+        beginSpeechAnalysisProjectTransition(
+            reason: source,
+            clearsProgressiveDocumentState: false
+        )
         mediaOpenPreparationTask?.cancel()
         mediaOpenPreparationTask = nil
         metadataLoadTask?.cancel()

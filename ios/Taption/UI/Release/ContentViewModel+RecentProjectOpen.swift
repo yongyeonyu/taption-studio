@@ -99,6 +99,9 @@ extension ContentViewModel {
 
     func openRecentProject(_ entry: RecentProjectEntry) {
         requestCancelWhisperMenuModelPrewarm(reason: "project_open")
+        // Selecting any new browser entry invalidates the previous open before
+        // its cancellation-ignoring loader can return.
+        projectOpenLoadSession.cancel()
         if entry.sourceKind == .mediaSession {
             openRecentMediaSession(entry)
             return
@@ -150,7 +153,7 @@ extension ContentViewModel {
                 "status": .string("started")
             ], context: currentProjectOpenTraceContext())
         )
-        projectOpenLoadTask?.cancel()
+        let requestID = projectOpenLoadSession.beginRequest()
         if projectBrowserPrefetchEntryID != entry.id {
             // A prefetch armed for a DIFFERENT card must not outlive this
             // open: it holds its own security scope on the other project's
@@ -166,6 +169,10 @@ extension ContentViewModel {
         if projectBrowserPrefetchEntryID == entry.id,
            projectBrowserPrefetchModifiedAt == entry.lastOpenedAt,
            let prefetchedResult = projectBrowserPrefetchedResult {
+            guard projectOpenLoadSession.finishRequest(requestID) else {
+                access.stopAccessingIfNeeded()
+                return
+            }
             projectBrowserPrefetchedResult = nil
             projectBrowserPrefetchEntryID = nil
             projectBrowserPrefetchModifiedAt = nil
@@ -182,12 +189,11 @@ extension ContentViewModel {
             loadAISSProject(from: access.url, preloadedResult: prefetchedResult)
             restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
             access.stopAccessingIfNeeded()
-            projectOpenLoadTask = nil
             return
         }
         let loader = projectEditableTrackLoader
         let loaderQueuedAt = DiagnosticsClock.now()
-        projectOpenLoadTask = Task.detached(priority: .userInitiated) { [weak self, access, entry, loader] in
+        let openTask = Task.detached(priority: .userInitiated) { [weak self, access, entry, loader] in
             defer {
                 access.stopAccessingIfNeeded()
             }
@@ -203,7 +209,10 @@ extension ContentViewModel {
                     DiagnosticsClock.milliseconds(from: startedAt, to: finishedAt).rounded()
                 )
                 await MainActor.run { [weak self] in
-                    guard let self else { return }
+                    guard let self,
+                          self.projectOpenLoadSession.finishRequest(requestID) else {
+                        return
+                    }
                     self.logAutomation(
                         "project_open_background_load_finished",
                         fields: self.fieldsWithProjectOpenTrace([
@@ -221,14 +230,16 @@ extension ContentViewModel {
                     )
                     self.loadAISSProject(from: access.url, preloadedResult: result)
                     self.restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
-                    self.projectOpenLoadTask = nil
                 }
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
-                    guard let self else { return }
+                    guard let self,
+                          self.projectOpenLoadSession.finishRequest(requestID) else {
+                        return
+                    }
                     self.logAutomation(
                         "project_open_background_load_finished",
                         fields: self.fieldsWithProjectOpenTrace([
@@ -239,10 +250,10 @@ extension ContentViewModel {
                         ], context: self.currentProjectOpenTraceContext())
                     )
                     self.reportAISSProjectLoadFailure(error, url: access.url)
-                    self.projectOpenLoadTask = nil
                 }
             }
         }
+        projectOpenLoadSession.install(openTask, for: requestID)
     }
 
     /// Opens a managed native `.fcpxml` project from the project browser. The
@@ -293,19 +304,22 @@ extension ContentViewModel {
                 "status": .string("started")
             ], context: currentProjectOpenTraceContext())
         )
-        projectOpenLoadTask?.cancel()
+        let requestID = projectOpenLoadSession.beginRequest()
+        let resolver = validatedFrameSidecarOpenResolver
         let loaderQueuedAt = DiagnosticsClock.now()
-        projectOpenLoadTask = Task.detached(
+        let openTask = Task.detached(
             priority: .userInitiated
-        ) { [weak self, access, entry] in
+        ) { [weak self, access] in
             defer { access.stopAccessingIfNeeded() }
             let startedAt = DiagnosticsClock.now()
-            let resolution = ContentViewModel
-                .resolveValidatedFrameSidecarOpenPlan(url: access.url)
+            let resolution = resolver(access.url)
             let finishedAt = DiagnosticsClock.now()
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
-                guard let self else { return }
+                guard let self,
+                      self.projectOpenLoadSession.finishRequest(requestID) else {
+                    return
+                }
                 let queueDelayMS = Int(
                     DiagnosticsClock.milliseconds(
                         from: loaderQueuedAt,
@@ -344,9 +358,9 @@ extension ContentViewModel {
                     // path above; this fallback preserves existing behavior.
                     _ = self.loadFCPXMLProject(from: access.url)
                 }
-                self.projectOpenLoadTask = nil
             }
         }
+        projectOpenLoadSession.install(openTask, for: requestID)
     }
 
     private func openRecentMediaSession(_ entry: RecentProjectEntry) {

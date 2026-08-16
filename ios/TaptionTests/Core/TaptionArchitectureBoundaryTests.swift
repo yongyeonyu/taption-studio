@@ -140,6 +140,28 @@ struct TaptionArchitectureBoundaryTests {
         )
     }
 
+    @Test("clip reorder reaches its package policy through the NLE adapter")
+    func clipReorderUsesTheEngineAdapter() throws {
+        let adapter = try String(
+            contentsOf: Self.iosRootURL.appendingPathComponent(
+                "Taption/Core/Engine/NLE/NLEClipReorderModeEngineAdapter.swift"
+            ),
+            encoding: .utf8
+        )
+        let coordinator = try String(
+            contentsOf: Self.iosRootURL.appendingPathComponent(
+                "Taption/UI/Release/Features/ClipReorderMode/ClipReorderModeCoordinator.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(adapter.contains("import TaptionCoreEngine"))
+        #expect(adapter.contains("NLEClipReorderModePolicy.begin("))
+        #expect(adapter.contains("NLEClipReorderModePolicy.moving("))
+        #expect(!coordinator.contains("import TaptionCoreEngine"))
+        #expect(coordinator.contains("NLEClipReorderModeEngineAdapter"))
+    }
+
     @Test("full engine binary distribution stays separate from app integration")
     func binaryDistributionBuildsFrozenPublicContractWithoutRewiringApp() throws {
         let distributionScriptURL = Self.iosRootURL

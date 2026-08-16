@@ -52,12 +52,22 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
-    @Test func oneClipAndDuplicateBeginFailClosed() {
+    @Test func oneClipDuplicateIdentifiersAndDuplicateBeginFailClosed() {
         let onlyClip = Self.clip(id: "only", order: 0, sourceSize: .init(width: 16, height: 9))
         let coordinator = ClipReorderModeCoordinator()
         #expect(!coordinator.begin(
             documentSnapshot: Self.documentSnapshot(clips: [onlyClip]),
             clips: [onlyClip],
+            preferredClipID: nil
+        ))
+
+        let duplicateIdentifiers = [
+            Self.clip(id: "duplicate", order: 0, sourceSize: .init(width: 16, height: 9)),
+            Self.clip(id: "duplicate", order: 1, sourceSize: .init(width: 16, height: 9))
+        ]
+        #expect(!coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: duplicateIdentifiers),
+            clips: duplicateIdentifiers,
             preferredClipID: nil
         ))
 
@@ -75,6 +85,115 @@ struct ClipReorderModeCoordinatorTests {
             clips: pair,
             preferredClipID: "b"
         ))
+    }
+
+    @MainActor
+    @Test func multipleVideoTracksFailBeforeStartingThePolicySession() {
+        let clips = [
+            Self.clip(
+                id: "a",
+                order: 0,
+                sourceSize: .init(width: 16, height: 9),
+                timelineTrackID: "video_track_0"
+            ),
+            Self.clip(
+                id: "b",
+                order: 1,
+                sourceSize: .init(width: 16, height: 9),
+                timelineTrackID: "video_track_1"
+            )
+        ]
+        let coordinator = ClipReorderModeCoordinator()
+
+        #expect(!coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: nil
+        ))
+        #expect(coordinator.presentation == .idle)
+    }
+
+    @MainActor
+    @Test func documentTimelineAndSubtitleConflictsFailClosed() {
+        let clips = [
+            Self.clip(id: "a", order: 0, sourceSize: .init(width: 16, height: 9)),
+            Self.clip(id: "b", order: 1, sourceSize: .init(width: 16, height: 9))
+        ]
+        let coordinator = ClipReorderModeCoordinator()
+        let snapshot = Self.documentSnapshot(clips: clips)
+        #expect(coordinator.begin(
+            documentSnapshot: snapshot,
+            clips: clips,
+            preferredClipID: nil
+        ))
+        coordinator.recordExpectedTimelineSignature(["timeline-v1"])
+        coordinator.recordExpectedSubtitleSourceRevision(3)
+
+        #expect(!coordinator.hasDocumentConflict(
+            currentDocumentIdentity: snapshot.documentIdentity,
+            timelineSignature: ["timeline-v1"],
+            subtitleSourceRevision: 3
+        ))
+        #expect(coordinator.hasDocumentConflict(
+            currentDocumentIdentity: ClipReorderDocumentIdentity(
+                loadedProjectURL: URL(fileURLWithPath: "/tmp/new.aiss"),
+                editableFinalTrackURL: nil,
+                selectedVideoURL: nil,
+                photoLibraryIdentifier: nil
+            ),
+            timelineSignature: ["timeline-v1"],
+            subtitleSourceRevision: 3
+        ))
+        #expect(coordinator.hasDocumentConflict(
+            currentDocumentIdentity: snapshot.documentIdentity,
+            timelineSignature: ["timeline-v2"],
+            subtitleSourceRevision: 3
+        ))
+        #expect(coordinator.hasDocumentConflict(
+            currentDocumentIdentity: snapshot.documentIdentity,
+            timelineSignature: ["timeline-v1"],
+            subtitleSourceRevision: 4
+        ))
+    }
+
+    @Test func engineAdapterRejectsInvalidAndStaleMovesAndKeepsNoOpRevision() throws {
+        let initial = try #require(NLEClipReorderModeEngineAdapter.begin(
+            clipIDs: ["a", "b", "c"]
+        ))
+        #expect(NLEClipReorderModeEngineAdapter.moving(
+            clipID: "missing",
+            to: 0,
+            expectedRevision: initial.revision,
+            in: initial
+        ) == nil)
+        #expect(NLEClipReorderModeEngineAdapter.moving(
+            clipID: "a",
+            to: 3,
+            expectedRevision: initial.revision,
+            in: initial
+        ) == nil)
+
+        let noOp = try #require(NLEClipReorderModeEngineAdapter.moving(
+            clipID: "a",
+            to: 0,
+            expectedRevision: initial.revision,
+            in: initial
+        ))
+        #expect(noOp == initial)
+
+        let moved = try #require(NLEClipReorderModeEngineAdapter.moving(
+            clipID: "c",
+            to: 0,
+            expectedRevision: initial.revision,
+            in: initial
+        ))
+        #expect(moved.orderedClipIDs == ["c", "a", "b"])
+        #expect(NLEClipReorderModeEngineAdapter.moving(
+            clipID: "b",
+            to: 0,
+            expectedRevision: initial.revision,
+            in: moved
+        ) == nil)
     }
 
     @MainActor
@@ -181,12 +300,16 @@ struct ClipReorderModeCoordinatorTests {
         id: String,
         order: Int,
         sourceSize: CGSize,
-        timelineTrackType: String = "video"
+        timelineTrackType: String = "video",
+        timelineTrackID: String = "video_track_0",
+        timelineTrackOrder: Int = 0
     ) -> AISSProjectMappedClip {
         let start = order * 30
         return AISSProjectMappedClip(
             id: id,
+            timelineTrackID: timelineTrackID,
             timelineTrackType: timelineTrackType,
+            timelineTrackOrder: timelineTrackOrder,
             order: order,
             kind: .video,
             sourceURL: URL(fileURLWithPath: "/tmp/\(id).mp4"),

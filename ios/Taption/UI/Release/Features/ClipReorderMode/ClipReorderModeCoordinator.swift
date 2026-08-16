@@ -1,7 +1,6 @@
 import Combine
 import CoreGraphics
 import Foundation
-import TaptionCoreEngine
 
 struct ClipReorderDocumentIdentity: Equatable {
     let loadedProjectURL: URL?
@@ -95,7 +94,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
     private(set) var expectedTimelineSignature: [String]?
     private(set) var expectedSubtitleSourceRevision: Int?
-    private var policySnapshot: NLEClipReorderModeSnapshot?
+    private var policySnapshot: NLEClipReorderModeEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
 
     @discardableResult
@@ -109,7 +108,15 @@ final class ClipReorderModeCoordinator: ObservableObject {
         let orderedClips = clips
             .filter(\.isVideoTimelineClip)
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
-        guard case let .success(snapshot) = NLEClipReorderModePolicy.begin(
+        guard let firstClip = orderedClips.first,
+              orderedClips.allSatisfy({ clip in
+                  clip.timelineTrackID == firstClip.timelineTrackID
+                      && clip.timelineTrackType == firstClip.timelineTrackType
+                      && clip.timelineTrackOrder == firstClip.timelineTrackOrder
+              }) else {
+            return false
+        }
+        guard let snapshot = NLEClipReorderModeEngineAdapter.begin(
             clipIDs: orderedClips.map(\.id)
         ), snapshot.canReorder else {
             return false
@@ -134,7 +141,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     @discardableResult
     func move(clipID: String, to targetIndex: Int) -> [String]? {
         guard let snapshot = policySnapshot else { return nil }
-        guard case let .success(updated) = NLEClipReorderModePolicy.moving(
+        guard let updated = NLEClipReorderModeEngineAdapter.moving(
             clipID: clipID,
             to: targetIndex,
             expectedRevision: snapshot.revision,
@@ -155,6 +162,26 @@ final class ClipReorderModeCoordinator: ObservableObject {
     func recordExpectedSubtitleSourceRevision(_ revision: Int) {
         guard presentation.isActive else { return }
         expectedSubtitleSourceRevision = revision
+    }
+
+    func hasDocumentConflict(
+        currentDocumentIdentity: ClipReorderDocumentIdentity,
+        timelineSignature: [String],
+        subtitleSourceRevision: Int
+    ) -> Bool {
+        guard presentation.isActive, let documentSnapshot else { return true }
+        if documentSnapshot.documentIdentity != currentDocumentIdentity {
+            return true
+        }
+        if let expectedTimelineSignature,
+           expectedTimelineSignature != timelineSignature {
+            return true
+        }
+        if let expectedSubtitleSourceRevision,
+           expectedSubtitleSourceRevision != subtitleSourceRevision {
+            return true
+        }
+        return false
     }
 
     @discardableResult
@@ -207,7 +234,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     }
 
     private func publish(
-        snapshot: NLEClipReorderModeSnapshot,
+        snapshot: NLEClipReorderModeEngineAdapter.Snapshot,
         activeClipID: String?,
         draggedClipID: String?
     ) {

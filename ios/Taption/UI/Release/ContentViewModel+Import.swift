@@ -744,6 +744,9 @@ extension ContentViewModel {
             _ importedSegments: [SubtitleSegment],
             quantizationContext: String
         ) {
+            beginSpeechAnalysisProjectTransition(
+                reason: "subtitle_import_\(quantizationContext)"
+            )
             let prepared = speakerPreviewSegmentsIfNeeded(
                 trimmedSegmentsForAutomationIfNeeded(importedSegments)
             )

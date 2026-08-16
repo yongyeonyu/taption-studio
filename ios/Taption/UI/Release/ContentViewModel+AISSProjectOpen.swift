@@ -2,8 +2,7 @@ import Foundation
 
 extension ContentViewModel {
     func loadAISSProject(from url: URL) {
-        projectOpenLoadTask?.cancel()
-        projectOpenLoadTask = nil
+        projectOpenLoadSession.cancel()
         loadAISSProject(from: url, preloadedResult: nil)
     }
 
@@ -22,7 +21,7 @@ extension ContentViewModel {
         do {
             let result = try preloadedResult ?? projectEditableTrackLoader(url)
             let mapped = result.mappedFields
-            clearSpeechAnalysisProjectState()
+            beginSpeechAnalysisProjectTransition(reason: "aiss_project_open")
             let finalSubtitles = normalizedImportedSubtitles(
                 result.subtitles,
                 fps: currentImportedSubtitleNormalizationFPS

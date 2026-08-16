@@ -381,8 +381,9 @@ extension ContentViewModel {
                 return previous
             }
             defer {
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+                    self?.whisperProgressiveProofTask = nil
                 }
             }
             await self?.performWhisperProgressiveProof(
@@ -436,6 +437,7 @@ extension ContentViewModel {
             whisperProgressiveInteractiveEditActiveUntilUptime = nil
         }
         do {
+            try Task.checkCancellation()
             let proofResourceStart = Self.whisperProgressiveProofResourceSample()
             let coldStartedUptime = prewarmBeforeTimer ? nil : ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
@@ -443,6 +445,7 @@ extension ContentViewModel {
                 modelID,
                 downloadBase: modelBaseURL
             )
+            try Task.checkCancellation()
             guard let modelURL = install.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
@@ -453,6 +456,7 @@ extension ContentViewModel {
                 enabled: stt2CandidateEnabled && executeSTT2CandidateBenchmark,
                 proofLogger: proofLogger
             )
+            defer { stt2DedicatedPrewarmTask?.cancel() }
             let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
             let startedUptime: TimeInterval
             let modelPreparedUptime: TimeInterval
@@ -463,6 +467,7 @@ extension ContentViewModel {
             if prewarmBeforeTimer {
                 let prestartPrepareStarted = ProcessInfo.processInfo.systemUptime
                 whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
+                try Task.checkCancellation()
                 prestartPrepareElapsed = max(
                     0,
                     ProcessInfo.processInfo.systemUptime - prestartPrepareStarted
@@ -500,6 +505,7 @@ extension ContentViewModel {
                 )
                 proofLogger.log("whisper_progressive_placeholder_timeline_installed", fields: placeholderFields)
                 whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
+                try Task.checkCancellation()
                 modelPreparedUptime = ProcessInfo.processInfo.systemUptime
                 modelPrepareElapsed = modelPreparedUptime - startedUptime
             }
@@ -514,6 +520,7 @@ extension ContentViewModel {
                 scratchDirectory: scratchURL,
                 preprocessingMode: preprocessingMode
             )
+            try Task.checkCancellation()
             defer { Self.removeWhisperRecognitionTemporaryAudio(sharedClipAudioCache.audioResult) }
             let vadPlan = vadWindowPolicy == .disabled
                 ? Self.whisperRecognitionDisabledVADWindowPlan(duration: duration)
@@ -523,6 +530,7 @@ extension ContentViewModel {
                     sharedClipAudioCache: sharedClipAudioCache,
                     vadWindowPolicy: vadWindowPolicy
                 )
+            try Task.checkCancellation()
             let stream = await runtime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
@@ -576,6 +584,7 @@ extension ContentViewModel {
             var playbackTimeDeltaSamples: [Double] = []
             var playbackProgressedSamples: [Bool] = []
             for try await packet in stream {
+                try Task.checkCancellation()
                 snapshotCount += 1
                 lastPacket = packet
                 lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
@@ -630,10 +639,11 @@ extension ContentViewModel {
                 if shouldSimulateEdit,
                    !didSimulateEdit,
                    let first = subtitles.first(where: { !$0.isGap }) {
-                    let sample = await performWhisperProgressiveInteractiveProofSample(
+                    let sample = try await performWhisperProgressiveInteractiveProofSample(
                         segment: first,
                         packet: packet
                     )
+                    try Task.checkCancellation()
                     editAudit = sample.editAudit
                     editElapsedSamples.append(sample.editElapsedMilliseconds)
                     seekElapsedSamples.append(sample.seekElapsedMilliseconds)
@@ -762,7 +772,7 @@ extension ContentViewModel {
             )
             let stt2BenchmarkResult: WhisperProgressiveProofSTT2BenchmarkResult
             if stt2CandidateEnabled && executeSTT2CandidateBenchmark {
-                stt2BenchmarkResult = await performWhisperProgressiveProofSTT2CandidateBenchmark(
+                stt2BenchmarkResult = try await performWhisperProgressiveProofSTT2CandidateBenchmark(
                     runtime: stt2DedicatedRuntime,
                     dedicatedPrewarmTask: stt2DedicatedPrewarmTask,
                     mediaURL: mediaURL,
@@ -780,6 +790,7 @@ extension ContentViewModel {
                     cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                     proofLogger: proofLogger
                 )
+                try Task.checkCancellation()
             } else {
                 stt2BenchmarkResult = WhisperProgressiveProofSTT2BenchmarkResult(fields: [:], rows: [])
             }
@@ -798,6 +809,7 @@ extension ContentViewModel {
                 trigger: "progressive_proof_completed",
                 runtime: runtime
             )
+            try Task.checkCancellation()
             let runtimeCacheReleased: Bool
             if case let .bool(value)? = runtimeCacheReleaseFields["whisperkit_runtime_cache_released"] {
                 runtimeCacheReleased = value
@@ -946,6 +958,8 @@ extension ContentViewModel {
             statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             logAutomation("whisper_progressive_proof_completed", fields: fields)
             proofLogger.log("whisper_progressive_proof_completed", fields: fields)
+        } catch is CancellationError {
+            return
         } catch {
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
@@ -1068,12 +1082,14 @@ extension ContentViewModel {
                     candidate.runtimeModelID,
                     downloadBase: modelBaseURL
                 )
+                try Task.checkCancellation()
                 let downloadElapsed = max(0, ProcessInfo.processInfo.systemUptime - downloadStarted)
                 guard let modelURL = install.localURL else {
                     throw WhisperKitRecognitionRuntimeError.unsupportedModel
                 }
                 let prepareStarted = ProcessInfo.processInfo.systemUptime
                 let prepare = try await runtime.prepareSmallModel(from: modelURL)
+                try Task.checkCancellation()
                 let prepareElapsed = max(0, ProcessInfo.processInfo.systemUptime - prepareStarted)
                 let elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
                 let completedFields: [String: AutomationLogValue] = [
@@ -1106,6 +1122,8 @@ extension ContentViewModel {
                     whisperKitPrepareElapsed: prepare.elapsed,
                     cacheHit: prepare.cacheHit
                 )
+            } catch is CancellationError {
+                return nil
             } catch {
                 let elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
                 let failedFields: [String: AutomationLogValue] = [
@@ -1149,7 +1167,7 @@ extension ContentViewModel {
         cachedClipAudioResult: WhisperRecognitionAudioExtractionResult?,
         cachedClipAudioElapsed: TimeInterval,
         proofLogger: WhisperDeviceProofFileEventLogger
-    ) async -> WhisperProgressiveProofSTT2BenchmarkResult {
+    ) async throws -> WhisperProgressiveProofSTT2BenchmarkResult {
         let candidate = WhisperRecognitionSTT2Candidate.fixed
         let benchmarkStarted = ProcessInfo.processInfo.systemUptime
         let resourceStart = Self.whisperProgressiveProofResourceSample()
@@ -1168,7 +1186,15 @@ extension ContentViewModel {
             proofLogger.log(stageEvent, fields: fields)
         }
         do {
-            let prewarmResult = await dedicatedPrewarmTask?.value
+            let prewarmResult = await withTaskCancellationHandler(
+                operation: {
+                    await dedicatedPrewarmTask?.value
+                },
+                onCancel: {
+                    dedicatedPrewarmTask?.cancel()
+                }
+            )
+            try Task.checkCancellation()
             let modelURL: URL
             let downloadElapsed: TimeInterval
             if let prewarmResult {
@@ -1193,6 +1219,7 @@ extension ContentViewModel {
                     candidate.runtimeModelID,
                     downloadBase: modelBaseURL
                 )
+                try Task.checkCancellation()
                 downloadElapsed = max(0, ProcessInfo.processInfo.systemUptime - downloadStarted)
                 logStage(
                     "download_completed",
@@ -1210,6 +1237,7 @@ extension ContentViewModel {
             let prepareStarted = ProcessInfo.processInfo.systemUptime
             logStage("prepare_started")
             let prepare = try await runtime.prepareSmallModel(from: modelURL)
+            try Task.checkCancellation()
             let prepareElapsed = max(0, ProcessInfo.processInfo.systemUptime - prepareStarted)
             logStage(
                 "prepare_completed",
@@ -1261,6 +1289,7 @@ extension ContentViewModel {
             var snapshotCount = 0
             var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
             for try await packet in stream {
+                try Task.checkCancellation()
                 snapshotCount += 1
                 lastPacket = packet
             }
@@ -1323,6 +1352,9 @@ extension ContentViewModel {
             logAutomation("whisper_progressive_proof_stt2_candidate_completed", fields: eventFields)
             proofLogger.log("whisper_progressive_proof_stt2_candidate_completed", fields: eventFields)
             return WhisperProgressiveProofSTT2BenchmarkResult(fields: fields, rows: recognizedRows)
+        } catch is CancellationError {
+            dedicatedPrewarmTask?.cancel()
+            throw CancellationError()
         } catch {
             let elapsed = max(0, ProcessInfo.processInfo.systemUptime - benchmarkStarted)
             let resourceEnd = Self.whisperProgressiveProofResourceSample()
@@ -1409,7 +1441,7 @@ extension ContentViewModel {
     private func performWhisperProgressiveInteractiveProofSample(
         segment: SubtitleSegment,
         packet: WhisperRecognitionProgressiveSnapshotPacket
-    ) async -> WhisperProgressiveProofInteractiveSample {
+    ) async throws -> WhisperProgressiveProofInteractiveSample {
         let intendedEditedText = "\(segment.text) owner edit"
         let intendedEditedTextHash = WhisperProgressiveProofAuditPolicy.textHash(intendedEditedText)
         let intendedEditedTextByteCount = WhisperProgressiveProofAuditPolicy.utf8ByteCount(intendedEditedText)
@@ -1437,6 +1469,12 @@ extension ContentViewModel {
 
         let playbackStarted = ProcessInfo.processInfo.systemUptime
         let playbackWasReady = player != nil
+        var stopsSamplePlaybackOnExit = false
+        defer {
+            if stopsSamplePlaybackOnExit, isPlaying {
+                togglePlayback(preservingSelectionForEditing: true)
+            }
+        }
         var playbackToggleStartCommandElapsed: TimeInterval = 0
         var playbackFrameProgressWaitElapsed: TimeInterval = 0
         let frameBeforePlaybackStart = videoState.currentFrame
@@ -1444,11 +1482,12 @@ extension ContentViewModel {
             FrameTimeQuantizer.seconds(from: $0.currentTime())
         }
         if playbackWasReady {
+            stopsSamplePlaybackOnExit = !isPlaying
             let commandStarted = ProcessInfo.processInfo.systemUptime
             togglePlayback(preservingSelectionForEditing: true)
             playbackToggleStartCommandElapsed = ProcessInfo.processInfo.systemUptime - commandStarted
             let waitStarted = ProcessInfo.processInfo.systemUptime
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try await Task.sleep(nanoseconds: 500_000_000)
             playbackFrameProgressWaitElapsed = ProcessInfo.processInfo.systemUptime - waitStarted
         }
         let playbackActiveAfterStart = isPlaying
@@ -1464,9 +1503,7 @@ extension ContentViewModel {
         let playbackProgressed = playbackFrameDelta > 0 || playbackTimeDelta >= 0.05
         let playbackElapsed = ProcessInfo.processInfo.systemUptime - playbackStarted
         let mainActorHeartbeat = await measureWhisperProgressiveProofMainActorHeartbeat()
-        if isPlaying {
-            togglePlayback(preservingSelectionForEditing: true)
-        }
+        try Task.checkCancellation()
 
         var fields: [String: AutomationLogValue] = [
             "segment_id": .string(segment.id.uuidString),

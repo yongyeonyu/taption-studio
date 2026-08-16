@@ -5,23 +5,35 @@ extension ContentViewModel {
         /// Speech-analysis evidence is project-owned. A new media or project
         /// session must never inherit transcript/provenance state or the cache
         /// identity from the previously open project.
-        func clearSpeechAnalysisProjectState() {
-            speechAnalysisProvenances = []
-            speechTimelineAnalysis = nil
-            waveformVADProjectAssetResolvedCacheKey = nil
+        func beginSpeechAnalysisProjectTransition(
+            reason: String,
+            clearsProgressiveDocumentState: Bool = true
+        ) {
+            // Every accepted document replacement invalidates any browser load
+            // generation still running for the previous selection. The loader
+            // may ignore task cancellation, so its request identity is cleared
+            // before any new project-owned state is published.
+            projectOpenLoadSession.cancel()
+            let hadSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
+                || waveformSpeechRegionSession.deferredStartTask != nil
+                || waveformSpeechRegionCombinedLoadTask != nil
+            waveformSpeechRegionCombinedLoadTask?.cancel()
+            waveformSpeechRegionCombinedLoadTask = nil
+            waveformSpeechRegionSession.cancel(resetRequestID: true)
+            resetWaveformSpeechRegionDisplayProgress()
+            if hadSpeechRegionWork {
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            }
+            cancelWhisperRecognitionForProjectTransition(
+                reason: reason,
+                clearsProgressiveDocumentState: clearsProgressiveDocumentState
+            )
+            clearSpeechAnalysisProjectState()
         }
 
-        /// Replaces only the purposes represented by `values`, preserving VAD
-        /// evidence while a final transcript installs word-boundary evidence
-        /// (and vice versa). Empty input is intentionally a no-op.
-        func registerSpeechAnalysisProvenances(_ values: [SpeechAnalysisProvenance]) {
-            let normalized = SpeechAnalysisProvenance.normalized(values)
-            guard !normalized.isEmpty else { return }
-            let purposes = Set(normalized.map(\.purpose))
-            speechAnalysisProvenances.removeAll { purposes.contains($0.purpose) }
-            speechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
-                speechAnalysisProvenances + normalized
-            )
+        func clearSpeechAnalysisProjectState() {
+            transcriptStore.beginProjectGeneration()
+            waveformVADProjectAssetResolvedCacheKey = nil
         }
 
         func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
@@ -54,8 +66,10 @@ extension ContentViewModel {
                 waveformSpeechRanges = []
                 waveformSpeechRegionLoadState = .idle
                 waveformVADProjectAssetResolvedCacheKey = nil
-                speechAnalysisProvenances.removeAll { $0.purpose == "vad_silence_boundaries" }
-                speechTimelineAnalysis = nil
+                transcriptStore.removeProvenances(
+                    forPurposes: ["vad_silence_boundaries"],
+                    clearingAnalysis: true
+                )
                 resetWaveformSpeechRegionDisplayProgress()
                 logAutomation(
                     "waveform_speech_region_load_failed",
@@ -72,8 +86,10 @@ extension ContentViewModel {
             }
 
             let rawRanges = result.extraction.speechRanges
-            speechTimelineAnalysis = nil
-            registerSpeechAnalysisProvenances([result.extraction.provenance])
+            transcriptStore.registerProvenances(
+                [result.extraction.provenance],
+                clearingAnalysis: true
+            )
             waveformSpeechRanges = snapAndMergeSpeechRanges(from: rawRanges, fps: videoState.normalizedFPS)
             waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
                 ? .empty(requestID: result.requestID, detectorLabel: result.extraction.detectorLabel)

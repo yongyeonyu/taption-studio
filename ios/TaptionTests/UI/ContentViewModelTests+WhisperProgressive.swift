@@ -8,6 +8,136 @@ import Testing
 
 @MainActor
 extension ContentViewModelTests {
+    @Test func projectTransitionCancelsProgressiveProofAndClearsDeferredState() {
+        let model = ContentViewModel(previewMode: false)
+        let packet = makeWhisperProgressiveSnapshotPacket(
+            rows: [
+                WhisperRecognitionDraftRow(
+                    id: UUID(),
+                    start: 0,
+                    end: 1,
+                    text: "old project",
+                    state: .stableDraft,
+                    sourceWindowID: UUID()
+                )
+            ]
+        )
+        let proofTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        let sourceRecognitionTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        let deviceProofTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        let prewarmTask = Task<WhisperKitRecognitionPreparationResult?, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            return nil
+        }
+        let appOwnedDownloadTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.whisperProgressiveProofTask = proofTask
+        model.sourceSubtitleRecognitionRequestID = UUID()
+        model.sourceSubtitleRecognitionTask = sourceRecognitionTask
+        model.whisperDeviceProofTask = deviceProofTask
+        model.whisperModelPrewarmModelID = .smallMultilingual
+        model.whisperModelPrewarmModelPath = "/tmp/old-project-prewarm"
+        model.whisperModelPrewarmTask = prewarmTask
+        model.whisperModelDownloadRequestID = UUID()
+        model.whisperModelDownloadTask = appOwnedDownloadTask
+        model.latestWhisperProgressiveSnapshot = (
+            packet: packet,
+            sourceLabel: ContentViewModel.whisperProgressiveRecognitionSourceLabel
+        )
+        model.pendingWhisperProgressiveSnapshot = (
+            packet: packet,
+            sourceLabel: ContentViewModel.whisperProgressiveRecognitionSourceLabel
+        )
+        model.whisperProgressiveProtectedRanges[UUID()] = RecognitionTimeRange(
+            start: 0,
+            end: 1
+        )
+        model.whisperProgressiveRecognizingSegmentIDs = [UUID()]
+        model.whisperProgressivePlaceholderSegmentIDs = [UUID()]
+        model.whisperLowConfidenceSegmentIDs = [UUID()]
+        model.whisperProgressiveRecognitionDuration = 30
+
+        model.beginSpeechAnalysisProjectTransition(reason: "test_project_open")
+
+        #expect(model.whisperProgressiveProofTask == nil)
+        #expect(proofTask.isCancelled)
+        #expect(model.sourceSubtitleRecognitionRequestID == nil)
+        #expect(model.sourceSubtitleRecognitionTask == nil)
+        #expect(sourceRecognitionTask.isCancelled)
+        #expect(model.whisperDeviceProofTask == nil)
+        #expect(deviceProofTask.isCancelled)
+        #expect(model.whisperModelPrewarmTask == nil)
+        #expect(model.whisperModelPrewarmModelID == nil)
+        #expect(model.whisperModelPrewarmModelPath == nil)
+        #expect(prewarmTask.isCancelled)
+        #expect(model.whisperModelDownloadTask != nil)
+        #expect(!appOwnedDownloadTask.isCancelled)
+        #expect(model.pendingWhisperProgressiveSnapshot == nil)
+        #expect(model.latestWhisperProgressiveSnapshot == nil)
+        #expect(model.whisperProgressiveProtectedRanges.isEmpty)
+        #expect(model.whisperProgressiveRecognizingSegmentIDs.isEmpty)
+        #expect(model.whisperProgressivePlaceholderSegmentIDs.isEmpty)
+        #expect(model.whisperLowConfidenceSegmentIDs.isEmpty)
+        #expect(model.whisperProgressiveRecognitionDuration == nil)
+
+        appOwnedDownloadTask.cancel()
+        model.whisperModelDownloadTask = nil
+        model.whisperModelDownloadRequestID = nil
+    }
+
+    @Test func projectTransitionInvalidatesDelayedWaveformVADResult() {
+        let model = ContentViewModel(previewMode: false)
+        let priorGeneration = model.transcriptStore.snapshot.generation
+        let requestID = model.waveformSpeechRegionSession.beginRequest()
+        let loadTask = Task<WaveformSpeechRegionLoadResult, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            return WaveformSpeechRegionLoadResult(
+                requestID: requestID,
+                extraction: AudioSpeechRegionExtractionResult(
+                    speechRanges: [WaveformSpeechRange(start: 0.2, end: 0.8)],
+                    duration: 1,
+                    detectorLabel: "Delayed VAD",
+                    detectorSource: "test"
+                ),
+                elapsedMilliseconds: 1,
+                isCancelled: false
+            )
+        }
+        model.waveformSpeechRegionSession.replaceLoadTask(loadTask)
+
+        model.beginSpeechAnalysisProjectTransition(reason: "delayed_vad_test")
+        let transitionedSnapshot = model.transcriptStore.snapshot
+
+        #expect(loadTask.isCancelled)
+        #expect(!model.waveformSpeechRegionSession.matches(requestID))
+        #expect(transitionedSnapshot.generation == priorGeneration + 1)
+
+        model.applyWaveformSpeechRegionLoadResult(
+            WaveformSpeechRegionLoadResult(
+                requestID: requestID,
+                extraction: AudioSpeechRegionExtractionResult(
+                    speechRanges: [WaveformSpeechRange(start: 0.2, end: 0.8)],
+                    duration: 1,
+                    detectorLabel: "Delayed VAD",
+                    detectorSource: "test"
+                ),
+                elapsedMilliseconds: 1,
+                isCancelled: false
+            ),
+            filename: "prior-project.mov"
+        )
+
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.transcriptStore.snapshot == transitionedSnapshot)
+    }
+
     @Test func whisperProgressiveSnapshotPublishesStableRowsAndHidesRecognizingRows() {
         var events: [String] = []
         var reviewFields: [[String: AutomationLogValue]] = []
@@ -1834,7 +1964,8 @@ extension ContentViewModelTests {
         #expect(planSource.contains("finalTiming.cutSnappedEdgeCountsByID[segment.id]"))
         #expect(planSource.contains("provenances: speechAnalysisProvenances + finalTiming.boundaryProvenances"))
         #expect(planSource.contains("boundaryDecisions: finalTiming.boundaryDecisions"))
-        #expect(source.contains("if packet.isFinal {\n            speechTimelineAnalysis = plan.speechTimelineAnalysis"))
+        #expect(source.contains("if packet.isFinal {\n            let timelineProvenances"))
+        #expect(source.contains("transcriptStore.replace(\n                analysis: plan.speechTimelineAnalysis"))
         #expect(planSource.contains("let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)"))
         #expect(planSource.contains("let stableDraftRowCount = rowStats.stableDraftRowCount"))
         #expect(planSource.contains("let recognizingDraftRowCount = rowStats.recognizingDraftRowCount"))

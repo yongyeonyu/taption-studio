@@ -43,6 +43,83 @@ extension ContentViewModel {
         whisperUserRecognitionTask = nil
     }
 
+    /// A media/project replacement owns a new caption document generation.
+    /// Invalidate the request before cancelling its tasks so cooperative
+    /// cancellation can never publish into the replacement document.
+    func cancelWhisperRecognitionForProjectTransition(
+        reason: String,
+        clearsProgressiveDocumentState: Bool = true
+    ) {
+        let cancelledRequestID = whisperRecognitionRequestID
+        let hadActiveRecognition = cancelledRequestID != nil
+            || whisperUserRecognitionTask != nil
+            || whisperProgressiveProofTask != nil
+            || whisperDeviceProofTask != nil
+
+        invalidateWhisperRecognitionRequest()
+        cancelSourceSubtitleRecognition()
+        _ = requestCancelWhisperMenuModelPrewarm(
+            reason: "project_transition:\(reason)"
+        )
+        // A user-started model install is app-owned, not document-owned, and
+        // intentionally survives project replacement. Recognition-owned model
+        // downloads run inside `whisperUserRecognitionTask`; their ticker uses
+        // the recognition request ID and is cancelled below.
+        if let cancelledRequestID,
+           whisperModelDownloadProgressRequestID == cancelledRequestID {
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+            whisperModelDownloadProgressRequestID = nil
+        }
+        whisperUserRecognitionTask?.cancel()
+        whisperUserRecognitionTask = nil
+        whisperProgressiveProofTask?.cancel()
+        whisperProgressiveProofTask = nil
+        whisperDeviceProofTask?.cancel()
+        whisperDeviceProofTask = nil
+
+        pendingWhisperProgressiveSnapshot = nil
+        latestWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
+        if clearsProgressiveDocumentState {
+            whisperProgressiveProtectedRanges.removeAll()
+            whisperProgressiveRecognizingSegmentIDs.removeAll()
+            whisperProgressivePlaceholderSegmentIDs.removeAll()
+            whisperLowConfidenceSegmentIDs.removeAll()
+        }
+        whisperProgressiveRecognitionDuration = nil
+        whisperProgressiveRecognitionStartUptime = nil
+        whisperProgressivePlaceholderInstalledUptime = nil
+        whisperProgressiveLatestRuntimeMetricFields = [:]
+        whisperProgressiveLatestVADMetricFields = [:]
+        whisperProgressiveInteractiveEditActiveUntilUptime = nil
+
+        guard hadActiveRecognition else { return }
+        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: reason)
+        ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
+        ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus =
+            whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
+        updateWhisperRecognitionMenuState(
+            phase: .cancelled,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: AppUIStrings.autoCaptionStoppedMessage,
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                stt1: .off,
+                stt2: stt2Status,
+                vad: .on
+            )
+        )
+        logAutomation(
+            "whisper_recognition_cancelled_for_project_transition",
+            fields: [
+                "reason": .string(reason),
+                "request_owned": .bool(cancelledRequestID != nil),
+                "status": .string("cancelled")
+            ]
+        )
+    }
+
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
         // Owner 2026-08-05: the run starts on the engine the menu resolved, so
@@ -81,8 +158,7 @@ extension ContentViewModel {
 
         // A user-started pass owns the runtime; park the background source
         // scheduler (it resumes from persisted coverage on the next trigger).
-        sourceSubtitleRecognitionTask?.cancel()
-        sourceSubtitleRecognitionTask = nil
+        cancelSourceSubtitleRecognition()
 
         let combinedMenuOwnsSequence = combinedAutoCaptionMenuOwnsAutoCaptionStage
         let shouldRunConcurrentCutAnalysis = editorInterfaceSettings.clipAnalysisEnabled
@@ -476,8 +552,7 @@ extension ContentViewModel {
         disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "recognition_stopped")
         // The user's stop applies to background source recognition too; the
         // persisted partial coverage lets a later trigger resume seamlessly.
-        sourceSubtitleRecognitionTask?.cancel()
-        sourceSubtitleRecognitionTask = nil
+        cancelSourceSubtitleRecognition()
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
         let stoppedRequestID = whisperRecognitionRequestID
         invalidateWhisperRecognitionRequest()

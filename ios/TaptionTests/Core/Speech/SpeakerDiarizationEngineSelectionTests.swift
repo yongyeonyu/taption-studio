@@ -78,6 +78,44 @@ struct SpeakerDiarizationEngineSelectionTests {
         )
     }
 
+    /// The runtime catalog, SwiftPM resolution and Xcode declaration must move
+    /// together. Otherwise the UI can report one audited SDK while the app
+    /// links another revision.
+    @Test func fluidAudioDependencyPinMatchesCatalogAndXcodeProject() throws {
+        let neural = try #require(
+            SpeakerDiarizationEngineCatalog.descriptor(for: .fluidAudioPyannoteCommunity1)
+        )
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let resolvedURL = iosRoot
+            .appendingPathComponent("taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+        let resolved = try JSONDecoder().decode(
+            SpeakerDiarizationResolvedPackages.self,
+            from: Data(contentsOf: resolvedURL)
+        )
+        let fluidAudio = try #require(
+            resolved.pins.first(where: { $0.identity == "fluidaudio" })
+        )
+        #expect(fluidAudio.state.version == neural.packageVersion)
+        #expect(fluidAudio.state.revision == neural.packageRevision)
+
+        let project = try String(
+            contentsOf: iosRoot.appendingPathComponent("taption.xcodeproj/project.pbxproj"),
+            encoding: .utf8
+        )
+        let expectedDeclaration = """
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = \(neural.packageVersion);
+			};
+"""
+        #expect(project.contains(expectedDeclaration))
+    }
+
     /// The revision, not `main`, has to be in every download URL, or the pin is
     /// decorative.
     @Test func downloadURLsArePinnedToTheRevision() throws {
@@ -453,4 +491,18 @@ struct SpeakerDiarizationEngineSelectionTests {
         #expect(!fallback.requiresSpeakerDiarizationGroundTruth)
         #endif
     }
+}
+
+private struct SpeakerDiarizationResolvedPackages: Decodable {
+    struct Pin: Decodable {
+        struct State: Decodable {
+            let revision: String
+            let version: String
+        }
+
+        let identity: String
+        let state: State
+    }
+
+    let pins: [Pin]
 }

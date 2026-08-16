@@ -59,6 +59,7 @@ extension ContentViewModel {
     /// is a follow-up gated on the owner's policy decision.
     @discardableResult
     func loadFCPXMLProject(from url: URL) -> Bool {
+        projectOpenLoadSession.cancel()
         let openStartedUptime = ProcessInfo.processInfo.systemUptime
         let projectOpenTraceContext = currentProjectOpenTraceContext()
         scheduleProjectOpenMainActorResponsivenessProbe(

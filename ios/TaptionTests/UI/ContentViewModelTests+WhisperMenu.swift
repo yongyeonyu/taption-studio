@@ -935,13 +935,16 @@ extension ContentViewModelTests {
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 1.5, end: 2.0),
         ]
-        model.speechAnalysisProvenances = [
-            AudioSpeechRegionExtractor.provenance(
-                sensitivitySettings: .default,
-                noiseSuppressionEnabled: false,
-                sourceFPS: 30
-            )
-        ]
+        model.transcriptStore.replace(
+            analysis: nil,
+            provenances: [
+                AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: .default,
+                    noiseSuppressionEnabled: false,
+                    sourceFPS: 30
+                )
+            ]
+        )
         let sharedClipAudioCache = WhisperRecognitionSharedClipAudioCache(
             audioResult: WhisperRecognitionAudioExtractionResult(
                 sourceMediaURL: mediaURL,
@@ -1013,7 +1016,7 @@ extension ContentViewModelTests {
             }
         )
         model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.1, end: 0.2)]
-        model.speechAnalysisProvenances = []
+        model.transcriptStore.clear()
 
         let plan = await model.prepareWhisperRecognitionVADWindowPlan(
             mediaURL: URL(fileURLWithPath: "/tmp/legacy-vad.mov"),
@@ -1078,14 +1081,12 @@ extension ContentViewModelTests {
         let requestID = model.waveformSpeechRegionSession.beginRequest()
         model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.2, end: 0.8)]
         model.waveformVADProjectAssetResolvedCacheKey = "previous-vad"
-        model.speechAnalysisProvenances = [
-            AudioSpeechRegionExtractor.provenance(
-                sensitivitySettings: .default,
-                noiseSuppressionEnabled: false,
-                sourceFPS: 30
-            )
-        ]
-        model.speechTimelineAnalysis = SpeechTimelineAnalysisBuilder.make(
+        let vadProvenance = AudioSpeechRegionExtractor.provenance(
+            sensitivitySettings: .default,
+            noiseSuppressionEnabled: false,
+            sourceFPS: 30
+        )
+        let transcriptAnalysis = SpeechTimelineAnalysisBuilder.make(
             recognitionJobID: UUID(),
             wordTimings: [],
             vadSpeechRanges: [RecognitionTimeRange(start: 0.2, end: 0.8)],
@@ -1094,7 +1095,11 @@ extension ContentViewModelTests {
             canonicalFPS: 30,
             totalCanonicalFrames: 90,
             sourceFrameMaps: [],
-            provenances: model.speechAnalysisProvenances
+            provenances: [vadProvenance]
+        )
+        model.transcriptStore.replace(
+            analysis: transcriptAnalysis,
+            provenances: [vadProvenance]
         )
 
         model.applyWaveformSpeechRegionLoadResult(
@@ -1116,8 +1121,9 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRanges.isEmpty)
         #expect(model.waveformSpeechRegionLoadState == .idle)
         #expect(model.waveformVADProjectAssetResolvedCacheKey == nil)
-        #expect(!model.speechAnalysisProvenances.contains { $0.purpose == "vad_silence_boundaries" })
-        #expect(model.speechTimelineAnalysis == nil)
+        let transcriptSnapshot = model.transcriptStore.snapshot
+        #expect(!transcriptSnapshot.provenances.contains { $0.purpose == "vad_silence_boundaries" })
+        #expect(transcriptSnapshot.analysis == nil)
         #expect(recorder.events.contains { event, fields in
             event == "waveform_speech_region_load_failed"
                 && fields["failure_category"] == .string("vad_detector_failed")

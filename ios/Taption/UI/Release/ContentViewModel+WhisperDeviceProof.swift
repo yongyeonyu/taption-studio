@@ -78,7 +78,7 @@ extension ContentViewModel {
             ]
         )
 
-        Task { [weak self] in
+        whisperDeviceProofTask = Task { [weak self] in
             await self?.performWhisperDeviceProof(
                 request: request,
                 proofLogger: proofLogger
@@ -90,11 +90,13 @@ extension ContentViewModel {
         request: WhisperDeviceProofRunRequest,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
+        defer { whisperDeviceProofTask = nil }
         do {
             let result = try await WhisperDeviceProofRunner().run(
                 request: request,
                 eventLogger: proofLogger
             )
+            try Task.checkCancellation()
             applySpeechAutoCaptionSegments(result.segments, sourceLabel: result.sourceLabel)
             let fields = Self.whisperDeviceProofCompletionFields(
                 result: result,
@@ -102,6 +104,8 @@ extension ContentViewModel {
             )
             logAutomation("whisper_device_proof_completed", fields: fields)
             proofLogger.log("whisper_device_proof_completed", fields: fields)
+        } catch is CancellationError {
+            return
         } catch {
             let fields: [String: AutomationLogValue] = [
                 "error": .string(String(describing: error)),

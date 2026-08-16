@@ -18,6 +18,12 @@ struct TaptionThemeKitBoundaryTests {
         #expect(adapterSource.contains("import TaptionThemeKit"))
         #expect(adapterSource.contains("extension Color"))
         #expect(adapterSource.contains("typealias EditorThemePaletteCatalog"))
+
+        let playheadSource = try Self.source(
+            "Taption/UI/Release/PlayheadVisualColor.swift"
+        )
+        #expect(playheadSource.contains("import TaptionThemeKit"))
+        #expect(playheadSource.contains("EditorThemePaletteCatalog.bundled.itemColor"))
     }
 
     @Test func xcodeLinksThePackageInsteadOfCopyingThemeJSONPerTarget() throws {

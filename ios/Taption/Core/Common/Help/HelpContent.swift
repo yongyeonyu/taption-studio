@@ -395,7 +395,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Speaker recognition offers two engines. The built-in acoustic engine is first-party code and downloads nothing. The optional Neural Speaker Model uses FluidAudio 0.15.5 under the Apache License 2.0 with CoreML speaker-diarization weights by FluidInference under CC BY 4.0, derived from pyannote and WeSpeaker; those weights download only when you choose that engine."
+                    description: "Speaker recognition offers two engines. The built-in acoustic engine is first-party code and downloads nothing. The optional Neural Speaker Model uses FluidAudio 0.15.5 under the Apache License 2.0; its bundled fastcluster code is BSD 2-Clause and VBx code is Apache License 2.0. Its CoreML speaker-diarization weights by FluidInference are CC BY 4.0, derived from pyannote and WeSpeaker, and download only when you choose that engine."
                 ),
                 (
                     imageName: nil,

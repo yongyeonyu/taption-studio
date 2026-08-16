@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechPolicy
 import Testing
 @testable import Taption
 
@@ -51,6 +52,42 @@ struct TaptionSpeechPolicyBoundaryTests {
         #expect(adapter.contains("typealias VoiceInputRecordingQualityMonitor ="))
     }
 
+    @Test func stt2CompatibilitySeamAliasesPackageTruthWithoutDuplicatingDTOs() throws {
+        let adapter = try String(
+            contentsOf: Self.iosRootURL.appendingPathComponent(
+                "Taption/Core/Release/Speech/Whisper/WhisperRecognitionSTT2SelectionPlanner.swift"
+            ),
+            encoding: .utf8
+        )
+        let panel = try String(
+            contentsOf: Self.iosRootURL.appendingPathComponent(
+                "Taption/UI/Release/VoiceInputPanelComponents.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(adapter.contains("import TaptionSpeechPolicy"))
+        #expect(
+            adapter.contains(
+                "typealias WhisperRecognitionSTT2RegionalCatalog = TaptionSpeechPolicy"
+            )
+        )
+        #expect(
+            adapter.contains(
+                "typealias Plan = TaptionSpeechPolicy"
+            )
+        )
+        #expect(
+            adapter.contains(
+                "PackagedWhisperRecognitionSTT2SelectionPlanner.plan("
+            )
+        )
+        #expect(!adapter.contains("struct WhisperRecognitionSTT2RegionalCatalog"))
+        #expect(!adapter.contains("enum CodingKeys"))
+        #expect(!adapter.contains("decodeIfPresent"))
+        #expect(panel.contains("import TaptionSpeechPolicy"))
+    }
+
     @Test func packageManifestAndContractExposeOnlyThePolicyProduct() throws {
         let manifest = try String(
             contentsOf: Self.packageRootURL.appendingPathComponent("Package.swift"),
@@ -67,7 +104,7 @@ struct TaptionSpeechPolicyBoundaryTests {
             !manifest.contains("dependencies: [\"Taption\"]"),
             "The package manifest must not depend on the app target"
         )
-        #expect(contract.contains("01.00.00"))
+        #expect(contract.contains("`\(TaptionSpeechPolicyVersion.current)`"))
         #expect(contract.contains("AVFoundation"))
         #expect(contract.contains("WhisperKit"))
     }

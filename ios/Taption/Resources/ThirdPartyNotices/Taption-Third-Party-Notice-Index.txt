@@ -24,5 +24,11 @@ Media codecs
   opus-BSD-3-Clause.txt
 
 Speaker diarization
-- The shipping Taption speaker-separation engine is first-party code. It does
-  not link a third-party diarization library or download diarization weights.
+- The built-in acoustic engine is first-party code and downloads no model.
+- The optional Neural Speaker Model uses FluidAudio 0.15.5:
+  FluidAudio-Apache-2.0.txt, FluidAudio-fastcluster-BSD-2-Clause.txt,
+  and FluidAudio-VBx-Apache-2.0.txt
+- Its FluidInference speaker-diarization-coreml weights are licensed under
+  CC BY 4.0:
+  FluidInference-Speaker-Diarization-CC-BY-4.0.txt
+- Those weights are downloaded only after the user chooses this engine.

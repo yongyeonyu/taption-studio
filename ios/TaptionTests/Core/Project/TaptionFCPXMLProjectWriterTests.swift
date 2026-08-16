@@ -146,8 +146,8 @@ struct TaptionFCPXMLProjectWriterTests {
             provenances: expectedProvenances,
             boundaryDecisions: [boundaryDecision]
         ))
-        let result = try TaptionFCPXMLProjectWriter().write(
-            to: fcpxmlURL,
+        let snapshot = TaptionFCPXMLProjectSaveSnapshot(
+            destinationURL: fcpxmlURL,
             video: video,
             subtitles: subtitles,
             clips: clips,
@@ -157,6 +157,7 @@ struct TaptionFCPXMLProjectWriterTests {
             speechAnalysisProvenances: expectedProvenances,
             speechTimelineAnalysis: speechTimelineAnalysis
         )
+        let result = try TaptionFCPXMLProjectWriter().write(snapshot: snapshot)
 
         // Canonical FCPXML and all required assets exist with the expected names.
         #expect(fm.fileExists(atPath: result.projectURL.path))
