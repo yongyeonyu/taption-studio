@@ -1,9 +1,133 @@
 import AVFoundation
 import CoreVideo
+import TaptionCoreEngine
 import XCTest
 @testable import Taption
 
 final class NLEMultisourceCompositionBuilderTests: XCTestCase {
+    func testEqualPowerEnvelopeKeepsUnitPowerAcrossTheDissolve() {
+        for step in 0...100 {
+            let fraction = Double(step) / 100
+            let volumes = NLEMultisourceCompositionBuilder.equalPowerVolumes(
+                at: fraction
+            )
+            let power = Double(volumes.left * volumes.left)
+                + Double(volumes.right * volumes.right)
+            XCTAssertEqual(power, 1, accuracy: 0.000_001)
+        }
+        XCTAssertEqual(
+            NLEMultisourceCompositionBuilder.equalPowerVolumes(at: -1).left,
+            1,
+            accuracy: 0.000_001
+        )
+        XCTAssertEqual(
+            NLEMultisourceCompositionBuilder.equalPowerVolumes(at: 2).right,
+            1,
+            accuracy: 0.000_001
+        )
+    }
+
+    func testTransitionFrameRangesStayExactAtSupportedFractionalRates() {
+        for fps in [23.976, 29.97, 30, 60] {
+            let range = NLEMultisourceCompositionBuilder.frameRange(41..<58, fps: fps)
+            XCTAssertEqual(
+                range.duration.seconds,
+                17 / FrameClockSync.normalizeFPS(fps),
+                accuracy: 0.000_000_1
+            )
+        }
+    }
+
+    func testTransitionBuildCreatesABTracksAndExactCrossDissolveRange() async throws {
+        let firstURL = temporaryURL(filename: "transition-dark.mp4")
+        let secondURL = temporaryURL(filename: "transition-bright.mp4")
+        try await makeTinyVideo(
+            at: firstURL,
+            frameCount: 30,
+            constantPixelValue: 24
+        )
+        try await makeTinyVideo(
+            at: secondURL,
+            frameCount: 30,
+            constantPixelValue: 224
+        )
+        let first = mappedClip(
+            id: "transition_left",
+            sourceURL: firstURL,
+            displayName: "transition-dark.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let second = mappedClip(
+            id: "transition_right",
+            sourceURL: secondURL,
+            displayName: "transition-bright.mp4",
+            order: 1,
+            timelineStartFrame: 30,
+            timelineEndFrame: 60,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let transition = NLEClipTransition(
+            leftClipID: first.id,
+            rightClipID: second.id,
+            durationFrames: 10
+        )
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: [first, second],
+            transitions: [transition],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+
+        XCTAssertEqual(product.acceptedTransitions, [transition])
+        let videoTracks = try await product.composition.loadTracks(withMediaType: .video)
+        XCTAssertEqual(videoTracks.count, 2)
+        let compositionDuration = try await product.composition.load(.duration)
+        XCTAssertEqual(
+            compositionDuration.seconds,
+            50.0 / 30.0,
+            accuracy: 0.001
+        )
+        let videoComposition = try XCTUnwrap(product.videoComposition)
+        let overlap = try XCTUnwrap(
+            videoComposition.instructions
+                .compactMap { $0 as? AVMutableVideoCompositionInstruction }
+                .first(where: {
+                $0.layerInstructions.count == 2
+            })
+        )
+        XCTAssertEqual(overlap.timeRange.start.seconds, 20.0 / 30.0, accuracy: 0.001)
+        XCTAssertEqual(overlap.timeRange.duration.seconds, 10.0 / 30.0, accuracy: 0.001)
+
+        let generator = AVAssetImageGenerator(asset: product.composition)
+        generator.videoComposition = videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let firstFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 20, fps: 30)
+        ).image
+        let middleFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 25, fps: 30)
+        ).image
+        let lastFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 29, fps: 30)
+        ).image
+        let firstValue = try averageRGB(firstFrame)
+        let middleValue = try averageRGB(middleFrame)
+        let lastValue = try averageRGB(lastFrame)
+        XCTAssertLessThan(firstValue, middleValue)
+        XCTAssertLessThan(middleValue, lastValue)
+        XCTAssertLessThan(firstValue, 80)
+        XCTAssertGreaterThan(lastValue, 150)
+    }
+
     func testNormalizesSmallAudioClockSkewToExactVideoFrameTimeline() throws {
         let videoDuration = FrameClockSync.cmTime(
             for: 103_849,

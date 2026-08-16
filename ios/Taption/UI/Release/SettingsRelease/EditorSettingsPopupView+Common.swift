@@ -283,7 +283,11 @@ extension EditorSettingsPopupView {
         Button(action: action) {
             Text(title)
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .foregroundStyle(
+                    isProminent
+                        ? editorInterfaceSettings.palette.accentOnPrimary
+                        : editorInterfaceSettings.palette.chromeInk(0.8)
+                )
                 .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
                 .padding(
                     .horizontal,
@@ -291,21 +295,13 @@ extension EditorSettingsPopupView {
                 )
                 .background(
                     isProminent
-                        ? editorInterfaceSettings.palette.badgeBackground
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                         : editorInterfaceSettings.palette.subtleControlFill
                 )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(
+                        isProminent ? 0.16 : 0.14
                     )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)

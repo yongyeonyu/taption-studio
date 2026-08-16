@@ -1110,13 +1110,15 @@ enum SubtitleVideoExportRenderer {
         width: Int,
         height: Int,
         settings: SubtitleStyleSettings,
-        referenceHeight: CGFloat? = nil
+        referenceHeight: CGFloat? = nil,
+        usesFixedPointMetrics: Bool = false
     ) throws -> SubtitleVideoExportOverlayFrame {
         let renderStyle = makeRenderStyle(
             settings: settings.normalized,
             width: width,
             height: height,
-            referenceHeight: referenceHeight
+            referenceHeight: referenceHeight,
+            usesFixedPointMetrics: usesFixedPointMetrics
         )
         var regions: [SubtitleVideoExportAvatarRegion] = []
         let image = try makeFrameImage(
@@ -1246,11 +1248,14 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         width: Int,
         height: Int,
-        referenceHeight: CGFloat? = nil
+        referenceHeight: CGFloat? = nil,
+        usesFixedPointMetrics: Bool = false
     ) -> RenderStyle {
         let normalized = settings.normalized
-        let containerWidth = CGFloat(width)
-        let containerHeight = referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let containerWidth: CGFloat = usesFixedPointMetrics ? 1_280 : CGFloat(width)
+        let containerHeight: CGFloat? = usesFixedPointMetrics
+            ? 720
+            : referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: normalized.fontSize,
             containerWidth: containerWidth,

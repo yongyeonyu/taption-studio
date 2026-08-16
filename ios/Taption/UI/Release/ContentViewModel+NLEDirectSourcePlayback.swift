@@ -27,6 +27,9 @@ extension ContentViewModel {
     func prepareDirectSingleLoadedSourcePlayerForProjectOpen(
         clips: [AISSProjectMappedClip]
     ) -> Bool {
+        guard nleClipTransitions.isEmpty else {
+            return false
+        }
         guard Self.nleTimelineOutputMatchesSingleLoadedSource(clips: clips) else {
             return false
         }

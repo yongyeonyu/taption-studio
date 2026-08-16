@@ -133,6 +133,165 @@
       "zho": "N/A"
     },
     {
+      "variable": "clipReorderTransitionRemovalTitle",
+      "source": "Remove disconnected transitions?",
+      "eng": "Remove disconnected transitions?",
+      "kor": "연결이 끊긴 전환을 제거할까요?",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipReorderTransitionRemovalMessage",
+      "source": "This order disconnects {count} transition(s). Continue and remove them?",
+      "eng": "This order disconnects {count} transition(s). Continue and remove them?",
+      "kor": "이 순서에서는 전환 {count}개의 연결이 끊깁니다. 계속하고 제거할까요?",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipReorderTransitionRemovalConfirmTitle",
+      "source": "Remove and Reorder",
+      "eng": "Remove and Reorder",
+      "kor": "제거하고 순서 변경",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBoundaryHandleTitle",
+      "source": "Edit clip transition",
+      "eng": "Edit clip transition",
+      "kor": "클립 전환 편집",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionEditorTitle",
+      "source": "Clip Transition",
+      "eng": "Clip Transition",
+      "kor": "클립 전환",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionEffectTitle",
+      "source": "Effect",
+      "eng": "Effect",
+      "kor": "효과",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionNoneTitle",
+      "source": "None",
+      "eng": "None",
+      "kor": "없음",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDissolveTitle",
+      "source": "Dissolve",
+      "eng": "Dissolve",
+      "kor": "디졸브",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDurationTitle",
+      "source": "Duration",
+      "eng": "Duration",
+      "kor": "길이",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAdvancedDurationTitle",
+      "source": "Advanced",
+      "eng": "Advanced",
+      "kor": "고급",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionSecondsPlaceholder",
+      "source": "Seconds",
+      "eng": "Seconds",
+      "kor": "초",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionSecondsUnitTitle",
+      "source": "sec",
+      "eng": "sec",
+      "kor": "초",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAboveRecommendedMessage",
+      "source": "Above the recommended 2-second range.",
+      "eng": "Above the recommended 2-second range.",
+      "kor": "권장 범위인 2초를 초과했습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionInsufficientMediaMessage",
+      "source": "The adjacent clips do not have enough frames for this transition.",
+      "eng": "The adjacent clips do not have enough frames for this transition.",
+      "kor": "인접 클립에 이 전환을 적용할 프레임이 부족합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAudioDissolveTitle",
+      "source": "Audio Dissolve",
+      "eng": "Audio Dissolve",
+      "kor": "오디오 디졸브",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAudioUnavailableMessage",
+      "source": "Neither adjacent clip contains audio.",
+      "eng": "Neither adjacent clip contains audio.",
+      "kor": "인접한 두 클립에 오디오가 없습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "unsupportedTransitionImportTitle",
+      "source": "Unsupported transitions replaced",
+      "eng": "Unsupported transitions replaced",
+      "kor": "지원하지 않는 전환을 대체했습니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "unsupportedTransitionImportMessage",
+      "source": "{count} unsupported transition(s) were replaced with hard cuts at {locations}.",
+      "eng": "{count} unsupported transition(s) were replaced with hard cuts at {locations}.",
+      "kor": "지원하지 않는 전환 {count}개를 {locations} 위치에서 하드 컷으로 대체했습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
       "variable": "deleteNLEClipButtonTitle",
       "source": "Delete Clip",
       "eng": "Delete Clip",

@@ -1,5 +1,13 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
+
+nonisolated struct NLEMultisourceCompositionBuildProduct: @unchecked Sendable {
+    let composition: AVMutableComposition
+    let videoComposition: AVMutableVideoComposition?
+    let audioMix: AVMutableAudioMix?
+    let acceptedTransitions: [NLEClipTransition]
+}
 
 nonisolated enum NLEMultisourceCompositionBuilder {
     static func mappedTimelineRange(
@@ -606,5 +614,359 @@ nonisolated enum NLEMultisourceCompositionBuilder {
 
     private static func minTime(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {
         lhs <= rhs ? lhs : rhs
+    }
+}
+
+extension NLEMultisourceCompositionBuilder {
+    nonisolated static func equalPowerVolumes(
+        at fraction: Double
+    ) -> (left: Float, right: Float) {
+        let clamped = min(1, max(0, fraction.isFinite ? fraction : 0))
+        return (
+            Float(cos(.pi * 0.5 * clamped)),
+            Float(sin(.pi * 0.5 * clamped))
+        )
+    }
+
+    /// Transition-aware A/B build. The existing `build` API remains the exact
+    /// hard-cut compatibility path used by older callers and package contracts.
+    nonisolated static func buildProduct(
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition],
+        assetForClip: (AISSProjectMappedClip) async throws -> AVAsset,
+        timelineFPS: Double,
+        isSuperseded: () -> Bool = { Task.isCancelled }
+    ) async throws -> NLEMultisourceCompositionBuildProduct {
+        guard !transitions.isEmpty else {
+            let composition = try await build(
+                clips: clips,
+                assetForClip: assetForClip,
+                timelineFPS: timelineFPS,
+                isSuperseded: isSuperseded
+            )
+            return NLEMultisourceCompositionBuildProduct(
+                composition: composition,
+                videoComposition: nil,
+                audioMix: nil,
+                acceptedTransitions: []
+            )
+        }
+
+        let fps = FrameClockSync.normalizeFPS(timelineFPS)
+        let ordered = clips
+            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard !ordered.isEmpty else { throw BuildError.noBuildableClips }
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: ordered,
+            transitions: transitions
+        )
+        guard !projection.acceptedTransitions.isEmpty else {
+            let composition = try await build(
+                clips: clips,
+                assetForClip: assetForClip,
+                timelineFPS: fps,
+                isSuperseded: isSuperseded
+            )
+            return NLEMultisourceCompositionBuildProduct(
+                composition: composition,
+                videoComposition: nil,
+                audioMix: nil,
+                acceptedTransitions: []
+            )
+        }
+        if isSuperseded() { throw BuildError.superseded }
+
+        let composition = AVMutableComposition()
+        guard let videoA = composition.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ), let videoB = composition.addMutableTrack(
+            withMediaType: .video,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            throw BuildError.missingCompositionVideoTrack
+        }
+        let videoTracks = [videoA, videoB]
+        var audioTracks: [AVMutableCompositionTrack?] = [nil, nil]
+        let projectedByID = Dictionary(
+            uniqueKeysWithValues: projection.clips.map { ($0.clip.id, $0) }
+        )
+        var placed: [String: TransitionPlacedClip] = [:]
+        var renderSize = CGSize.zero
+
+        for (index, clip) in ordered.enumerated() {
+            if isSuperseded() { throw BuildError.superseded }
+            guard let projected = projectedByID[clip.id] else { continue }
+            let lane = index & 1
+            let asset = try await assetForClip(clip)
+            guard let sourceVideoTrack = try await asset.loadTracks(withMediaType: .video).first else {
+                throw BuildError.missingVideoTrack(clip.id)
+            }
+            let sourceRange = sourceTimeRange(for: clip)
+            guard sourceRange.duration > .zero else {
+                throw BuildError.invalidSourceRange(clip.id)
+            }
+            let timelineRange = CMTimeRange(
+                start: FrameClockSync.cmTime(for: projected.timelineStartFrame, fps: fps),
+                end: FrameClockSync.cmTime(for: projected.timelineEndFrame, fps: fps)
+            )
+            guard let mappedRange = mappedTimelineRange(
+                sourceRange: sourceRange,
+                insertedSourceRange: sourceRange,
+                timelineRange: timelineRange
+            ) else {
+                throw BuildError.invalidSourceRange(clip.id)
+            }
+            try videoTracks[lane].insertTimeRange(
+                sourceRange,
+                of: sourceVideoTrack,
+                at: mappedRange.start
+            )
+            videoTracks[lane].scaleTimeRange(
+                CMTimeRange(start: mappedRange.start, duration: sourceRange.duration),
+                toDuration: mappedRange.duration
+            )
+
+            let transform = try await sourceVideoTrack.load(.preferredTransform)
+            let naturalSize = try await sourceVideoTrack.load(.naturalSize)
+            let transformedBounds = CGRect(origin: .zero, size: naturalSize)
+                .applying(transform)
+                .standardized
+            renderSize.width = max(renderSize.width, transformedBounds.width)
+            renderSize.height = max(renderSize.height, transformedBounds.height)
+
+            var hasAudio = false
+            if let sourceAudioTrack = try await asset.loadTracks(withMediaType: .audio).first {
+                if audioTracks[lane] == nil {
+                    audioTracks[lane] = composition.addMutableTrack(
+                        withMediaType: .audio,
+                        preferredTrackID: kCMPersistentTrackID_Invalid
+                    )
+                }
+                if let targetAudioTrack = audioTracks[lane],
+                   let sourceAudioTrackRange = try? await sourceAudioTrack.load(.timeRange),
+                   let mapping = audioTimelineMapping(
+                    requestedSourceRange: sourceRange,
+                    sourceMediaDuration: FrameClockSync.cmTime(
+                        for: clip.sourceMediaFrameCount,
+                        fps: FrameClockSync.normalizeFPS(clip.fps)
+                    ),
+                    audioTrackRange: sourceAudioTrackRange,
+                    timelineRange: timelineRange
+                   ) {
+                    do {
+                        try targetAudioTrack.insertTimeRange(
+                            mapping.sourceRange,
+                            of: sourceAudioTrack,
+                            at: mapping.timelineRange.start
+                        )
+                        targetAudioTrack.scaleTimeRange(
+                            CMTimeRange(
+                                start: mapping.timelineRange.start,
+                                duration: mapping.sourceRange.duration
+                            ),
+                            toDuration: mapping.timelineRange.duration
+                        )
+                        hasAudio = true
+                    } catch {
+                        hasAudio = false
+                    }
+                }
+            }
+            placed[clip.id] = TransitionPlacedClip(
+                clip: clip,
+                projectedStartFrame: projected.timelineStartFrame,
+                projectedEndFrame: projected.timelineEndFrame,
+                lane: lane,
+                transform: transform,
+                hasAudio: hasAudio
+            )
+        }
+
+        let videoComposition = transitionVideoComposition(
+            composition: composition,
+            videoTracks: videoTracks,
+            placed: placed,
+            projection: projection,
+            timelineFPS: fps,
+            renderSize: renderSize
+        )
+        let audioMix = transitionAudioMix(
+            audioTracks: audioTracks,
+            placed: placed,
+            overlaps: projection.overlaps,
+            timelineFPS: fps
+        )
+        return NLEMultisourceCompositionBuildProduct(
+            composition: composition,
+            videoComposition: videoComposition,
+            audioMix: audioMix,
+            acceptedTransitions: projection.acceptedTransitions
+        )
+    }
+
+    private struct TransitionPlacedClip {
+        let clip: AISSProjectMappedClip
+        let projectedStartFrame: Int
+        let projectedEndFrame: Int
+        let lane: Int
+        let transform: CGAffineTransform
+        let hasAudio: Bool
+    }
+
+    private nonisolated static func transitionVideoComposition(
+        composition: AVMutableComposition,
+        videoTracks: [AVMutableCompositionTrack],
+        placed: [String: TransitionPlacedClip],
+        projection: NLEClipTransitionProjection,
+        timelineFPS: Double,
+        renderSize: CGSize
+    ) -> AVMutableVideoComposition {
+        let result = AVMutableVideoComposition()
+        result.frameDuration = FrameClockSync.cmTime(for: 1, fps: timelineFPS)
+        result.renderSize = CGSize(
+            width: max(2, renderSize.width.rounded()),
+            height: max(2, renderSize.height.rounded())
+        )
+        let overlapByPair = Dictionary(
+            uniqueKeysWithValues: projection.overlaps.map { ($0.transition.pair, $0) }
+        )
+        var instructions: [AVVideoCompositionInstructionProtocol] = []
+
+        for projected in projection.clips {
+            guard let current = placed[projected.clip.id] else { continue }
+            let incoming = projection.acceptedTransitions.first {
+                $0.rightClipID == projected.clip.id
+            }.flatMap { overlapByPair[$0.pair] }
+            let outgoing = projection.acceptedTransitions.first {
+                $0.leftClipID == projected.clip.id
+            }.flatMap { overlapByPair[$0.pair] }
+            let soloStart = incoming?.timelineEndFrame ?? current.projectedStartFrame
+            let soloEnd = outgoing?.timelineStartFrame ?? current.projectedEndFrame
+            if soloEnd > soloStart {
+                let instruction = AVMutableVideoCompositionInstruction()
+                instruction.timeRange = frameRange(soloStart..<soloEnd, fps: timelineFPS)
+                let layer = AVMutableVideoCompositionLayerInstruction(
+                    assetTrack: videoTracks[current.lane]
+                )
+                layer.setTransform(current.transform, at: instruction.timeRange.start)
+                layer.setOpacity(1, at: instruction.timeRange.start)
+                instruction.layerInstructions = [layer]
+                instructions.append(instruction)
+            }
+        }
+
+        for overlap in projection.overlaps {
+            guard let left = placed[overlap.transition.leftClipID],
+                  let right = placed[overlap.transition.rightClipID] else { continue }
+            let instruction = AVMutableVideoCompositionInstruction()
+            instruction.timeRange = frameRange(
+                overlap.timelineStartFrame..<overlap.timelineEndFrame,
+                fps: timelineFPS
+            )
+            let leftLayer = AVMutableVideoCompositionLayerInstruction(
+                assetTrack: videoTracks[left.lane]
+            )
+            leftLayer.setTransform(left.transform, at: instruction.timeRange.start)
+            leftLayer.setOpacityRamp(
+                fromStartOpacity: 1,
+                toEndOpacity: 0,
+                timeRange: instruction.timeRange
+            )
+            let rightLayer = AVMutableVideoCompositionLayerInstruction(
+                assetTrack: videoTracks[right.lane]
+            )
+            rightLayer.setTransform(right.transform, at: instruction.timeRange.start)
+            rightLayer.setOpacityRamp(
+                fromStartOpacity: 0,
+                toEndOpacity: 1,
+                timeRange: instruction.timeRange
+            )
+            instruction.layerInstructions = [rightLayer, leftLayer]
+            instructions.append(instruction)
+        }
+        result.instructions = instructions.sorted { $0.timeRange.start < $1.timeRange.start }
+        return result
+    }
+
+    private nonisolated static func transitionAudioMix(
+        audioTracks: [AVMutableCompositionTrack?],
+        placed: [String: TransitionPlacedClip],
+        overlaps: [NLEClipTransitionOverlap],
+        timelineFPS: Double
+    ) -> AVMutableAudioMix? {
+        var parametersByLane: [Int: AVMutableAudioMixInputParameters] = [:]
+        for lane in audioTracks.indices {
+            guard let track = audioTracks[lane] else { continue }
+            parametersByLane[lane] = AVMutableAudioMixInputParameters(track: track)
+        }
+        guard !parametersByLane.isEmpty else { return nil }
+
+        // Reused A/B tracks must return to unity at each newly inserted clip.
+        for item in placed.values where item.hasAudio {
+            parametersByLane[item.lane]?.setVolume(
+                1,
+                at: FrameClockSync.cmTime(for: item.projectedStartFrame, fps: timelineFPS)
+            )
+        }
+        for overlap in overlaps {
+            guard let left = placed[overlap.transition.leftClipID],
+                  let right = placed[overlap.transition.rightClipID] else { continue }
+            let leftParameters = left.hasAudio ? parametersByLane[left.lane] : nil
+            let rightParameters = right.hasAudio ? parametersByLane[right.lane] : nil
+            guard leftParameters != nil || rightParameters != nil else { continue }
+            switch overlap.transition.audioMode {
+            case .none:
+                let start = FrameClockSync.cmTime(
+                    for: overlap.timelineStartFrame,
+                    fps: timelineFPS
+                )
+                let editPoint = FrameClockSync.cmTime(
+                    for: overlap.editPointFrame,
+                    fps: timelineFPS
+                )
+                leftParameters?.setVolume(1, at: start)
+                leftParameters?.setVolume(0, at: editPoint)
+                rightParameters?.setVolume(0, at: start)
+                rightParameters?.setVolume(1, at: editPoint)
+            case .equalPower:
+                let duration = max(1, overlap.durationFrames)
+                for offset in 0..<duration {
+                    let nextOffset = offset + 1
+                    let startFraction = Double(offset) / Double(duration)
+                    let endFraction = Double(nextOffset) / Double(duration)
+                    let range = frameRange(
+                        (overlap.timelineStartFrame + offset)..<(overlap.timelineStartFrame + nextOffset),
+                        fps: timelineFPS
+                    )
+                    let startVolumes = equalPowerVolumes(at: startFraction)
+                    let endVolumes = equalPowerVolumes(at: endFraction)
+                    leftParameters?.setVolumeRamp(
+                        fromStartVolume: startVolumes.left,
+                        toEndVolume: endVolumes.left,
+                        timeRange: range
+                    )
+                    rightParameters?.setVolumeRamp(
+                        fromStartVolume: startVolumes.right,
+                        toEndVolume: endVolumes.right,
+                        timeRange: range
+                    )
+                }
+            }
+        }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = parametersByLane.keys.sorted().compactMap { parametersByLane[$0] }
+        return mix
+    }
+
+    nonisolated static func frameRange(
+        _ frames: Range<Int>,
+        fps: Double
+    ) -> CMTimeRange {
+        CMTimeRange(
+            start: FrameClockSync.cmTime(for: frames.lowerBound, fps: fps),
+            end: FrameClockSync.cmTime(for: frames.upperBound, fps: fps)
+        )
     }
 }

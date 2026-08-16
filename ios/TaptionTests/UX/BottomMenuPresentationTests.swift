@@ -5,6 +5,40 @@ import Testing
 @testable import Taption
 
 struct BottomMenuPresentationTests {
+    @Test func bottomMenuCatalogUsesTemplateVectorsAndSemanticThemeTokens() throws {
+        #expect(
+            BottomMenuIconCatalog.descriptor(for: .exit, isSelected: false)
+                == .system("house")
+        )
+        #expect(
+            BottomMenuIconCatalog.descriptor(for: .exit, isSelected: true)
+                == .system("house.fill")
+        )
+        #expect(
+            BottomMenuIconCatalog.descriptor(for: .openProject, isSelected: false)
+                == .templateAsset("BottomMenuProjectTimeline")
+        )
+        #expect(
+            BottomMenuIconCatalog.descriptor(for: .stt, isSelected: false)
+                == .templateAsset("BottomMenuAutoCaption")
+        )
+
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        #expect(shared.contains(".renderingMode(.template)"))
+        #expect(shared.contains("palette.bottomMenuIconDefault"))
+        #expect(shared.contains("palette.bottomMenuIconSelected"))
+        #expect(shared.contains("palette.bottomMenuIconDisabled"))
+        #expect(shared.contains("palette.bottomMenuIconProgress"))
+
+        for asset in ["BottomMenuProjectTimeline", "BottomMenuAutoCaption"] {
+            let contents = try Self.sourceText(
+                "Taption/Assets.xcassets/\(asset).imageset/Contents.json"
+            )
+            #expect(contents.contains("template-rendering-intent"))
+            #expect(contents.contains("preserves-vector-representation"))
+        }
+    }
+
     @Test func iPadProjectMenuUsesCanvasPopupChromeInsteadOfSystemMenu() throws {
         let padSource = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let projectMenu = try Self.sourceSlice(

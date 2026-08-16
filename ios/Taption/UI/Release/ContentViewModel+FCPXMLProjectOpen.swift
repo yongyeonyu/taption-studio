@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     /// The fully resolved inputs for opening a Taption-authored FCPXML project,
@@ -12,6 +13,8 @@ extension ContentViewModel {
         /// Slow path: freshly parsed subtitles to normalize. Fast path: the final,
         /// overlap-repaired, stable-id subtitles hydrated straight from the sidecar.
         let importedSubtitles: [SubtitleSegment]
+        let clipTransitions: [NLEClipTransition]
+        let unsupportedTransitionLocations: [Int]
         let subtitleSource: String
         let assetState: TaptionFCPXMLProjectAssetState?
         let projectUserSettings: TaptionProjectUserSettingsAsset?
@@ -242,6 +245,7 @@ extension ContentViewModel {
         let authoritativeClipLineage = assetState.map { state in
             state.clips.map {
                 FinalCutProjectImport.ClipSourceLineage(
+                    stableClipID: $0.clipID,
                     sourceInstanceID: $0.sourceInstanceID,
                     sourceMediaFrameCount: $0.sourceMediaFrameCount,
                     sourceURL: $0.sourceURL,
@@ -326,6 +330,8 @@ extension ContentViewModel {
                 fps: fps,
                 clips: reconstructed.clips,
                 importedSubtitles: canonicalSubtitles ?? reconstructed.subtitles,
+                clipTransitions: reconstructed.transitions,
+                unsupportedTransitionLocations: reconstructed.unsupportedTransitionLocations,
                 subtitleSource: subtitleSource,
                 assetState: assetState,
                 projectUserSettings: projectUserSettings,

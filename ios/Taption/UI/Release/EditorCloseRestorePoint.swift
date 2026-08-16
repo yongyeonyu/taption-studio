@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 /// Owner directive: closing the video or closing the subtitles must be
 /// reversible. Both close paths are large, destructive state transitions that
@@ -46,6 +47,7 @@ struct EditorCloseRestorePoint {
         var timelineMarkers: TimelineMarkerStore
         var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
         var nleTimelineClips: [AISSProjectMappedClip]
+        var nleClipTransitions: [NLEClipTransition]
         var selectedNLEClipID: String?
         var nleTimelinePrimaryFPS: Double
         var nleRuntimeAssetByClipID: [String: AVAsset]
@@ -76,6 +78,7 @@ struct EditorCloseRestorePoint {
         var savedSubtitleBaseline: SubtitleSavedChangeBaseline
         var savedSubtitleStyleBaseline: SubtitleStyleSettings
         var savedNLETimelineClips: [AISSProjectMappedClip]
+        var savedNLEClipTransitions: [NLEClipTransition]
         var savedSelectedNLEClipID: String?
         var savedNLETimelinePrimaryFPS: Double
         var savedCutBoundaries: [AISSProjectCutBoundary]

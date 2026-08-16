@@ -137,6 +137,8 @@ final class VideoPlaybackUXController {
         for asset: AVAsset,
         disablePlayer: Bool,
         sourceFPS: Double? = nil,
+        videoComposition: AVVideoComposition? = nil,
+        audioMix: AVAudioMix? = nil,
         onTimeUpdate: @escaping @MainActor (TimeInterval, Bool) -> Void,
         onPlaybackDiagnostic: @escaping (VideoPlaybackDiagnosticEvent) -> Void = { _ in },
         onPlaybackEnded: @escaping () -> Void
@@ -151,7 +153,11 @@ final class VideoPlaybackUXController {
         self.sourceFPS = sourceFPS
         self.onTimeUpdate = onTimeUpdate
         self.onPlaybackDiagnostic = onPlaybackDiagnostic
-        let newPlayer = Self.makeLightweightPlayer(for: asset)
+        let newPlayer = Self.makeLightweightPlayer(
+            for: asset,
+            videoComposition: videoComposition,
+            audioMix: audioMix
+        )
         playerItemRebuildCount += 1
         player = newPlayer
         installObservers(
@@ -1108,8 +1114,14 @@ final class VideoPlaybackUXController {
         }
     }
 
-    private static func makeLightweightPlayer(for asset: AVAsset) -> AVPlayer {
+    private static func makeLightweightPlayer(
+        for asset: AVAsset,
+        videoComposition: AVVideoComposition?,
+        audioMix: AVAudioMix?
+    ) -> AVPlayer {
         let item = AVPlayerItem(asset: asset)
+        item.videoComposition = videoComposition
+        item.audioMix = audioMix
         item.preferredForwardBufferDuration = VideoPreviewPerformancePolicy.preferredForwardBufferDuration
         VideoPreviewPerformancePolicy.applyPreviewTuning(to: item)
         let newPlayer = AVPlayer(playerItem: item)

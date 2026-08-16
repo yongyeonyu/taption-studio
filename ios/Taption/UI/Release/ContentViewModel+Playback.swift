@@ -1706,6 +1706,23 @@ extension ContentViewModel {
 
     @discardableResult
     func applySelectedSubtitleLoopIfNeeded(currentTime: TimeInterval) -> TimeInterval? {
+        if let loopRange = nleClipTransitionPreviewLoopRange,
+           isPlaying,
+           currentTime >= loopRange.upperBound - Self.selectedSubtitleLoopRestartEpsilon {
+            let loopStart = loopRange.lowerBound
+            let cmTime = FrameTimeQuantizer.cmTime(
+                for: loopStart,
+                fps: videoState.normalizedFPS,
+                mode: .nearest
+            )
+            let tolerance = PlaybackSeekPolicy.tolerance(exact: true, fps: videoState.fps)
+            playbackController.seekForLoop(
+                to: cmTime,
+                tolerance: tolerance,
+                cancelsPendingSeeks: true
+            )
+            return loopStart
+        }
         guard isSelectedSubtitleLoopPlaybackActive else { return nil }
 
         guard let segmentID = selectedSubtitleLoopSegmentID,

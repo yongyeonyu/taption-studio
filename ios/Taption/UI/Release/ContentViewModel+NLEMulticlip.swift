@@ -1,15 +1,21 @@
 import Foundation
+import TaptionCoreEngine
 extension ContentViewModel {
     func replaceNLETimeline(
         with clips: [AISSProjectMappedClip],
         selectedClipID: String?,
-        primaryFPS: Double? = nil
+        primaryFPS: Double? = nil,
+        transitions: [NLEClipTransition] = []
     ) {
         if let primaryFPS {
             nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(primaryFPS)
         }
         reconcileNLERuntimeAssets(previousClips: nleTimelineClips, updatedClips: clips)
         nleTimelineClips = clips
+        nleClipTransitions = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: transitions
+        ).acceptedTransitions
         selectedNLEClipID = selectedClipID.flatMap { id in
             clips.contains { $0.id == id } ? id : nil
         } ?? clips.first?.id
@@ -87,6 +93,7 @@ extension ContentViewModel {
 
     func clearNLETimeline() {
         nleTimelineClips = []
+        nleClipTransitions = []
         selectedNLEClipID = nil
         nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         pendingNLETimelineMediaOpen = nil

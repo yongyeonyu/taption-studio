@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionCoreEngine
 
 /// Maps a parsed FCPXML project onto Taption's in-app clip/subtitle model so a
 /// project saved as FCPXML can be reopened in the app (the "load" half of the
@@ -10,6 +11,8 @@ extension FinalCutProjectImport {
     nonisolated struct ReconstructedProject: Equatable, Sendable {
         let clips: [AISSProjectMappedClip]
         let subtitles: [SubtitleSegment]
+        let transitions: [NLEClipTransition]
+        let unsupportedTransitionLocations: [Int]
     }
 
     /// Authoritative per-clip lineage recovered from the Taption project sidecar
@@ -28,6 +31,7 @@ extension FinalCutProjectImport {
     /// trusted. The spine re-sorts clips by timeline start, drops URL-less clips and
     /// collapses the single-clip placeholder, so an index match alone is not proof.
     nonisolated struct ClipSourceLineage: Equatable, Sendable {
+        let stableClipID: String?
         let sourceInstanceID: String?
         let sourceMediaFrameCount: Int?
         let sourceURL: String?
@@ -36,6 +40,7 @@ extension FinalCutProjectImport {
         let duration: TimeInterval
 
         nonisolated init(
+            stableClipID: String? = nil,
             sourceInstanceID: String?,
             sourceMediaFrameCount: Int?,
             sourceURL: String?,
@@ -43,6 +48,7 @@ extension FinalCutProjectImport {
             sourceStart: TimeInterval,
             duration: TimeInterval
         ) {
+            self.stableClipID = stableClipID
             self.sourceInstanceID = sourceInstanceID
             self.sourceMediaFrameCount = sourceMediaFrameCount
             self.sourceURL = sourceURL
@@ -80,6 +86,7 @@ extension FinalCutProjectImport {
             project: project,
             fps: fps
         )
+        let canonicalTimelineStarts = Self.canonicalTimelineStartFrames(project)
 
         // Owner 2026-07-25 ("클립에 해당하는 영상의 끝까지 늘어나게 해줘"): the
         // interoperable spine carries no media length, and a clip whose media
@@ -103,7 +110,8 @@ extension FinalCutProjectImport {
         }
 
         let clips: [AISSProjectMappedClip] = project.clips.enumerated().map { index, clip in
-            let timelineEndFrame = clip.timelineStartFrame + clip.durationFrame
+            let timelineStartFrame = canonicalTimelineStarts[index]
+            let timelineEndFrame = timelineStartFrame + clip.durationFrame
             let sourceEndFrame = clip.sourceStartFrame + clip.durationFrame
             let canonicalSource = project.assetSources[clip.assetRef]
             let sourceURL = canonicalSource.flatMap { URL(string: $0) }
@@ -113,14 +121,14 @@ extension FinalCutProjectImport {
                 mediaFrameCountFloorByAssetRef[clip.assetRef] ?? sourceEndFrame
             )
             return AISSProjectMappedClip(
-                id: "fcpxml_clip_\(index)",
+                id: authoritative?.stableClipID ?? "fcpxml_clip_\(index)",
                 order: index,
                 kind: .video,
                 sourceURL: sourceURL,
                 displayName: clip.name,
-                timelineStartFrame: clip.timelineStartFrame,
+                timelineStartFrame: timelineStartFrame,
                 timelineEndFrame: timelineEndFrame,
-                timelineStart: seconds(clip.timelineStartFrame),
+                timelineStart: seconds(timelineStartFrame),
                 timelineEnd: seconds(timelineEndFrame),
                 sourceFrameCount: clip.durationFrame,
                 sourceDuration: seconds(clip.durationFrame),
@@ -177,7 +185,38 @@ extension FinalCutProjectImport {
             )
         }
 
-        return ReconstructedProject(clips: clips, subtitles: subtitles)
+        let transitions = project.transitions.compactMap { transition -> NLEClipTransition? in
+            guard transition.isSupportedDissolve,
+                  transition.durationFrame > 0,
+                  clips.indices.contains(transition.leftClipIndex),
+                  clips.indices.contains(transition.rightClipIndex) else {
+                return nil
+            }
+            return NLEClipTransition(
+                leftClipID: clips[transition.leftClipIndex].id,
+                rightClipID: clips[transition.rightClipIndex].id,
+                audioMode: transition.hasSupportedAudioCrossfade ? .equalPower : .none,
+                durationFrames: transition.durationFrame
+            )
+        }
+        let unsupportedTransitionLocations = project.transitions.compactMap { transition -> Int? in
+            let hasUnsupportedVideo = !transition.isSupportedDissolve
+            let hasUnsupportedAudio = transition.audioEffectName != nil
+                && !transition.hasSupportedAudioCrossfade
+            guard hasUnsupportedVideo || hasUnsupportedAudio,
+                  project.clips.indices.contains(transition.rightClipIndex) else {
+                return nil
+            }
+            let right = project.clips[transition.rightClipIndex]
+            return right.timelineStartFrame + transition.durationFrame / 2
+        }
+
+        return ReconstructedProject(
+            clips: clips,
+            subtitles: subtitles,
+            transitions: transitions,
+            unsupportedTransitionLocations: unsupportedTransitionLocations
+        )
     }
 
     /// Deterministic per-import-instance lineage token used when the Taption
@@ -225,8 +264,15 @@ extension FinalCutProjectImport {
         fps: Double
     ) -> [ClipSourceLineage]? {
         guard let lineage, lineage.count == project.clips.count else { return nil }
+        let canonicalStarts = canonicalTimelineStartFrames(project)
         for (index, clip) in project.clips.enumerated()
-        where !Self.lineageEntryAligns(lineage[index], with: clip, project: project, fps: fps) {
+        where !Self.lineageEntryAligns(
+            lineage[index],
+            with: clip,
+            canonicalTimelineStartFrame: canonicalStarts[index],
+            project: project,
+            fps: fps
+        ) {
             return nil
         }
         return lineage
@@ -240,6 +286,7 @@ extension FinalCutProjectImport {
     private nonisolated static func lineageEntryAligns(
         _ entry: ClipSourceLineage,
         with clip: ParsedClip,
+        canonicalTimelineStartFrame: Int,
         project: ParsedProject,
         fps: Double
     ) -> Bool {
@@ -255,9 +302,27 @@ extension FinalCutProjectImport {
         }
         // Timeline placement, source in-point and covered length must match the
         // spine frames (the exporter floors offsets/in-points and ceils durations).
-        return Self.frameMatches(entry.timelineStart, clip.timelineStartFrame, fps: fps, mode: .floor)
+        return Self.frameMatches(entry.timelineStart, canonicalTimelineStartFrame, fps: fps, mode: .floor)
             && Self.frameMatches(entry.sourceStart, clip.sourceStartFrame, fps: fps, mode: .floor)
             && Self.frameMatches(entry.duration, clip.durationFrame, fps: fps, mode: .ceil, minimum: 1)
+    }
+
+    private nonisolated static func canonicalTimelineStartFrames(
+        _ project: ParsedProject
+    ) -> [Int] {
+        guard !project.clips.isEmpty else { return [] }
+        var starts = Array(repeating: 0, count: project.clips.count)
+        starts[0] = max(0, project.clips[0].timelineStartFrame)
+        for index in project.clips.indices.dropFirst() {
+            let previous = project.clips[index - 1]
+            let current = project.clips[index]
+            let projectedGap = current.timelineStartFrame
+                - (previous.timelineStartFrame + previous.durationFrame)
+            starts[index] = starts[index - 1]
+                + previous.durationFrame
+                + max(0, projectedGap)
+        }
+        return starts
     }
 
     /// Frame-domain equality with a one-frame tolerance. The sidecar stores the

@@ -22,6 +22,7 @@ struct ContentView: View {
     /// child overlay instead of dismissing the list before editing so Cancel
     /// reliably returns to that list first.
     @State private var pendingChapterMarkerMemo: TimelineMarker?
+    @State private var pendingClipReorderTransitionRemovalCount: Int?
     @State private var adaptivePresentationQualityRevision = 0
     @Environment(\.scenePhase) private var scenePhase
 
@@ -49,6 +50,27 @@ struct ContentView: View {
                 model.cancelNLEClipReorder(from: snapshot)
             }
         }
+        clipReorderModeCoordinator.finish()
+        isClipReorderModeActive = false
+        model.endNLEClipReorderPreviewSession()
+    }
+
+    private func commitNLEClipReorderModeIfPossible() {
+        guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+            clipReorderModeCoordinator.finish()
+            isClipReorderModeActive = false
+            model.endNLEClipReorderPreviewSession()
+            return
+        }
+        guard !clipReorderModeCoordinator.hasDocumentConflict(
+            currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+            timelineRevision: model.nleTimelineClipsRevision,
+            subtitleSourceRevision: model.subtitleSourceRevision
+        ) else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        guard model.confirmNLEClipReorder(from: snapshot) else { return }
         clipReorderModeCoordinator.finish()
         isClipReorderModeActive = false
         model.endNLEClipReorderPreviewSession()
@@ -621,6 +643,63 @@ struct ContentView: View {
                     Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
                 }
                 .alert(
+                    appUILocalization.text(AppUIStrings.clipReorderTransitionRemovalTitle),
+                    isPresented: Binding(
+                        get: { pendingClipReorderTransitionRemovalCount != nil },
+                        set: { if !$0 { pendingClipReorderTransitionRemovalCount = nil } }
+                    )
+                ) {
+                    Button(
+                        appUILocalization.text(AppUIStrings.clipReorderTransitionRemovalConfirmTitle),
+                        role: .destructive
+                    ) {
+                        pendingClipReorderTransitionRemovalCount = nil
+                        commitNLEClipReorderModeIfPossible()
+                    }
+                    Button(
+                        appUILocalization.text(AppUIStrings.deleteNLEClipCancelButtonTitle),
+                        role: .cancel
+                    ) {
+                        pendingClipReorderTransitionRemovalCount = nil
+                        cancelNLEClipReorderModeIfNeeded()
+                    }
+                } message: {
+                    Text(
+                        appUILocalization.text(
+                            AppUIStrings.clipReorderTransitionRemovalMessage,
+                            replacements: [
+                                "{count}": String(
+                                    pendingClipReorderTransitionRemovalCount ?? 0
+                                )
+                            ]
+                        )
+                    )
+                }
+                .alert(
+                    appUILocalization.text(AppUIStrings.unsupportedTransitionImportTitle),
+                    isPresented: Binding(
+                        get: { !model.unsupportedTransitionImportLocations.isEmpty },
+                        set: { if !$0 { model.unsupportedTransitionImportLocations = [] } }
+                    )
+                ) {
+                    Button(appUILocalization.text(AppUIStrings.projectCardRenameConfirmTitle)) {
+                        model.unsupportedTransitionImportLocations = []
+                    }
+                } message: {
+                    let locations = model.unsupportedTransitionImportLocations
+                        .map { "F \($0)" }
+                        .joined(separator: ", ")
+                    Text(
+                        appUILocalization.text(
+                            AppUIStrings.unsupportedTransitionImportMessage,
+                            replacements: [
+                                "{count}": String(model.unsupportedTransitionImportLocations.count),
+                                "{locations}": locations
+                            ]
+                        )
+                    )
+                }
+                .alert(
                     appUILocalization.text(AppUIStrings.projectImportEmptyTitle),
                     isPresented: projectImportErrorPresentedBinding
                 ) {
@@ -684,6 +763,19 @@ struct ContentView: View {
                     }
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertMessage))
+                }
+                .overlay {
+                    if let presentation = model.nleClipTransitionEditPresentation {
+                        ClipTransitionEditorView(
+                            presentation: presentation,
+                            onSetEffect: model.setNLEClipTransitionEffect,
+                            onSetDurationSeconds: model.setNLEClipTransitionDuration,
+                            onSetAudioEnabled: model.setNLEClipTransitionAudioEnabled,
+                            onCancel: model.cancelNLEClipTransitionEdit,
+                            onApply: model.applyNLEClipTransitionEdit
+                        )
+                        .zIndex(1_000)
+                    }
                 }
                 .photosPicker(
                     isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
@@ -1190,6 +1282,7 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: model.nleTimelineClips,
+            nleClipTransitions: model.nleClipTransitions,
             clipReorderModePresentation: isClipReorderModeActive
                 ? clipReorderModeCoordinator.presentation
                 : .idle,
@@ -1210,6 +1303,9 @@ struct ContentView: View {
                         model.beginNLEClipReorderPreviewSession(from: snapshot)
                     }
                 }
+            },
+            onEditNLEClipTransition: { pair in
+                model.beginNLEClipTransitionEdit(pair: pair)
             },
             onSelectNLEClipReorderThumbnail: { clipID in
                 _ = clipReorderModeCoordinator.select(clipID: clipID)
@@ -1255,10 +1351,12 @@ struct ContentView: View {
                     cancelNLEClipReorderModeIfNeeded()
                     return
                 }
-                if model.confirmNLEClipReorder(from: snapshot) {
-                    clipReorderModeCoordinator.finish()
-                    isClipReorderModeActive = false
-                    model.endNLEClipReorderPreviewSession()
+                let invalidatedTransitionCount = model
+                    .invalidatedNLEClipTransitionCount(afterReorderFrom: snapshot)
+                if invalidatedTransitionCount > 0 {
+                    pendingClipReorderTransitionRemovalCount = invalidatedTransitionCount
+                } else {
+                    commitNLEClipReorderModeIfPossible()
                 }
             },
             resolveVideoInfoSourceReferences: { model.videoInfoSourceReferences },

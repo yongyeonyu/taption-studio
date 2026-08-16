@@ -35,6 +35,7 @@ extension ContentViewModel {
         !unsavedSubtitleChanges.isEmpty
             || hasUnsavedSubtitleStyleChanges
             || nleTimelineClips != savedNLETimelineClips
+            || nleClipTransitions != savedNLEClipTransitions
             || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
                 != savedNLETimelinePrimaryFPS
             || hasUnsavedCutBoundaryChanges
@@ -141,6 +142,7 @@ extension ContentViewModel {
                 ),
                 "nle_timeline_changed": .bool(
                     nleTimelineClips != savedNLETimelineClips
+                        || nleClipTransitions != savedNLEClipTransitions
                         || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
                             != savedNLETimelinePrimaryFPS
                 ),
@@ -218,6 +220,7 @@ extension ContentViewModel {
             zoomScale: timelineZoomScale,
             editHistory: subtitleEditHistory,
             nleTimelineClips: nleTimelineClips,
+            nleClipTransitions: nleClipTransitions,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             cutBoundaries: currentProjectCutBoundariesForPersistence(),

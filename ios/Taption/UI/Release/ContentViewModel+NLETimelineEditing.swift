@@ -1,9 +1,11 @@
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     func currentNLETimelineEditSnapshot() -> NLETimelineEditSnapshot {
         NLETimelineEditSnapshot(
             nleTimelineClips: nleTimelineClips,
+            nleClipTransitions: nleClipTransitions,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             waveformSpeechRanges: waveformSpeechRanges
@@ -23,6 +25,7 @@ extension ContentViewModel {
         nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(snapshot.nleTimelinePrimaryFPS)
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: snapshot.nleTimelineClips)
         nleTimelineClips = snapshot.nleTimelineClips
+        nleClipTransitions = snapshot.nleClipTransitions
         selectedNLEClipID = snapshot.selectedNLEClipID
         waveformSpeechRanges = snapshot.waveformSpeechRanges
         resetWaveformSpeechRegionDisplayProgress()
@@ -33,7 +36,10 @@ extension ContentViewModel {
                 rangeCount: snapshot.waveformSpeechRanges.count,
                 detectorLabel: "Reused VAD"
             )
-        let restoredTotalFrames = max(0, snapshot.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0)
+        let restoredTotalFrames = NLEClipTransitionEngineAdapter.projection(
+            clips: snapshot.nleTimelineClips,
+            transitions: snapshot.nleClipTransitions
+        ).totalFrames
         let focusFrame = min(max(0, preservedPlayheadFrame), restoredTotalFrames)
         refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(

@@ -39,6 +39,15 @@ performance improvements do not require a version bump.
   construction, `O(1)` ID lookup and `O(log n)` frame lookup. Duplicate clip
   identifiers fail closed to an empty index rather than returning an ambiguous
   interval or ID winner.
+- `NLEClipTransition`, `NLEClipTransitionPair`,
+  `NLEProjectedTimelineClip`, `NLEClipTransitionOverlap`,
+  `NLEClipTransitionProjection`, `NLEClipTransitionMutation`,
+  `NLETransitionSubtitleSplit` and `NLEClipTransitionPlanner`: stable ordered
+  clip-pair dissolve records, exact frame-domain overlap projection, remaining
+  head/tail budget enforcement, reorder invalidation and non-overlapping
+  subtitle split ranges. Canonical clips remain non-overlapping; media
+  composition, audio ramps, document mutation, undo and persistence remain in
+  app adapters.
 - `NLESingleVideoTrackCommand`, `NLESingleVideoTrackEngine` and their result,
   direction, edge and failure values: fail-closed immutable trim, split, move
   and delete operations for one video track. The app adapter reattaches media

@@ -230,6 +230,9 @@ final class ClipReorderModeCoordinator: ObservableObject {
               snapshot.orderedClipIDs.contains(clipID) else {
             return false
         }
+        guard presentation.activeClipID != clipID else {
+            return true
+        }
         publish(snapshot: snapshot, activeClipID: clipID, draggedClipID: nil)
         return true
     }

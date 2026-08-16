@@ -47,9 +47,10 @@ struct WaveformVADRunPopupView: View {
     /// re-thread the whole recognition surface through its own parameter list.
     let autoCaptionTab: STTRecognitionPopupView
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
-    /// Apply settings without starting (owner: Apply / Start 분리).
-    let onApply: (EditorInterfaceSettings, Bool) -> Void
-    /// Save the whole menu configuration as the environment user default.
+    /// Save project settings without starting, resetting clips or dismissing.
+    let onApply: (EditorInterfaceSettings) -> Void
+    /// Legacy host callback retained for source compatibility. App-level user
+    /// defaults moved out of this project-settings footer.
     let onSaveUserDefault: (EditorInterfaceSettings, Int, Bool) -> Void
     /// Apply settings and start the VAD run.
     let onStart: (EditorInterfaceSettings, Bool) -> Void
@@ -108,7 +109,7 @@ struct WaveformVADRunPopupView: View {
         autoCaptionMenuRunState: AutoCaptionMenuRunState = .idle,
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
-        onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
+        onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
         onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool) -> Void = { _, _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onStartCombinedRun: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
@@ -369,14 +370,8 @@ struct WaveformVADRunPopupView: View {
 
     // MARK: - Combined run bar
 
-    /// 저장 / 적용 / 시작 / 정지 pinned to the bottom of the menu and ACTIVE on every
-    /// tab. 시작 runs the four configured functions as one combined run; the VAD
-    /// tab's drafted settings are applied first, exactly as its own start does.
-    ///
-    /// Owner 2026-08-05 ("적용 버튼을 하단 왼쪽으로 이동하고 누르면 모든 자동자막
-    /// 설정이 적용되게"): 적용 left the VAD tab's own footer for the BOTTOM-LEFT
-    /// of this pinned bar. It is one menu-wide commit now, so it belongs to the
-    /// bar that already owns every tab, opposite the run controls it is not.
+    /// Start/stop stay on the left and project Save stays on the right on every
+    /// tab. Save commits the current menu settings without dismissing the menu.
     private var runControlBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(runPlanStatusText)
@@ -408,45 +403,35 @@ struct WaveformVADRunPopupView: View {
             }
             HStack(spacing: 8) {
                 footerButton(
-                    title: uiText(AppUIStrings.settingsSaveTitle),
-                    accessibilityID: "button.auto_caption_menu.save_user_default",
-                    isProminent: false,
-                    isEnabled: !isAnyRunActive
-                ) {
-                    guard !isAnyRunActive else { return }
-                    onSaveUserDefault(
-                        appliedSettings,
-                        precisionStep,
-                        subtitleAutoSnapEnabled
-                    )
-                }
-                footerButton(
-                    title: uiText(AppUIStrings.commonApplyTitle),
-                    accessibilityID: "button.waveform_vad_run.apply",
-                    isProminent: false,
-                    isEnabled: !isAnyRunActive
-                ) {
-                    guard !isAnyRunActive else { return }
-                    onApply(appliedSettings, hasExistingClipSplits && draftStartFresh)
-                }
-                Spacer(minLength: 0)
-                footerButton(
                     title: uiText(AppUIStrings.autoCaptionStartAllButtonTitle),
                     accessibilityID: "button.auto_caption_menu.start",
                     isProminent: true,
                     isEnabled: canStartCombinedRun
                 ) {
                     guard canStartCombinedRun else { return }
-                    onStartCombinedRun(appliedSettings, hasExistingClipSplits && draftStartFresh)
+                    onStartCombinedRun(
+                        appliedSettings,
+                        hasExistingClipSplits && draftStartFresh
+                    )
                 }
                 footerButton(
-                    title: uiText("Stop"),
+                    title: uiText(AppUIStrings.autoCaptionStopAllButtonTitle),
                     accessibilityID: "button.auto_caption_menu.stop",
                     isProminent: false,
                     isEnabled: isAnyRunActive
                 ) {
                     guard isAnyRunActive else { return }
                     onStopRun()
+                }
+                Spacer(minLength: 0)
+                footerButton(
+                    title: uiText(AppUIStrings.settingsSaveTitle),
+                    accessibilityID: "button.auto_caption_menu.save",
+                    isProminent: true,
+                    isEnabled: !isAnyRunActive
+                ) {
+                    guard !isAnyRunActive else { return }
+                    onApply(appliedSettings)
                 }
             }
         }
@@ -1548,9 +1533,13 @@ struct WaveformVADRunPopupView: View {
         Button(action: action) {
             Text(title)
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
-                // Owner (build 38) button audit: this footer shipped at 34pt
-                // while every other popup action in the app was 36 or 44.
+                .foregroundStyle(
+                    isEnabled
+                        ? (isProminent
+                            ? editorInterfaceSettings.palette.accentOnPrimary
+                            : editorInterfaceSettings.palette.chromeInk(0.8))
+                        : editorInterfaceSettings.palette.mutedText
+                )
                 .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
                 .padding(
                     .horizontal,
@@ -1558,21 +1547,13 @@ struct WaveformVADRunPopupView: View {
                 )
                 .background(
                     isProminent
-                        ? editorInterfaceSettings.palette.badgeBackground
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                         : editorInterfaceSettings.palette.subtleControlFill
                 )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(
+                        isProminent ? 0.16 : 0.14
                     )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)

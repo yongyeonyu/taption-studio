@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     func nleMultisourceExportDisplayName(clipCount: Int) -> String {
@@ -9,7 +10,8 @@ extension ContentViewModel {
 
     nonisolated static func nleMultisourceWaveformCacheKey(
         clips: [AISSProjectMappedClip],
-        timelineFPS: Double
+        timelineFPS: Double,
+        transitions: [NLEClipTransition] = []
     ) -> String {
         let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
         let clipSignature = clips
@@ -27,9 +29,26 @@ extension ContentViewModel {
             .joined(separator: "|")
         return [
             "nle",
-            "v2",
+            "v3",
             "timeline_fps=\(Self.cacheInteger(normalizedTimelineFPS, scale: 1_000))",
-            clipSignature.isEmpty ? "empty" : clipSignature
+            clipSignature.isEmpty ? "empty" : clipSignature,
+            transitions
+                .sorted {
+                    if $0.leftClipID == $1.leftClipID {
+                        return $0.rightClipID < $1.rightClipID
+                    }
+                    return $0.leftClipID < $1.leftClipID
+                }
+                .map {
+                    [
+                        Self.cacheEscaped($0.leftClipID),
+                        Self.cacheEscaped($0.rightClipID),
+                        $0.kind.rawValue,
+                        $0.audioMode.rawValue,
+                        String($0.durationFrames)
+                    ].joined(separator: ":")
+                }
+                .joined(separator: "|")
         ].joined(separator: "|")
     }
 

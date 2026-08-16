@@ -326,6 +326,10 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     }
 }
 
+nonisolated enum PlayheadReadoutVisualContract {
+    static let cornerRadius: CGFloat = 4
+}
+
 // Decoupled Time/Frame Widget (placed on the left of the tail line)
 struct PlayheadTimeFrameWidget: View {
     let timeText: String
@@ -356,7 +360,7 @@ struct PlayheadTimeFrameWidget: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
         .background(settings.palette.surfaceRecessed.opacity(0.92))
-        .cornerRadius(3)
+        .cornerRadius(PlayheadReadoutVisualContract.cornerRadius)
         .contentShape(Rectangle())
         .onTapGesture {
             onTap?()
@@ -404,9 +408,9 @@ struct PlayheadSubtitleWidget: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(settings.palette.surfaceRecessed.opacity(0.92))
-            .cornerRadius(4)
+            .cornerRadius(PlayheadReadoutVisualContract.cornerRadius)
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: PlayheadReadoutVisualContract.cornerRadius)
                     .stroke(settings.palette.border, lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.35), radius: 3, y: 1)

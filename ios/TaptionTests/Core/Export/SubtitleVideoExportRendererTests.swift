@@ -1270,6 +1270,27 @@ struct SubtitleVideoExportRendererTests {
         #expect(Int(naturalSize.width.rounded()) == plan.renderWidth)
         #expect(Int(naturalSize.height.rounded()) == plan.renderHeight)
     }
+
+    @Test func flattenedVideoRendererKeepsVideoAndAudioWithoutRequiringSubtitleCues() async throws {
+        let sourceURL = try #require(
+            Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
+        )
+        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer
+            .prepareAndRenderFlattenedVideo(
+                source: .fileURL(sourceURL),
+                outputFormat: .mp4,
+                fallbackBaseName: "transition-package",
+                fps: 30
+            )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
+        #expect(plan.outputFilename.hasSuffix("_flattened.mp4"))
+        #expect(plan.duration > 7)
+        let outputAsset = AVURLAsset(url: outputURL)
+        #expect(try await outputAsset.loadTracks(withMediaType: .video).count == 1)
+        #expect(try await outputAsset.loadTracks(withMediaType: .audio).count == 1)
+    }
 }
 
 /// Aggregate non-transparent-pixel profile of a rendered overlay bitmap, used to

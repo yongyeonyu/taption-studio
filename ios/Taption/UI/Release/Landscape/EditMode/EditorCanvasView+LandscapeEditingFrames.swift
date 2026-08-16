@@ -471,6 +471,7 @@ extension EditorCanvasView {
                         )
                     },
                     nleTimelineClips: context.nleTimelineClips,
+                    nleClipTransitions: nleClipTransitions,
                     timelineMarkers: context.timelineMarkers,
                     onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
                     onEditTimelineMarkerMemo: { marker in
@@ -496,6 +497,7 @@ extension EditorCanvasView {
                     markerSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
                     selectedNLEClipID: context.selectedNLEClipID,
                     onSelectNLEClip: callbacks.onSelectNLEClip,
+                    onEditNLEClipTransition: onEditNLEClipTransition,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
                     onClipTrimLivePreviewEvent: { event in
                         if case .began = event {

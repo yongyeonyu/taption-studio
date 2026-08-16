@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     /// Installs the fully resolved FCPXML project state — the tail shared by the
@@ -24,11 +25,15 @@ extension ContentViewModel {
         // all matching clip URLs coherent (a same-source split stays one identity).
         let clips = healingStaleApplicationContainerDocumentsClips(plan.clips)
         let assetState = plan.assetState
+        let clipTransitions = assetState?.clipTransitions ?? plan.clipTransitions
         let projectUserSettings = plan.projectUserSettings
         let activeEditorInterfaceSettings = editorInterfaceSettings.normalized
         let projectAutoCaptionFeatureSettings =
             projectUserSettings?.editorInterfaceSettings ?? EditorInterfaceSettings()
-        let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
+        let totalFrames = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: clipTransitions
+        ).totalFrames
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
@@ -78,8 +83,10 @@ extension ContentViewModel {
         replaceNLETimeline(
             with: clips,
             selectedClipID: restoredSelectedClipID,
-            primaryFPS: fps
+            primaryFPS: fps,
+            transitions: clipTransitions
         )
+        unsupportedTransitionImportLocations = plan.unsupportedTransitionLocations
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
             clips: clips,
             cutBoundaries: [],

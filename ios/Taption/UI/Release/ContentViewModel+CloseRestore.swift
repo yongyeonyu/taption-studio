@@ -108,6 +108,7 @@ extension ContentViewModel {
             timelineMarkers: timelineMarkers,
             timelineCutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            nleClipTransitions: nleClipTransitions,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             nleRuntimeAssetByClipID: nleRuntimeAssetByClipID,
@@ -146,6 +147,7 @@ extension ContentViewModel {
             savedSubtitleBaseline: savedSubtitleBaseline,
             savedSubtitleStyleBaseline: savedSubtitleStyleBaseline,
             savedNLETimelineClips: savedNLETimelineClips,
+            savedNLEClipTransitions: savedNLEClipTransitions,
             savedSelectedNLEClipID: savedSelectedNLEClipID,
             savedNLETimelinePrimaryFPS: savedNLETimelinePrimaryFPS,
             savedCutBoundaries: savedCutBoundaries,
@@ -247,6 +249,7 @@ extension ContentViewModel {
         nleRuntimeAssetByClipID = payload.nleRuntimeAssetByClipID
         nleTimelinePrimaryFPS = payload.nleTimelinePrimaryFPS
         nleTimelineClips = payload.nleTimelineClips
+        nleClipTransitions = payload.nleClipTransitions
         selectedNLEClipID = payload.selectedNLEClipID
         videoState = payload.videoState
         // Single store write: the three published proxies would otherwise
@@ -295,6 +298,7 @@ extension ContentViewModel {
         savedSubtitleBaseline = payload.savedSubtitleBaseline
         savedSubtitleStyleBaseline = payload.savedSubtitleStyleBaseline
         savedNLETimelineClips = payload.savedNLETimelineClips
+        savedNLEClipTransitions = payload.savedNLEClipTransitions
         savedSelectedNLEClipID = payload.savedSelectedNLEClipID
         savedNLETimelinePrimaryFPS = payload.savedNLETimelinePrimaryFPS
         savedCutBoundaries = payload.savedCutBoundaries

@@ -16,6 +16,7 @@ extension FinalCutProjectExportClip {
     /// - `sourceEnd - sourceStart` → `duration` (trimmed segment length)
     nonisolated init(mappedClip: AISSProjectMappedClip) {
         self.init(
+            stableClipID: mappedClip.id,
             fileURL: mappedClip.sourceURL,
             displayName: mappedClip.displayName,
             timelineStart: mappedClip.timelineStart,
@@ -100,6 +101,7 @@ extension FinalCutProjectExport {
             return zip(boundaries, boundaries.dropFirst()).map { lower, upper in
                 let relativeStartFrames = lower - startFrame
                 return FinalCutProjectExportClip(
+                    stableClipID: clip.stableClipID.map { "\($0)#\(relativeStartFrames)" },
                     fileURL: clip.fileURL,
                     displayName: clip.displayName,
                     timelineStart: FrameClockSync.time(for: lower, fps: normalizedFPS),

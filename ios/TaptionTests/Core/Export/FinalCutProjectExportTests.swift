@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -608,5 +609,54 @@ struct FinalCutProjectExportTests {
         #expect(xml.contains(#"<asset id="r2""#))
         #expect(!xml.contains(#"id="a1""#))
         #expect(xml.contains(#"<asset-clip ref="r2""#))
+    }
+
+    @Test func multiclipDissolveEmitsStandardTransitionResourcesAndShortensSequence() throws {
+        let video = FinalCutProjectExportVideo(
+            displayName: "transition",
+            duration: 20,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                stableClipID: "clip-a",
+                fileURL: URL(fileURLWithPath: "/m/A.mov"),
+                displayName: "A",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: 10
+            ),
+            FinalCutProjectExportClip(
+                stableClipID: "clip-b",
+                fileURL: URL(fileURLWithPath: "/m/B.mov"),
+                displayName: "B",
+                timelineStart: 10,
+                sourceStart: 0,
+                duration: 10
+            )
+        ]
+        let transition = NLEClipTransition(
+            leftClipID: "clip-a",
+            rightClipID: "clip-b",
+            audioMode: .equalPower,
+            durationFrames: 15
+        )
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 9, end: 10.5, text: "Span")],
+            srtSidecarURL: URL(fileURLWithPath: "/m/transition.srt"),
+            clips: clips,
+            clipTransitions: [transition]
+        )
+
+        #expect(xml.contains(#"<sequence duration="39/2s""#))
+        #expect(xml.contains(#"<asset-clip ref="a2" offset="19/2s" name="B""#))
+        #expect(xml.contains(#"<transition name="Cross Dissolve" offset="19/2s" duration="1/2s">"#))
+        #expect(xml.contains(#"<filter-video ref="r4" name="Cross Dissolve"/>"#))
+        #expect(xml.contains(#"<filter-audio ref="r5" name="Crossfade"/>"#))
+        #expect(xml.components(separatedBy: #"name="Span""#).count - 1 == 2)
     }
 }

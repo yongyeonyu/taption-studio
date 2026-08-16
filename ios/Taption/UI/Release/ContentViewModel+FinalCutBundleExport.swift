@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Photos
+import TaptionCoreEngine
 
 // MARK: - Final Cut Pro bundle export (.fcpxml + Media/ + zip)
 //
@@ -37,6 +38,7 @@ extension ContentViewModel {
         }
 
         let mappedClips = nleTimelineClips
+        let clipTransitions = nleClipTransitions
         let styleSettings = subtitleStyleSettings
         let languageCode = finalCutCaptionLanguageCode
         let videoPhotoIdentifier = selectedPhotoLibraryVideoIdentifier
@@ -52,6 +54,7 @@ extension ContentViewModel {
                     video: video,
                     videoPhotoIdentifier: videoPhotoIdentifier,
                     mappedClips: mappedClips,
+                    clipTransitions: clipTransitions,
                     subtitles: exportSubtitles,
                     styleSettings: styleSettings,
                     captionLanguageCode: languageCode
@@ -103,6 +106,7 @@ extension ContentViewModel {
         video: FinalCutProjectExportVideo,
         videoPhotoIdentifier: String?,
         mappedClips: [AISSProjectMappedClip],
+        clipTransitions: [NLEClipTransition],
         subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings,
         captionLanguageCode: String
@@ -137,6 +141,7 @@ extension ContentViewModel {
             mediaReferenceMode: .relativeToBundleMedia,
             styleSettings: styleSettings,
             clips: plan.clips,
+            clipTransitions: clipTransitions,
             subtitleRepresentation: .caption(format: .itt, languageCode: captionLanguageCode)
         )
         let srt = SRTExport.contents(
@@ -182,11 +187,14 @@ extension ContentViewModel {
             }
             resolved.append(
                 FinalCutProjectExportClip(
+                    stableClipID: clip.id,
                     fileURL: resolvedURL,
                     displayName: clip.displayName,
                     timelineStart: clip.timelineStart,
                     sourceStart: clip.sourceStart,
-                    duration: clip.sourceEnd - clip.sourceStart
+                    duration: clip.sourceEnd - clip.sourceStart,
+                    sourceInstanceID: clip.sourceInstanceID,
+                    sourceMediaFrameCount: clip.sourceMediaFrameCount
                 )
             )
         }

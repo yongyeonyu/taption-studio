@@ -542,7 +542,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX"))
         #expect(source.contains("showsVisual: !usesRetainedVectorBase"))
         #expect(source.contains("if showsVisual {"))
-        #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
+        #expect(source.contains("SubtitleBoundaryArrowShape(edge: glyphEdge)"))
         #expect(source.contains(".accessibilityValue(trimPhase.accessibilityValue)"))
         #expect(source.contains("LongPressGesture("))
         #expect(source.contains("guard lengthenFrameDelta > 0 else { return }"))
@@ -643,7 +643,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(scrubCaptures(trailingEdgeX + handleSize))
     }
 
-    @Test func clipStripInsetsFirstAndFinalTrimHandlesWithoutMovingBoundaryTips() throws {
+    @Test func selectedClipTrimHandlesStayOutsideWithDedicatedEndMargins() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let stripBody = try sourceSlice(
@@ -652,10 +652,9 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private var visibleBlocks:"
         )
 
-        // Endcaps stay inside every SwiftUI/GPU clip. The arrow point remains
-        // on the exact project boundary, and the scrub overlay uses the same
-        // inward 52pt target center as the visible handle.
-        #expect(stripBody.contains(".clipped()"))
+        // Both selected edges use the same exterior geometry. Project ends
+        // deliberately overhang the time content and keep a full 52pt target.
+        #expect(!stripBody.contains(".clipped()"))
         #expect(source.contains("NLEClipTrimEndcapPlacementPolicy.placement("))
         #expect(
             waveformSource.contains(
@@ -686,12 +685,12 @@ struct NLEClipStripTimelineLayoutTests {
             touchTargetSize: handleSize,
             arrowVisibleWidth: arrowWidth
         )
-        #expect(leadingPlacement.touchTargetCenterX == 26)
-        #expect(leadingPlacement.arrowVisualOffsetX == -14)
-        #expect(trailingPlacement.touchTargetCenterX == 998)
-        #expect(trailingPlacement.arrowVisualOffsetX == 14)
-        #expect(interiorPlacement.touchTargetCenterX == 480)
-        #expect(interiorPlacement.arrowVisualOffsetX == 0)
+        #expect(leadingPlacement.touchTargetCenterX == -26)
+        #expect(leadingPlacement.arrowVisualOffsetX == 11)
+        #expect(trailingPlacement.touchTargetCenterX == 1_050)
+        #expect(trailingPlacement.arrowVisualOffsetX == -11)
+        #expect(interiorPlacement.touchTargetCenterX == 454)
+        #expect(interiorPlacement.arrowVisualOffsetX == 11)
 
         let leadingArrowCenter =
             leadingPlacement.touchTargetCenterX
@@ -699,8 +698,8 @@ struct NLEClipStripTimelineLayoutTests {
         let trailingArrowCenter =
             trailingPlacement.touchTargetCenterX
                 + trailingPlacement.arrowVisualOffsetX
-        #expect(leadingArrowCenter - arrowWidth / 2 == 0)
-        #expect(trailingArrowCenter + arrowWidth / 2 == 1_024)
+        #expect(leadingArrowCenter + arrowWidth / 2 == -3)
+        #expect(trailingArrowCenter - arrowWidth / 2 == 1_027)
 
         let leadingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: leadingPlacement.touchTargetCenterX,
@@ -712,10 +711,10 @@ struct NLEClipStripTimelineLayoutTests {
             touchTargetWidth: handleSize,
             canvasSize: CGSize(width: 1_024, height: 160)
         )
-        #expect(leadingColumn.minX == 0)
-        #expect(leadingColumn.maxX == handleSize)
-        #expect(trailingColumn.minX == 1_024 - handleSize)
-        #expect(trailingColumn.maxX == 1_024)
+        #expect(leadingColumn.minX == -handleSize)
+        #expect(leadingColumn.maxX == 0)
+        #expect(trailingColumn.minX == 1_024)
+        #expect(trailingColumn.maxX == 1_024 + handleSize)
         #expect(leadingColumn.height == 160)
         #expect(trailingColumn.height == 160)
     }
@@ -753,9 +752,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         let projectStart = NLEClipTrimArrowHitTestingPolicy.hitRect(
             in: bounds,
-            arrowVisualOffsetX: -14
+            arrowVisualOffsetX: 11
         )
-        #expect(projectStart == CGRect(x: 0, y: 14, width: 24, height: 24))
+        #expect(projectStart == CGRect(x: 25, y: 14, width: 24, height: 24))
 
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
@@ -765,6 +764,32 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains("width: hitWidth"))
         #expect(stripSource.contains("height: trimHandleSurfaceHeight"))
         #expect(waveformSource.contains("height: availableHeight"))
+    }
+
+    @Test func sharedTransitionTapAndExteriorTrimHitRegionsDoNotOverlap() {
+        let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
+        let leftExteriorLocal = NLEClipTrimArrowHitTestingPolicy.hitRect(
+            in: bounds,
+            arrowVisualOffsetX: 11,
+            edge: .leading,
+            protectsSharedTransitionBoundary: true
+        )
+        let rightExteriorLocal = NLEClipTrimArrowHitTestingPolicy.hitRect(
+            in: bounds,
+            arrowVisualOffsetX: -11,
+            edge: .trailing,
+            protectsSharedTransitionBoundary: true
+        )
+        let transitionLocal = NLEClipTransitionBoundaryHitTestingPolicy.hitRect(
+            in: CGRect(x: 0, y: 0, width: 44, height: 44)
+        )
+
+        // Translate each exterior 52pt target to a seam-centred coordinate.
+        let leftGlobal = leftExteriorLocal.offsetBy(dx: -52, dy: 0)
+        let rightGlobal = rightExteriorLocal
+        let transitionGlobal = transitionLocal.offsetBy(dx: -22, dy: 4)
+        #expect(leftGlobal.maxX < transitionGlobal.minX)
+        #expect(rightGlobal.minX > transitionGlobal.maxX)
     }
 
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {

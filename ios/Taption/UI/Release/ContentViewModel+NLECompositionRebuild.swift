@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 /// AVFoundation's mutable composition classes are not `Sendable`, but this
 /// payload has a strict ownership handoff: the detached builder finishes all
@@ -8,6 +9,10 @@ import Foundation
 nonisolated struct NLEMultisourceDetachedBuildProduct: @unchecked Sendable {
     let composition: AVMutableComposition
     let playbackComposition: AVMutableComposition?
+    let videoComposition: AVMutableVideoComposition?
+    let playbackVideoComposition: AVMutableVideoComposition?
+    let audioMix: AVMutableAudioMix?
+    let playbackAudioMix: AVMutableAudioMix?
     let duration: CMTime
     let videoTrackCount: Int
     let videoSegmentCount: Int
@@ -18,6 +23,7 @@ nonisolated struct NLEMultisourceDetachedBuildProduct: @unchecked Sendable {
 /// are read-only inputs during this build and remain retained by the model.
 nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let clips: [AISSProjectMappedClip]
+    let transitions: [NLEClipTransition]
     let runtimeAssets: [String: AVAsset]
     let runtimeSourceURLs: [String: URL]
     let seekPreviewAssetsByClipID: [String: AVAsset]
@@ -40,9 +46,12 @@ extension ContentViewModel {
         let resolvedDefersWaveformUntilPlayerReady =
             defersWaveformUntilPlayerReady || projectOpenTraceContext != nil
         let timelineFPS = nleTimelinePrimaryFPS
+        let playbackTransitions = nleClipTransitionPreviewTransitions
+            ?? nleClipTransitions
         let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
             clips: clips,
-            timelineFPS: timelineFPS
+            timelineFPS: timelineFPS,
+            transitions: playbackTransitions
         )
         // Never read, hash or decode the project waveform bundle on MainActor.
         // A 30-minute asset also builds a multi-level render cache, which made
@@ -280,6 +289,7 @@ extension ContentViewModel {
         )
         let detachedBuildInput = NLEMultisourceDetachedBuildInput(
             clips: clips,
+            transitions: playbackTransitions,
             runtimeAssets: runtimeAssets,
             runtimeSourceURLs: runtimeSourceURLs,
             seekPreviewAssetsByClipID:
@@ -294,8 +304,9 @@ extension ContentViewModel {
                 // forwarded to the detached builder.
                 let detachedBuildTask = Task.detached(priority: .userInitiated) {
                     let compositionBuildStartedAt = ProcessInfo.processInfo.systemUptime
-                    let composition = try await NLEMultisourceCompositionBuilder.build(
+                    let compositionProduct = try await NLEMultisourceCompositionBuilder.buildProduct(
                         clips: detachedBuildInput.clips,
+                        transitions: detachedBuildInput.transitions,
                         assetForClip: { clip in
                             if let asset = detachedBuildInput.runtimeAssets[clip.id] {
                                 return asset
@@ -309,13 +320,14 @@ extension ContentViewModel {
                         },
                         timelineFPS: detachedBuildInput.timelineFPS
                     )
-                    let playbackComposition: AVMutableComposition?
+                    let playbackProduct: NLEMultisourceCompositionBuildProduct?
                     if detachedBuildInput.seekPreviewAssetsByClipID.isEmpty {
-                        playbackComposition = nil
+                        playbackProduct = nil
                     } else {
-                        playbackComposition = try await
-                            NLEMultisourceCompositionBuilder.build(
+                        playbackProduct = try await
+                            NLEMultisourceCompositionBuilder.buildProduct(
                                 clips: detachedBuildInput.clips,
+                                transitions: detachedBuildInput.transitions,
                                 assetForClip: { clip in
                                     if let previewAsset = detachedBuildInput
                                         .seekPreviewAssetsByClipID[clip.id] {
@@ -338,6 +350,7 @@ extension ContentViewModel {
                                 timelineFPS: detachedBuildInput.timelineFPS
                             )
                     }
+                    let composition = compositionProduct.composition
                     let duration = try await composition.load(.duration)
                     let compositionVideoTracks = try await composition.loadTracks(withMediaType: .video)
                     let compositionVideoSegmentCount = compositionVideoTracks.reduce(0) { count, track in
@@ -345,7 +358,11 @@ extension ContentViewModel {
                     }
                     return NLEMultisourceDetachedBuildProduct(
                         composition: composition,
-                        playbackComposition: playbackComposition,
+                        playbackComposition: playbackProduct?.composition,
+                        videoComposition: compositionProduct.videoComposition,
+                        playbackVideoComposition: playbackProduct?.videoComposition,
+                        audioMix: compositionProduct.audioMix,
+                        playbackAudioMix: playbackProduct?.audioMix,
                         duration: duration,
                         videoTrackCount: compositionVideoTracks.count,
                         videoSegmentCount: compositionVideoSegmentCount,
@@ -362,6 +379,10 @@ extension ContentViewModel {
                 let composition = buildProduct.composition
                 let playbackComposition =
                     buildProduct.playbackComposition
+                let playbackVideoComposition = buildProduct.playbackVideoComposition
+                    ?? buildProduct.videoComposition
+                let playbackAudioMix = buildProduct.playbackAudioMix
+                    ?? buildProduct.audioMix
                 let duration = buildProduct.duration
                 let compositionVideoTrackCount = buildProduct.videoTrackCount
                 let compositionVideoSegmentCount = buildProduct.videoSegmentCount
@@ -439,7 +460,11 @@ extension ContentViewModel {
                             ], context: completionProjectOpenTraceContext)
                         )
                     }
-                    self.prepareLoadedMediaPlayer(for: playbackAsset)
+                    self.prepareLoadedMediaPlayer(
+                        for: playbackAsset,
+                        videoComposition: playbackVideoComposition,
+                        audioMix: playbackAudioMix
+                    )
                     if self.nleClipTrimPreviewPendingCompositionGeneration
                             == generation,
                        let previewPlayer = self.nleClipTrimPreviewPlayer,
@@ -467,7 +492,9 @@ extension ContentViewModel {
                             BurnedSubtitleVideoExportRuntimeAsset(
                                 sourceID: exportSourceID,
                                 displayName: exportDisplayName,
-                                asset: composition
+                                asset: composition,
+                                videoComposition: buildProduct.videoComposition,
+                                audioMix: buildProduct.audioMix
                             )
                         ),
                         waveformSourceID: "nle_multisource_composition",

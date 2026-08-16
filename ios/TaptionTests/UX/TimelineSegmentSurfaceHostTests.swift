@@ -1638,6 +1638,7 @@ struct TimelineSegmentSurfaceHostTests {
             fontSize: 9,
             arrowWidth: 36,
             arrowHeight: 24,
+            arrowInset: 3,
             displayScale: 2,
             isPlaying: false,
             suppressedClipID: nil,

@@ -44,6 +44,25 @@ struct SubtitleOverlayPresentationMetricsTests {
         #expect(abs(landscape - portraitSamePixelArea) < 0.001)
     }
 
+    @Test func exportStyleUsesTheShortEdgeAgainstThe720PixelBaseline() {
+        let canvases: [(CGFloat, CGFloat, CGFloat)] = [
+            (1280, 720, 40),
+            (720, 1280, 40),
+            (720, 720, 40),
+            (1920, 1080, 60),
+            (1080, 1920, 60)
+        ]
+
+        for (width, height, expected) in canvases {
+            let actual = SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: 40,
+                containerWidth: width,
+                containerHeight: height
+            )
+            #expect(abs(actual - expected) < 0.001)
+        }
+    }
+
     @Test func verticalOffsetUsesTheFullVideoHeightWithoutPreviewMinimumScale() {
         let previewOffset = SubtitleOverlayPresentationMetrics.verticalOffset(
             baseOffset: 720,

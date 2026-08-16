@@ -4223,17 +4223,14 @@ final class TaptionUITests: XCTestCase {
         settingsButton.tap()
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"]
-        let defaultButton = app.descendants(matching: .any)["button.settings.default"]
-        let loadButton = app.descendants(matching: .any)["button.settings.load_user_default"]
-        let saveButton = app.descendants(matching: .any)["button.settings.save_user_default"]
+        let defaultsMenu = app.descendants(matching: .any)["menu.settings.my_defaults"]
+        let saveButton = app.descendants(matching: .any)["button.settings.save"]
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing settings panel")
-        XCTAssertTrue(defaultButton.waitForExistence(timeout: 3), "Missing settings Default footer button")
-        XCTAssertTrue(loadButton.waitForExistence(timeout: 3), "Missing settings Load footer button")
+        XCTAssertTrue(defaultsMenu.waitForExistence(timeout: 3), "Missing settings My Defaults footer menu")
         XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Missing settings Save footer button")
 
         let basePanelFrame = settingsPanel.frame
-        let baseDefaultFrame = defaultButton.frame
-        let baseLoadFrame = loadButton.frame
+        let baseDefaultsFrame = defaultsMenu.frame
         let baseSaveFrame = saveButton.frame
 
         let categoryChecks: [(buttonID: String, representativeID: String)] = [
@@ -4258,8 +4255,7 @@ final class TaptionUITests: XCTestCase {
             )
 
             assertStableFrame(settingsPanel.frame, basePanelFrame, label: "\(check.buttonID) panel")
-            assertStableFrame(defaultButton.frame, baseDefaultFrame, label: "\(check.buttonID) default footer")
-            assertStableFrame(loadButton.frame, baseLoadFrame, label: "\(check.buttonID) load footer")
+            assertStableFrame(defaultsMenu.frame, baseDefaultsFrame, label: "\(check.buttonID) defaults footer")
             assertStableFrame(saveButton.frame, baseSaveFrame, label: "\(check.buttonID) save footer")
         }
     }
@@ -4607,7 +4603,7 @@ final class TaptionUITests: XCTestCase {
             ? launchAppWithStagedTrackpadFixture(extraEnvironment: settingsEnvironment)
             : launchAppWithLocalFixture(extraEnvironment: settingsEnvironment)
         let settingsPanel = settingsApp.descendants(matching: .any)["panel.settings"].firstMatch
-        let settingsSaveButton = settingsApp.buttons["button.settings.save_user_default"].firstMatch
+        let settingsSaveButton = settingsApp.buttons["button.settings.save"].firstMatch
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing forced landscape settings panel")
         XCTAssertTrue(settingsSaveButton.waitForExistence(timeout: 3), "Missing landscape settings Save button")
         XCTAssertTrue(
@@ -9030,7 +9026,7 @@ final class TaptionUITests: XCTestCase {
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         let vadTab = app.buttons["button.video_analysis.tab.vad"].firstMatch
         let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
-        let applyButton = app.buttons["button.waveform_vad_run.apply"].firstMatch
+        let saveButton = app.buttons["button.auto_caption_menu.save"].firstMatch
         let startButton = app.buttons["button.waveform_vad_run.start"].firstMatch
 
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing merged Auto Caption menu")
@@ -9044,7 +9040,7 @@ final class TaptionUITests: XCTestCase {
             "Missing Auto Caption feature gate"
         )
         vadTab.tap()
-        XCTAssertTrue(applyButton.exists && startButton.exists, "Apply and Start must be separate controls")
+        XCTAssertTrue(saveButton.exists && startButton.exists, "Save and Start must be separate controls")
         XCTAssertTrue(
             app.buttons["toggle.auto_caption_menu.vad"].exists,
             "Missing VAD feature gate"
@@ -9055,9 +9051,9 @@ final class TaptionUITests: XCTestCase {
         )
         attachDeviceScreenshot(name: "kpd069-a1-a2-vad-tab")
 
-        applyButton.tap()
-        XCTAssertTrue(popup.waitForExistence(timeout: 2), "Apply should save settings without starting or dismissing")
-        XCTAssertFalse(app.descendants(matching: .any)["popup.waveform_vad_progress"].exists, "Apply unexpectedly started VAD")
+        saveButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 2), "Save should persist settings without starting or dismissing")
+        XCTAssertFalse(app.descendants(matching: .any)["popup.waveform_vad_progress"].exists, "Save unexpectedly started VAD")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
 

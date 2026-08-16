@@ -135,6 +135,41 @@ A net-new feature is not ready to merge until:
   layout tests, input-callback visibility tests, then physical portrait and
   landscape long-press, drag, cancel, confirm and save/reopen verification.
 
+## Clip transition boundary
+
+- `TaptionCoreEngine/NLE/NLEClipTransition.swift` owns the public ordered clip
+  pair, exact frame duration, dissolve/audio mode, adjacent-transition budget,
+  overlap projection and deterministic frame rounding. It is UI-free and does
+  not mutate a project.
+- `UI/Release/Features/ClipTransition/` owns one transient editor session and
+  its `begin -> preview -> apply/cancel` lifecycle. Draft duration, effect,
+  audio choice and preview-loop range are published synchronously, while the
+  document, Undo and save state change once on Apply.
+- `NLEMultisourceCompositionBuilder.swift` owns the alternating A/B video-track
+  plan, linear opacity ramps and optional equal-power audio mix used by both
+  playback and export. Preview and export must consume the same immutable build
+  product rather than reconstructing transition timing independently.
+- External project formats without native transition storage must render that
+  same immutable A/B build through
+  `BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo`. The video
+  is flattened at the current canvas/export settings while subtitles remain a
+  separate editable track in the external package.
+- `TaptionFCPXMLProjectWriter.swift` owns the optional managed-project sidecar
+  records and standard FCPXML transition interchange. Missing transition data
+  decodes as an empty list. Unsupported imported effects remain hard cuts and
+  are reported at the presentation boundary.
+- `ContentViewModel+NLEClipTransition.swift` composes current clip, subtitle and
+  media snapshots, applies one explicit result transaction and routes rebuilds.
+  It does not own the feature state machine, transition math or persistence
+  schema.
+- A transition belongs to one ordered adjacent clip pair. Reorder separation
+  or reversal removes it only in the final confirmed transaction. Trimming
+  revalidates the affected transition without freeze frames or implicit source
+  extension. Source FPS and frame truth remain exact.
+- Focused proof starts with `NLEClipTransitionTests`, composition-builder and
+  project round-trip tests, ContentViewModel transaction tests, FCPXML
+  import/export tests, then physical preview, trim and reorder verification.
+
 ## Persisted silence-segment editing boundary
 
 - `TaptionCoreEngine/SubtitleEditing/SubtitleSegmentInteractionPolicy.swift`

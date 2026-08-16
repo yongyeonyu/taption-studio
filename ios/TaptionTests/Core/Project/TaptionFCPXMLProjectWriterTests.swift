@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import TaptionSubtitlePolicy
 import Testing
 @testable import Taption
@@ -199,6 +200,72 @@ struct TaptionFCPXMLProjectWriterTests {
             ) == speechTimelineAnalysis
         )
         #expect(speechTimelineAnalysis.boundaryDecisions == [boundaryDecision])
+    }
+
+    @Test func sidecarPreservesStableClipPairTransitionAndDefaultsMissingFieldToEmpty() throws {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("FCPXMLTransition-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: directory) }
+
+        let source = URL(fileURLWithPath: "/tmp/transition-sidecar.mov")
+        let transition = NLEClipTransition(
+            leftClipID: "stable-left",
+            rightClipID: "stable-right",
+            audioMode: .equalPower,
+            durationFrames: 15
+        )
+        let result = try TaptionFCPXMLProjectWriter().write(
+            to: directory.appendingPathComponent("Transition.fcpxml"),
+            video: FinalCutProjectExportVideo(
+                fileURL: source,
+                duration: 4,
+                fps: 30,
+                width: 1920,
+                height: 1080
+            ),
+            subtitles: [],
+            clips: [
+                FinalCutProjectExportClip(
+                    stableClipID: "stable-left",
+                    fileURL: source,
+                    displayName: "Left",
+                    timelineStart: 0,
+                    sourceStart: 0,
+                    duration: 2
+                ),
+                FinalCutProjectExportClip(
+                    stableClipID: "stable-right",
+                    fileURL: source,
+                    displayName: "Right",
+                    timelineStart: 2,
+                    sourceStart: 2,
+                    duration: 2
+                )
+            ],
+            clipTransitions: [transition],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+
+        let loadedState = try TaptionFCPXMLProjectAssetsReader.validatedState(
+            for: result.projectURL
+        )
+        let state = try #require(loadedState)
+        #expect(state.clipTransitions == [transition])
+        #expect(state.clips.map(\.clipID) == ["stable-left", "stable-right"])
+
+        let data = try Data(contentsOf: result.sidecarURL)
+        let jsonObject = try JSONSerialization.jsonObject(with: data)
+        var object = try #require(jsonObject as? [String: Any])
+        object.removeValue(forKey: "clip_transitions")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let legacy = try JSONDecoder().decode(
+            TaptionFCPXMLProjectAssetState.self,
+            from: legacyData
+        )
+        #expect(legacy.clipTransitions.isEmpty)
     }
 
     @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {

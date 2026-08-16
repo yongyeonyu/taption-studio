@@ -9768,6 +9768,7 @@ struct TimelineClipSurfaceLayerConfig: Equatable {
     let fontSize: CGFloat
     let arrowWidth: CGFloat
     let arrowHeight: CGFloat
+    let arrowInset: CGFloat
     let displayScale: CGFloat
     let isPlaying: Bool
     /// The SwiftUI drag layer owns this clip's transient move preview. Hiding
@@ -10113,12 +10114,12 @@ final class TimelineClipSurfaceHostUIView: UIView,
             titleLayer.contentsScale = max(1, config.displayScale)
 
             leadingArrowLayer.path = Self.arrowPath(
-                edge: .start,
+                edge: .end,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
             trailingArrowLayer.path = Self.arrowPath(
-                edge: .end,
+                edge: .start,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
@@ -10198,18 +10199,16 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 leadingArrowLayer.bounds = arrowBounds
                 trailingArrowLayer.bounds = arrowBounds
                 leadingArrowLayer.position = CGPoint(
-                    x: 0,
+                    x: -(config.arrowInset + config.arrowWidth / 2),
                     y: rect.height / 2
                 )
                 trailingArrowLayer.position = CGPoint(
-                    x: rect.width,
+                    x: rect.width + config.arrowInset + config.arrowWidth / 2,
                     y: rect.height / 2
                 )
             }
 
-            let titleInset = showsArrows
-                ? config.arrowWidth / 2 + 5
-                : 5
+            let titleInset: CGFloat = 5
             titleLayer.isHidden = rect.width < 2
             titleLayer.position = CGPoint(x: titleInset, y: 3)
             titleLayer.bounds = CGRect(

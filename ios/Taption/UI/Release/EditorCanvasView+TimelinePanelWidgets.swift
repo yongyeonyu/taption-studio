@@ -60,6 +60,7 @@ extension EditorCanvasView {
                 )
             },
             nleTimelineClips: nleTimelineClips,
+            nleClipTransitions: nleClipTransitions,
             timelineMarkers: timelineMarkers,
             onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
             onEditTimelineMarkerMemo: { marker in
@@ -102,6 +103,7 @@ extension EditorCanvasView {
             selectedNLEClipID: selectedNLEClipID,
             onSelectNLEClip: onSelectNLEClip,
             onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
+            onEditNLEClipTransition: onEditNLEClipTransition,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onClipTrimLivePreviewEvent: { event in
                 if case .began = event {

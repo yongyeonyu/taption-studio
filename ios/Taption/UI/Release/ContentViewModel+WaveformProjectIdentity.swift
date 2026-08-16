@@ -40,7 +40,8 @@ extension ContentViewModel {
         // dropping a valid 160k+ peak surface and forcing another full decode.
         return Self.nleMultisourceWaveformCacheKey(
             clips: nleTimelineClips,
-            timelineFPS: nleTimelinePrimaryFPS
+            timelineFPS: nleTimelinePrimaryFPS,
+            transitions: nleClipTransitions
         )
     }
 }

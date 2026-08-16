@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     /// Opens a LumaFusion project through the same frame-based installation
@@ -34,6 +35,8 @@ extension ContentViewModel {
                     fps: project.fps,
                     clips: project.clips,
                     importedSubtitles: project.subtitles,
+                    clipTransitions: [],
+                    unsupportedTransitionLocations: [],
                     subtitleSource: "lumafusion_runtime_titles",
                     assetState: nil,
                     projectUserSettings: nil,

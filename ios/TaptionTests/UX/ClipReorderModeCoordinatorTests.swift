@@ -1,4 +1,5 @@
 import CoreGraphics
+import Combine
 import Foundation
 import Testing
 @testable import Taption
@@ -53,6 +54,33 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.documentSnapshot == nil)
         #expect(coordinator.expectedTimelineRevision == nil)
         #expect(coordinator.expectedSubtitleSourceRevision == nil)
+    }
+
+    @MainActor
+    @Test func selectingAlreadyActiveClipDoesNotRepublishPresentation() {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_0"
+        ))
+        var publicationCount = 0
+        let cancellable = coordinator.objectWillChange.sink {
+            publicationCount += 1
+        }
+
+        #expect(coordinator.select(clipID: "clip_0"))
+        #expect(publicationCount == 0)
+        #expect(coordinator.select(clipID: "clip_1"))
+        #expect(publicationCount == 1)
+        withExtendedLifetime(cancellable) {}
     }
 
     @MainActor

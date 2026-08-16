@@ -245,28 +245,31 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         )
     }
 
-    // MARK: - 2. 적용 at the bottom-left, committing the whole menu
+    // MARK: - 2. Run controls left, project Save right
 
-    @Test func applyMovedToThePinnedBarBottomLeftAndCommitsEveryTab() throws {
+    @Test func pinnedBarPlacesRunControlsLeftAndSaveRight() throws {
         let menu = try sourceFile(Self.menuPath)
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
             to: "private var configuredRunStages"
         )
-        // Bottom-left: 적용 is the first control of the pinned row and the
-        // spacer that pushes 시작/정지 right comes AFTER it.
-        let applyIndex = try #require(
-            runBar.range(of: "button.waveform_vad_run.apply")?.lowerBound
-        )
-        let spacerIndex = try #require(runBar.range(of: "Spacer(minLength: 0)")?.lowerBound)
         let startIndex = try #require(
             runBar.range(of: "button.auto_caption_menu.start")?.lowerBound
         )
-        #expect(applyIndex < spacerIndex)
-        #expect(spacerIndex < startIndex)
-        #expect(runBar.contains("uiText(AppUIStrings.commonApplyTitle)"))
-        #expect(runBar.contains("onApply(appliedSettings"))
+        let stopIndex = try #require(
+            runBar.range(of: "button.auto_caption_menu.stop")?.lowerBound
+        )
+        let spacerIndex = try #require(runBar.range(of: "Spacer(minLength: 0)")?.lowerBound)
+        let saveIndex = try #require(
+            runBar.range(of: "button.auto_caption_menu.save")?.lowerBound
+        )
+        #expect(startIndex < stopIndex)
+        #expect(stopIndex < spacerIndex)
+        #expect(spacerIndex < saveIndex)
+        #expect(runBar.contains("uiText(AppUIStrings.settingsSaveTitle)"))
+        #expect(runBar.contains("onApply("))
+        #expect(runBar.contains("appliedSettings"))
 
         // It left the VAD tab's own footer, which keeps only its own start.
         let vadFooter = try sourceSlice(
@@ -276,20 +279,19 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         )
         #expect(!vadFooter.contains("button.waveform_vad_run.apply"))
         #expect(vadFooter.contains("button.waveform_vad_run.start"))
-        // Exactly one 적용 control in the whole menu.
-        #expect(countOccurrences(of: "button.waveform_vad_run.apply", in: menu) == 1)
+        #expect(!menu.contains("button.waveform_vad_run.apply"))
 
-        // One press commits the whole menu: the VAD draft lands through the
-        // existing settings path and the model closes the action for every tab.
+        // Save commits the project settings only. It cannot reset clip state;
+        // fresh-timeline behavior belongs to Start.
         let popups = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let applyClosure = try sourceSlice(
             popups,
-            from: "onApply: { settings, startFresh in",
+            from: "onApply: { settings in",
             to: "onStart: { settings, startFresh in"
         )
         #expect(applyClosure.contains("onApplyEditorInterfaceSettings(settings)"))
-        #expect(applyClosure.contains("onResetNLETimelineForFreshVAD()"))
-        #expect(applyClosure.contains("onApplyAutoCaptionMenuSettings(startFresh)"))
+        #expect(!applyClosure.contains("onResetNLETimelineForFreshVAD()"))
+        #expect(applyClosure.contains("onApplyAutoCaptionMenuSettings(false)"))
 
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         #expect(run.contains(
@@ -322,24 +324,23 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         #expect(contentView.contains("model.applyAutoCaptionMenuSettings("))
     }
 
-    /// 적용 commits pending state; it never becomes a second run control.
-    @Test func applyDoesNotStartOrStopAnything() throws {
+    /// Save commits pending state; it never becomes a second run control.
+    @Test func saveDoesNotStartOrStopAnything() throws {
         let menu = try sourceFile(Self.menuPath)
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
             to: "private var configuredRunStages"
         )
-        let applyAction = try sourceSlice(
-            runBar,
-            from: "accessibilityID: \"button.waveform_vad_run.apply\"",
-            to: "Spacer(minLength: 0)"
+        let saveIndex = try #require(
+            runBar.range(of: "button.auto_caption_menu.save")?.lowerBound
         )
-        #expect(!applyAction.contains("onStartCombinedRun("))
-        #expect(!applyAction.contains("onStopRun()"))
-        #expect(!applyAction.contains("onDismiss()"))
+        let saveAction = String(runBar[saveIndex...])
+        #expect(!saveAction.contains("onStartCombinedRun("))
+        #expect(!saveAction.contains("onStopRun()"))
+        #expect(!saveAction.contains("onDismiss()"))
         // A live run owns the configuration, so the commit is gated on it.
-        #expect(applyAction.contains("isEnabled: !isAnyRunActive"))
+        #expect(saveAction.contains("isEnabled: !isAnyRunActive"))
     }
 
     // MARK: - 3. Every tab describes itself in the 컷 분석 plain style
