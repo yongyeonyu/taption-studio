@@ -25,7 +25,7 @@ extension SubtitleStylePopupView {
                 )
             case .shadow:
                 Toggle(uiText(AppUIStrings.subtitleStyleShadowTitle), isOn: $draft.isShadowEnabled)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.taptionStandard)
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                     .accessibilityIdentifier("toggle.subtitle_style.shadow")
                 VStack(alignment: .leading, spacing: 10) {

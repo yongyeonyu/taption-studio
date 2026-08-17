@@ -157,7 +157,7 @@ extension SubtitleStylePopupView {
             uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleCustomFontTitle),
             isOn: style.usesCustomFont
         )
-        .toggleStyle(.switch)
+        .toggleStyle(.taptionStandard)
         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
         .accessibilityIdentifier("toggle.subtitle_style.prefix_style.custom_font")
 
@@ -170,7 +170,7 @@ extension SubtitleStylePopupView {
                 step: 1
             )
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: style.isBold)
-                .toggleStyle(.switch)
+                .toggleStyle(.taptionStandard)
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                 .accessibilityIdentifier("toggle.subtitle_style.prefix_style.bold")
         } else {
@@ -228,7 +228,7 @@ extension SubtitleStylePopupView {
             uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleCustomTextColorTitle),
             isOn: style.usesCustomTextColor
         )
-        .toggleStyle(.switch)
+        .toggleStyle(.taptionStandard)
         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
         .accessibilityIdentifier("toggle.subtitle_style.prefix_style.custom_text_color")
 
@@ -259,7 +259,7 @@ extension SubtitleStylePopupView {
         }
 
         Toggle(uiText(AppUIStrings.subtitleStyleShadowTitle), isOn: style.isShadowEnabled)
-            .toggleStyle(.switch)
+            .toggleStyle(.taptionStandard)
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .accessibilityIdentifier("toggle.subtitle_style.prefix_style.shadow")
 
@@ -290,7 +290,7 @@ extension SubtitleStylePopupView {
             uiText(AppUIStrings.subtitleStyleBackgroundTitle),
             isOn: style.isBackgroundEnabled
         )
-        .toggleStyle(.switch)
+        .toggleStyle(.taptionStandard)
         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
         .accessibilityIdentifier("toggle.subtitle_style.prefix_style.background")
 

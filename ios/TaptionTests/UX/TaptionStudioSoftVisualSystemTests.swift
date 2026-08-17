@@ -23,6 +23,52 @@ struct TaptionStudioSoftVisualSystemTests {
         )
     }
 
+    @Test func everyShippingBooleanControlUsesTheSettingsToggleStandard() throws {
+        #expect(TaptionToggleMetrics.trackWidth == 44)
+        #expect(TaptionToggleMetrics.trackHeight == 24)
+        #expect(TaptionToggleMetrics.thumbDiameter == 18)
+        #expect(TaptionToggleMetrics.thumbOffset(isOn: true) == 9)
+        #expect(TaptionToggleMetrics.thumbOffset(isOn: false) == -9)
+        #expect(TaptionToggleMetrics.disabledOpacity == 0.40)
+
+        let metricsSource = try source("Taption/UI/Common/TaptionControlMetrics.swift")
+        #expect(metricsSource.contains("struct TaptionStandardToggleSwitch: View"))
+        #expect(metricsSource.contains("struct TaptionStandardToggleStyle: ToggleStyle"))
+        #expect(metricsSource.contains("palette.accentPrimaryStrongFill"))
+        #expect(metricsSource.contains("palette.subtleControlFill"))
+        #expect(metricsSource.contains("palette.accentOnPrimary.opacity(0.94)"))
+        #expect(metricsSource.contains("palette.primaryText"))
+
+        let contentView = try source("Taption/ContentView.swift")
+        #expect(contentView.contains(".toggleStyle(.taptionStandard)"))
+
+        for path in [
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift",
+            "Taption/UI/Release/WaveformVADRunPopupView.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        ] {
+            let ownerSource = try source(path)
+            #expect(
+                ownerSource.contains("TaptionStandardToggleSwitch(isOn:"),
+                "Manual toggle owner does not use the shared switch: \(path)"
+            )
+        }
+
+        let uiRoot = Self.iosRoot.appendingPathComponent("Taption/UI")
+        let enumerator = FileManager.default.enumerator(
+            at: uiRoot,
+            includingPropertiesForKeys: nil
+        )
+        while let url = enumerator?.nextObject() as? URL {
+            guard url.pathExtension == "swift" else { continue }
+            let fileSource = try String(contentsOf: url, encoding: .utf8)
+            #expect(
+                !fileSource.contains(".toggleStyle(.switch)"),
+                "A shipping toggle bypasses the app standard: \(url.lastPathComponent)"
+            )
+        }
+    }
+
     @Test func appOwnedPopupPanelsShareTheMainScreenCardChrome() throws {
         let metricsSource = try source(
             "Taption/UI/Common/TaptionControlMetrics.swift"

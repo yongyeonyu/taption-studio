@@ -24,6 +24,7 @@ struct WordCorrectionNoteEditorView: View {
                         set: model.setAutoApplyAfterRecognition
                     )
                 )
+                .toggleStyle(.taptionStandard)
                 .accessibilityIdentifier("toggle.word_correction.auto_apply")
                 Text(appUILocalization.text("This changes subtitle text only after recognition completes. Timing and frame boundaries are never changed."))
                     .font(.footnote)
@@ -79,7 +80,9 @@ struct WordCorrectionNoteEditorView: View {
                         Toggle("", isOn: Binding(
                             get: { rule.enabled },
                             set: { model.setEnabled($0, ruleID: rule.id) }
-                        )).labelsHidden()
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.taptionStandard)
                     }
                 }
                 .onDelete(perform: model.deleteRules)

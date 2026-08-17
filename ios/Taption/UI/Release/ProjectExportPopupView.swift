@@ -46,7 +46,7 @@ struct ProjectExportPopupView: View {
                 )
 
                 Toggle(text(AppUIStrings.projectExportIncludeVideo), isOn: $includeVideo)
-                    .tint(editorInterfaceSettings.palette.accentPrimary)
+                    .toggleStyle(.taptionStandard)
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .accessibilityIdentifier("toggle.project_export.include_video")
 

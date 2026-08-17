@@ -12,7 +12,7 @@ extension SubtitleStylePopupView {
                     .disabled(!draft.isBackgroundEnabled)
                 Toggle("", isOn: $draft.isBackgroundEnabled)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(.taptionStandard)
                     .accessibilityLabel(uiText(AppUIStrings.subtitleStyleBackgroundTitle))
                     .accessibilityIdentifier("toggle.subtitle_style.background")
             }

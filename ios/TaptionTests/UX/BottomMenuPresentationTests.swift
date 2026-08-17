@@ -56,6 +56,20 @@ struct BottomMenuPresentationTests {
         #expect(!autoCaptionSVG.contains(#"stroke-width="2""#))
     }
 
+    @Test func splitThemeBottomMenuTokensResolveAgainstTheLowerControlSurface() throws {
+        let palette = try Self.sourceText("Taption/UX/Common/EditorChromePalette.swift")
+        #expect(palette.contains("? controlIslandPrimaryText.opacity(0.72)"))
+        #expect(palette.contains("hasSplitControlAppearance ? controlAccentA"))
+        #expect(palette.contains("hasSplitControlAppearance ? controlIslandMutedText"))
+        #expect(palette.contains("onLightSurface: usesLightControlAppearance"))
+
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        #expect(shared.contains("palette.bottomMenuIconProgress"))
+        #expect(!shared.contains(
+            ") ? editorInterfaceSettings.palette.accentPrimary : nil"
+        ))
+    }
+
     @Test func bottomMenuIconStylePreservesInteractionContract() throws {
         let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
         let iconGlyph = try Self.sourceSlice(

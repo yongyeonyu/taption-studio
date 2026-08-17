@@ -1312,23 +1312,10 @@ struct WaveformVADRunPopupView: View {
             Button {
                 onSetSpeakerLearningEnabled(!isSpeakerLearningEnabled)
             } label: {
-                ZStack {
-                    Capsule()
-                        .fill(isSpeakerLearningEnabled
-                            ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                            : editorInterfaceSettings.palette.subtleControlFill)
-                        .frame(width: 44, height: 24)
-                    Circle()
-                        .fill(isSpeakerLearningEnabled
-                            ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
-                            : editorInterfaceSettings.palette.primaryText)
-                        .frame(width: 18, height: 18)
-                        .offset(x: isSpeakerLearningEnabled ? 9 : -9)
-                }
+                TaptionStandardToggleSwitch(isOn: isSpeakerLearningEnabled)
             }
             .buttonStyle(.plain)
             .disabled(!isSpeakerRecognitionEnabled)
-            .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(uiText(AppUIStrings.settingsSpeakerLearningTitle))
             .accessibilityHint(uiText(AppUIStrings.settingsSpeakerLearningDetail))
@@ -1435,19 +1422,7 @@ struct WaveformVADRunPopupView: View {
             .layoutPriority(1)
             Spacer(minLength: 8)
             Button(action: action) {
-                ZStack {
-                    Capsule()
-                        .fill(isOn
-                            ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                            : editorInterfaceSettings.palette.subtleControlFill)
-                        .frame(width: 44, height: 24)
-                    Circle()
-                        .fill(isOn
-                            ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
-                            : editorInterfaceSettings.palette.primaryText)
-                        .frame(width: 18, height: 18)
-                        .offset(x: isOn ? 9 : -9)
-                }
+                TaptionStandardToggleSwitch(isOn: isOn)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)

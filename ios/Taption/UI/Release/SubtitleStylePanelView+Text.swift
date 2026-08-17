@@ -17,7 +17,7 @@ extension SubtitleStylePopupView {
                 step: 5
             )
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: $draft.isBold)
-                .toggleStyle(.switch)
+                .toggleStyle(.taptionStandard)
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             colorSelector(
                 title: uiText(AppUIStrings.subtitleStyleTextColorTitle),

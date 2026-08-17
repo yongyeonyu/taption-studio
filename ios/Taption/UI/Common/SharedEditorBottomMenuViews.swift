@@ -726,7 +726,7 @@ struct STTRecognitionMenuButton: View {
         return clipAnalysisProgress
     }
 
-    private var progressTint: Color { editorInterfaceSettings.palette.accentPrimary }
+    private var progressTint: Color { editorInterfaceSettings.palette.bottomMenuIconProgress }
 
     var body: some View {
         Button {
@@ -753,7 +753,7 @@ struct STTRecognitionMenuButton: View {
                 progressTint: progressTint,
                 reservesProgressSlot: showsInlineProgress,
                 showsActivityDot: isRecognizing && !showsInlineProgress,
-                activityDotColor: editorInterfaceSettings.palette.accentPrimary
+                activityDotColor: editorInterfaceSettings.palette.bottomMenuIconProgress
             )
         }
         .buttonStyle(
@@ -773,7 +773,7 @@ struct STTRecognitionMenuButton: View {
             BottomMenuProgressPresentation.usesSolidSTTActivityTint(
                 isRecognizing: isRecognizing,
                 showsInlineProgress: showsInlineProgress
-            ) ? editorInterfaceSettings.palette.accentPrimary : nil
+            ) ? editorInterfaceSettings.palette.bottomMenuIconProgress : nil
         )
         .accessibilityLabel(sttMenuTitle)
         .accessibilityValue(accessibilityValue)
@@ -1029,7 +1029,7 @@ struct STTRecognitionPopupView: View {
             )
             .accessibilityIdentifier("toggle.stt_popup.align_cuts_and_gaps")
         }
-        .toggleStyle(.switch)
+        .toggleStyle(.taptionStandard)
         .font(.system(
             size: TaptionTypographyMetrics.bodyFontSize,
             weight: .regular
@@ -1061,7 +1061,7 @@ struct STTRecognitionPopupView: View {
             )
             .accessibilityIdentifier("toggle.stt_popup.full_stt2_comparison")
         }
-        .toggleStyle(.switch)
+        .toggleStyle(.taptionStandard)
         .font(.system(
             size: TaptionTypographyMetrics.bodyFontSize,
             weight: .regular
@@ -1348,36 +1348,18 @@ struct AutoCaptionFeatureToggle: View {
     let accessibilityID: String
     let action: () -> Void
 
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Button(action: action) {
-            Text(appUILocalization.text(isOn ? "On" : "Off"))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(
-                    isOn
-                        ? editorInterfaceSettings.palette.accentOnPrimary
-                        : editorInterfaceSettings.palette.primaryText
-                )
-                .frame(width: 58, height: 30)
-                .background(
-                    isOn
-                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : editorInterfaceSettings.palette.subtleControlFill
-                )
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule().stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-                )
+            TaptionStandardToggleSwitch(isOn: isOn)
         }
         .buttonStyle(.plain)
-        .taptionButtonFamilyHitTarget(.compactStep)
+        .taptionButtonFamilyLayoutNeutralHitTarget(
+            .compactStep,
+            visibleHeight: TaptionToggleMetrics.trackHeight
+        )
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.55)
         .accessibilityLabel(title)
         .accessibilityValue(appUILocalization.text(isOn ? "On" : "Off"))
         .accessibilityIdentifier(accessibilityID)

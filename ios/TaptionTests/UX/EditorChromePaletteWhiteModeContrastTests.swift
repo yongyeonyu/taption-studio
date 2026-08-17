@@ -664,6 +664,68 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
+    @Test func everySplitThemeBottomMenuIconFollowsItsActualLowerSurface() {
+        let expectedDarkLower: [EditorAccentTheme] = [
+            .auroraContrast,
+            .fluorescentSplit,
+            .neonSplit,
+            .pastelSkySplit
+        ]
+        #expect(
+            EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance)
+                == expectedDarkLower
+        )
+
+        for theme in EditorAccentTheme.splitThemes {
+            let palette = Self.palette(theme)
+            let background = palette.bottomMenuBackground
+            let defaultIcon = ContrastMath.composite(
+                palette.bottomMenuIconDefault,
+                over: background
+            )
+            let backgroundLuminance = ContrastMath.relativeLuminance(background)
+            let iconLuminance = ContrastMath.relativeLuminance(defaultIcon)
+
+            if theme.usesDarkTouchWidgetAppearance {
+                #expect(
+                    iconLuminance > backgroundLuminance,
+                    "\(theme.rawValue) did not use a light icon on its dark lower menu"
+                )
+            } else {
+                #expect(
+                    iconLuminance < backgroundLuminance,
+                    "\(theme.rawValue) did not use a dark icon on its light lower menu"
+                )
+            }
+
+            #expect(
+                ContrastMath.ratio(of: palette.bottomMenuIconDefault, on: background)
+                    >= Self.graphicMinimum,
+                "\(theme.rawValue) default bottom icon is under contrast"
+            )
+            #expect(
+                ContrastMath.ratio(of: palette.bottomMenuIconSelected, on: background)
+                    >= Self.graphicMinimum,
+                "\(theme.rawValue) selected bottom icon is under contrast"
+            )
+            #expect(
+                ContrastMath.ratio(of: palette.bottomMenuIconProgress, on: background)
+                    >= Self.graphicMinimum,
+                "\(theme.rawValue) progress bottom icon is under contrast"
+            )
+            #expect(
+                ContrastMath.ratio(of: palette.bottomMenuIconError, on: background)
+                    >= Self.decorativeMinimum,
+                "\(theme.rawValue) error bottom icon is under contrast"
+            )
+            #expect(
+                ContrastMath.ratio(of: palette.bottomMenuIconDisabled, on: background)
+                    >= Self.decorativeMinimum,
+                "\(theme.rawValue) disabled bottom icon disappears"
+            )
+        }
+    }
+
     @Test func lightUpperSplitModeKeepsDirectControlSurfacesDarker() {
         for theme in Self.splitThemes {
             let palette = Self.palette(theme)

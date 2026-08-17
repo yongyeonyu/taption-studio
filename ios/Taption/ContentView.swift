@@ -875,6 +875,10 @@ struct ContentView: View {
             .overlay { projectExportPopupOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
             .overlay { subtitleDamageRepairPopupOverlay }
+            // `TGL8S4M2Q7`: every shipping SwiftUI Toggle inherits the same
+            // 44x24 settings-switch visual unless a platform-owned surface
+            // explicitly opts out in its own host.
+            .toggleStyle(.taptionStandard)
             .translationTask(appUITranslationConfiguration) { session in
                 await translateMissingAppUIStrings(with: session)
             }

@@ -707,11 +707,39 @@ struct EditorChromePalette {
     /// Bottom-menu icons are monochrome template artwork. These semantic
     /// leaves keep every state theme-aware without embedding colors in SF
     /// Symbols or custom vector glyphs.
-    var bottomMenuIconDefault: Color { chromeInk(0.72) }
-    var bottomMenuIconSelected: Color { menuSelectionAccent }
-    var bottomMenuIconDisabled: Color { mutedText }
-    var bottomMenuIconProgress: Color { infoAccentColor }
-    var bottomMenuIconError: Color { destructiveAccent }
+    ///
+    /// `THM8I4C2Q7`: split themes paint the menu on the lower control surface,
+    /// so their icon roles must resolve against that surface too. Solid-theme
+    /// values intentionally retain their existing upper/lower-identical path.
+    var bottomMenuIconDefault: Color {
+        hasSplitControlAppearance
+            ? controlIslandPrimaryText.opacity(0.72)
+            : chromeInk(0.72)
+    }
+
+    var bottomMenuIconSelected: Color {
+        hasSplitControlAppearance ? controlAccentA : menuSelectionAccent
+    }
+
+    var bottomMenuIconDisabled: Color {
+        hasSplitControlAppearance ? controlIslandMutedText : mutedText
+    }
+
+    var bottomMenuIconProgress: Color {
+        guard hasSplitControlAppearance else { return infoAccentColor }
+        return roleColor(
+            EditorThemeRoleID.information,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
+
+    var bottomMenuIconError: Color {
+        guard hasSplitControlAppearance else { return destructiveAccent }
+        return stateColor(
+            EditorThemeColorID.stateDestructive,
+            onLightSurface: usesLightControlAppearance
+        )
+    }
 
     var timingEditAccent: Color {
         roleColor(

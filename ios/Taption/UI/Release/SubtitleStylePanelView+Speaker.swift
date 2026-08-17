@@ -131,7 +131,7 @@ extension SubtitleStylePopupView {
             uiText(AppUIStrings.subtitleStyleSpeakerTabTitle),
             isOn: $draft.isSpeakerEnabled
         )
-        .toggleStyle(.switch)
+        .toggleStyle(.taptionStandard)
         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
         .accessibilityIdentifier("toggle.subtitle_style.speaker")
     }

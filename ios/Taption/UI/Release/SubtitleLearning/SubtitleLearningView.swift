@@ -190,6 +190,7 @@ struct SubtitleLearningView: View {
                     appUILocalization.text("Use My Training"),
                     isOn: Binding(get: { customActive }, set: setCustomEnabled)
                 )
+                .toggleStyle(.taptionStandard)
                 .font(.caption)
             }
             if canDisableBuiltin {
@@ -197,6 +198,7 @@ struct SubtitleLearningView: View {
                     appUILocalization.text("Use Built-in Policy"),
                     isOn: Binding(get: { useBuiltin }, set: setUseBuiltin)
                 )
+                .toggleStyle(.taptionStandard)
                 .font(.caption)
             }
         }

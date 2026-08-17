@@ -11,6 +11,86 @@ enum TaptionControlMetrics {
     static let textButtonHorizontalPadding: CGFloat = 16
 }
 
+/// One visual contract for every boolean switch in the app.
+///
+/// `TGL8S4M2Q7`: the settings switch is the product standard. Keep these
+/// values independent from row layout so a popup can retain its existing
+/// spacing while every switch keeps the same track and thumb geometry.
+nonisolated enum TaptionToggleMetrics {
+    static let trackWidth: CGFloat = 44
+    static let trackHeight: CGFloat = 24
+    static let thumbDiameter: CGFloat = 18
+    static let thumbTravel: CGFloat = 9
+    static let disabledOpacity: Double = 0.40
+    static let animationDuration: Double = 0.16
+
+    static func thumbOffset(isOn: Bool) -> CGFloat {
+        isOn ? thumbTravel : -thumbTravel
+    }
+}
+
+/// The visual portion is shared by app-owned Button toggles and SwiftUI
+/// `Toggle` controls so neither path can drift from the settings reference.
+struct TaptionStandardToggleSwitch: View {
+    let isOn: Bool
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        ZStack {
+            Capsule(style: .continuous)
+                .fill(
+                    isOn
+                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                        : editorInterfaceSettings.palette.subtleControlFill
+                )
+                .frame(
+                    width: TaptionToggleMetrics.trackWidth,
+                    height: TaptionToggleMetrics.trackHeight
+                )
+
+            Circle()
+                .fill(
+                    isOn
+                        ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                        : editorInterfaceSettings.palette.primaryText
+                )
+                .frame(
+                    width: TaptionToggleMetrics.thumbDiameter,
+                    height: TaptionToggleMetrics.thumbDiameter
+                )
+                .offset(x: TaptionToggleMetrics.thumbOffset(isOn: isOn))
+        }
+        .opacity(isEnabled ? 1 : TaptionToggleMetrics.disabledOpacity)
+        .animation(
+            .easeInOut(duration: TaptionToggleMetrics.animationDuration),
+            value: isOn
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+struct TaptionStandardToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                configuration.label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                TaptionStandardToggleSwitch(isOn: configuration.isOn)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension ToggleStyle where Self == TaptionStandardToggleStyle {
+    static var taptionStandard: TaptionStandardToggleStyle { .init() }
+}
+
 /// Shared modal scrim for the four primary editor popups.
 ///
 /// The popup still dims the complete editor, but the bottom menu band remains

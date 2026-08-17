@@ -179,6 +179,7 @@ struct ClipTransitionEditorView: View {
                 set: onSetAudioEnabled
             )
         )
+        .toggleStyle(.taptionStandard)
         .disabled(!presentation.audioControlIsEnabled)
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 

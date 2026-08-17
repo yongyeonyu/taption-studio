@@ -80,23 +80,7 @@ extension EditorSettingsPopupView {
                 Spacer(minLength: 10)
 
                 Button(action: action) {
-                    ZStack {
-                        Capsule()
-                            .fill(
-                                isOn
-                                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                                    : editorInterfaceSettings.palette.subtleControlFill
-                            )
-                            .frame(width: 44, height: 24)
-                        Circle()
-                            .fill(
-                                isOn
-                                    ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
-                                    : editorInterfaceSettings.palette.primaryText
-                            )
-                            .frame(width: 18, height: 18)
-                            .offset(x: isOn ? 9 : -9)
-                    }
+                    TaptionStandardToggleSwitch(isOn: isOn)
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
