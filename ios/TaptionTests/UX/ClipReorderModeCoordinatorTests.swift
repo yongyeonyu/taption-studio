@@ -80,6 +80,7 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
             "clip_0", "clip_2", "clip_3", "clip_1"
         ])
+        #expect(coordinator.presentation.draggedClipID == "clip_1")
         #expect(coordinator.move(clipID: "clip_1", to: 2) == [
             "clip_0", "clip_2", "clip_1", "clip_3"
         ])
@@ -87,6 +88,9 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
             "clip_0", "clip_2", "clip_1", "clip_3"
         ])
+        #expect(coordinator.presentation.draggedClipID == "clip_1")
+        coordinator.endDrag()
+        #expect(coordinator.presentation.draggedClipID == nil)
     }
 
     @MainActor
@@ -337,6 +341,10 @@ struct ClipReorderModeCoordinatorTests {
             activeClipID: "a",
             touchDownClipID: nil
         ))
+    }
+
+    @Test func selectedThumbnailPromotesToDragWithoutTheLongPressWindow() {
+        #expect(ClipReorderDragActivationPolicy.minimumPressDuration == 0)
     }
 
     @Test func cancelledLongPressEndsStaleLocalDragState() {

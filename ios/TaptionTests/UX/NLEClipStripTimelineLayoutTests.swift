@@ -669,6 +669,7 @@ struct NLEClipStripTimelineLayoutTests {
                 "NLEClipTrimEndcapPlacementPolicy.placement("
             )
         )
+        #expect(waveformSource.contains(".trimArrowClearance"))
 
         let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
         let arrowWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth
@@ -696,7 +697,10 @@ struct NLEClipStripTimelineLayoutTests {
         let expectedVisualOffset =
             handleSize / 2
                 - arrowWidth / 2
-                - (NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2 + 1)
+                - (
+                    NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                        + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                )
         #expect(leadingPlacement.touchTargetCenterX == -26)
         #expect(leadingPlacement.arrowVisualOffsetX == expectedVisualOffset)
         #expect(trailingPlacement.touchTargetCenterX == 1_050)
@@ -712,14 +716,18 @@ struct NLEClipStripTimelineLayoutTests {
                 + trailingPlacement.arrowVisualOffsetX
         #expect(
             leadingArrowCenter + arrowWidth / 2
-                == -(NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2 + 1)
+                == -(
+                    NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                        + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                )
         )
         #expect(
             trailingArrowCenter - arrowWidth / 2
                 == 1_024
                     + NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
-                    + 1
+                    + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
         )
+        #expect(NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance == 3)
 
         let leadingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: leadingPlacement.touchTargetCenterX,
@@ -1047,11 +1055,19 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func transitionSegmentIsIndependentPropertyOnlyAndBowtieFilled() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let transitionSegment = try sourceSlice(
+            in: source,
+            from: "private func transitionSegmentControl(",
+            to: "private func sharedTransitionBoundaryControl("
+        )
         #expect(source.contains("ForEach(visibleTransitionSegments)"))
-        #expect(source.contains(".fill(Color.green.opacity(0.50))"))
-        #expect(source.contains("NLEClipTransitionTimelineMaskShape("))
-        #expect(source.contains("NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3"))
-        #expect(source.contains("y: Self.height / 2"))
+        #expect(transitionSegment.contains(".fill(Color.green.opacity(0.50))"))
+        #expect(transitionSegment.contains("NLEClipTransitionTimelineMaskShape("))
+        #expect(transitionSegment.contains("NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3"))
+        #expect(transitionSegment.contains("height: trimHandleSurfaceHeight"))
+        #expect(transitionSegment.contains("y: trimHandleSurfaceHeight / 2"))
+        #expect(!transitionSegment.contains(".frame(height: 1)"))
+        #expect(!transitionSegment.contains("y: Self.height / 2"))
         #expect(source.contains("x: contentX(forFrame: boundary.seamFrame)"))
         #expect(source.contains("y: Self.height"))
         #expect(!source.contains("transitionResizeHandle("))

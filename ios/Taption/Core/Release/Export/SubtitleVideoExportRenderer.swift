@@ -546,6 +546,11 @@ enum SubtitleVideoExportRenderer {
         /// prefix span can be scaled through the same functions as the caption.
         let metricsContainerWidth: CGFloat
         let metricsContainerHeight: CGFloat?
+        /// The synthetic metrics canvas used only for authored font points in a
+        /// player raster. Other style dimensions keep their source-canvas
+        /// projection so export and layout remain unchanged.
+        let fontMetricsContainerWidth: CGFloat
+        let fontMetricsContainerHeight: CGFloat?
     }
 
     /// Everything the CoreText passes need to draw one styled prefix span.
@@ -1110,13 +1115,15 @@ enum SubtitleVideoExportRenderer {
         width: Int,
         height: Int,
         settings: SubtitleStyleSettings,
-        referenceHeight: CGFloat? = nil
+        referenceHeight: CGFloat? = nil,
+        screenPointScale: CGFloat? = nil
     ) throws -> SubtitleVideoExportOverlayFrame {
         let renderStyle = makeRenderStyle(
             settings: settings.normalized,
             width: width,
             height: height,
-            referenceHeight: referenceHeight
+            referenceHeight: referenceHeight,
+            screenPointScale: screenPointScale
         )
         var regions: [SubtitleVideoExportAvatarRegion] = []
         let image = try makeFrameImage(
@@ -1246,15 +1253,35 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         width: Int,
         height: Int,
-        referenceHeight: CGFloat? = nil
+        referenceHeight: CGFloat? = nil,
+        screenPointScale: CGFloat? = nil
     ) -> RenderStyle {
         let normalized = settings.normalized
-        let containerWidth = CGFloat(width)
-        let containerHeight = referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let sourceContainerWidth = CGFloat(width)
+        let sourceContainerHeight = referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        // Export keeps the authored 720px-short-edge projection. The player
+        // raster is drawn in source pixels and then displayed at a smaller
+        // point width, so its metrics canvas must be synthetic: one authored
+        // point becomes `screenPointScale` source pixels regardless of source
+        // aspect ratio. This keeps 16:9, 9:16 and 1:1 on-screen sizes equal.
+        let fontMetricsContainerWidth: CGFloat
+        let fontMetricsContainerHeight: CGFloat?
+        if let screenPointScale,
+           screenPointScale.isFinite,
+           screenPointScale > 0 {
+            let scaledBaseline = 720 * screenPointScale
+            fontMetricsContainerWidth = scaledBaseline
+            fontMetricsContainerHeight = scaledBaseline
+        } else {
+            fontMetricsContainerWidth = sourceContainerWidth
+            fontMetricsContainerHeight = sourceContainerHeight
+        }
+        let metricsContainerWidth = sourceContainerWidth
+        let metricsContainerHeight = sourceContainerHeight
         let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: normalized.fontSize,
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+            containerWidth: fontMetricsContainerWidth,
+            containerHeight: fontMetricsContainerHeight
         )
         let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
         return RenderStyle(
@@ -1262,16 +1289,16 @@ enum SubtitleVideoExportRenderer {
             alignment: textAlignment(for: normalized.alignment),
             lineSpacing: SubtitleOverlayPresentationMetrics.lineSpacing(
                 baseLineSpacing: normalized.lineSpacing,
-                containerWidth: containerWidth,
-                containerHeight: containerHeight
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight
             ),
             maxTextWidth: CGFloat(width) * 0.92,
             textColor: color(from: normalized.textColorHex, alpha: 1),
             borderColor: color(from: normalized.borderColorHex, alpha: 1),
             borderWidth: SubtitleOverlayPresentationMetrics.borderWidth(
                 baseBorderWidth: normalized.borderWidth,
-                containerWidth: containerWidth,
-                containerHeight: containerHeight
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight
             ),
             shadowColor: normalized.isShadowEnabled
                 ? color(from: normalized.shadowColorHex, alpha: 0.78)
@@ -1279,23 +1306,23 @@ enum SubtitleVideoExportRenderer {
             shadowOffset: CGSize(
                 width: SubtitleOverlayPresentationMetrics.shadowOffset(
                     baseOffset: normalized.shadowOffsetX,
-                    containerWidth: containerWidth,
-                    containerHeight: containerHeight
+                    containerWidth: metricsContainerWidth,
+                    containerHeight: metricsContainerHeight
                 ),
                 height: SubtitleOverlayPresentationMetrics.shadowOffset(
                     baseOffset: normalized.shadowOffsetY,
-                    containerWidth: containerWidth,
-                    containerHeight: containerHeight
+                    containerWidth: metricsContainerWidth,
+                    containerHeight: metricsContainerHeight
                 )
             ),
             verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: normalized.verticalOffset,
-                containerWidth: containerWidth,
-                containerHeight: containerHeight ?? CGFloat(height)
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight ?? CGFloat(height)
             ),
             bottomInset: SubtitleOverlayPresentationMetrics.bottomInset(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight
             ),
             backgroundColor: normalized.isBackgroundEnabled
                 ? color(
@@ -1305,19 +1332,19 @@ enum SubtitleVideoExportRenderer {
                 : nil,
             backgroundCornerRadius: SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
                 baseCornerRadius: normalized.backgroundCornerRadius,
-                containerWidth: containerWidth,
-                containerHeight: containerHeight
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight
             ),
             backgroundMargin: SubtitleOverlayPresentationMetrics.backgroundMargin(
                 baseMargin: normalized.backgroundMargin,
-                containerWidth: containerWidth,
-                containerHeight: containerHeight
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight
             ),
             backgroundExtraWidth: normalized.backgroundWidthMode == .manual
                 ? SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
                     baseWidth: normalized.backgroundWidth,
-                    containerWidth: containerWidth,
-                    containerHeight: containerHeight
+                    containerWidth: metricsContainerWidth,
+                    containerHeight: metricsContainerHeight
                 )
                 : 0,
             backgroundFitFraction: normalized.backgroundWidthMode == .fit
@@ -1326,8 +1353,10 @@ enum SubtitleVideoExportRenderer {
             iconAlignmentMode: normalized.iconAlignmentMode,
             renderWidth: CGFloat(width),
             renderHeight: CGFloat(height),
-            metricsContainerWidth: containerWidth,
-            metricsContainerHeight: containerHeight
+            metricsContainerWidth: metricsContainerWidth,
+            metricsContainerHeight: metricsContainerHeight,
+            fontMetricsContainerWidth: fontMetricsContainerWidth,
+            fontMetricsContainerHeight: fontMetricsContainerHeight
         )
     }
 
@@ -1360,8 +1389,8 @@ enum SubtitleVideoExportRenderer {
         if prefixStyle.hasCustomFont {
             let size = SubtitleOverlayPresentationMetrics.fontSize(
                 baseFontSize: prefixStyle.fontSize,
-                containerWidth: style.metricsContainerWidth,
-                containerHeight: style.metricsContainerHeight
+                containerWidth: style.fontMetricsContainerWidth,
+                containerHeight: style.fontMetricsContainerHeight
             )
             font = makeFont(
                 family: prefixStyle.fontFamily,

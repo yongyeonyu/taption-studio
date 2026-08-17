@@ -170,47 +170,60 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         )
     }
 
-    // MARK: - 3. video_preview — zoom/pan never rebuild the cue raster
+    // MARK: - 3. video_preview — placement reuses, displayed-width changes rebuild
 
     /// The 659 report recorded `video_preview` as "no rasterized static
     /// component". That is wrong: `RasterizedVideoSubtitleOverlayView` renders
     /// the export-parity bitmap and rescales it into the player rect. The raster
-    /// identity carries no rect, so layout motion is placement only.
+    /// identity excludes position and height, so layout motion is placement
+    /// only. Displayed width is included because authored point sizes must be
+    /// rerasterized when entering fullscreen or changing the player width.
     @MainActor
-    @Test func videoPreviewRasterIdentityExcludesPlacement() {
+    @Test func videoPreviewRasterIdentityExcludesPlacementButIncludesDisplayedWidth() {
         let ledger = SegmentTimelineStaticSurfaceRebuildLedger()
         let tracker = TimelineStaticSurfaceRebuildKeyTracker(role: "video_preview", ledger: ledger)
         let settings = SubtitleStyleSettings()
         let segment = SubtitleSegment(index: 0, start: 0, end: 2, text: "cue")
 
-        func identity(text: String = "cue", sourceVideoSize: CGSize = CGSize(width: 1920, height: 1080)) -> String {
+        func identity(
+            text: String = "cue",
+            sourceVideoSize: CGSize = CGSize(width: 1920, height: 1080),
+            displayedVideoWidth: CGFloat = 960
+        ) -> String {
             RasterizedVideoSubtitleOverlayView.rasterRequestIdentity(
                 text: text,
                 segment: segment,
                 settings: settings,
-                sourceVideoSize: sourceVideoSize
+                sourceVideoSize: sourceVideoSize,
+                displayedVideoWidth: displayedVideoWidth
             )
         }
 
         #expect(tracker.recordRebuildIfKeyChanged(identity()))
         #expect(tracker.rebuildCount == 1)
 
-        // A pinch/pan/rotation sweep changes only `videoContentRect`, which is
-        // not an input of the raster identity at all.
+        // Translation and height-only placement changes keep the same width,
+        // so the raster is reused throughout the sweep.
         for _ in 0..<120 {
             #expect(!tracker.recordRebuildIfKeyChanged(identity()))
         }
         #expect(tracker.rebuildCount == 1)
         #expect(ledger.fieldValue.contains("video_preview=1"))
 
-        // A new cue is a genuine rebuild; so is a source-resolution change.
+        // Fullscreen/player-width changes, a new cue and a source-resolution
+        // change are genuine rebuilds.
+        #expect(
+            tracker.recordRebuildIfKeyChanged(
+                identity(displayedVideoWidth: 1_280)
+            )
+        )
         #expect(tracker.recordRebuildIfKeyChanged(identity(text: "next cue")))
         #expect(
             tracker.recordRebuildIfKeyChanged(
                 identity(text: "next cue", sourceVideoSize: CGSize(width: 3840, height: 2160))
             )
         )
-        #expect(tracker.rebuildCount == 3)
+        #expect(tracker.rebuildCount == 4)
     }
 
     // MARK: - 4. subtitle_editor — timeline zoom/pan never rebuild row packets

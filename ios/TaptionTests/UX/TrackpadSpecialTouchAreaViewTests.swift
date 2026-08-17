@@ -326,8 +326,12 @@ struct TrackpadSpecialTouchAreaViewTests {
             "@EnvironmentObject private var clipReorderModeCoordinator"
         ))
         #expect(touchpadSource.contains("ZStack(alignment: .bottom)"))
-        #expect(touchpadSource.contains("LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)"))
+        #expect(touchpadSource.contains("ClipReorderDragActivationPolicy.minimumPressDuration"))
+        #expect(touchpadSource.contains("static let minimumPressDuration: TimeInterval = 0"))
+        #expect(touchpadSource.contains("maximumDistance: 12"))
         #expect(touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))
+        #expect(touchpadSource.contains("case .first(.first), .first(.second):"))
+        #expect(touchpadSource.contains("endDragIfNeeded(selectAfterDrop: false)"))
         #expect(touchpadSource.contains("@GestureState private var touchDownHighlightedClipID"))
         #expect(touchpadSource.contains("ClipReorderSelectionHighlightPolicy.isHighlighted("))
         #expect(touchpadSource.contains("immediateHighlightGesture(clipID: descriptor.id)"))

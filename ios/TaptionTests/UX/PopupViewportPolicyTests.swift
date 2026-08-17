@@ -65,7 +65,7 @@ struct PopupViewportPolicyTests {
         #expect(chapterSource.contains("alignment: .center"))
     }
 
-    @Test func subtitleTimePopupUsesTheSamePrimaryPanelSizeAndCenter() throws {
+    @Test func subtitleTimePopupUsesItsContentFittedPanelAndCenter() throws {
         let source = try sourceText(
             "Taption/UI/Release/TouchWidgetPopupViews.swift"
         )
@@ -77,10 +77,80 @@ struct PopupViewportPolicyTests {
         )
         let popup = String(source[start..<end])
 
-        #expect(popup.contains("PopupViewportPolicy.primaryEditorLayout("))
+        #expect(popup.contains("PopupViewportPolicy.subtitleTimeEditLayout("))
         #expect(popup.contains("width: layout.panelSize.width"))
         #expect(popup.contains("height: layout.panelSize.height"))
         #expect(popup.contains("alignment: .center"))
+        #expect(popup.contains("layout.usesVerticalEditorRows"))
+        #expect(popup.contains("ScrollView(.vertical"))
+        #expect(
+            popup.range(of: ".contentShape(Rectangle())")!.lowerBound
+                < popup.range(of: ".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)")!.lowerBound
+        )
+    }
+
+    @Test func subtitleTimePopupUsesCompactContentFittedSizesAndStacksWhenNeeded() {
+        #expect(
+            PopupViewportPolicy.subtitleTimeEditPreferredSize(compact: false)
+                == CGSize(width: 520, height: 420)
+        )
+        #expect(
+            PopupViewportPolicy.subtitleTimeEditPreferredSize(compact: true)
+                == CGSize(width: 390, height: 620)
+        )
+
+        let regular = PopupViewportPolicy.subtitleTimeEditLayout(
+            compact: false,
+            viewport: CGSize(width: 1_366, height: 1_024)
+        )
+        #expect(regular.panelSize == CGSize(width: 520, height: 420))
+        #expect(!regular.usesVerticalEditorRows)
+        #expect(!regular.contentScrolls)
+
+        let narrow = PopupViewportPolicy.subtitleTimeEditLayout(
+            compact: false,
+            viewport: CGSize(width: 500, height: 1_024)
+        )
+        #expect(narrow.panelSize.width == 476)
+        #expect(narrow.usesVerticalEditorRows)
+
+        let compact = PopupViewportPolicy.subtitleTimeEditLayout(
+            compact: true,
+            viewport: CGSize(width: 393, height: 852)
+        )
+        #expect(compact.panelSize == CGSize(width: 369, height: 620))
+        #expect(compact.usesVerticalEditorRows)
+    }
+
+    @Test func subtitleTimePopupScrimCancelsPreviewBeforeClosing() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+        )
+        let cancelStart = try #require(
+            source.range(of: "func cancelSubtitleTimeEditPopup()")?.lowerBound
+        )
+        let cancelEnd = try #require(
+            source[cancelStart...].range(of: "func updateSubtitleSplitCursor(")?.lowerBound
+        )
+        let cancel = String(source[cancelStart..<cancelEnd])
+        let hostStart = try #require(
+            source.range(of: "if let draft = pendingSubtitleTimeEditDraft {")?.lowerBound
+        )
+        let hostEnd = try #require(
+            source[hostStart...].range(of: "if let speakerSavePrompt")?.lowerBound
+        )
+        let host = String(source[hostStart..<hostEnd])
+
+        #expect(cancel.contains("onCancelSubtitleTimingPreview()"))
+        #expect(cancel.contains("pendingSubtitleTimeEditDraft = nil"))
+        #expect(
+            cancel.range(of: "onCancelSubtitleTimingPreview()")!.lowerBound
+                < cancel.range(of: "pendingSubtitleTimeEditDraft = nil")!.lowerBound
+        )
+        #expect(!cancel.contains("undo"))
+        #expect(!cancel.contains("save"))
+        #expect(host.contains("editorInterfaceSettings.palette.overlayScrim"))
+        #expect(host.contains(".onTapGesture(perform: cancelSubtitleTimeEditPopup)"))
     }
 
     @Test func preservesPreferredPanelOnLargeViewport() {

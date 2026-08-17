@@ -205,6 +205,20 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(!footer.contains("if !entries.isEmpty"))
     }
 
+    @Test func chapterCopyButtonUsesBlackTextInBothEnabledStates() throws {
+        let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        let footer = try sourceSlice(
+            in: panel,
+            from: "HStack(spacing: 10) {",
+            to: "private func chapterFooterButton("
+        )
+
+        #expect(footer.contains("titleColor: entries.isEmpty"))
+        #expect(footer.contains(".black.opacity(0.38)"))
+        #expect(footer.contains(": .black"))
+        #expect(panel.contains(".foregroundStyle(resolvedTitleColor)"))
+    }
+
     @Test func primaryEditorPopupsShareSizeAndLeaveTheBottomMenuInteractive() throws {
         for path in [
             "Taption/UI/Release/ChapterNavigationListPanelView.swift",

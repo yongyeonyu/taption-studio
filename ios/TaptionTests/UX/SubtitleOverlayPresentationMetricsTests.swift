@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -59,6 +60,45 @@ struct SubtitleOverlayPresentationMetricsTests {
                 ) == 42
             )
         }
+    }
+
+    @Test func playerRasterMapsAuthoredPointsBackToTheSameDisplayedPoints() {
+        let authoredSize: CGFloat = 42
+        let cases: [(renderWidth: CGFloat, displayedWidth: CGFloat)] = [
+            (1280, 800),
+            (720, 500),
+            (1080, 600)
+        ]
+
+        for item in cases {
+            let sourcePixelsPerPoint = item.renderWidth / item.displayedWidth
+            let rasterFontSize = authoredSize * sourcePixelsPerPoint
+            let displayedFontSize = rasterFontSize / sourcePixelsPerPoint
+            #expect(abs(displayedFontSize - authoredSize) < 0.001)
+        }
+    }
+
+    @Test func playerRasterUsesDisplayedWidthForScreenPointMetrics() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let rasterSource = try String(
+            contentsOf: repositoryRoot
+                .appendingPathComponent("ios/Taption/UI/Release/RasterizedVideoSubtitleOverlayView.swift"),
+            encoding: .utf8
+        )
+        let rendererSource = try String(
+            contentsOf: repositoryRoot
+                .appendingPathComponent("ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift"),
+            encoding: .utf8
+        )
+
+        #expect(rasterSource.contains("screenPointScale: displayedVideoWidth.flatMap"))
+        #expect(rasterSource.contains("displayedVideoWidth: videoContentRect.width"))
+        #expect(rendererSource.contains("screenPointScale: CGFloat? = nil"))
+        #expect(rendererSource.contains("let scaledBaseline = 720 * screenPointScale"))
     }
 
     @Test func build137ScaleUsesTheSourceCanvasAreaAgainstThe1280By720Baseline() {

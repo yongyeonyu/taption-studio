@@ -369,6 +369,10 @@ struct VerticalVolumeSlider: View {
     @Binding var volume: Float
     @Binding var isInteracting: Bool
     let compact: Bool
+    /// The volume rail is drawn over the upper/player surface. Split themes
+    /// intentionally invert the lower control island, so this follows the
+    /// upper accent-theme appearance rather than the bottom-menu ink color.
+    let usesLightPlayerRailAppearance: Bool
     let preservesKeyboardOnTouch: Bool
     let onKeyboardPreservingTouchBegan: () -> Void
     let onKeyboardPreservingTouchEnded: () -> Void
@@ -390,6 +394,20 @@ struct VerticalVolumeSlider: View {
     }
     private var volumeSliderTrackTopPadding: CGFloat {
         VideoVolumeSliderLayoutMetrics.trackTopPadding
+    }
+
+    private var playerRailChromeInk: Color {
+        usesLightPlayerRailAppearance ? .white : .black
+    }
+
+    private var playerRailChromeSurface: Color {
+        usesLightPlayerRailAppearance
+            ? Color.black.opacity(0.35)
+            : Color.white.opacity(0.72)
+    }
+
+    private var playerRailChromeTrackMuted: Color {
+        playerRailChromeInk.opacity(0.24)
     }
 
     @State private var isDraggingVolume = false
@@ -419,9 +437,9 @@ struct VerticalVolumeSlider: View {
         VStack(spacing: volumeSliderSpacing) {
             Image(systemName: volume == 0 ? "speaker.slash.fill" : (volume < 0.33 ? "speaker.1.fill" : (volume < 0.66 ? "speaker.2.fill" : "speaker.3.fill")))
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(playerRailChromeInk)
                 .frame(width: volumeSliderIconWidth, height: volumeSliderIconHeight)
-                .background(Color.black.opacity(0.35))
+                .background(playerRailChromeSurface)
                 .clipShape(Circle())
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -454,7 +472,7 @@ struct VerticalVolumeSlider: View {
         .padding(VideoVolumeSliderLayoutMetrics.outerPadding)
         .background(
             RoundedRectangle(cornerRadius: VideoVolumeSliderLayoutMetrics.cornerRadius)
-                .fill(Color.black.opacity(0.3))
+                .fill(playerRailChromeSurface)
         )
         .opacity(isInteracting ? 1.0 : 0.3)
         .background(
@@ -539,10 +557,10 @@ struct VerticalVolumeSlider: View {
                 Spacer().frame(height: volumeSliderTrackVerticalPadding)
                 ZStack(alignment: .bottom) {
                     Capsule()
-                        .fill(Color.white.opacity(0.24))
+                        .fill(playerRailChromeTrackMuted)
                         .frame(width: 5, height: volumeTrackHeight)
                     Capsule()
-                        .fill(Color.white)
+                        .fill(playerRailChromeInk)
                         .frame(width: 5, height: volumeTrackHeight * CGFloat(volume))
                 }
                 .frame(width: volumeTrackWidth, height: volumeTrackHeight)

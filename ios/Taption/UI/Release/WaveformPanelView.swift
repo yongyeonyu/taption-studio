@@ -251,8 +251,10 @@ struct WaveformPanelView: View {
                                 BoundaryHandleInteractionTuning
                                     .arrowVisibleHeight,
                             arrowInset:
-                                BoundaryHandleInteractionTuning
-                                    .arrowInteriorInset,
+                                NLEClipTransitionBoundaryHitTestingPolicy
+                                    .visualSize / 2
+                                    + NLEClipTransitionBoundaryHitTestingPolicy
+                                        .trimArrowClearance,
                             displayScale: displayScale,
                             isPlaying: isPlaying,
                             suppressedClipID: nil,

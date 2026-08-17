@@ -377,7 +377,8 @@ struct VideoPlayerPanelViewportPolicyTests {
             to: "private func presentOriginalFullscreenPlayback()"
         )
         #expect(handle.contains("Image(systemName: \"rectangle\")"))
-        #expect(handle.contains("palette.controlIslandPrimaryText"))
+        #expect(handle.contains("accentTheme.prefersLightAppearance"))
+        #expect(handle.contains("Color.black : Color.white"))
         #expect(handle.contains("VideoFullscreenHandleVisualContract.hitTargetSize"))
         #expect(handle.contains(".buttonStyle(.plain)"))
         #expect(!handle.contains("VideoTransportButton("))
@@ -401,6 +402,19 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(overlays.contains("proxy.safeAreaInsets.bottom"))
         #expect(playerSurface.contains("struct StandaloneLightweightVideoPlayerView"))
         #expect(playerSurface.contains("uiView.playerLayer.player = nil"))
+    }
+
+    @Test func playerRailChromeFollowsUpperThemeAppearance() throws {
+        let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let volume = try sourceText("Taption/UI/Release/VideoPlayerPanelVolume.swift")
+
+        #expect(panel.contains("let usesLightPlayerRailAppearance = editorInterfaceSettings.accentTheme.prefersLightAppearance"))
+        #expect(panel.contains("usesLightPlayerRailAppearance: usesLightPlayerRailAppearance"))
+        #expect(volume.contains("let usesLightPlayerRailAppearance: Bool"))
+        #expect(volume.contains("usesLightPlayerRailAppearance ? .white : .black"))
+        #expect(volume.contains("? Color.black.opacity(0.35)"))
+        #expect(volume.contains(": Color.white.opacity(0.72)"))
+        #expect(volume.contains("playerRailChromeSurface"))
     }
 
     @Test func muteToggleRestoresTheLastAudibleVolume() {

@@ -1366,6 +1366,7 @@ struct VideoPlayerPanelView: View {
             GeometryReader { proxy in
                 let compact = proxy.size.width < 520
                 let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+                let usesLightPlayerRailAppearance = editorInterfaceSettings.accentTheme.prefersLightAppearance
                 let volumeSliderTrailingPadding = VideoVolumeSliderLayoutMetrics.trailingInset
                 let dismissExclusionWidth = volumeSliderTrailingPadding
                     + VideoVolumeSliderLayoutMetrics.interactionExclusionWidth
@@ -1738,6 +1739,7 @@ struct VideoPlayerPanelView: View {
                                 volume: $volume,
                                 isInteracting: $isVolumeInteracting,
                                 compact: compact,
+                                usesLightPlayerRailAppearance: usesLightPlayerRailAppearance,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                                 onKeyboardPreservingTouchBegan: onKeyboardPreservingTouchBegan,
                                 onKeyboardPreservingTouchEnded: onKeyboardPreservingTouchEnded
@@ -2057,7 +2059,8 @@ struct VideoPlayerPanelView: View {
     /// speaker glyph stays compact while the tappable frame spans the shared
     /// minimum touch target.
     private var phoneVolumeToggleButton: some View {
-        Button {
+        let usesLightPlayerRailAppearance = editorInterfaceSettings.accentTheme.prefersLightAppearance
+        return Button {
             isPhoneVolumeSliderPresented.toggle()
             AutomationLogger.shared.log(
                 "video_panel_phone_volume_toggle",
@@ -2070,12 +2073,15 @@ struct VideoPlayerPanelView: View {
                     : (volume == 0 ? "speaker.slash.fill" : "speaker.wave.2")
             )
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(usesLightPlayerRailAppearance ? .white : .black)
                 .frame(
                     width: VideoVolumeSliderLayoutMetrics.phoneToggleGlyphDimension,
                     height: VideoVolumeSliderLayoutMetrics.phoneToggleGlyphDimension
                 )
-                .background(Color.black.opacity(isPhoneVolumeSliderPresented ? 0.55 : 0.35))
+                .background(
+                    (usesLightPlayerRailAppearance ? Color.black : Color.white)
+                        .opacity(isPhoneVolumeSliderPresented ? 0.72 : 0.35)
+                )
                 .clipShape(Circle())
                 .frame(
                     width: TaptionControlMetrics.minimumTouchTargetHeight,
@@ -2106,7 +2112,7 @@ struct VideoPlayerPanelView: View {
                     weight: .semibold
                 ))
                 .foregroundStyle(
-                    editorInterfaceSettings.palette.controlIslandPrimaryText
+                    (editorInterfaceSettings.accentTheme.prefersLightAppearance ? Color.black : Color.white)
                         .opacity(enabled ? 1 : 0.38)
                 )
                 .frame(

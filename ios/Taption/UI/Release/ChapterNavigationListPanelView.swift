@@ -108,6 +108,9 @@ struct ChapterNavigationListPanelView: View {
                         accessibilityID: "button.chapters.copy",
                         isEnabled: !entries.isEmpty,
                         isProminent: true,
+                        titleColor: entries.isEmpty
+                            ? .black.opacity(0.38)
+                            : .black,
                         action: onCopyChapters
                     )
                 }
@@ -154,18 +157,20 @@ struct ChapterNavigationListPanelView: View {
         accessibilityID: String,
         isEnabled: Bool = true,
         isProminent: Bool,
+        titleColor: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let resolvedTitleColor = titleColor ?? (
+            isEnabled
+                ? (isProminent
+                    ? editorInterfaceSettings.palette.accentOnPrimary
+                    : editorInterfaceSettings.palette.chromeInk(0.8))
+                : editorInterfaceSettings.palette.mutedText
+        )
+        return Button(action: action) {
             Text(title)
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(
-                    isEnabled
-                        ? (isProminent
-                            ? editorInterfaceSettings.palette.accentOnPrimary
-                            : editorInterfaceSettings.palette.chromeInk(0.8))
-                        : editorInterfaceSettings.palette.mutedText
-                )
+                .foregroundStyle(resolvedTitleColor)
                 .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
                 .padding(
                     .horizontal,

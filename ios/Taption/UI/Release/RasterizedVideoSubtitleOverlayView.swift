@@ -20,6 +20,7 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         settings: SubtitleStyleSettings,
         sourceVideoSize: CGSize,
         minimumRasterSize: CGSize? = nil,
+        displayedVideoWidth: CGFloat? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) throws -> VideoPlayerSubtitleRasterizedFrame {
@@ -61,7 +62,11 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
             width: plan.renderWidth,
             height: plan.renderHeight,
             settings: settings,
-            referenceHeight: CGFloat(plan.referenceVideoHeight)
+            referenceHeight: CGFloat(plan.referenceVideoHeight),
+            screenPointScale: displayedVideoWidth.flatMap { width in
+                guard width.isFinite, width > 0 else { return nil }
+                return CGFloat(plan.renderWidth) / width
+            }
         )
         return VideoPlayerSubtitleRasterizedFrame(
             image: overlayFrame.image,
@@ -224,18 +229,17 @@ struct RasterizedVideoSubtitleOverlayView: View {
     @State private var renderedContentIdentity: String?
     @State private var avatarPickerLineIndex: Int?
 
-    /// Raster identity: cue text, segment, style and SOURCE pixel size.
-    ///
-    /// IMPORTANT!! `videoContentRect` is deliberately absent. Zoom, rotation,
-    /// panel resize and every layout change only rescale the retained bitmap
-    /// through `displayedFrame(videoContentRect:plan:)`, which is a placement
-    /// update, never a rebuild.
+    /// Raster identity: cue text, segment, style, SOURCE pixel size and the
+    /// displayed width used to resolve authored subtitle points to source
+    /// pixels. A width change must rerasterize so the same authored size stays
+    /// the same on-screen size; height-only placement changes still reuse it.
     static func rasterRequestIdentity(
         text: String,
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
         sourceVideoSize: CGSize,
         minimumRasterSize: CGSize? = nil,
+        displayedVideoWidth: CGFloat? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) -> String {
@@ -255,7 +259,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
             text,
             cueSignature,
             String(reflecting: settings),
-            "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))"
+            "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))",
+            displayedVideoWidth.map { String(format: "%.3f", $0) } ?? "default"
         ].joined(separator: "|")
     }
 
@@ -266,6 +271,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
             settings: settings,
             sourceVideoSize: sourceVideoSize,
             minimumRasterSize: minimumRasterSize,
+            displayedVideoWidth: videoContentRect.width,
             projectFrame: projectFrame,
             fps: fps
         )
@@ -276,7 +282,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
             text,
             String(reflecting: segment),
             String(reflecting: settings),
-            "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
+            "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))",
+            String(format: "%.3f", videoContentRect.width)
         ].joined(separator: "|")
     }
 
@@ -401,6 +408,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     settings: settings,
                     sourceVideoSize: sourceVideoSize,
                     minimumRasterSize: minimumRasterSize,
+                    displayedVideoWidth: videoContentRect.width,
                     projectFrame: projectFrame,
                     fps: fps
                 )

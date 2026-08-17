@@ -124,7 +124,8 @@ nonisolated enum NLEClipTrimEndcapPlacementPolicy {
         let targetInset = max(0, touchTargetSize) / 2
         let arrowInset = max(0, arrowVisibleWidth) / 2
         let transitionClearance =
-            NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2 + 1
+            NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
         let visualOffset = max(
             0,
             targetInset
@@ -195,6 +196,7 @@ private struct NLEClipTrimVisibleArrowHitShape: Shape {
 
 nonisolated enum NLEClipTransitionBoundaryHitTestingPolicy {
     static let visualSize: CGFloat = 21
+    static let trimArrowClearance: CGFloat = 3
 
     static func hitRect(
         in bounds: CGRect,
@@ -548,9 +550,6 @@ struct NLEClipStripView: View {
         let isSelected = selectedTransitionPair == segment.pair
         let bowtieVisualSize = NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3
         return ZStack {
-            Rectangle()
-                .fill(editorInterfaceSettings.palette.panelBackground)
-                .frame(height: 1)
             NLEClipTransitionTimelineMaskShape(
                 kind: segment.overlap.transition.kind
             )
@@ -575,14 +574,14 @@ struct NLEClipStripView: View {
                 )
                 .position(
                     x: max(0, min(width, contentX(forFrame: segment.overlap.editPointFrame) - startX)),
-                    y: Self.height / 2
+                    y: trimHandleSurfaceHeight / 2
                 )
             if isSelected {
                 Rectangle()
                     .stroke(editorInterfaceSettings.palette.accentPrimary, lineWidth: 2)
             }
         }
-        .frame(width: width, height: Self.height)
+        .frame(width: width, height: trimHandleSurfaceHeight)
         .contentShape(Rectangle())
         .gesture(
             SpatialTapGesture().onEnded { value in
@@ -601,7 +600,10 @@ struct NLEClipStripView: View {
         )
         .accessibilityValue("\(segment.durationFrames)")
         .accessibilityIdentifier("segment.nle_clip.transition.\(segment.id)")
-        .position(x: (startX + endX) / 2, y: Self.height / 2)
+        .position(
+            x: (startX + endX) / 2,
+            y: trimHandleSurfaceHeight / 2
+        )
         .zIndex(7)
     }
 

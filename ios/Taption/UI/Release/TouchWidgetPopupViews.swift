@@ -1087,123 +1087,85 @@ struct SubtitleTimeEditPopupView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let layout = PopupViewportPolicy.primaryEditorLayout(
+            let layout = PopupViewportPolicy.subtitleTimeEditLayout(
                 compact: horizontalSizeClass == .compact,
                 viewport: proxy.size
             )
-        VStack(alignment: .leading, spacing: 12) {
-            Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.screenTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .padding(.bottom, 2)
+            VStack(alignment: .leading, spacing: 12) {
+                ScrollView(.vertical, showsIndicators: layout.contentScrolls) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.screenTitleFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                            .padding(.bottom, 2)
 
-            if let segmentIndex = draft.segmentIndex {
-                Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.76))
-            }
+                        if let segmentIndex = draft.segmentIndex {
+                            Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.76))
+                        }
 
-            HStack(spacing: 0) {
-                displayFormatButton(
-                    title: appUILocalization.text(AppUIStrings.subtitleTimeEditTimeModeTitle),
-                    format: .clock
-                )
-                displayFormatButton(
-                    title: appUILocalization.text(AppUIStrings.subtitleTimeEditFrameModeTitle),
-                    format: .frame
-                )
-            }
-            .accessibilityIdentifier("picker.subtitle_time_edit.format")
+                        HStack(spacing: 0) {
+                            displayFormatButton(
+                                title: appUILocalization.text(AppUIStrings.subtitleTimeEditTimeModeTitle),
+                                format: .clock
+                            )
+                            displayFormatButton(
+                                title: appUILocalization.text(AppUIStrings.subtitleTimeEditFrameModeTitle),
+                                format: .frame
+                            )
+                        }
+                        .accessibilityIdentifier("picker.subtitle_time_edit.format")
 
-            HStack(alignment: .top, spacing: 20) {
-                if displayFormat == .clock {
-                    timeEditRow(
-                        title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
-                        edge: .start,
-                        isNegative: $startIsNegative,
-                        minuteText: $startMinutesText,
-                        secondText: $startSecondsText,
-                        centiText: $startCentisecondsText,
-                        onChangeMinute: { delta in
-                            applyStartCentisecondDelta(delta * 6_000)
-                        },
-                        onChangeSecond: { delta in
-                            applyStartCentisecondDelta(delta * 100)
-                        },
-                        onChangeCenti: { delta in
-                            applyStartCentisecondDelta(delta)
+                        Group {
+                            if layout.usesVerticalEditorRows {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    timeEditorRows
+                                }
+                            } else {
+                                HStack(alignment: .top, spacing: 20) {
+                                    timeEditorRows
+                                }
+                            }
                         }
-                    )
 
-                    timeEditRow(
-                        title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
-                        edge: .end,
-                        isNegative: $endIsNegative,
-                        minuteText: $endMinutesText,
-                        secondText: $endSecondsText,
-                        centiText: $endCentisecondsText,
-                        onChangeMinute: { delta in
-                            applyEndCentisecondDelta(delta * 6_000)
-                        },
-                        onChangeSecond: { delta in
-                            applyEndCentisecondDelta(delta * 100)
-                        },
-                        onChangeCenti: { delta in
-                            applyEndCentisecondDelta(delta)
+                        Button {
+                            movesFollowingSegments.toggle()
+                            publishPreview()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: movesFollowingSegments ? "checkmark.square.fill" : "square")
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.standardIconSize,
+                                        weight: .semibold
+                                    ))
+                                    .foregroundStyle(movesFollowingSegments ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.6))
+                                Text(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.bodyFontSize,
+                                        weight: .regular
+                                    ))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
                         }
-                    )
-                } else {
-                    frameEditRow(
-                        title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
-                        valueText: $startFrameText,
-                        onChange: { delta in
-                            applyFrameDelta(delta, to: $startFrameText, edge: .start)
-                        }
-                    )
-                    frameEditRow(
-                        title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
-                        valueText: $endFrameText,
-                        onChange: { delta in
-                            applyFrameDelta(delta, to: $endFrameText, edge: .end)
-                        }
-                    )
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
+                        .accessibilityValue(movesFollowingSegments ? "on" : "off")
+                        .accessibilityIdentifier("toggle.subtitle_time_edit.ripple")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            Button {
-                movesFollowingSegments.toggle()
-                publishPreview()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: movesFollowingSegments ? "checkmark.square.fill" : "square")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.standardIconSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(movesFollowingSegments ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.6))
-                    Text(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.bodyFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
-            .accessibilityValue(movesFollowingSegments ? "on" : "off")
-            .accessibilityIdentifier("toggle.subtitle_time_edit.ripple")
-
-            HStack(spacing: 10) {
                 Button(appUILocalization.text(AppUIStrings.subtitleTimeEditApplyTitle)) {
                     apply()
                 }
@@ -1222,45 +1184,104 @@ struct SubtitleTimeEditPopupView: View {
                         style: .continuous
                     )
                 )
+                .accessibilityIdentifier("button.subtitle_time_edit.apply")
+            }
+            .padding(layout.panelInset)
+            .frame(
+                width: layout.panelSize.width,
+                height: layout.panelSize.height,
+                alignment: .topLeading
+            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            // Keep the card's input region bounded to the visible card. The
+            // surrounding full-screen scrim must receive outside taps so it
+            // can cancel the live draft without creating Undo/save history.
+            .contentShape(Rectangle())
+            .onTapGesture {}
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("popup.subtitle_time_edit")
+            .onAppear(perform: publishPreview)
+            .onChange(of: startMinutesText) { _, _ in
+                clockFieldChanged(edge: .start)
+            }
+            .onChange(of: startSecondsText) { _, _ in
+                clockFieldChanged(edge: .start)
+            }
+            .onChange(of: startCentisecondsText) { _, _ in
+                clockFieldChanged(edge: .start)
+            }
+            .onChange(of: endMinutesText) { _, _ in
+                clockFieldChanged(edge: .end)
+            }
+            .onChange(of: endSecondsText) { _, _ in
+                clockFieldChanged(edge: .end)
+            }
+            .onChange(of: endCentisecondsText) { _, _ in
+                clockFieldChanged(edge: .end)
+            }
+            .onChange(of: startFrameText) { _, _ in
+                frameFieldChanged(edge: .start)
+            }
+            .onChange(of: endFrameText) { _, _ in
+                frameFieldChanged(edge: .end)
             }
         }
-        .padding(layout.panelInset)
-        .frame(
-            width: layout.panelSize.width,
-            height: layout.panelSize.height,
-            alignment: .topLeading
-        )
-        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .contentShape(Rectangle())
-        .onTapGesture {}
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("popup.subtitle_time_edit")
-        .onAppear(perform: publishPreview)
-        .onChange(of: startMinutesText) { _, _ in
-            clockFieldChanged(edge: .start)
-        }
-        .onChange(of: startSecondsText) { _, _ in
-            clockFieldChanged(edge: .start)
-        }
-        .onChange(of: startCentisecondsText) { _, _ in
-            clockFieldChanged(edge: .start)
-        }
-        .onChange(of: endMinutesText) { _, _ in
-            clockFieldChanged(edge: .end)
-        }
-        .onChange(of: endSecondsText) { _, _ in
-            clockFieldChanged(edge: .end)
-        }
-        .onChange(of: endCentisecondsText) { _, _ in
-            clockFieldChanged(edge: .end)
-        }
-        .onChange(of: startFrameText) { _, _ in
-            frameFieldChanged(edge: .start)
-        }
-        .onChange(of: endFrameText) { _, _ in
-            frameFieldChanged(edge: .end)
-        }
+    }
+
+    @ViewBuilder
+    private var timeEditorRows: some View {
+        if displayFormat == .clock {
+            timeEditRow(
+                title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
+                edge: .start,
+                isNegative: $startIsNegative,
+                minuteText: $startMinutesText,
+                secondText: $startSecondsText,
+                centiText: $startCentisecondsText,
+                onChangeMinute: { delta in
+                    applyStartCentisecondDelta(delta * 6_000)
+                },
+                onChangeSecond: { delta in
+                    applyStartCentisecondDelta(delta * 100)
+                },
+                onChangeCenti: { delta in
+                    applyStartCentisecondDelta(delta)
+                }
+            )
+
+            timeEditRow(
+                title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
+                edge: .end,
+                isNegative: $endIsNegative,
+                minuteText: $endMinutesText,
+                secondText: $endSecondsText,
+                centiText: $endCentisecondsText,
+                onChangeMinute: { delta in
+                    applyEndCentisecondDelta(delta * 6_000)
+                },
+                onChangeSecond: { delta in
+                    applyEndCentisecondDelta(delta * 100)
+                },
+                onChangeCenti: { delta in
+                    applyEndCentisecondDelta(delta)
+                }
+            )
+        } else {
+            frameEditRow(
+                title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
+                valueText: $startFrameText,
+                onChange: { delta in
+                    applyFrameDelta(delta, to: $startFrameText, edge: .start)
+                }
+            )
+            frameEditRow(
+                title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
+                valueText: $endFrameText,
+                onChange: { delta in
+                    applyFrameDelta(delta, to: $endFrameText, edge: .end)
+                }
+            )
         }
     }
 

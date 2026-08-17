@@ -107,6 +107,13 @@ nonisolated enum ClipReorderSelectionHighlightPolicy {
     }
 }
 
+nonisolated enum ClipReorderDragActivationPolicy {
+    // Reorder mode is already an explicit editing surface. Keeping this value
+    // constant prevents a touch-down selection update from replacing the
+    // recognizer midway through the same gesture.
+    static let minimumPressDuration: TimeInterval = 0
+}
+
 nonisolated enum ClipReorderDragGestureLifecyclePolicy {
     static func shouldEndLocalDrag(
         previousGestureClipID: String?,
@@ -596,7 +603,11 @@ struct ClipReorderTouchpadView: View {
                 currentGestureClipID: currentClipID,
                 locallyDraggedClipID: draggedClipID
             ) else { return }
-            resetLocalDragState()
+            // SwiftUI may clear GestureState before the gesture's onEnded
+            // callback. Settle both the local lift and the coordinator here so
+            // a cancelled recognizer cannot leave a stale draggedClipID that
+            // blocks the next drag.
+            endDragIfNeeded(selectAfterDrop: false)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("widget.trackpad.clip_reorder")
@@ -880,7 +891,10 @@ struct ClipReorderTouchpadView: View {
         descriptor: ClipReorderThumbnailDescriptor,
         viewportWidth: CGFloat
     ) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)
+        LongPressGesture(
+            minimumDuration: ClipReorderDragActivationPolicy.minimumPressDuration,
+            maximumDistance: 12
+        )
             .sequenced(
                 before: DragGesture(
                     minimumDistance: 0,
@@ -889,8 +903,14 @@ struct ClipReorderTouchpadView: View {
             )
             .exclusively(before: SpatialTapGesture())
             .updating($activeGestureClipID) { phase, activeClipID, _ in
-                guard case .first = phase else { return }
-                activeClipID = descriptor.id
+                switch phase {
+                case .first(.first), .first(.second):
+                    // Keep the same stable ID for both the press and drag
+                    // stages so a layout retarget cannot look like a cancel.
+                    activeClipID = descriptor.id
+                case .second:
+                    break
+                }
             }
             .onChanged { phase in
                 guard case let .first(reorderPhase) = phase else { return }

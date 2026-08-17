@@ -29,6 +29,15 @@ nonisolated struct PrimaryEditorPopupLayout: Equatable, Sendable {
     }
 }
 
+nonisolated struct SubtitleTimeEditPopupLayout: Equatable, Sendable {
+    let compact: Bool
+    let preferredSize: CGSize
+    let panelSize: CGSize
+    let panelInset: CGFloat
+    let usesVerticalEditorRows: Bool
+    let contentScrolls: Bool
+}
+
 nonisolated enum PopupViewportPolicy {
     /// Shared outer size for the four primary editor popups: Subtitle,
     /// Auto Caption, Settings and Chapters. Their inner content may scroll,
@@ -44,8 +53,40 @@ nonisolated enum PopupViewportPolicy {
     static let primaryEditorMinimumFlexibleContentHeight: CGFloat = 64
     static let primaryEditorFooterRestingInset: CGFloat = 14
 
+    /// The time editor is intentionally content-fitted rather than sharing the
+    /// large primary-editor card. The two clock rows need 492pt of content
+    /// width side-by-side; narrower viewports stack them vertically.
+    static let subtitleTimeEditRegularSize = CGSize(width: 520, height: 420)
+    static let subtitleTimeEditCompactSize = CGSize(width: 390, height: 620)
+    static let subtitleTimeEditPanelInset: CGFloat = 14
+    static let subtitleTimeEditCompactPanelInset: CGFloat = 8
+
     static func primaryEditorPreferredSize(compact: Bool) -> CGSize {
         compact ? primaryEditorCompactSize : primaryEditorRegularSize
+    }
+
+    static func subtitleTimeEditPreferredSize(compact: Bool) -> CGSize {
+        compact ? subtitleTimeEditCompactSize : subtitleTimeEditRegularSize
+    }
+
+    static func subtitleTimeEditLayout(
+        compact: Bool,
+        viewport: CGSize
+    ) -> SubtitleTimeEditPopupLayout {
+        let preferredSize = subtitleTimeEditPreferredSize(compact: compact)
+        let panelSize = panelSize(
+            preferred: preferredSize,
+            viewport: viewport,
+            minimum: CGSize(width: 280, height: 240)
+        )
+        return SubtitleTimeEditPopupLayout(
+            compact: compact,
+            preferredSize: preferredSize,
+            panelSize: panelSize,
+            panelInset: compact ? subtitleTimeEditCompactPanelInset : subtitleTimeEditPanelInset,
+            usesVerticalEditorRows: compact || panelSize.width < subtitleTimeEditRegularSize.width,
+            contentScrolls: panelSize.height < preferredSize.height
+        )
     }
 
     static func primaryEditorPanelSize(
