@@ -42,14 +42,31 @@ nonisolated enum NLEClipTransitionEffectCatalog {
     static func definition(
         for kind: NLEClipTransition.Kind
     ) -> NLEClipTransitionEffectDefinition? {
-        switch kind {
-        case .dissolve:
-            return NLEClipTransitionEffectDefinition(
-                kind: kind,
-                videoBlend: .linearCrossFade,
-                timelineMask: .bowtie,
-                supportsEqualPowerAudio: true,
-                fcpxmlVideoEffect: .init(
+        // Media and timeline behavior are package-owned. This adapter only
+        // translates the package dispatch into app-local FCPXML metadata.
+        let packaged = NLETransitionEffectDispatch.definition(for: kind)
+        guard let packaged else { return nil }
+        let videoBlend: NLEClipTransitionEffectDefinition.VideoBlend
+        switch packaged.videoBlend {
+        case .linearCrossDissolve:
+            videoBlend = .linearCrossFade
+        case .hardCut:
+            videoBlend = .hardCut
+        }
+        let timelineMask: NLEClipTransitionEffectDefinition.TimelineMask
+        switch packaged.timelineMask.style {
+        case .bowtie:
+            timelineMask = .bowtie
+        case .none:
+            timelineMask = .none
+        }
+        return NLEClipTransitionEffectDefinition(
+            kind: kind,
+            videoBlend: videoBlend,
+            timelineMask: timelineMask,
+            supportsEqualPowerAudio: packaged.supportsEqualPowerAudio,
+            fcpxmlVideoEffect: kind == .dissolve
+                ? .init(
                     name: "Cross Dissolve",
                     uid: ".../Transitions.localized/Dissolves.localized/Cross Dissolve.localized/Cross Dissolve.motr",
                     importAliases: [
@@ -58,10 +75,8 @@ nonisolated enum NLEClipTransitionEffectCatalog {
                         "Standard Cross Fade"
                     ]
                 )
-            )
-        default:
-            return nil
-        }
+                : nil
+        )
     }
 
     /// Unknown future identities remain persisted but use a deterministic

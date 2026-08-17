@@ -1,4 +1,5 @@
 import CoreGraphics
+import TaptionSubtitlePolicy
 
 /// Canonical pixel geometry shared by player preview and subtitle-video export.
 ///
@@ -29,47 +30,17 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         )
         let containerWidth = CGFloat(safeWidth)
         let containerHeight = CGFloat(referenceHeight)
-        let contentHeight = SubtitleOverlayPresentationMetrics.overlayRenderHeight(
-            settings: settings.normalized,
+        let sharedRenderPlan = SubtitleOverlayPresentationMetrics.renderPlan(
+            settings: settings,
             containerWidth: containerWidth,
-            containerHeight: containerHeight
+            containerHeight: containerHeight,
+            surface: .subtitleVideo,
+            includesSpeakerDecoration: true
         )
-        let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
-        )
-        let borderSafety = SubtitleOverlayPresentationMetrics.borderWidth(
-            baseBorderWidth: settings.normalized.borderWidth,
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
-        )
-        let shadowSafety = max(
-            abs(
-                SubtitleOverlayPresentationMetrics.shadowOffset(
-                    baseOffset: settings.normalized.shadowOffsetX,
-                    containerWidth: containerWidth,
-                    containerHeight: containerHeight
-                )
-            ),
-            abs(
-                SubtitleOverlayPresentationMetrics.shadowOffset(
-                    baseOffset: settings.normalized.shadowOffsetY,
-                    containerWidth: containerWidth,
-                    containerHeight: containerHeight
-                )
-            )
-        )
-        let backgroundExtraHeight = settings.normalized.isBackgroundEnabled
-            ? SubtitleOverlayPresentationMetrics.backgroundHeight(
-                baseHeight: settings.normalized.backgroundHeight,
-                containerWidth: containerWidth,
-                containerHeight: containerHeight
-            )
-            : 0
         let stripHeight = evenDimension(
-            max(
-                64,
-                contentHeight + Int(ceil(bottomInset + borderSafety + shadowSafety + backgroundExtraHeight))
+            sharedRenderPlan.rasterHeight(
+                for: sharedRenderPlan.fontSize * 3.5,
+                lineCount: 2
             )
         )
 

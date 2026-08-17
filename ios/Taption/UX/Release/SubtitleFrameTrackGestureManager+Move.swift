@@ -306,6 +306,7 @@ extension SubtitleFrameTrackGestureManager {
             resetWholeSegmentMoveAutoScrollState()
             segmentMoveInitialDragScreenX = nil
             activeSegmentMoveDragScreenX = nil
+            segmentMoveHasPhysicalHorizontalMovement = false
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil

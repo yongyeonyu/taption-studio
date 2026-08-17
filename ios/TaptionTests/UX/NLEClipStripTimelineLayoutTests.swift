@@ -669,7 +669,7 @@ struct NLEClipStripTimelineLayoutTests {
                 "NLEClipTrimEndcapPlacementPolicy.placement("
             )
         )
-        #expect(waveformSource.contains(".trimArrowClearance"))
+        #expect(waveformSource.contains("protectsSharedTransitionBoundary:"))
 
         let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
         let arrowWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth
@@ -694,7 +694,19 @@ struct NLEClipStripTimelineLayoutTests {
             touchTargetSize: handleSize,
             arrowVisibleWidth: arrowWidth
         )
+        let transitionPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .leading,
+            boundaryX: 480,
+            touchesProjectBoundary: false,
+            touchTargetSize: handleSize,
+            arrowVisibleWidth: arrowWidth,
+            protectsSharedTransitionBoundary: true
+        )
         let expectedVisualOffset =
+            handleSize / 2
+                - arrowWidth / 2
+                - BoundaryHandleInteractionTuning.arrowInteriorInset
+        let expectedTransitionVisualOffset =
             handleSize / 2
                 - arrowWidth / 2
                 - (
@@ -707,6 +719,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(trailingPlacement.arrowVisualOffsetX == -expectedVisualOffset)
         #expect(interiorPlacement.touchTargetCenterX == 454)
         #expect(interiorPlacement.arrowVisualOffsetX == expectedVisualOffset)
+        #expect(
+            transitionPlacement.arrowVisualOffsetX
+                == expectedTransitionVisualOffset
+        )
 
         let leadingArrowCenter =
             leadingPlacement.touchTargetCenterX
@@ -716,16 +732,12 @@ struct NLEClipStripTimelineLayoutTests {
                 + trailingPlacement.arrowVisualOffsetX
         #expect(
             leadingArrowCenter + arrowWidth / 2
-                == -(
-                    NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
-                        + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
-                )
+                == -BoundaryHandleInteractionTuning.arrowInteriorInset
         )
         #expect(
             trailingArrowCenter - arrowWidth / 2
                 == 1_024
-                    + NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
-                    + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                    + BoundaryHandleInteractionTuning.arrowInteriorInset
         )
         #expect(NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance == 3)
 
@@ -2431,7 +2443,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let editorCanvasSource = try sourceSlice(
             in: contentSource,
-            from: "private var editorCanvasView: some View",
+            from: "private var editorCanvasView: AnyView",
             to: "onOpenFiles: { model.presentFilePicker() }"
         )
 

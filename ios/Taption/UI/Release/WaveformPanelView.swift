@@ -251,13 +251,17 @@ struct WaveformPanelView: View {
                                 BoundaryHandleInteractionTuning
                                     .arrowVisibleHeight,
                             arrowInset:
-                                NLEClipTransitionBoundaryHitTestingPolicy
-                                    .visualSize / 2
-                                    + NLEClipTransitionBoundaryHitTestingPolicy
-                                        .trimArrowClearance,
+                                BoundaryHandleInteractionTuning
+                                    .arrowInteriorInset,
                             displayScale: displayScale,
                             isPlaying: isPlaying,
                             suppressedClipID: nil,
+                            protectedLeadingClipIDs: Set(
+                                nleTimelineClips.dropFirst().map(\.id)
+                            ),
+                            protectedTrailingClipIDs: Set(
+                                nleTimelineClips.dropLast().map(\.id)
+                            ),
                             midlineMarkers: timelineMarkers.map { marker in
                                 TimelineClipSurfaceMidlineMarker(
                                     id: marker.id,
@@ -1502,6 +1506,12 @@ struct WaveformPanelView: View {
         var edgeCenterXs: [CGFloat] = []
         edgeCenterXs.reserveCapacity(2)
         for clip in nleTimelineClips where clip.id == selectedNLEClipID {
+            let clipIndex = nleTimelineClips.firstIndex { $0.id == clip.id }
+            let protectsLeadingSharedTransitionBoundary =
+                clipIndex.map { $0 > nleTimelineClips.startIndex } ?? false
+            let protectsTrailingSharedTransitionBoundary =
+                clipIndex.map { $0 < nleTimelineClips.index(before: nleTimelineClips.endIndex) }
+                ?? false
             let geometry = NLEClipStripTimelineLayout.clipGeometry(
                 startFrame: clip.timelineStartFrame,
                 endFrame: clip.timelineEndFrame,
@@ -1520,7 +1530,9 @@ struct WaveformPanelView: View {
                     ),
                 touchTargetSize: hitSize,
                 arrowVisibleWidth:
-                    BoundaryHandleInteractionTuning.arrowVisibleWidth
+                    BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                protectsSharedTransitionBoundary:
+                    protectsLeadingSharedTransitionBoundary
             )
             let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
                 edge: .trailing,
@@ -1534,7 +1546,9 @@ struct WaveformPanelView: View {
                     ),
                 touchTargetSize: hitSize,
                 arrowVisibleWidth:
-                    BoundaryHandleInteractionTuning.arrowVisibleWidth
+                    BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                protectsSharedTransitionBoundary:
+                    protectsTrailingSharedTransitionBoundary
             )
             edgeCenterXs.append(leadingPlacement.touchTargetCenterX)
             edgeCenterXs.append(trailingPlacement.touchTargetCenterX)

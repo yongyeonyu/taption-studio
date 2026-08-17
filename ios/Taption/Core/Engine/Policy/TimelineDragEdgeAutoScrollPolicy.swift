@@ -6,7 +6,8 @@ enum TimelineDragEdgeAutoScrollSpeedMode: Equatable, Sendable {
 }
 
 nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
-    static let viewportEdgeFraction: CGFloat = 0.10
+    static let viewportEdgeFraction: CGFloat = 0.20
+    static let minimumHorizontalMovement: CGFloat = 1
 
     static func edgeThreshold(viewportWidth: CGFloat) -> CGFloat {
         guard viewportWidth.isFinite, viewportWidth > 0 else { return 0 }
@@ -17,10 +18,12 @@ nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
     /// the insertion cursor temporarily has no slot at the far-left edge.
     static func isInteractionActive(
         dragScreenX: CGFloat?,
-        targetFrame: Int?
+        targetFrame: Int?,
+        hasPhysicalHorizontalMovement: Bool
     ) -> Bool {
         _ = targetFrame
-        return dragScreenX?.isFinite == true
+        return hasPhysicalHorizontalMovement
+            && dragScreenX?.isFinite == true
     }
 }
 

@@ -63,10 +63,11 @@ During a gesture:
 - system interruption or app deactivation cancels the body Reorder in the
   same callback, restores canonical geometry and creates no document, undo or
   save mutation.
-- while a body Reorder finger is at or inside the left `0...10%` or right
-  `90...100%` band of the currently visible viewport, the viewport scrolls
-  continuously at a fixed `720 pt/s` toward that edge. Leaving the band,
-  releasing or cancelling stops the clock immediately.
+- while a body Reorder finger with real horizontal movement is at or inside the
+  left `0...20%` or right `80...100%` band of the currently visible viewport,
+  the viewport scrolls continuously at a fixed `720 pt/s` toward that edge.
+  Holding without movement never starts the clock. Leaving the band, releasing
+  or cancelling stops the clock immediately.
   Clip movement does not inherit this subtitle-specific speed contract.
 
 The immediate visible state includes the complete subtitle block: fill and
@@ -329,9 +330,11 @@ Prove on the current representative project that:
   directly moving item with black/white/red move style, retain every crossed
   item's existing style at its new slot, and show no source ghost or overwrite
   seam;
-- holding a body in the left `0...10%` or right `90...100%` band of the current
-  viewport scrolls continuously at fixed `720 pt/s`; leaving the band, release,
-  cancel and app deactivation stop scrolling immediately;
+- holding a body without horizontal movement never starts edge scrolling;
+- after real horizontal movement, holding in the left `0...20%` or right
+  `80...100%` band of the current viewport scrolls continuously at fixed
+  `720 pt/s`; leaving the band, release, cancel and app deactivation stop
+  scrolling immediately;
 - reorder cancellation restores the complete canonical order in the same
   callback, and release exposes the committed order before returning while the
   retained live path stays within the `4.167 ms` budget;

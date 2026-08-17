@@ -6,15 +6,20 @@ nonisolated struct WhisperMenuSTT2PostpassResult: Sendable {
     let laneStatus: WhisperRecognitionEnsembleLaneStatus
     let fields: [String: AutomationLogValue]
     let finalPacket: WhisperRecognitionProgressiveSnapshotPacket?
+    /// Raw STT2 decoder rows, before selective assembly. They are diagnostic
+    /// evidence only and must never become the editable subtitle document.
+    let rawSTT2Rows: [WhisperRecognitionDraftRow]?
 
     init(
         laneStatus: WhisperRecognitionEnsembleLaneStatus,
         fields: [String: AutomationLogValue],
-        finalPacket: WhisperRecognitionProgressiveSnapshotPacket? = nil
+        finalPacket: WhisperRecognitionProgressiveSnapshotPacket? = nil,
+        rawSTT2Rows: [WhisperRecognitionDraftRow]? = nil
     ) {
         self.laneStatus = laneStatus
         self.fields = fields
         self.finalPacket = finalPacket
+        self.rawSTT2Rows = rawSTT2Rows
     }
 }
 

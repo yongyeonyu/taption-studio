@@ -907,6 +907,34 @@ extension ContentViewModel {
                 usesDL: usesDL,
                 requestID: requestID
             )
+            var rawSnapshotFields: [String: AutomationLogValue] = [
+                "stt_raw_snapshot_status": .string("not_saved")
+            ]
+            if let stt1Rows = lastPacket?.snapshot.rows,
+               let projectURL = loadedAISSProjectURL {
+                do {
+                    _ = try WhisperRecognitionRawSnapshotWriter.write(
+                        stt1Rows: stt1Rows,
+                        stt2Rows: stt2Postpass.rawSTT2Rows ?? [],
+                        mediaURL: mediaURL,
+                        projectDirectory: projectURL.deletingLastPathComponent()
+                    )
+                    rawSnapshotFields = [
+                        "stt_raw_snapshot_status": .string("saved"),
+                        "stt_raw_snapshot_stt1_row_count": .int(stt1Rows.count),
+                        "stt_raw_snapshot_stt2_row_count": .int(
+                            stt2Postpass.rawSTT2Rows?.count ?? 0
+                        )
+                    ]
+                } catch {
+                    rawSnapshotFields = [
+                        "stt_raw_snapshot_status": .string("failed"),
+                        "stt_raw_snapshot_error_type": .string(
+                            String(reflecting: type(of: error))
+                        )
+                    ]
+                }
+            }
             if stt2CandidateEnabled,
                let finalPacket = stt2Postpass.finalPacket ?? lastPacket {
                 try checkWhisperRecognitionRequest(requestID)
@@ -983,6 +1011,7 @@ extension ContentViewModel {
             // lane. Apply the real postpass result last so completed/blocked
             // diagnostics cannot be overwritten by those defaults.
             fields.merge(stt2Postpass.fields, uniquingKeysWith: { _, new in new })
+            fields.merge(rawSnapshotFields, uniquingKeysWith: { _, new in new })
             fields.merge(Self.whisperRecognitionVADFields(vadPlan), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
@@ -1816,7 +1845,8 @@ extension ContentViewModel {
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .complete,
                 fields: fields,
-                finalPacket: assembledFinalPacket
+                finalPacket: assembledFinalPacket,
+                rawSTT2Rows: stt2Rows
             )
         } catch is CancellationError {
             if isCurrentWhisperRecognitionRequest(requestID), let stt2ModelURL {

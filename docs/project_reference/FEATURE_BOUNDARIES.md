@@ -149,14 +149,13 @@ A net-new feature is not ready to merge until:
   `.equalPower`). Unknown nonempty identities must decode and round-trip, but
   project as a hard cut with no audio effect until the app catalog supports
   them. It is UI-free and does not mutate a project.
-- `Core/Engine/NLE/NLEClipTransitionEffectCatalog.swift` owns the app-side
-  effect definition for every public transition kind: video blend strategy,
-  timeline mask and standard FCPXML import/export identity. The package planner
-  remains effect-independent, while renderers and interchange code must
-  dispatch through this catalog rather than assuming every overlap is a
-  dissolve. Adding a future public kind is incomplete until the exhaustive
-  catalog mapping, editor label, renderer strategy, interchange mapping and
-  focused tests all compile and pass.
+- `TaptionCoreEngine/NLE/` owns the UI-free effect definition for every public
+  transition kind: stable identity, video blend strategy, timeline mask and
+  standard interchange identity. App adapters convert those immutable values
+  into AVFoundation, SwiftUI and FCPXML operations without maintaining a
+  second effect switch. Adding a future public kind is incomplete until the
+  package registry, editor label, renderer materializer, interchange mapping
+  and focused tests all compile and pass.
 - `UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift` owns
   transition revision, projection snapshot, subtitle-adjustment state and every
   draft/session/preview/resize lifetime. `ClipTransitionEditor.swift` owns the
@@ -229,6 +228,62 @@ A net-new feature is not ready to merge until:
   tests, effect-catalog, projection-snapshot, composition-builder and project
   round-trip tests, ContentViewModel transaction tests, FCPXML import/export
   tests, then physical preview, trim and reorder verification.
+
+## Unified subtitle rendering boundary
+
+- `Packages/TaptionSubtitlePolicy/Sources/TaptionSubtitlePolicy/SubtitleRendering.swift`
+  owns one immutable authored-style input
+  and one immutable layout/raster plan. The plan resolves the canonical
+  3840px-wide 4K/16:9 reference canvas, rounded horizontal-width scale,
+  line/background/speaker geometry and glyph/effect safety insets. It has no
+  SwiftUI, CoreText, AVFoundation, project or device dependency.
+- Style preview, editor player, fullscreen, subtitle-only video and burned
+  video must all request this same plan. The preview treats its visible frame
+  width as 100%; every other surface supplies its actual visible or output
+  width and aspect crop. No consumer may independently scale fonts, padding,
+  corner radii, outline, shadow, spacing or speaker/avatar geometry.
+- App adapters may resolve platform fonts and colors, draw the returned plan,
+  cache rasters and composite media. Raster allocation must include the
+  package-provided ascender, descender, outline, shadow and antialias safety
+  margins before any final canvas crop. Speaker/avatar data remains optional
+  input and is included only by the consumer that requests it.
+- Authored style and existing project persistence remain unchanged. Focused
+  proof compares normalized geometry and pixel bounds across preview, normal
+  player, fullscreen, subtitle-only and burned output for every supported
+  aspect ratio, including top-edge ascenders and maximum outline/shadow.
+
+## Circular editor touch arbitration boundary
+
+- `TaptionCoreEngine/Interaction/CircularTouchTargetResolver.swift` owns the
+  UI-free decision for one circular touch footprint against registered stable
+  target rectangles. It selects exactly one enabled target by greatest
+  intersection area, then higher explicit z-order and finally stable identifier
+  order. Empty or invalid input selects nothing.
+- App input adapters own native touch sampling, the 30pt visual footprint,
+  global-to-local coordinate conversion and the registered target rectangles.
+  Only the winning target receives begin/update/end; mutation, haptics,
+  accessibility and drawing remain with their existing owners. Competing
+  editor controls must not additionally run native point-only hit selection.
+- Resolution is deterministic, bounded and O(n) over the adapter's prefiltered
+  candidate set. Package performance tests cover dense competing targets and
+  keep worst-case synchronous arbitration below 4.167ms on the release
+  validation lane.
+
+## Raw STT snapshot derivative boundary
+
+- The speech coordinator captures STT1 and STT2 before selective merge,
+  language packaging or editable subtitle publication. A managed-project
+  derivative writer atomically stores each available snapshot as
+  `<sanitized-video-stem>_stt1.srt` or `_stt2.srt` using the recognition
+  source-time values rounded to exact SRT milliseconds and UTF-8 formatting.
+- These SRT files are local diagnostic/recovery derivatives. They never replace
+  the transcript snapshot, source subtitle store or editable project truth;
+  failed derivative writes are reported without discarding a successful
+  recognition result. File contents are not written to logs.
+- A repeated recognition for the same media stem atomically replaces that
+  lane's prior snapshot, and snapshot files follow the managed project's
+  lifecycle. Older projects require no migration because the files are optional
+  derivatives.
 
 ## Signed subtitle-time editing boundary
 

@@ -1642,6 +1642,8 @@ struct TimelineSegmentSurfaceHostTests {
             displayScale: 2,
             isPlaying: false,
             suppressedClipID: nil,
+            protectedLeadingClipIDs: [],
+            protectedTrailingClipIDs: [],
             midlineMarkers: midlineMarkers
         )
     }

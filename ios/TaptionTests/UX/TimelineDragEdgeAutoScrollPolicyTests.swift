@@ -75,13 +75,13 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
     }
 
-    @Test func subtitleMoveUsesTheOuterTenPercentOfTheVisibleViewport() {
+    @Test func subtitleMoveUsesTheOuterTwentyPercentOfTheVisibleViewport() {
         let viewportWidth: CGFloat = 100
         let threshold = SubtitleSegmentMoveEdgeAutoScrollPolicy.edgeThreshold(
             viewportWidth: viewportWidth
         )
 
-        #expect(threshold == 10)
+        #expect(threshold == 20)
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: 0,
@@ -92,7 +92,7 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 10,
+                dragScreenX: 20,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
                 speedMode: .constantMaximum
@@ -100,7 +100,7 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 10.01,
+                dragScreenX: 20.01,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
                 speedMode: .constantMaximum
@@ -108,7 +108,7 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 89.99,
+                dragScreenX: 79.99,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
                 speedMode: .constantMaximum
@@ -116,7 +116,7 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 90,
+                dragScreenX: 80,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
                 speedMode: .constantMaximum
@@ -136,25 +136,36 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         #expect(
             SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: 0,
-                targetFrame: nil
+                targetFrame: nil,
+                hasPhysicalHorizontalMovement: true
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: nil,
-                targetFrame: 120
+                targetFrame: 120,
+                hasPhysicalHorizontalMovement: true
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: .nan,
-                targetFrame: nil
+                targetFrame: nil,
+                hasPhysicalHorizontalMovement: true
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: nil,
-                targetFrame: nil
+                targetFrame: nil,
+                hasPhysicalHorizontalMovement: false
+            )
+        )
+        #expect(
+            !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+                dragScreenX: 0,
+                targetFrame: 0,
+                hasPhysicalHorizontalMovement: false
             )
         )
     }

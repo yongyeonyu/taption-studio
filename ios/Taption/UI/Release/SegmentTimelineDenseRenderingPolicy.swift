@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import TaptionCoreEngine
 
 nonisolated enum SegmentTimelineDenseHitTestOverlayPolicy {
     static func isActive(
@@ -13,21 +14,47 @@ nonisolated enum SegmentTimelineDenseHitTestOverlayPolicy {
     static func targetIndex(
         atContentX contentX: CGFloat,
         targetCount: Int,
+        isEligibleAt: (Int) -> Bool = { _ in true },
+        stableIDAt: (Int) -> String = { String($0) },
+        zOrderAt: (Int) -> Int = { _ in 0 },
         isGapAt: (Int) -> Bool,
         startXAt: (Int) -> CGFloat,
         widthAt: (Int) -> CGFloat,
         visualXAt: (Int) -> CGFloat,
         visualWidthAt: (Int) -> CGFloat
     ) -> Int? {
-        guard targetCount > 0 else { return nil }
+        guard targetCount > 0, contentX.isFinite else { return nil }
+        let radius = CircularTouchTargetResolver.defaultTouchRadius
+        let touchCenter = CGPoint(x: contentX, y: radius)
+        var indicesByStableID: [String: Int] = [:]
+        var targets: [CircularTouchTargetResolver.RectTarget] = []
+        targets.reserveCapacity(min(targetCount, 16))
         for index in 0..<targetCount {
+            guard isEligibleAt(index) else { continue }
             let targetX = isGapAt(index) ? startXAt(index) : visualXAt(index)
             let targetWidth = max(1, isGapAt(index) ? widthAt(index) : visualWidthAt(index))
-            if contentX >= targetX && contentX <= targetX + targetWidth {
-                return index
-            }
+            let rect = CGRect(
+                x: targetX,
+                y: 0,
+                width: targetWidth,
+                height: radius * 2
+            )
+            // Pre-filter by the circle's bounding box so even a timeline with
+            // thousands of cues gives the package resolver only the handful
+            // of targets under the physical 30pt touch footprint.
+            guard rect.maxX >= contentX - radius,
+                  rect.minX <= contentX + radius else { continue }
+            let stableID = stableIDAt(index)
+            indicesByStableID[stableID] = index
+            targets.append(
+                .init(stableID: stableID, rect: rect, zOrder: zOrderAt(index))
+            )
         }
-        return nil
+        guard let resolution = CircularTouchTargetResolver.resolve(
+            center: touchCenter,
+            targets: targets
+        ) else { return nil }
+        return indicesByStableID[resolution.target.stableID]
     }
 
     static func localX(
@@ -135,4 +162,3 @@ nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
         isReducerActive && !criticalSegmentIDs.contains(segmentID)
     }
 }
-

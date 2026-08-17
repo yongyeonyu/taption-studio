@@ -1,4 +1,5 @@
 import CoreGraphics
+import TaptionSubtitlePolicy
 
 enum SubtitleOverlayPresentationMetrics {
     /// Authored values are SwiftUI/Xcode points at 100% fullscreen on the
@@ -82,14 +83,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseFontSize) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            ),
-            minimum: 1
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: baseFontSize),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).fontSize
     }
 
     nonisolated static func lineSpacing(
@@ -98,13 +97,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseLineSpacing) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: 1, lineSpacing: baseLineSpacing),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).lineSpacing
     }
 
     nonisolated static func borderWidth(
@@ -113,13 +111,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseBorderWidth) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: 1, borderWidth: baseBorderWidth),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).borderWidth
     }
 
     nonisolated static func shadowOffset(
@@ -128,13 +125,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseOffset) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: 1, shadowOffsetX: baseOffset),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).shadowOffset.width
     }
 
     nonisolated static func verticalOffset(
@@ -143,13 +139,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat,
         referenceWidth _: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        guard containerHeight.isFinite, containerHeight > 0 else {
-            return CGFloat(baseOffset)
-        }
-        // Position is a fraction of the video height, not a glyph metric.
-        // Preserve the existing full-range travel contract while rounding the
-        // resolved output position to a physical pixel.
-        return roundedPixel(CGFloat(baseOffset) * (containerHeight / 720))
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: 1, verticalOffset: baseOffset),
+            containerWidth: 2,
+            containerHeight: containerHeight,
+            referenceWidth: 2
+        ).verticalOffset
     }
 
     nonisolated static func backgroundMargin(
@@ -158,13 +153,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseMargin) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: 1, backgroundMargin: baseMargin),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).backgroundMargin
     }
 
     nonisolated static func backgroundHeight(
@@ -173,13 +167,16 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseHeight) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(
+                fontSize: 1,
+                backgroundEnabled: true,
+                backgroundHeight: baseHeight
+            ),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).backgroundHeight
     }
 
     nonisolated static func backgroundCornerRadius(
@@ -188,13 +185,16 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseCornerRadius) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(
+                fontSize: 1,
+                backgroundEnabled: true,
+                backgroundCornerRadius: baseCornerRadius
+            ),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).backgroundCornerRadius
     }
 
     nonisolated static func manualBackgroundExtraWidth(
@@ -203,13 +203,17 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseWidth) * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            )
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(
+                fontSize: 1,
+                backgroundEnabled: true,
+                backgroundExtraWidth: baseWidth,
+                backgroundWidthMode: .manual
+            ),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).backgroundExtraWidth
     }
 
     nonisolated static func avatarSize(
@@ -218,14 +222,16 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            CGFloat(baseFontSize) * 1.48 * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
+        metricPlan(
+            style: SubtitleRenderStyle(
+                fontSize: baseFontSize,
+                exportedSpeakerDecoration: true,
+                avatarSize: Int((CGFloat(baseFontSize) * 1.48).rounded())
             ),
-            minimum: 1
-        )
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).avatarSize
     }
 
     nonisolated static func overlayRenderHeight(
@@ -233,18 +239,14 @@ enum SubtitleOverlayPresentationMetrics {
         containerWidth: CGFloat,
         containerHeight: CGFloat? = nil
     ) -> Int {
-        let scaledFontSize = fontSize(
-            baseFontSize: settings.normalized.fontSize,
+        let plan = renderPlan(
+            settings: settings,
             containerWidth: containerWidth,
-            containerHeight: containerHeight
+            containerHeight: containerHeight ?? referenceVideoHeight,
+            surface: .subtitleVideo,
+            includesSpeakerDecoration: true
         )
-        let baseHeight = scaledFontSize * 3.5
-        let offsetValue = verticalOffset(
-            baseOffset: max(0, settings.normalized.verticalOffset),
-            containerWidth: containerWidth,
-            containerHeight: containerHeight ?? baseHeight
-        )
-        return even(max(64, Int((baseHeight + offsetValue).rounded())))
+        return plan.rasterHeight(for: plan.fontSize * 3.5, lineCount: 2)
     }
 
     nonisolated static func bottomInset(
@@ -252,18 +254,12 @@ enum SubtitleOverlayPresentationMetrics {
         containerHeight: CGFloat? = nil,
         referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        roundedPixel(
-            26 * presentationScale(
-                containerWidth: containerWidth,
-                containerHeight: containerHeight,
-                referenceWidth: referenceWidth
-            ),
-            // Keep the build-137 safety floor when the player has not yet
-            // published its fullscreen reference width. Without it the
-            // source-pixel raster can place the final glyph row directly on
-            // the video edge and the displayed subtitle is clipped.
-            minimum: 12
-        )
+        metricPlan(
+            style: SubtitleRenderStyle(fontSize: 1),
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ).bottomRasterMargin
     }
 
     nonisolated static func outerHorizontalInset(
@@ -303,6 +299,89 @@ enum SubtitleOverlayPresentationMetrics {
         // origin to the render bounds: the style control must keep moving the
         // subtitle after it crosses either edge so it can leave the frame.
         return restingY - verticalOffset
+    }
+
+    nonisolated static func renderPlan(
+        settings: SubtitleStyleSettings,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat,
+        referenceWidth: CGFloat = referenceVideoWidth,
+        surface: SubtitleRenderSurface,
+        includesSpeakerDecoration: Bool
+    ) -> SubtitleRenderPlan {
+        let normalized = settings.normalized
+        let topRasterMargin = max(
+            32,
+            normalized.borderWidth * 2
+                + (normalized.isShadowEnabled ? abs(normalized.shadowOffsetY) : 0)
+                + 8
+        )
+        return SubtitleRenderPlan(
+            style: SubtitleRenderStyle(
+                fontSize: normalized.fontSize,
+                lineSpacing: normalized.lineSpacing,
+                borderWidth: normalized.borderWidth,
+                shadowOffsetX: normalized.isShadowEnabled ? normalized.shadowOffsetX : 0,
+                shadowOffsetY: normalized.isShadowEnabled ? normalized.shadowOffsetY : 0,
+                verticalOffset: normalized.verticalOffset,
+                alignment: renderAlignment(normalized.alignment),
+                backgroundEnabled: normalized.isBackgroundEnabled,
+                backgroundMargin: normalized.backgroundMargin,
+                backgroundHeight: normalized.backgroundHeight,
+                backgroundCornerRadius: normalized.backgroundCornerRadius,
+                backgroundExtraWidth: normalized.backgroundWidth,
+                backgroundWidthMode: normalized.backgroundWidthMode == .fit ? .fit : .manual,
+                exportedSpeakerDecoration: includesSpeakerDecoration,
+                avatarSize: Int((CGFloat(normalized.fontSize) * 1.48).rounded()),
+                topRasterMargin: topRasterMargin
+            ),
+            canvas: renderCanvas(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            ),
+            surface: surface
+        )
+    }
+
+    nonisolated private static func metricPlan(
+        style: SubtitleRenderStyle,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat?,
+        referenceWidth: CGFloat
+    ) -> SubtitleRenderPlan {
+        SubtitleRenderPlan(
+            style: style,
+            canvas: renderCanvas(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight ?? referenceVideoHeight,
+                referenceWidth: referenceWidth
+            ),
+            surface: .player
+        )
+    }
+
+    nonisolated private static func renderCanvas(
+        containerWidth: CGFloat,
+        containerHeight: CGFloat,
+        referenceWidth: CGFloat
+    ) -> SubtitleRenderCanvas {
+        SubtitleRenderCanvas(
+            width: max(2, Int(containerWidth.rounded())),
+            height: max(2, Int(containerHeight.rounded())),
+            referenceWidth: max(2, Int(referenceWidth.rounded())),
+            referenceHeight: Int(referenceVideoHeight)
+        )
+    }
+
+    nonisolated private static func renderAlignment(
+        _ alignment: SubtitleStyleAlignment
+    ) -> SubtitleRenderAlignment {
+        switch alignment {
+        case .left: .left
+        case .center: .center
+        case .right: .right
+        }
     }
 
     nonisolated private static func even(_ value: Int) -> Int {

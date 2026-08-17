@@ -118,19 +118,21 @@ nonisolated enum NLEClipTrimEndcapPlacementPolicy {
         boundaryX: CGFloat,
         touchesProjectBoundary: Bool,
         touchTargetSize: CGFloat,
-        arrowVisibleWidth: CGFloat
+        arrowVisibleWidth: CGFloat,
+        protectsSharedTransitionBoundary: Bool = false
     ) -> NLEClipTrimHandlePlacement {
         _ = touchesProjectBoundary
         let targetInset = max(0, touchTargetSize) / 2
         let arrowInset = max(0, arrowVisibleWidth) / 2
-        let transitionClearance =
-            NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+        let boundaryClearance = protectsSharedTransitionBoundary
+            ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
                 + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+            : BoundaryHandleInteractionTuning.arrowInteriorInset
         let visualOffset = max(
             0,
             targetInset
                 - arrowInset
-                - transitionClearance
+                - boundaryClearance
         )
         switch edge {
         case .leading:
@@ -752,11 +754,13 @@ struct NLEClipStripView: View {
                             totalFrames: totalFrames
                         ),
                     protectsLeadingSharedTransitionBoundary:
-                        sharedTransitionBoundaries.contains {
+                        transitions.contains { $0.rightClipID == block.id }
+                        || sharedTransitionBoundaries.contains {
                             $0.pair.rightClipID == block.id
                         },
                     protectsTrailingSharedTransitionBoundary:
-                        sharedTransitionBoundaries.contains {
+                        transitions.contains { $0.leftClipID == block.id }
+                        || sharedTransitionBoundaries.contains {
                             $0.pair.leftClipID == block.id
                         }
                 )
@@ -826,14 +830,18 @@ struct NLEClipStripView: View {
             boundaryX: 0,
             touchesProjectBoundary: leadingTouchesProjectBoundary,
             touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
-            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            protectsSharedTransitionBoundary:
+                protectsLeadingSharedTransitionBoundary
         )
         let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .trailing,
             boundaryX: visualWidth,
             touchesProjectBoundary: trailingTouchesProjectBoundary,
             touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
-            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            protectsSharedTransitionBoundary:
+                protectsTrailingSharedTransitionBoundary
         )
         return ZStack(alignment: .topLeading) {
             clipTrimDragHandle(

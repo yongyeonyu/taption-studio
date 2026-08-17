@@ -4,6 +4,7 @@ import CoreText
 import Foundation
 import ImageIO
 import OSLog
+import TaptionSubtitlePolicy
 import UIKit
 
 struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
@@ -1270,103 +1271,45 @@ enum SubtitleVideoExportRenderer {
         } ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
         let metricsContainerWidth = sourceContainerWidth
         let metricsContainerHeight = sourceContainerHeight
-        let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
-            baseFontSize: normalized.fontSize,
+        let sharedRenderPlan = SubtitleOverlayPresentationMetrics.renderPlan(
+            settings: normalized,
             containerWidth: metricsContainerWidth,
-            containerHeight: metricsContainerHeight,
-            referenceWidth: metricsReferenceWidth
+            containerHeight: metricsContainerHeight ?? CGFloat(height),
+            referenceWidth: metricsReferenceWidth,
+            surface: .subtitleVideo,
+            includesSpeakerDecoration: true
         )
+        let fontSize = sharedRenderPlan.fontSize
         let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
         return RenderStyle(
             font: font,
             alignment: textAlignment(for: normalized.alignment),
-            lineSpacing: SubtitleOverlayPresentationMetrics.lineSpacing(
-                baseLineSpacing: normalized.lineSpacing,
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            ),
+            lineSpacing: sharedRenderPlan.lineSpacing,
             maxTextWidth: CGFloat(width) * 0.92,
             textColor: color(from: normalized.textColorHex, alpha: 1),
             borderColor: color(from: normalized.borderColorHex, alpha: 1),
-            borderWidth: SubtitleOverlayPresentationMetrics.borderWidth(
-                baseBorderWidth: normalized.borderWidth,
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            ),
+            borderWidth: sharedRenderPlan.borderWidth,
             shadowColor: normalized.isShadowEnabled
                 ? color(from: normalized.shadowColorHex, alpha: 0.78)
                 : nil,
-            shadowOffset: CGSize(
-                width: SubtitleOverlayPresentationMetrics.shadowOffset(
-                    baseOffset: normalized.shadowOffsetX,
-                    containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight,
-                    referenceWidth: metricsReferenceWidth
-                ),
-                height: SubtitleOverlayPresentationMetrics.shadowOffset(
-                    baseOffset: normalized.shadowOffsetY,
-                    containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight,
-                    referenceWidth: metricsReferenceWidth
-                )
-            ),
-            verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
-                baseOffset: normalized.verticalOffset,
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight ?? CGFloat(height),
-                referenceWidth: metricsReferenceWidth
-            ),
-            bottomInset: SubtitleOverlayPresentationMetrics.bottomInset(
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            ),
+            shadowOffset: sharedRenderPlan.shadowOffset,
+            verticalOffset: sharedRenderPlan.verticalOffset,
+            bottomInset: sharedRenderPlan.bottomRasterMargin,
             backgroundColor: normalized.isBackgroundEnabled
                 ? color(
                     from: normalized.backgroundColorHex,
                     alpha: CGFloat(normalized.backgroundOpacityPercent) / 100.0
                 )
                 : nil,
-            backgroundCornerRadius: SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
-                baseCornerRadius: normalized.backgroundCornerRadius,
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            ),
-            backgroundMargin: SubtitleOverlayPresentationMetrics.backgroundMargin(
-                baseMargin: normalized.backgroundMargin,
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            ),
-            backgroundExtraHeight: normalized.isBackgroundEnabled
-                ? SubtitleOverlayPresentationMetrics.backgroundHeight(
-                    baseHeight: normalized.backgroundHeight,
-                    containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight,
-                    referenceWidth: metricsReferenceWidth
-                )
-                : 0,
-            backgroundExtraWidth: normalized.backgroundWidthMode == .manual
-                ? SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
-                    baseWidth: normalized.backgroundWidth,
-                    containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight,
-                    referenceWidth: metricsReferenceWidth
-                )
-                : 0,
+            backgroundCornerRadius: sharedRenderPlan.backgroundCornerRadius,
+            backgroundMargin: sharedRenderPlan.backgroundMargin,
+            backgroundExtraHeight: sharedRenderPlan.backgroundHeight,
+            backgroundExtraWidth: sharedRenderPlan.backgroundExtraWidth,
             backgroundFitFraction: normalized.backgroundWidthMode == .fit
                 ? normalized.backgroundFitFraction
                 : nil,
             iconAlignmentMode: normalized.iconAlignmentMode,
-            avatarSize: SubtitleOverlayPresentationMetrics.avatarSize(
-                baseFontSize: normalized.fontSize,
-                containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            ),
+            avatarSize: sharedRenderPlan.avatarSize,
             renderWidth: CGFloat(width),
             renderHeight: CGFloat(height),
             metricsContainerWidth: metricsContainerWidth,

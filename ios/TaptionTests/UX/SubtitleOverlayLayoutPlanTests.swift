@@ -3,7 +3,7 @@ import Testing
 @testable import Taption
 
 struct SubtitleOverlayLayoutPlanTests {
-    @Test func layoutPlanUsesFullVideoGeometryButKeepsBottomStrip() {
+    @Test func layoutPlanAndExportEntryPointSharePackagedGeometry() {
         let settings = SubtitleStyleSettings.desktopDefault
         let plan = SubtitleOverlayLayoutPlan.make(
             settings: settings,
@@ -18,7 +18,7 @@ struct SubtitleOverlayLayoutPlanTests {
 
         #expect(plan.renderWidth == 3840)
         #expect(plan.referenceVideoHeight == 2160)
-        #expect(plan.renderHeight > widthOnlyHeight)
+        #expect(plan.renderHeight == widthOnlyHeight)
         #expect(plan.renderHeight < plan.referenceVideoHeight)
         #expect(plan.renderHeight.isMultiple(of: 2))
     }

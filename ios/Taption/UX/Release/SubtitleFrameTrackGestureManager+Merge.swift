@@ -24,6 +24,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         segmentMoveInitialDragScreenX = resolvedDragScreenX
         activeSegmentMoveDragScreenX = resolvedDragScreenX
+        segmentMoveHasPhysicalHorizontalMovement = false
         segmentMoveGrabOffsetFrames = nil
         segmentMoveFingerContentWidth = nil
         segmentMoveInitialContentOffsetX = nil
@@ -306,6 +307,7 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentLongPressStartedUptime = nil
         segmentMoveInitialDragScreenX = nil
         activeSegmentMoveDragScreenX = nil
+        segmentMoveHasPhysicalHorizontalMovement = false
         segmentMoveGrabOffsetFrames = nil
         segmentMoveFingerContentWidth = nil
         segmentMoveInitialContentOffsetX = nil
@@ -316,6 +318,11 @@ extension SubtitleFrameTrackGestureManager {
         guard translationX.isFinite,
               let segmentMoveInitialDragScreenX else {
             return
+        }
+        if abs(translationX)
+            >= SubtitleSegmentMoveEdgeAutoScrollPolicy
+                .minimumHorizontalMovement {
+            segmentMoveHasPhysicalHorizontalMovement = true
         }
         activeSegmentMoveDragScreenX =
             segmentMoveInitialDragScreenX + translationX

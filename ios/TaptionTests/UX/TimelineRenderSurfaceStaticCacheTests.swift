@@ -1484,6 +1484,37 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(tapFrame == 304)
     }
 
+    @Test func denseHitTestUsesTheThirtyPointFootprintAndLargestOverlap() {
+        let index = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
+            atContentX: 48,
+            targetCount: 2,
+            stableIDAt: { $0 == 0 ? "left" : "right" },
+            isGapAt: { _ in false },
+            startXAt: { $0 == 0 ? 0 : 50 },
+            widthAt: { _ in 50 },
+            visualXAt: { $0 == 0 ? 0 : 50 },
+            visualWidthAt: { _ in 50 }
+        )
+
+        #expect(index == 0)
+    }
+
+    @Test func denseHitTestExcludesTargetsOwnedByAnotherOverlay() {
+        let index = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
+            atContentX: 49,
+            targetCount: 2,
+            isEligibleAt: { $0 == 1 },
+            stableIDAt: { $0 == 0 ? "owned" : "eligible" },
+            isGapAt: { _ in false },
+            startXAt: { $0 == 0 ? 0 : 50 },
+            widthAt: { _ in 50 },
+            visualXAt: { $0 == 0 ? 0 : 50 },
+            visualWidthAt: { _ in 50 }
+        )
+
+        #expect(index == 1)
+    }
+
     @Test func c114DensePrimitiveReducerStaysOffWhenVisibleTextOrEditingNeedsBodies() {
         #expect(
             !SegmentTimelineDensePrimitiveReducerPolicy.isActive(

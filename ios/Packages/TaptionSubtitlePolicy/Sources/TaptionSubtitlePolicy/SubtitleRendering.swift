@@ -1,0 +1,297 @@
+import CoreGraphics
+import Foundation
+
+/// The surfaces which render the same authored subtitle style.
+///
+/// The enum is intentionally UI-framework free. SwiftUI, CoreText and
+/// AVFoundation adapters can choose their own rasterizer while consuming the
+/// same `SubtitleRenderPlan`.
+public enum SubtitleRenderSurface: String, Codable, CaseIterable, Sendable {
+    case stylePreview
+    case player
+    case fullscreen
+    case subtitleVideo
+    case burnedVideo
+}
+
+public enum SubtitleRenderAlignment: String, Codable, Sendable {
+    case left
+    case center
+    case right
+}
+
+public enum SubtitleRenderBackgroundWidthMode: String, Codable, Sendable {
+    case manual
+    case fit
+}
+
+/// Framework-independent input for every subtitle renderer.
+///
+/// These values are authored on the 3840px reference canvas. The app's style
+/// model can be converted into this value once, then all visible and exported
+/// surfaces use `SubtitleRenderPlan` instead of repeating scale arithmetic.
+public struct SubtitleRenderStyle: Equatable, Codable, Sendable {
+    public var fontSize: Int
+    public var lineSpacing: Int
+    public var borderWidth: Int
+    public var shadowOffsetX: Int
+    public var shadowOffsetY: Int
+    public var verticalOffset: Int
+    public var alignment: SubtitleRenderAlignment
+    public var backgroundEnabled: Bool
+    public var backgroundMargin: Int
+    public var backgroundHeight: Int
+    public var backgroundCornerRadius: Int
+    public var backgroundExtraWidth: Int
+    public var backgroundWidthMode: SubtitleRenderBackgroundWidthMode
+    /// Only exported speaker/avatar decorations should set this to true.
+    public var exportedSpeakerDecoration: Bool
+    public var avatarSize: Int
+    /// Extra clear pixels above CoreText ink. This is deliberately part of
+    /// the shared style contract so burned output cannot crop the top glyph
+    /// row while previews remain visually identical.
+    public var topRasterMargin: Int
+
+    public init(
+        fontSize: Int,
+        lineSpacing: Int = 0,
+        borderWidth: Int = 0,
+        shadowOffsetX: Int = 0,
+        shadowOffsetY: Int = 0,
+        verticalOffset: Int = 0,
+        alignment: SubtitleRenderAlignment = .center,
+        backgroundEnabled: Bool = false,
+        backgroundMargin: Int = 0,
+        backgroundHeight: Int = 0,
+        backgroundCornerRadius: Int = 0,
+        backgroundExtraWidth: Int = 0,
+        backgroundWidthMode: SubtitleRenderBackgroundWidthMode = .manual,
+        exportedSpeakerDecoration: Bool = false,
+        avatarSize: Int = 0,
+        topRasterMargin: Int = 32
+    ) {
+        self.fontSize = fontSize
+        self.lineSpacing = lineSpacing
+        self.borderWidth = borderWidth
+        self.shadowOffsetX = shadowOffsetX
+        self.shadowOffsetY = shadowOffsetY
+        self.verticalOffset = verticalOffset
+        self.alignment = alignment
+        self.backgroundEnabled = backgroundEnabled
+        self.backgroundMargin = backgroundMargin
+        self.backgroundHeight = backgroundHeight
+        self.backgroundCornerRadius = backgroundCornerRadius
+        self.backgroundExtraWidth = backgroundExtraWidth
+        self.backgroundWidthMode = backgroundWidthMode
+        self.exportedSpeakerDecoration = exportedSpeakerDecoration
+        self.avatarSize = avatarSize
+        self.topRasterMargin = topRasterMargin
+    }
+
+    public var normalized: SubtitleRenderStyle {
+        var copy = self
+        copy.fontSize = max(1, fontSize)
+        copy.lineSpacing = max(0, lineSpacing)
+        copy.borderWidth = max(0, borderWidth)
+        copy.backgroundMargin = max(0, backgroundMargin)
+        copy.backgroundHeight = max(0, backgroundHeight)
+        copy.backgroundCornerRadius = max(0, backgroundCornerRadius)
+        copy.backgroundExtraWidth = max(0, backgroundExtraWidth)
+        copy.avatarSize = max(0, avatarSize)
+        copy.topRasterMargin = max(8, topRasterMargin)
+        return copy
+    }
+}
+
+public struct SubtitleRenderCanvas: Equatable, Codable, Sendable {
+    public var width: Int
+    public var height: Int
+    public var referenceWidth: Int
+    public var referenceHeight: Int
+
+    public init(
+        width: Int,
+        height: Int,
+        referenceWidth: Int = 3840,
+        referenceHeight: Int = 2160
+    ) {
+        self.width = width
+        self.height = height
+        self.referenceWidth = referenceWidth
+        self.referenceHeight = referenceHeight
+    }
+
+    public var normalized: SubtitleRenderCanvas {
+        SubtitleRenderCanvas(
+            width: max(2, width),
+            height: max(2, height),
+            referenceWidth: max(2, referenceWidth),
+            referenceHeight: max(2, referenceHeight)
+        )
+    }
+}
+
+/// One immutable geometry calculation shared by preview, player and export.
+public struct SubtitleRenderPlan: Equatable, Sendable {
+    /// Subtitle vertical-position values are authored on Taption's historical
+    /// 720-line control canvas. The destination video height projects that
+    /// single value to every preview and export surface.
+    public static let verticalPositionReferenceHeight: CGFloat = 720
+
+    public let surface: SubtitleRenderSurface
+    public let canvas: SubtitleRenderCanvas
+    public let alignment: SubtitleRenderAlignment
+    public let scale: CGFloat
+    public let fontSize: CGFloat
+    public let lineSpacing: CGFloat
+    public let borderWidth: CGFloat
+    public let shadowOffset: CGSize
+    public let verticalOffset: CGFloat
+    public let backgroundEnabled: Bool
+    public let backgroundMargin: CGFloat
+    public let backgroundHeight: CGFloat
+    public let backgroundCornerRadius: CGFloat
+    public let backgroundExtraWidth: CGFloat
+    public let avatarSize: CGFloat
+    public let topRasterMargin: CGFloat
+    public let bottomRasterMargin: CGFloat
+
+    public init(
+        style: SubtitleRenderStyle,
+        canvas: SubtitleRenderCanvas,
+        surface: SubtitleRenderSurface
+    ) {
+        let style = style.normalized
+        let canvas = canvas.normalized
+        self.surface = surface
+        self.canvas = canvas
+        self.alignment = style.alignment
+        self.scale = Self.widthScale(canvas.width, referenceWidth: canvas.referenceWidth)
+        self.fontSize = Self.scaled(style.fontSize, scale: scale, minimum: 1)
+        self.lineSpacing = Self.scaled(style.lineSpacing, scale: scale)
+        self.borderWidth = Self.scaled(style.borderWidth, scale: scale)
+        self.shadowOffset = CGSize(
+            width: Self.scaled(style.shadowOffsetX, scale: scale, preserveSign: true),
+            height: Self.scaled(style.shadowOffsetY, scale: scale, preserveSign: true)
+        )
+        self.verticalOffset = Self.scaled(
+            style.verticalOffset,
+            scale: CGFloat(canvas.height) / Self.verticalPositionReferenceHeight,
+            preserveSign: true
+        )
+        self.backgroundEnabled = style.backgroundEnabled
+        self.backgroundMargin = Self.scaled(style.backgroundMargin, scale: scale)
+        self.backgroundHeight = style.backgroundEnabled
+            ? Self.scaled(style.backgroundHeight, scale: scale)
+            : 0
+        self.backgroundCornerRadius = style.backgroundEnabled
+            ? Self.scaled(style.backgroundCornerRadius, scale: scale)
+            : 0
+        self.backgroundExtraWidth = style.backgroundEnabled && style.backgroundWidthMode == .manual
+            ? Self.scaled(style.backgroundExtraWidth, scale: scale)
+            : 0
+        self.avatarSize = style.exportedSpeakerDecoration
+            ? Self.scaled(style.avatarSize, scale: scale, minimum: 1)
+            : 0
+        // The top safety is never smaller than 16 physical pixels. This is
+        // the package-level fix for outlined Korean glyphs being clipped in
+        // burned subtitle video output.
+        self.topRasterMargin = max(16, Self.scaled(style.topRasterMargin, scale: scale))
+        self.bottomRasterMargin = max(12, Self.scaled(26, scale: scale))
+    }
+
+    /// Compute a content frame from measured glyph ink. Text measurement is
+    /// renderer-owned; the resulting frame is not.
+    public func contentFrame(measuredInkSize: CGSize, hasAvatar: Bool = false) -> CGRect {
+        let width = max(0, measuredInkSize.width + (hasAvatar ? avatarSize : 0))
+        let height = max(0, measuredInkSize.height)
+        let x: CGFloat
+        switch alignment {
+        case .left: x = horizontalMargin
+        case .right: x = CGFloat(canvas.width) - width - horizontalMargin
+        case .center: x = (CGFloat(canvas.width) - width) / 2
+        }
+        let y = CGFloat(canvas.height) - height - bottomRasterMargin - verticalOffset
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// The same content geometry expressed in the bottom-aligned alpha strip
+    /// used by subtitle-only and burned-video adapters. Keeping this separate
+    /// from `contentFrame` prevents a strip's smaller height from changing
+    /// the authored video-coordinate placement.
+    public func rasterContentFrame(
+        measuredInkSize: CGSize,
+        lineCount: Int = 1,
+        hasAvatar: Bool = false
+    ) -> CGRect {
+        let fullFrame = contentFrame(measuredInkSize: measuredInkSize, hasAvatar: hasAvatar)
+        let rasterHeight = CGFloat(rasterHeight(for: measuredInkSize.height, lineCount: lineCount))
+        return CGRect(
+            x: fullFrame.minX,
+            y: rasterHeight - fullFrame.height - bottomRasterMargin - max(0, verticalOffset),
+            width: fullFrame.width,
+            height: fullFrame.height
+        )
+    }
+
+    /// Expand the measured content with the exact background geometry used by
+    /// both live and exported surfaces. Fit mode follows the content width;
+    /// manual mode adds the authored width on both sides.
+    public func backgroundFrame(for contentFrame: CGRect, fitWidth: CGFloat? = nil) -> CGRect? {
+        guard backgroundEnabled else { return nil }
+        let width: CGFloat
+        if let fitWidth, fitWidth.isFinite, fitWidth > 0 {
+            width = fitWidth
+        } else {
+            width = contentFrame.width + backgroundExtraWidth * 2
+        }
+        let height = max(contentFrame.height, contentFrame.height + backgroundHeight)
+        let rect = CGRect(
+            x: contentFrame.midX - width / 2 - backgroundMargin,
+            y: contentFrame.minY - backgroundMargin - backgroundHeight / 2,
+            width: width + backgroundMargin * 2,
+            height: height + backgroundMargin * 2
+        )
+        return rect.integral
+    }
+
+    /// Minimum alpha-raster height for a measured line. This keeps both top
+    /// and bottom safety margins in the subtitle-only strip.
+    public func rasterHeight(for measuredInkHeight: CGFloat, lineCount: Int = 1) -> Int {
+        let lineSpacingTotal = CGFloat(max(0, lineCount - 1)) * lineSpacing
+        let contentHeight = max(1, measuredInkHeight + lineSpacingTotal)
+        let background = backgroundHeight + backgroundMargin * 2
+        let result = ceil(
+            contentHeight
+                + topRasterMargin
+                + max(0, verticalOffset)
+                + bottomRasterMargin
+                + background
+        )
+        return Self.even(max(64, Int(result)))
+    }
+
+    private var horizontalMargin: CGFloat {
+        max(1, (CGFloat(canvas.width) * 0.04).rounded())
+    }
+
+    private static func widthScale(_ width: Int, referenceWidth: Int) -> CGFloat {
+        guard width > 0, referenceWidth > 0 else { return 1 }
+        return CGFloat(width) / CGFloat(referenceWidth)
+    }
+
+    private static func scaled(
+        _ value: Int,
+        scale: CGFloat,
+        minimum: CGFloat = 0,
+        preserveSign: Bool = false
+    ) -> CGFloat {
+        let result = (CGFloat(value) * scale).rounded()
+        if preserveSign { return result }
+        return max(minimum, result)
+    }
+
+    private static func even(_ value: Int) -> Int {
+        value.isMultiple(of: 2) ? value : value + 1
+    }
+}

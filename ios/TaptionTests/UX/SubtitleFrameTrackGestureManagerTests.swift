@@ -140,6 +140,18 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.isSegmentReordering(pressed.id))
         #expect(manager.activeSegmentLongPressInputRoute == "dense_track_overlay")
         #expect(manager.activeSegmentMoveDragScreenX == 32)
+        #expect(!manager.segmentMoveHasPhysicalHorizontalMovement)
+
+        _ = manager.updateSegmentLongPressMerge(
+            segmentID: pressed.id,
+            translationX: 0,
+            targetFrame: 30,
+            subtitles: [previous, pressed],
+            videoState: videoState,
+            totalFrames: 90,
+            enableMagnetSnapping: false
+        )
+        #expect(!manager.segmentMoveHasPhysicalHorizontalMovement)
 
         _ = manager.updateSegmentLongPressMerge(
             segmentID: pressed.id,
@@ -151,10 +163,12 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
         #expect(manager.activeSegmentMoveDragScreenX == 72)
+        #expect(manager.segmentMoveHasPhysicalHorizontalMovement)
 
         manager.cancelSegmentLongPressMerge(segmentID: pressed.id)
         #expect(!manager.isSegmentReordering(pressed.id))
         #expect(manager.activeSegmentMoveDragScreenX == nil)
+        #expect(!manager.segmentMoveHasPhysicalHorizontalMovement)
     }
 
     @Test func systemInterruptionCancelsBodyReorderAndRestoresCanonicalPresentation() throws {

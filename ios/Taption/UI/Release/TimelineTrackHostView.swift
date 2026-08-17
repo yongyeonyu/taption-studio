@@ -9788,6 +9788,10 @@ struct TimelineClipSurfaceLayerConfig: Equatable {
     /// The SwiftUI drag layer owns this clip's transient move preview. Hiding
     /// its canonical retained node prevents a stale border/title at the source.
     let suppressedClipID: String?
+    /// Only seams that actually own a square/dissolve handle need the larger
+    /// clearance. Every other clip arrow uses the subtitle arrow's 3pt inset.
+    let protectedLeadingClipIDs: Set<String>
+    let protectedTrailingClipIDs: Set<String>
     /// Marker pins are passive chrome. They stay behind clip borders and trim
     /// controls, but above the waveform and attach to the clip lane's bottom
     /// edge at the exact frame X.
@@ -10182,6 +10186,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
             config: TimelineClipSurfaceLayerConfig,
             isSelected: Bool,
             showsTrimArrows: Bool,
+            leadingArrowInset: CGFloat,
+            trailingArrowInset: CGFloat,
             showsDeleteControl: Bool,
             configurationGeneration: Int
         ) {
@@ -10213,11 +10219,11 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 leadingArrowLayer.bounds = arrowBounds
                 trailingArrowLayer.bounds = arrowBounds
                 leadingArrowLayer.position = CGPoint(
-                    x: -(config.arrowInset + config.arrowWidth / 2),
+                    x: -(leadingArrowInset + config.arrowWidth / 2),
                     y: rect.height / 2
                 )
                 trailingArrowLayer.position = CGPoint(
-                    x: rect.width + config.arrowInset + config.arrowWidth / 2,
+                    x: rect.width + trailingArrowInset + config.arrowWidth / 2,
                     y: rect.height / 2
                 )
             }
@@ -10964,6 +10970,16 @@ final class TimelineClipSurfaceHostUIView: UIView,
                     showsTrimArrows:
                         NLEClipTrimHandlesVisualPolicy.isEnabled
                         && !frameInput.isPlaying,
+                    leadingArrowInset:
+                        config.protectedLeadingClipIDs.contains(clip.id)
+                            ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                                + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                            : config.arrowInset,
+                    trailingArrowInset:
+                        config.protectedTrailingClipIDs.contains(clip.id)
+                            ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                                + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                            : config.arrowInset,
                     // The interactive SwiftUI delete layer remains the normal
                     // owner. It is hidden with the retained page during pinch,
                     // so only then does this fixed-size vector replacement draw.

@@ -675,6 +675,111 @@ nonisolated enum WhisperRecognitionEnsembleArtifactWriter {
     }
 }
 
+/// Writes the unmodified recognition lanes as project-local diagnostic
+/// derivatives. These files are deliberately outside the canonical subtitle
+/// store: reopening a project must never treat them as editable subtitle
+/// truth, and a later STT2 pass must not overwrite the STT1 evidence.
+nonisolated struct WhisperRecognitionRawSnapshotWriteResult: Equatable, Sendable {
+    let stt1URL: URL
+    let stt2URL: URL
+}
+
+nonisolated enum WhisperRecognitionRawSnapshotWriter {
+    static func write(
+        stt1Rows: [WhisperRecognitionDraftRow],
+        stt2Rows: [WhisperRecognitionDraftRow],
+        mediaURL: URL,
+        projectDirectory: URL,
+        fileManager: FileManager = .default
+    ) throws -> WhisperRecognitionRawSnapshotWriteResult {
+        let stem = safeMediaStem(mediaURL)
+        try fileManager.createDirectory(
+            at: projectDirectory,
+            withIntermediateDirectories: true
+        )
+        let stt1URL = projectDirectory.appendingPathComponent("\(stem)_stt1.srt")
+        let stt2URL = projectDirectory.appendingPathComponent("\(stem)_stt2.srt")
+        try atomicallyReplace(
+            data: Data(srtString(rows: stt1Rows).utf8),
+            at: stt1URL,
+            fileManager: fileManager
+        )
+        try atomicallyReplace(
+            data: Data(srtString(rows: stt2Rows).utf8),
+            at: stt2URL,
+            fileManager: fileManager
+        )
+        return WhisperRecognitionRawSnapshotWriteResult(
+            stt1URL: stt1URL,
+            stt2URL: stt2URL
+        )
+    }
+
+    private static func srtString(rows: [WhisperRecognitionDraftRow]) -> String {
+        rows.enumerated()
+            .map { index, row in
+                [
+                    "\(index + 1)",
+                    "\(srtTimestamp(row.start)) --> \(srtTimestamp(row.end))",
+                    row.text,
+                    ""
+                ].joined(separator: "\n")
+            }
+            .joined(separator: "\n")
+    }
+
+    private static func srtTimestamp(_ time: TimeInterval) -> String {
+        let milliseconds = max(0, Int(((time.isFinite ? time : 0) * 1_000).rounded()))
+        let hours = milliseconds / 3_600_000
+        let minutes = (milliseconds % 3_600_000) / 60_000
+        let seconds = (milliseconds % 60_000) / 1_000
+        let millis = milliseconds % 1_000
+        return String(format: "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis)
+    }
+
+    private static func safeMediaStem(_ mediaURL: URL) -> String {
+        let rawStem = mediaURL.deletingPathExtension().lastPathComponent
+        let invalid = CharacterSet.controlCharacters
+            .union(CharacterSet(charactersIn: "/\\:?%*|\"<>"))
+        let sanitized = rawStem
+            .unicodeScalars
+            .map { invalid.contains($0) ? "_" : String($0) }
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return sanitized.isEmpty || sanitized == "." || sanitized == ".."
+            ? "video"
+            : sanitized
+    }
+
+    private static func atomicallyReplace(
+        data: Data,
+        at destinationURL: URL,
+        fileManager: FileManager
+    ) throws {
+        let directoryURL = destinationURL.deletingLastPathComponent()
+        let temporaryURL = directoryURL.appendingPathComponent(
+            ".\(destinationURL.lastPathComponent).tmp-\(UUID().uuidString)"
+        )
+        do {
+            try data.write(to: temporaryURL, options: [.atomic])
+            if fileManager.fileExists(atPath: destinationURL.path) {
+                _ = try fileManager.replaceItemAt(
+                    destinationURL,
+                    withItemAt: temporaryURL,
+                    backupItemName: nil,
+                    options: .usingNewMetadataOnly
+                )
+            } else {
+                try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+            }
+        } catch {
+            try? fileManager.removeItem(at: temporaryURL)
+            throw error
+        }
+    }
+}
+
 nonisolated enum WhisperRecognitionDraftState: String, Codable, Sendable {
     case pending
     case recognizing

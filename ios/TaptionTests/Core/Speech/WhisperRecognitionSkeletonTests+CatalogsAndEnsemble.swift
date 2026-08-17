@@ -287,6 +287,50 @@ extension WhisperRecognitionSkeletonTests {
         #expect(decoded.checksums.keys.sorted() == ["STT1.srt", "STT2.srt", "VAD.json", "final_assembled.srt"])
     }
 
+    @Test func rawRecognitionSnapshotsUseSafeVideoStemAndReplaceAtomically() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taption-raw-stt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory) }
+        let mediaURL = URL(fileURLWithPath: "/tmp/camera:take?.mp4")
+        let stt1 = WhisperRecognitionDraftRow(
+            id: UUID(),
+            start: 1.001,
+            end: 2.002,
+            text: "STT1 baseline",
+            state: .stableDraft,
+            sourceWindowID: UUID()
+        )
+        let stt2 = WhisperRecognitionDraftRow(
+            id: UUID(),
+            start: 3.003,
+            end: 4.004,
+            text: "STT2 candidate",
+            state: .stableDraft,
+            sourceWindowID: UUID()
+        )
+
+        let first = try WhisperRecognitionRawSnapshotWriter.write(
+            stt1Rows: [stt1],
+            stt2Rows: [stt2],
+            mediaURL: mediaURL,
+            projectDirectory: projectDirectory
+        )
+        #expect(first.stt1URL.lastPathComponent == "camera_take__stt1.srt")
+        #expect(first.stt2URL.lastPathComponent == "camera_take__stt2.srt")
+        #expect(try String(contentsOf: first.stt1URL, encoding: .utf8).contains("00:00:01,001 --> 00:00:02,002"))
+        #expect(try String(contentsOf: first.stt1URL, encoding: .utf8).contains("STT1 baseline"))
+        #expect(try String(contentsOf: first.stt2URL, encoding: .utf8).contains("STT2 candidate"))
+
+        let replacement = try WhisperRecognitionRawSnapshotWriter.write(
+            stt1Rows: [stt1],
+            stt2Rows: [],
+            mediaURL: mediaURL,
+            projectDirectory: projectDirectory
+        )
+        #expect(try String(contentsOf: replacement.stt2URL, encoding: .utf8).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: replacement.stt1URL.path))
+    }
+
     @Test func ensembleAssemblyPolicyUsesAlignedSTT2InsideVADOnly() {
         let rowID = UUID()
         let windowID = UUID()

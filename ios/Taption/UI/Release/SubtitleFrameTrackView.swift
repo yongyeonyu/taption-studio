@@ -3649,6 +3649,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                         guard let index = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
                             atContentX: contentX,
                             targetCount: c114HitTestOnlyBlockLayouts.count,
+                            isEligibleAt: {
+                                !laneOverlayOwnedGapIDs.contains(
+                                    c114HitTestOnlyBlockLayouts[$0].block.segment.id
+                                )
+                            },
+                            stableIDAt: {
+                                c114HitTestOnlyBlockLayouts[$0].block.segment.id.uuidString
+                            },
+                            zOrderAt: {
+                                c114HitTestOnlyBlockLayouts[$0].block.segment.id
+                                    == renderedSelectedSubtitleID ? 1 : 0
+                            },
                             isGapAt: { c114HitTestOnlyBlockLayouts[$0].block.segment.isGap },
                             startXAt: { c114HitTestOnlyBlockLayouts[$0].startX },
                             widthAt: { c114HitTestOnlyBlockLayouts[$0].width },
@@ -3659,15 +3671,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                         }
                         let blockLayout = c114HitTestOnlyBlockLayouts[index]
                         let isGap = blockLayout.block.segment.isGap
-                        // The lane overlay above is the single owner of an
-                        // answered gap, borders included. Refusing the hit here
-                        // keeps the dense path from re-adding a second gap
-                        // owner underneath it.
-                        guard !laneOverlayOwnedGapIDs.contains(
-                            blockLayout.block.segment.id
-                        ) else {
-                            return nil
-                        }
                         let width = max(1, isGap ? blockLayout.width : blockLayout.visualWidth)
                         let localX = SegmentTimelineDenseHitTestOverlayPolicy.localX(
                             forContentX: contentX,
@@ -4989,7 +4992,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         .isInteractionActive(
                             dragScreenX:
                                 gestureManager.activeSegmentMoveDragScreenX,
-                            targetFrame: dragEdgeAutoScrollTargetFrame
+                            targetFrame: dragEdgeAutoScrollTargetFrame,
+                            hasPhysicalHorizontalMovement:
+                                gestureManager
+                                    .segmentMoveHasPhysicalHorizontalMovement
                         ),
                     layout: layout,
                     totalFrames: totalFrames,
