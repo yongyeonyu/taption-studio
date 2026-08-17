@@ -228,6 +228,14 @@ extension ContentViewModel {
             clips: nleTimelineClips,
             transitions: mutation.transitions
         )
+        // Resolve the post-mutation edit point once, in the same immutable
+        // projection that drives playback. The subtitle seam must use this
+        // exact frame; it must never fall back to the pre-apply playhead or a
+        // seconds/30-fps conversion.
+        let projectedStopFrame = afterProjection.overlaps.first(where: {
+            $0.transition.pair == presentation.pair
+        })?.editPointFrame
+        let stopFrame = projectedStopFrame ?? session.originalPlayheadFrame
         let subtitleMutation = NLEClipTransitionSubtitleProjector.mutation(
             source: session.beforeSubtitles,
             pair: presentation.pair,
@@ -237,7 +245,8 @@ extension ContentViewModel {
             before: beforeProjection,
             after: afterProjection,
             clips: nleTimelineClips,
-            fps: presentation.timelineFPS
+            fps: presentation.timelineFPS,
+            alignmentFrame: projectedStopFrame
         )
 
         nleClipTransitionPreviewTransitions = nil
@@ -249,10 +258,6 @@ extension ContentViewModel {
             pendingSubtitleTimelineEditScript = .unsupported
             subtitles = subtitleMutation.subtitles
         }
-        let stopFrame = nleClipTransitionEditPointFrame(
-            pair: presentation.pair,
-            transitions: mutation.transitions
-        ) ?? session.originalPlayheadFrame
         registerNLETimelineEdit(
             before: session.beforeTimeline,
             beforeSubtitles: session.beforeSubtitles
@@ -281,6 +286,25 @@ extension ContentViewModel {
             resolution: videoState.resolution,
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
+        )
+        logAutomation(
+            "nle_clip_transition_center_alignment_committed",
+            fields: [
+                "left_clip_id": .string(presentation.pair.leftClipID),
+                "right_clip_id": .string(presentation.pair.rightClipID),
+                "projected_center_frame": .int(projectedStopFrame ?? -1),
+                "playhead_frame": .int(videoState.currentFrame),
+                "fps": .double(presentation.timelineFPS),
+                "subtitle_alignment": .string(
+                    projectedStopFrame == nil ? "none" : "i_frame_native"
+                ),
+                "status": .string(
+                    projectedStopFrame != nil
+                        && videoState.currentFrame == stopFrame
+                        ? "ok"
+                        : "fallback"
+                )
+            ]
         )
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_transition_apply",

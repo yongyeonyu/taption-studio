@@ -177,6 +177,327 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect(displayed.height > 0)
     }
 
+    /// A small, real 3-second fixture keeps this contract executable without a
+    /// checked-in binary.  The same one-cue style is measured on the style
+    /// preview, the player fallback/raster (including fullscreen reference
+    /// width), the subtitle-only movie, and the burned video.  The aspect list
+    /// deliberately comes from the product enum so adding a selectable preset
+    /// without parity coverage fails this test instead of silently drifting.
+    @MainActor
+    @Test func threeSecondSingleCueKeepsBackgroundAndTextAlignedAcrossSurfacesAndAspects() async throws {
+        // 640 keeps even the narrow 9:16 projection above the subtitle-only
+        // exporter's 320px minimum while remaining small enough to render all
+        // seven selectable aspect ratios in a focused simulator test.
+        let sourceSize = CGSize(width: 640, height: 360)
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 3,
+            text: String(repeating: "고대비 자막 텍스트 ", count: 5)
+        )
+        var settings = paritySettings
+        settings.fontSize = 30
+        settings.textColorHex = "#FFFFFF"
+        settings.borderColorHex = "#000000"
+        settings.borderWidth = 2
+        settings.isShadowEnabled = false
+        settings.isBackgroundEnabled = true
+        settings.backgroundColorHex = "#00FF40"
+        settings.backgroundOpacityPercent = 82
+        settings.backgroundWidthMode = .manual
+        settings.backgroundWidth = 72
+        settings.backgroundHeight = 24
+        settings.backgroundMargin = 10
+        settings.backgroundCornerRadius = 8
+        settings.alignment = .center
+
+        let selectableAspects = VideoCanvasAspectRatioPreset.allCases
+        #expect(selectableAspects.count == 7)
+        let configuredVideoWidth: CGFloat = SubtitleOverlayPresentationMetrics.referenceVideoWidth
+        let fixtureURL = try await makeThreeSecondHighContrastVideo(
+            width: Int(sourceSize.width),
+            height: Int(sourceSize.height),
+            fps: 30
+        )
+        defer {
+            try? FileManager.default.removeItem(
+                at: fixtureURL.deletingLastPathComponent()
+            )
+        }
+
+        for aspect in selectableAspects {
+            var canvasSettings = VideoCanvasDisplaySettings(
+                resolutionPreset: .custom,
+                aspectRatioPreset: aspect,
+                fitMethod: .fit,
+                customWidth: Int(sourceSize.width),
+                customHeight: Int(sourceSize.height),
+                customAspectWidth: 4,
+                customAspectHeight: 5
+            )
+            let canvasSize = canvasSettings.canvasSize(sourceSize: sourceSize)
+            // Keep the generated fixture small while retaining the selected
+            // aspect ratio and the same horizontal authored-value projection.
+            let roundedWidth = Int(canvasSize.width.rounded())
+            let roundedHeight = Int(canvasSize.height.rounded())
+            let width = max(64, roundedWidth + (roundedWidth.isMultiple(of: 2) ? 0 : 1))
+            let height = max(64, roundedHeight + (roundedHeight.isMultiple(of: 2) ? 0 : 1))
+            canvasSettings.customWidth = width
+            canvasSettings.customHeight = height
+            let resolvedSize = canvasSettings.canvasSize(sourceSize: sourceSize)
+            let resolvedWidth = Int(resolvedSize.width.rounded())
+            let resolvedHeight = Int(resolvedSize.height.rounded())
+            let renderWidth = max(64, resolvedWidth + (resolvedWidth.isMultiple(of: 2) ? 0 : 1))
+            let renderHeight = max(64, resolvedHeight + (resolvedHeight.isMultiple(of: 2) ? 0 : 1))
+            let containerRect = CGRect(
+                x: 0,
+                y: 0,
+                width: renderWidth,
+                height: renderHeight
+            )
+
+            let preview = StyledSubtitleTextView(
+                text: subtitle.text,
+                settings: settings,
+                compact: false,
+                isPremiumActive: true,
+                presentationContainerWidth: containerRect.width,
+                presentationContainerHeight: containerRect.height,
+                presentationReferenceWidth: configuredVideoWidth
+            )
+            let previewRenderer = ImageRenderer(
+                content: preview.frame(
+                    width: containerRect.width,
+                    height: containerRect.height,
+                    alignment: .bottom
+                )
+            )
+            previewRenderer.scale = 1
+            let previewImage = try #require(previewRenderer.cgImage)
+            let previewProfile = try inkProfile(of: previewImage)
+            let previewBackground = try coloredInkProfile(of: previewImage)
+            let previewBackgroundProfile = try #require(previewBackground)
+
+            let player = VideoPlayerStyledSubtitleFallbackView(
+                videoContentRect: containerRect,
+                text: subtitle.text,
+                segment: subtitle,
+                settings: settings,
+                compact: false,
+                isPremiumActive: true,
+                fullscreenReferenceVideoWidth: configuredVideoWidth
+            )
+            let playerRenderer = ImageRenderer(content: player)
+            playerRenderer.scale = 1
+            let playerImage = try #require(playerRenderer.cgImage)
+            let playerProfile = try inkProfile(of: playerImage)
+            let playerBackground = try coloredInkProfile(of: playerImage)
+            let playerBackgroundProfile = try #require(playerBackground)
+
+            let raster = try VideoPlayerSubtitleOverlayRasterizer.render(
+                text: subtitle.text,
+                segment: subtitle,
+                settings: settings,
+                sourceVideoSize: resolvedSize,
+                minimumRasterSize: resolvedSize,
+                displayedVideoWidth: containerRect.width,
+                fullscreenReferenceVideoWidth: configuredVideoWidth,
+                projectFrame: 0,
+                fps: 30
+            )
+            let displayedRasterFrame = VideoPlayerSubtitleOverlayRasterizer.displayedFrame(
+                videoContentRect: containerRect,
+                plan: raster.plan
+            )
+            #expect(displayedRasterFrame.minX >= containerRect.minX)
+            #expect(displayedRasterFrame.maxX <= containerRect.maxX)
+            #expect(displayedRasterFrame.minY >= containerRect.minY)
+            #expect(displayedRasterFrame.maxY <= containerRect.maxY)
+            let rasterProfile = try inkProfile(of: raster.image)
+            let rasterBackground = try coloredInkProfile(of: raster.image)
+            let rasterBackgroundProfile = try #require(rasterBackground)
+            #expect(rasterBackgroundProfile.bounds.width > 0)
+            #expect(rasterBackgroundProfile.bounds.height > 0)
+            let expectedScale = SubtitleOverlayPresentationMetrics.widthScale(
+                for: containerRect.width,
+                referenceWidth: configuredVideoWidth
+            )
+            #expect(
+                SubtitleOverlayPresentationMetrics.fontSize(
+                    baseFontSize: 30,
+                    containerWidth: containerRect.width,
+                    referenceWidth: configuredVideoWidth
+                ) == (CGFloat(30) * expectedScale).rounded()
+            )
+            #expect(
+                SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
+                    baseWidth: settings.backgroundWidth,
+                    containerWidth: containerRect.width,
+                    referenceWidth: configuredVideoWidth
+                ) == (CGFloat(settings.backgroundWidth) * expectedScale).rounded()
+            )
+            #expect(
+                SubtitleOverlayPresentationMetrics.backgroundHeight(
+                    baseHeight: settings.backgroundHeight,
+                    containerWidth: containerRect.width,
+                    referenceWidth: configuredVideoWidth
+                ) == (CGFloat(settings.backgroundHeight) * expectedScale).rounded()
+            )
+            #expect(
+                SubtitleOverlayPresentationMetrics.backgroundMargin(
+                    baseMargin: settings.backgroundMargin,
+                    containerWidth: containerRect.width,
+                    referenceWidth: configuredVideoWidth
+                ) == (CGFloat(settings.backgroundMargin) * expectedScale).rounded()
+            )
+            #expect(
+                SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+                    baseCornerRadius: settings.backgroundCornerRadius,
+                    containerWidth: containerRect.width,
+                    referenceWidth: configuredVideoWidth
+                ) == (CGFloat(settings.backgroundCornerRadius) * expectedScale).rounded()
+            )
+            let detectedBackgroundAlpha = try dominantColoredAlpha(of: raster.image)
+            let backgroundAlpha = try #require(detectedBackgroundAlpha)
+            let expectedBackgroundAlpha = Int(
+                (255.0 * Double(settings.backgroundOpacityPercent) / 100.0).rounded()
+            )
+            #expect(abs(Int(backgroundAlpha) - expectedBackgroundAlpha) <= 2)
+
+            // Probe the actual rendered geometry, not only the configured
+            // values. Removing the authored width/height/margin must shrink
+            // the green box by the corresponding projected pixels.
+            var baselineSettings = settings
+            baselineSettings.backgroundWidth = 0
+            baselineSettings.backgroundHeight = 0
+            baselineSettings.backgroundMargin = 0
+            baselineSettings.backgroundCornerRadius = 0
+            let baselineRaster = try VideoPlayerSubtitleOverlayRasterizer.render(
+                text: subtitle.text,
+                segment: subtitle,
+                settings: baselineSettings,
+                sourceVideoSize: resolvedSize,
+                minimumRasterSize: resolvedSize,
+                displayedVideoWidth: containerRect.width,
+                fullscreenReferenceVideoWidth: configuredVideoWidth,
+                projectFrame: 0,
+                fps: 30
+            )
+            let baselineBackgroundCandidate = try coloredInkProfile(of: baselineRaster.image)
+            let baselineBackground = try #require(baselineBackgroundCandidate)
+            let expectedWidthExpansion = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
+                baseWidth: settings.backgroundWidth,
+                containerWidth: containerRect.width,
+                referenceWidth: configuredVideoWidth
+            ) + 2 * SubtitleOverlayPresentationMetrics.backgroundMargin(
+                baseMargin: settings.backgroundMargin,
+                containerWidth: containerRect.width,
+                referenceWidth: configuredVideoWidth
+            )
+            let expectedHeightExpansion = SubtitleOverlayPresentationMetrics.backgroundHeight(
+                baseHeight: settings.backgroundHeight,
+                containerWidth: containerRect.width,
+                referenceWidth: configuredVideoWidth
+            )
+            #expect(
+                rasterBackgroundProfile.bounds.width
+                    >= baselineBackground.bounds.width + expectedWidthExpansion - 2
+            )
+            #expect(
+                rasterBackgroundProfile.bounds.height
+                    >= baselineBackground.bounds.height + expectedHeightExpansion - 2
+            )
+
+            let exportPlan = try SubtitleVideoExportRenderer.makePlan(
+                subtitles: [subtitle],
+                settings: settings,
+                outputFormat: .mov,
+                widthMode: .custom,
+                customWidth: renderWidth,
+                loadedVideoWidth: renderWidth,
+                loadedVideoHeight: renderHeight,
+                loadedVideoDuration: 3,
+                sourceDisplayName: "parity-3s.mp4",
+                fallbackBaseName: "parity-3s",
+                fps: 30
+            )
+            #expect(exportPlan.duration == 3)
+            #expect(exportPlan.totalFrames == 90)
+            let subtitleMovieURL = try await SubtitleVideoExportRenderer.renderSync(
+                plan: exportPlan,
+                subtitles: [subtitle],
+                settings: settings,
+                forceActualRenderInTests: true
+            )
+            let subtitleMovieFrame = try await firstDecodedFrame(from: subtitleMovieURL)
+            defer {
+                try? FileManager.default.removeItem(
+                    at: subtitleMovieURL.deletingLastPathComponent()
+                )
+            }
+            let subtitleMovieProfile = try inkProfile(of: subtitleMovieFrame)
+            let subtitleMovieBackground = try coloredInkProfile(of: subtitleMovieFrame)
+            let subtitleMovieBackgroundProfile = try #require(subtitleMovieBackground)
+
+            // The Core Graphics raster is the canonical comparison surface.
+            // SwiftUI preview/fallback place the same box in the full canvas,
+            // while the subtitle-only movie is the bottom strip; compare the
+            // intrinsic box geometry and independently assert containment.
+            for (profile, image) in [
+                (previewProfile, previewImage),
+                (playerProfile, playerImage),
+                (subtitleMovieProfile, subtitleMovieFrame)
+            ] {
+                #expect(abs(profile.bounds.width - rasterProfile.bounds.width) <= 4)
+                #expect(abs(profile.bounds.height - rasterProfile.bounds.height) <= 8)
+                #expect(profile.bounds.minX >= 0)
+                #expect(profile.bounds.maxX <= CGFloat(image.width))
+                #expect(profile.bounds.minY >= 0)
+                #expect(profile.bounds.maxY <= CGFloat(image.height))
+            }
+            for profile in [
+                previewBackgroundProfile,
+                playerBackgroundProfile,
+                subtitleMovieBackgroundProfile
+            ] {
+                #expect(abs(profile.bounds.width - rasterBackgroundProfile.bounds.width) <= 8)
+                #expect(abs(profile.bounds.height - rasterBackgroundProfile.bounds.height) <= 8)
+                #expect(profile.bounds.minX >= 0)
+                #expect(profile.bounds.maxX <= CGFloat(renderWidth))
+                #expect(profile.bounds.minY >= 0)
+                #expect(profile.bounds.maxY <= CGFloat(renderHeight))
+            }
+            let (burnedURL, burnedPlan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                source: .fileURL(fixtureURL),
+                subtitles: [subtitle],
+                settings: settings,
+                outputFormat: .mp4,
+                fallbackBaseName: "parity-burned-3s-" + aspect.rawValue,
+                fps: 30,
+                canvasSettings: canvasSettings
+            )
+            defer {
+                try? FileManager.default.removeItem(
+                    at: burnedURL.deletingLastPathComponent()
+                )
+            }
+            #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(burnedURL))
+            #expect(burnedPlan.duration >= 2.9)
+            #expect(Int((burnedPlan.duration * burnedPlan.fps).rounded()) >= 89)
+            #expect(burnedPlan.renderWidth == renderWidth)
+            #expect(burnedPlan.renderHeight > 0)
+            let burnedFrame = try await firstDecodedFrame(from: burnedURL)
+            let burnedProfile = try inkProfile(of: burnedFrame)
+            let burnedBackground = try coloredInkProfile(of: burnedFrame)
+            let burnedBackgroundProfile = try #require(burnedBackground)
+            #expect(burnedProfile.inkPixelCount > 0)
+            #expect(burnedProfile.bounds.width > 0)
+            #expect(burnedProfile.bounds.height > 0)
+            #expect(abs(burnedBackgroundProfile.bounds.width - rasterBackgroundProfile.bounds.width) <= 8)
+            #expect(abs(burnedBackgroundProfile.bounds.height - rasterBackgroundProfile.bounds.height) <= 8)
+        }
+    }
+
     @Test func retinaRasterPreservesTheSourceCanvasAndMeetsDisplayDensity() throws {
         let sourceSize = CGSize(width: 1280, height: 720)
         #expect(
@@ -206,9 +527,19 @@ struct VideoPlayerSubtitleExportParityTests {
             minimumRasterSize: retinaSize
         )
         #expect(retinaFrame.image.width == baselineFrame.image.width * 2)
-        #expect(abs(retinaFrame.image.height - baselineFrame.image.height * 2) <= 4)
         #expect(retinaFrame.plan.renderWidth == baselineFrame.plan.renderWidth * 2)
-        #expect(abs(retinaFrame.plan.renderHeight - baselineFrame.plan.renderHeight * 2) <= 4)
+        #expect(retinaFrame.image.height == retinaFrame.plan.renderHeight)
+        #expect(baselineFrame.image.height == baselineFrame.plan.renderHeight)
+        #expect(retinaFrame.image.height > baselineFrame.image.height)
+        #expect(
+            SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: paritySettings.fontSize,
+                containerWidth: retinaSize.width
+            ) == SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: paritySettings.fontSize,
+                containerWidth: sourceSize.width
+            ) * 2
+        )
     }
 
     @Test func previewAndStillExportShareFrameExactAvatarRaster() throws {
@@ -405,6 +736,81 @@ struct VideoPlayerSubtitleExportParityTests {
         )
     }
 
+    private func makeThreeSecondHighContrastVideo(
+        width: Int,
+        height: Int,
+        fps: Int
+    ) async throws -> URL {
+        let directoryName = "taption-parity-3s-" + UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(directoryName, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        let url = directory.appendingPathComponent("contrast.mp4")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let outputSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height
+        ]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: outputSettings)
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+                kCVPixelBufferWidthKey as String: width,
+                kCVPixelBufferHeightKey as String: height
+            ]
+        )
+        #expect(writer.canAdd(input))
+        writer.add(input)
+        #expect(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        guard let pool = adaptor.pixelBufferPool else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        for frame in 0..<(fps * 3) {
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            var pixelBuffer: CVPixelBuffer?
+            guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer) == kCVReturnSuccess,
+                  let pixelBuffer else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            CVPixelBufferLockBaseAddress(pixelBuffer, [])
+            if let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) {
+                let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+                let pointer = baseAddress.assumingMemoryBound(to: UInt8.self)
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let offset = y * bytesPerRow + x * 4
+                        pointer[offset] = 28 // B
+                        pointer[offset + 1] = 36 // G
+                        pointer[offset + 2] = 48 // R
+                        pointer[offset + 3] = 255
+                    }
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+            let time = CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))
+            #expect(adaptor.append(pixelBuffer, withPresentationTime: time))
+        }
+        input.markAsFinished()
+        await withCheckedContinuation { continuation in
+            writer.finishWriting {
+                continuation.resume()
+            }
+        }
+        guard writer.status == .completed else {
+            throw writer.error ?? CocoaError(.fileWriteUnknown)
+        }
+        return url
+    }
+
     private func firstDecodedFrame(from url: URL) async throws -> CGImage {
         var lastError: Error?
         for attempt in 0..<6 {
@@ -437,7 +843,7 @@ struct VideoPlayerSubtitleExportParityTests {
         throw lastError ?? CocoaError(.fileReadUnknown)
     }
 
-    private func inkProfile(of image: CGImage) throws -> InkProfile {
+    private func rgbaBytes(of image: CGImage) throws -> (bytes: [UInt8], width: Int, height: Int) {
         let width = image.width
         let height = image.height
         let bytesPerRow = width * 4
@@ -459,7 +865,68 @@ struct VideoPlayerSubtitleExportParityTests {
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        #expect(drewImage)
+        guard drewImage else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        return (data, width, height)
+    }
+
+    private func inkProfile(of image: CGImage) throws -> InkProfile {
+        let rgba = try rgbaBytes(of: image)
+        return try profile(
+            bytes: rgba.bytes,
+            width: rgba.width,
+            height: rgba.height,
+            matching: { _, _, _, alpha in alpha > 16 }
+        )
+    }
+
+    private func coloredInkProfile(of image: CGImage) throws -> InkProfile? {
+        let rgba = try rgbaBytes(of: image)
+        return try? profile(
+            bytes: rgba.bytes,
+            width: rgba.width,
+            height: rgba.height,
+            matching: { red, green, blue, alpha in
+                alpha > 16
+                    && Int(green) > Int(red) + 20
+                    && Int(green) > Int(blue) + 8
+            }
+        )
+    }
+
+    private func dominantColoredAlpha(of image: CGImage) throws -> UInt8? {
+        let rgba = try rgbaBytes(of: image)
+        var histogram = [Int](repeating: 0, count: 256)
+        for y in 0..<rgba.height {
+            for x in 0..<rgba.width {
+                let offset = y * rgba.width * 4 + x * 4
+                let red = rgba.bytes[offset]
+                let green = rgba.bytes[offset + 1]
+                let blue = rgba.bytes[offset + 2]
+                let alpha = rgba.bytes[offset + 3]
+                guard
+                    alpha > 16,
+                    Int(green) > Int(red) + 20,
+                    Int(green) > Int(blue) + 8
+                else { continue }
+                histogram[Int(alpha)] += 1
+            }
+        }
+        guard let dominant = histogram.enumerated().max(by: { $0.element < $1.element }),
+              dominant.element > 0 else {
+            return nil
+        }
+        return UInt8(dominant.offset)
+    }
+
+    private func profile(
+        bytes: [UInt8],
+        width: Int,
+        height: Int,
+        matching predicate: (UInt8, UInt8, UInt8, UInt8) -> Bool
+    ) throws -> InkProfile {
+        let bytesPerRow = width * 4
 
         var minX = width
         var minY = height
@@ -470,8 +937,13 @@ struct VideoPlayerSubtitleExportParityTests {
         var yTotal = 0.0
         for y in 0..<height {
             for x in 0..<width {
-                let alpha = data[y * bytesPerRow + x * 4 + 3]
-                guard alpha > 16 else { continue }
+                let offset = y * bytesPerRow + x * 4
+                guard predicate(
+                    bytes[offset],
+                    bytes[offset + 1],
+                    bytes[offset + 2],
+                    bytes[offset + 3]
+                ) else { continue }
                 minX = min(minX, x)
                 minY = min(minY, y)
                 maxX = max(maxX, x)
@@ -481,7 +953,9 @@ struct VideoPlayerSubtitleExportParityTests {
                 yTotal += Double(y)
             }
         }
-        #expect(count > 0)
+        guard count > 0 else {
+            throw CocoaError(.fileReadUnknown)
+        }
         return InkProfile(
             bounds: CGRect(
                 x: minX,

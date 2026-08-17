@@ -337,7 +337,17 @@ extension ContentViewModel {
         /// runtime. Standalone and explicit combined-menu stages use v1.1;
         /// concurrent Auto Caption retains the existing app detector.
         @discardableResult
-        func startVideoClipAnalysisDetection(intent: VideoClipAnalysisRunIntent) -> Bool {
+        func startVideoClipAnalysisDetection(
+            intent: VideoClipAnalysisRunIntent,
+            restartActiveScan: Bool = false
+        ) -> Bool {
+            let detectionSource = "clip_analysis_precise_detection"
+            let analysisRunID = UUID()
+            let sourceRevision = metadataRequestID.uuidString
+            let requestedRoute = intent.rawValue
+            let effectiveRoute = intent.usesSealedV1_1Runtime
+                ? "sealed_v1_1"
+                : "legacy_precise_detector"
             let prefersMaximumPerformance = intent.prefersMaximumPerformance
             let resetsExistingSplits = intent.resetsExistingSplits
             let thermalState = ProcessInfo.processInfo.thermalState
@@ -346,23 +356,41 @@ extension ContentViewModel {
                 && thermalState != .serious
                 && thermalState != .critical
                 && memoryStage.lowercased() != "critical"
-            if cutBoundaryDetectionTask != nil,
-               cutBoundaryDetectionLastStatus == "clip_analysis_started" {
+            let hadActiveScan = cutBoundaryDetectionTask != nil
+                && cutBoundaryDetectionLastStatus == "clip_analysis_started"
+            logAutomation(
+                "clip_analysis_scan_requested",
+                fields: [
+                    "source": .string(detectionSource),
+                    "run_id": .string(analysisRunID.uuidString),
+                    "requested_route": .string(requestedRoute),
+                    "effective_route": .string(effectiveRoute),
+                    "source_revision": .string(sourceRevision),
+                    "had_active_scan": .bool(hadActiveScan),
+                    "restart_active_scan": .bool(restartActiveScan),
+                    "lifecycle": .string("requested")
+                ]
+            )
+            if hadActiveScan && !restartActiveScan {
                 logAutomation(
                     "clip_analysis_scan_reused",
                     fields: [
-                        "source": .string("clip_analysis_precise_detection"),
-                        "performance_mode": .string(
-                            allowsMaximumPerformance ? "concurrent_max" : "adaptive_safe"
-                        ),
-                        "run_intent": .string(intent.rawValue),
-                        "status": .string("already_running")
+                        "source": .string(detectionSource),
+                        "run_id": .string(analysisRunID.uuidString),
+                        "requested_route": .string(requestedRoute),
+                        "effective_route": .string(effectiveRoute),
+                        "source_revision": .string(sourceRevision),
+                        "status": .string("already_running"),
+                        "lifecycle": .string("reused")
                     ]
                 )
                 return true
             }
+            // A second explicit Auto Caption pass is a new source-analysis
+            // request, even when the previous pass is still unwinding. Do not
+            // reuse the old task: cancel it, replace its request token below,
+            // and let stale callbacks fail their request/revision guards.
             cancelBackgroundCutBoundaryDetection(reason: "clip_analysis_started")
-            let detectionSource = "clip_analysis_precise_detection"
             let totalFrames = max(0, videoState.totalFrames)
             let duration = videoState.durationFrameTime
             guard let resolved = resolvedPrimaryAnalysisAsset(), totalFrames > 1, duration > 0 else {
@@ -372,8 +400,13 @@ extension ContentViewModel {
                     "clip_analysis_scan_skipped",
                     fields: [
                         "source": .string(detectionSource),
+                        "run_id": .string(analysisRunID.uuidString),
+                        "requested_route": .string(requestedRoute),
+                        "effective_route": .string(effectiveRoute),
+                        "source_revision": .string(sourceRevision),
                         "total_frames": .int(totalFrames),
-                        "status": .string("missing_asset_or_empty_timeline")
+                        "status": .string("missing_asset_or_empty_timeline"),
+                        "lifecycle": .string("skipped")
                     ]
                 )
                 return false
@@ -390,7 +423,7 @@ extension ContentViewModel {
             let sourceName = resolved.sourceName
             let fps = videoState.normalizedFPS
             let mediaRequestID = metadataRequestID
-            let detectionRequestID = UUID()
+            let detectionRequestID = analysisRunID
             cutBoundaryDetectionRequestID = detectionRequestID
             cutBoundaryDetectionLastStatus = "clip_analysis_started"
             cutBoundaryDetectionLastSampleCount = 0
@@ -399,6 +432,10 @@ extension ContentViewModel {
                 fields: [
                     "source": .string(detectionSource),
                     "source_name": .string(sourceName),
+                    "run_id": .string(analysisRunID.uuidString),
+                    "requested_route": .string(requestedRoute),
+                    "effective_route": .string(effectiveRoute),
+                    "source_revision": .string(sourceRevision),
                     "total_frames": .int(totalFrames),
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
@@ -415,7 +452,8 @@ extension ContentViewModel {
                     ),
                     "concurrent_auto_caption": .bool(prefersMaximumPerformance),
                     "thermal_state": .int(Int(thermalState.rawValue)),
-                    "memory_pressure_stage": .string(memoryStage)
+                    "memory_pressure_stage": .string(memoryStage),
+                    "lifecycle": .string("started")
                 ]
             )
             let precisionStep = clipAnalysisPrecisionStep
@@ -575,6 +613,10 @@ extension ContentViewModel {
                             fields: [
                                 "source": .string(detectionSource),
                                 "source_name": .string(sourceName),
+                                "run_id": .string(analysisRunID.uuidString),
+                                "requested_route": .string(requestedRoute),
+                                "effective_route": .string(effectiveRoute),
+                                "source_revision": .string(sourceRevision),
                                 "analysis_engine": .string("legacy_precise_detector"),
                                 "run_intent": .string(intent.rawValue),
                                 "candidate_frame_count": .int(
@@ -590,7 +632,8 @@ extension ContentViewModel {
                                 "coarse_sample_count": .int(result.sampleCount),
                                 "fine_sample_count": .int(result.verificationSampleCount),
                                 "elapsed_sec": .double(result.durationSeconds),
-                                "status": .string(status)
+                                "status": .string(status),
+                                "lifecycle": .string("completed")
                             ]
                         )
                         self.cutBoundaryDetectionRequestID = nil
@@ -767,6 +810,10 @@ extension ContentViewModel {
                                 fields: [
                                     "source": .string(detectionSource),
                                     "source_name": .string(sourceName),
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "requested_route": .string(requestedRoute),
+                                    "effective_route": .string(effectiveRoute),
+                                    "source_revision": .string(sourceRevision),
                                     "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
                                     "run_intent": .string(intent.rawValue),
                                     "source_fps": .double(result.sourceFPS),
@@ -812,7 +859,8 @@ extension ContentViewModel {
                                 "refinement_sec": .double(result.refinementSeconds),
                                 "verification_sec": .double(result.verificationSeconds),
                                 "elapsed_sec": .double(result.totalSeconds),
-                                "status": .string(status)
+                                "status": .string(status),
+                                "lifecycle": .string("completed")
                             ]
                         )
                         self.cutBoundaryDetectionRequestID = nil
@@ -842,11 +890,16 @@ extension ContentViewModel {
                         var fields: [String: AutomationLogValue] = [
                             "source": .string(detectionSource),
                             "source_name": .string(sourceName),
+                            "run_id": .string(analysisRunID.uuidString),
+                            "requested_route": .string(requestedRoute),
+                            "effective_route": .string(effectiveRoute),
+                            "source_revision": .string(sourceRevision),
                             "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
                             "run_intent": .string(intent.rawValue),
                             "precision_step": .int(precisionStep),
                             "error_code": .string(failure.errorCode),
-                            "status": .string(failure.status)
+                            "status": .string(failure.status),
+                            "lifecycle": .string("failed")
                         ]
                         if let requiredFrames = failure.requiredFrames {
                             fields["required_frames"] = .int(requiredFrames)

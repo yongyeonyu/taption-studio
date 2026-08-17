@@ -810,6 +810,7 @@ enum AppUIStrings {
     static let subtitleStyleBackgroundOpacityTitle = "Background Opacity"
     static let subtitleStyleBackgroundRadiusTitle = "Background Radius"
     static let subtitleStyleBackgroundMarginTitle = "Background Margin"
+    static let subtitleStyleBackgroundHeightTitle = "Background Height"
     static let subtitleStyleBackgroundWidthModeTitle = "Width Mode"
     static let subtitleStyleBackgroundWidthModeManualTitle = "Fit"
     static let subtitleStyleBackgroundWidthModeFitTitle = "Manual"

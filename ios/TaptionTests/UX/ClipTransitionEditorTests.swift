@@ -88,6 +88,56 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitions.isEmpty)
     }
 
+    @Test func applyUsesProjectedCenterForPlayheadAndFrameNativeSubtitleSeamAt5994() throws {
+        let fps = 59.94
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = fps
+        model.nleTimelineClips = transitionClips
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 0, fps: fps),
+                end: FrameClockSync.time(for: 60, fps: fps),
+                text: "left"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 60, fps: fps),
+                end: FrameClockSync.time(for: 120, fps: fps),
+                text: "right"
+            )
+        ]
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.setNLEClipTransitionDuration(seconds: 0.5)
+        #expect(model.nleClipTransitionEditPresentation?.durationFrames == 30)
+        model.applyNLEClipTransitionEdit()
+
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions
+        )
+        let center = try #require(
+            projection.overlaps.first(where: { $0.transition.pair == pair })?
+                .editPointFrame
+        )
+        #expect(center == 45)
+        #expect(model.videoState.currentFrame == center)
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: model.subtitles[0],
+                fps: fps
+            ).upperBound == center
+        )
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: model.subtitles[1],
+                fps: fps
+            ).lowerBound == center
+        )
+    }
+
     @Test func cancelDiscardsRemovalDraftAndKeepsExistingTransition() {
         let existing = NLEClipTransition(
             leftClipID: "left",

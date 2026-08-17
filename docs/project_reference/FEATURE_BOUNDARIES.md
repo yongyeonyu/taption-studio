@@ -267,12 +267,19 @@ A net-new feature is not ready to merge until:
 
 ## Subtitle overlay presentation boundary
 
-- `SubtitleOverlayPresentationMetrics.swift` owns two deliberately separate
-  scales. Player, fullscreen and style preview use the authored font value as
-  an absolute screen-point size independent of aspect ratio; narrower canvases
-  wrap or clip instead of rescaling glyphs. Burn-in/export alone converts style
-  values with the output short edge against the 720 px baseline. Placement and
-  clipping still share the canonical source/project canvas plan.
+- `SubtitleStyleSettings` owns the persisted authored background width and
+  height. The optional height decodes as `0` for legacy projects and remains
+  independent from background margin; `SubtitleStylePopupView` owns the draft
+  controls and commits both values through the existing style transaction.
+- `SubtitleOverlayPresentationMetrics.swift` owns the canonical horizontal
+  width projection. The style preview treats the configured video width as
+  100% of its preview frame, while the editor player uses the visible video
+  width and fullscreen uses the fullscreen video width. Text, background,
+  outline, shadow, spacing and avatar metrics use that same rounded scale;
+  placement and clipping continue to share the source/project canvas plan.
+- `StyledSubtitleTextView.swift` and `SubtitleVideoExportRenderer.swift`
+  consume the projected background width and height so preview, player,
+  fullscreen and burned output preserve the same authored appearance.
 
 ## Persisted silence-segment editing boundary
 

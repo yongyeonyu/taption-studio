@@ -59,10 +59,17 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
                 )
             )
         )
+        let backgroundExtraHeight = settings.normalized.isBackgroundEnabled
+            ? SubtitleOverlayPresentationMetrics.backgroundHeight(
+                baseHeight: settings.normalized.backgroundHeight,
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
+            )
+            : 0
         let stripHeight = evenDimension(
             max(
                 64,
-                contentHeight + Int(ceil(bottomInset + borderSafety + shadowSafety))
+                contentHeight + Int(ceil(bottomInset + borderSafety + shadowSafety + backgroundExtraHeight))
             )
         )
 

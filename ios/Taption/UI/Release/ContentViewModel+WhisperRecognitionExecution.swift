@@ -161,8 +161,12 @@ extension ContentViewModel {
         cancelSourceSubtitleRecognition()
 
         let combinedMenuOwnsSequence = combinedAutoCaptionMenuOwnsAutoCaptionStage
-        let shouldRunConcurrentCutAnalysis = editorInterfaceSettings.clipAnalysisEnabled
-            && !combinedMenuOwnsSequence
+        let cutAnalysisRequested = editorInterfaceSettings.clipAnalysisEnabled
+        let shouldRunConcurrentCutAnalysis = cutAnalysisRequested && !combinedMenuOwnsSequence
+        let requestedCutAnalysisRoute: String = combinedMenuOwnsSequence
+            ? "combined_explicit_stage"
+            : (cutAnalysisRequested ? "automatic_concurrent" : "not_requested")
+        let sourceRevision = metadataRequestID.uuidString
         ContinuedAnalysisTaskCoordinator.shared.begin(
             components: combinedMenuOwnsSequence
                 ? [.autoCaption]
@@ -175,10 +179,39 @@ extension ContentViewModel {
         // edits; the cut lane adds newly confirmed boundaries and gives them
         // priority in both current and future subtitle snapshot alignment.
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
-            && startVideoClipAnalysisDetection(intent: .automaticConcurrent)
+            && startVideoClipAnalysisDetection(
+                intent: .automaticConcurrent,
+                restartActiveScan: true
+            )
         if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
         }
+        let effectiveCutAnalysisRoute: String
+        let cutAnalysisLifecycle: String
+        if combinedMenuOwnsSequence {
+            effectiveCutAnalysisRoute = "combined_explicit_stage_deferred"
+            cutAnalysisLifecycle = "deferred_to_combined_stage"
+        } else if !cutAnalysisRequested {
+            effectiveCutAnalysisRoute = "disabled"
+            cutAnalysisLifecycle = "not_requested"
+        } else if concurrentCutAnalysisActive {
+            effectiveCutAnalysisRoute = "automatic_concurrent"
+            cutAnalysisLifecycle = "started"
+        } else {
+            effectiveCutAnalysisRoute = "automatic_concurrent_unavailable"
+            cutAnalysisLifecycle = "failed_to_start"
+        }
+        logAutomation(
+            "whisper_menu_cut_analysis_route",
+            fields: [
+                "requested_route": .string(requestedCutAnalysisRoute),
+                "effective_route": .string(effectiveCutAnalysisRoute),
+                "source_revision": .string(sourceRevision),
+                "cut_analysis_requested": .bool(cutAnalysisRequested),
+                "cut_analysis_active": .bool(concurrentCutAnalysisActive),
+                "lifecycle": .string(cutAnalysisLifecycle)
+            ]
+        )
 
         let resourceProfile = DeviceResourceManager.currentProfile()
         let basePerformanceProfile = WhisperRecognitionPerformanceProfile.adaptiveRuntimeProgressiveProof(
@@ -261,6 +294,11 @@ extension ContentViewModel {
             "resource_governor_playback_active": .bool(resourceGovernorPlaybackActive),
             "resource_governor_edit_active": .bool(resourceGovernorEditActive),
             "concurrent_cut_analysis_active": .bool(concurrentCutAnalysisActive),
+            "cut_analysis_requested": .bool(cutAnalysisRequested),
+            "cut_analysis_requested_route": .string(requestedCutAnalysisRoute),
+            "cut_analysis_effective_route": .string(effectiveCutAnalysisRoute),
+            "cut_analysis_source_revision": .string(sourceRevision),
+            "cut_analysis_lifecycle": .string(cutAnalysisLifecycle),
             "combined_analysis_priority": .string("cut_exact_then_subtitle_packaging"),
             "combined_analysis_performance_mode": .string(
                 concurrentCutAnalysisActive ? "foreground_concurrent_max" : "recognition_only"

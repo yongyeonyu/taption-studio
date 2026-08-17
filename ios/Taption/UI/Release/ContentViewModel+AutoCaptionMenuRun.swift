@@ -252,7 +252,10 @@ extension ContentViewModel {
             }
 
         case .cutAnalysis:
-            guard startVideoClipAnalysisDetection(intent: .combinedExplicitStage) else {
+            guard startVideoClipAnalysisDetection(
+                intent: .combinedExplicitStage,
+                restartActiveScan: true
+            ) else {
                 return .failed(.unavailable, statusMessage)
             }
             while clipAnalysisProgress != nil || cutBoundaryDetectionTask != nil {

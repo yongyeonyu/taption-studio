@@ -36,6 +36,26 @@ struct SubtitleOverlayLayoutPlanTests {
         #expect(plan.renderHeight < 1920)
     }
 
+    @Test func layoutPlanReservesAuthoredBackgroundHeight() {
+        var settings = SubtitleStyleSettings.desktopDefault
+        let base = SubtitleOverlayLayoutPlan.make(
+            settings: settings,
+            renderWidth: 3840,
+            sourceVideoWidth: 3840,
+            sourceVideoHeight: 2160
+        )
+        settings.backgroundHeight = 320
+        let expanded = SubtitleOverlayLayoutPlan.make(
+            settings: settings,
+            renderWidth: 3840,
+            sourceVideoWidth: 3840,
+            sourceVideoHeight: 2160
+        )
+
+        #expect(expanded.renderHeight > base.renderHeight)
+        #expect(expanded.renderHeight <= expanded.referenceVideoHeight)
+    }
+
     @Test func adjacentCuesOwnExactHalfOpenFramesAtCommonRates() throws {
         for fps in [23.976, 24, 29.97, 30, 59.94, 60] {
             let boundary = FrameClockSync.time(for: 48, fps: fps)

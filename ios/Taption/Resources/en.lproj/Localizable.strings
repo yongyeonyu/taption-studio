@@ -1633,6 +1633,8 @@
 "Manual Width" = "Manual Width";
 "subtitleStyleBackgroundMarginTitle" = "Background Margin";
 "Background Margin" = "Background Margin";
+"subtitleStyleBackgroundHeightTitle" = "Background Height";
+"Background Height" = "Background Height";
 "subtitleStyleBackgroundOpacityTitle" = "Background Opacity";
 "Background Opacity" = "Background Opacity";
 "subtitleStyleBackgroundRadiusTitle" = "Background Radius";

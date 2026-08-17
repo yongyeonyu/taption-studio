@@ -26,6 +26,7 @@ extension SubtitleStylePopupView {
                 stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
                 stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
                 stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
+                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundHeightTitle), value: $draft.backgroundHeight, range: 0...320, step: 10)
                 if draft.backgroundWidthMode == .manual {
                     stepperRow(
                         uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),

@@ -220,6 +220,10 @@ struct SubtitleOverlayPresentationMetricsTests {
             baseFontSize: 42,
             containerWidth: 2160
         ) == 35)
+        #expect(SubtitleOverlayPresentationMetrics.backgroundHeight(
+            baseHeight: 40,
+            containerWidth: 2160
+        ) == 23)
     }
 
     @Test func textHeightControlExposesTheFullBaselineVideoTravel() {
@@ -250,6 +254,27 @@ struct SubtitleOverlayPresentationMetricsTests {
 
         #expect(aboveTop < 0)
         #expect(belowBottom > 80)
+    }
+
+    @Test func playerSubtitleKeepsBuild137BottomSafetyWhenBackgroundIsOff() {
+        // The player may render before its fullscreen reference width is
+        // available. The fallback still needs enough source-pixel headroom
+        // for CoreText ink, outline and shadow instead of clipping the bottom
+        // of the active subtitle.
+        #expect(
+            SubtitleOverlayPresentationMetrics.bottomInset(
+                containerWidth: 1,
+                containerHeight: 1
+            ) == 12
+        )
+        #expect(
+            SubtitleOverlayPresentationMetrics.bottomAlignedTextOriginY(
+                renderHeight: 100,
+                textHeight: 20,
+                backgroundMargin: 0,
+                verticalOffset: 0
+            ) == 76
+        )
     }
 
     @Test func aspectFitRectMatchesResizeAspectVideoGravity() {

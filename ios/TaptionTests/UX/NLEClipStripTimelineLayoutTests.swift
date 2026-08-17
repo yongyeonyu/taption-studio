@@ -1575,12 +1575,15 @@ struct NLEClipStripTimelineLayoutTests {
         let manual = try sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
-        #expect(manual.contains("func startVideoClipAnalysisDetection(intent:"))
+        #expect(manual.contains("func startVideoClipAnalysisDetection("))
         #expect(manual.contains("case standaloneManual"))
         #expect(manual.contains("case combinedExplicitStage"))
         #expect(manual.contains("case automaticConcurrent"))
         #expect(manual.contains("case deviceValidation"))
         #expect(!manual.contains("intent: VideoClipAnalysisRunIntent ="))
+        #expect(manual.contains("restartActiveScan: Bool = false"))
+        #expect(manual.contains("clip_analysis_scan_requested"))
+        #expect(manual.contains("clip_analysis_scan_reused"))
         #expect(manual.contains("if !intent.usesSealedV1_1Runtime"))
         #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
@@ -1597,7 +1600,10 @@ struct NLEClipStripTimelineLayoutTests {
         let content = try sourceText("Taption/ContentView.swift")
         #expect(whisper.contains("intent: .automaticConcurrent"))
         #expect(apple.contains("intent: .automaticConcurrent"))
+        #expect(whisper.contains("restartActiveScan: true"))
+        #expect(apple.contains("restartActiveScan: true"))
         #expect(combined.contains("intent: .combinedExplicitStage"))
+        #expect(combined.contains("restartActiveScan: true"))
         #expect(content.contains("intent: .standaloneManual"))
     }
 

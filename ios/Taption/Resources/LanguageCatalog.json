@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "2845f424fef0cac2b5257134",
+  "signature": "3793a289bcd207201b4fa02b",
   "languageFields": [
     "eng",
     "kor",
@@ -12127,6 +12127,20 @@
       "source": "Background Margin",
       "eng": "Background Margin",
       "kor": "배경 여백",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitle_style"
+    },
+    {
+      "variable": "subtitleStyleBackgroundHeightTitle",
+      "source": "Background Height",
+      "eng": "Background Height",
+      "kor": "배경 높이",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

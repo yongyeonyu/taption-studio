@@ -191,6 +191,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case backgroundOpacityPercent
         case backgroundCornerRadius
         case backgroundMargin
+        case backgroundHeight
         case backgroundWidth
         case backgroundWidthMode
         case backgroundFitPreset
@@ -247,6 +248,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var backgroundOpacityPercent: Int
     var backgroundCornerRadius: Int
     var backgroundMargin: Int
+    /// Additional authored vertical background size, symmetric around the
+    /// caption. Zero preserves legacy projects and keeps margin semantics
+    /// independent from the new height control.
+    var backgroundHeight: Int
     var backgroundWidth: Int
     var backgroundWidthMode: SubtitleBackgroundWidthMode
     var backgroundFitPreset: SubtitleBackgroundFitPreset
@@ -313,6 +318,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         backgroundOpacityPercent: Int = 50,
         backgroundCornerRadius: Int = 10,
         backgroundMargin: Int = 10,
+        backgroundHeight: Int = 0,
         backgroundWidth: Int = 0,
         backgroundWidthMode: SubtitleBackgroundWidthMode = .manual,
         backgroundFitPreset: SubtitleBackgroundFitPreset = .fit50,
@@ -368,6 +374,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.backgroundOpacityPercent = backgroundOpacityPercent
         self.backgroundCornerRadius = backgroundCornerRadius
         self.backgroundMargin = backgroundMargin
+        self.backgroundHeight = backgroundHeight
         self.backgroundWidth = backgroundWidth
         self.backgroundWidthMode = backgroundWidthMode
         self.backgroundFitPreset = backgroundFitPreset
@@ -422,6 +429,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.backgroundOpacityPercent = min(100, max(0, backgroundOpacityPercent))
         copy.backgroundCornerRadius = min(80, max(0, backgroundCornerRadius))
         copy.backgroundMargin = min(100, max(0, backgroundMargin))
+        copy.backgroundHeight = min(320, max(0, backgroundHeight))
         copy.backgroundWidth = min(320, max(0, backgroundWidth))
         if SubtitleBackgroundFitPreset(rawValue: backgroundFitPreset.rawValue) == nil {
             copy.backgroundFitPreset = .fit50
@@ -884,6 +892,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             backgroundOpacityPercent: try container.decodeIfPresent(Int.self, forKey: .backgroundOpacityPercent) ?? 50,
             backgroundCornerRadius: try container.decodeIfPresent(Int.self, forKey: .backgroundCornerRadius) ?? 10,
             backgroundMargin: try container.decodeIfPresent(Int.self, forKey: .backgroundMargin) ?? 10,
+            backgroundHeight: try container.decodeIfPresent(Int.self, forKey: .backgroundHeight) ?? 0,
             backgroundWidth: try container.decodeIfPresent(Int.self, forKey: .backgroundWidth) ?? 0,
             backgroundWidthMode: try container.decodeIfPresent(SubtitleBackgroundWidthMode.self, forKey: .backgroundWidthMode) ?? .manual,
             backgroundFitPreset: try container.decodeIfPresent(SubtitleBackgroundFitPreset.self, forKey: .backgroundFitPreset) ?? .fit50,
@@ -946,6 +955,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(backgroundOpacityPercent, forKey: .backgroundOpacityPercent)
         try container.encode(backgroundCornerRadius, forKey: .backgroundCornerRadius)
         try container.encode(backgroundMargin, forKey: .backgroundMargin)
+        try container.encode(backgroundHeight, forKey: .backgroundHeight)
         try container.encode(backgroundWidth, forKey: .backgroundWidth)
         try container.encode(backgroundWidthMode, forKey: .backgroundWidthMode)
         try container.encode(backgroundFitPreset, forKey: .backgroundFitPreset)

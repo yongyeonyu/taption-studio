@@ -167,6 +167,21 @@ enum SubtitleOverlayPresentationMetrics {
         )
     }
 
+    nonisolated static func backgroundHeight(
+        baseHeight: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
+    ) -> CGFloat {
+        roundedPixel(
+            CGFloat(baseHeight) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
+        )
+    }
+
     nonisolated static func backgroundCornerRadius(
         baseCornerRadius: Int,
         containerWidth: CGFloat,
@@ -243,7 +258,11 @@ enum SubtitleOverlayPresentationMetrics {
                 containerHeight: containerHeight,
                 referenceWidth: referenceWidth
             ),
-            minimum: 1
+            // Keep the build-137 safety floor when the player has not yet
+            // published its fullscreen reference width. Without it the
+            // source-pixel raster can place the final glyph row directly on
+            // the video edge and the displayed subtitle is clipped.
+            minimum: 12
         )
     }
 
@@ -275,7 +294,10 @@ enum SubtitleOverlayPresentationMetrics {
         backgroundMargin: CGFloat,
         verticalOffset: CGFloat
     ) -> CGFloat {
-        let marginY = max(1, roundedPixel(backgroundMargin / 2))
+        // CoreText ink (especially Korean descenders and an outline) can
+        // extend beyond its suggested frame height by a few pixels. Preserve
+        // the build-137 four-pixel clear strip at the video edge.
+        let marginY = max(4, roundedPixel(backgroundMargin / 2))
         let restingY = renderHeight - textHeight - marginY
         // Positive values move toward the top of the video. Do not clamp the
         // origin to the render bounds: the style control must keep moving the

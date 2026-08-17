@@ -13,7 +13,8 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         before: NLEClipTransitionProjection,
         after: NLEClipTransitionProjection,
         clips: [AISSProjectMappedClip],
-        fps: Double
+        fps: Double,
+        alignmentFrame: Int? = nil
     ) -> NLEClipTransitionSubtitleMutationResult {
         let beforeTransition = beforeTransitions.first { $0.pair == pair }
         let afterTransition = after.acceptedTransitions.first { $0.pair == pair }
@@ -39,7 +40,9 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
             canonicalSource: canonicalSource,
             transitions: after.acceptedTransitions,
             clips: clips,
-            fps: fps
+            fps: fps,
+            alignmentPair: pair,
+            alignmentFrame: alignmentFrame
         )
         let operation: String
         if beforeTransition == nil {
@@ -117,7 +120,9 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         canonicalSource: [SubtitleSegment],
         transitions: [NLEClipTransition],
         clips: [AISSProjectMappedClip],
-        fps: Double
+        fps: Double,
+        alignmentPair: NLEClipTransitionPair? = nil,
+        alignmentFrame: Int? = nil
     ) -> NLEClipTransitionSubtitleReprojectionResult {
         let canonicalTimingByID = Dictionary(
             uniqueKeysWithValues: canonicalSource.map { segment in
@@ -159,7 +164,10 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
                 pair: transition.pair,
                 before: beforeProjection,
                 after: afterProjection,
-                fps: fps
+                fps: fps,
+                targetFrameOverride: transition.pair == alignmentPair
+                    ? alignmentFrame
+                    : nil
             )
             if let adjustment = NLEClipTransitionSubtitleRemapping.adjustment(
                 from: projected,
@@ -195,10 +203,12 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         pair: NLEClipTransitionPair,
         before: NLEClipTransitionProjection,
         after: NLEClipTransitionProjection,
-        fps: Double
+        fps: Double,
+        targetFrameOverride: Int? = nil
     ) -> [SubtitleSegment] {
         guard let referenceFrame = editPointFrame(pair: pair, projection: before),
-              let targetFrame = editPointFrame(pair: pair, projection: after),
+              let targetFrame = targetFrameOverride
+                ?? editPointFrame(pair: pair, projection: after),
               let adjacentPair = adjacentSubtitlePair(
                 in: sourceBeforeProjection,
                 referenceFrame: referenceFrame,

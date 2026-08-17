@@ -226,6 +226,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleStyleBackgroundHeightTitle",
+      "source": "Background Height",
+      "eng": "Background Height",
+      "kor": "배경 높이",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleStyleBackgroundOpacityTitle",
       "source": "Background Opacity",
       "eng": "Background Opacity",

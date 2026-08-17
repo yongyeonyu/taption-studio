@@ -34,27 +34,20 @@ struct StyledSubtitleTextView: View {
     }
 
     private var metricsContainerWidth: CGFloat? {
-        guard presentationContainerWidth != nil else { return nil }
-        if presentationUsesFullscreenReference {
-            return SubtitleOverlayPresentationMetrics.referenceVideoWidth
-        }
         return presentationContainerWidth
     }
 
     private var metricsContainerHeight: CGFloat? {
-        guard presentationContainerWidth != nil else { return nil }
-        if presentationUsesFullscreenReference {
-            return SubtitleOverlayPresentationMetrics.referenceVideoHeight
-        }
         return presentationContainerHeight
     }
 
     private var metricsReferenceWidth: CGFloat {
-        if presentationUsesFullscreenReference {
-            return SubtitleOverlayPresentationMetrics.referenceVideoWidth
+        if let presentationReferenceWidth, presentationReferenceWidth > 0 {
+            return presentationReferenceWidth
         }
-        return presentationReferenceWidth ?? presentationContainerWidth ??
-            SubtitleOverlayPresentationMetrics.referenceVideoWidth
+        return presentationUsesFullscreenReference
+            ? SubtitleOverlayPresentationMetrics.referenceVideoWidth
+            : presentationContainerWidth ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
     }
 
     private func speakerColor(for speakerID: String?) -> Color {
@@ -297,6 +290,7 @@ struct StyledSubtitleTextView: View {
     }
 
     private func backgroundVerticalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
+        let authoredHeight = scaledBackgroundHeight(settings.backgroundHeight)
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
@@ -305,9 +299,23 @@ struct StyledSubtitleTextView: View {
                 containerHeight: metricsContainerHeight,
                 referenceWidth: metricsReferenceWidth
                 ) * 0.5
-            )
+            ) + SubtitleOverlayPresentationMetrics.roundedPixel(authoredHeight / 2)
         }
         return max(5, min(18, CGFloat(settings.backgroundMargin) * 0.36))
+            + SubtitleOverlayPresentationMetrics.roundedPixel(authoredHeight / 2)
+    }
+
+    private func scaledBackgroundHeight(_ baseHeight: Int) -> CGFloat {
+        guard baseHeight > 0 else { return 0 }
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.backgroundHeight(
+                baseHeight: baseHeight,
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
+            )
+        }
+        return CGFloat(baseHeight) * 0.36
     }
 
     private func backgroundCornerRadius(for settings: SubtitleStyleSettings) -> CGFloat {

@@ -27,6 +27,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundOpacityPercent == 50)
         #expect(style.backgroundCornerRadius == 10)
         #expect(style.backgroundMargin == 10)
+        #expect(style.backgroundHeight == 0)
         #expect(style.backgroundWidth == 0)
         #expect(style.backgroundWidthMode == .manual)
         #expect(style.backgroundFitPreset == .fit50)
@@ -71,6 +72,7 @@ struct SubtitleStyleSettingsTests {
             backgroundOpacityPercent: 200,
             backgroundCornerRadius: 200,
             backgroundMargin: -2,
+            backgroundHeight: 999,
             backgroundWidth: 999,
             backgroundWidthMode: .fit,
             backgroundFitPreset: .fit60,
@@ -107,6 +109,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.backgroundOpacityPercent == 100)
         #expect(style.backgroundCornerRadius == 80)
         #expect(style.backgroundMargin == 0)
+        #expect(style.backgroundHeight == 320)
         #expect(style.backgroundWidth == 320)
         #expect(style.backgroundWidthMode == .fit)
         #expect(style.backgroundFitPreset == .fit60)
@@ -277,6 +280,16 @@ struct SubtitleStyleSettingsTests {
 
         #expect(restored.isSpeakerEnabled)
         #expect(restored.speakerS1Prefix == "Host")
+    }
+
+    @Test func legacyStyleDefaultsBackgroundHeightToZero() throws {
+        let data = try #require(
+            "{\"backgroundMargin\":10,\"backgroundWidth\":20}".data(using: .utf8)
+        )
+        let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
+
+        #expect(restored.backgroundHeight == 0)
+        #expect(restored.backgroundWidth == 20)
     }
 
     @Test func legacySingleAvatarTokensMigrateToNoAvatar() throws {

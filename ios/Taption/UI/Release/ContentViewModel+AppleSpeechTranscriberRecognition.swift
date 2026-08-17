@@ -40,21 +40,55 @@ extension ContentViewModel {
         }
 
         cancelSourceSubtitleRecognition()
-        let shouldRunConcurrentCutAnalysis = editorInterfaceSettings.clipAnalysisEnabled
-            && !combinedAutoCaptionMenuOwnsAutoCaptionStage
+        let combinedMenuOwnsSequence = combinedAutoCaptionMenuOwnsAutoCaptionStage
+        let cutAnalysisRequested = editorInterfaceSettings.clipAnalysisEnabled
+        let shouldRunConcurrentCutAnalysis = cutAnalysisRequested && !combinedMenuOwnsSequence
+        let requestedCutAnalysisRoute: String = combinedMenuOwnsSequence
+            ? "combined_explicit_stage"
+            : (cutAnalysisRequested ? "automatic_concurrent" : "not_requested")
+        let sourceRevision = metadataRequestID.uuidString
         ContinuedAnalysisTaskCoordinator.shared.begin(
             components: shouldRunConcurrentCutAnalysis
                 ? [.autoCaption, .vad, .videoCutAnalysis]
                 : [.autoCaption, .vad]
         )
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
-            && startVideoClipAnalysisDetection(intent: .automaticConcurrent)
+            && startVideoClipAnalysisDetection(
+                intent: .automaticConcurrent,
+                restartActiveScan: true
+            )
         if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(
                 .videoCutAnalysis,
                 success: false
             )
         }
+        let effectiveCutAnalysisRoute: String
+        let cutAnalysisLifecycle: String
+        if combinedMenuOwnsSequence {
+            effectiveCutAnalysisRoute = "combined_explicit_stage_deferred"
+            cutAnalysisLifecycle = "deferred_to_combined_stage"
+        } else if !cutAnalysisRequested {
+            effectiveCutAnalysisRoute = "disabled"
+            cutAnalysisLifecycle = "not_requested"
+        } else if concurrentCutAnalysisActive {
+            effectiveCutAnalysisRoute = "automatic_concurrent"
+            cutAnalysisLifecycle = "started"
+        } else {
+            effectiveCutAnalysisRoute = "automatic_concurrent_unavailable"
+            cutAnalysisLifecycle = "failed_to_start"
+        }
+        logAutomation(
+            "apple_speechtranscriber_cut_analysis_route",
+            fields: [
+                "requested_route": .string(requestedCutAnalysisRoute),
+                "effective_route": .string(effectiveCutAnalysisRoute),
+                "source_revision": .string(sourceRevision),
+                "cut_analysis_requested": .bool(cutAnalysisRequested),
+                "cut_analysis_active": .bool(concurrentCutAnalysisActive),
+                "lifecycle": .string(cutAnalysisLifecycle)
+            ]
+        )
 
         let duration = Self.whisperMenuRecognitionDuration(
             videoDuration: videoState.duration,
@@ -107,6 +141,11 @@ extension ContentViewModel {
             ),
             "duration_sec": .double(duration),
             "concurrent_cut_analysis_active": .bool(concurrentCutAnalysisActive),
+            "cut_analysis_requested": .bool(cutAnalysisRequested),
+            "cut_analysis_requested_route": .string(requestedCutAnalysisRoute),
+            "cut_analysis_effective_route": .string(effectiveCutAnalysisRoute),
+            "cut_analysis_source_revision": .string(sourceRevision),
+            "cut_analysis_lifecycle": .string(cutAnalysisLifecycle),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
             "auto_caption_uses_lora": .bool(usesLoRA),

@@ -1492,6 +1492,8 @@
 "Manual Width" = "수동 너비";
 "subtitleStyleBackgroundMarginTitle" = "배경 여백";
 "Background Margin" = "배경 여백";
+"subtitleStyleBackgroundHeightTitle" = "배경 높이";
+"Background Height" = "배경 높이";
 "subtitleStyleBackgroundOpacityTitle" = "배경 투명도";
 "Background Opacity" = "배경 투명도";
 "subtitleStyleBackgroundRadiusTitle" = "배경 모서리";
