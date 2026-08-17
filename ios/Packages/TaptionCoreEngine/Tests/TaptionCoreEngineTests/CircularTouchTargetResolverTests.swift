@@ -96,6 +96,18 @@ struct CircularTouchTargetResolverTests {
                 targets: [target]
             ) == nil
         )
+        #expect(
+            Resolver.resolve(
+                footprint: .init(center: CGPoint(x: CGFloat.nan, y: 0), radius: 15),
+                targets: [target]
+            ) == nil
+        )
+        #expect(
+            Resolver.intersectionArea(
+                footprint: .init(center: CGPoint(x: 0, y: CGFloat.infinity), radius: 15),
+                rect: target.rect
+            ) == 0
+        )
     }
 
     @Test func denseTargetSetStaysBoundedAndDeterministic() {

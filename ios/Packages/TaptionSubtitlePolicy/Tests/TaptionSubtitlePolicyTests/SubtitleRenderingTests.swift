@@ -169,4 +169,38 @@ struct SubtitleRenderingTests {
             }
         }
     }
+
+    @Test func malformedMeasurementsAreContainedAtThePackageBoundary() throws {
+        let plan = SubtitleRenderPlan(
+            style: SubtitleRenderStyle(fontSize: 30, backgroundEnabled: true),
+            canvas: SubtitleRenderCanvas(width: 3840, height: 2160),
+            surface: .burnedVideo
+        )
+
+        let frame = plan.contentFrame(
+            measuredInkSize: CGSize(width: CGFloat.infinity, height: CGFloat.nan),
+            hasAvatar: true
+        )
+        #expect(frame.width == 0)
+        #expect(frame.height == 0)
+        #expect(frame.origin.x.isFinite)
+        #expect(frame.origin.y.isFinite)
+
+        let invalidBackground = plan.backgroundFrame(
+            for: CGRect(
+                x: CGFloat.nan,
+                y: 10,
+                width: 100,
+                height: 30
+            )
+        )
+        #expect(invalidBackground == nil)
+
+        let safeRasterHeight = plan.rasterHeight(
+            for: CGFloat.infinity,
+            lineCount: Int.min
+        )
+        #expect(safeRasterHeight > 0)
+        #expect(safeRasterHeight.isMultiple(of: 2))
+    }
 }

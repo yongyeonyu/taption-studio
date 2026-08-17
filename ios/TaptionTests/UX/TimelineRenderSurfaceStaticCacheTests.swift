@@ -1499,6 +1499,21 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(index == 0)
     }
 
+    @Test func denseHitTestDoesNotDiscardALargerLateTargetAfterResolverDefaultCap() {
+        let index = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
+            atContentX: 0,
+            targetCount: 301,
+            stableIDAt: { "target-\($0)" },
+            isGapAt: { _ in false },
+            startXAt: { index in index == 300 ? -15 : -4 },
+            widthAt: { index in index == 300 ? 30 : 8 },
+            visualXAt: { index in index == 300 ? -15 : -4 },
+            visualWidthAt: { index in index == 300 ? 30 : 8 }
+        )
+
+        #expect(index == 300)
+    }
+
     @Test func denseHitTestExcludesTargetsOwnedByAnotherOverlay() {
         let index = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
             atContentX: 49,

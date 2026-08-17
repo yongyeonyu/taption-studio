@@ -665,7 +665,13 @@ nonisolated enum WhisperRecognitionEnsembleArtifactWriter {
         let minutes = (milliseconds % 3_600_000) / 60_000
         let seconds = (milliseconds % 60_000) / 1_000
         let millis = milliseconds % 1_000
-        return String(format: "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis)
+        return String(
+            format: "%02lld:%02lld:%02lld,%03lld",
+            Int64(hours),
+            Int64(minutes),
+            Int64(seconds),
+            Int64(millis)
+        )
     }
 
     private static func sha256Hex(for url: URL) throws -> String {
@@ -689,10 +695,11 @@ nonisolated enum WhisperRecognitionRawSnapshotWriter {
         stt1Rows: [WhisperRecognitionDraftRow],
         stt2Rows: [WhisperRecognitionDraftRow],
         mediaURL: URL,
+        mediaDisplayName: String? = nil,
         projectDirectory: URL,
         fileManager: FileManager = .default
     ) throws -> WhisperRecognitionRawSnapshotWriteResult {
-        let stem = safeMediaStem(mediaURL)
+        let stem = safeMediaStem(mediaURL, displayName: mediaDisplayName)
         try fileManager.createDirectory(
             at: projectDirectory,
             withIntermediateDirectories: true
@@ -729,7 +736,13 @@ nonisolated enum WhisperRecognitionRawSnapshotWriter {
     }
 
     private static func srtTimestamp(_ time: TimeInterval) -> String {
-        let milliseconds = max(0, Int(((time.isFinite ? time : 0) * 1_000).rounded()))
+        let scaledMilliseconds = max(0, time.isFinite ? time : 0) * 1_000
+        let milliseconds: Int
+        if !scaledMilliseconds.isFinite || scaledMilliseconds >= Double(Int.max) {
+            milliseconds = Int.max
+        } else {
+            milliseconds = Int(scaledMilliseconds.rounded())
+        }
         let hours = milliseconds / 3_600_000
         let minutes = (milliseconds % 3_600_000) / 60_000
         let seconds = (milliseconds % 60_000) / 1_000
@@ -737,8 +750,18 @@ nonisolated enum WhisperRecognitionRawSnapshotWriter {
         return String(format: "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis)
     }
 
-    private static func safeMediaStem(_ mediaURL: URL) -> String {
-        let rawStem = mediaURL.deletingPathExtension().lastPathComponent
+    private static func safeMediaStem(_ mediaURL: URL, displayName: String?) -> String {
+        let rawStem: String
+        if let displayName {
+            let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            rawStem = trimmedName.isEmpty
+                ? mediaURL.deletingPathExtension().lastPathComponent
+                : URL(fileURLWithPath: trimmedName)
+                    .deletingPathExtension()
+                    .lastPathComponent
+        } else {
+            rawStem = mediaURL.deletingPathExtension().lastPathComponent
+        }
         let invalid = CharacterSet.controlCharacters
             .union(CharacterSet(charactersIn: "/\\:?%*|\"<>"))
         let sanitized = rawStem

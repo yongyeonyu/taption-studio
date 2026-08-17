@@ -19,7 +19,10 @@ public enum CircularTouchTargetResolver {
         public let radius: CGFloat
 
         public init(center: CGPoint, radius: CGFloat = 15) {
-            self.center = Self.finitePoint(center)
+            // Preserve invalid coordinates so the resolver can fail closed.
+            // Substituting (0, 0) would turn a malformed touch into a real
+            // hit whenever a target happens to cover the origin.
+            self.center = center
             self.radius = radius.isFinite ? max(0, radius) : 0
         }
 
@@ -27,12 +30,6 @@ public enum CircularTouchTargetResolver {
             Self(center: center, radius: defaultTouchRadius)
         }
 
-        private static func finitePoint(_ point: CGPoint) -> CGPoint {
-            CGPoint(
-                x: point.x.isFinite ? point.x : 0,
-                y: point.y.isFinite ? point.y : 0
-            )
-        }
     }
 
     @frozen
@@ -69,7 +66,9 @@ public enum CircularTouchTargetResolver {
         targets: [RectTarget],
         maximumTargetCount: Int = defaultMaximumTargetCount
     ) -> Resolution? {
-        guard footprint.radius > 0 else { return nil }
+        guard footprint.radius > 0,
+              footprint.center.x.isFinite,
+              footprint.center.y.isFinite else { return nil }
         let limit = min(max(0, maximumTargetCount), targets.count)
         guard limit > 0 else { return nil }
 
@@ -111,7 +110,10 @@ public enum CircularTouchTargetResolver {
         rect: CGRect
     ) -> CGFloat {
         let radius = Double(footprint.radius)
-        guard radius > 0, radius.isFinite else { return 0 }
+        guard radius > 0,
+              radius.isFinite,
+              footprint.center.x.isFinite,
+              footprint.center.y.isFinite else { return 0 }
         let rectangle = rect.standardized
         guard rectangle.width > 0,
               rectangle.height > 0,

@@ -22,7 +22,7 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         sourceVideoWidth: Int?,
         sourceVideoHeight: Int?
     ) -> SubtitleOverlayLayoutPlan {
-        let safeWidth = evenDimension(max(2, renderWidth))
+        let safeWidth = safeEvenDimension(renderWidth)
         let referenceHeight = resolvedReferenceVideoHeight(
             renderWidth: safeWidth,
             sourceVideoWidth: sourceVideoWidth,
@@ -55,10 +55,10 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         renderWidth: Int,
         renderHeight: Int
     ) -> SubtitleOverlayLayoutPlan {
-        let safeWidth = evenDimension(max(2, renderWidth))
-        let safeRenderHeight = evenDimension(max(2, renderHeight))
+        let safeWidth = safeEvenDimension(renderWidth)
+        let safeRenderHeight = safeEvenDimension(renderHeight)
         let fallbackReferenceHeight = evenDimension(
-            max(safeRenderHeight, Int((Double(safeWidth) * 9.0 / 16.0).rounded()))
+            max(safeRenderHeight, safeRoundedInt(Double(safeWidth) * 9.0 / 16.0))
         )
         return SubtitleOverlayLayoutPlan(
             renderWidth: safeWidth,
@@ -80,10 +80,22 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         } else {
             derivedHeight = Double(renderWidth) * 9.0 / 16.0
         }
-        return evenDimension(max(2, Int(derivedHeight.rounded())))
+        return evenDimension(safeRoundedInt(derivedHeight))
     }
 
     private nonisolated static func evenDimension(_ value: Int) -> Int {
-        value.isMultiple(of: 2) ? value : value + 1
+        let safeValue = max(2, min(value, Int.max - 1))
+        return safeValue.isMultiple(of: 2) ? safeValue : safeValue + 1
+    }
+
+    private nonisolated static func safeEvenDimension(_ value: Int) -> Int {
+        evenDimension(max(2, value))
+    }
+
+    private nonisolated static func safeRoundedInt(_ value: Double) -> Int {
+        guard value.isFinite else { return Int.max - 1 }
+        let rounded = value.rounded()
+        guard rounded < Double(Int.max) else { return Int.max - 1 }
+        return max(2, Int(rounded))
     }
 }

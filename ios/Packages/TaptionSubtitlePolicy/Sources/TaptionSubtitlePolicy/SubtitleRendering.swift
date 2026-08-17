@@ -203,8 +203,10 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
     /// Compute a content frame from measured glyph ink. Text measurement is
     /// renderer-owned; the resulting frame is not.
     public func contentFrame(measuredInkSize: CGSize, hasAvatar: Bool = false) -> CGRect {
-        let width = max(0, measuredInkSize.width + (hasAvatar ? avatarSize : 0))
-        let height = max(0, measuredInkSize.height)
+        let measuredWidth = Self.finiteNonNegative(measuredInkSize.width)
+        let measuredHeight = Self.finiteNonNegative(measuredInkSize.height)
+        let width = min(Self.maxGeometryValue, measuredWidth + (hasAvatar ? avatarSize : 0))
+        let height = min(Self.maxGeometryValue, measuredHeight)
         let x: CGFloat
         switch alignment {
         case .left: x = horizontalMargin
@@ -239,6 +241,12 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
     /// manual mode adds the authored width on both sides.
     public func backgroundFrame(for contentFrame: CGRect, fitWidth: CGFloat? = nil) -> CGRect? {
         guard backgroundEnabled else { return nil }
+        guard contentFrame.origin.x.isFinite,
+              contentFrame.origin.y.isFinite,
+              contentFrame.size.width.isFinite,
+              contentFrame.size.height.isFinite else {
+            return nil
+        }
         let width: CGFloat
         if let fitWidth, fitWidth.isFinite, fitWidth > 0 {
             width = fitWidth
@@ -258,8 +266,15 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
     /// Minimum alpha-raster height for a measured line. This keeps both top
     /// and bottom safety margins in the subtitle-only strip.
     public func rasterHeight(for measuredInkHeight: CGFloat, lineCount: Int = 1) -> Int {
-        let lineSpacingTotal = CGFloat(max(0, lineCount - 1)) * lineSpacing
-        let contentHeight = max(1, measuredInkHeight + lineSpacingTotal)
+        let lineCountDelta = lineCount > 1 ? lineCount - 1 : 0
+        let lineSpacingTotal = min(
+            Self.maxGeometryValue,
+            CGFloat(lineCountDelta) * lineSpacing
+        )
+        let contentHeight = min(
+            Self.maxGeometryValue,
+            max(1, Self.finiteNonNegative(measuredInkHeight) + lineSpacingTotal)
+        )
         let background = backgroundHeight + backgroundMargin * 2
         let result = ceil(
             contentHeight
@@ -268,7 +283,7 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
                 + bottomRasterMargin
                 + background
         )
-        return Self.even(max(64, Int(result)))
+        return Self.even(Self.safeRoundedInt(result, minimum: 64))
     }
 
     private var horizontalMargin: CGFloat {
@@ -286,12 +301,32 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
         minimum: CGFloat = 0,
         preserveSign: Bool = false
     ) -> CGFloat {
-        let result = (CGFloat(value) * scale).rounded()
+        let rawResult = CGFloat(value) * scale
+        let magnitude = rawResult.isFinite
+            ? min(abs(rawResult), maxGeometryValue)
+            : maxGeometryValue
+        let result = magnitude.rounded() * (rawResult.sign == .minus ? -1 : 1)
         if preserveSign { return result }
         return max(minimum, result)
     }
 
     private static func even(_ value: Int) -> Int {
-        value.isMultiple(of: 2) ? value : value + 1
+        let safeValue = max(0, value)
+        if safeValue >= Int.max - 1 { return Int.max - 1 }
+        return safeValue.isMultiple(of: 2) ? safeValue : safeValue + 1
+    }
+
+    private static let maxGeometryValue = CGFloat(Int.max - 1)
+
+    private static func finiteNonNegative(_ value: CGFloat) -> CGFloat {
+        guard value.isFinite else { return 0 }
+        return min(max(0, value), maxGeometryValue)
+    }
+
+    private static func safeRoundedInt(_ value: CGFloat, minimum: Int) -> Int {
+        guard value.isFinite else { return Int.max - 1 }
+        let rounded = value.rounded(.up)
+        guard rounded < CGFloat(Int.max) else { return Int.max - 1 }
+        return max(minimum, Int(rounded))
     }
 }

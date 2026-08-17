@@ -913,12 +913,19 @@ extension ContentViewModel {
             if let stt1Rows = lastPacket?.snapshot.rows,
                let projectURL = loadedAISSProjectURL {
                 do {
-                    _ = try WhisperRecognitionRawSnapshotWriter.write(
-                        stt1Rows: stt1Rows,
-                        stt2Rows: stt2Postpass.rawSTT2Rows ?? [],
-                        mediaURL: mediaURL,
-                        projectDirectory: projectURL.deletingLastPathComponent()
-                    )
+                    try checkWhisperRecognitionRequest(requestID)
+                    let stt2Rows = stt2Postpass.rawSTT2Rows ?? []
+                    let projectDirectory = projectURL.deletingLastPathComponent()
+                    _ = try await Task.detached(priority: .utility) {
+                        try WhisperRecognitionRawSnapshotWriter.write(
+                            stt1Rows: stt1Rows,
+                            stt2Rows: stt2Rows,
+                            mediaURL: mediaURL,
+                            mediaDisplayName: recognitionSource.displayName,
+                            projectDirectory: projectDirectory
+                        )
+                    }.value
+                    try checkWhisperRecognitionRequest(requestID)
                     rawSnapshotFields = [
                         "stt_raw_snapshot_status": .string("saved"),
                         "stt_raw_snapshot_stt1_row_count": .int(stt1Rows.count),
@@ -927,6 +934,9 @@ extension ContentViewModel {
                         )
                     ]
                 } catch {
+                    if !isCurrentWhisperRecognitionRequest(requestID) {
+                        throw CancellationError()
+                    }
                     rawSnapshotFields = [
                         "stt_raw_snapshot_status": .string("failed"),
                         "stt_raw_snapshot_error_type": .string(

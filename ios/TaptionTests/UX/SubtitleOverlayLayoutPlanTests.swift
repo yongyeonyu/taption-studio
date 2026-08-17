@@ -1,5 +1,6 @@
 import CoreGraphics
 import Testing
+import TaptionSubtitlePolicy
 @testable import Taption
 
 struct SubtitleOverlayLayoutPlanTests {
@@ -54,6 +55,37 @@ struct SubtitleOverlayLayoutPlanTests {
 
         #expect(expanded.renderHeight > base.renderHeight)
         #expect(expanded.renderHeight <= expanded.referenceVideoHeight)
+    }
+
+    @Test func renderPlanContainsNonFiniteContainerDimensions() {
+        let plan = SubtitleOverlayPresentationMetrics.renderPlan(
+            settings: .desktopDefault,
+            containerWidth: CGFloat.infinity,
+            containerHeight: CGFloat.nan,
+            referenceWidth: CGFloat.nan,
+            surface: .player,
+            includesSpeakerDecoration: false
+        )
+
+        #expect(plan.canvas.width == 2)
+        #expect(plan.canvas.height == 2)
+        #expect(plan.canvas.referenceWidth == 2)
+        #expect(plan.canvas.referenceHeight == 2160)
+    }
+
+    @Test func layoutPlanClampsExtremeDimensionsWithoutIntegerOverflow() {
+        let plan = SubtitleOverlayLayoutPlan.make(
+            settings: .desktopDefault,
+            renderWidth: Int.max,
+            sourceVideoWidth: 1,
+            sourceVideoHeight: Int.max
+        )
+
+        #expect(plan.renderWidth == Int.max - 1)
+        #expect(plan.renderWidth.isMultiple(of: 2))
+        #expect(plan.referenceVideoHeight == Int.max - 1)
+        #expect(plan.renderHeight > 0)
+        #expect(plan.renderHeight.isMultiple(of: 2))
     }
 
     @Test func adjacentCuesOwnExactHalfOpenFramesAtCommonRates() throws {

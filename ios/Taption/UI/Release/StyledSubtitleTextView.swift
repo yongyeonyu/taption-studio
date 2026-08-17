@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionSubtitlePolicy
 import UIKit
 import UniformTypeIdentifiers
 
@@ -48,6 +49,25 @@ struct StyledSubtitleTextView: View {
         return presentationUsesFullscreenReference
             ? SubtitleOverlayPresentationMetrics.referenceVideoWidth
             : presentationContainerWidth ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
+    }
+
+    /// The immutable package plan used by every measured presentation surface.
+    /// Compact, non-presentational previews intentionally keep their historical
+    /// fallback sizing because they do not have a video canvas yet.
+    private var canonicalRenderPlan: SubtitleRenderPlan? {
+        guard let presentationContainerWidth,
+              presentationContainerWidth.isFinite,
+              presentationContainerWidth > 0 else {
+            return nil
+        }
+        return SubtitleOverlayPresentationMetrics.renderPlan(
+            settings: settings.normalized,
+            containerWidth: presentationContainerWidth,
+            containerHeight: presentationContainerHeight ?? SubtitleOverlayPresentationMetrics.referenceVideoHeight,
+            referenceWidth: metricsReferenceWidth,
+            surface: presentationUsesFullscreenReference ? .stylePreview : .player,
+            includesSpeakerDecoration: true
+        )
     }
 
     private func speakerColor(for speakerID: String?) -> Color {
@@ -160,13 +180,17 @@ struct StyledSubtitleTextView: View {
     }
 
     private func overlayFontSize(baseFontSize: Int) -> CGFloat {
-        if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.fontSize(
-                baseFontSize: baseFontSize,
-                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
-                containerHeight: metricsContainerHeight,
-                referenceWidth: metricsReferenceWidth
-            )
+        if let canonicalRenderPlan {
+            // The plan is built from the view's normalized settings. The
+            // argument is retained for compact/prefix fallback callers.
+            return baseFontSize == settings.normalized.fontSize
+                ? canonicalRenderPlan.fontSize
+                : SubtitleOverlayPresentationMetrics.fontSize(
+                    baseFontSize: baseFontSize,
+                    containerWidth: metricsContainerWidth ?? presentationContainerWidth ?? 0,
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
+                )
         }
         let scale = compact ? 0.28 : 0.34
         return max(compact ? 12 : 14, min(compact ? 26 : 34, CGFloat(baseFontSize) * scale))
@@ -245,6 +269,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func scaledBackgroundMargin(_ baseMargin: Int) -> CGFloat {
+        if let canonicalRenderPlan, baseMargin == settings.normalized.backgroundMargin {
+            return canonicalRenderPlan.backgroundMargin
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.backgroundMargin(
                 baseMargin: baseMargin,
@@ -257,6 +284,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func avatarSize(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let canonicalRenderPlan, settings.fontSize == self.settings.normalized.fontSize {
+            return canonicalRenderPlan.avatarSize
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.avatarSize(
                 baseFontSize: settings.fontSize,
@@ -275,6 +305,11 @@ struct StyledSubtitleTextView: View {
     }
 
     private func backgroundHorizontalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let canonicalRenderPlan, settings.backgroundMargin == self.settings.normalized.backgroundMargin {
+            return SubtitleOverlayPresentationMetrics.roundedPixel(
+                canonicalRenderPlan.backgroundMargin * 0.7
+            ) + manualBackgroundAdditionalInset(for: settings)
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
@@ -291,6 +326,11 @@ struct StyledSubtitleTextView: View {
 
     private func backgroundVerticalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
         let authoredHeight = scaledBackgroundHeight(settings.backgroundHeight)
+        if let canonicalRenderPlan, settings.backgroundMargin == self.settings.normalized.backgroundMargin {
+            return SubtitleOverlayPresentationMetrics.roundedPixel(
+                canonicalRenderPlan.backgroundMargin * 0.5
+            ) + SubtitleOverlayPresentationMetrics.roundedPixel(authoredHeight / 2)
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
@@ -307,6 +347,9 @@ struct StyledSubtitleTextView: View {
 
     private func scaledBackgroundHeight(_ baseHeight: Int) -> CGFloat {
         guard baseHeight > 0 else { return 0 }
+        if let canonicalRenderPlan, baseHeight == settings.normalized.backgroundHeight {
+            return canonicalRenderPlan.backgroundHeight
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.backgroundHeight(
                 baseHeight: baseHeight,
@@ -319,6 +362,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func backgroundCornerRadius(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let canonicalRenderPlan, settings.backgroundCornerRadius == self.settings.normalized.backgroundCornerRadius {
+            return SubtitleOverlayPresentationMetrics.roundedPixel(canonicalRenderPlan.backgroundCornerRadius)
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
@@ -340,6 +386,9 @@ struct StyledSubtitleTextView: View {
         else {
             return 0
         }
+        if let canonicalRenderPlan, settings.backgroundWidth == self.settings.normalized.backgroundWidth {
+            return SubtitleOverlayPresentationMetrics.roundedPixel(canonicalRenderPlan.backgroundExtraWidth / 2)
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             let totalAdditionalWidth = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
                 baseWidth: settings.backgroundWidth,
@@ -358,6 +407,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func resolvedLineSpacing(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let canonicalRenderPlan, settings.lineSpacing == self.settings.normalized.lineSpacing {
+            return canonicalRenderPlan.lineSpacing
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.lineSpacing(
                 baseLineSpacing: settings.lineSpacing,
@@ -370,6 +422,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func resolvedBorderWidth(_ baseWidth: Int) -> Int {
+        if let canonicalRenderPlan, baseWidth == settings.normalized.borderWidth {
+            return Int(canonicalRenderPlan.borderWidth.rounded())
+        }
         guard presentationContainerWidth != nil else { return baseWidth }
         return Int(SubtitleOverlayPresentationMetrics.borderWidth(
             baseBorderWidth: baseWidth,
@@ -391,6 +446,9 @@ struct StyledSubtitleTextView: View {
 
     private func resolvedInlineSpacing() -> CGFloat {
         let baseSpacing: CGFloat = 8
+        if let canonicalRenderPlan {
+            return SubtitleOverlayPresentationMetrics.roundedPixel(baseSpacing * canonicalRenderPlan.scale)
+        }
         guard presentationContainerWidth != nil else { return compact ? 6 : baseSpacing }
         return SubtitleOverlayPresentationMetrics.roundedPixel(
             baseSpacing * SubtitleOverlayPresentationMetrics.presentationScale(
@@ -402,6 +460,9 @@ struct StyledSubtitleTextView: View {
     }
 
     private func resolvedVerticalOffset(for settings: SubtitleStyleSettings) -> CGFloat {
+        if let canonicalRenderPlan, settings.verticalOffset == self.settings.normalized.verticalOffset {
+            return canonicalRenderPlan.verticalOffset
+        }
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: settings.verticalOffset,

@@ -628,30 +628,37 @@ extension NLEMultisourceCompositionBuilder {
         frameOffset: Int,
         durationFrames: Int
     ) -> (left: Float, right: Float) {
-        let definition = NLEClipTransitionEffectCatalog.renderingDefinition(for: kind)
-        switch definition.videoBlend {
-        case .linearCrossFade:
-            // A legacy one-frame dissolve has no direction and is represented
-            // as the 50/50 midpoint.
-            guard durationFrames > 1 else { return (0.5, 0.5) }
-            let clampedOffset = min(max(0, frameOffset), durationFrames - 1)
-            let progress = Float(clampedOffset) / Float(durationFrames - 1)
-            return (1 - progress, progress)
-        case .hardCut:
-            let clampedOffset = min(max(0, frameOffset), max(0, durationFrames - 1))
-            return clampedOffset < max(1, durationFrames) / 2
-                ? (1, 0)
-                : (0, 1)
-        }
+        let frame = NLETransitionEffectDispatch.framePlan(
+            effect: NLETransitionEffectDispatch.renderingDefinition(for: kind),
+            audioMode: .none,
+            frameOffset: frameOffset,
+            durationFrames: durationFrames
+        )
+        return (
+            Float(frame.leftVideoOpacity),
+            Float(frame.rightVideoOpacity)
+        )
     }
 
     nonisolated static func equalPowerVolumes(
         at fraction: Double
     ) -> (left: Float, right: Float) {
+        // Keep this legacy helper available to focused builder tests while
+        // routing the actual envelope calculation through the package-owned
+        // frame dispatcher. Production ramps use the exact overlap frame
+        // domain below; this dense domain only adapts the normalized helper.
         let clamped = min(1, max(0, fraction.isFinite ? fraction : 0))
+        let durationFrames = 1_000_001
+        let frameOffset = Int((clamped * Double(durationFrames - 1)).rounded())
+        let frame = NLETransitionEffectDispatch.framePlan(
+            effect: .dissolve,
+            audioMode: .equalPower,
+            frameOffset: frameOffset,
+            durationFrames: durationFrames
+        )
         return (
-            Float(cos(.pi * 0.5 * clamped)),
-            Float(sin(.pi * 0.5 * clamped))
+            Float(frame.leftAudioGain),
+            Float(frame.rightAudioGain)
         )
     }
 
@@ -1031,34 +1038,50 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
             ) {
             case .equalPower:
                 let duration = max(1, overlap.durationFrames)
+                let effect = NLETransitionEffectDispatch.renderingDefinition(
+                    for: overlap.transition.kind
+                )
                 if duration == 1 {
-                    let midpoint = equalPowerVolumes(at: 0.5)
+                    let midpoint = NLETransitionEffectDispatch.framePlan(
+                        effect: effect,
+                        audioMode: .equalPower,
+                        frameOffset: 0,
+                        durationFrames: duration
+                    )
                     let start = FrameClockSync.cmTime(
                         for: overlap.timelineStartFrame,
                         fps: timelineFPS
                     )
-                    leftParameters?.setVolume(midpoint.left, at: start)
-                    rightParameters?.setVolume(midpoint.right, at: start)
+                    leftParameters?.setVolume(Float(midpoint.leftAudioGain), at: start)
+                    rightParameters?.setVolume(Float(midpoint.rightAudioGain), at: start)
                     continue
                 }
                 for offset in 0..<(duration - 1) {
                     let nextOffset = offset + 1
-                    let startFraction = Double(offset) / Double(duration - 1)
-                    let endFraction = Double(nextOffset) / Double(duration - 1)
                     let range = frameRange(
                         (overlap.timelineStartFrame + offset)..<(overlap.timelineStartFrame + nextOffset),
                         fps: timelineFPS
                     )
-                    let startVolumes = equalPowerVolumes(at: startFraction)
-                    let endVolumes = equalPowerVolumes(at: endFraction)
+                    let startVolumes = NLETransitionEffectDispatch.framePlan(
+                        effect: effect,
+                        audioMode: .equalPower,
+                        frameOffset: offset,
+                        durationFrames: duration
+                    )
+                    let endVolumes = NLETransitionEffectDispatch.framePlan(
+                        effect: effect,
+                        audioMode: .equalPower,
+                        frameOffset: nextOffset,
+                        durationFrames: duration
+                    )
                     leftParameters?.setVolumeRamp(
-                        fromStartVolume: startVolumes.left,
-                        toEndVolume: endVolumes.left,
+                        fromStartVolume: Float(startVolumes.leftAudioGain),
+                        toEndVolume: Float(endVolumes.leftAudioGain),
                         timeRange: range
                     )
                     rightParameters?.setVolumeRamp(
-                        fromStartVolume: startVolumes.right,
-                        toEndVolume: endVolumes.right,
+                        fromStartVolume: Float(startVolumes.rightAudioGain),
+                        toEndVolume: Float(endVolumes.rightAudioGain),
                         timeRange: range
                     )
                 }
@@ -1066,9 +1089,14 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                     for: overlap.timelineEndFrame - 1,
                     fps: timelineFPS
                 )
-                let last = equalPowerVolumes(at: 1)
-                leftParameters?.setVolume(last.left, at: lastFrameTime)
-                rightParameters?.setVolume(last.right, at: lastFrameTime)
+                let last = NLETransitionEffectDispatch.framePlan(
+                    effect: effect,
+                    audioMode: .equalPower,
+                    frameOffset: duration - 1,
+                    durationFrames: duration
+                )
+                leftParameters?.setVolume(Float(last.leftAudioGain), at: lastFrameTime)
+                rightParameters?.setVolume(Float(last.rightAudioGain), at: lastFrameTime)
             default:
                 let start = FrameClockSync.cmTime(
                     for: overlap.timelineStartFrame,

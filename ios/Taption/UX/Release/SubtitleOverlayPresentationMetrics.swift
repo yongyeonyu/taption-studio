@@ -367,11 +367,18 @@ enum SubtitleOverlayPresentationMetrics {
         referenceWidth: CGFloat
     ) -> SubtitleRenderCanvas {
         SubtitleRenderCanvas(
-            width: max(2, Int(containerWidth.rounded())),
-            height: max(2, Int(containerHeight.rounded())),
-            referenceWidth: max(2, Int(referenceWidth.rounded())),
-            referenceHeight: Int(referenceVideoHeight)
+            width: safeDimension(containerWidth),
+            height: safeDimension(containerHeight),
+            referenceWidth: safeDimension(referenceWidth),
+            referenceHeight: safeDimension(referenceVideoHeight)
         )
+    }
+
+    nonisolated private static func safeDimension(_ value: CGFloat) -> Int {
+        guard value.isFinite else { return 2 }
+        let rounded = max(2, value.rounded())
+        guard rounded < CGFloat(Int.max) else { return Int.max - 1 }
+        return Int(rounded)
     }
 
     nonisolated private static func renderAlignment(

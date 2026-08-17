@@ -151,6 +151,27 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertEqual(afterCut.right, 1)
     }
 
+    func testBuilderFrameWeightsMatchPackageTransitionDispatch() {
+        let effect = NLETransitionEffectDispatch.renderingDefinition(for: .dissolve)
+        for duration in [1, 2, 5, 10] {
+            for offset in -1...(duration + 1) {
+                let expected = NLETransitionEffectDispatch.framePlan(
+                    effect: effect,
+                    audioMode: .none,
+                    frameOffset: offset,
+                    durationFrames: duration
+                )
+                let actual = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+                    kind: .dissolve,
+                    frameOffset: offset,
+                    durationFrames: duration
+                )
+                XCTAssertEqual(actual.left, Float(expected.leftVideoOpacity), accuracy: 0.000_001)
+                XCTAssertEqual(actual.right, Float(expected.rightVideoOpacity), accuracy: 0.000_001)
+            }
+        }
+    }
+
     func testEqualPowerEnvelopeKeepsUnitPowerAcrossTheDissolve() {
         for step in 0...100 {
             let fraction = Double(step) / 100

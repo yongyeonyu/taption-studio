@@ -220,6 +220,31 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
     }
 
+    @Test func hugeFiniteFrameDeltaSaturatesWithoutIntegerConversionTrap() {
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.frameDeltaForConsumedContentOffset(
+                -1,
+                contentWidth: 1,
+                totalFrames: Int.max
+            ) == Int.max
+        )
+        let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+            requestedContentOffsetDelta: -1,
+            contentWidth: 1,
+            totalFrames: Int.max,
+            currentFrame: Int.max - 1
+        )
+        #expect(nudge?.targetFrame == Int.max)
+
+        let malformedCurrentFrame = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+            requestedContentOffsetDelta: -1,
+            contentWidth: 1,
+            totalFrames: Int.max,
+            currentFrame: Int.min
+        )
+        #expect(malformedCurrentFrame?.targetFrame == Int.max)
+    }
+
     @Test func fixedCenterNudgeConvertsOffsetDirectionToPlayheadFrame() throws {
         let later = try #require(
             TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(

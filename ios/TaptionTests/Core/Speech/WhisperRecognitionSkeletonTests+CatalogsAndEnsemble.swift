@@ -329,6 +329,30 @@ extension WhisperRecognitionSkeletonTests {
         )
         #expect(try String(contentsOf: replacement.stt2URL, encoding: .utf8).isEmpty)
         #expect(FileManager.default.fileExists(atPath: replacement.stt1URL.path))
+
+        let photoNamed = try WhisperRecognitionRawSnapshotWriter.write(
+            stt1Rows: [stt1],
+            stt2Rows: [],
+            mediaURL: URL(string: "taption-photos://selected-video/current")!,
+            mediaDisplayName: "Photos Clip 01.mp4",
+            projectDirectory: projectDirectory
+        )
+        #expect(photoNamed.stt1URL.lastPathComponent == "Photos Clip 01_stt1.srt")
+
+        let extremeTime = WhisperRecognitionDraftRow(
+            id: UUID(),
+            start: Double.greatestFiniteMagnitude,
+            end: Double.greatestFiniteMagnitude,
+            text: "extreme timestamp",
+            state: .stableDraft,
+            sourceWindowID: nil
+        )
+        _ = try WhisperRecognitionRawSnapshotWriter.write(
+            stt1Rows: [extremeTime],
+            stt2Rows: [],
+            mediaURL: mediaURL,
+            projectDirectory: projectDirectory
+        )
     }
 
     @Test func ensembleAssemblyPolicyUsesAlignedSTT2InsideVADOnly() {

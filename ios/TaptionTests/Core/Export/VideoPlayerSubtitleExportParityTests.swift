@@ -2,10 +2,55 @@ import AVFoundation
 import CoreGraphics
 import CoreImage
 import SwiftUI
+import TaptionSubtitlePolicy
 import Testing
 @testable import Taption
 
 struct VideoPlayerSubtitleExportParityTests {
+    @Test func canonicalPlanKeepsGeometryIdenticalAcrossSubtitleSurfaces() {
+        var settings = paritySettings
+        settings.fontSize = 30
+        settings.lineSpacing = 12
+        settings.borderWidth = 2
+        settings.shadowOffsetX = 8
+        settings.shadowOffsetY = -6
+        settings.verticalOffset = 24
+        settings.isBackgroundEnabled = true
+        settings.backgroundMargin = 10
+        settings.backgroundHeight = 24
+        settings.backgroundCornerRadius = 8
+        settings.backgroundWidth = 72
+        let surfaces: [SubtitleRenderSurface] = [
+            .stylePreview, .player, .fullscreen, .subtitleVideo, .burnedVideo
+        ]
+        let plans = surfaces.map { surface in
+            SubtitleOverlayPresentationMetrics.renderPlan(
+                settings: settings,
+                containerWidth: 2160,
+                containerHeight: 3840,
+                referenceWidth: SubtitleOverlayPresentationMetrics.referenceVideoWidth,
+                surface: surface,
+                includesSpeakerDecoration: true
+            )
+        }
+        let first = plans[0]
+        for plan in plans.dropFirst() {
+            #expect(plan.canvas == first.canvas)
+            #expect(plan.fontSize == first.fontSize)
+            #expect(plan.lineSpacing == first.lineSpacing)
+            #expect(plan.borderWidth == first.borderWidth)
+            #expect(plan.shadowOffset == first.shadowOffset)
+            #expect(plan.verticalOffset == first.verticalOffset)
+            #expect(plan.backgroundMargin == first.backgroundMargin)
+            #expect(plan.backgroundHeight == first.backgroundHeight)
+            #expect(plan.backgroundCornerRadius == first.backgroundCornerRadius)
+            #expect(plan.backgroundExtraWidth == first.backgroundExtraWidth)
+            #expect(plan.avatarSize == first.avatarSize)
+            #expect(plan.topRasterMargin == first.topRasterMargin)
+            #expect(plan.bottomRasterMargin == first.bottomRasterMargin)
+        }
+    }
+
     @Test func asymmetricAvatarPixelsStayUprightInTopLeftOverlayContext() throws {
         let width = 2
         let height = 2

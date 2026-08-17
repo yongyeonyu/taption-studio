@@ -524,6 +524,11 @@ enum SubtitleVideoExportRenderer {
     }
 
     private struct RenderStyle {
+        /// One immutable geometry source for all CoreText/export adapters.
+        /// The scalar fields below remain as compatibility shims for the
+        /// existing drawing code, but geometry-sensitive paths consume this
+        /// plan directly so they cannot drift from preview/player metrics.
+        let canonicalPlan: SubtitleRenderPlan
         nonisolated(unsafe) let font: CTFont
         let alignment: CTTextAlignment
         let lineSpacing: CGFloat
@@ -1282,6 +1287,7 @@ enum SubtitleVideoExportRenderer {
         let fontSize = sharedRenderPlan.fontSize
         let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
         return RenderStyle(
+            canonicalPlan: sharedRenderPlan,
             font: font,
             alignment: textAlignment(for: normalized.alignment),
             lineSpacing: sharedRenderPlan.lineSpacing,
@@ -1517,6 +1523,8 @@ enum SubtitleVideoExportRenderer {
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
 
+        let canonicalPlan = style.canonicalPlan
+
         let paragraphStyle = paragraphStyle(
             alignment: style.alignment,
             lineSpacing: style.lineSpacing
@@ -1568,7 +1576,7 @@ enum SubtitleVideoExportRenderer {
         )
         let fillString = NSAttributedString(string: cue.text, attributes: cueFillAttributes)
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
-        let marginX = style.backgroundMargin
+        let marginX = canonicalPlan.backgroundMargin
         let avatarImage = exportAvatarImage(for: cue.avatarToken, cache: avatarCache)
         let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
         let avatarGap = avatarImage == nil
@@ -1609,7 +1617,7 @@ enum SubtitleVideoExportRenderer {
         }
         let resolvedBackgroundMargin = style.backgroundColor == nil
             ? 0
-            : style.backgroundMargin + style.backgroundExtraHeight
+            : canonicalPlan.backgroundMargin + canonicalPlan.backgroundHeight
         let y = SubtitleOverlayPresentationMetrics.bottomAlignedTextOriginY(
             renderHeight: style.renderHeight,
             textHeight: contentHeight,
@@ -1638,25 +1646,25 @@ enum SubtitleVideoExportRenderer {
         ).integral
 
         if let backgroundColor = style.backgroundColor {
-            let marginY = max(4, SubtitleOverlayPresentationMetrics.roundedPixel(style.backgroundMargin / 2))
-            let extraInsetY = style.backgroundExtraHeight / 2
+            let marginY = max(4, SubtitleOverlayPresentationMetrics.roundedPixel(canonicalPlan.backgroundMargin / 2))
+            let extraInsetY = canonicalPlan.backgroundHeight / 2
             let rawBackgroundRect: CGRect
             if let fitBackgroundWidth {
                 rawBackgroundRect = CGRect(
                     x: max(0, (style.renderWidth - fitBackgroundWidth) / 2),
                     y: y - marginY - extraInsetY,
                     width: min(style.renderWidth, fitBackgroundWidth),
-                    height: textRect.height + marginY * 2 + style.backgroundExtraHeight
+                    height: textRect.height + marginY * 2 + canonicalPlan.backgroundHeight
                 )
             } else {
-                let extraInsetX = style.backgroundExtraWidth / 2
+                let extraInsetX = canonicalPlan.backgroundExtraWidth / 2
                 let backgroundMinX = max(0, contentRect.minX - marginX - extraInsetX)
                 let backgroundMaxX = min(style.renderWidth, contentRect.maxX + marginX + extraInsetX)
                 rawBackgroundRect = CGRect(
                     x: backgroundMinX,
                     y: y - marginY - extraInsetY,
                     width: max(0, backgroundMaxX - backgroundMinX),
-                    height: contentRect.height + marginY * 2 + style.backgroundExtraHeight
+                    height: contentRect.height + marginY * 2 + canonicalPlan.backgroundHeight
                 )
             }
             if let backgroundRect = visibleRenderRect(rawBackgroundRect, style: style) {
@@ -1664,8 +1672,8 @@ enum SubtitleVideoExportRenderer {
                 context.setFillColor(backgroundColor)
                 let path = CGPath(
                     roundedRect: backgroundRect,
-                    cornerWidth: style.backgroundCornerRadius,
-                    cornerHeight: style.backgroundCornerRadius,
+                    cornerWidth: canonicalPlan.backgroundCornerRadius,
+                    cornerHeight: canonicalPlan.backgroundCornerRadius,
                     transform: nil
                 )
                 context.addPath(path)
@@ -1686,7 +1694,7 @@ enum SubtitleVideoExportRenderer {
                     from: cue.avatarBorderColorHex ?? cue.speakerColorHex ?? "#FFFFFF",
                     alpha: 1
                 ),
-                squareCornerRadius: style.backgroundCornerRadius,
+                squareCornerRadius: style.canonicalPlan.backgroundCornerRadius,
                 context: context
             )
         }
@@ -1790,15 +1798,16 @@ enum SubtitleVideoExportRenderer {
         }
 
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
+        let canonicalPlan = style.canonicalPlan
         let contentWidth = min(style.maxTextWidth, layouts.map(\.rowWidth).max() ?? 24)
-        let lineSpacing = max(0, style.lineSpacing)
+        let lineSpacing = max(0, canonicalPlan.lineSpacing)
         let contentHeight = layouts.reduce(CGFloat(0)) { partial, layout in
             partial + layout.rowHeight
         } + lineSpacing * CGFloat(max(0, layouts.count - 1))
         let x = resolvedContentX(contentWidth: contentWidth, fitBackgroundWidth: fitBackgroundWidth, style: style)
         let resolvedBackgroundMargin = style.backgroundColor == nil
             ? 0
-            : style.backgroundMargin + style.backgroundExtraHeight
+            : canonicalPlan.backgroundMargin + canonicalPlan.backgroundHeight
         let y = SubtitleOverlayPresentationMetrics.bottomAlignedTextOriginY(
             renderHeight: style.renderHeight,
             textHeight: contentHeight,
@@ -1808,25 +1817,25 @@ enum SubtitleVideoExportRenderer {
         let contentX = max(0, x)
 
         if let backgroundColor = style.backgroundColor {
-            let marginY = max(4, SubtitleOverlayPresentationMetrics.roundedPixel(style.backgroundMargin / 2))
-            let extraInsetY = style.backgroundExtraHeight / 2
+            let marginY = max(4, SubtitleOverlayPresentationMetrics.roundedPixel(canonicalPlan.backgroundMargin / 2))
+            let extraInsetY = canonicalPlan.backgroundHeight / 2
             let rawBackgroundRect: CGRect
             if let fitBackgroundWidth {
                 rawBackgroundRect = CGRect(
                     x: max(0, (style.renderWidth - fitBackgroundWidth) / 2),
                     y: y - marginY - extraInsetY,
                     width: min(style.renderWidth, fitBackgroundWidth),
-                    height: contentHeight + marginY * 2 + style.backgroundExtraHeight
+                    height: contentHeight + marginY * 2 + canonicalPlan.backgroundHeight
                 )
             } else {
-                let extraInsetX = style.backgroundExtraWidth / 2
-                let backgroundMinX = max(0, contentX - style.backgroundMargin - extraInsetX)
-                let backgroundMaxX = min(style.renderWidth, contentX + contentWidth + style.backgroundMargin + extraInsetX)
+                let extraInsetX = canonicalPlan.backgroundExtraWidth / 2
+                let backgroundMinX = max(0, contentX - canonicalPlan.backgroundMargin - extraInsetX)
+                let backgroundMaxX = min(style.renderWidth, contentX + contentWidth + canonicalPlan.backgroundMargin + extraInsetX)
                 rawBackgroundRect = CGRect(
                     x: backgroundMinX,
                     y: y - marginY - extraInsetY,
                     width: max(0, backgroundMaxX - backgroundMinX),
-                    height: contentHeight + marginY * 2 + style.backgroundExtraHeight
+                    height: contentHeight + marginY * 2 + canonicalPlan.backgroundHeight
                 )
             }
             if let backgroundRect = visibleRenderRect(rawBackgroundRect, style: style) {
@@ -1834,8 +1843,8 @@ enum SubtitleVideoExportRenderer {
                 context.setFillColor(backgroundColor)
                 let path = CGPath(
                     roundedRect: backgroundRect,
-                    cornerWidth: style.backgroundCornerRadius,
-                    cornerHeight: style.backgroundCornerRadius,
+                    cornerWidth: canonicalPlan.backgroundCornerRadius,
+                    cornerHeight: canonicalPlan.backgroundCornerRadius,
                     transform: nil
                 )
                 context.addPath(path)
@@ -1886,7 +1895,7 @@ enum SubtitleVideoExportRenderer {
                             ?? "#FFFFFF",
                         alpha: 1
                     ),
-                    squareCornerRadius: style.backgroundCornerRadius,
+                    squareCornerRadius: style.canonicalPlan.backgroundCornerRadius,
                     context: context
                 )
             }
@@ -2252,7 +2261,7 @@ enum SubtitleVideoExportRenderer {
     ) -> CGFloat {
         guard hasAvatar else { return 0 }
         return SubtitleOverlayPresentationMetrics.roundedPixel(
-            min(style.avatarSize, style.renderHeight * 0.42),
+            min(style.canonicalPlan.avatarSize, style.renderHeight * 0.42),
             minimum: 1
         )
     }

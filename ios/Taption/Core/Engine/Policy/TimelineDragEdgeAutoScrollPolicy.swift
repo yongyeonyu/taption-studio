@@ -112,9 +112,17 @@ enum TimelineDragEdgeAutoScrollPolicy {
             contentWidth: contentWidth,
             totalFrames: totalFrames
         ).frameDelta(forContentDelta: -consumedContentOffsetDelta)
-        return rawFrameDelta >= 0
-            ? max(1, Int(rawFrameDelta.rounded()))
-            : min(-1, Int(rawFrameDelta.rounded()))
+        let roundedFrameDelta = rawFrameDelta.rounded()
+        guard roundedFrameDelta.isFinite else { return 0 }
+        // CGFloat can represent finite values outside Int's range. Convert
+        // only after saturating so malformed geometry cannot trap the input
+        // callback while it is trying to keep the playhead centered.
+        if roundedFrameDelta >= CGFloat(Int.max) { return Int.max }
+        if roundedFrameDelta <= CGFloat(Int.min) { return Int.min }
+        let frameDelta = Int(roundedFrameDelta)
+        return frameDelta >= 0
+            ? max(1, frameDelta)
+            : min(-1, frameDelta)
     }
 
     static func fixedCenterNudge(
@@ -134,16 +142,29 @@ enum TimelineDragEdgeAutoScrollPolicy {
             contentWidth: contentWidth,
             totalFrames: totalFrames
         )
+        let clampedCurrentFrame = FrameClockSync.clampedFrame(
+            currentFrame,
+            totalFrames: totalFrames
+        )
         let signedFrameDelta = frameDeltaForConsumedContentOffset(
             requestedContentOffsetDelta,
             contentWidth: contentWidth,
             totalFrames: totalFrames
         )
+        let (requestedFrame, overflow) = clampedCurrentFrame.addingReportingOverflow(
+            signedFrameDelta
+        )
+        let saturatedFrame: Int
+        if overflow {
+            saturatedFrame = signedFrameDelta >= 0 ? Int.max : Int.min
+        } else {
+            saturatedFrame = requestedFrame
+        }
         let targetFrame = FrameClockSync.clampedFrame(
-            currentFrame + signedFrameDelta,
+            saturatedFrame,
             totalFrames: totalFrames
         )
-        let consumedFrames = targetFrame - currentFrame
+        let consumedFrames = targetFrame - clampedCurrentFrame
         guard consumedFrames != 0 else { return nil }
         return FixedCenterNudge(
             targetFrame: targetFrame,

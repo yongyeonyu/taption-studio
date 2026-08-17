@@ -52,7 +52,12 @@ nonisolated enum SegmentTimelineDenseHitTestOverlayPolicy {
         }
         guard let resolution = CircularTouchTargetResolver.resolve(
             center: touchCenter,
-            targets: targets
+            targets: targets,
+            // The x pre-filter above is the bounded work gate for the hot
+            // path. Scan every candidate that actually intersects that
+            // footprint so a late, larger control cannot lose merely because
+            // the package resolver's defensive default cap was reached.
+            maximumTargetCount: targets.count
         ) else { return nil }
         return indicesByStableID[resolution.target.stableID]
     }
