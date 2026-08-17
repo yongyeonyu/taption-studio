@@ -285,6 +285,34 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(popup.contains("toggle.stt_popup.align_cuts_and_gaps"))
     }
 
+    @Test func individualStartHasNoIconWhileStartAllKeepsTheWaveformIcon() throws {
+        let popup = try popupBody()
+        let individualStart = try sourceSlice(
+            popup,
+            from: "private var recognitionControls: some View",
+            to: "private var subtitleTimingControls: some View"
+        )
+        #expect(individualStart.contains("AppUIStrings.autoCaptionStartButtonTitle"))
+        #expect(!individualStart.contains("systemImage:"))
+
+        let combinedMenu = try sourceFile(
+            "Taption/UI/Release/WaveformVADRunPopupView.swift"
+        )
+        let footer = try sourceSlice(
+            combinedMenu,
+            from: "private var runControlBar: some View",
+            to: "private var configuredRunStages"
+        )
+        #expect(footer.contains("AppUIStrings.autoCaptionStartAllButtonTitle"))
+        #expect(footer.contains("systemImage: \"waveform.badge.mic\""))
+    }
+
+    @Test func bottomMenuIconsAreTenPercentSmallerThanThePriorSizes() throws {
+        let source = try sourceFile(Self.panelPath)
+        #expect(source.contains("iconSize: compact ? 20.7 : 22.5"))
+        #expect(!source.contains("iconSize: compact ? 23 : 25"))
+    }
+
     // MARK: - Helpers
 
     private func popupBody() throws -> String {

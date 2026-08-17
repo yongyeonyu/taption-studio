@@ -1519,6 +1519,32 @@ struct ContentView: View {
                 model.isChapterNavigationListPresented = false
             },
             onShowYouTubeChapterList: { model.presentChapterNavigationList() },
+            chapterNavigationEntries: {
+                model.chapterNavigationEntries(
+                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                )
+            },
+            chapterNavigationCurrentFrame: { model.videoState.currentFrame },
+            onSelectChapterNavigationEntry: { entry in model.jumpToChapter(entry) },
+            onEditChapterNavigationEntry: { entry in
+                guard let marker = model.timelineMarkers.marker(withID: entry.id) else {
+                    return
+                }
+                pendingChapterMarkerMemo = marker
+            },
+            onDeleteChapterNavigationEntry: { entry in
+                model.removeMarker(id: entry.id)
+            },
+            onAddChapterAtPlayhead: {
+                model.createChapterMarkerAtPlayhead(
+                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                )
+            },
+            onCopyChapterNavigationList: {
+                model.copyChapterNavigationListToClipboard(
+                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                )
+            },
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
                 model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
@@ -1656,38 +1682,6 @@ struct ContentView: View {
         // surfaces, selections and popup drafts cannot display the prior
         // session after the model has cleared its document.
         .id(model.isHomeScreen)
-        // Keep the chapter panel on the same editor-local popup host used by
-        // Settings. Hosting it at ContentView root shifted its viewport by the
-        // retained shell header on iPad.
-        .chapterNavigationListPresentation(
-            isPresented: $model.isChapterNavigationListPresented,
-            entries: {
-                model.chapterNavigationEntries(
-                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
-                )
-            },
-            currentFrame: { model.videoState.currentFrame },
-            onSelect: { entry in model.jumpToChapter(entry) },
-            onEditChapter: { entry in
-                guard let marker = model.timelineMarkers.marker(withID: entry.id) else {
-                    return
-                }
-                pendingChapterMarkerMemo = marker
-            },
-            onDeleteChapter: { entry in
-                model.removeMarker(id: entry.id)
-            },
-            onAddChapterAtPlayhead: {
-                model.createChapterMarkerAtPlayhead(
-                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
-                )
-            },
-            onCopyChapters: {
-                model.copyChapterNavigationListToClipboard(
-                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
-                )
-            }
-        )
     }
 }
 

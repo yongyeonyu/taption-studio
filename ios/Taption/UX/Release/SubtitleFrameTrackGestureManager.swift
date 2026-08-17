@@ -345,6 +345,10 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var latestSegmentMoveGestureTargetStartFrame: Int?
     @Published var activeSegmentMoveDragScreenX: CGFloat?
     var segmentMoveInitialDragScreenX: CGFloat?
+    var segmentMoveGrabOffsetFrames: Int?
+    var segmentMoveFingerContentWidth: CGFloat?
+    var segmentMoveInitialContentOffsetX: CGFloat?
+    var segmentMoveUsesFingerAnchoredGeometry = false
     /// Body-origin whole-subtitle movement uses the dedicated reorder visual.
     var activeSegmentMoveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove

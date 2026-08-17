@@ -6,7 +6,10 @@ extension SubtitleFrameTrackGestureManager {
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
         inputRoute: String = "per_block_overlay",
-        dragScreenX: CGFloat? = nil
+        dragScreenX: CGFloat? = nil,
+        contentWidth: CGFloat? = nil,
+        totalFrames: Int? = nil,
+        contentOffsetX: CGFloat = 0
     ) {
         guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
             return
@@ -21,6 +24,28 @@ extension SubtitleFrameTrackGestureManager {
         }
         segmentMoveInitialDragScreenX = resolvedDragScreenX
         activeSegmentMoveDragScreenX = resolvedDragScreenX
+        segmentMoveGrabOffsetFrames = nil
+        segmentMoveFingerContentWidth = nil
+        segmentMoveInitialContentOffsetX = nil
+        segmentMoveUsesFingerAnchoredGeometry = false
+        if let resolvedDragScreenX,
+           let contentWidth,
+           contentWidth.isFinite,
+           contentWidth > 0,
+           let totalFrames,
+           totalFrames > 0 {
+            let transform = TimelineFrameXTransform(
+                contentWidth: contentWidth,
+                totalFrames: totalFrames
+            )
+            let touchedFrame = transform.contentFrame(
+                atContentX: resolvedDragScreenX
+            )
+            segmentMoveGrabOffsetFrames = touchedFrame - selectionRange.startFrame
+            segmentMoveFingerContentWidth = contentWidth
+            segmentMoveInitialContentOffsetX = contentOffsetX
+            segmentMoveUsesFingerAnchoredGeometry = true
+        }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -74,7 +99,8 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState,
         totalFrames: Int,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = 0
+        magnetSnappingStrengthStep: Int = 0,
+        contentOffsetX: CGFloat? = nil
     ) -> Int? {
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
         updateSegmentMoveDragScreenX(translationX: translationX)
@@ -99,7 +125,12 @@ extension SubtitleFrameTrackGestureManager {
                 visualKind: .segmentReorder
             )
         }
-        if let targetStartFrame = targetFrame {
+        let resolvedTargetStartFrame = fingerAnchoredTargetStartFrame(
+            fallback: targetFrame,
+            contentOffsetX: contentOffsetX,
+            totalFrames: totalFrames
+        )
+        if let targetStartFrame = resolvedTargetStartFrame {
             let resolvedFrame = updateSegmentMove(
                 segmentID: segmentID,
                 targetStartFrame: targetStartFrame,
@@ -134,7 +165,8 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState,
         totalFrames: Int,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = 0
+        magnetSnappingStrengthStep: Int = 0,
+        contentOffsetX: CGFloat? = nil
     ) {
         updateSegmentMoveDragScreenX(translationX: translationX)
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else {
@@ -169,7 +201,12 @@ extension SubtitleFrameTrackGestureManager {
             clearSegmentLongPressMerge()
             return
         }
-        guard let targetStartFrame = targetFrame,
+        let resolvedTargetStartFrame = fingerAnchoredTargetStartFrame(
+            fallback: targetFrame,
+            contentOffsetX: contentOffsetX,
+            totalFrames: totalFrames
+        )
+        guard let targetStartFrame = resolvedTargetStartFrame,
               dragSegmentID(from: activeSegmentMoveDragKey) == segmentID else {
             AutomationLogger.shared.log(
                 "subtitle_segment_long_press_selection_release_rejected",
@@ -269,6 +306,10 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentLongPressStartedUptime = nil
         segmentMoveInitialDragScreenX = nil
         activeSegmentMoveDragScreenX = nil
+        segmentMoveGrabOffsetFrames = nil
+        segmentMoveFingerContentWidth = nil
+        segmentMoveInitialContentOffsetX = nil
+        segmentMoveUsesFingerAnchoredGeometry = false
     }
 
     private func updateSegmentMoveDragScreenX(translationX: CGFloat) {
@@ -278,6 +319,33 @@ extension SubtitleFrameTrackGestureManager {
         }
         activeSegmentMoveDragScreenX =
             segmentMoveInitialDragScreenX + translationX
+    }
+
+    private func fingerAnchoredTargetStartFrame(
+        fallback: Int?,
+        contentOffsetX: CGFloat?,
+        totalFrames: Int
+    ) -> Int? {
+        guard segmentMoveUsesFingerAnchoredGeometry,
+              let screenX = activeSegmentMoveDragScreenX,
+              let grabOffsetFrames = segmentMoveGrabOffsetFrames,
+              let contentWidth = segmentMoveFingerContentWidth,
+              let initialContentOffsetX = segmentMoveInitialContentOffsetX,
+              let contentOffsetX else {
+            return fallback
+        }
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let touchedFrame = transform.contentFrame(
+            atContentX: screenX + (contentOffsetX - initialContentOffsetX)
+        )
+        // A fresh finger sample already incorporates the viewport's current
+        // transform. Discard the delta accumulated by prior auto-scroll ticks
+        // so it cannot be counted twice after a direction reversal.
+        wholeSegmentMoveAutoScrollFrameDelta = 0
+        return touchedFrame - grabOffsetFrames
     }
 
     func forcedSegmentSelectionAction(

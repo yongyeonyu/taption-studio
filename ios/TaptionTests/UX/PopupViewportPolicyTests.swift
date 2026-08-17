@@ -65,6 +65,24 @@ struct PopupViewportPolicyTests {
         #expect(chapterSource.contains("alignment: .center"))
     }
 
+    @Test func subtitleTimePopupUsesTheSamePrimaryPanelSizeAndCenter() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TouchWidgetPopupViews.swift"
+        )
+        let start = try #require(
+            source.range(of: "struct SubtitleTimeEditPopupView: View")?.lowerBound
+        )
+        let end = try #require(
+            source[start...].range(of: "private func displayFormatButton(")?.lowerBound
+        )
+        let popup = String(source[start..<end])
+
+        #expect(popup.contains("PopupViewportPolicy.primaryEditorLayout("))
+        #expect(popup.contains("width: layout.panelSize.width"))
+        #expect(popup.contains("height: layout.panelSize.height"))
+        #expect(popup.contains("alignment: .center"))
+    }
+
     @Test func preservesPreferredPanelOnLargeViewport() {
         #expect(
             PopupViewportPolicy.panelSize(

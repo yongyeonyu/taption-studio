@@ -1011,6 +1011,7 @@ struct SubtitleTimeEditDraftState: Equatable {
 struct SubtitleTimeEditPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let draft: SubtitleTimeEditDraftState
     let onPreview: (
         _ startFrame: Int,
@@ -1085,6 +1086,11 @@ struct SubtitleTimeEditPopupView: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            let layout = PopupViewportPolicy.primaryEditorLayout(
+                compact: horizontalSizeClass == .compact,
+                viewport: proxy.size
+            )
         VStack(alignment: .leading, spacing: 12) {
             Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
                 .font(.system(
@@ -1218,9 +1224,14 @@ struct SubtitleTimeEditPopupView: View {
                 )
             }
         }
-        .padding(14)
-        .frame(maxWidth: 440)
+        .padding(layout.panelInset)
+        .frame(
+            width: layout.panelSize.width,
+            height: layout.panelSize.height,
+            alignment: .topLeading
+        )
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .contentShape(Rectangle())
         .onTapGesture {}
         .accessibilityElement(children: .contain)
@@ -1249,6 +1260,7 @@ struct SubtitleTimeEditPopupView: View {
         }
         .onChange(of: endFrameText) { _, _ in
             frameFieldChanged(edge: .end)
+        }
         }
     }
 

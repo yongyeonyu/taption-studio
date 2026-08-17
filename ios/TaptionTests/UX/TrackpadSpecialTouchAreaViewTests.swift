@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import TaptionCoreEngine
 import Testing
 @testable import Taption
@@ -336,10 +337,28 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(touchpadSource.contains("requestScroll(to: descriptor.id, anchor: .center)"))
         #expect(touchpadSource.contains("accessibilityIdentifier(\"widget.trackpad.clip_reorder\")"))
         #expect(touchpadSource.contains(".interpolation(.high)"))
+        #expect(touchpadSource.contains("NSCache<NSString, UIImage>()"))
+        #expect(touchpadSource.contains("func cachedImage("))
+        #expect(touchpadSource.contains("liftedThumbnail("))
+        #expect(touchpadSource.contains(".opacity(isDragging ? 0 : 1)"))
         #expect(!touchpadSource.contains("accentPrimary.opacity(0.76)"))
         #expect(landscapeFrameSource.contains(
             "if !timelineContext.clipReorderModePresentation.isActive"
         ))
+    }
+
+    @Test func specialButtonGlyphsAreTenPercentLarger() throws {
+        #expect(TrackpadSpecialTouchAreaStyle.glyphScale == 1.1)
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        #expect(source.contains("static let glyphScale: CGFloat = 1.1"))
+        #expect(source.contains(".scaleEffect(TrackpadSpecialTouchAreaStyle.glyphScale)"))
     }
 
     @Test func clipReorderThumbnailDecodeMatchesTheRenderedPixelBudget() {

@@ -404,6 +404,7 @@ struct WaveformVADRunPopupView: View {
             HStack(spacing: 8) {
                 footerButton(
                     title: uiText(AppUIStrings.autoCaptionStartAllButtonTitle),
+                    systemImage: "waveform.badge.mic",
                     accessibilityID: "button.auto_caption_menu.start",
                     isProminent: true,
                     isEnabled: canStartCombinedRun
@@ -1500,13 +1501,19 @@ struct WaveformVADRunPopupView: View {
 
     private func footerButton(
         title: String,
+        systemImage: String? = nil,
         accessibilityID: String,
         isProminent: Bool,
         isEnabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title)
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                }
+                Text(title)
+            }
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(
                     isEnabled

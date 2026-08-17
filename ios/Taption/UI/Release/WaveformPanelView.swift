@@ -1340,21 +1340,6 @@ struct WaveformPanelView: View {
                     },
                     onSelectClipTransition: onSelectNLEClipTransition,
                     onRequestNewClipTransition: onRequestNewNLEClipTransition,
-                    resolveClipTransitionMaximumDuration: { pair in
-                        let existing = nleClipTransitions.first { $0.pair == pair }
-                        let requested = (existing ?? NLEClipTransition(
-                            leftClipID: pair.leftClipID,
-                            rightClipID: pair.rightClipID,
-                            durationFrames: 1
-                        )).replacing(durationFrames: Int.max)
-                        return NLEClipTransitionEngineAdapter.mutation(
-                            requested: requested,
-                            pair: pair,
-                            transitions: nleClipTransitions,
-                            clips: nleTimelineClips
-                        ).maximumDurationFrames
-                    },
-                    onResizeClipTransition: onResizeNLEClipTransition,
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()
                         return onAdjustSelectedNLEClip(edge, direction, frameDelta)

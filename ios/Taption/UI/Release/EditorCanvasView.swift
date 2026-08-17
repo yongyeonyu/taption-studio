@@ -315,6 +315,13 @@ struct EditorCanvasView: View {
     var isChapterNavigationListPresented: Bool = false
     var onDismissChapterNavigationList: () -> Void = {}
     var onShowYouTubeChapterList: () -> Void = {}
+    var chapterNavigationEntries: () -> [ChapterNavigationEntry] = { [] }
+    var chapterNavigationCurrentFrame: () -> Int = { 0 }
+    var onSelectChapterNavigationEntry: (ChapterNavigationEntry) -> Void = { _ in }
+    var onEditChapterNavigationEntry: (ChapterNavigationEntry) -> Void = { _ in }
+    var onDeleteChapterNavigationEntry: (ChapterNavigationEntry) -> Void = { _ in }
+    var onAddChapterAtPlayhead: () -> Void = {}
+    var onCopyChapterNavigationList: () -> Void = {}
     let onCancelSubtitleVideoExport: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
     let onCancelSpeakerTaggedSRTSave: () -> Void

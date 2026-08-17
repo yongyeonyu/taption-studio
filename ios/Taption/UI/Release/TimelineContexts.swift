@@ -149,6 +149,7 @@ struct TimelinePresentationContext {
 
     /// Video clip manifest for the NLE timeline strip.
     let nleTimelineClips: [AISSProjectMappedClip]
+    var nleClipTransitions: [NLEClipTransition] = []
     let selectedNLEClipTransitionPair: NLEClipTransitionPair?
 
     /// Transient thumbnail-order mode. The feature coordinator owns this value;
@@ -292,6 +293,7 @@ extension TimelinePresentationContext: Equatable {
             lhs.isPremiumActive == rhs.isPremiumActive &&
             lhs.isBetaMode == rhs.isBetaMode &&
             lhs.nleTimelineClips == rhs.nleTimelineClips &&
+            lhs.nleClipTransitions == rhs.nleClipTransitions &&
             lhs.clipReorderModePresentation == rhs.clipReorderModePresentation &&
             lhs.speechRanges == rhs.speechRanges &&
             lhs.cutBoundaryCandidates == rhs.cutBoundaryCandidates

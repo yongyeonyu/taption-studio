@@ -130,7 +130,24 @@ nonisolated enum ClipReorderDragGestureLifecyclePolicy {
 final class ClipReorderThumbnailProvider {
     static let shared = ClipReorderThumbnailProvider()
 
-    private init() {}
+    private let imageCache = NSCache<NSString, UIImage>()
+
+    private init() {
+        imageCache.countLimit = 48
+        imageCache.totalCostLimit = 48 * 1_048_576
+    }
+
+    func cachedImage(
+        for descriptor: ClipReorderThumbnailDescriptor,
+        maximumPixelSize: CGSize
+    ) -> UIImage? {
+        imageCache.object(
+            forKey: cacheKey(
+                descriptor: descriptor,
+                maximumPixelSize: maximumPixelSize
+            ) as NSString
+        )
+    }
 
     func image(
         for descriptor: ClipReorderThumbnailDescriptor,
@@ -138,24 +155,50 @@ final class ClipReorderThumbnailProvider {
     ) async -> UIImage? {
         guard !Task.isCancelled,
               let sourceURL = descriptor.sourceURL else { return nil }
+        let key = cacheKey(
+            descriptor: descriptor,
+            maximumPixelSize: maximumPixelSize
+        )
+        if let cached = imageCache.object(forKey: key as NSString) {
+            return cached
+        }
+        let resolvedImage: UIImage?
         if sourceURL.isFileURL {
-            return await Self.generateFileThumbnail(
+            resolvedImage = await Self.generateFileThumbnail(
                 sourceURL: sourceURL,
                 frame: descriptor.sourceFrame,
                 maximumPixelSize: maximumPixelSize
             )
+        } else {
+            guard let identifier = ProjectPhotoLibraryIdentifierPolicy.identifier(from: sourceURL) else {
+                return nil
+            }
+            guard let playbackAsset = try? await PhotoLibraryVideoPlaybackPipeline.load(
+                localIdentifier: identifier
+            ), !Task.isCancelled else { return nil }
+            resolvedImage = await Self.generateThumbnail(
+                asset: playbackAsset.asset,
+                frame: descriptor.sourceFrame,
+                maximumPixelSize: maximumPixelSize
+            )
         }
-        guard let identifier = ProjectPhotoLibraryIdentifierPolicy.identifier(from: sourceURL) else {
-            return nil
+        if let resolvedImage {
+            imageCache.setObject(
+                resolvedImage,
+                forKey: key as NSString,
+                cost: resolvedImage.cgImage.map {
+                    $0.bytesPerRow * $0.height
+                } ?? 0
+            )
         }
-        guard let playbackAsset = try? await PhotoLibraryVideoPlaybackPipeline.load(
-            localIdentifier: identifier
-        ), !Task.isCancelled else { return nil }
-        return await Self.generateThumbnail(
-            asset: playbackAsset.asset,
-            frame: descriptor.sourceFrame,
-            maximumPixelSize: maximumPixelSize
-        )
+        return resolvedImage
+    }
+
+    private func cacheKey(
+        descriptor: ClipReorderThumbnailDescriptor,
+        maximumPixelSize: CGSize
+    ) -> String {
+        "\(descriptor.cacheIdentity)|\(Int(maximumPixelSize.width))x\(Int(maximumPixelSize.height))"
     }
 
     /// Reorder thumbnails intentionally bypass the shared Home-card path cache.
@@ -235,7 +278,10 @@ private struct ClipReorderThumbnailImage: View {
 
     var body: some View {
         Group {
-            if let image {
+            if let image = image ?? ClipReorderThumbnailProvider.shared.cachedImage(
+                for: descriptor,
+                maximumPixelSize: maximumPixelSize
+            ) {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -251,7 +297,13 @@ private struct ClipReorderThumbnailImage: View {
         }
         .clipped()
         .task(id: requestIdentity) {
-            image = nil
+            if let cached = ClipReorderThumbnailProvider.shared.cachedImage(
+                for: descriptor,
+                maximumPixelSize: maximumPixelSize
+            ) {
+                image = cached
+                return
+            }
             let resolvedImage = await ClipReorderThumbnailProvider.shared.image(
                 for: descriptor,
                 maximumPixelSize: maximumPixelSize
@@ -558,51 +610,77 @@ struct ClipReorderTouchpadView: View {
     private func filmstrip(thumbnailHeight: CGFloat) -> some View {
         ScrollViewReader { scrollProxy in
             GeometryReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .center, spacing: 10) {
-                        ForEach(Array(presentation.orderedThumbnails.enumerated()), id: \.element.id) {
-                            index, descriptor in
-                            thumbnail(
-                                descriptor,
-                                index: index,
-                                height: thumbnailHeight,
-                                viewportWidth: proxy.size.width
-                            )
-                            .id(descriptor.id)
+                ZStack(alignment: .topLeading) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .center, spacing: 10) {
+                            ForEach(Array(presentation.orderedThumbnails.enumerated()), id: \.element.id) {
+                                index, descriptor in
+                                thumbnail(
+                                    descriptor,
+                                    index: index,
+                                    height: thumbnailHeight,
+                                    viewportWidth: proxy.size.width
+                                )
+                                .id(descriptor.id)
+                            }
                         }
+                        .padding(.horizontal, 10)
+                        .animation(
+                            .interactiveSpring(
+                                response: 0.22,
+                                dampingFraction: 0.88,
+                                blendDuration: 0.08
+                            ),
+                            value: presentation.orderedThumbnails.map(\.id)
+                        )
                     }
-                    .padding(.horizontal, 10)
-                    .animation(
-                        .interactiveSpring(
-                            response: 0.22,
-                            dampingFraction: 0.88,
-                            blendDuration: 0.08
-                        ),
-                        value: presentation.orderedThumbnails.map(\.id)
-                    )
-                }
-                .coordinateSpace(name: "clip_reorder_filmstrip")
-                .scrollDisabled(draggedClipID != nil)
-                .onAppear {
-                    stripViewportWidth = proxy.size.width
-                }
-                .onChange(of: proxy.size.width) { _, width in
-                    stripViewportWidth = width
-                }
-                .onChange(of: scrollRequestRevision) { _, _ in
-                    guard let scrollRequestClipID else { return }
-                    if scrollRequestIsAnimated {
-                        withAnimation(.easeOut(duration: 0.16)) {
+                    .coordinateSpace(name: "clip_reorder_filmstrip")
+                    .scrollDisabled(draggedClipID != nil)
+                    .onAppear {
+                        stripViewportWidth = proxy.size.width
+                    }
+                    .onChange(of: proxy.size.width) { _, width in
+                        stripViewportWidth = width
+                    }
+                    .onChange(of: scrollRequestRevision) { _, _ in
+                        guard let scrollRequestClipID else { return }
+                        if scrollRequestIsAnimated {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                scrollProxy.scrollTo(
+                                    scrollRequestClipID,
+                                    anchor: scrollRequestAnchor
+                                )
+                            }
+                        } else {
                             scrollProxy.scrollTo(
                                 scrollRequestClipID,
                                 anchor: scrollRequestAnchor
                             )
                         }
-                    } else {
-                        scrollProxy.scrollTo(
-                            scrollRequestClipID,
-                            anchor: scrollRequestAnchor
+                    }
+
+                    if let draggedClipID,
+                       let descriptor = presentation.orderedThumbnails.first(where: {
+                           $0.id == draggedClipID
+                       }),
+                       let frame = thumbnailFrames[draggedClipID] {
+                        liftedThumbnail(
+                            descriptor,
+                            index: presentation.orderedThumbnails.firstIndex(where: {
+                                $0.id == draggedClipID
+                            }) ?? 0,
+                            height: thumbnailHeight
                         )
+                        .position(
+                            x: dragPointerLocation.map {
+                                $0.x - (dragGrabOffsetFromCenter?.width ?? 0)
+                            } ?? frame.midX,
+                            y: dragPointerLocation.map {
+                                $0.y - (dragGrabOffsetFromCenter?.height ?? 0)
+                            } ?? frame.midY
+                        )
+                        .allowsHitTesting(false)
+                        .zIndex(100)
                     }
                 }
             }
@@ -699,6 +777,7 @@ struct ClipReorderTouchpadView: View {
         .shadow(color: Color.black.opacity(isDragging ? 0.60 : 0.24), radius: isDragging ? 12 : 3)
         .offset(isDragging ? dragTranslation : .zero)
         .scaleEffect(isDragging ? 1.04 : 1)
+        .opacity(isDragging ? 0 : 1)
         .zIndex(isDragging ? 10 : 0)
         .contentShape(Rectangle())
         .highPriorityGesture(
@@ -737,6 +816,51 @@ struct ClipReorderTouchpadView: View {
             requestScroll(to: descriptor.id, anchor: .center)
         }
         .accessibilityIdentifier("button.trackpad.clip_reorder.thumbnail.\(descriptor.id)")
+    }
+
+    private func liftedThumbnail(
+        _ descriptor: ClipReorderThumbnailDescriptor,
+        index: Int,
+        height: CGFloat
+    ) -> some View {
+        let aspectRatio = resolvedAspectRatioByClipID[descriptor.id]
+            ?? descriptor.aspectRatio
+        let thumbnailSize = ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: height,
+            aspectRatio: aspectRatio
+        )
+        return ZStack(alignment: .topLeading) {
+            ClipReorderThumbnailImage(
+                descriptor: descriptor,
+                onAspectRatioResolved: { resolvedAspectRatio in
+                    guard ClipReorderThumbnailLayoutPolicy.isUsable(
+                        aspectRatio: resolvedAspectRatio
+                    ) else { return }
+                    resolvedAspectRatioByClipID[descriptor.id] = resolvedAspectRatio
+                }
+            )
+            Text("\(index + 1)")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color.black.opacity(0.72))
+                .clipShape(Capsule())
+                .padding(5)
+        }
+        .frame(width: thumbnailSize.width, height: thumbnailSize.height)
+        .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(
+                    editorInterfaceSettings.palette.destructiveAccent,
+                    lineWidth: ClipReorderSelectionHighlightPolicy.draggingLineWidth
+                )
+        )
+        .shadow(color: Color.black.opacity(0.60), radius: 12)
+        .scaleEffect(1.04)
+        .accessibilityHidden(true)
     }
 
     private func immediateHighlightGesture(clipID: String) -> some Gesture {

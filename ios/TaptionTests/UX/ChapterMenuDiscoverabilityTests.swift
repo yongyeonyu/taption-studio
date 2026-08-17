@@ -129,20 +129,23 @@ struct ChapterMenuDiscoverabilityTests {
 
     @Test func chapterFallbackTitlesAndCopyUseTheSelectedInterfaceLanguage() throws {
         let contentView = try sourceText("Taption/ContentView.swift")
-        let presentation = try sourceSlice(
-            in: contentView,
-            from: "// Keep the chapter panel on the same editor-local popup host",
-            to: "    }\n}"
-        )
-        #expect(presentation.contains(
+        #expect(contentView.contains(
             "titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)"
         ))
-        #expect(presentation.contains("model.chapterNavigationEntries("))
-        #expect(presentation.contains("model.copyChapterNavigationListToClipboard("))
+        #expect(contentView.contains("model.chapterNavigationEntries("))
+        #expect(contentView.contains("model.copyChapterNavigationListToClipboard("))
 
-        // The presentation is attached to `editorCanvasView`, the same local
-        // viewport that owns Settings, rather than the retained root shell.
-        #expect(presentation.contains(".chapterNavigationListPresentation("))
+        // Chapter presentation is now rendered directly by the same editor
+        // popup overlay that owns Settings, with no retained-root modifier.
+        #expect(contentView.contains(
+            "isChapterNavigationListPresented: model.isChapterNavigationListPresented"
+        ))
+        #expect(!contentView.contains(".chapterNavigationListPresentation("))
+        let popupHost = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+        )
+        #expect(popupHost.contains("if isChapterNavigationListPresented"))
+        #expect(popupHost.contains("ChapterNavigationListPanelView("))
         let body = try sourceSlice(
             in: contentView,
             from: "var body: some View {",

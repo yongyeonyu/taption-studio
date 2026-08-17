@@ -441,7 +441,6 @@ struct SegmentTimelineBlockView: View, Equatable {
                                     dragScreenX:
                                         contentStartX
                                         + startX
-                                        + interactionViewportOffsetX
                                 )
                             },
                             onLongPressChanged: { startX, currentX in

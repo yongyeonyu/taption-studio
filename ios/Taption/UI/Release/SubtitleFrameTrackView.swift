@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import TaptionCoreEngine
 
 /// Everything about the subtitle lane's hosted SwiftUI page that must force a
 /// re-host while the retained lane is live.
@@ -3267,6 +3268,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                     return CGRect(x: startX, y: stripY, width: max(1, endX - startX), height: stripHeight)
                 }
             }()
+            let dissolveOverlaps: [NLEClipTransitionOverlap] = {
+                guard !context.nleClipTransitions.isEmpty else { return [] }
+                return NLEClipTransitionEngineAdapter.projection(
+                    clips: context.nleTimelineClips,
+                    transitions: context.nleClipTransitions
+                ).overlaps
+            }()
             let modeTransitionOwnershipSignature =
                 SubtitleModeTransitionPresentationOwnershipSignature(
                     editorMode:
@@ -3432,6 +3440,29 @@ struct SubtitleFrameTrackView: View, Equatable {
                     .clipped()
                     .offset(x: viewportLayerOriginX)
                 }
+                ForEach(dissolveOverlaps, id: \.transition.pair) { overlap in
+                    let startX = layout.contentX(
+                        frame: overlap.timelineStartFrame,
+                        totalFrames: totalFrames
+                    )
+                    let endX = layout.contentX(
+                        frame: overlap.timelineEndFrame,
+                        totalFrames: totalFrames
+                    )
+                    NLEClipTransitionBowtieShape()
+                        .fill(Color.green.opacity(0.50))
+                        .frame(
+                            width: max(1, endX - startX),
+                            height: segmentBlockHeight
+                        )
+                        .position(
+                            x: (startX + endX) / 2,
+                            y: segmentCenterY
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .zIndex(Double(SubtitleSegmentVisualContract.normalSegmentZ + 1))
+                }
                 ForEach(c114InteractiveBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let segmentID = block.segment.id
@@ -3546,7 +3577,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 inputRoute: "per_block_overlay",
-                                dragScreenX: dragScreenX
+                                dragScreenX: dragScreenX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onUpdateLongPressMerge: { translationX, targetFrame in
@@ -3558,7 +3592,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onFinishLongPressMerge: { translationX, targetFrame in
@@ -3570,7 +3605,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onCancelLongPressMerge: {
@@ -3717,7 +3753,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 inputRoute: "dense_track_overlay",
-                                dragScreenX: startX + layout.contentOffsetX
+                                dragScreenX: startX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressChanged: { startX, currentX in
@@ -3742,7 +3781,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressEnded: { startX, currentX in
@@ -3767,7 +3807,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressCancelled: {
@@ -4248,7 +4289,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 inputRoute: SubtitleBoundaryArrowLongPressRoutingState
                                     .inputRoute(for: .start),
-                                dragScreenX: startLocationX + layout.contentOffsetX
+                                dragScreenX: startLocationX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressReorderChanged: { translationX in
@@ -4272,7 +4316,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressReorderEnded: { translationX in
@@ -4299,7 +4344,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressReorderCancelled: {
@@ -4474,7 +4520,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 inputRoute: SubtitleBoundaryArrowLongPressRoutingState
                                     .inputRoute(for: .end),
-                                dragScreenX: startLocationX + layout.contentOffsetX
+                                dragScreenX: startLocationX,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressReorderChanged: { translationX in
@@ -4498,7 +4547,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressReorderEnded: { translationX in
@@ -4525,7 +4575,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onLongPressReorderCancelled: {
@@ -4595,7 +4646,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 subtitles: context.subtitles,
                                 videoState: context.videoState,
                                 inputRoute: "silence_lane_overlay",
-                                dragScreenX: location.x + layout.contentOffsetX
+                                dragScreenX: location.x,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onMoveChanged: { target, translationX, _ in
@@ -4620,7 +4674,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onMoveEnded: { target, translationX, _ in
@@ -4648,7 +4703,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 videoState: context.videoState,
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentOffsetX: layout.contentOffsetX
                             )
                         },
                         onMoveCancelled: { target in

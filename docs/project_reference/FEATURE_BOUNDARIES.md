@@ -128,7 +128,9 @@ A net-new feature is not ready to merge until:
   and media identity. They preserve each clip's source aspect ratio, bypass the
   shared path cache for local files, and refresh from the runtime-media revision
   if a source resolves or relinks while the mode is active. They are not project
-  data.
+  data. A bounded decoded-image cache feeds a stable-ID lifted overlay from
+  gesture begin through release; the source slot remains reserved while nearby
+  thumbnails retarget, so pointer movement never creates a blank dragged item.
 - Canonical clip order, source ranges, source identity, subtitle projection and
   save/reopen continue through the existing NLE engine, subtitle projection,
   `TaptionFCPXMLProjectWriter` and timeline-frame sidecar owners. The feature
@@ -155,20 +157,25 @@ A net-new feature is not ready to merge until:
   document, Undo and save state change once on Apply.
 - `EditorCanvasView.swift` owns mutually exclusive clip/transition selection.
   `NLEClipStripView.swift` and `WaveformPanelView.swift` project an accepted
-  overlap as a dimmed independent dissolve segment with one center bowtie,
-  expose only its two duration handles and keep the 0.1-second snapped resize
-  draft transient. A hard-cut handle selects the boundary and immediately opens
-  a new draft; an applied segment only selects it and the special touch-widget
-  button opens the existing transition. The popup scrim follows Cancel while
-  its card consumes interior taps. `ContentViewModel+NLEClipTransition.swift`
-  rebuilds paused preview composition during the drag and commits document,
-  Undo and save state once on release.
+  overlap as a dimmed independent dissolve segment whose upper and lower lanes
+  share one normalized green bowtie mask and center glyph. It exposes no direct
+  duration handles or resize gesture. A hard-cut handle selects the boundary
+  and immediately opens a new draft; an applied segment only selects it and the
+  special touch-widget properties button is the sole existing-transition edit
+  entry. The popup scrim follows Cancel while its card consumes interior taps.
+  `ContentViewModel+NLEClipTransition.swift` rebuilds paused preview composition
+  during a property draft and commits document, Undo and save state once on
+  Apply.
 - `Core/Engine/NLE/NLEClipTransitionEngineAdapter.swift` derives ephemeral
   start/edit/end snap candidates from the immutable projection. They are
   deduplicated with hard cuts taking tie priority, refresh whenever a transition
   changes and never become cut handles or persisted cut metadata. Its subtitle
-  remap preserves cue count, UUID, text, metadata and duration; applying then
-  removing the same transition restores the exact signed frame boundaries.
+  remap preserves cue count, UUID, text and metadata. Add and property resize
+  use the same frame-native paired-boundary operation as the `I` command so the
+  adjacent subtitle seam equals the newly projected dissolve center. Internal
+  canonical timing snapshots are backward compatible and active transitions
+  are replayed in timeline order, making multi-transition deletion order
+  independent and restoring exact signed frame boundaries when all are removed.
 - `NLEMultisourceCompositionBuilder.swift` owns the alternating A/B video-track
   plan, discrete endpoint opacity (`i / (N - 1)`, with imported one-frame
   transitions at 50/50) and optional equal-power audio mix used by both playback
@@ -203,10 +210,10 @@ A net-new feature is not ready to merge until:
 ## Signed subtitle-time editing boundary
 
 - `SubtitleTimeEditing.swift` owns signed integer-frame parsing and display.
-  `TouchWidgetPopupViews.swift` owns the touch-widget-local draft controls and
-  publishes each field or stepper change immediately; `EditorCanvasView+Popups.swift`
-  keeps the card inside the measured touch-widget frame and routes Cancel back
-  to the original snapshot.
+  `TouchWidgetPopupViews.swift` owns the draft controls and publishes each field
+  or stepper change immediately; `EditorCanvasView+Popups.swift` presents the
+  editor through the same global host, primary size and safe-area policy as
+  Settings and routes Cancel back to the original snapshot.
 - `ContentViewModel+SubtitleSegmentEdit.swift` owns one frame-native draft
   calculation. Without Ripple it admits overlap and out-of-video ranges when
   the cue remains at least one frame, allowing the existing error presentation
@@ -232,6 +239,17 @@ A net-new feature is not ready to merge until:
   `VideoCanvasDisplaySettings` value atomically. `SubtitleEditHistory.swift`
   stores optional before/after canvas snapshots so Undo/Redo restores the whole
   setting set together, while legacy history records decode without them.
+  Reset is one atomic input that selects source resolution, source aspect ratio
+  and fit, clears conflicting custom values and records one Undo entry.
+
+## Subtitle overlay presentation boundary
+
+- `SubtitleOverlayPresentationMetrics.swift` owns two deliberately separate
+  scales. Player, fullscreen and style preview use the authored font value as
+  an absolute screen-point size independent of aspect ratio; narrower canvases
+  wrap or clip instead of rescaling glyphs. Burn-in/export alone converts style
+  values with the output short edge against the 720 px baseline. Placement and
+  clipping still share the canonical source/project canvas plan.
 
 ## Persisted silence-segment editing boundary
 
@@ -247,9 +265,12 @@ A net-new feature is not ready to merge until:
   segment is an independent ordered item with a stable UUID and frame duration;
   adjacent silence segments do not merge implicitly.
 - `SubtitleFrameTrackGestureManager` owns one transient reorder or boundary
-  session. Every affected real or silence row is published in the retained live
-  delta on each input sample, and the document bridge commits that result once
-  on release or restores it on cancellation.
+  session. A body move captures the physical pointer X and the exact touched
+  frame offset once, then recomputes the target from that same anchor through
+  direction reversals, zoom, viewport movement and edge scrolling. Every
+  affected real or silence row is published in the retained live delta on each
+  input sample, and the document bridge commits that result once on release or
+  restores it on cancellation.
 - `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of
   silence UUID, order and frame range. Canonical SRT/FCPXML remains real-cue
   truth and therefore omits silence rows while retaining the moved cue timing.

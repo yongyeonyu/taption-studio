@@ -135,10 +135,8 @@ struct StyledSubtitleTextView: View {
 
     private func overlayFontSize(baseFontSize: Int) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.fontSize(
-                baseFontSize: baseFontSize,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
+            return SubtitleOverlayPresentationMetrics.screenPointFontSize(
+                baseFontSize: baseFontSize
             )
         }
         let scale = compact ? 0.28 : 0.34

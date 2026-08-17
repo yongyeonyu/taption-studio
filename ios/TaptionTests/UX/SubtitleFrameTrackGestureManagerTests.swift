@@ -212,6 +212,63 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(liveProbe.phases.contains(.cancelled))
     }
 
+    @Test func fingerAnchoredMoveKeepsGrabOffsetAndReversesInOneDrag() {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 2,
+            end: 3,
+            text: "Finger anchored"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 2,
+            duration: 10,
+            currentFrame: 20,
+            totalFrames: 100,
+            fps: 10,
+            resolution: .zero,
+            sourceName: "finger-anchor.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+
+        // The finger begins at frame 25, five frames inside the segment.
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: [moving],
+            videoState: videoState,
+            dragScreenX: 250,
+            contentWidth: 1_000,
+            totalFrames: 100,
+            contentOffsetX: 0
+        )
+
+        let movedRight = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 100,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        #expect(movedRight == 30)
+
+        let reversedLeft = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: -100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 100,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        #expect(reversedLeft == 10)
+        #expect(manager.activeSegmentMoveDragScreenX == 150)
+
+        manager.cancelSegmentLongPressMerge(segmentID: moving.id)
+    }
+
     @Test func unchangedGeometryPublishesTrimToMoveChromeTransition() {
         let segmentID = UUID()
         let ranges = [

@@ -2092,21 +2092,35 @@ struct VideoPlayerPanelView: View {
         .accessibilityValue(isPhoneVolumeSliderPresented ? "presented" : "hidden")
     }
 
-    /// The fullscreen control reuses the bottom transport's exact chrome and
-    /// semibold SF Symbol treatment while retaining its 44pt touch target.
+    /// The visual stays backgroundless while the invisible 44pt target remains
+    /// fully contained by the player-side rail.
     private var fullscreenHandleButton: some View {
-        VideoTransportButton(
-            title: appUILocalization.text(AppUIStrings.videoPanelFullscreenTitle),
-            symbolName: "rectangle",
-            accessibilityID: "button.video_panel.fullscreen",
-            isEnabled: player != nil
-                && isVideoLoaded
-                && fullscreenOriginalPlaybackSource != nil
-                && fullscreenPreparationTask == nil,
-            size: VideoFullscreenHandleVisualContract.hitTargetSize,
-            iconFontSize: VideoFullscreenHandleVisualContract.glyphSize,
-            action: presentOriginalFullscreenPlayback
+        let enabled = player != nil
+            && isVideoLoaded
+            && fullscreenOriginalPlaybackSource != nil
+            && fullscreenPreparationTask == nil
+        return Button(action: presentOriginalFullscreenPlayback) {
+            Image(systemName: "rectangle")
+                .font(.system(
+                    size: VideoFullscreenHandleVisualContract.glyphSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(
+                    editorInterfaceSettings.palette.controlIslandPrimaryText
+                        .opacity(enabled ? 1 : 0.38)
+                )
+                .frame(
+                    width: VideoFullscreenHandleVisualContract.hitTargetSize,
+                    height: VideoFullscreenHandleVisualContract.hitTargetSize
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.videoPanelFullscreenTitle)
         )
+        .accessibilityIdentifier("button.video_panel.fullscreen")
     }
 
     private func presentOriginalFullscreenPlayback() {

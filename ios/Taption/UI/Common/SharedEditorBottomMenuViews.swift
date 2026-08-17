@@ -745,7 +745,7 @@ struct STTRecognitionMenuButton: View {
                     isSelected: selectedMenuID == .stt
                 ),
                 fontSize: compact ? 13 : 16,
-                iconSize: compact ? 23 : 25,
+                iconSize: compact ? 20.7 : 22.5,
                 minWidth: compact ? 44 : 56,
                 minHeight: compact ? 30 : 34,
                 progressFraction: visibleProgressFraction,
@@ -978,7 +978,6 @@ struct STTRecognitionPopupView: View {
             Spacer(minLength: 0)
             STTPopupCommandButton(
                 title: AppUIStrings.autoCaptionStartButtonTitle,
-                systemImage: "waveform.badge.mic",
                 isEnabled: canStartRecognition,
                 showsDisabledAppearance: !canStartRecognition,
                 action: {
@@ -1564,7 +1563,7 @@ struct STTManagedModelRow: View {
 
 private struct STTPopupCommandButton: View {
     let title: String
-    let systemImage: String
+    var systemImage: String? = nil
     var isEnabled = true
     var showsDisabledAppearance = false
     var isDestructive = false
@@ -1575,7 +1574,13 @@ private struct STTPopupCommandButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(appUILocalization.text(title), systemImage: systemImage)
+            Group {
+                if let systemImage {
+                    Label(appUILocalization.text(title), systemImage: systemImage)
+                } else {
+                    Text(appUILocalization.text(title))
+                }
+            }
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
@@ -2912,7 +2917,7 @@ struct BottomMenuTextLabel: View {
     let title: String
     var iconDescriptor: BottomMenuIconDescriptor? = nil
     var fontSize: CGFloat = 16
-    var iconSize: CGFloat = 25
+    var iconSize: CGFloat = 22.5
     var minWidth: CGFloat = 44
     var minHeight: CGFloat = 34
     var showsPremiumBadge = false

@@ -17,7 +17,7 @@ struct SubtitleOverlayPresentationMetricsTests {
         #expect(large > small)
     }
 
-    @Test func presentationScaleUsesBothWidthAndHeightForVideoParity() {
+    @Test func outputPresentationScaleUsesTheShortEdgeForVideoParity() {
         let baseline = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: 42,
             containerWidth: 1280,
@@ -44,11 +44,28 @@ struct SubtitleOverlayPresentationMetricsTests {
         #expect(abs(landscape - portraitSamePixelArea) < 0.001)
     }
 
+    @Test func screenPointFontSizeDoesNotChangeWithAspectRatio() {
+        let authored = 42
+        let ratios: [(CGFloat, CGFloat)] = [
+            (1280, 720),
+            (720, 1280),
+            (720, 720)
+        ]
+
+        for _ in ratios {
+            #expect(
+                SubtitleOverlayPresentationMetrics.screenPointFontSize(
+                    baseFontSize: authored
+                ) == 42
+            )
+        }
+    }
+
     @Test func build137ScaleUsesTheSourceCanvasAreaAgainstThe1280By720Baseline() {
         let canvases: [(CGFloat, CGFloat, CGFloat)] = [
             (1280, 720, 40),
             (720, 1280, 40),
-            (720, 720, 30),
+            (720, 720, 40),
             (1920, 1080, 60),
             (1080, 1920, 60)
         ]

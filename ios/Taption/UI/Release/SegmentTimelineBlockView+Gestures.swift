@@ -119,10 +119,12 @@ extension SegmentTimelineBlockView {
                 guard !isInteractionLocked, allowsLongPressMerge, !isTextEditing else { return }
                 switch value {
                 case .first(true):
-                    beginLongPressMergeIfNeeded(dragScreenX: nil)
+                    break
                 case .second(true, let dragValue):
-                    beginLongPressMergeIfNeeded(dragScreenX: nil)
                     guard let dragValue else { return }
+                    beginLongPressMergeIfNeeded(
+                        dragScreenX: dragValue.startLocation.x
+                    )
                     let targetFrame = filteredLongPressTargetStartFrame(for: dragValue)
                     guard shouldDispatchLongPressMergeUpdate(
                         translationX: dragValue.translation.width,

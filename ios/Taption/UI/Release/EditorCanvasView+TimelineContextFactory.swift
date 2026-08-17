@@ -160,6 +160,7 @@ extension EditorCanvasView {
             speechRanges: waveformSpeechRanges,
             cutBoundaryCandidates: timelineMagneticCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            nleClipTransitions: nleClipTransitions,
             selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
             clipReorderModePresentation: clipReorderModePresentation,
             trackpadSegmentBoundaryIndex: trackpadSegmentBoundaryIndex,

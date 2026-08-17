@@ -363,7 +363,7 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
-    @Test func fullscreenUsesTransportChromeAndOriginalAssetPlayer() throws {
+    @Test func fullscreenUsesTransparentThemeGlyphAndOriginalAssetPlayer() throws {
         #expect(VideoFullscreenHandleVisualContract.hitTargetSize >= 44)
         #expect(VideoFullscreenHandleVisualContract.glyphSize == 18)
 
@@ -371,8 +371,16 @@ struct VideoPlayerPanelViewportPolicyTests {
         let overlays = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let playerSurface = try sourceText("Taption/UI/Release/LightweightVideoPlayerView.swift")
         #expect(panel.contains("button.video_panel.fullscreen"))
-        #expect(panel.contains("VideoTransportButton("))
-        #expect(panel.contains("symbolName: \"rectangle\""))
+        let handle = try sourceSlice(
+            in: panel,
+            from: "private var fullscreenHandleButton: some View",
+            to: "private func presentOriginalFullscreenPlayback()"
+        )
+        #expect(handle.contains("Image(systemName: \"rectangle\")"))
+        #expect(handle.contains("palette.controlIslandPrimaryText"))
+        #expect(handle.contains("VideoFullscreenHandleVisualContract.hitTargetSize"))
+        #expect(handle.contains(".buttonStyle(.plain)"))
+        #expect(!handle.contains("VideoTransportButton("))
         #expect(panel.contains("if !isPhone {\n                                fullscreenHandleButton"))
         #expect(panel.contains(".fullScreenCover("))
         #expect(panel.contains("VideoPlayerFullscreenPlaybackView("))
@@ -598,5 +606,15 @@ struct VideoPlayerPanelViewportPolicyTests {
             contentsOf: iosRoot.appendingPathComponent(relativePath),
             encoding: .utf8
         )
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startToken: String,
+        to endToken: String
+    ) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
     }
 }

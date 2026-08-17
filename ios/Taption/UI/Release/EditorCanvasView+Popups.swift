@@ -1452,6 +1452,22 @@ extension EditorCanvasView {
                     }
                 )
             }
+            if isChapterNavigationListPresented {
+                let rows = chapterNavigationEntries()
+                ChapterNavigationListPanelView(
+                    entries: rows,
+                    currentIndex: ChapterNavigationList.currentIndex(
+                        entries: rows,
+                        frame: chapterNavigationCurrentFrame()
+                    ),
+                    onSelect: onSelectChapterNavigationEntry,
+                    onEditChapter: onEditChapterNavigationEntry,
+                    onDeleteChapter: onDeleteChapterNavigationEntry,
+                    onAddChapterAtPlayhead: onAddChapterAtPlayhead,
+                    onCopyChapters: onCopyChapterNavigationList,
+                    onClose: onDismissChapterNavigationList
+                )
+            }
             if isSubtitleStylePopupPresented {
                 SubtitleStylePopupView(
                     settings: subtitleStyleSettings,
@@ -1777,8 +1793,6 @@ extension EditorCanvasView {
                             )
                         }
                     )
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 18)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

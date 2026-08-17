@@ -128,7 +128,8 @@ nonisolated enum NLEClipTransitionEngineAdapter {
                     rightClipID: adjustment.pair.rightClipID
                 ),
                 appliedShiftFrames: adjustment.appliedShiftFrames,
-                affectedSubtitleIDs: adjustment.affectedSubtitleIDs
+                affectedSubtitleIDs: adjustment.affectedSubtitleIDs,
+                originalSubtitleTimings: adjustment.originalSubtitleTimings
             )
         }
     }
@@ -307,7 +308,6 @@ nonisolated enum NLEClipTransitionSubtitleRemapping {
             return nil
         }
         let appliedShiftFrames = newRightStart - oldRightStart
-        guard appliedShiftFrames != 0 else { return nil }
         let remappedByID = Dictionary(
             remapped.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -323,12 +323,33 @@ nonisolated enum NLEClipTransitionSubtitleRemapping {
                 ? segment.id
                 : nil
         }
-        guard !affectedIDs.isEmpty else { return nil }
+        let originalSubtitleTimings = source.compactMap { segment ->
+            NLEClipTransitionSubtitleTimingSnapshot? in
+            guard let updated = remappedByID[segment.id] else { return nil }
+            let sourceStart = signedFrame(for: segment.start, fps: fps)
+            let sourceEnd = signedFrame(for: segment.end, fps: fps)
+            let updatedStart = signedFrame(for: updated.start, fps: fps)
+            let updatedEnd = signedFrame(for: updated.end, fps: fps)
+            guard sourceStart != updatedStart || sourceEnd != updatedEnd else {
+                return nil
+            }
+            return NLEClipTransitionSubtitleTimingSnapshot(
+                segmentID: segment.id,
+                startFrame: sourceStart,
+                endFrame: sourceEnd
+            )
+        }
+        guard !affectedIDs.isEmpty || !originalSubtitleTimings.isEmpty else {
+            return nil
+        }
         return NLEClipTransitionSubtitleAdjustment(
             pair: pair,
             appliedShiftFrames: appliedShiftFrames,
             affectedSubtitleIDs: affectedIDs.sorted {
                 $0.uuidString < $1.uuidString
+            },
+            originalSubtitleTimings: originalSubtitleTimings.sorted {
+                $0.segmentID.uuidString < $1.segmentID.uuidString
             }
         )
     }
@@ -339,18 +360,29 @@ nonisolated enum NLEClipTransitionSubtitleRemapping {
         fps: Double
     ) -> [SubtitleSegment] {
         let affectedIDs = Set(adjustment.affectedSubtitleIDs)
-        guard adjustment.appliedShiftFrames != 0, !affectedIDs.isEmpty else {
-            return source
-        }
+        let originalTimingByID = Dictionary(
+            uniqueKeysWithValues: adjustment.originalSubtitleTimings.map {
+                ($0.segmentID, $0)
+            }
+        )
         return source.map { segment in
-            guard affectedIDs.contains(segment.id) else { return segment }
-            let start = signedFrame(for: segment.start, fps: fps)
-                - adjustment.appliedShiftFrames
-            let end = max(
-                start + 1,
-                signedFrame(for: segment.end, fps: fps)
+            let start: Int
+            let end: Int
+            if let originalTiming = originalTimingByID[segment.id] {
+                start = originalTiming.startFrame
+                end = originalTiming.endFrame
+            } else if adjustment.appliedShiftFrames != 0,
+                      affectedIDs.contains(segment.id) {
+                start = signedFrame(for: segment.start, fps: fps)
                     - adjustment.appliedShiftFrames
-            )
+                end = max(
+                    start + 1,
+                    signedFrame(for: segment.end, fps: fps)
+                        - adjustment.appliedShiftFrames
+                )
+            } else {
+                return segment
+            }
             return SubtitleSegment(
                 id: segment.id,
                 index: segment.index,
@@ -385,8 +417,48 @@ nonisolated enum NLEClipTransitionSubtitleRemapping {
     }
 }
 
+nonisolated struct NLEClipTransitionSubtitleTimingSnapshot: Codable, Equatable, Sendable {
+    let segmentID: UUID
+    let startFrame: Int
+    let endFrame: Int
+}
+
 nonisolated struct NLEClipTransitionSubtitleAdjustment: Codable, Equatable, Sendable {
     let pair: NLEClipTransitionPair
     let appliedShiftFrames: Int
     let affectedSubtitleIDs: [UUID]
+    let originalSubtitleTimings: [NLEClipTransitionSubtitleTimingSnapshot]
+
+    init(
+        pair: NLEClipTransitionPair,
+        appliedShiftFrames: Int,
+        affectedSubtitleIDs: [UUID],
+        originalSubtitleTimings: [NLEClipTransitionSubtitleTimingSnapshot] = []
+    ) {
+        self.pair = pair
+        self.appliedShiftFrames = appliedShiftFrames
+        self.affectedSubtitleIDs = affectedSubtitleIDs
+        self.originalSubtitleTimings = originalSubtitleTimings
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pair
+        case appliedShiftFrames
+        case affectedSubtitleIDs
+        case originalSubtitleTimings
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        pair = try container.decode(NLEClipTransitionPair.self, forKey: .pair)
+        appliedShiftFrames = try container.decode(Int.self, forKey: .appliedShiftFrames)
+        affectedSubtitleIDs = try container.decode(
+            [UUID].self,
+            forKey: .affectedSubtitleIDs
+        )
+        originalSubtitleTimings = try container.decodeIfPresent(
+            [NLEClipTransitionSubtitleTimingSnapshot].self,
+            forKey: .originalSubtitleTimings
+        ) ?? []
+    }
 }

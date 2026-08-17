@@ -212,7 +212,7 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitions == [existing])
     }
 
-    @Test func resizeKeepsInitialSubtitleAdjustmentAndDeleteRestoresOriginal() {
+    @Test func addAndResizeAlignSubtitleSeamWhileDeleteRestoresOriginal() throws {
         let model = ContentViewModel(previewMode: true)
         model.nleTimelinePrimaryFPS = 30
         model.nleTimelineClips = transitionClips
@@ -241,12 +241,32 @@ struct ClipTransitionEditorTests {
         #expect(initiallyAdjusted != original)
         #expect(initiallyAdjusted.map(\.id) == original.map(\.id))
         #expect(model.nleTimelineTotalFrames == 105)
+        let initialProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions
+        )
+        let initialEditPoint = try #require(
+            initialProjection.overlaps.first?.editPointFrame
+        )
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: initiallyAdjusted[0],
+                fps: 30
+            ).upperBound == initialEditPoint
+        )
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: initiallyAdjusted[1],
+                fps: 30
+            ).lowerBound == initialEditPoint
+        )
 
         model.resizeNLEClipTransition(
             pair: pair,
             durationFrames: 24,
             finished: false
         )
+        // A drag/change remains draft-only until release.
         #expect(model.subtitles == initiallyAdjusted)
         model.resizeNLEClipTransition(
             pair: pair,
@@ -254,11 +274,70 @@ struct ClipTransitionEditorTests {
             finished: true
         )
 
-        #expect(model.subtitles == initiallyAdjusted)
+        let resizedProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions
+        )
+        let resizedEditPoint = try #require(
+            resizedProjection.overlaps.first?.editPointFrame
+        )
+        #expect(model.subtitles != initiallyAdjusted)
+        #expect(model.subtitles.map(\.id) == original.map(\.id))
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: model.subtitles[0],
+                fps: 30
+            ).upperBound == resizedEditPoint
+        )
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: model.subtitles[1],
+                fps: 30
+            ).lowerBound == resizedEditPoint
+        )
         #expect(model.nleTimelineTotalFrames == 96)
         model.removeNLEClipTransition(pair: pair)
         #expect(model.subtitles == original)
         #expect(model.nleTimelineTotalFrames == 120)
+    }
+
+    @Test func subtitleAdjustmentDecodesLegacyPayloadAndRoundTripsOriginalFrames() throws {
+        let segmentID = UUID()
+        let pair = NLEClipTransitionPair(
+            leftClipID: "left",
+            rightClipID: "right"
+        )
+        let legacyJSON = """
+        {
+          "pair": {"leftClipID":"left","rightClipID":"right"},
+          "appliedShiftFrames": -15,
+          "affectedSubtitleIDs": ["\(segmentID.uuidString)"]
+        }
+        """.data(using: .utf8)!
+        let legacy = try JSONDecoder().decode(
+            NLEClipTransitionSubtitleAdjustment.self,
+            from: legacyJSON
+        )
+        #expect(legacy.pair == pair)
+        #expect(legacy.originalSubtitleTimings.isEmpty)
+
+        let adjustment = NLEClipTransitionSubtitleAdjustment(
+            pair: pair,
+            appliedShiftFrames: -15,
+            affectedSubtitleIDs: [segmentID],
+            originalSubtitleTimings: [
+                NLEClipTransitionSubtitleTimingSnapshot(
+                    segmentID: segmentID,
+                    startFrame: 45,
+                    endFrame: 75
+                )
+            ]
+        )
+        let decoded = try JSONDecoder().decode(
+            NLEClipTransitionSubtitleAdjustment.self,
+            from: JSONEncoder().encode(adjustment)
+        )
+        #expect(decoded == adjustment)
     }
 
     @Test func multipleDissolvesKeepIdentityAndRestoreIndependentSubtitleRipples() {

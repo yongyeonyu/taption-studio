@@ -21,9 +21,19 @@ enum SubtitleOverlayPresentationMetrics {
         guard let containerHeight else {
             return widthScale(for: containerWidth)
         }
-        let widthScale = widthScale(for: containerWidth)
-        let heightScale = heightScale(for: containerHeight)
-        return max(0.24, sqrt(widthScale * heightScale))
+        guard containerWidth.isFinite,
+              containerHeight.isFinite,
+              containerWidth > 0,
+              containerHeight > 0 else {
+            return 1
+        }
+        // Authored subtitle dimensions are resolution-scaled from a 720px
+        // short edge. Aspect-ratio changes alone never change the value.
+        return max(0.24, min(containerWidth, containerHeight) / baselineHeight)
+    }
+
+    nonisolated static func screenPointFontSize(baseFontSize: Int) -> CGFloat {
+        max(1, CGFloat(baseFontSize))
     }
 
     nonisolated static func aspectFitRect(

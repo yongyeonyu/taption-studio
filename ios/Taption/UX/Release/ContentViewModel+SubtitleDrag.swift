@@ -1531,6 +1531,69 @@ extension ContentViewModel {
     }
 }
 
+nonisolated enum SubtitleSeamAlignment {
+    static func alignedRows(
+        in source: [SubtitleSegment],
+        leftSegmentID: UUID,
+        rightSegmentID: UUID,
+        seamFrame: Int,
+        fps: Double,
+        removingGapIDs: Set<UUID> = []
+    ) -> [SubtitleSegment]? {
+        guard let leftOffset = source.firstIndex(where: {
+            $0.id == leftSegmentID && !$0.isGap
+        }),
+        let rightOffset = source.firstIndex(where: {
+            $0.id == rightSegmentID && !$0.isGap
+        }),
+        leftOffset < rightOffset else {
+            return nil
+        }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let leftRange = FrameClockSync.segmentFrameRange(
+            for: source[leftOffset],
+            fps: normalizedFPS
+        )
+        let rightRange = FrameClockSync.segmentFrameRange(
+            for: source[rightOffset],
+            fps: normalizedFPS
+        )
+        guard seamFrame >= leftRange.lowerBound + 1,
+              seamFrame <= rightRange.upperBound - 1 else {
+            return nil
+        }
+
+        var adjusted: [SubtitleSegment] = []
+        adjusted.reserveCapacity(source.count - removingGapIDs.count)
+        for segment in source {
+            if removingGapIDs.contains(segment.id) {
+                continue
+            }
+            if segment.id == leftSegmentID {
+                adjusted.append(
+                    segment.updatingTiming(
+                        startFrame: leftRange.lowerBound,
+                        endFrame: seamFrame,
+                        fps: normalizedFPS
+                    )
+                )
+            } else if segment.id == rightSegmentID {
+                adjusted.append(
+                    segment.updatingTiming(
+                        startFrame: seamFrame,
+                        endFrame: rightRange.upperBound,
+                        fps: normalizedFPS
+                    )
+                )
+            } else {
+                adjusted.append(segment)
+            }
+        }
+        return adjusted == source ? nil : adjusted
+    }
+}
+
 private extension ContentViewModel {
     struct TabTimingTarget {
         let segmentID: UUID
@@ -1588,7 +1651,6 @@ private extension ContentViewModel {
             return false
         }
 
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         // Persisted silence rows inside the pair (a split/delete materialized
         // them) disappear with the gap they describe. Synthesized silence has
         // no row to remove — closing the two captions is enough.
@@ -1597,46 +1659,22 @@ private extension ContentViewModel {
             .map(\.id)
         let removedGapIDSet = Set(removedGapIDs)
 
-        var adjusted: [SubtitleSegment] = []
-        adjusted.reserveCapacity(before.count - removedGapIDSet.count)
-        for segment in before {
-            if removedGapIDSet.contains(segment.id) {
-                continue
-            }
-            // 계약 8: retime through the FRAME-native seam. The seconds seam's
-            // `+0.1 s` minimum duration is fps-dependent and would push a short
-            // caption's edge off the frame grid — past the playhead the owner
-            // asked both captions to land on.
-            if segment.id == leftSegmentID {
-                adjusted.append(
-                    segment.updatingTiming(
-                        startFrame: FrameClockSync.frame(
-                            for: segment.start,
-                            fps: normalizedFPS
-                        ),
-                        endFrame: playheadFrame,
-                        fps: normalizedFPS
-                    )
-                )
-            } else if segment.id == rightSegmentID {
-                adjusted.append(
-                    segment.updatingTiming(
-                        startFrame: playheadFrame,
-                        endFrame: FrameClockSync.frame(
-                            for: segment.end,
-                            fps: normalizedFPS
-                        ),
-                        fps: normalizedFPS
-                    )
-                )
-            } else {
-                adjusted.append(segment)
-            }
+        // 계약 8: transition insertion/resizing and the `I` action share this
+        // exact frame-native seam operation. Keeping the pure mutation here
+        // prevents either caller from drifting onto a seconds-based minimum.
+        guard let adjusted = SubtitleSeamAlignment.alignedRows(
+            in: before,
+            leftSegmentID: leftSegmentID,
+            rightSegmentID: rightSegmentID,
+            seamFrame: playheadFrame,
+            fps: fps,
+            removingGapIDs: removedGapIDSet
+        ) else {
+            return false
         }
         let resolvedRows = removedGapIDs.isEmpty
             ? adjusted
             : SubtitleTimelineRows.renumber(adjusted)
-        guard resolvedRows != before else { return false }
 
         subtitles = preservingSubtitlePersistentIndices(resolvedRows, basedOn: before)
         selectedSubtitleID = leftSegmentID

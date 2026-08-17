@@ -10,6 +10,12 @@ private struct NLEClipTransitionSubtitleMutationResult {
     let adjustmentFrames: Int
 }
 
+private struct NLEClipTransitionSubtitleReprojectionResult {
+    let subtitles: [SubtitleSegment]
+    let adjustmentByPair:
+        [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment]
+}
+
 extension ContentViewModel {
     func timelineMagneticCutBoundaryCandidates(
         transitions explicitTransitions: [NLEClipTransition]? = nil
@@ -372,10 +378,18 @@ extension ContentViewModel {
             transitions: mutation.transitions
         )
         let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
-        // Duration changes alter only the dissolve projection. Subtitle frames
-        // are adjusted once when the transition is first added and remain
-        // byte-stable for every later resize preview and commit.
-        let previewSubtitles = session.beforeSubtitles
+        let subtitleMutation = nleClipTransitionSubtitleMutation(
+            source: session.beforeSubtitles,
+            pair: pair,
+            beforeTimeline: session.beforeTimeline,
+            before: beforeProjection,
+            after: afterProjection,
+            fps: normalizedFPS
+        )
+        // The transition popup and the `I` command share one frame-native seam
+        // mutation. A duration draft therefore publishes the newly projected
+        // center immediately, while document/Undo/save remain release-only.
+        let previewSubtitles = subtitleMutation.subtitles
         let previewTotalFrames = max(1, afterProjection.totalFrames)
         nleClipTransitionResizePreviewTimelineCache = Self.buildTimelineCache(
             sourceSubtitles: previewSubtitles,
@@ -411,7 +425,7 @@ extension ContentViewModel {
                 afterTransitions: mutation.transitions,
                 beforeSubtitles: session.beforeSubtitles,
                 afterSubtitles: previewSubtitles,
-                adjustmentFrames: 0,
+                adjustmentFrames: subtitleMutation.adjustmentFrames,
                 fps: normalizedFPS
             )
         }
@@ -437,6 +451,12 @@ extension ContentViewModel {
             return
         }
         nleClipTransitions = mutation.transitions
+        nleClipTransitionSubtitleAdjustmentByPair =
+            subtitleMutation.adjustmentByPair
+        if subtitles != subtitleMutation.subtitles {
+            pendingSubtitleTimelineEditScript = .unsupported
+            subtitles = subtitleMutation.subtitles
+        }
         registerNLETimelineEdit(
             before: session.beforeTimeline,
             beforeSubtitles: session.beforeSubtitles
@@ -450,8 +470,8 @@ extension ContentViewModel {
             beforeTransitions: session.beforeTimeline.nleClipTransitions,
             afterTransitions: mutation.transitions,
             beforeSubtitles: session.beforeSubtitles,
-            afterSubtitles: subtitles,
-            adjustmentFrames: 0,
+            afterSubtitles: subtitleMutation.subtitles,
+            adjustmentFrames: subtitleMutation.adjustmentFrames,
             fps: normalizedFPS
         )
         refreshNLETimelineUnsavedChanges()
@@ -568,80 +588,300 @@ extension ContentViewModel {
         after: NLEClipTransitionProjection,
         fps: Double
     ) -> NLEClipTransitionSubtitleMutationResult {
-        var adjustmentByPair = Dictionary(
-            beforeTimeline.nleClipTransitionSubtitleAdjustments.map {
-                ($0.pair, $0)
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
         let beforeTransition = beforeTimeline.nleClipTransitions.first {
             $0.pair == pair
         }
         let afterTransition = after.acceptedTransitions.first {
             $0.pair == pair
         }
-
-        if beforeTransition == nil, afterTransition != nil {
-            let remapped = NLEClipTransitionSubtitleRemapping.remap(
-                source,
-                pair: pair,
-                before: before,
-                after: after,
-                fps: fps
-            )
-            let adjustment = NLEClipTransitionSubtitleRemapping.adjustment(
-                from: source,
-                to: remapped,
-                pair: pair,
-                before: before,
-                after: after,
-                fps: fps
-            )
-            if let adjustment {
-                adjustmentByPair[pair] = adjustment
-            }
+        if beforeTransition == afterTransition {
             return NLEClipTransitionSubtitleMutationResult(
-                subtitles: remapped,
-                adjustmentByPair: adjustmentByPair,
-                operation: "add",
-                adjustmentFrames: adjustment?.appliedShiftFrames ?? 0
+                subtitles: source,
+                adjustmentByPair: Dictionary(
+                    beforeTimeline.nleClipTransitionSubtitleAdjustments.map {
+                        ($0.pair, $0)
+                    },
+                    uniquingKeysWith: { first, _ in first }
+                ),
+                operation: "no_op",
+                adjustmentFrames: 0
             )
         }
 
-        if beforeTransition != nil, afterTransition == nil {
-            let adjustment = adjustmentByPair.removeValue(forKey: pair)
-            let restored = adjustment.map {
-                NLEClipTransitionSubtitleRemapping.restoring(
-                    source,
-                    adjustment: $0,
-                    fps: fps
-                )
-            } ?? NLEClipTransitionSubtitleRemapping.remap(
-                source,
-                pair: pair,
-                before: before,
-                after: after,
-                fps: fps
-            )
-            return NLEClipTransitionSubtitleMutationResult(
-                subtitles: restored,
-                adjustmentByPair: adjustmentByPair,
-                operation: "remove",
-                adjustmentFrames: adjustment?.appliedShiftFrames
-                    ?? nleClipTransitionRightStartDelta(
-                        pair: pair,
-                        before: before,
-                        after: after
-                    )
-            )
-        }
-
-        return NLEClipTransitionSubtitleMutationResult(
-            subtitles: source,
-            adjustmentByPair: adjustmentByPair,
-            operation: beforeTransition == afterTransition ? "no_op" : "update",
-            adjustmentFrames: 0
+        // Recover one canonical subtitle document, then replay every accepted
+        // transition in timeline order. This makes transition adjustments
+        // commutative: deleting the first of several dissolves cannot restore
+        // a later cue to an intermediate snapshot captured after that first
+        // dissolve was applied.
+        let canonicalSource = nleClipTransitionCanonicalSubtitleSource(
+            source,
+            adjustments: beforeTimeline.nleClipTransitionSubtitleAdjustments,
+            transitionOrder: before.acceptedTransitions,
+            fps: fps
         )
+        let reprojection = nleClipTransitionSubtitleReprojection(
+            canonicalSource: canonicalSource,
+            transitions: after.acceptedTransitions,
+            fps: fps
+        )
+        let operation: String
+        if beforeTransition == nil {
+            operation = "add"
+        } else if afterTransition == nil {
+            operation = "remove"
+        } else {
+            operation = "update"
+        }
+        return NLEClipTransitionSubtitleMutationResult(
+            subtitles: reprojection.subtitles,
+            adjustmentByPair: reprojection.adjustmentByPair,
+            operation: operation,
+            adjustmentFrames: operation == "remove"
+                ? nleClipTransitionRightStartDelta(
+                    pair: pair,
+                    before: before,
+                    after: after
+                )
+                : nleClipTransitionEditPointDelta(
+                    pair: pair,
+                    before: before,
+                    after: after
+                )
+        )
+    }
+
+    private func nleClipTransitionCanonicalSubtitleSource(
+        _ source: [SubtitleSegment],
+        adjustments: [NLEClipTransitionSubtitleAdjustment],
+        transitionOrder: [NLEClipTransition],
+        fps: Double
+    ) -> [SubtitleSegment] {
+        guard !adjustments.isEmpty else { return source }
+        let orderByPair = Dictionary(
+            uniqueKeysWithValues: transitionOrder.enumerated().map {
+                ($0.element.pair, $0.offset)
+            }
+        )
+        let ordered = adjustments.sorted { lhs, rhs in
+            let lhsOrder = orderByPair[lhs.pair] ?? Int.max
+            let rhsOrder = orderByPair[rhs.pair] ?? Int.max
+            if lhsOrder != rhsOrder { return lhsOrder < rhsOrder }
+            if lhs.pair.leftClipID != rhs.pair.leftClipID {
+                return lhs.pair.leftClipID < rhs.pair.leftClipID
+            }
+            return lhs.pair.rightClipID < rhs.pair.rightClipID
+        }
+
+        var canonical = source
+        for adjustment in ordered.reversed()
+        where adjustment.originalSubtitleTimings.isEmpty {
+            canonical = NLEClipTransitionSubtitleRemapping.restoring(
+                canonical,
+                adjustment: adjustment,
+                fps: fps
+            )
+        }
+
+        var timingByID:
+            [UUID: NLEClipTransitionSubtitleTimingSnapshot] = [:]
+        for adjustment in ordered {
+            for timing in adjustment.originalSubtitleTimings
+            where timingByID[timing.segmentID] == nil {
+                timingByID[timing.segmentID] = timing
+            }
+        }
+        guard !timingByID.isEmpty, let pair = ordered.first?.pair else {
+            return canonical
+        }
+        return NLEClipTransitionSubtitleRemapping.restoring(
+            canonical,
+            adjustment: NLEClipTransitionSubtitleAdjustment(
+                pair: pair,
+                appliedShiftFrames: 0,
+                affectedSubtitleIDs: [],
+                originalSubtitleTimings: Array(timingByID.values)
+            ),
+            fps: fps
+        )
+    }
+
+    private func nleClipTransitionSubtitleReprojection(
+        canonicalSource: [SubtitleSegment],
+        transitions: [NLEClipTransition],
+        fps: Double
+    ) -> NLEClipTransitionSubtitleReprojectionResult {
+        let canonicalTimingByID = Dictionary(
+            uniqueKeysWithValues: canonicalSource.map { segment in
+                (
+                    segment.id,
+                    NLEClipTransitionSubtitleTimingSnapshot(
+                        segmentID: segment.id,
+                        startFrame: nleClipTransitionSignedFrame(
+                            for: segment.start,
+                            fps: fps
+                        ),
+                        endFrame: nleClipTransitionSignedFrame(
+                            for: segment.end,
+                            fps: fps
+                        )
+                    )
+                )
+            }
+        )
+        var projected = canonicalSource
+        var appliedTransitions: [NLEClipTransition] = []
+        var adjustmentByPair:
+            [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment] = [:]
+
+        for transition in transitions {
+            let beforeProjection = NLEClipTransitionEngineAdapter.projection(
+                clips: nleTimelineClips,
+                transitions: appliedTransitions
+            )
+            let nextTransitions = appliedTransitions + [transition]
+            let afterProjection = NLEClipTransitionEngineAdapter.projection(
+                clips: nleTimelineClips,
+                transitions: nextTransitions
+            )
+            let remapped = NLEClipTransitionSubtitleRemapping.remap(
+                projected,
+                pair: transition.pair,
+                before: beforeProjection,
+                after: afterProjection,
+                fps: fps
+            )
+            let aligned = nleClipTransitionSubtitlesAligningEditPoint(
+                sourceBeforeProjection: projected,
+                sourceAfterProjection: remapped,
+                pair: transition.pair,
+                before: beforeProjection,
+                after: afterProjection,
+                fps: fps
+            )
+            if let adjustment = NLEClipTransitionSubtitleRemapping.adjustment(
+                from: projected,
+                to: aligned,
+                pair: transition.pair,
+                before: beforeProjection,
+                after: afterProjection,
+                fps: fps
+            ) {
+                let canonicalTimings = adjustment.originalSubtitleTimings
+                    .compactMap { canonicalTimingByID[$0.segmentID] }
+                    .sorted { $0.segmentID.uuidString < $1.segmentID.uuidString }
+                adjustmentByPair[transition.pair] =
+                    NLEClipTransitionSubtitleAdjustment(
+                        pair: transition.pair,
+                        appliedShiftFrames: adjustment.appliedShiftFrames,
+                        affectedSubtitleIDs: adjustment.affectedSubtitleIDs,
+                        originalSubtitleTimings: canonicalTimings
+                    )
+            }
+            projected = aligned
+            appliedTransitions = nextTransitions
+        }
+
+        return NLEClipTransitionSubtitleReprojectionResult(
+            subtitles: projected,
+            adjustmentByPair: adjustmentByPair
+        )
+    }
+
+    private func nleClipTransitionSignedFrame(
+        for time: TimeInterval,
+        fps: Double
+    ) -> Int {
+        time < 0
+            ? -FrameClockSync.frame(for: -time, fps: fps)
+            : FrameClockSync.frame(for: time, fps: fps)
+    }
+
+    private func nleClipTransitionSubtitlesAligningEditPoint(
+        sourceBeforeProjection: [SubtitleSegment],
+        sourceAfterProjection: [SubtitleSegment],
+        pair: NLEClipTransitionPair,
+        before: NLEClipTransitionProjection,
+        after: NLEClipTransitionProjection,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        guard let referenceFrame = nleClipTransitionEditPointFrame(
+            pair: pair,
+            projection: before
+        ),
+        let targetFrame = nleClipTransitionEditPointFrame(
+            pair: pair,
+            projection: after
+        ),
+        let adjacentPair = nleClipTransitionAdjacentSubtitlePair(
+            in: sourceBeforeProjection,
+            referenceFrame: referenceFrame,
+            fps: fps
+        ),
+        let aligned = SubtitleSeamAlignment.alignedRows(
+            in: sourceAfterProjection,
+            leftSegmentID: adjacentPair.left,
+            rightSegmentID: adjacentPair.right,
+            seamFrame: targetFrame,
+            fps: fps
+        ) else {
+            return sourceAfterProjection
+        }
+        return aligned
+    }
+
+    private func nleClipTransitionAdjacentSubtitlePair(
+        in source: [SubtitleSegment],
+        referenceFrame: Int,
+        fps: Double
+    ) -> (left: UUID, right: UUID)? {
+        let ordered = source.filter { !$0.isGap }.sorted { lhs, rhs in
+            let lhsRange = FrameClockSync.segmentFrameRange(for: lhs, fps: fps)
+            let rhsRange = FrameClockSync.segmentFrameRange(for: rhs, fps: fps)
+            if lhsRange.lowerBound == rhsRange.lowerBound {
+                return lhs.index < rhs.index
+            }
+            return lhsRange.lowerBound < rhsRange.lowerBound
+        }
+        guard ordered.count >= 2,
+              let leftOffset = ordered.lastIndex(where: {
+                  FrameClockSync.segmentFrameRange(for: $0, fps: fps).lowerBound
+                      < referenceFrame
+              }),
+              leftOffset + 1 < ordered.count else {
+            return nil
+        }
+        return (ordered[leftOffset].id, ordered[leftOffset + 1].id)
+    }
+
+    private func nleClipTransitionEditPointFrame(
+        pair: NLEClipTransitionPair,
+        projection: NLEClipTransitionProjection
+    ) -> Int? {
+        if let overlap = projection.overlaps.first(where: {
+            $0.transition.pair == pair
+        }) {
+            return overlap.editPointFrame
+        }
+        return projection.clips.first(where: { $0.clip.id == pair.leftClipID })?
+            .timelineEndFrame
+    }
+
+    private func nleClipTransitionEditPointDelta(
+        pair: NLEClipTransitionPair,
+        before: NLEClipTransitionProjection,
+        after: NLEClipTransitionProjection
+    ) -> Int {
+        guard let beforeFrame = nleClipTransitionEditPointFrame(
+            pair: pair,
+            projection: before
+        ),
+        let afterFrame = nleClipTransitionEditPointFrame(
+            pair: pair,
+            projection: after
+        ) else {
+            return 0
+        }
+        return afterFrame - beforeFrame
     }
 
     private func nleClipTransitionRightStartDelta(

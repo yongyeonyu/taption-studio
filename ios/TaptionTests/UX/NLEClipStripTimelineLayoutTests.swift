@@ -693,12 +693,16 @@ struct NLEClipStripTimelineLayoutTests {
             touchTargetSize: handleSize,
             arrowVisibleWidth: arrowWidth
         )
+        let expectedVisualOffset =
+            handleSize / 2
+                - arrowWidth / 2
+                - (NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2 + 1)
         #expect(leadingPlacement.touchTargetCenterX == -26)
-        #expect(leadingPlacement.arrowVisualOffsetX == 11)
+        #expect(leadingPlacement.arrowVisualOffsetX == expectedVisualOffset)
         #expect(trailingPlacement.touchTargetCenterX == 1_050)
-        #expect(trailingPlacement.arrowVisualOffsetX == -11)
+        #expect(trailingPlacement.arrowVisualOffsetX == -expectedVisualOffset)
         #expect(interiorPlacement.touchTargetCenterX == 454)
-        #expect(interiorPlacement.arrowVisualOffsetX == 11)
+        #expect(interiorPlacement.arrowVisualOffsetX == expectedVisualOffset)
 
         let leadingArrowCenter =
             leadingPlacement.touchTargetCenterX
@@ -706,8 +710,16 @@ struct NLEClipStripTimelineLayoutTests {
         let trailingArrowCenter =
             trailingPlacement.touchTargetCenterX
                 + trailingPlacement.arrowVisualOffsetX
-        #expect(leadingArrowCenter + arrowWidth / 2 == -3)
-        #expect(trailingArrowCenter - arrowWidth / 2 == 1_027)
+        #expect(
+            leadingArrowCenter + arrowWidth / 2
+                == -(NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2 + 1)
+        )
+        #expect(
+            trailingArrowCenter - arrowWidth / 2
+                == 1_024
+                    + NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                    + 1
+        )
 
         let leadingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: leadingPlacement.touchTargetCenterX,
@@ -821,7 +833,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
     }
 
-    @Test func transitionProjectionCreatesTheOverlappingClipAndSegmentGeometry() {
+    @Test func transitionProjectionReservesAnIndependentSegmentBetweenClips() {
         let blocks = [
             NLEMulticlipTimelinePlanner.ClipStripBlock(
                 id: "left",
@@ -886,10 +898,10 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(projection.totalFrames == 100)
         #expect(projection.overlaps.first?.durationFrames == 20)
-        #expect(projected.map(\.timelineStartFrame) == [0, 40])
-        #expect(projected.map(\.timelineEndFrame) == [60, 100])
-        #expect(projected.map(\.leadingFraction) == [0, 0.4])
-        #expect(projected.map(\.widthFraction) == [0.6, 0.6])
+        #expect(projected.map(\.timelineStartFrame) == [0, 60])
+        #expect(projected.map(\.timelineEndFrame) == [40, 100])
+        #expect(projected.map(\.leadingFraction) == [0, 0.6])
+        #expect(projected.map(\.widthFraction) == [0.4, 0.4])
         #expect(projected.allSatisfy { !$0.isSelected && !$0.deletableTrailingBoundary })
     }
 
@@ -1033,20 +1045,27 @@ struct NLEClipStripTimelineLayoutTests {
         })
     }
 
-    @Test func selectedTransitionSegmentOwnsBothDurationHandlesAndPointOneSecondSnap() throws {
+    @Test func transitionSegmentIsIndependentPropertyOnlyAndBowtieFilled() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         #expect(source.contains("ForEach(visibleTransitionSegments)"))
         #expect(source.contains(".fill(Color.green.opacity(0.50))"))
         #expect(source.contains("NLEClipTransitionBowtieShape()"))
+        #expect(source.contains("NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3"))
         #expect(source.contains("y: Self.height / 2"))
         #expect(source.contains("x: contentX(forFrame: boundary.seamFrame)"))
         #expect(source.contains("y: Self.height"))
-        #expect(source.contains("transitionResizeHandle(segment: segment, edge: .leading)"))
-        #expect(source.contains("transitionResizeHandle(segment: segment, edge: .trailing)"))
-        #expect(source.contains("FrameClockSync.frame(for: 0.1, fps: timelineFPS)"))
-        #expect(source.contains("durationFrames > transitionMinimumDurationFrames"))
-        #expect(source.contains("finished || durationFrames != session.currentDurationFrames"))
-        #expect(source.contains("onResizeClipTransition(session.pair, durationFrames, finished)"))
+        #expect(!source.contains("transitionResizeHandle("))
+        #expect(!source.contains("transitionResizeGesture("))
+        #expect(!source.contains("onResizeClipTransition"))
+        #expect(source.contains("onSelectClipTransition("))
+
+        let subtitleTrack = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        #expect(subtitleTrack.contains("ForEach(dissolveOverlaps"))
+        #expect(subtitleTrack.contains("NLEClipTransitionBowtieShape()"))
+        #expect(subtitleTrack.contains(".fill(Color.green.opacity(0.50))"))
+        #expect(subtitleTrack.contains("height: segmentBlockHeight"))
     }
 
     @Test func liveSubtitleMoveRetainsTheAlreadyPresentedPixelRow() throws {
@@ -1207,7 +1226,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("dash: TimelineDestinationGuideVisual.dash"))
         #expect(!waveformSource.contains("lineWidth: 2.2"))
         #expect(waveformSource.contains("onSelectClipTransition: onSelectNLEClipTransition"))
-        #expect(waveformSource.contains("onResizeClipTransition: onResizeNLEClipTransition"))
+        #expect(!waveformSource.contains("onResizeClipTransition:"))
         #expect(!waveformSource.contains("onBeginNLEClipReorderMode"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))
         #expect(!timelineSource.contains("nleClipStrip(viewportWidth: timelineContentWidth)"))
@@ -1961,7 +1980,8 @@ struct NLEClipStripTimelineLayoutTests {
             )
         )
         #expect(popupSource.contains("value: popupProxy.frame(in: .global)"))
-        #expect(trackpadSource.contains("value: trackpadProxy.frame(in: .global)"))
+        #expect(trackpadSource.contains("let frame = trackpadProxy.frame(in: .global)"))
+        #expect(trackpadSource.contains("value: frame"))
         #expect(popupOwnerSource.contains("dy: -overlayFrame.minY"))
         #expect(popupOwnerSource.contains("EditorOutsideDismissHitSurface("))
         #expect(popupOwnerSource.contains("override func point(inside point: CGPoint"))

@@ -5,6 +5,7 @@ import TaptionCoreEngine
 nonisolated enum TrackpadSpecialTouchAreaStyle {
     /// Owner: the special touch widget reads as a rounded card.
     static let cardCornerRadius: CGFloat = 12
+    static let glyphScale: CGFloat = 1.1
 }
 
 struct SegmentToolButtonStyle: ButtonStyle {
@@ -409,6 +410,7 @@ struct TrackpadSpecialTouchAreaView: View {
         ) {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .bold))
+                .scaleEffect(TrackpadSpecialTouchAreaStyle.glyphScale)
         }
     }
 
@@ -1012,6 +1014,7 @@ private extension TrackpadSpecialTouchAreaView {
                     .font(.system(size: 12, weight: .semibold))
             }
         }
+        .scaleEffect(TrackpadSpecialTouchAreaStyle.glyphScale)
         .overlay(alignment: .topLeading) {
             if descriptor.id == "record", showsRecordPremiumBadge {
                 PremiumCrownBadgeView(compact: true)
