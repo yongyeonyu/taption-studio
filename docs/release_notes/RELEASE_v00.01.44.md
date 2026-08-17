@@ -26,9 +26,12 @@
 
 - Focused subtitle and burned-export simulator tests: 78 passed, 0 failed,
   0 skipped.
-- Localization, documentation, and diff checks passed before the candidate cut.
-- Version validation, signed-device build, install, launch, and installed-app
-  readback are pending.
+- Version, localization, documentation, and diff checks passed before the
+  candidate cut.
+- The Release device build and strict code-sign verification passed for source
+  commit `892e944b0bbdab5d26262a16cfaacdaa5dbfcf73`.
+- Install, launch, explicit relaunch, and independent installed-app readback
+  passed on `iPad14,6` with iPadOS 26.6; readback returned `00.01.44 (145)`.
 - Representative physical-device 4K H.264/HEVC performance and fullscreen
   parity, owner-finger interaction verification, and TestFlight/App Store
   distribution remain separate gates.
