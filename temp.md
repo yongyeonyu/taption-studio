@@ -1,11 +1,3 @@
-# Active iPad candidate handoff
-
-- [ ] `REL8V4N2Q6` Cut Taption `00.01.40 (141)` from the validated current
-  `main`, verify the complete version set, and commit/push the candidate.
-- [ ] `IPD7K3M9Q2` Build the exact clean candidate in Release, install and launch
-  it on the dynamically resolved connected iPad, then read back bundle ID,
-  version, build, and embedded source SHA.
-
 # Remaining physical-device interaction gate
 
 - [ ] `LOG6P4N8Q2` After an explicitly approved version/build bump and iPad
