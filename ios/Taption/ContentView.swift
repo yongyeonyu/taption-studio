@@ -1008,8 +1008,14 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var editorCanvasView: some View {
+    // This bridge constructs the editor's intentionally broad dependency
+    // surface. Debug device builds otherwise reserve an oversized unoptimized
+    // stack frame while SwiftUI is already evaluating its AttributeGraph,
+    // which can trip the iPad main-thread guard page before the editor appears.
+    // Keep this one construction boundary optimized; behavior and view identity
+    // remain unchanged.
+    @_optimize(speed)
+    private var editorCanvasView: AnyView {
         let timelineSnapshot = model.subtitleTimingPreviewTimelineCache
             ?? model.nleClipTransitionResizePreviewTimelineCache
             ?? model.timelineDerivedState()
@@ -1037,7 +1043,7 @@ struct ContentView: View {
                     : nil
             )
 
-        EditorCanvasView(
+        return AnyView(EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
             committedSubtitlePresentationCoordinator:
                 model.committedSubtitlePresentationCoordinator,
@@ -1693,7 +1699,7 @@ struct ContentView: View {
         // the editor subtree at the Home boundary so retained GPU/UIKit
         // surfaces, selections and popup drafts cannot display the prior
         // session after the model has cleared its document.
-        .id(model.isHomeScreen)
+        .id(model.isHomeScreen))
     }
 }
 

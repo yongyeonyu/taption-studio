@@ -24,6 +24,8 @@
   including runs after VAD, cut-boundary and speaker-recognition completion.
 - Adds route, source revision and lifecycle diagnostics for repeated cut
   analysis without recording transcript text.
+- Type-erases the root editor bridge so Debug device builds do not overflow the
+  iPad main-thread stack while SwiftUI materializes the editor canvas.
 
 ## Evidence status
 
@@ -35,5 +37,8 @@
   geometry/opacity parity.
 - Version, localization, documentation, simulator build, device build, install
   and readback evidence is recorded at candidate handoff.
+- A physical iPad run over the deterministic 90-frame fixture detected frames
+  30 and 60 on all three cut-analysis passes; the two reruns reset the existing
+  splits and completed with the same exact frames.
 - Repeated full Auto Caption, representative 4K H.264/HEVC performance and
   owner-finger interaction verification remain separate physical-device gates.
