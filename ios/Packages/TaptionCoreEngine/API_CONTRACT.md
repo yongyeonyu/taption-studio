@@ -16,6 +16,11 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
+The current source contract is `01.19.00`. Its tag and frozen XCFramework are
+published only by the separate engine release gate; until then, source-package
+consumers use the checked-out implementation and the previous frozen artifact
+remains `01.18.00`.
+
 The version is bumped when a public symbol, signature, default, semantic
 guarantee, or library boundary changes. Internal implementation and compatible
 performance improvements do not require a version bump.
@@ -43,11 +48,16 @@ performance improvements do not require a version bump.
   `NLEProjectedTimelineClip`, `NLEClipTransitionOverlap`,
   `NLEClipTransitionProjection`, `NLEClipTransitionMutation`,
   `NLETransitionSubtitleSplit` and `NLEClipTransitionPlanner`: stable ordered
-  clip-pair dissolve records, exact frame-domain overlap projection, remaining
-  head/tail budget enforcement, reorder invalidation and non-overlapping
-  subtitle split ranges. Canonical clips remain non-overlapping; media
-  composition, audio ramps, document mutation, undo and persistence remain in
-  app adapters.
+  clip-pair transition records, exact frame-domain overlap projection,
+  remaining head/tail budget enforcement, reorder invalidation and
+  non-overlapping subtitle split ranges. Kind and audio-mode identities are
+  nonempty raw-string values: known cases are listed by `allCases`, while an
+  unknown future kind survives decode/save and is retained as a hard cut;
+  unknown audio survives decode/save and renders as no audio dissolve until a
+  consumer implements it. `unsupportedTransitions` separates those retained
+  records from rejected corrupt records. Canonical clips remain non-overlapping;
+  media composition, audio ramps, document mutation, undo and persistence
+  remain in app adapters.
 - `NLESingleVideoTrackCommand`, `NLESingleVideoTrackEngine` and their result,
   direction, edge and failure values: fail-closed immutable trim, split, move
   and delete operations for one video track. The app adapter reattaches media
@@ -314,9 +324,10 @@ Run the script with `--verify` to emit arm64 iOS device and simulator slices,
 library-evolution module interfaces, and a typecheck of
 `TaptionCoreEngineBinaryConsumer.swift` against each generated binary slice.
 The artifact records its contract version, `engine-v<version>` tag, and source
-revision in each framework's metadata. The contract tag must exist before a
-binary is emitted; the embedded source revision identifies the exact source
-that produced that artifact.
+revision in each framework's metadata. The contract tag must exist, and the
+engine source plus this API contract must match that tag before a binary is
+emitted; untracked engine source also fails closed. The embedded source revision
+is the verified contract-tag commit rather than an unrelated app `HEAD`.
 
 Only the public surfaces listed above may be consumed from the binary. A new
 or incompatible public API requires a contract review, version/tag update, and

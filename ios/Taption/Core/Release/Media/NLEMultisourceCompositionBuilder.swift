@@ -325,6 +325,8 @@ nonisolated enum NLEMultisourceCompositionBuilder {
 
     enum BuildError: Error, Equatable, Sendable {
         case noBuildableClips
+        case duplicateClipID(String)
+        case staleRenderPlan
         case missingVideoTrack(String)
         case invalidSourceRange(String)
         case missingCompositionVideoTrack
@@ -618,18 +620,29 @@ nonisolated enum NLEMultisourceCompositionBuilder {
 }
 
 extension NLEMultisourceCompositionBuilder {
-    /// Frame-sampled dissolve envelope. AVFoundation ramps are continuous,
-    /// while the editor contract is discrete: sample 0 is exactly 100/0 and
-    /// sample N-1 is exactly 0/100 regardless of duration. A legacy one-frame
-    /// dissolve has no direction, so it is represented as the 50/50 midpoint.
-    nonisolated static func dissolveVideoWeights(
+    /// Frame-sampled envelope selected by the shared effect catalog.
+    /// AVFoundation ramps are continuous, while the editor contract is
+    /// discrete: sample 0 is exactly 100/0 and sample N-1 is exactly 0/100.
+    nonisolated static func transitionVideoWeights(
+        kind: NLEClipTransition.Kind,
         frameOffset: Int,
         durationFrames: Int
     ) -> (left: Float, right: Float) {
-        guard durationFrames > 1 else { return (0.5, 0.5) }
-        let clampedOffset = min(max(0, frameOffset), durationFrames - 1)
-        let progress = Float(clampedOffset) / Float(durationFrames - 1)
-        return (1 - progress, progress)
+        let definition = NLEClipTransitionEffectCatalog.renderingDefinition(for: kind)
+        switch definition.videoBlend {
+        case .linearCrossFade:
+            // A legacy one-frame dissolve has no direction and is represented
+            // as the 50/50 midpoint.
+            guard durationFrames > 1 else { return (0.5, 0.5) }
+            let clampedOffset = min(max(0, frameOffset), durationFrames - 1)
+            let progress = Float(clampedOffset) / Float(durationFrames - 1)
+            return (1 - progress, progress)
+        case .hardCut:
+            let clampedOffset = min(max(0, frameOffset), max(0, durationFrames - 1))
+            return clampedOffset < max(1, durationFrames) / 2
+                ? (1, 0)
+                : (0, 1)
+        }
     }
 
     nonisolated static func equalPowerVolumes(
@@ -650,6 +663,7 @@ extension NLEMultisourceCompositionBuilder {
         assetForClip: (AISSProjectMappedClip) async throws -> AVAsset,
         timelineFPS: Double,
         minimumTimelineFrames: Int = 0,
+        renderPlan suppliedRenderPlan: NLEMultisourceTransitionRenderPlan? = nil,
         isSuperseded: () -> Bool = { Task.isCancelled }
     ) async throws -> NLEMultisourceCompositionBuildProduct {
         let hardCutTotalFrames = clips
@@ -672,15 +686,33 @@ extension NLEMultisourceCompositionBuilder {
             )
         }
 
-        let fps = FrameClockSync.normalizeFPS(timelineFPS)
-        let ordered = clips
-            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
-            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        let renderPlan: NLEMultisourceTransitionRenderPlan
+        if let suppliedRenderPlan {
+            guard suppliedRenderPlan.matchesInputs(
+                clips: clips,
+                transitions: transitions,
+                timelineFPS: timelineFPS,
+                minimumTimelineFrames: minimumTimelineFrames
+            ) else {
+                throw BuildError.staleRenderPlan
+            }
+            renderPlan = suppliedRenderPlan
+        } else {
+            renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
+                clips: clips,
+                transitions: transitions,
+                timelineFPS: timelineFPS,
+                minimumTimelineFrames: minimumTimelineFrames
+            )
+        }
+        let fps = renderPlan.timelineFPS
+        let ordered = renderPlan.orderedClips
         guard !ordered.isEmpty else { throw BuildError.noBuildableClips }
-        let projection = NLEClipTransitionEngineAdapter.projection(
-            clips: ordered,
-            transitions: transitions
-        )
+        if let duplicateID = Dictionary(grouping: ordered, by: \.id)
+            .first(where: { $0.value.count > 1 })?.key {
+            throw BuildError.duplicateClipID(duplicateID)
+        }
+        let projection = renderPlan.projection
         if projection.acceptedTransitions.isEmpty,
            minimumTimelineFrames <= projection.totalFrames {
             let composition = try await build(
@@ -714,13 +746,17 @@ extension NLEMultisourceCompositionBuilder {
         let projectedByID = Dictionary(
             uniqueKeysWithValues: projection.clips.map { ($0.clip.id, $0) }
         )
-        var placed: [String: TransitionPlacedClip] = [:]
+        let plannedPlacementByID = renderPlan.placementByClipID
+        var placed: [String: NLETransitionPlacedClip] = [:]
         var renderSize = CGSize.zero
 
-        for (index, clip) in ordered.enumerated() {
+        for clip in ordered {
             if isSuperseded() { throw BuildError.superseded }
-            guard let projected = projectedByID[clip.id] else { continue }
-            let lane = index & 1
+            guard let projected = projectedByID[clip.id],
+                  let plannedPlacement = plannedPlacementByID[clip.id] else {
+                continue
+            }
+            let lane = plannedPlacement.lane
             let asset = try await assetForClip(clip)
             guard let sourceVideoTrack = try await asset.loadTracks(withMediaType: .video).first else {
                 throw BuildError.missingVideoTrack(clip.id)
@@ -797,7 +833,7 @@ extension NLEMultisourceCompositionBuilder {
                     }
                 }
             }
-            placed[clip.id] = TransitionPlacedClip(
+            placed[clip.id] = NLETransitionPlacedClip(
                 clip: clip,
                 projectedStartFrame: projected.timelineStartFrame,
                 projectedEndFrame: projected.timelineEndFrame,
@@ -807,7 +843,7 @@ extension NLEMultisourceCompositionBuilder {
             )
         }
 
-        let outputTotalFrames = max(projection.totalFrames, minimumTimelineFrames)
+        let outputTotalFrames = renderPlan.outputTotalFrames
         if outputTotalFrames > projection.totalFrames,
            projection.totalFrames > 0,
            let durationKeeperLane {
@@ -817,7 +853,7 @@ extension NLEMultisourceCompositionBuilder {
                 toDuration: frameRange(keeperStartFrame..<outputTotalFrames, fps: fps).duration
             )
         }
-        let videoComposition = transitionVideoComposition(
+        let videoComposition = NLETransitionAVFoundationMaterializer.videoComposition(
             composition: composition,
             videoTracks: videoTracks,
             placed: placed,
@@ -826,7 +862,7 @@ extension NLEMultisourceCompositionBuilder {
             timelineFPS: fps,
             renderSize: renderSize
         )
-        let audioMix = transitionAudioMix(
+        let audioMix = NLETransitionAVFoundationMaterializer.audioMix(
             audioTracks: audioTracks,
             placed: placed,
             overlaps: projection.overlaps,
@@ -839,20 +875,22 @@ extension NLEMultisourceCompositionBuilder {
             acceptedTransitions: projection.acceptedTransitions
         )
     }
+}
 
-    private struct TransitionPlacedClip {
-        let clip: AISSProjectMappedClip
-        let projectedStartFrame: Int
-        let projectedEndFrame: Int
-        let lane: Int
-        let transform: CGAffineTransform
-        let hasAudio: Bool
-    }
+private struct NLETransitionPlacedClip {
+    let clip: AISSProjectMappedClip
+    let projectedStartFrame: Int
+    let projectedEndFrame: Int
+    let lane: Int
+    let transform: CGAffineTransform
+    let hasAudio: Bool
+}
 
-    private nonisolated static func transitionVideoComposition(
+private nonisolated enum NLETransitionAVFoundationMaterializer {
+    nonisolated static func videoComposition(
         composition: AVMutableComposition,
         videoTracks: [AVMutableCompositionTrack],
-        placed: [String: TransitionPlacedClip],
+        placed: [String: NLETransitionPlacedClip],
         projection: NLEClipTransitionProjection,
         outputTotalFrames: Int,
         timelineFPS: Double,
@@ -910,18 +948,21 @@ extension NLEMultisourceCompositionBuilder {
             rightLayer.setTransform(right.transform, at: instruction.timeRange.start)
             let duration = max(1, overlap.durationFrames)
             if duration == 1 {
-                let midpoint = dissolveVideoWeights(
+                let midpoint = transitionVideoWeights(
+                    kind: overlap.transition.kind,
                     frameOffset: 0,
                     durationFrames: duration
                 )
                 leftLayer.setOpacity(midpoint.left, at: instruction.timeRange.start)
                 rightLayer.setOpacity(midpoint.right, at: instruction.timeRange.start)
             } else {
-                let first = dissolveVideoWeights(
+                let first = transitionVideoWeights(
+                    kind: overlap.transition.kind,
                     frameOffset: 0,
                     durationFrames: duration
                 )
-                let last = dissolveVideoWeights(
+                let last = transitionVideoWeights(
+                    kind: overlap.transition.kind,
                     frameOffset: duration - 1,
                     durationFrames: duration
                 )
@@ -959,9 +1000,9 @@ extension NLEMultisourceCompositionBuilder {
         return result
     }
 
-    private nonisolated static func transitionAudioMix(
+    nonisolated static func audioMix(
         audioTracks: [AVMutableCompositionTrack?],
-        placed: [String: TransitionPlacedClip],
+        placed: [String: NLETransitionPlacedClip],
         overlaps: [NLEClipTransitionOverlap],
         timelineFPS: Double
     ) -> AVMutableAudioMix? {
@@ -985,20 +1026,9 @@ extension NLEMultisourceCompositionBuilder {
             let leftParameters = left.hasAudio ? parametersByLane[left.lane] : nil
             let rightParameters = right.hasAudio ? parametersByLane[right.lane] : nil
             guard leftParameters != nil || rightParameters != nil else { continue }
-            switch overlap.transition.audioMode {
-            case .none:
-                let start = FrameClockSync.cmTime(
-                    for: overlap.timelineStartFrame,
-                    fps: timelineFPS
-                )
-                let editPoint = FrameClockSync.cmTime(
-                    for: overlap.editPointFrame,
-                    fps: timelineFPS
-                )
-                leftParameters?.setVolume(1, at: start)
-                leftParameters?.setVolume(0, at: editPoint)
-                rightParameters?.setVolume(0, at: start)
-                rightParameters?.setVolume(1, at: editPoint)
+            switch NLEClipTransitionEffectCatalog.effectiveAudioMode(
+                for: overlap.transition
+            ) {
             case .equalPower:
                 let duration = max(1, overlap.durationFrames)
                 if duration == 1 {
@@ -1039,11 +1069,42 @@ extension NLEMultisourceCompositionBuilder {
                 let last = equalPowerVolumes(at: 1)
                 leftParameters?.setVolume(last.left, at: lastFrameTime)
                 rightParameters?.setVolume(last.right, at: lastFrameTime)
+            default:
+                let start = FrameClockSync.cmTime(
+                    for: overlap.timelineStartFrame,
+                    fps: timelineFPS
+                )
+                let editPoint = FrameClockSync.cmTime(
+                    for: overlap.editPointFrame,
+                    fps: timelineFPS
+                )
+                leftParameters?.setVolume(1, at: start)
+                leftParameters?.setVolume(0, at: editPoint)
+                rightParameters?.setVolume(0, at: start)
+                rightParameters?.setVolume(1, at: editPoint)
             }
         }
         let mix = AVMutableAudioMix()
         mix.inputParameters = parametersByLane.keys.sorted().compactMap { parametersByLane[$0] }
         return mix
+    }
+
+    private nonisolated static func transitionVideoWeights(
+        kind: NLEClipTransition.Kind,
+        frameOffset: Int,
+        durationFrames: Int
+    ) -> (left: Float, right: Float) {
+        NLEMultisourceCompositionBuilder.transitionVideoWeights(
+            kind: kind,
+            frameOffset: frameOffset,
+            durationFrames: durationFrames
+        )
+    }
+
+    private nonisolated static func equalPowerVolumes(
+        at fraction: Double
+    ) -> (left: Float, right: Float) {
+        NLEMultisourceCompositionBuilder.equalPowerVolumes(at: fraction)
     }
 
     nonisolated static func frameRange(
@@ -1056,4 +1117,13 @@ extension NLEMultisourceCompositionBuilder {
         )
     }
 
+}
+
+extension NLEMultisourceCompositionBuilder {
+    nonisolated static func frameRange(
+        _ frames: Range<Int>,
+        fps: Double
+    ) -> CMTimeRange {
+        NLETransitionAVFoundationMaterializer.frameRange(frames, fps: fps)
+    }
 }

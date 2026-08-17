@@ -41,14 +41,20 @@ nonisolated enum FinalCutProjectImport {
         let videoEffectName: String?
         let audioEffectName: String?
 
+        var supportedVideoKind: NLEClipTransition.Kind? {
+            NLEClipTransitionFCPXMLCodec.kind(
+                matchingVideoEffectName: videoEffectName
+            )
+        }
+
         var isSupportedDissolve: Bool {
-            let name = (videoEffectName ?? "").lowercased()
-            return name.contains("dissolve") || name.contains("cross fade")
+            supportedVideoKind == .dissolve
         }
 
         var hasSupportedAudioCrossfade: Bool {
-            let name = (audioEffectName ?? "").lowercased()
-            return name.contains("cross") || name.contains("fade")
+            NLEClipTransitionFCPXMLCodec.hasSupportedAudioCrossfade(
+                named: audioEffectName
+            )
         }
     }
 

@@ -244,6 +244,12 @@ nonisolated enum FinalCutProjectExport {
             fps: video.fps
         )
         let timelineClips = resolvedTimeline.clips
+        let transitionResourcePlan = NLEClipTransitionFCPXMLCodec.resourcePlan(
+            overlaps: resolvedTimeline.overlaps
+        )
+        let transitionVideoResourceIDByKind =
+            transitionResourcePlan.videoResourceIDByKind
+        let transitionAudioResourceID = transitionResourcePlan.audioResourceID
 
         if videoMode.includesVideoReference, video.fileURL == nil, !isMulticlip {
             throw FinalCutProjectExportError.missingFilesVideoReference
@@ -318,17 +324,15 @@ nonisolated enum FinalCutProjectExport {
 
         if isMulticlip {
             lines.append(contentsOf: multiclipAssetResourceLines(clips: resolvedClips, timebase: timebase))
-            if !resolvedTimeline.overlaps.isEmpty {
+            for resource in transitionResourcePlan.videoResources {
                 lines.append(
-                    #"    <effect id="r4" name="Cross Dissolve" uid=".../Transitions.localized/Dissolves.localized/Cross Dissolve.localized/Cross Dissolve.motr"/>"#
+                    #"    <effect id="\#(resource.id)" name="\#(xmlAttribute(resource.name))" uid="\#(xmlAttribute(resource.uid))"/>"#
                 )
-                if resolvedTimeline.overlaps.contains(where: {
-                    $0.transition.audioMode == .equalPower
-                }) {
-                    lines.append(
-                        #"    <effect id="r5" name="Crossfade" uid="FFAudioTransition"/>"#
-                    )
-                }
+            }
+            if let transitionAudioResourceID {
+                lines.append(
+                    #"    <effect id="\#(transitionAudioResourceID)" name="Crossfade" uid="FFAudioTransition"/>"#
+                )
             }
         } else if let fileURL = video.fileURL, videoMode.includesVideoReference {
             let mediaReference = mediaReferenceString(
@@ -374,7 +378,9 @@ nonisolated enum FinalCutProjectExport {
                     placements: captionPlacements,
                     timebase: timebase,
                     calibratedYStr: calibratedYStr,
-                    subtitleRepresentation: subtitleRepresentation
+                    subtitleRepresentation: subtitleRepresentation,
+                    videoEffectResourceIDByKind: transitionVideoResourceIDByKind,
+                    audioEffectResourceID: transitionAudioResourceID
                 ))
             }
         } else {
@@ -968,7 +974,9 @@ nonisolated enum FinalCutProjectExport {
         placements: [CaptionPlacement],
         timebase: FinalCutProjectTimebase,
         calibratedYStr: String,
-        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation,
+        videoEffectResourceIDByKind: [NLEClipTransition.Kind: String],
+        audioEffectResourceID: String?
     ) -> [String] {
         let incomingByClipID = Dictionary(
             uniqueKeysWithValues: overlaps.map { ($0.transition.rightClipID, $0) }
@@ -1008,12 +1016,26 @@ nonisolated enum FinalCutProjectExport {
             if let overlap = outgoingByClipID[clip.stableClipID] {
                 let transitionOffset = timebase.timeString(frame: overlap.timelineStartFrame)
                 let transitionDuration = timebase.timeString(frame: overlap.durationFrames)
+                guard let effect = NLEClipTransitionFCPXMLCodec.videoEffect(
+                    for: overlap.transition.kind
+                ),
+                let videoEffectResourceID =
+                    videoEffectResourceIDByKind[overlap.transition.kind] else {
+                    continue
+                }
                 lines.append(
-                    #"            <transition name="Cross Dissolve" offset="\#(transitionOffset)" duration="\#(transitionDuration)">"#
+                    #"            <transition name="\#(xmlAttribute(effect.name))" offset="\#(transitionOffset)" duration="\#(transitionDuration)">"#
                 )
-                lines.append(#"              <filter-video ref="r4" name="Cross Dissolve"/>"#)
-                if overlap.transition.audioMode == .equalPower {
-                    lines.append(#"              <filter-audio ref="r5" name="Crossfade"/>"#)
+                lines.append(
+                    #"              <filter-video ref="\#(videoEffectResourceID)" name="\#(xmlAttribute(effect.name))"/>"#
+                )
+                if NLEClipTransitionFCPXMLCodec.exportsEqualPowerAudio(
+                    for: overlap.transition
+                ),
+                   let audioEffectResourceID {
+                    lines.append(
+                        #"              <filter-audio ref="\#(audioEffectResourceID)" name="Crossfade"/>"#
+                    )
                 }
                 lines.append(#"            </transition>"#)
             }

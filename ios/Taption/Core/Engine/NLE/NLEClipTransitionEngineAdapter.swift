@@ -9,6 +9,86 @@ nonisolated struct NLEClipProjectedFrameResolution: Equatable, Sendable {
     let canonicalClipStartFrame: Int
 }
 
+/// Revision identity for one immutable transition projection. The input
+/// fingerprint also distinguishes transient previews that intentionally share
+/// the committed transition revision.
+nonisolated struct NLEClipTransitionProjectionKey: Equatable, Hashable, Sendable {
+    let topologyRevision: Int
+    let transitionRevision: Int
+    let inputFingerprint: UInt64
+}
+
+/// One frame-domain result shared by timeline surfaces and media consumers for
+/// a single clip/transition input revision.
+nonisolated struct NLEClipTransitionProjectionSnapshot: Equatable, Sendable {
+    let key: NLEClipTransitionProjectionKey
+    let transitions: [NLEClipTransition]
+    let projection: NLEClipTransitionProjection
+}
+
+nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
+    nonisolated static func resolve(
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition],
+        topologyRevision: Int,
+        transitionRevision: Int,
+        cached: NLEClipTransitionProjectionSnapshot? = nil
+    ) -> NLEClipTransitionProjectionSnapshot {
+        let key = NLEClipTransitionProjectionKey(
+            topologyRevision: topologyRevision,
+            transitionRevision: transitionRevision,
+            inputFingerprint: fingerprint(
+                clips: clips,
+                transitions: transitions
+            )
+        )
+        if let cached, cached.key == key {
+            return cached
+        }
+        return NLEClipTransitionProjectionSnapshot(
+            key: key,
+            transitions: transitions,
+            projection: NLEClipTransitionEngineAdapter.projection(
+                clips: clips,
+                transitions: transitions
+            )
+        )
+    }
+
+    private nonisolated static func fingerprint(
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition]
+    ) -> UInt64 {
+        var value: UInt64 = 14_695_981_039_346_656_037
+        func combine(_ text: String) {
+            for byte in text.utf8 {
+                value ^= UInt64(byte)
+                value &*= 1_099_511_628_211
+            }
+            value ^= 0xff
+            value &*= 1_099_511_628_211
+        }
+        for clip in clips {
+            combine(clip.id)
+            combine(clip.timelineTrackID)
+            combine(clip.timelineTrackType)
+            combine(String(clip.timelineTrackOrder))
+            combine(clip.kind.rawValue)
+            combine(String(clip.timelineStartFrame))
+            combine(String(clip.timelineEndFrame))
+            combine(String(clip.order))
+        }
+        for transition in transitions {
+            combine(transition.leftClipID)
+            combine(transition.rightClipID)
+            combine(transition.kind.rawValue)
+            combine(transition.audioMode.rawValue)
+            combine(String(transition.durationFrames))
+        }
+        return value
+    }
+}
+
 /// App-model seam for the UI-free transition planner. Canonical mapped clips
 /// stay non-overlapping; only this projection is consumed by playback/export.
 nonisolated enum NLEClipTransitionEngineAdapter {
@@ -163,13 +243,15 @@ nonisolated enum NLEClipTransitionSnapCandidateProjection {
     nonisolated static func store(
         base: TimelineCutBoundaryCandidateStore,
         clips: [AISSProjectMappedClip],
-        transitions: [NLEClipTransition]
+        transitions: [NLEClipTransition],
+        projection explicitProjection: NLEClipTransitionProjection? = nil
     ) -> TimelineCutBoundaryCandidateStore {
         guard !clips.isEmpty, !transitions.isEmpty else { return base }
-        let projection = NLEClipTransitionEngineAdapter.projection(
-            clips: clips,
-            transitions: transitions
-        )
+        let projection = explicitProjection
+            ?? NLEClipTransitionEngineAdapter.projection(
+                clips: clips,
+                transitions: transitions
+            )
         guard !projection.acceptedTransitions.isEmpty else { return base }
 
         let projectedByID = Dictionary(

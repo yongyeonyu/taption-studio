@@ -214,6 +214,7 @@ struct EditorCanvasView: View {
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
     var nleClipTransitions: [NLEClipTransition] = []
+    var nleClipTransitionProjection: NLEClipTransitionProjection? = nil
     var clipReorderModePresentation: ClipReorderModePresentation = .idle
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }

@@ -790,6 +790,21 @@ extension ContentViewModel {
                 )
                 return
             }
+            let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
+            let projectionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
+                clips: clips,
+                transitions: nleClipTransitions,
+                topologyRevision: nleTimelineClipsRevision,
+                transitionRevision: nleClipTransitionsRevision,
+                cached: nleClipTransitionProjectionSnapshot
+            )
+            let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
+                clips: clips,
+                transitions: nleClipTransitions,
+                timelineFPS: nleTimelinePrimaryFPS,
+                minimumTimelineFrames: minimumTimelineFrames,
+                projection: projectionSnapshot.projection
+            )
             transitionFlatteningInput = NLEMultisourceDetachedBuildInput(
                 clips: clips,
                 transitions: nleClipTransitions,
@@ -797,7 +812,8 @@ extension ContentViewModel {
                 runtimeSourceURLs: runtimeSourceURLs,
                 seekPreviewAssetsByClipID: [:],
                 timelineFPS: nleTimelinePrimaryFPS,
-                minimumTimelineFrames: nlePlaybackMinimumTimelineFrames()
+                minimumTimelineFrames: minimumTimelineFrames,
+                renderPlan: renderPlan
             )
             packageVideo = video
             packageClips = []
@@ -973,7 +989,8 @@ extension ContentViewModel {
                 return AVURLAsset(url: sourceURL)
             },
             timelineFPS: input.timelineFPS,
-            minimumTimelineFrames: input.minimumTimelineFrames
+            minimumTimelineFrames: input.minimumTimelineFrames,
+            renderPlan: input.renderPlan
         )
         let sourceID = "luma_transition_flatten:" + nleMultisourceWaveformCacheKey(
             clips: input.clips,

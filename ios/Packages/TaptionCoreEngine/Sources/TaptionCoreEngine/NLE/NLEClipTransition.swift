@@ -13,15 +13,92 @@ public struct NLEClipTransition: Codable, Equatable, Hashable, Sendable {
     public let audioMode: AudioMode
     public let durationFrames: Int
 
+    /// Stable wire identity for a video transition effect.
+    ///
+    /// This is a value rather than a frozen enum so a project written by a
+    /// newer Taption build can still be decoded, inspected and saved by an
+    /// older build without discarding the unknown identifier. `allCases`
+    /// intentionally exposes only effects implemented by this engine version.
     @frozen
-    public enum Kind: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
-        case dissolve
+    public struct Kind: RawRepresentable, Codable, CaseIterable,
+        Equatable, Hashable, Sendable {
+        public let rawValue: String
+
+        public static let dissolve = Self(uncheckedRawValue: "dissolve")
+        public static let allCases: [Self] = [.dissolve]
+
+        public init?(rawValue: String) {
+            guard !rawValue.isEmpty else { return nil }
+            self.rawValue = rawValue
+        }
+
+        public var isKnown: Bool {
+            Self.allCases.contains(self)
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let rawValue = try container.decode(String.self)
+            guard let value = Self(rawValue: rawValue) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Transition kind must not be empty."
+                )
+            }
+            self = value
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+
+        private init(uncheckedRawValue: String) {
+            rawValue = uncheckedRawValue
+        }
     }
 
+    /// Stable wire identity for the transition's audio treatment.
+    /// Unknown values survive round trips and deterministically render as
+    /// `.none` until a future engine version implements them.
     @frozen
-    public enum AudioMode: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
-        case none
-        case equalPower
+    public struct AudioMode: RawRepresentable, Codable, CaseIterable,
+        Equatable, Hashable, Sendable {
+        public let rawValue: String
+
+        public static let none = Self(uncheckedRawValue: "none")
+        public static let equalPower = Self(uncheckedRawValue: "equalPower")
+        public static let allCases: [Self] = [.none, .equalPower]
+
+        public init?(rawValue: String) {
+            guard !rawValue.isEmpty else { return nil }
+            self.rawValue = rawValue
+        }
+
+        public var isKnown: Bool {
+            Self.allCases.contains(self)
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let rawValue = try container.decode(String.self)
+            guard let value = Self(rawValue: rawValue) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Transition audio mode must not be empty."
+                )
+            }
+            self = value
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+
+        private init(uncheckedRawValue: String) {
+            rawValue = uncheckedRawValue
+        }
     }
 
     public init(
@@ -124,6 +201,9 @@ public struct NLEClipTransitionProjection: Equatable, Sendable {
     public let clips: [NLEProjectedTimelineClip]
     public let overlaps: [NLEClipTransitionOverlap]
     public let acceptedTransitions: [NLEClipTransition]
+    /// Well-formed adjacent-pair records whose effect identity is newer than
+    /// this engine. They are retained for persistence but project as hard cuts.
+    public let unsupportedTransitions: [NLEClipTransition]
     public let rejectedTransitions: [NLEClipTransition]
     public let totalFrames: Int
 
@@ -131,14 +211,37 @@ public struct NLEClipTransitionProjection: Equatable, Sendable {
         clips: [NLEProjectedTimelineClip],
         overlaps: [NLEClipTransitionOverlap],
         acceptedTransitions: [NLEClipTransition],
+        unsupportedTransitions: [NLEClipTransition] = [],
         rejectedTransitions: [NLEClipTransition],
         totalFrames: Int
     ) {
         self.clips = clips
         self.overlaps = overlaps
         self.acceptedTransitions = acceptedTransitions
+        self.unsupportedTransitions = unsupportedTransitions
         self.rejectedTransitions = rejectedTransitions
         self.totalFrames = totalFrames
+    }
+
+    /// Every valid record that may be written back to the project. Unsupported
+    /// effects stay here without affecting overlap geometry or total length.
+    public var retainedTransitions: [NLEClipTransition] {
+        let orderByClipID = Dictionary(
+            clips.enumerated().map {
+                ($0.element.clip.id, $0.offset)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return (acceptedTransitions + unsupportedTransitions).sorted {
+            lhs, rhs in
+            let lhsOrder = orderByClipID[lhs.leftClipID] ?? Int.max
+            let rhsOrder = orderByClipID[rhs.leftClipID] ?? Int.max
+            if lhsOrder != rhsOrder { return lhsOrder < rhsOrder }
+            if lhs.leftClipID != rhs.leftClipID {
+                return lhs.leftClipID < rhs.leftClipID
+            }
+            return lhs.rightClipID < rhs.rightClipID
+        }
     }
 }
 
@@ -215,12 +318,18 @@ public enum NLEClipTransitionPlanner {
 
         let adjacency = adjacencyIndex(orderedClips)
         var transitionByPair: [NLEClipTransitionPair: NLEClipTransition] = [:]
+        var unsupportedByPair: [NLEClipTransitionPair: NLEClipTransition] = [:]
         var rejected: [NLEClipTransition] = []
         for transition in transitions {
             guard transition.durationFrames > 0,
                   adjacency[transition.pair] != nil,
-                  transitionByPair[transition.pair] == nil else {
+                  transitionByPair[transition.pair] == nil,
+                  unsupportedByPair[transition.pair] == nil else {
                 rejected.append(transition)
+                continue
+            }
+            guard transition.kind.isKnown else {
+                unsupportedByPair[transition.pair] = transition
                 continue
             }
             transitionByPair[transition.pair] = transition
@@ -309,10 +418,20 @@ public enum NLEClipTransitionPlanner {
                 )
             ]
         }
+        let unsupported = orderedClips.indices.dropFirst().compactMap {
+            index -> NLEClipTransition? in
+            unsupportedByPair[
+                NLEClipTransitionPair(
+                    leftClipID: orderedClips[index - 1].id,
+                    rightClipID: orderedClips[index].id
+                )
+            ]
+        }
         return NLEClipTransitionProjection(
             clips: projectedClips,
             overlaps: overlaps,
             acceptedTransitions: accepted,
+            unsupportedTransitions: unsupported,
             rejectedTransitions: rejected,
             totalFrames: max(0, cursor)
         )
@@ -348,8 +467,22 @@ public enum NLEClipTransitionPlanner {
         let left = orderedClips[rightIndex - 1]
         let right = orderedClips[rightIndex]
         let others = transitions.filter { $0.pair != pair }
-        let incomingToLeft = others.first { $0.rightClipID == left.id }?.durationFrames ?? 0
-        let outgoingFromRight = others.first { $0.leftClipID == right.id }?.durationFrames ?? 0
+        // Only accepted neighboring records may consume head/tail budget. A
+        // stale, non-adjacent or otherwise corrupt record must not shrink (or,
+        // with a negative duration, expand) the duration available to the
+        // requested transition.
+        let otherProjection = project(
+            clips: orderedClips,
+            transitions: others
+        )
+        let validOthers = otherProjection.acceptedTransitions
+        let unsupportedOthers = otherProjection.unsupportedTransitions
+        let incomingToLeft = validOthers.first {
+            $0.rightClipID == left.id
+        }?.durationFrames ?? 0
+        let outgoingFromRight = validOthers.first {
+            $0.leftClipID == right.id
+        }?.durationFrames ?? 0
         let maximum = max(
             0,
             min(
@@ -360,10 +493,31 @@ public enum NLEClipTransitionPlanner {
 
         guard let requested, requested.durationFrames > 0, maximum > 0 else {
             return NLEClipTransitionMutation(
-                transitions: orderedTransitions(others, clips: orderedClips),
+                transitions: orderedTransitions(
+                    validOthers + unsupportedOthers,
+                    clips: orderedClips
+                ),
                 appliedTransition: nil,
                 maximumDurationFrames: maximum,
                 wasClamped: requested?.durationFrames ?? 0 > maximum
+            )
+        }
+        guard requested.kind.isKnown else {
+            let retainedRequest = NLEClipTransition(
+                leftClipID: pair.leftClipID,
+                rightClipID: pair.rightClipID,
+                kind: requested.kind,
+                audioMode: requested.audioMode,
+                durationFrames: requested.durationFrames
+            )
+            return NLEClipTransitionMutation(
+                transitions: orderedTransitions(
+                    validOthers + unsupportedOthers + [retainedRequest],
+                    clips: orderedClips
+                ),
+                appliedTransition: retainedRequest,
+                maximumDurationFrames: maximum,
+                wasClamped: false
             )
         }
         let applied = NLEClipTransition(
@@ -374,7 +528,10 @@ public enum NLEClipTransitionPlanner {
             durationFrames: min(requested.durationFrames, maximum)
         )
         return NLEClipTransitionMutation(
-            transitions: orderedTransitions(others + [applied], clips: orderedClips),
+            transitions: orderedTransitions(
+                validOthers + unsupportedOthers + [applied],
+                clips: orderedClips
+            ),
             appliedTransition: applied,
             maximumDurationFrames: maximum,
             wasClamped: applied.durationFrames != requested.durationFrames

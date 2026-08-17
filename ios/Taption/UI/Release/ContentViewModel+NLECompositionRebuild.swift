@@ -29,6 +29,7 @@ nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let seekPreviewAssetsByClipID: [String: AVAsset]
     let timelineFPS: Double
     let minimumTimelineFrames: Int
+    let renderPlan: NLEMultisourceTransitionRenderPlan?
 }
 
 extension ContentViewModel {
@@ -53,6 +54,22 @@ extension ContentViewModel {
         let timelineFPS = nleTimelinePrimaryFPS
         let playbackTransitions = nleClipTransitionPreviewTransitions
             ?? nleClipTransitions
+        let projectionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
+            clips: clips,
+            transitions: playbackTransitions,
+            topologyRevision: nleTimelineClipsRevision,
+            transitionRevision: nleClipTransitionsRevision,
+            cached: playbackTransitions == nleClipTransitions
+                ? nleClipTransitionProjectionSnapshot
+                : nil
+        )
+        let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
+            clips: clips,
+            transitions: playbackTransitions,
+            timelineFPS: timelineFPS,
+            minimumTimelineFrames: minimumTimelineFrames,
+            projection: projectionSnapshot.projection
+        )
         let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
             clips: clips,
             timelineFPS: timelineFPS,
@@ -301,7 +318,8 @@ extension ContentViewModel {
             seekPreviewAssetsByClipID:
                 seekPreviewResolution.cachedAssetsByClipID,
             timelineFPS: timelineFPS,
-            minimumTimelineFrames: minimumTimelineFrames
+            minimumTimelineFrames: minimumTimelineFrames,
+            renderPlan: renderPlan
         )
         nleMultisourceCompositionTask = Task { [weak self] in
             do {
@@ -326,7 +344,8 @@ extension ContentViewModel {
                             )
                         },
                         timelineFPS: detachedBuildInput.timelineFPS,
-                        minimumTimelineFrames: detachedBuildInput.minimumTimelineFrames
+                        minimumTimelineFrames: detachedBuildInput.minimumTimelineFrames,
+                        renderPlan: detachedBuildInput.renderPlan
                     )
                     let playbackProduct: NLEMultisourceCompositionBuildProduct?
                     if detachedBuildInput.seekPreviewAssetsByClipID.isEmpty {
@@ -356,7 +375,8 @@ extension ContentViewModel {
                                     )
                                 },
                                 timelineFPS: detachedBuildInput.timelineFPS,
-                                minimumTimelineFrames: detachedBuildInput.minimumTimelineFrames
+                                minimumTimelineFrames: detachedBuildInput.minimumTimelineFrames,
+                                renderPlan: detachedBuildInput.renderPlan
                             )
                     }
                     let composition = compositionProduct.composition

@@ -44,6 +44,7 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
     var nleClipTransitions: [NLEClipTransition] = []
+    var nleClipTransitionProjection: NLEClipTransitionProjection?
     var selectedNLEClipTransitionPair: NLEClipTransitionPair?
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
@@ -182,12 +183,7 @@ struct WaveformPanelView: View {
                     selectedClipID: selectedNLEClipID,
                     showsBlocks: showsTimelineBlocks
                 )
-                let transitionProjection = nleClipTransitions.isEmpty
-                    ? nil
-                    : NLEClipTransitionEngineAdapter.projection(
-                        clips: nleTimelineClips,
-                        transitions: nleClipTransitions
-                    )
+                let transitionProjection = nleClipTransitionProjection
                 let displayNLEClipBlocks = NLEClipTransitionStripProjection.blocks(
                     nleClipBlocks,
                     projection: transitionProjection,
@@ -1301,12 +1297,7 @@ struct WaveformPanelView: View {
     ) -> some View {
         if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
             let resolvedTotalFrames = max(totalFrames, 1)
-            let transitionProjection = nleClipTransitions.isEmpty
-                ? nil
-                : NLEClipTransitionEngineAdapter.projection(
-                    clips: nleTimelineClips,
-                    transitions: nleClipTransitions
-                )
+            let transitionProjection = nleClipTransitionProjection
             let availability = nleClipAvailabilityCache.availability(
                 for: nleTimelineClips,
                 selectedClipID: selectedNLEClipID,

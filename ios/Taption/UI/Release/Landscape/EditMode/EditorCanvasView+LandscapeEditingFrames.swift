@@ -472,6 +472,7 @@ extension EditorCanvasView {
                     },
                     nleTimelineClips: context.nleTimelineClips,
                     nleClipTransitions: nleClipTransitions,
+                    nleClipTransitionProjection: nleClipTransitionProjection,
                     selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
                     timelineMarkers: context.timelineMarkers,
                     onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,

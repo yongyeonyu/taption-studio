@@ -393,6 +393,16 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         audioMode: .equalPower,
         durationFrames: 15
     )
+    let futureTransitionKind = NLEClipTransition.Kind(rawValue: "futureWipe")!
+    let futureTransitionAudio = NLEClipTransition.AudioMode(
+        rawValue: "futureCurve"
+    )!
+    _ = futureTransitionKind.rawValue
+    _ = futureTransitionKind.isKnown
+    _ = futureTransitionAudio.rawValue
+    _ = futureTransitionAudio.isKnown
+    _ = NLEClipTransition.Kind.allCases
+    _ = NLEClipTransition.AudioMode.allCases
     _ = transition.pair
     _ = transition.replacing(audioMode: .none, durationFrames: 10)
     let transitionProjection: NLEClipTransitionProjection =
@@ -402,6 +412,8 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         )
     let _: NLEProjectedTimelineClip? = transitionProjection.clips.first
     let _: NLEClipTransitionOverlap? = transitionProjection.overlaps.first
+    let _: [NLEClipTransition] = transitionProjection.unsupportedTransitions
+    let _: [NLEClipTransition] = transitionProjection.retainedTransitions
     let transitionMutation: NLEClipTransitionMutation =
         NLEClipTransitionPlanner.upserting(
             transition,

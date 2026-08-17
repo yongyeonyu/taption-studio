@@ -186,7 +186,7 @@ extension FinalCutProjectImport {
         }
 
         let transitions = project.transitions.compactMap { transition -> NLEClipTransition? in
-            guard transition.isSupportedDissolve,
+            guard let kind = transition.supportedVideoKind,
                   transition.durationFrame > 0,
                   clips.indices.contains(transition.leftClipIndex),
                   clips.indices.contains(transition.rightClipIndex) else {
@@ -195,12 +195,13 @@ extension FinalCutProjectImport {
             return NLEClipTransition(
                 leftClipID: clips[transition.leftClipIndex].id,
                 rightClipID: clips[transition.rightClipIndex].id,
+                kind: kind,
                 audioMode: transition.hasSupportedAudioCrossfade ? .equalPower : .none,
                 durationFrames: transition.durationFrame
             )
         }
         let unsupportedTransitionLocations = project.transitions.compactMap { transition -> Int? in
-            let hasUnsupportedVideo = !transition.isSupportedDissolve
+            let hasUnsupportedVideo = transition.supportedVideoKind == nil
             let hasUnsupportedAudio = transition.audioEffectName != nil
                 && !transition.hasSupportedAudioCrossfade
             guard hasUnsupportedVideo || hasUnsupportedAudio,

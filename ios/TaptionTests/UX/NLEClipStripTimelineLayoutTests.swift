@@ -1049,7 +1049,7 @@ struct NLEClipStripTimelineLayoutTests {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         #expect(source.contains("ForEach(visibleTransitionSegments)"))
         #expect(source.contains(".fill(Color.green.opacity(0.50))"))
-        #expect(source.contains("NLEClipTransitionBowtieShape()"))
+        #expect(source.contains("NLEClipTransitionTimelineMaskShape("))
         #expect(source.contains("NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3"))
         #expect(source.contains("y: Self.height / 2"))
         #expect(source.contains("x: contentX(forFrame: boundary.seamFrame)"))
@@ -1063,7 +1063,7 @@ struct NLEClipStripTimelineLayoutTests {
             "Taption/UI/Release/SubtitleFrameTrackView.swift"
         )
         #expect(subtitleTrack.contains("ForEach(dissolveOverlaps"))
-        #expect(subtitleTrack.contains("NLEClipTransitionBowtieShape()"))
+        #expect(subtitleTrack.contains("NLEClipTransitionTimelineMaskShape("))
         #expect(subtitleTrack.contains(".fill(Color.green.opacity(0.50))"))
         #expect(subtitleTrack.contains("height: segmentBlockHeight"))
     }

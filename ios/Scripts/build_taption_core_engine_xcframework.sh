@@ -12,6 +12,8 @@ IOS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPOSITORY_ROOT="$(cd "$IOS_ROOT/.." && pwd)"
 PACKAGE_ROOT="$IOS_ROOT/Packages/TaptionCoreEngine"
 SOURCE_ROOT="$PACKAGE_ROOT/Sources/TaptionCoreEngine"
+SOURCE_ROOT_RELATIVE="ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine"
+API_CONTRACT_RELATIVE="ios/Packages/TaptionCoreEngine/API_CONTRACT.md"
 VERSION_SOURCE="$SOURCE_ROOT/TaptionCoreEngineVersion.swift"
 BINARY_CONSUMER="$PACKAGE_ROOT/Tests/TaptionCoreEngineBinaryConsumer/TaptionCoreEngineBinaryConsumer.swift"
 MODULE_NAME="TaptionCoreEngine"
@@ -72,7 +74,15 @@ if ! git -C "$REPOSITORY_ROOT" rev-parse -q --verify "refs/tags/$CONTRACT_TAG" >
   exit 1
 fi
 
-SOURCE_REVISION="$(git -C "$REPOSITORY_ROOT" rev-parse HEAD)"
+if [[ -n "$(git -C "$REPOSITORY_ROOT" ls-files --others -- "$SOURCE_ROOT_RELATIVE")" ]] \
+    || ! git -C "$REPOSITORY_ROOT" diff --quiet "$CONTRACT_TAG" -- \
+      "$SOURCE_ROOT_RELATIVE" "$API_CONTRACT_RELATIVE"; then
+  echo "TaptionCoreEngine source/API differs from frozen contract tag: $CONTRACT_TAG" >&2
+  echo "Create an approved engine contract version and tag before rebuilding." >&2
+  exit 1
+fi
+
+SOURCE_REVISION="$(git -C "$REPOSITORY_ROOT" rev-list -n 1 "$CONTRACT_TAG")"
 ARTIFACT_PATH="$OUTPUT_DIRECTORY/$MODULE_NAME.xcframework"
 if [[ -e "$ARTIFACT_PATH" ]]; then
   echo "Refusing to overwrite existing XCFramework: $ARTIFACT_PATH" >&2

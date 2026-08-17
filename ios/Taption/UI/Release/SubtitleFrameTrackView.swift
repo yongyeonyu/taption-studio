@@ -3270,10 +3270,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             }()
             let dissolveOverlaps: [NLEClipTransitionOverlap] = {
                 guard !context.nleClipTransitions.isEmpty else { return [] }
-                return NLEClipTransitionEngineAdapter.projection(
-                    clips: context.nleTimelineClips,
-                    transitions: context.nleClipTransitions
-                ).overlaps
+                return context.nleClipTransitionProjection?.overlaps ?? []
             }()
             let modeTransitionOwnershipSignature =
                 SubtitleModeTransitionPresentationOwnershipSignature(
@@ -3449,7 +3446,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                         frame: overlap.timelineEndFrame,
                         totalFrames: totalFrames
                     )
-                    NLEClipTransitionBowtieShape()
+                    NLEClipTransitionTimelineMaskShape(
+                        kind: overlap.transition.kind
+                    )
                         .fill(Color.green.opacity(0.50))
                         .frame(
                             width: max(1, endX - startX),

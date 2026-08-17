@@ -26,6 +26,37 @@ struct TaptionCoreEnginePublicAPIContractTests {
         )
     }
 
+    @Test func transitionIdentityAndUnsupportedProjectionArePublic() throws {
+        let futureKind = try #require(
+            NLEClipTransition.Kind(rawValue: "futureWipe")
+        )
+        let futureAudio = try #require(
+            NLEClipTransition.AudioMode(rawValue: "futureCurve")
+        )
+        let transition = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            kind: futureKind,
+            audioMode: futureAudio,
+            durationFrames: 12
+        )
+        let projection = NLEClipTransitionProjection(
+            clips: [],
+            overlaps: [],
+            acceptedTransitions: [],
+            unsupportedTransitions: [transition],
+            rejectedTransitions: [],
+            totalFrames: 0
+        )
+
+        #expect(futureKind.rawValue == "futureWipe")
+        #expect(!futureKind.isKnown)
+        #expect(futureAudio.rawValue == "futureCurve")
+        #expect(!futureAudio.isKnown)
+        #expect(projection.unsupportedTransitions == [transition])
+        #expect(projection.retainedTransitions == [transition])
+    }
+
     @Test func frameExactNLELibraryIsAvailableToClients() {
         let clip = NLETimelineClip(
             id: "clip",

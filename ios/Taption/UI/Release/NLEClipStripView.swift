@@ -249,6 +249,19 @@ struct NLEClipTransitionBowtieShape: Shape {
     }
 }
 
+struct NLEClipTransitionTimelineMaskShape: Shape {
+    let kind: NLEClipTransition.Kind
+
+    func path(in rect: CGRect) -> Path {
+        switch NLEClipTransitionEffectCatalog.renderingDefinition(for: kind).timelineMask {
+        case .bowtie:
+            return NLEClipTransitionBowtieShape().path(in: rect)
+        case .none:
+            return Path()
+        }
+    }
+}
+
 private struct NLEClipSharedTransitionBoundary: Identifiable {
     let pair: NLEClipTransitionPair
     let seamFrame: Int
@@ -538,7 +551,9 @@ struct NLEClipStripView: View {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.panelBackground)
                 .frame(height: 1)
-            NLEClipTransitionBowtieShape()
+            NLEClipTransitionTimelineMaskShape(
+                kind: segment.overlap.transition.kind
+            )
                 .fill(Color.green.opacity(0.50))
             ZStack {
                 Rectangle()
@@ -548,7 +563,9 @@ struct NLEClipStripView: View {
                         editorInterfaceSettings.palette.primaryText,
                         lineWidth: 1
                     )
-                NLEClipTransitionBowtieShape()
+                NLEClipTransitionTimelineMaskShape(
+                    kind: segment.overlap.transition.kind
+                )
                     .fill(editorInterfaceSettings.palette.accentPrimary)
                     .padding(3)
             }

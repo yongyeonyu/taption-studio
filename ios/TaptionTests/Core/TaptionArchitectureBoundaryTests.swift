@@ -26,7 +26,10 @@ struct TaptionArchitectureBoundaryTests {
         "Core/Common/Help/HelpContent.swift",
         "Core/Release/Speech/FluidAudioSpeakerDiarizer.swift",
         "Core/Release/Speech/SpeakerDiarization.swift",
+        "Core/Release/Export/NLEClipTransitionFCPXMLCodec.swift",
+        "Core/Release/Media/NLEMultisourceTransitionRenderPlan.swift",
         "UI/Common/SharedEditorBottomMenuViews.swift",
+        "UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift",
         "UI/Release/ContentViewModel+SpeakerDiarization.swift",
         "UI/Release/EditorCanvasView+Popups.swift",
         "UI/Release/TimelineTrackpadTouchPolicies.swift",
@@ -181,6 +184,18 @@ struct TaptionArchitectureBoundaryTests {
         #expect(distributionScript.contains("arm64-apple-ios18.0-simulator"))
         #expect(distributionScript.contains("-enable-library-evolution"))
         #expect(distributionScript.contains("TaptionCoreEngineBinaryConsumer.swift"))
+        #expect(
+            distributionScript.contains(
+                "diff --quiet \"$CONTRACT_TAG\""
+            ),
+            "a frozen contract tag must not label different engine source"
+        )
+        #expect(
+            distributionScript.contains(
+                "ls-files --others -- \"$SOURCE_ROOT_RELATIVE\""
+            ),
+            "ignored or untracked engine source must not enter a frozen binary"
+        )
         #expect(
             distributionScript.contains(
                 "TaptionWaveformRuntimeCompatibility.swift"

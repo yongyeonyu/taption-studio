@@ -1022,6 +1022,20 @@ struct ContentView: View {
             using: timelineSnapshot,
             activeSubtitleID: activeSubtitleID
         )
+        let activeClipTransitions =
+            model.nleClipTransitionResizePreviewTransitions
+            ?? model.nleClipTransitionPreviewTransitions
+            ?? model.nleClipTransitions
+        let activeClipTransitionProjection =
+            NLEClipTransitionProjectionSnapshotResolver.resolve(
+                clips: model.nleTimelineClips,
+                transitions: activeClipTransitions,
+                topologyRevision: model.nleTimelineClipsRevision,
+                transitionRevision: model.nleClipTransitionsRevision,
+                cached: activeClipTransitions == model.nleClipTransitions
+                    ? model.nleClipTransitionProjectionSnapshot
+                    : nil
+            )
 
         EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
@@ -1279,10 +1293,8 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: model.nleTimelineClips,
-            nleClipTransitions:
-                model.nleClipTransitionResizePreviewTransitions
-                ?? model.nleClipTransitionPreviewTransitions
-                ?? model.nleClipTransitions,
+            nleClipTransitions: activeClipTransitions,
+            nleClipTransitionProjection: activeClipTransitionProjection.projection,
             clipReorderModePresentation: isClipReorderModeActive
                 ? clipReorderModeCoordinator.presentation
                 : .idle,

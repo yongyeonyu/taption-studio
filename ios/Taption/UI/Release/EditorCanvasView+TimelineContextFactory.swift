@@ -161,6 +161,7 @@ extension EditorCanvasView {
             cutBoundaryCandidates: timelineMagneticCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
             nleClipTransitions: nleClipTransitions,
+            nleClipTransitionProjection: nleClipTransitionProjection,
             selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
             clipReorderModePresentation: clipReorderModePresentation,
             trackpadSegmentBoundaryIndex: trackpadSegmentBoundaryIndex,

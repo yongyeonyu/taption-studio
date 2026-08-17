@@ -1,9 +1,16 @@
 import SwiftUI
 import TaptionCoreEngine
 
-enum ClipTransitionEffectSelection: String, Equatable, Sendable {
+enum ClipTransitionEffectSelection: Equatable, Hashable, Sendable {
     case none
-    case dissolve
+    case effect(NLEClipTransition.Kind)
+
+    static let dissolve = Self.effect(.dissolve)
+
+    var kind: NLEClipTransition.Kind? {
+        guard case let .effect(kind) = self else { return nil }
+        return kind
+    }
 }
 
 struct ClipTransitionEditPresentation: Equatable, Identifiable, Sendable {
@@ -36,7 +43,11 @@ struct ClipTransitionEditPresentation: Equatable, Identifiable, Sendable {
     }
 
     var audioControlIsEnabled: Bool {
-        effect == .dissolve && audioAvailabilityResolved && hasAnyAudio
+        guard let kind = effect.kind else { return false }
+        return NLEClipTransitionEffectCatalog.definition(for: kind)?
+            .supportsEqualPowerAudio == true
+            && audioAvailabilityResolved
+            && hasAnyAudio
     }
 
     var canApply: Bool {
@@ -46,12 +57,6 @@ struct ClipTransitionEditPresentation: Equatable, Identifiable, Sendable {
     var isAboveRecommendedRange: Bool {
         durationSeconds > 2.000_001
     }
-}
-
-struct ClipTransitionEditSession: Equatable, Sendable {
-    let beforeTimeline: NLETimelineEditSnapshot
-    let beforeSubtitles: [SubtitleSegment]
-    let originalPlayheadFrame: Int
 }
 
 struct ClipTransitionEditorView: View {
@@ -89,13 +94,22 @@ struct ClipTransitionEditorView: View {
                 ) {
                     Text(appUILocalization.text(AppUIStrings.clipTransitionNoneTitle))
                         .tag(ClipTransitionEffectSelection.none)
-                    Text(appUILocalization.text(AppUIStrings.clipTransitionDissolveTitle))
-                        .tag(ClipTransitionEffectSelection.dissolve)
+                    ForEach(
+                        NLEClipTransitionEffectCatalog.allDefinitions,
+                        id: \.kind
+                    ) { definition in
+                        Text(effectTitle(for: definition.kind))
+                            .tag(
+                                ClipTransitionEffectSelection.effect(
+                                    definition.kind
+                                )
+                            )
+                    }
                 }
                 .pickerStyle(.segmented)
 
-                if presentation.effect == .dissolve {
-                    dissolveControls
+                if presentation.effect.kind != nil {
+                    transitionControls
                 }
 
                 HStack(spacing: 10) {
@@ -145,7 +159,7 @@ struct ClipTransitionEditorView: View {
     }
 
     @ViewBuilder
-    private var dissolveControls: some View {
+    private var transitionControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(appUILocalization.text(AppUIStrings.clipTransitionDurationTitle))
@@ -249,6 +263,15 @@ struct ClipTransitionEditorView: View {
     private func formattedDuration(_ value: Double) -> String {
         let precision = abs(value * 10 - (value * 10).rounded()) < 0.000_001 ? 1 : 3
         return String(format: "%.*f", precision, value)
+    }
+
+    private func effectTitle(for kind: NLEClipTransition.Kind) -> String {
+        switch kind {
+        case .dissolve:
+            return appUILocalization.text(AppUIStrings.clipTransitionDissolveTitle)
+        default:
+            return appUILocalization.text(AppUIStrings.clipTransitionNoneTitle)
+        }
     }
 
     private func popupButton(

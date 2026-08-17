@@ -5,13 +5,110 @@ import XCTest
 @testable import Taption
 
 final class NLEMultisourceCompositionBuilderTests: XCTestCase {
+    func testRenderPlanOwnsABPlacementProjectionAndOutputLength() {
+        let first = mappedClip(
+            id: "plan_left",
+            sourceURL: URL(fileURLWithPath: "/tmp/plan-left.mov"),
+            displayName: "plan-left.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let second = mappedClip(
+            id: "plan_right",
+            sourceURL: URL(fileURLWithPath: "/tmp/plan-right.mov"),
+            displayName: "plan-right.mov",
+            order: 1,
+            timelineStartFrame: 30,
+            timelineEndFrame: 60,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let transition = NLEClipTransition(
+            leftClipID: first.id,
+            rightClipID: second.id,
+            durationFrames: 10
+        )
+
+        let plan = NLEMultisourceTransitionRenderPlanner.makePlan(
+            clips: [first, second],
+            transitions: [transition],
+            timelineFPS: 30,
+            minimumTimelineFrames: 70
+        )
+
+        XCTAssertEqual(plan.timelineFPS, 30)
+        XCTAssertEqual(plan.placements.map(\.lane), [0, 1])
+        XCTAssertEqual(
+            plan.placements.map(\.timelineStartFrame),
+            [0, 20]
+        )
+        XCTAssertEqual(plan.projection.totalFrames, 50)
+        XCTAssertEqual(plan.outputTotalFrames, 70)
+    }
+
+    func testSuppliedRenderPlanRejectsChangedTransitionInputs() async throws {
+        let first = mappedClip(
+            id: "stale_left",
+            sourceURL: URL(fileURLWithPath: "/tmp/stale-left.mov"),
+            displayName: "stale-left.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let second = mappedClip(
+            id: "stale_right",
+            sourceURL: URL(fileURLWithPath: "/tmp/stale-right.mov"),
+            displayName: "stale-right.mov",
+            order: 1,
+            timelineStartFrame: 30,
+            timelineEndFrame: 60,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let transition = NLEClipTransition(
+            leftClipID: first.id,
+            rightClipID: second.id,
+            durationFrames: 10
+        )
+        let stalePlan = NLEMultisourceTransitionRenderPlanner.makePlan(
+            clips: [first, second],
+            transitions: [transition],
+            timelineFPS: 30
+        )
+
+        do {
+            _ = try await NLEMultisourceCompositionBuilder.buildProduct(
+                clips: [first, second],
+                transitions: [transition.replacing(durationFrames: 12)],
+                assetForClip: { _ in
+                    XCTFail("A stale plan must fail before loading an asset.")
+                    return AVURLAsset(url: URL(fileURLWithPath: "/tmp/unreachable.mov"))
+                },
+                timelineFPS: 30,
+                renderPlan: stalePlan
+            )
+            XCTFail("Expected stale render-plan rejection.")
+        } catch let error as NLEMultisourceCompositionBuilder.BuildError {
+            XCTAssertEqual(error, .staleRenderPlan)
+        }
+    }
+
     func testDissolveVideoWeightsUseExactDiscreteFrameEndpoints() {
         for duration in [2, 4, 5, 10, 17] {
-            let first = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+            let first = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+                kind: .dissolve,
                 frameOffset: 0,
                 durationFrames: duration
             )
-            let last = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+            let last = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+                kind: .dissolve,
                 frameOffset: duration - 1,
                 durationFrames: duration
             )
@@ -21,19 +118,37 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
             XCTAssertEqual(last.right, 1, accuracy: 0.000_001)
         }
 
-        let oddMiddle = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+        let oddMiddle = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+            kind: .dissolve,
             frameOffset: 2,
             durationFrames: 5
         )
         XCTAssertEqual(oddMiddle.left, 0.5, accuracy: 0.000_001)
         XCTAssertEqual(oddMiddle.right, 0.5, accuracy: 0.000_001)
 
-        let legacySingleFrame = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+        let legacySingleFrame = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+            kind: .dissolve,
             frameOffset: 0,
             durationFrames: 1
         )
         XCTAssertEqual(legacySingleFrame.left, 0.5, accuracy: 0.000_001)
         XCTAssertEqual(legacySingleFrame.right, 0.5, accuracy: 0.000_001)
+
+        let unknown = NLEClipTransition.Kind(rawValue: "futureWipe")!
+        let beforeCut = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+            kind: unknown,
+            frameOffset: 4,
+            durationFrames: 10
+        )
+        let afterCut = NLEMultisourceCompositionBuilder.transitionVideoWeights(
+            kind: unknown,
+            frameOffset: 5,
+            durationFrames: 10
+        )
+        XCTAssertEqual(beforeCut.left, 1)
+        XCTAssertEqual(beforeCut.right, 0)
+        XCTAssertEqual(afterCut.left, 0)
+        XCTAssertEqual(afterCut.right, 1)
     }
 
     func testEqualPowerEnvelopeKeepsUnitPowerAcrossTheDissolve() {

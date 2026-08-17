@@ -493,6 +493,16 @@ final class ContentViewModel: ObservableObject {
             nleTimelineClipsRevision = nleTimelineClipsRevision == Int.max
                 ? 1
                 : nleTimelineClipsRevision + 1
+            let transitionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
+                clips: nleTimelineClips,
+                transitions: nleClipTransitions,
+                topologyRevision: nleTimelineClipsRevision,
+                transitionRevision: nleClipTransitionsRevision,
+                cached: nleClipTransitionProjectionSnapshot
+            )
+            var coordinator = nleClipTransitionCoordinator
+            coordinator.projectionSnapshot = transitionSnapshot
+            nleClipTransitionCoordinator = coordinator
             if nleClipTransitions.isEmpty {
                 // Keep the established hard-cut geometry and avoid allocating a
                 // transition projection on every reorder preview frame.
@@ -500,14 +510,11 @@ final class ContentViewModel: ObservableObject {
                     $0 = max($0, $1.timelineEndFrame)
                 }
             } else {
-                let transitionProjection = NLEClipTransitionEngineAdapter.projection(
-                    clips: nleTimelineClips,
-                    transitions: nleClipTransitions
-                )
+                let transitionProjection = transitionSnapshot.projection
                 nleTimelineTotalFramesCache = transitionProjection.totalFrames
-                if transitionProjection.acceptedTransitions != nleClipTransitions,
+                if transitionProjection.retainedTransitions != nleClipTransitions,
                    !isNLEClipReorderPreviewSessionActive {
-                    nleClipTransitions = transitionProjection.acceptedTransitions
+                    nleClipTransitions = transitionProjection.retainedTransitions
                 }
             }
             trackpadSegmentBoundaryIndexCache = nil
@@ -527,22 +534,27 @@ final class ContentViewModel: ObservableObject {
         didSet {
             guard nleClipTransitions != oldValue else { return }
             let acceptedPairs = Set(nleClipTransitions.map(\.pair))
-            nleClipTransitionSubtitleAdjustmentByPair =
-                nleClipTransitionSubtitleAdjustmentByPair.filter {
+            var coordinator = nleClipTransitionCoordinator
+            coordinator.subtitleAdjustmentByPair =
+                coordinator.subtitleAdjustmentByPair.filter {
                     acceptedPairs.contains($0.key)
                 }
-            nleClipTransitionsRevision = nleClipTransitionsRevision == Int.max
-                ? 1
-                : nleClipTransitionsRevision + 1
+            coordinator.advanceRevision()
+            let transitionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
+                clips: nleTimelineClips,
+                transitions: nleClipTransitions,
+                topologyRevision: nleTimelineClipsRevision,
+                transitionRevision: coordinator.revision,
+                cached: coordinator.projectionSnapshot
+            )
+            coordinator.projectionSnapshot = transitionSnapshot
+            nleClipTransitionCoordinator = coordinator
             if nleClipTransitions.isEmpty {
                 nleTimelineTotalFramesCache = nleTimelineClips.reduce(into: 0) {
                     $0 = max($0, $1.timelineEndFrame)
                 }
             } else {
-                nleTimelineTotalFramesCache = NLEClipTransitionEngineAdapter.projection(
-                    clips: nleTimelineClips,
-                    transitions: nleClipTransitions
-                ).totalFrames
+                nleTimelineTotalFramesCache = transitionSnapshot.projection.totalFrames
             }
             invalidateTimelineCache(
                 defersPlaybackSnapshotDuringActivePlayback: true,
@@ -551,9 +563,7 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
-    @Published var nleClipTransitionEditPresentation: ClipTransitionEditPresentation?
-    var nleClipTransitionResizePreviewTimelineCache: TimelineCache?
-    @Published var nleClipTransitionResizePreviewTransitions: [NLEClipTransition]?
+    @Published var nleClipTransitionCoordinator = NLEClipTransitionCoordinator()
     @Published var subtitleTimingPreviewTimelineCache: TimelineCache?
     var subtitleTimingEditPreviewDraft: SubtitleTimingEditPreviewDraft?
     @Published var unsupportedTransitionImportLocations: [Int] = []
@@ -1525,14 +1535,6 @@ final class ContentViewModel: ObservableObject {
     var subtitleSourceRevision = 0
     var waveformSpeechRangesRevision = 0
     var nleTimelineClipsRevision = 0
-    var nleClipTransitionsRevision = 0
-    var nleClipTransitionSubtitleAdjustmentByPair:
-        [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment] = [:]
-    var nleClipTransitionEditSession: ClipTransitionEditSession?
-    var nleClipTransitionResizeSession: ClipTransitionEditSession?
-    var nleClipTransitionResizePair: NLEClipTransitionPair?
-    var nleClipTransitionPreviewTransitions: [NLEClipTransition]?
-    var nleClipTransitionPreviewLoopRange: ClosedRange<TimeInterval>?
     var timelineCutBoundaryCandidatesRevision = 0
     var nleTimelineTotalFramesCache = 0
     var timelineCache: TimelineCache?
@@ -1717,10 +1719,6 @@ final class ContentViewModel: ObservableObject {
         self.silentVideoState = previewMode ? .preview : .empty
         self.nleTimelineClips = []
         self.nleClipTransitions = []
-        self.nleClipTransitionSubtitleAdjustmentByPair = [:]
-        self.nleClipTransitionEditPresentation = nil
-        self.nleClipTransitionResizePreviewTimelineCache = nil
-        self.nleClipTransitionResizePreviewTransitions = nil
         self.subtitleTimingPreviewTimelineCache = nil
         self.subtitleTimingEditPreviewDraft = nil
         self.selectedNLEClipID = nil

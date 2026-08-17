@@ -75,6 +75,39 @@ struct NLEClipTransitionTests {
         #expect(projection.totalFrames == 22)
     }
 
+    @Test func corruptRecordsCannotDistortUpsertBudgetAndAreDropped() {
+        let clips = [clip("a", order: 0, start: 0, length: 20),
+                     clip("b", order: 1, start: 20, length: 20),
+                     clip("c", order: 2, start: 40, length: 20)]
+        let nonAdjacent = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "c",
+            durationFrames: 19
+        )
+        let negative = NLEClipTransition(
+            leftClipID: "b",
+            rightClipID: "c",
+            durationFrames: -10
+        )
+        let request = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "b",
+            durationFrames: 20
+        )
+
+        let mutation = NLEClipTransitionPlanner.upserting(
+            request,
+            for: request.pair,
+            in: [nonAdjacent, negative],
+            clips: clips
+        )
+
+        #expect(mutation.maximumDurationFrames == 20)
+        #expect(mutation.appliedTransition == request)
+        #expect(mutation.transitions == [request])
+        #expect(!mutation.wasClamped)
+    }
+
     @Test func reorderingInvalidatesSeparatedAndReversedPairs() {
         let ab = NLEClipTransition(leftClipID: "a", rightClipID: "b", durationFrames: 3)
         let bc = NLEClipTransition(leftClipID: "b", rightClipID: "c", durationFrames: 3)
@@ -128,6 +161,92 @@ struct NLEClipTransitionTests {
         #expect(try JSONDecoder().decode(NLEClipTransition.self, from: data) == transition)
     }
 
+    @Test func unknownEffectAndAudioIdentitiesSurviveJSONRoundTrip() throws {
+        let data = try #require(
+            #"{"leftClipID":"left","rightClipID":"right","kind":"futureWipe","audioMode":"futureCurve","durationFrames":23}"#
+                .data(using: .utf8)
+        )
+
+        let decoded = try JSONDecoder().decode(NLEClipTransition.self, from: data)
+
+        #expect(decoded.kind.rawValue == "futureWipe")
+        #expect(!decoded.kind.isKnown)
+        #expect(decoded.audioMode.rawValue == "futureCurve")
+        #expect(!decoded.audioMode.isKnown)
+        #expect(NLEClipTransition.Kind.allCases == [.dissolve])
+        #expect(NLEClipTransition.AudioMode.allCases == [.none, .equalPower])
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let fields = try JSONSerialization.jsonObject(with: encoded)
+            as? [String: Any]
+        #expect(fields?["kind"] as? String == "futureWipe")
+        #expect(fields?["audioMode"] as? String == "futureCurve")
+        #expect(fields?["durationFrames"] as? Int == 23)
+    }
+
+    @Test func unknownEffectIsRetainedAsHardCutInTimelineOrder() throws {
+        let clips = [clip("a", order: 0, start: 0, length: 20),
+                     clip("b", order: 1, start: 20, length: 20),
+                     clip("c", order: 2, start: 40, length: 20)]
+        let unknownKind = try #require(
+            NLEClipTransition.Kind(rawValue: "futureWipe")
+        )
+        let unknown = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "b",
+            kind: unknownKind,
+            durationFrames: 8
+        )
+        let dissolve = NLEClipTransition(
+            leftClipID: "b",
+            rightClipID: "c",
+            durationFrames: 4
+        )
+
+        let projection = NLEClipTransitionPlanner.project(
+            clips: clips,
+            transitions: [unknown, dissolve]
+        )
+
+        #expect(projection.acceptedTransitions == [dissolve])
+        #expect(projection.unsupportedTransitions == [unknown])
+        #expect(projection.retainedTransitions == [unknown, dissolve])
+        #expect(projection.overlaps.map(\.transition) == [dissolve])
+        #expect(projection.clips.map(\.timelineStartFrame) == [0, 20, 36])
+        #expect(projection.totalFrames == 56)
+    }
+
+    @Test func upsertPreservesUnrelatedUnknownEffect() throws {
+        let clips = [clip("a", order: 0, start: 0, length: 20),
+                     clip("b", order: 1, start: 20, length: 20),
+                     clip("c", order: 2, start: 40, length: 20)]
+        let unknownKind = try #require(
+            NLEClipTransition.Kind(rawValue: "futureWipe")
+        )
+        let unknown = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "b",
+            kind: unknownKind,
+            durationFrames: 8
+        )
+        let request = NLEClipTransition(
+            leftClipID: "b",
+            rightClipID: "c",
+            durationFrames: 10
+        )
+
+        let mutation = NLEClipTransitionPlanner.upserting(
+            request,
+            for: request.pair,
+            in: [unknown],
+            clips: clips
+        )
+
+        #expect(mutation.maximumDurationFrames == 20)
+        #expect(mutation.transitions == [unknown, request])
+        #expect(mutation.appliedTransition == request)
+    }
+
     @Test func duplicateStableClipIDsFailClosedWithoutTrapping() {
         let clips = [
             clip("duplicate", order: 0, start: 0, length: 10),
@@ -152,6 +271,7 @@ struct NLEClipTransitionTests {
 
         #expect(projection.totalFrames == 30)
         #expect(projection.acceptedTransitions.isEmpty)
+        #expect(projection.retainedTransitions.isEmpty)
         #expect(projection.rejectedTransitions == [transition])
         #expect(mutation.maximumDurationFrames == 0)
         #expect(mutation.appliedTransition == nil)

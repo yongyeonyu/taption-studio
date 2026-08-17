@@ -143,18 +143,29 @@ A net-new feature is not ready to merge until:
 ## Clip transition boundary
 
 - `TaptionCoreEngine/NLE/NLEClipTransition.swift` owns the public ordered clip
-  pair, exact frame duration, dissolve/audio mode, adjacent-transition budget,
-  overlap projection and deterministic frame rounding. It is UI-free and does
-  not mutate a project.
-- `UI/Release/Features/ClipTransition/ClipTransitionEditor.swift` owns the popup
-  presentation/session value types and popup view. The current compatibility
-  seam stores the transient session and preview/resize state in
-  `ContentViewModel.swift`, with the `begin -> preview -> apply/cancel`
-  lifecycle in `ContentViewModel+NLEClipTransition.swift`; `ARCH-001` tracks
-  extracting that lifecycle into a feature-owned coordinator. Draft duration,
-  effect and audio choice publish synchronously at the edit point while
-  playback remains paused and the preview-loop range remains empty. The
-  document, Undo and save state change once on Apply.
+  pair, exact frame duration, open raw-value effect/audio identities,
+  adjacent-transition budget, overlap projection and deterministic frame
+  rounding. Known values remain source-compatible (`.dissolve`, `.none`,
+  `.equalPower`). Unknown nonempty identities must decode and round-trip, but
+  project as a hard cut with no audio effect until the app catalog supports
+  them. It is UI-free and does not mutate a project.
+- `Core/Engine/NLE/NLEClipTransitionEffectCatalog.swift` owns the app-side
+  effect definition for every public transition kind: video blend strategy,
+  timeline mask and standard FCPXML import/export identity. The package planner
+  remains effect-independent, while renderers and interchange code must
+  dispatch through this catalog rather than assuming every overlap is a
+  dissolve. Adding a future public kind is incomplete until the exhaustive
+  catalog mapping, editor label, renderer strategy, interchange mapping and
+  focused tests all compile and pass.
+- `UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift` owns
+  transition revision, projection snapshot, subtitle-adjustment state and every
+  draft/session/preview/resize lifetime. `ClipTransitionEditor.swift` owns the
+  popup presentation values and view. `ContentViewModel` is only the main-actor
+  bridge: draft duration, effect and audio choice publish synchronously at the
+  edit point while playback remains paused and the preview-loop range remains
+  empty; document, Undo and save state change once on Apply. Async media
+  availability may publish only while both the session ID and topology revision
+  still match.
 - `EditorCanvasView.swift` owns mutually exclusive clip/transition selection.
   `NLEClipStripView.swift` and `WaveformPanelView.swift` project an accepted
   overlap as a dimmed independent dissolve segment whose upper and lower lanes
@@ -167,17 +178,26 @@ A net-new feature is not ready to merge until:
   during a property draft and commits document, Undo and save state once on
   Apply.
 - `Core/Engine/NLE/NLEClipTransitionEngineAdapter.swift` derives ephemeral
-  start/edit/end snap candidates from the immutable projection. They are
+  start/edit/end snap candidates from an immutable projection. They are
   deduplicated with hard cuts taking tie priority, refresh whenever a transition
-  changes and never become cut handles or persisted cut metadata. Its subtitle
-  remap preserves cue count, UUID, text and metadata. Add and property resize
-  use the same frame-native paired-boundary operation as the `I` command so the
-  adjacent subtitle seam equals the newly projected dissolve center. Internal
-  canonical timing snapshots are backward compatible and active transitions
-  are replayed in timeline order, making multi-transition deletion order
-  independent and restoring exact signed frame boundaries when all are removed.
-- `NLEMultisourceCompositionBuilder.swift` owns the alternating A/B video-track
-  plan, discrete endpoint opacity (`i / (N - 1)`, with imported one-frame
+  changes and never become cut handles or persisted cut metadata.
+  `NLEClipTransitionProjectionSnapshot` caches exactly one projection for a
+  topology revision, transition revision and input fingerprint; clip, subtitle,
+  waveform, ruler, playhead, preview and export consumers must share it, and a
+  changed input invalidates it synchronously.
+- `Core/Engine/NLE/NLEClipTransitionSubtitleProjector.swift` owns the pure
+  canonical subtitle restore/reprojection operation. It preserves cue count,
+  UUID, text and metadata. Add and property resize use the same frame-native
+  paired-boundary operation as the `I` command so the adjacent subtitle seam
+  equals the newly projected dissolve center. Canonical timing snapshots remain
+  backward compatible and active transitions replay in timeline order, making
+  multi-transition deletion order independent and restoring exact signed frame
+  boundaries when all are removed.
+- `Core/Release/Media/NLEMultisourceTransitionRenderPlan.swift` owns the
+  immutable UI-free A/B placement, projection and output-duration plan.
+  `NLEMultisourceCompositionBuilder.swift` materializes that plan through the
+  catalog-selected video and audio strategy. The current dissolve uses
+  discrete endpoint opacity (`i / (N - 1)`, with imported one-frame
   transitions at 50/50) and optional equal-power audio mix used by both playback
   and export. It also stretches one hidden terminal source frame so a subtitle
   tail can extend the asset while a layer-free instruction and absent audio
@@ -189,23 +209,26 @@ A net-new feature is not ready to merge until:
   is flattened at the current canvas/export settings while subtitles remain a
   separate editable track in the external package.
 - `TaptionFCPXMLProjectWriter.swift` owns the optional managed-project sidecar
-  records and standard FCPXML transition interchange. Missing transition data
-  decodes as an empty list. Unsupported imported effects remain hard cuts and
-  are reported at the presentation boundary.
-- `ContentViewModel+NLEClipTransition.swift` currently coordinates the transient
-  session while composing clip, subtitle and media snapshots, applying one
-  explicit result transaction and routing rebuilds. It does not own transition
-  math or persistence schema; after `ARCH-001`, it must retain only composition
-  and result application.
+  records. `Core/Release/Export/NLEClipTransitionFCPXMLCodec.swift` owns stable
+  transition resource allocation, exact known-effect import matching, export
+  emission and unsupported fallback. `FinalCutProjectExport` and
+  `FinalCutProjectImport` consume the codec rather than hard-coding dissolve
+  names. Missing transition data decodes as an empty list. Unsupported imported
+  effects remain hard cuts and are reported at the presentation boundary.
+- `ContentViewModel+NLEClipTransition.swift` composes feature-owned snapshots,
+  routes paused rebuilds and applies one explicit result transaction. It does
+  not own transition math, draft state, render planning, codec registration or
+  persistence schema.
 - A transition belongs to one ordered adjacent clip pair. Reorder separation
   or reversal removes it only in the final confirmed transaction. Trimming
   revalidates the affected transition without freeze frames or implicit source
   extension. Clip slicing is unavailable inside the half-open overlap and
   available again at its end frame; erasing there removes the transition first.
   Source FPS and frame truth remain exact.
-- Focused proof starts with `NLEClipTransitionTests`, composition-builder and
-  project round-trip tests, ContentViewModel transaction tests, FCPXML
-  import/export tests, then physical preview, trim and reorder verification.
+- Focused proof starts with `NLEClipTransitionTests`, public/binary API contract
+  tests, effect-catalog, projection-snapshot, composition-builder and project
+  round-trip tests, ContentViewModel transaction tests, FCPXML import/export
+  tests, then physical preview, trim and reorder verification.
 
 ## Signed subtitle-time editing boundary
 

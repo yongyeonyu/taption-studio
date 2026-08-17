@@ -150,6 +150,7 @@ struct TimelinePresentationContext {
     /// Video clip manifest for the NLE timeline strip.
     let nleTimelineClips: [AISSProjectMappedClip]
     var nleClipTransitions: [NLEClipTransition] = []
+    var nleClipTransitionProjection: NLEClipTransitionProjection? = nil
     let selectedNLEClipTransitionPair: NLEClipTransitionPair?
 
     /// Transient thumbnail-order mode. The feature coordinator owns this value;

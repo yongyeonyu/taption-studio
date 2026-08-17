@@ -129,6 +129,31 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitionEditPresentation == nil)
     }
 
+    @Test func replacingTimelineRetainsUnknownFutureTransitionAsHardCut() throws {
+        let unknownKind = try #require(
+            NLEClipTransition.Kind(rawValue: "futureWipe")
+        )
+        let unknown = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            kind: unknownKind,
+            durationFrames: 500
+        )
+        let model = ContentViewModel(previewMode: true)
+
+        model.replaceNLETimeline(
+            with: transitionClips,
+            selectedClipID: "left",
+            primaryFPS: 30,
+            transitions: [unknown]
+        )
+
+        #expect(model.nleClipTransitions == [unknown])
+        #expect(model.nleTimelineTotalFrames == 120)
+        #expect(model.nleClipTransitionProjectionSnapshot?
+            .projection.unsupportedTransitions == [unknown])
+    }
+
     @Test func popupDraftPausesAtTheEditPointWithoutCreatingALoop() throws {
         let model = ContentViewModel(previewMode: true)
         model.nleTimelinePrimaryFPS = 30

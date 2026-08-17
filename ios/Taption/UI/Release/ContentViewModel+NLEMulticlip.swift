@@ -16,7 +16,7 @@ extension ContentViewModel {
         nleClipTransitions = NLEClipTransitionEngineAdapter.projection(
             clips: clips,
             transitions: transitions
-        ).acceptedTransitions
+        ).retainedTransitions
         selectedNLEClipID = selectedClipID.flatMap { id in
             clips.contains { $0.id == id } ? id : nil
         } ?? clips.first?.id
