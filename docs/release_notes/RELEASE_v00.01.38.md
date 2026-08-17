@@ -33,8 +33,10 @@
   tests execute `8/8` with zero failures.
 - Version agreement, localization, documentation, diff validation, and the
   serialized arm64 simulator build pass for this cut.
-- The connected-iPad Release build, signing, install, launch, and installed
-  version/source readback are pending.
+- The signed Release candidate builds, installs, and launches on the connected
+  12.9-inch iPad Pro running iPadOS 26.6. Installed-app readback reports
+  `00.01.38 (139)` and the built provenance embeds candidate source
+  `cf0b8c8d1aadbf4f05057e18c5cef232e82f17f3`.
 - Direct owner-finger verification of subtitle placement, transition resize,
   clip merge, and clip-reorder entry remains a separate physical observation.
 - TestFlight and App Store distribution are not requested for this candidate.
