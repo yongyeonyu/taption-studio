@@ -1,5 +1,6 @@
 import CoreGraphics
 import SwiftUI
+import TaptionCoreEngine
 import UIKit
 
 nonisolated enum EditorTimelineSurfaceRoute: Equatable, Sendable {
@@ -38,6 +39,14 @@ nonisolated enum EditorTimelineSurfaceRoute: Equatable, Sendable {
 }
 
 extension EditorCanvasView {
+    var timelineMagneticCutBoundaryCandidates: TimelineCutBoundaryCandidateStore {
+        NLEClipTransitionSnapCandidateProjection.store(
+            base: timelineCutBoundaryCandidates,
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+    }
+
     func timelinePresentationContext(
         editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
@@ -149,7 +158,7 @@ extension EditorCanvasView {
             sliceEditTarget: timelineSliceEditTarget,
             voiceScriptState: voiceScriptState,
             speechRanges: waveformSpeechRanges,
-            cutBoundaryCandidates: timelineCutBoundaryCandidates,
+            cutBoundaryCandidates: timelineMagneticCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
             clipReorderModePresentation: clipReorderModePresentation,

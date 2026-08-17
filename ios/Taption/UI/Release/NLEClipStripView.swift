@@ -162,28 +162,14 @@ nonisolated enum NLEClipTrimArrowHitTestingPolicy {
             max(0, bounds.height),
             BoundaryHandleInteractionTuning.arrowVisibleHeight
         )
-        var rect = CGRect(
+        let rect = CGRect(
             x: bounds.midX + arrowVisualOffsetX - width / 2,
             y: bounds.midY - height / 2,
             width: width,
             height: height
         )
-        if protectsSharedTransitionBoundary, let edge {
-            let protectedInset = NLEClipTransitionBoundaryHitTestingPolicy
-                .protectedTrimInset
-            switch edge {
-            case .leading:
-                rect.size.width = max(
-                    0,
-                    min(rect.maxX, bounds.maxX - protectedInset) - rect.minX
-                )
-            case .trailing:
-                let protectedMinX = bounds.minX + protectedInset
-                let maxX = rect.maxX
-                rect.origin.x = max(rect.minX, protectedMinX)
-                rect.size.width = max(0, maxX - rect.minX)
-            }
-        }
+        _ = edge
+        _ = protectsSharedTransitionBoundary
         return rect.intersection(bounds)
     }
 }
@@ -206,17 +192,43 @@ private struct NLEClipTrimVisibleArrowHitShape: Shape {
 }
 
 nonisolated enum NLEClipTransitionBoundaryHitTestingPolicy {
-    static let visualSize: CGFloat = 14
-    static let protectedTrimInset: CGFloat = visualSize / 2 + 1
+    static let visualSize: CGFloat = 21
 
-    static func hitRect(in bounds: CGRect) -> CGRect {
-        bounds
+    static func hitRect(
+        in bounds: CGRect,
+        protectingTrimEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge? = nil
+    ) -> CGRect {
+        switch protectingTrimEdge {
+        case .leading:
+            return CGRect(
+                x: bounds.midX,
+                y: bounds.minY,
+                width: bounds.width / 2,
+                height: bounds.height
+            )
+        case .trailing:
+            return CGRect(
+                x: bounds.minX,
+                y: bounds.minY,
+                width: bounds.width / 2,
+                height: bounds.height
+            )
+        case nil:
+            return bounds
+        }
     }
 }
 
 private struct NLEClipTransitionBoundaryHitShape: Shape {
+    let protectingTrimEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
+
     func path(in rect: CGRect) -> Path {
-        Path(NLEClipTransitionBoundaryHitTestingPolicy.hitRect(in: rect))
+        Path(
+            NLEClipTransitionBoundaryHitTestingPolicy.hitRect(
+                in: rect,
+                protectingTrimEdge: protectingTrimEdge
+            )
+        )
     }
 }
 
@@ -320,6 +332,7 @@ struct NLEClipStripView: View {
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
     var onSelectClipTransition: (NLEClipTransitionPair, Int) -> Void = { _, _ in }
+    var onRequestNewClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var resolveClipTransitionMaximumDuration: (NLEClipTransitionPair) -> Int = { _ in 0 }
     var onResizeClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
     let onAdjustClip: (
@@ -475,11 +488,15 @@ struct NLEClipStripView: View {
                 leftClipID: left.id,
                 rightClipID: right.id
             )
-            return NLEClipSharedTransitionBoundary(
+            let boundary = NLEClipSharedTransitionBoundary(
                 pair: pair,
                 seamFrame: right.timelineStartFrame,
                 transition: transitionByPair[pair]
             )
+            // Applied transitions own their full overlap surface and 21pt
+            // center handle. Only an empty hard-cut boundary gets a separate
+            // 44pt add target.
+            return boundary.transition == nil ? boundary : nil
         }
     }
 
@@ -536,15 +553,26 @@ struct NLEClipStripView: View {
         let isSelected = selectedTransitionPair == segment.pair
         return ZStack {
             Rectangle()
-                .fill(editorInterfaceSettings.palette.panelBackground)
-            Rectangle()
-                .fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.30))
-            NLEClipTransitionBowtieShape()
-                .fill(editorInterfaceSettings.palette.accentPrimary)
-                .frame(width: 14, height: 14)
+                .fill(Color.black.opacity(0.50))
+            ZStack {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.panelBackground)
+                Rectangle()
+                    .stroke(
+                        editorInterfaceSettings.palette.primaryText,
+                        lineWidth: 1
+                    )
+                NLEClipTransitionBowtieShape()
+                    .fill(editorInterfaceSettings.palette.accentPrimary)
+                    .padding(3)
+            }
+                .frame(
+                    width: NLEClipTransitionBoundaryHitTestingPolicy.visualSize,
+                    height: NLEClipTransitionBoundaryHitTestingPolicy.visualSize
+                )
                 .position(
                     x: max(0, min(width, contentX(forFrame: segment.overlap.editPointFrame) - startX)),
-                    y: Self.height - NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                    y: Self.height / 2
                 )
             if isSelected {
                 Rectangle()
@@ -675,28 +703,29 @@ struct NLEClipStripView: View {
     ) -> some View {
         Button {
             onSelectClipTransition(boundary.pair, boundary.seamFrame)
+            onRequestNewClipTransition(boundary.pair)
         } label: {
-            Group {
-                if boundary.transition != nil {
-                    NLEClipTransitionBowtieShape()
-                        .fill(editorInterfaceSettings.palette.accentPrimary)
-                } else {
+            Rectangle()
+                .fill(Color.clear)
+                .overlay(
                     Rectangle()
-                        .fill(Color.clear)
-                        .overlay(
-                            Rectangle()
-                                .stroke(
-                                    editorInterfaceSettings.palette.primaryText,
-                                    lineWidth: 1.5
-                                )
+                        .stroke(
+                            editorInterfaceSettings.palette.primaryText,
+                            lineWidth: 1.5
                         )
-                }
-            }
-            .frame(width: 14, height: 14)
+                )
+            .frame(
+                width: NLEClipTransitionBoundaryHitTestingPolicy.visualSize,
+                height: NLEClipTransitionBoundaryHitTestingPolicy.visualSize
+            )
             .frame(width: 44, height: 44)
-            // The glyph stays 14pt while the boundary remains a full 44pt
+            // The glyph stays 21pt while the boundary remains a full 44pt
             // tap-only target.
-            .contentShape(NLEClipTransitionBoundaryHitShape())
+            .contentShape(
+                NLEClipTransitionBoundaryHitShape(
+                    protectingTrimEdge: protectedTrimEdge(for: boundary)
+                )
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -704,19 +733,30 @@ struct NLEClipStripView: View {
         )
         .accessibilityValue(
             appUILocalization.text(
-                boundary.transition == nil
-                    ? AppUIStrings.clipTransitionNoneTitle
-                    : AppUIStrings.clipTransitionDissolveTitle
+                AppUIStrings.clipTransitionNoneTitle
             )
         )
         .accessibilityIdentifier("button.nle_clip.transition.\(boundary.id)")
         .position(
             x: contentX(forFrame: boundary.seamFrame),
-            // The 14pt visual is bottom-aligned to the 34pt clip bar while its
+            // The 21pt visual is bottom-aligned to the 34pt clip bar while its
             // surrounding tap surface remains the full accessible 44pt.
             y: Self.height - NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
         )
         .zIndex(8)
+    }
+
+    private func protectedTrimEdge(
+        for boundary: NLEClipSharedTransitionBoundary
+    ) -> NLEMulticlipTimelinePlanner.ClipAdjustmentEdge? {
+        guard !isPlaying, NLEClipTrimHandlesVisualPolicy.isEnabled else { return nil }
+        if blocks.first(where: { $0.id == boundary.pair.leftClipID })?.isSelected == true {
+            return .trailing
+        }
+        if blocks.first(where: { $0.id == boundary.pair.rightClipID })?.isSelected == true {
+            return .leading
+        }
+        return nil
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {

@@ -8,15 +8,16 @@ nonisolated enum SubtitleTimeEditing {
         for time: TimeInterval,
         includesCentiseconds: Bool = true
     ) -> String {
-        let clamped = max(0, time.isFinite ? time : 0)
-        let totalCentiseconds = max(0, Int((clamped * 100).rounded()))
+        let resolved = time.isFinite ? time : 0
+        let sign = resolved < 0 ? "-" : ""
+        let totalCentiseconds = max(0, Int((abs(resolved) * 100).rounded()))
         let components = components(fromCentiseconds: totalCentiseconds)
         let totalMinutes = components.minutes
         let secondsWithinMinute = components.seconds
         guard includesCentiseconds else {
-            return String(format: "%02d:%02d", totalMinutes, secondsWithinMinute)
+            return sign + String(format: "%02d:%02d", totalMinutes, secondsWithinMinute)
         }
-        return String(format: "%02d:%02d.%02d", totalMinutes, secondsWithinMinute, components.centiseconds)
+        return sign + String(format: "%02d:%02d.%02d", totalMinutes, secondsWithinMinute, components.centiseconds)
     }
 
     static func split(_ time: TimeInterval) -> TimeComponents {
@@ -57,7 +58,7 @@ nonisolated enum SubtitleTimeEditing {
     }
 
     static func frameInputString(_ frame: Int) -> String {
-        "\(frameInputPrefix)\(max(0, frame))"
+        "\(frameInputPrefix)\(frame)"
     }
 
     static func parse(_ rawValue: String, fps: Double? = nil) -> TimeInterval? {
@@ -65,14 +66,15 @@ nonisolated enum SubtitleTimeEditing {
         guard !trimmed.isEmpty else { return nil }
         if trimmed.lowercased().hasPrefix(frameInputPrefix) {
             guard let fps,
-                  let frame = Int(trimmed.dropFirst(frameInputPrefix.count)),
-                  frame >= 0 else {
+                  let frame = Int(trimmed.dropFirst(frameInputPrefix.count)) else {
                 return nil
             }
-            return FrameClockSync.time(for: frame, fps: fps)
+            return signedTime(for: frame, fps: fps)
         }
 
-        let normalized = trimmed.replacingOccurrences(of: ",", with: ".")
+        let isNegative = trimmed.hasPrefix("-")
+        let unsigned = isNegative ? String(trimmed.dropFirst()) : trimmed
+        let normalized = unsigned.replacingOccurrences(of: ",", with: ".")
         let components = normalized.split(separator: ":").map(String.init)
         guard components.count == 2 || components.count == 3 else { return nil }
 
@@ -81,14 +83,33 @@ nonisolated enum SubtitleTimeEditing {
 
         if components.count == 2 {
             guard let minutes = Double(components[0]) else { return nil }
-            return max(0, minutes * 60 + seconds)
+            let value = minutes * 60 + seconds
+            return isNegative ? -value : value
         }
 
         guard let hours = Double(components[0]),
               let minutes = Double(components[1]) else {
             return nil
         }
-        return max(0, hours * 3600 + minutes * 60 + seconds)
+        let value = hours * 3600 + minutes * 60 + seconds
+        return isNegative ? -value : value
+    }
+
+    static func signedFrame(
+        for time: TimeInterval,
+        fps: Double,
+        mode: FrameRoundingMode = .nearest
+    ) -> Int {
+        guard time.isFinite else { return 0 }
+        return time < 0
+            ? -FrameClockSync.frame(for: -time, fps: fps, mode: mode)
+            : FrameClockSync.frame(for: time, fps: fps, mode: mode)
+    }
+
+    static func signedTime(for frame: Int, fps: Double) -> TimeInterval {
+        frame < 0
+            ? -FrameClockSync.time(for: -frame, fps: fps)
+            : FrameClockSync.time(for: frame, fps: fps)
     }
 
     private static func totalCentiseconds(for minutes: Int, seconds: Int, centiseconds: Int) -> Int {
@@ -102,4 +123,9 @@ nonisolated enum SubtitleTimeEditing {
         let centiseconds = clamped % 100
         return (minutes: minutes, seconds: seconds, centiseconds: centiseconds)
     }
+}
+
+nonisolated enum SubtitleTimeEditedEdge: String, Equatable, Sendable {
+    case start
+    case end
 }

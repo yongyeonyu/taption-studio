@@ -72,6 +72,8 @@ struct ClipTransitionEditorView: View {
             Color.black.opacity(0.48)
                 .ignoresSafeArea()
                 .allowsHitTesting(true)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onCancel)
 
             VStack(alignment: .leading, spacing: 16) {
                 Text(appUILocalization.text(AppUIStrings.clipTransitionEditorTitle))
@@ -123,6 +125,10 @@ struct ClipTransitionEditorView: View {
             )
             .shadow(color: Color.black.opacity(0.45), radius: 24, y: 10)
             .padding(24)
+            .contentShape(Rectangle())
+            // Consume otherwise-empty card taps so only the surrounding scrim
+            // follows the cancel path.
+            .onTapGesture {}
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.clip_transition.editor")

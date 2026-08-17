@@ -4,7 +4,7 @@ import Testing
 @testable import Taption
 
 struct NLEClipTransitionSubtitleRemappingTests {
-    @Test func transitionRipplesFollowingCueAndSplitsCrossingCueWithoutDuplicateDisplay() throws {
+    @Test func transitionPreservesCueCountIdentityMetadataAndDuration() throws {
         let pair = NLEClipTransitionPair(leftClipID: "left", rightClipID: "right")
         let clips = [clip("left", order: 0, start: 0), clip("right", order: 1, start: 30)]
         let before = NLEClipTransitionPlanner.project(clips: clips, transitions: [])
@@ -43,18 +43,21 @@ struct NLEClipTransitionSubtitleRemappingTests {
             fps: 30
         )
 
-        #expect(result.count == 3)
-        #expect(result.map { frame($0.start)..<frame($0.end) } == [10..<25, 25..<30, 30..<40])
+        #expect(result.count == 2)
+        #expect(result.map { frame($0.start)..<frame($0.end) } == [0..<30, 30..<40])
         #expect(result[0].id == crossingID)
-        #expect(result[1].id != crossingID)
-        #expect(result[0].text == result[1].text)
-        #expect(result[0].speaker == result[1].speaker)
-        #expect(result[0].speakerLineAssignments == result[1].speakerLineAssignments)
-        #expect(result[0].source == result[1].source)
-        #expect(result[0].end == result[1].start)
+        #expect(result[1].id == following.id)
+        #expect(result[0].index == crossing.index)
+        #expect(result[1].index == following.index)
+        #expect(result[0].text == crossing.text)
+        #expect(result[0].speaker == crossing.speaker)
+        #expect(result[0].speakerLineAssignments == crossing.speakerLineAssignments)
+        #expect(result[0].source == crossing.source)
+        #expect(frame(result[0].end) - frame(result[0].start) == 30)
+        #expect(frame(result[1].end) - frame(result[1].start) == 10)
     }
 
-    @Test func removingTransitionKeepsPreviouslySplitCueAsTwoAdjacentSegments() {
+    @Test func applyingThenRemovingTransitionRestoresExactSubtitles() {
         let pair = NLEClipTransitionPair(leftClipID: "left", rightClipID: "right")
         let clips = [clip("left", order: 0, start: 0), clip("right", order: 1, start: 30)]
         let transition = NLEClipTransition(
@@ -62,26 +65,31 @@ struct NLEClipTransitionSubtitleRemappingTests {
             rightClipID: pair.rightClipID,
             durationFrames: 10
         )
-        let before = NLEClipTransitionPlanner.project(clips: clips, transitions: [transition])
-        let after = NLEClipTransitionPlanner.project(clips: clips, transitions: [])
-        let split = [
-            SubtitleSegment(index: 1, start: time(10), end: time(25), text: "same cue"),
-            SubtitleSegment(index: 2, start: time(25), end: time(30), text: "same cue")
+        let withoutTransition = NLEClipTransitionPlanner.project(clips: clips, transitions: [])
+        let withTransition = NLEClipTransitionPlanner.project(clips: clips, transitions: [transition])
+        let original = [
+            SubtitleSegment(index: 4, start: time(10), end: time(40), text: "same cue"),
+            SubtitleSegment(index: 8, start: time(40), end: time(50), text: "following")
         ]
 
-        let result = NLEClipTransitionSubtitleRemapping.remap(
-            split,
+        let applied = NLEClipTransitionSubtitleRemapping.remap(
+            original,
             pair: pair,
-            before: before,
-            after: after,
+            before: withoutTransition,
+            after: withTransition,
+            fps: 30
+        )
+        let restored = NLEClipTransitionSubtitleRemapping.remap(
+            applied,
+            pair: pair,
+            before: withTransition,
+            after: withoutTransition,
             fps: 30
         )
 
-        #expect(result.count == 2)
-        #expect(result.map { frame($0.start)..<frame($0.end) } == [10..<35, 35..<40])
-        #expect(result[0].end == result[1].start)
-        #expect(result[0].id == split[0].id)
-        #expect(result[1].id == split[1].id)
+        #expect(restored == original)
+        #expect(restored.map(\.id) == original.map(\.id))
+        #expect(restored.map(\.index) == [4, 8])
     }
 
     @Test func transitionRipplePreservesSilenceSegmentIdentityWithoutSplittingIt() {
@@ -117,7 +125,7 @@ struct NLEClipTransitionSubtitleRemappingTests {
         #expect(result.count == 1)
         #expect(result[0].id == silenceID)
         #expect(result[0].isGap)
-        #expect(frame(result[0].start)..<frame(result[0].end) == 10..<30)
+        #expect(frame(result[0].start)..<frame(result[0].end) == 0..<30)
     }
 
     private func clip(_ id: String, order: Int, start: Int) -> NLETimelineClip {

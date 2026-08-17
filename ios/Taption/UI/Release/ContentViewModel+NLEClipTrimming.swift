@@ -938,7 +938,7 @@ extension ContentViewModel {
             totalFrames: totalFrames,
             playheadFrame: max(0, videoState.currentFrame),
             speechRanges: waveformSpeechRanges,
-            cutCandidates: timelineCutBoundaryCandidates
+            cutCandidates: timelineMagneticCutBoundaryCandidates()
         )
         let result = SubtitleBoundarySnapping.snapResult(
             requestedFrame: requestedBoundaryFrame,
@@ -994,7 +994,7 @@ extension ContentViewModel {
             totalFrames: totalFrames,
             playheadFrame: nil,
             speechRanges: waveformSpeechRanges,
-            cutCandidates: timelineCutBoundaryCandidates
+            cutCandidates: timelineMagneticCutBoundaryCandidates()
         )
     }
 

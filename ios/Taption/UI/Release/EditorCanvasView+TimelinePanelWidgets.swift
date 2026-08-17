@@ -91,7 +91,7 @@ extension EditorCanvasView {
                     totalFrames: timelineTotalFrames,
                     excluding: UUID(),
                     speechRanges: waveformSpeechRanges,
-                    cutCandidates: timelineCutBoundaryCandidates
+                    cutCandidates: timelineMagneticCutBoundaryCandidates
                 )
             },
             markerSnappingEnabled: editorInterfaceSettings.enableMagnetSnapping,
@@ -111,6 +111,9 @@ extension EditorCanvasView {
                 selectedNLEClipTransitionPair = pair
                 activateClipSliceEditTarget(source: "nle_clip_transition")
                 scrubGlobalCanvasTimelineNavigation(toFrame: frame, finished: true)
+            },
+            onRequestNewNLEClipTransition: { pair in
+                onEditNLEClipTransition(pair)
             },
             onResizeNLEClipTransition: onResizeNLEClipTransition,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,

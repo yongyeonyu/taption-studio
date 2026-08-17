@@ -73,6 +73,22 @@ struct NLEClipReorderModePolicyTests {
         )
     }
 
+    @Test func malformedStableIDPermutationFailsClosed() {
+        let malformed = NLEClipReorderModeSnapshot(
+            sourceClipIDs: ["a", "b", "c"],
+            orderedClipIDs: ["a", "b", "b"],
+            revision: 0
+        )
+        #expect(
+            NLEClipReorderModePolicy.moving(
+                clipID: "b",
+                to: 0,
+                expectedRevision: 0,
+                in: malformed
+            ) == .failure(.invalidPermutation)
+        )
+    }
+
     @Test func cancelRestoresSourceOrder() throws {
         let source = try NLEClipReorderModePolicy.begin(clipIDs: ["a", "b", "c"]).get()
         let moved = try NLEClipReorderModePolicy.moving(

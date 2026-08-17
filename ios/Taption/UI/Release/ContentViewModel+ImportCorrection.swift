@@ -86,11 +86,12 @@ extension ContentViewModel {
     func exactSubtitleAlignmentCutFrames(
         additionalFrames: Set<Int> = []
     ) -> Set<Int> {
-        let clipFrames = nleTimelineClips
+        let canonicalClipFrames = nleTimelineClips
             .filter { $0.kind == .video || $0.timelineTrackType == "video" }
             .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
-        return timelineCutBoundaryCandidates.exactFrames
-            .union(clipFrames)
+        let magneticCutFrames = timelineMagneticCutBoundaryCandidates().exactFrames
+        return magneticCutFrames
+            .union(nleClipTransitions.isEmpty ? canonicalClipFrames : [])
             .union(additionalFrames)
     }
 

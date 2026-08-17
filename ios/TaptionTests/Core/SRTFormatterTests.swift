@@ -85,4 +85,24 @@ struct SRTFormatterTests {
         #expect(SRTFormatter.timestampString(for: 59.9996) == "00:01:00,000")
         #expect(SRTFormatter.timestampString(for: 25 * 3600 + 1.0) == "25:00:01,000")
     }
+
+    @Test func clipsNegativeStartsAndOmitsCuesEndingAtOrBeforeZero() async throws {
+        let segments = [
+            SubtitleSegment(index: 7, start: -2.0, end: -0.1, text: "Before zero"),
+            SubtitleSegment(index: 8, start: -0.5, end: 0.25, text: "Crosses zero"),
+            SubtitleSegment(index: 9, start: 1.0, end: 2.0, text: "After zero")
+        ]
+
+        #expect(
+            SRTFormatter.format(segments) == """
+            1
+            00:00:00,000 --> 00:00:00,250
+            Crosses zero
+
+            2
+            00:00:01,000 --> 00:00:02,000
+            After zero
+            """
+        )
+    }
 }

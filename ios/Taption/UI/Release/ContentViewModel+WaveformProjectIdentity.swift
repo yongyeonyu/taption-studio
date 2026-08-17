@@ -41,7 +41,8 @@ extension ContentViewModel {
         return Self.nleMultisourceWaveformCacheKey(
             clips: nleTimelineClips,
             timelineFPS: nleTimelinePrimaryFPS,
-            transitions: nleClipTransitions
+            transitions: nleClipTransitions,
+            minimumTimelineFrames: nlePlaybackMinimumTimelineFrames()
         )
     }
 }

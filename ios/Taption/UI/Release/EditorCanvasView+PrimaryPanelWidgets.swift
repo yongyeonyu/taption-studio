@@ -224,6 +224,7 @@ extension EditorCanvasView {
             onRequestFrameJump: requestVideoFrameJump,
             projectDisplayName: projectDisplayName,
             onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
+            onPreviewVideoCanvasDisplaySettings: onPreviewVideoCanvasDisplaySettings,
             onCommitCanvasAdjustment: onCommitCanvasAdjustment,
             onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips,
             onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,

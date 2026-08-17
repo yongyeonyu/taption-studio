@@ -7,11 +7,12 @@ import Foundation
 /// `NLEMulticlipTimelinePlanner.SyncedClipIndex`, `ContentViewModel.TimelineCache`)
 /// immediately, without re-projecting every segment/clip.
 ///
-/// The canonical FCPXML spine and the assets SRT stay the sole authority. Each
-/// sidecar is a *validated cache*: the manifest binds it to the exact canonical
-/// FCPXML + SRT bytes (SHA-256 + byte size) live at save time, so any external
-/// edit / partial write / stale asset fails the fast path and the caller re-parses
-/// the canonical documents (then rewrites the sidecar on the next explicit Save).
+/// The canonical FCPXML spine and assets SRT remain the interoperable authority.
+/// The v2 subtitle sidecar additionally preserves Taption-native signed frame
+/// timing that those zero-based formats cannot encode. Every sidecar is manifest
+/// bound to the exact canonical FCPXML + SRT bytes (SHA-256 + byte size), so any
+/// external edit / partial write / stale asset fails the fast path and the caller
+/// re-parses the canonical documents (then rewrites the sidecar on explicit Save).
 ///
 /// Structure never stores one entry per frame: a 30-minute 59.94 fps project is
 /// ~107,892 frames but only ~1,000 subtitles + ~314 clips, so each sidecar is a
@@ -30,7 +31,8 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
     static let subtitleSidecarFilename = "timeline-subtitles.frames.json"
     static let clipSidecarFilename = "timeline-clips.frames.json"
     static let manifestFilename = "timeline-frames.manifest.json"
-    static let schema = "taption.project.timeline_frames.v1"
+    static let schema = "taption.project.timeline_frames.v2"
+    static let legacySchema = "taption.project.timeline_frames.v1"
     static let subtitleRole = "timeline_subtitle_frames"
     static let clipRole = "timeline_clip_frames"
 
@@ -461,7 +463,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
         guard let manifest = try? JSONDecoder().decode(Manifest.self, from: manifestData) else {
             return .miss(reason: "manifest_corrupt")
         }
-        guard manifest.schema == schema,
+        guard [schema, legacySchema].contains(manifest.schema),
               manifest.subtitleRole == subtitleRole,
               manifest.clipRole == clipRole else {
             return .miss(reason: "schema_mismatch")
@@ -504,19 +506,22 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
 
         // Both sidecars must belong to the SAME save as the manifest — a partial
         // write that refreshed one payload but not the other fails closed.
-        guard subtitleSidecar.schema == schema,
+        guard subtitleSidecar.schema == manifest.schema,
               subtitleSidecar.role == subtitleRole,
               subtitleSidecar.projectIdentity == manifest.projectIdentity,
               subtitleSidecar.saveGeneration == manifest.saveGeneration,
               subtitleSidecar.records.count == manifest.subtitleRecordCount,
-              clipSidecar.schema == schema,
+              clipSidecar.schema == manifest.schema,
               clipSidecar.role == clipRole,
               clipSidecar.projectIdentity == manifest.projectIdentity,
               clipSidecar.saveGeneration == manifest.saveGeneration,
               clipSidecar.records.count == manifest.clipRecordCount else {
             return .miss(reason: "cross_generation")
         }
-        guard validate(subtitleRecords: subtitleSidecar.records) else {
+        guard validate(
+            subtitleRecords: subtitleSidecar.records,
+            allowsNegativeStart: manifest.schema == schema
+        ) else {
             return .miss(reason: "subtitle_semantic_invalid")
         }
         guard validate(clipRecords: clipSidecar.records) else {
@@ -551,14 +556,17 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
         return lhs.id < rhs.id
     }
 
-    static func validate(subtitleRecords: [SubtitleFrameRecord]) -> Bool {
+    static func validate(
+        subtitleRecords: [SubtitleFrameRecord],
+        allowsNegativeStart: Bool = true
+    ) -> Bool {
         guard subtitleRecords.count <= maximumRecordCount else { return false }
         var seenIDs = Set<String>()
         seenIDs.reserveCapacity(subtitleRecords.count)
         var previous: SubtitleFrameRecord?
         for record in subtitleRecords {
             guard !record.id.isEmpty,
-                  record.startFrame >= 0,
+                  (allowsNegativeStart || record.startFrame >= 0),
                   record.endFrame > record.startFrame,
                   seenIDs.insert(record.id).inserted else {
                 return false

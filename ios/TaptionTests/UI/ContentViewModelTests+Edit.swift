@@ -736,6 +736,95 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.subtitleTimingEditedMessage)
     }
 
+    @Test func frameTimeEditAllowsOverlapNegativeTimingAndOneUndoCommit() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 3, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        model.subtitles = [first, second]
+        let fps = model.videoState.normalizedFPS
+
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: -15,
+            endFrame: 105,
+            movesFollowingSegments: false,
+            lastEditedEdge: .start
+        )
+
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[0].start,
+            fps: fps
+        ) == -15)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[0].end,
+            fps: fps
+        ) == 105)
+        #expect(model.timelineDerivedState().overlappingSubtitleIDs == Set([first.id, second.id]))
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
+        #expect(!model.undoSubtitleEdit())
+    }
+
+    @Test func rippleUsesLastEditedEndEdgeAndPreservesEveryDurationPastVideoTail() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        model.subtitles = [first, second]
+        let fps = model.videoState.normalizedFPS
+        let firstStart = SubtitleTimeEditing.signedFrame(for: first.start, fps: fps)
+        let firstEnd = SubtitleTimeEditing.signedFrame(for: first.end, fps: fps)
+        let secondStart = SubtitleTimeEditing.signedFrame(for: second.start, fps: fps)
+        let secondEnd = SubtitleTimeEditing.signedFrame(for: second.end, fps: fps)
+
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: firstStart,
+            endFrame: firstEnd + 60,
+            movesFollowingSegments: true,
+            lastEditedEdge: .end
+        )
+
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[0].start,
+            fps: fps
+        ) == firstStart + 60)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[0].end,
+            fps: fps
+        ) == firstEnd + 60)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[1].start,
+            fps: fps
+        ) == secondStart + 60)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[1].end,
+            fps: fps
+        ) == secondEnd + 60)
+        #expect(model.timelineDerivedState().timelineTotalFrames >= secondEnd + 60)
+    }
+
+    @Test func subtitleTimePreviewPublishesLiveCacheWithoutMutatingDocument() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Preview")
+        model.subtitles = [segment]
+
+        model.previewSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: -10,
+            endFrame: 40,
+            movesFollowingSegments: false,
+            lastEditedEdge: .start
+        )
+
+        #expect(model.subtitles == [segment])
+        #expect(
+            (model.subtitleTimingPreviewTimelineCache?.displayedSubtitles.first?.start ?? 0) < 0
+        )
+        model.cancelSubtitleTimingPreview()
+        #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.subtitles == [segment])
+    }
+
     @Test func updateSubtitleTextOnGapConvertsItIntoManualSubtitleOnlyWhenTextIsNonBlank() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")

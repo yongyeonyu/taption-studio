@@ -62,6 +62,7 @@ struct WaveformPanelView: View {
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
     var onSelectNLEClipTransition: (NLEClipTransitionPair, Int) -> Void = { _, _ in }
+    var onRequestNewNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
     var onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -1338,6 +1339,7 @@ struct WaveformPanelView: View {
                         onSelectNLEClip(clipID)
                     },
                     onSelectClipTransition: onSelectNLEClipTransition,
+                    onRequestNewClipTransition: onRequestNewNLEClipTransition,
                     resolveClipTransitionMaximumDuration: { pair in
                         let existing = nleClipTransitions.first { $0.pair == pair }
                         let requested = (existing ?? NLEClipTransition(

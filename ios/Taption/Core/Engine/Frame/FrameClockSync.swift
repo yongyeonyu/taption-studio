@@ -739,6 +739,10 @@ enum FrameClockSync {
         for segment: SubtitleSegment,
         rate: FrameTimeRate
     ) -> ClosedRange<Int> {
+        // A signed timing row ending at/before zero remains editable but has no
+        // playback or burn-in interval. `contains` treats the upper bound as
+        // exclusive, so 0...0 is the canonical empty projection.
+        guard segment.end > 0 else { return 0...0 }
         let startFrame = FrameTimeQuantizer.frame(
             for: segment.start,
             rate: rate,

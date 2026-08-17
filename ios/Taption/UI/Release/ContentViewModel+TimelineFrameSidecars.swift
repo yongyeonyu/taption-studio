@@ -14,7 +14,9 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
     /// form `FrameClockSegmentIndex` expects (its containment treats `upperBound`
     /// as exclusive, matching `FrameClockSync.segmentFrameRange`).
     static func subtitleFrameRanges(from records: [SubtitleFrameRecord]) -> [ClosedRange<Int>] {
-        records.map { $0.startFrame...$0.endFrame }
+        records.map {
+            max(0, $0.startFrame)...max(0, $0.endFrame)
+        }
     }
 
     /// Reconstructs subtitle segments carrying the persisted stable id + timing.
@@ -26,8 +28,14 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
             SubtitleSegment(
                 id: UUID(uuidString: record.id) ?? UUID(),
                 index: record.index,
-                start: FrameClockSync.time(for: record.startFrame, fps: normalizedFPS),
-                end: FrameClockSync.time(for: record.endFrame, fps: normalizedFPS),
+                start: SubtitleTimeEditing.signedTime(
+                    for: record.startFrame,
+                    fps: normalizedFPS
+                ),
+                end: SubtitleTimeEditing.signedTime(
+                    for: record.endFrame,
+                    fps: normalizedFPS
+                ),
                 text: record.text,
                 speaker: record.speaker,
                 speakerLineAssignments: record.speakerLineAssignments,
@@ -108,12 +116,22 @@ extension ContentViewModel {
     ) -> [TimelineFrameSidecarStore.SubtitleFrameRecord] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         return subtitles.map { segment in
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let startFrame = SubtitleTimeEditing.signedFrame(
+                for: segment.start,
+                fps: normalizedFPS
+            )
+            let endFrame = max(
+                startFrame + 1,
+                SubtitleTimeEditing.signedFrame(
+                    for: segment.end,
+                    fps: normalizedFPS
+                )
+            )
             return TimelineFrameSidecarStore.SubtitleFrameRecord(
                 id: segment.id.uuidString,
                 index: segment.index,
-                startFrame: range.lowerBound,
-                endFrame: range.upperBound,
+                startFrame: startFrame,
+                endFrame: endFrame,
                 text: segment.text,
                 speaker: segment.speaker,
                 isGap: segment.isGap,

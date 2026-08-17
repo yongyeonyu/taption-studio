@@ -804,6 +804,7 @@ extension EditorCanvasView {
     }
 
     func cancelSubtitleTimeEditPopup() {
+        onCancelSubtitleTimingPreview()
         pendingSubtitleTimeEditDraft = nil
     }
 
@@ -1159,6 +1160,7 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleTimeEdit(_ segment: SubtitleSegment) {
+        onCancelSubtitleTimingPreview()
         cancelSubtitleSplitPopup()
         cancelSilencePlayheadAddPopup()
         cancelSubtitleMergeProposalPopup()
@@ -1190,11 +1192,18 @@ extension EditorCanvasView {
 
     func commitSubtitleTimeEdit(
         segmentID: UUID,
-        startText: String,
-        endText: String,
-        movesFollowingSegments: Bool = false
+        startFrame: Int,
+        endFrame: Int,
+        movesFollowingSegments: Bool = false,
+        lastEditedEdge: SubtitleTimeEditedEdge
     ) {
-        onEditSubtitleTiming(segmentID, startText, endText, movesFollowingSegments)
+        onEditSubtitleTiming(
+            segmentID,
+            startFrame,
+            endFrame,
+            movesFollowingSegments,
+            lastEditedEdge
+        )
         pendingSubtitleTimeEditDraft = nil
     }
 
@@ -1742,24 +1751,63 @@ extension EditorCanvasView {
                 )
             }
             if let draft = pendingSubtitleTimeEditDraft {
-                ZStack {
-                    editorInterfaceSettings.palette.overlayScrim
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: cancelSubtitleTimeEditPopup)
-
-                    SubtitleTimeEditPopupView(
-                        draft: draft,
-                        onApply: { startText, endText, movesFollowingSegments in
-                            commitSubtitleTimeEdit(
-                                segmentID: draft.segmentID,
-                                startText: startText,
-                                endText: endText,
-                                movesFollowingSegments: movesFollowingSegments
-                            )
-                        }
+                GeometryReader { proxy in
+                    let rootGlobalFrame = proxy.frame(in: .global)
+                    let trackpadGlobalFrame = touchWidgetTrackpadInteractionFrame
+                        ?? rootGlobalFrame.insetBy(
+                            dx: 16,
+                            dy: rootGlobalFrame.height * 0.30
+                        ).offsetBy(
+                            dx: 0,
+                            dy: rootGlobalFrame.height * 0.30
+                        )
+                    let trackpadFrame = trackpadGlobalFrame.offsetBy(
+                        dx: -rootGlobalFrame.minX,
+                        dy: -rootGlobalFrame.minY
                     )
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    let popupWidth = min(
+                        440,
+                        max(240, min(proxy.size.width - 32, trackpadFrame.width - 16))
+                    )
+                    let estimatedHalfHeight = min(180, max(100, proxy.size.height / 2 - 8))
+                    let centerX = min(
+                        proxy.size.width - popupWidth / 2 - 8,
+                        max(popupWidth / 2 + 8, trackpadFrame.midX)
+                    )
+                    let centerY = min(
+                        proxy.size.height - estimatedHalfHeight - 8,
+                        max(estimatedHalfHeight + 8, trackpadFrame.midY)
+                    )
+
+                    ZStack(alignment: .topLeading) {
+                        editorInterfaceSettings.palette.overlayScrim
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: cancelSubtitleTimeEditPopup)
+
+                        SubtitleTimeEditPopupView(
+                            draft: draft,
+                            onPreview: { startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+                                onPreviewSubtitleTiming(
+                                    draft.segmentID,
+                                    startFrame,
+                                    endFrame,
+                                    movesFollowingSegments,
+                                    lastEditedEdge
+                                )
+                            },
+                            onApply: { startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+                                commitSubtitleTimeEdit(
+                                    segmentID: draft.segmentID,
+                                    startFrame: startFrame,
+                                    endFrame: endFrame,
+                                    movesFollowingSegments: movesFollowingSegments,
+                                    lastEditedEdge: lastEditedEdge
+                                )
+                            }
+                        )
+                        .frame(width: popupWidth)
+                        .position(x: centerX, y: centerY)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

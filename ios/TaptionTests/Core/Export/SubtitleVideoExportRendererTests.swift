@@ -584,6 +584,37 @@ struct SubtitleVideoExportRendererTests {
         #expect(timings[0].endFrameExclusive <= 30)
     }
 
+    @Test func exportCueTimingClipsNegativeStartsAndOmitsCuesEndingBeforeZero() {
+        let subtitles = [
+            SubtitleSegment(index: 1, start: -1, end: -0.1, text: "Before zero"),
+            SubtitleSegment(index: 2, start: -0.5, end: 0.5, text: "Crosses zero")
+        ]
+
+        let timings = BurnedSubtitleVideoExportRenderer.quantizedCueTimings(
+            for: subtitles,
+            fps: 30,
+            duration: 1
+        )
+
+        #expect(timings.count == 1)
+        #expect(timings[0].startFrame == 0)
+        #expect(timings[0].endFrameExclusive == 15)
+        #expect(
+            SubtitleCueFrameSchedule.interval(
+                startSeconds: -1,
+                endSeconds: -0.1,
+                fps: 30
+            ) == nil
+        )
+        #expect(
+            SubtitleCueFrameSchedule.interval(
+                startSeconds: -0.5,
+                endSeconds: 0.5,
+                fps: 30
+            ) == SubtitleCueFrameInterval(startFrame: 0, endFrameExclusive: 15)
+        )
+    }
+
     @Test func burnedOpacityAnimationTurnsOffAtExclusiveEndKeyTime() {
         let keyTimes = BurnedSubtitleVideoExportRenderer.opacityAnimationKeyTimes(
             startTime: 1,

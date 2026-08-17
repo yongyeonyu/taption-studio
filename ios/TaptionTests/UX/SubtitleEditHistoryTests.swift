@@ -195,6 +195,43 @@ struct SubtitleEditHistoryTests {
         #expect(undone?.markers == nil)
     }
 
+    @Test func canvasSettingsChangeRoundTripsAsOneHistoryEntry() {
+        var history = SubtitleEditHistory()
+        let subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "A")]
+        let before = VideoCanvasDisplaySettings.default
+        var after = before
+        after.fitMethod = .fill
+        after.linkedScale = 1.25
+        after.positionX = 0.2
+
+        history.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeVideoCanvasDisplaySettings: before,
+            afterVideoCanvasDisplaySettings: after
+        )
+
+        let undone = history.undo(current: subtitles, currentNLE: nil)
+        #expect(undone?.subtitles == subtitles)
+        #expect(undone?.videoCanvasDisplaySettings == before)
+        let redone = history.redo(current: subtitles, currentNLE: nil)
+        #expect(redone?.videoCanvasDisplaySettings == after)
+    }
+
+    @Test func legacyHistoryDecodesWithoutCanvasSnapshots() throws {
+        var history = SubtitleEditHistory()
+        let before = [SubtitleSegment(index: 1, start: 0, end: 1, text: "A")]
+        let after = [SubtitleSegment(index: 1, start: 0, end: 1, text: "B")]
+        history.registerChange(before: before, after: after)
+
+        let data = try JSONEncoder().encode(history)
+        let decoded = try JSONDecoder().decode(SubtitleEditHistory.self, from: data)
+        let restore = decoded // keep the decoded value available for the round-trip assertion below
+        var mutable = restore
+        let undone = mutable.undo(current: after, currentNLE: nil)
+        #expect(undone?.videoCanvasDisplaySettings == nil)
+    }
+
     @Test func avatarStyleAndCueChoiceUndoRedoTogether() {
         var history = SubtitleEditHistory()
         let beforeSubtitles = [

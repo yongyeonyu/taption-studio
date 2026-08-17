@@ -57,6 +57,39 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
+    @Test func successiveDragAndButtonMovesPublishOneStableIDPermutation() {
+        let clips = (0..<4).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_1"
+        ))
+
+        // Long-press drag and arrow buttons share the stable-ID coordinator
+        // path; each callback publishes before the next input sample.
+        #expect(coordinator.move(clipID: "clip_1", to: 3) == [
+            "clip_0", "clip_2", "clip_3", "clip_1"
+        ])
+        #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
+            "clip_0", "clip_2", "clip_3", "clip_1"
+        ])
+        #expect(coordinator.move(clipID: "clip_1", to: 2) == [
+            "clip_0", "clip_2", "clip_1", "clip_3"
+        ])
+        #expect(coordinator.presentation.revision == 2)
+        #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
+            "clip_0", "clip_2", "clip_1", "clip_3"
+        ])
+    }
+
+    @MainActor
     @Test func selectingAlreadyActiveClipDoesNotRepublishPresentation() {
         let clips = (0..<2).map {
             Self.clip(

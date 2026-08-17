@@ -68,19 +68,24 @@ struct SubtitleEditHistoryRestore: Equatable {
     /// Project presentation state to restore for avatar/default-style edits.
     /// nil keeps legacy subtitle-only entries byte-compatible.
     let subtitleStyle: SubtitleStyleSettings?
+    /// Canvas presentation state to restore for canvas setting edits. nil keeps
+    /// legacy history entries unchanged.
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings?
 
     init(
         subtitles: [SubtitleSegment],
         nleSnapshot: NLETimelineEditSnapshot?,
         markers: [TimelineMarker]?,
         sourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
-        subtitleStyle: SubtitleStyleSettings? = nil
+        subtitleStyle: SubtitleStyleSettings? = nil,
+        videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
     ) {
         self.subtitles = subtitles
         self.nleSnapshot = nleSnapshot
         self.markers = markers
         self.sourceOverlays = sourceOverlays
         self.subtitleStyle = subtitleStyle
+        self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
     }
 }
 
@@ -175,6 +180,8 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     var afterSourceOverlays: [String: NLESourceSubtitleOverlay]?
     var beforeSubtitleStyle: SubtitleStyleSettings?
     var afterSubtitleStyle: SubtitleStyleSettings?
+    var beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
+    var afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
 }
 
 struct SubtitleEditHistory: Equatable, Codable {
@@ -227,13 +234,16 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
         afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
         beforeSubtitleStyle: SubtitleStyleSettings? = nil,
-        afterSubtitleStyle: SubtitleStyleSettings? = nil
+        afterSubtitleStyle: SubtitleStyleSettings? = nil,
+        beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
     ) {
         guard before != after
                 || beforeNLE != afterNLE
                 || beforeMarkers != afterMarkers
                 || beforeSourceOverlays != afterSourceOverlays
-                || beforeSubtitleStyle != afterSubtitleStyle else { return }
+                || beforeSubtitleStyle != afterSubtitleStyle
+                || beforeVideoCanvasDisplaySettings != afterVideoCanvasDisplaySettings else { return }
         registerChange(
             delta: SubtitleEditHistoryDelta.make(before: before, after: after),
             beforeNLE: beforeNLE,
@@ -243,7 +253,9 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeSourceOverlays: beforeSourceOverlays,
             afterSourceOverlays: afterSourceOverlays,
             beforeSubtitleStyle: beforeSubtitleStyle,
-            afterSubtitleStyle: afterSubtitleStyle
+            afterSubtitleStyle: afterSubtitleStyle,
+            beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
+            afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings
         )
     }
 
@@ -354,7 +366,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             nleSnapshot: entry.beforeNLE,
             markers: entry.beforeMarkers,
             sourceOverlays: entry.beforeSourceOverlays,
-            subtitleStyle: entry.beforeSubtitleStyle
+            subtitleStyle: entry.beforeSubtitleStyle,
+            videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings
         )
     }
 
@@ -378,7 +391,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             nleSnapshot: entry.afterNLE,
             markers: entry.afterMarkers,
             sourceOverlays: entry.afterSourceOverlays,
-            subtitleStyle: entry.afterSubtitleStyle
+            subtitleStyle: entry.afterSubtitleStyle,
+            videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings
         )
     }
 
@@ -399,7 +413,9 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
         afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
         beforeSubtitleStyle: SubtitleStyleSettings? = nil,
-        afterSubtitleStyle: SubtitleStyleSettings? = nil
+        afterSubtitleStyle: SubtitleStyleSettings? = nil,
+        beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil
     ) {
         if let limit, undoEntries.count >= limit {
             // Trim before append so a full bounded buffer never expands to
@@ -416,7 +432,9 @@ struct SubtitleEditHistory: Equatable, Codable {
                 beforeSourceOverlays: beforeSourceOverlays,
                 afterSourceOverlays: afterSourceOverlays,
                 beforeSubtitleStyle: beforeSubtitleStyle,
-                afterSubtitleStyle: afterSubtitleStyle
+                afterSubtitleStyle: afterSubtitleStyle,
+                beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
+                afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings
             )
         )
         redoEntries.removeAll(keepingCapacity: true)

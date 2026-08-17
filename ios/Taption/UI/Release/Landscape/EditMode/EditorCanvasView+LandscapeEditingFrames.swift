@@ -507,6 +507,9 @@ extension EditorCanvasView {
                         activateClipSliceEditTarget(source: "nle_clip_transition")
                         scrubGlobalCanvasTimelineNavigation(toFrame: frame, finished: true)
                     },
+                    onRequestNewNLEClipTransition: { pair in
+                        onEditNLEClipTransition(pair)
+                    },
                     onResizeNLEClipTransition: onResizeNLEClipTransition,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
                     onClipTrimLivePreviewEvent: { event in

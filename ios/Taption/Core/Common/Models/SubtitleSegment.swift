@@ -289,6 +289,30 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         )
     }
 
+    /// Native signed-frame timing used only by the explicit time editor and
+    /// its v2 frame sidecar. Playback/export clip the visible interval at zero;
+    /// keeping the signed document value lets Undo and reopen restore the exact
+    /// intentionally-invalid timing for correction.
+    func updatingSignedTiming(
+        startFrame: Int,
+        endFrame: Int,
+        fps: Double
+    ) -> SubtitleSegment {
+        let resolvedEndFrame = max(startFrame + 1, endFrame)
+        return SubtitleSegment(
+            id: id,
+            index: index,
+            start: SubtitleTimeEditing.signedTime(for: startFrame, fps: fps),
+            end: SubtitleTimeEditing.signedTime(for: resolvedEndFrame, fps: fps),
+            text: text,
+            speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
+            speakerAvatarLinePerformances: speakerAvatarLinePerformances,
+            isGap: isGap,
+            source: source
+        )
+    }
+
     static let examples: [SubtitleSegment] = [
         SubtitleSegment(index: 1, start: 587.54, end: 588.99, text: "그래서 3층 가서", detail: nil, speaker: "00"),
         SubtitleSegment(index: 2, start: 591.34, end: 596.13, text: "스핀오프 영상 일단 보고", detail: "그리고 이제 2층 한번 구경해 보도록 하겠습니다", speaker: "01"),

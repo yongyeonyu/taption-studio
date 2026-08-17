@@ -569,6 +569,8 @@ struct CenterPlaybackOverlayView: View {
 struct VideoCanvasControlsMenuView: View {
     let settings: VideoCanvasDisplaySettings
     let onUpdate: (VideoCanvasDisplaySettings) -> Void
+    var onPreview: ((VideoCanvasDisplaySettings) -> Void)? = nil
+    var onCommit: ((VideoCanvasDisplaySettings) -> Void)? = nil
     let onApplyAll: (VideoCanvasDisplaySettings) -> Void
     // Owner: tapping the custom preset enters on-video adjust mode directly.
     var onRequestCanvasAdjustMode: () -> Void = {}
@@ -777,13 +779,14 @@ struct VideoCanvasControlsMenuView: View {
                         ) { editing in
                             isResolutionSliderEditing = editing
                             if !editing {
-                                applyResolutionSlider(options: options)
+                                applyResolutionSlider(options: options, commit: true)
                             }
                         }
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
                         .accessibilityLabel(uiText(AppUIStrings.videoCanvasResolutionSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_resolution")
                         .onChange(of: resolutionSliderValue) { _, _ in
+                            guard isResolutionSliderEditing else { return }
                             applyResolutionSlider(options: options)
                         }
                     }
@@ -823,13 +826,14 @@ struct VideoCanvasControlsMenuView: View {
                         ) { editing in
                             isAspectSliderEditing = editing
                             if !editing {
-                                applyAspectSlider(ratios: ratios)
+                                applyAspectSlider(ratios: ratios, commit: true)
                             }
                         }
                         .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
                         .accessibilityLabel(uiText(AppUIStrings.videoCanvasAspectSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_aspect")
                         .onChange(of: aspectSliderValue) { _, _ in
+                            guard isAspectSliderEditing else { return }
                             applyAspectSlider(ratios: ratios)
                         }
                     }
@@ -860,13 +864,14 @@ struct VideoCanvasControlsMenuView: View {
                     ) { editing in
                         isFitSliderEditing = editing
                         if !editing {
-                            applyFitSlider(methods: fitMethods)
+                            applyFitSlider(methods: fitMethods, commit: true)
                         }
                     }
                     .tint(editorInterfaceSettings.palette.accentPrimaryStroke)
                     .accessibilityLabel(uiText(AppUIStrings.videoCanvasFitSectionTitle))
                     .accessibilityIdentifier("slider.video.canvas_fit_method")
                     .onChange(of: fitSliderValue) { _, _ in
+                        guard isFitSliderEditing else { return }
                         applyFitSlider(methods: fitMethods)
                     }
 
@@ -1197,11 +1202,14 @@ struct VideoCanvasControlsMenuView: View {
         appUILocalization.text(source)
     }
 
-    private func applyResolutionSlider(options: [VideoCanvasResolutionOption]) {
+    private func applyResolutionSlider(
+        options: [VideoCanvasResolutionOption],
+        commit: Bool = false
+    ) {
         guard options.indices.contains(Int(resolutionSliderValue.rounded())) else { return }
         let selected = options[Int(resolutionSliderValue.rounded())]
-        guard selected.preset != settings.resolutionPreset else { return }
-        updateWithoutDismiss { next in
+        guard commit || selected.preset != settings.resolutionPreset else { return }
+        updateWithoutDismiss(commit: commit) { next in
             next.resolutionPreset = selected.preset
             if selected.preset == .custom {
                 next.customWidth = max(1, Int(selected.size.width.rounded()))
@@ -1210,18 +1218,24 @@ struct VideoCanvasControlsMenuView: View {
         }
     }
 
-    private func applyAspectSlider(ratios: [VideoCanvasAspectRatioPreset]) {
+    private func applyAspectSlider(
+        ratios: [VideoCanvasAspectRatioPreset],
+        commit: Bool = false
+    ) {
         guard ratios.indices.contains(Int(aspectSliderValue.rounded())) else { return }
         let selected = ratios[Int(aspectSliderValue.rounded())]
-        guard selected != settings.aspectRatioPreset else { return }
-        updateWithoutDismiss { $0.aspectRatioPreset = selected }
+        guard commit || selected != settings.aspectRatioPreset else { return }
+        updateWithoutDismiss(commit: commit) { $0.aspectRatioPreset = selected }
     }
 
-    private func applyFitSlider(methods: [VideoCanvasFitMethod]) {
+    private func applyFitSlider(
+        methods: [VideoCanvasFitMethod],
+        commit: Bool = false
+    ) {
         guard methods.indices.contains(Int(fitSliderValue.rounded())) else { return }
         let selected = methods[Int(fitSliderValue.rounded())]
-        guard selected != settings.fitMethod else { return }
-        updateWithoutDismiss { $0.fitMethod = selected }
+        guard commit || selected != settings.fitMethod else { return }
+        updateWithoutDismiss(commit: commit) { $0.fitMethod = selected }
     }
 
     private func update(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
@@ -1240,10 +1254,13 @@ struct VideoCanvasControlsMenuView: View {
         onUpdate(next)
     }
 
-    private func updateWithoutDismiss(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
+    private func updateWithoutDismiss(
+        commit: Bool = false,
+        _ mutate: (inout VideoCanvasDisplaySettings) -> Void
+    ) {
         var next = settings
         mutate(&next)
-        guard next != settings else { return }
+        guard commit || next != settings else { return }
         AutomationLogger.shared.log(
             "video_canvas_settings_updated",
             fields: [
@@ -1252,7 +1269,11 @@ struct VideoCanvasControlsMenuView: View {
                 "status": .string("slider")
             ]
         )
-        onUpdate(next)
+        if commit {
+            (onCommit ?? onUpdate)(next)
+        } else {
+            (onPreview ?? onUpdate)(next)
+        }
     }
 
     private func updateCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {

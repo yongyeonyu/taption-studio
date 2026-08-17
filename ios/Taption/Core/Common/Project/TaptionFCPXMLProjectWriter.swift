@@ -502,7 +502,11 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         // from the canonical SRT and therefore cannot participate in cue-index
         // matching on reopen.
         let exportedSubtitles = subtitles.filter { segment in
-            guard !segment.isGap else { return false }
+            guard !segment.isGap,
+                  segment.end.isFinite,
+                  segment.end > 0 else {
+                return false
+            }
             let text = SRTSpeakerColorCodec.formattedLines(
                 for: segment,
                 mode: .plain

@@ -1035,7 +1035,8 @@ struct ContentView: View {
 
     @ViewBuilder
     private var editorCanvasView: some View {
-        let timelineSnapshot = model.nleClipTransitionResizePreviewTimelineCache
+        let timelineSnapshot = model.subtitleTimingPreviewTimelineCache
+            ?? model.nleClipTransitionResizePreviewTimelineCache
             ?? model.timelineDerivedState()
         let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
         let activeSubtitleText = model.activeSubtitleText(
@@ -1200,13 +1201,26 @@ struct ContentView: View {
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
             },
-            onEditSubtitleTiming: { segmentID, startText, endText, movesFollowingSegments in
-                model.updateSubtitleTiming(
+            onEditSubtitleTiming: { segmentID, startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+                model.updateSubtitleTimingFrames(
                     for: segmentID,
-                    startText: startText,
-                    endText: endText,
-                    movesFollowingSegments: movesFollowingSegments
+                    startFrame: startFrame,
+                    endFrame: endFrame,
+                    movesFollowingSegments: movesFollowingSegments,
+                    lastEditedEdge: lastEditedEdge
                 )
+            },
+            onPreviewSubtitleTiming: { segmentID, startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+                model.previewSubtitleTimingFrames(
+                    for: segmentID,
+                    startFrame: startFrame,
+                    endFrame: endFrame,
+                    movesFollowingSegments: movesFollowingSegments,
+                    lastEditedEdge: lastEditedEdge
+                )
+            },
+            onCancelSubtitleTimingPreview: {
+                model.cancelSubtitleTimingPreview()
             },
             onDeleteSubtitleRow: { segmentID in
                 model.deleteSubtitleRow(for: segmentID)
@@ -1421,6 +1435,9 @@ struct ContentView: View {
             projectDisplayName: model.savedProjectDisplayName,
             onUpdateVideoCanvasDisplaySettings: { settings in
                 model.updateVideoCanvasDisplaySettings(settings)
+            },
+            onPreviewVideoCanvasDisplaySettings: { settings in
+                model.previewVideoCanvasDisplaySettings(settings)
             },
             onCommitCanvasAdjustment: { settings in
                 model.commitVideoCanvasDisplaySettingsFromAdjustGesture(settings)

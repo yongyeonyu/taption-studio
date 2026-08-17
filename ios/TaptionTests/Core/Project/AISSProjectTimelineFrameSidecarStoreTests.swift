@@ -155,6 +155,60 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
         #expect(manifest.clipRecordCount == Self.clipCount)
     }
 
+    @Test func v2RoundTripsSignedSubtitleFramesAndClipsPlaybackAtZero() throws {
+        let projectURL = try makeProjectURL()
+        defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
+        let negative = Store.SubtitleFrameRecord(
+            id: UUID().uuidString,
+            index: 7,
+            startFrame: -45,
+            endFrame: 30,
+            text: "signed",
+            speaker: nil,
+            isGap: false,
+            source: "manual"
+        )
+        let fcpxml = Data("<fcpxml/>".utf8)
+        let srt = Data("1\n00:00:00,000 --> 00:00:01,000\nsigned\n".utf8)
+
+        #expect(saveLargeProject(
+            projectURL: projectURL,
+            subtitles: [negative],
+            clips: makeClipRecords(count: 1),
+            fcpxml: fcpxml,
+            srt: srt,
+            generation: 1
+        ))
+        guard case .restored(let hydrated) = Store.restore(
+            projectURL: projectURL,
+            expectedProjectIdentity: projectURL.lastPathComponent,
+            canonicalFCPXMLData: fcpxml,
+            canonicalSRTData: srt
+        ) else {
+            Issue.record("expected signed v2 restore")
+            return
+        }
+
+        #expect(hydrated.manifest.schema == "taption.project.timeline_frames.v2")
+        #expect(hydrated.subtitles == [negative])
+        let segment = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: hydrated.subtitles,
+            fps: 30
+        )[0]
+        #expect(SubtitleTimeEditing.signedFrame(for: segment.start, fps: 30) == -45)
+        #expect(SubtitleTimeEditing.signedFrame(for: segment.end, fps: 30) == 30)
+        let index = TimelineFrameSidecarIndexBuilder.subtitleFrameIndex(
+            from: hydrated.subtitles,
+            fps: 30
+        )
+        #expect(index.activeSegmentID(currentFrame: 0) == UUID(uuidString: negative.id))
+        #expect(Store.validate(subtitleRecords: [negative]))
+        #expect(!Store.validate(
+            subtitleRecords: [negative],
+            allowsNegativeStart: false
+        ))
+    }
+
     // MARK: - Index prewarm + lookup from the persisted frames
 
     @Test func hydratedRecordsPrewarmSubtitleAndClipIndexesWithWorkingLookups() throws {

@@ -881,22 +881,31 @@ struct ClipReorderTouchpadView: View {
         )
     }
 
-    private func moveDraggedClip(clipID: String, to targetIndex: Int) {
+    @discardableResult
+    private func moveDraggedClip(clipID: String, to targetIndex: Int) -> Bool {
         guard let sourceIndex = draggedClipID == clipID
                 ? draggedClipIndex
                 : orderedClipIDs.firstIndex(of: clipID),
               orderedClipIDs.indices.contains(targetIndex),
               sourceIndex != targetIndex else {
-            return
+            return false
         }
-        var reordered = orderedClipIDs
-        let movedID = reordered.remove(at: sourceIndex)
-        reordered.insert(movedID, at: targetIndex)
-        orderedClipIDs = reordered
+        // The coordinator is the synchronous stable-ID source of truth. The
+        // local array is only a gesture cache; updating it before the callback
+        // could leave the filmstrip one permutation ahead when a stale or
+        // invalid move is rejected.
+        onMove(clipID, targetIndex)
+        let publishedIDs = clipReorderModeCoordinator.presentation
+            .orderedThumbnails.map(\.id)
+        guard publishedIDs.count == orderedClipIDs.count,
+              publishedIDs.firstIndex(of: clipID) == targetIndex else {
+            return false
+        }
+        orderedClipIDs = publishedIDs
         if draggedClipID == clipID {
             draggedClipIndex = targetIndex
         }
-        onMove(clipID, targetIndex)
+        return true
     }
 
     private func endDragIfNeeded(selectAfterDrop: Bool) {

@@ -19,6 +19,11 @@ struct BottomMenuPresentationTests {
             (.settings, .system("gearshape")),
             (.help, .system("questionmark.circle"))
         ]
+        #expect(expected.count == 11)
+        #expect(
+            PadBottomMenuCatalog.visibleItemIDs(showsVoiceMenu: true)
+                == expected.map { $0.0 }
+        )
         for (itemID, descriptor) in expected {
             #expect(
                 BottomMenuIconCatalog.descriptor(for: itemID, isSelected: false)
@@ -44,6 +49,54 @@ struct BottomMenuPresentationTests {
             #expect(contents.contains("template-rendering-intent"))
             #expect(contents.contains("preserves-vector-representation"))
         }
+        let autoCaptionSVG = try Self.sourceText(
+            "Taption/Assets.xcassets/BottomMenuAutoCaption.imageset/bottom-menu-auto-caption.svg"
+        )
+        #expect(autoCaptionSVG.contains(#"stroke-width="1""#))
+        #expect(!autoCaptionSVG.contains(#"stroke-width="2""#))
+    }
+
+    @Test func bottomMenuIconStylePreservesInteractionContract() throws {
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let iconGlyph = try Self.sourceSlice(
+            in: shared,
+            from: "private struct BottomMenuIconGlyph: View {",
+            to: "struct BottomMenuTextLabel: View {"
+        )
+        #expect(iconGlyph.contains(".font(.system(size: size, weight: .thin))"))
+        #expect(iconGlyph.contains(".frame(width: size, height: size)"))
+        #expect(iconGlyph.contains(".accessibilityHidden(true)"))
+
+        let textLabel = try Self.sourceSlice(
+            in: shared,
+            from: "struct BottomMenuTextLabel: View {",
+            to: "struct BottomMenuTextButton: View {"
+        )
+        #expect(textLabel.contains("var iconSize: CGFloat = 25"))
+        #expect(textLabel.contains("var minWidth: CGFloat = 44"))
+        #expect(textLabel.contains("var minHeight: CGFloat = 34"))
+        #expect(textLabel.contains(".taptionButtonFamilyLayoutNeutralHitTarget("))
+        #expect(textLabel.contains(".menuBarItem"))
+
+        let textButton = try Self.sourceSlice(
+            in: shared,
+            from: "struct BottomMenuTextButton: View {",
+            to: "struct PremiumCrownBadgeView: View {"
+        )
+        #expect(textButton.contains(".accessibilityLabel(title)"))
+        #expect(textButton.contains(".accessibilityIdentifier(accessibilityID)"))
+        #expect(textButton.contains(".accessibilityValue(isSelected ? \"selected\" : \"normal\")"))
+
+        let buttonStyle = try Self.sourceSlice(
+            in: shared,
+            from: "private struct BottomMenuTextButtonStyle: ButtonStyle {",
+            to: "private struct BottomMenuOverrideColorKey: EnvironmentKey {"
+        )
+        #expect(buttonStyle.contains("bottomMenuIconSelected"))
+        #expect(buttonStyle.contains("if isSelected || isPressed"))
+        #expect(buttonStyle.contains(".fill(editorInterfaceSettings.palette.controlAccentA)"))
+        #expect(buttonStyle.contains("BottomMenuItemPresentation.activeUnderlineThickness"))
+        #expect(buttonStyle.contains("BottomMenuItemPresentation.activeUnderlineHorizontalInset"))
     }
 
     @Test func iPadProjectMenuUsesCanvasPopupChromeInsteadOfSystemMenu() throws {

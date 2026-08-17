@@ -1295,8 +1295,9 @@ struct VideoPlayerPanelView: View {
     let onRequestFrameJump: () -> Void
     var projectDisplayName: String = ""
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
-    // Lighter model path for adjust-gesture commits (no status toast, no
-    // per-gesture autosave schedule). Menu edits keep the full path.
+    var onPreviewVideoCanvasDisplaySettings: ((VideoCanvasDisplaySettings) -> Void)? = nil
+    // Release-only canvas adjustment commits share the history transaction
+    // path while discrete menu buttons keep their status-toast path.
     var onCommitCanvasAdjustment: ((VideoCanvasDisplaySettings) -> Void)? = nil
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onPrepareNonTextPopupPresentation: (String) -> Void
@@ -1984,6 +1985,8 @@ struct VideoPlayerPanelView: View {
         VideoCanvasControlsMenuView(
             settings: videoCanvasDisplaySettings,
             onUpdate: onUpdateVideoCanvasDisplaySettings,
+            onPreview: onPreviewVideoCanvasDisplaySettings,
+            onCommit: onCommitCanvasAdjustment,
             onApplyAll: onApplyVideoCanvasDisplaySettingsToAllClips,
             onRequestCanvasAdjustMode: {
                 if !isCanvasAdjustModeActive {

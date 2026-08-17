@@ -609,6 +609,15 @@ extension EditorCanvasView {
     ) -> Bool {
         switch action {
         case .clipSplit:
+            guard nleClipTransitionPair(at: playheadFrame) == nil else {
+                logPlayheadSliceGestureIgnored(
+                    action,
+                    playheadFrame: playheadFrame,
+                    source: source,
+                    reason: "clip_transition_overlap_noop"
+                )
+                return false
+            }
             guard !isPlayheadOnNLEClipBoundary(playheadFrame) else {
                 logPlayheadSliceGestureIgnored(
                     action,

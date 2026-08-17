@@ -24,6 +24,7 @@ struct PlayheadSnapCandidateIndex: Equatable {
         let speechRangeFingerprint: Int
         let clipBoundaryFingerprint: Int
         let cutCandidateFingerprint: Int
+        let transitionFingerprint: Int
         let fpsMilliframe: Int
     }
 
@@ -744,17 +745,22 @@ extension ContentViewModel {
             speechRangeFingerprint: waveformSpeechRangesRevision,
             clipBoundaryFingerprint: nleTimelineClipsRevision,
             cutCandidateFingerprint: timelineCutBoundaryCandidatesRevision,
+            transitionFingerprint: nleClipTransitionsRevision,
             fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
         )
         if let cached = playheadSnapCandidateCache,
            cached.signature == signature {
             return cached.index
         }
+        let magneticCutCandidates = timelineMagneticCutBoundaryCandidates()
         let index = PlayheadSnapCandidateIndex.make(
             speechRanges: waveformSpeechRanges,
             subtitles: subtitles,
-            nleClips: nleTimelineClips,
-            cutCandidates: timelineCutBoundaryCandidates.candidates,
+            // Projected clip starts/ends are part of the ephemeral transition
+            // candidate store. Passing canonical clips here would reintroduce
+            // stale pre-dissolve boundaries after the project shortens.
+            nleClips: nleClipTransitions.isEmpty ? nleTimelineClips : [],
+            cutCandidates: magneticCutCandidates.candidates,
             fps: fps
         )
         playheadSnapCandidateCache = PlayheadSnapCandidateCache(

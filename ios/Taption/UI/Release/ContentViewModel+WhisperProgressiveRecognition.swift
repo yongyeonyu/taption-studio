@@ -459,7 +459,7 @@ extension ContentViewModel {
             speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
                 packet.speechAnalysisProvenances
             ),
-            cutCandidates: timelineCutBoundaryCandidates,
+            cutCandidates: timelineMagneticCutBoundaryCandidates(),
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
             appliesCutBoundaryMagnet: autoCaptionRunAlignsCutsAndGaps,
             publishesRecognizingRows: shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
@@ -553,7 +553,7 @@ extension ContentViewModel {
         let analysisProvenances = SpeechAnalysisProvenance.normalized(
             packet.speechAnalysisProvenances
         )
-        let cutCandidates = timelineCutBoundaryCandidates
+        let cutCandidates = timelineMagneticCutBoundaryCandidates()
         let magnetSnappingStrengthStep = editorInterfaceSettings.magnetSnappingStrengthStep
         let appliesCutBoundaryMagnet = autoCaptionRunAlignsCutsAndGaps
         let publishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()

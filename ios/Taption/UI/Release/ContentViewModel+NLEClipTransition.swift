@@ -3,6 +3,18 @@ import Foundation
 import TaptionCoreEngine
 
 extension ContentViewModel {
+    func timelineMagneticCutBoundaryCandidates(
+        transitions explicitTransitions: [NLEClipTransition]? = nil
+    ) -> TimelineCutBoundaryCandidateStore {
+        NLEClipTransitionSnapCandidateProjection.store(
+            base: timelineCutBoundaryCandidates,
+            clips: nleTimelineClips,
+            transitions: explicitTransitions
+                ?? nleClipTransitionPreviewTransitions
+                ?? nleClipTransitions
+        )
+    }
+
     func beginNLEClipTransitionEdit(pair: NLEClipTransitionPair) {
         guard nleClipTransitionEditPresentation == nil else { return }
         let existing = nleClipTransitions.first { $0.pair == pair }

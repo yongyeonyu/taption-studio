@@ -174,6 +174,7 @@ extension ContentViewModel {
                     speechRangeFingerprint: previousSignature.speechRangeFingerprint,
                     clipBoundaryFingerprint: previousSignature.clipBoundaryFingerprint,
                     cutCandidateFingerprint: previousSignature.cutCandidateFingerprint,
+                    transitionFingerprint: previousSignature.transitionFingerprint,
                     fpsMilliframe: previousSignature.fpsMilliframe
                 ),
                 index: previousSnapCandidateCache.index
@@ -188,7 +189,6 @@ extension ContentViewModel {
         endText: String,
         movesFollowingSegments: Bool = false
     ) {
-        guard let current = subtitle(for: segmentID) else { return }
         let fps = videoState.normalizedFPS
         guard let newStart = SubtitleTimeEditing.parse(startText, fps: fps),
               let newEnd = SubtitleTimeEditing.parse(endText, fps: fps) else {
@@ -202,120 +202,174 @@ extension ContentViewModel {
             )
             return
         }
+        updateSubtitleTimingFrames(
+            for: segmentID,
+            startFrame: SubtitleTimeEditing.signedFrame(
+                for: newStart,
+                fps: fps
+            ),
+            endFrame: SubtitleTimeEditing.signedFrame(
+                for: newEnd,
+                fps: fps
+            ),
+            movesFollowingSegments: movesFollowingSegments,
+            lastEditedEdge: .start
+        )
+    }
 
-        if current.isGap {
-            let before = subtitles
-            let newSegment = SubtitleSegment(
-                id: segmentID,
-                index: nextSubtitlePersistentIndex(in: before),
-                start: newStart,
-                end: newEnd,
-                text: "",
-                source: SubtitleSegment.manualAddRowSource
-            )
-            let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
-            subtitles.insert(newSegment, at: insertionIndex)
-            selectedSubtitleID = segmentID
-            registerSubtitleEdit(
-                before: before,
-                beforeRange: insertionIndex..<insertionIndex,
-                afterRange: insertionIndex..<(insertionIndex + 1)
-            )
-            statusMessage = AppUIStrings.subtitleTimingEditedMessage
-            logAutomation(
-                "subtitle_timing_edited",
-                fields: [
-                    "segment_id": .string(segmentID.uuidString),
-                    "index": .int(newSegment.index),
-                    "start_sec": .double(newSegment.start),
-                    "end_sec": .double(newSegment.end),
-                    "status": .string("ok")
-                ]
-            )
+    func previewSubtitleTimingFrames(
+        for segmentID: UUID,
+        startFrame: Int,
+        endFrame: Int,
+        movesFollowingSegments: Bool,
+        lastEditedEdge: SubtitleTimeEditedEdge
+    ) {
+        guard let preview = subtitleTimingEditResult(
+            source: subtitles,
+            segmentID: segmentID,
+            startFrame: startFrame,
+            endFrame: endFrame,
+            movesFollowingSegments: movesFollowingSegments,
+            lastEditedEdge: lastEditedEdge
+        ) else { return }
+        let fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
+        let totalFrames = max(
+            1,
+            canvasVideoState.totalFrames,
+            preview.compactMap {
+                SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+            }.max() ?? 0
+        )
+        subtitleTimingPreviewTimelineCache = Self.buildTimelineCache(
+            sourceSubtitles: preview,
+            signature: TimelineCacheSignature(
+                sourceFingerprint: Self.timelineSourceFingerprint(for: preview),
+                fpsMilliframe: Int((fps * 1_000).rounded()),
+                totalFrames: totalFrames
+            ),
+            normalizedFPS: fps,
+            rawCanvasTotalFrames: canvasVideoState.totalFrames,
+            // An intentional overlap is editor data, not an import rounding
+            // artifact. Keep it intact so the existing error chrome appears.
+            quantizationCorrectionFPS: nil
+        )
+    }
+
+    func cancelSubtitleTimingPreview() {
+        subtitleTimingPreviewTimelineCache = nil
+    }
+
+    func updateSubtitleTimingFrames(
+        for segmentID: UUID,
+        startFrame: Int,
+        endFrame: Int,
+        movesFollowingSegments: Bool,
+        lastEditedEdge: SubtitleTimeEditedEdge
+    ) {
+        guard let index = subtitleIndex(for: segmentID),
+              let updated = subtitleTimingEditResult(
+                source: subtitles,
+                segmentID: segmentID,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                movesFollowingSegments: movesFollowingSegments,
+                lastEditedEdge: lastEditedEdge
+              ),
+              updated != subtitles else {
+            subtitleTimingPreviewTimelineCache = nil
             return
         }
-
-        guard let index = subtitleIndex(for: segmentID) else { return }
-        let currentSubtitle = subtitles[index]
-        // Snap the parsed (centisecond-grid) edges onto the clip frame grid and
-        // commit via the frame-native seam, which also enforces the >= 1 frame
-        // minimum duration.
-        let startFrame = FrameClockSync.frame(for: newStart, fps: fps, mode: .nearest)
-        let endFrame = FrameClockSync.frame(for: newEnd, fps: fps, mode: .nearest)
-
-        if movesFollowingSegments {
-            applySubtitleTimingRipple(index: index, requestedStartFrame: startFrame, fps: fps)
-            return
-        }
-
-        let updated = currentSubtitle.updatingTiming(startFrame: startFrame, endFrame: endFrame, fps: fps)
-        guard updated != currentSubtitle else { return }
-
         let before = subtitles
-        subtitles[index] = updated
+        subtitleTimingPreviewTimelineCache = nil
+        pendingSubtitleTimelineEditScript = .unsupported
+        subtitles = updated
         selectedSubtitleID = segmentID
+        let changedRange = movesFollowingSegments
+            ? index..<before.count
+            : index..<(index + 1)
         registerSubtitleEdit(
             before: before,
-            beforeRange: index..<(index + 1),
-            afterRange: index..<(index + 1)
+            beforeRange: changedRange,
+            afterRange: changedRange
         )
         statusMessage = AppUIStrings.subtitleTimingEditedMessage
         logAutomation(
             "subtitle_timing_edited",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
-                "index": .int(currentSubtitle.index),
-                "start_sec": .double(updated.start),
-                "end_sec": .double(updated.end),
+                "index": .int(before[index].index),
+                "start_frame": .int(SubtitleTimeEditing.signedFrame(
+                    for: updated[index].start,
+                    fps: videoState.normalizedFPS
+                )),
+                "end_frame": .int(SubtitleTimeEditing.signedFrame(
+                    for: updated[index].end,
+                    fps: videoState.normalizedFPS
+                )),
+                "ripple_shift_applied": .bool(movesFollowingSegments),
                 "status": .string("ok")
             ]
         )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "subtitle_timing_tail_changed",
+            focusFrame: max(0, videoState.currentFrame),
+            preservesExistingSpeechRanges: true,
+            preservesExistingWaveform: true
+        )
+        scheduleAutosaveBackupIfNeeded()
     }
 
-    /// Owner M: moves the selected segment as a whole by the start-time delta
-    /// (length preserved) and shifts every following segment by the same
-    /// frame-quantised delta. Timing-only, so the existing splice path handles
-    /// it; overlaps are allowed (surfaced by the existing overlap display) and
-    /// the whole ripple registers as a single undo entry.
-    private func applySubtitleTimingRipple(index: Int, requestedStartFrame: Int, fps: Double) {
-        let currentSubtitle = subtitles[index]
-        let currentStartFrame = FrameClockSync.frame(for: currentSubtitle.start, fps: fps, mode: .nearest)
-        let currentEndFrame = FrameClockSync.frame(for: currentSubtitle.end, fps: fps, mode: .nearest)
-        guard let move = SubtitleRippleTimingPolicy.move(
-            currentStartFrame: currentStartFrame,
-            currentEndFrame: currentEndFrame,
-            requestedStartFrame: requestedStartFrame
-        ) else { return }
+    private func subtitleTimingEditResult(
+        source: [SubtitleSegment],
+        segmentID: UUID,
+        startFrame: Int,
+        endFrame: Int,
+        movesFollowingSegments: Bool,
+        lastEditedEdge: SubtitleTimeEditedEdge
+    ) -> [SubtitleSegment]? {
+        guard let index = source.firstIndex(where: { $0.id == segmentID }) else {
+            return nil
+        }
+        let fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
+        let requestedEndFrame = max(startFrame + 1, endFrame)
+        var result = source
+        if !movesFollowingSegments {
+            result[index] = source[index].updatingSignedTiming(
+                startFrame: startFrame,
+                endFrame: requestedEndFrame,
+                fps: fps
+            )
+            return result
+        }
 
-        let before = subtitles
-        subtitles[index] = currentSubtitle.updatingTiming(
-            startFrame: move.movedStartFrame,
-            endFrame: move.movedEndFrame,
+        let originalStart = SubtitleTimeEditing.signedFrame(
+            for: source[index].start,
             fps: fps
         )
-        let deltaSeconds = FrameClockSync.time(for: move.deltaFrames, fps: fps)
-        applyRippleShift(
-            toFollowingSegments: &subtitles,
-            startingAfterIndex: index,
-            delta: deltaSeconds
+        let originalEnd = max(
+            originalStart + 1,
+            SubtitleTimeEditing.signedFrame(for: source[index].end, fps: fps)
         )
-        selectedSubtitleID = currentSubtitle.id
-        registerSubtitleEdit(
-            before: before,
-            beforeRange: index..<before.count,
-            afterRange: index..<subtitles.count
-        )
-        statusMessage = AppUIStrings.subtitleTimingEditedMessage
-        logAutomation(
-            "subtitle_timing_edited",
-            fields: [
-                "segment_id": .string(currentSubtitle.id.uuidString),
-                "index": .int(currentSubtitle.index),
-                "delta_frames": .int(move.deltaFrames),
-                "ripple_shift_applied": .bool(true),
-                "status": .string("ok")
-            ]
-        )
+        let delta = lastEditedEdge == .start
+            ? startFrame - originalStart
+            : requestedEndFrame - originalEnd
+        guard delta != 0 else { return source }
+        for offset in index..<source.count {
+            let rowStart = SubtitleTimeEditing.signedFrame(
+                for: source[offset].start,
+                fps: fps
+            )
+            let rowEnd = max(
+                rowStart + 1,
+                SubtitleTimeEditing.signedFrame(for: source[offset].end, fps: fps)
+            )
+            result[offset] = source[offset].updatingSignedTiming(
+                startFrame: rowStart + delta,
+                endFrame: rowEnd + delta,
+                fps: fps
+            )
+        }
+        return result
     }
 
     func addSubtitleRow() {

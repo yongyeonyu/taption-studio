@@ -75,24 +75,26 @@ extension ContentViewModel {
     /// when a marker drag begins and the model repeats the same pure lookup on
     /// release as a safety net for non-ruler callers (keyboard/context menu).
     private func markerSnapCandidates() -> [SubtitleBoundarySnapCandidate] {
-        SubtitleBoundarySnapping.candidates(
+        let magneticCutCandidates = timelineMagneticCutBoundaryCandidates()
+        return SubtitleBoundarySnapping.candidates(
             from: subtitles,
             fps: videoState.normalizedFPS,
             totalFrames: max(
                 videoState.totalFrames,
-                timelineCutBoundaryCandidates.totalFrames
+                magneticCutCandidates.totalFrames
             ),
             excluding: UUID(),
             speechRanges: waveformSpeechRanges,
-            cutCandidates: timelineCutBoundaryCandidates
+            cutCandidates: magneticCutCandidates
         )
     }
 
     private func snappedMarkerFrame(_ frame: Int) -> Int {
+        let magneticCutCandidates = timelineMagneticCutBoundaryCandidates()
         let totalFrames = max(
             1,
             videoState.totalFrames,
-            timelineCutBoundaryCandidates.totalFrames
+            magneticCutCandidates.totalFrames
         )
         let requested = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
         return TimelineMarkerPlacementPolicy.snappedFrame(

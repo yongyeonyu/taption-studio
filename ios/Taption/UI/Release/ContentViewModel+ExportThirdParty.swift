@@ -796,7 +796,8 @@ extension ContentViewModel {
                 runtimeAssets: runtimeAssets,
                 runtimeSourceURLs: runtimeSourceURLs,
                 seekPreviewAssetsByClipID: [:],
-                timelineFPS: nleTimelinePrimaryFPS
+                timelineFPS: nleTimelinePrimaryFPS,
+                minimumTimelineFrames: nlePlaybackMinimumTimelineFrames()
             )
             packageVideo = video
             packageClips = []
@@ -971,12 +972,14 @@ extension ContentViewModel {
                 }
                 return AVURLAsset(url: sourceURL)
             },
-            timelineFPS: input.timelineFPS
+            timelineFPS: input.timelineFPS,
+            minimumTimelineFrames: input.minimumTimelineFrames
         )
         let sourceID = "luma_transition_flatten:" + nleMultisourceWaveformCacheKey(
             clips: input.clips,
             timelineFPS: input.timelineFPS,
-            transitions: input.transitions
+            transitions: input.transitions,
+            minimumTimelineFrames: input.minimumTimelineFrames
         )
         let runtimeSource = BurnedSubtitleVideoExportSource.runtimeAsset(
             BurnedSubtitleVideoExportRuntimeAsset(

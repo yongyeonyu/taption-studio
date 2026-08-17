@@ -29,8 +29,11 @@ enum SubtitleCueFrameSchedule {
         guard normalizedFPS.isFinite, normalizedFPS > 0 else {
             return nil
         }
+        guard endSeconds.isFinite, endSeconds > 0 else {
+            return nil
+        }
         let safeStart = startSeconds.isFinite ? max(0, startSeconds) : 0
-        let safeEnd = endSeconds.isFinite ? max(safeStart, endSeconds) : safeStart
+        let safeEnd = max(safeStart, endSeconds)
         let startFrame = max(
             0,
             FrameClockSync.frame(for: safeStart, fps: normalizedFPS, mode: .floor)

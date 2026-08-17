@@ -774,18 +774,50 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("height: availableHeight"))
     }
 
-    @Test func transitionBoundaryKeepsA44PointTapTargetAndBottomAligned14PointVisual() throws {
+    @Test func transitionBoundaryKeepsA44PointTapTargetAndBottomAligned21PointVisual() throws {
         let bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
         #expect(NLEClipTransitionBoundaryHitTestingPolicy.hitRect(in: bounds) == bounds)
-        #expect(NLEClipTransitionBoundaryHitTestingPolicy.visualSize == 14)
+        #expect(NLEClipTransitionBoundaryHitTestingPolicy.visualSize == 21)
 
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
-        #expect(source.contains(".frame(width: 14, height: 14)"))
+        #expect(source.contains("width: NLEClipTransitionBoundaryHitTestingPolicy.visualSize"))
         #expect(source.contains(".frame(width: 44, height: 44)"))
         #expect(
             source.contains(
                 "y: Self.height - NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2"
             )
+        )
+    }
+
+    @Test func visibleTrimArrowKeepsPriorityAtSharedTransitionBoundary() {
+        let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
+        let ordinary = NLEClipTrimArrowHitTestingPolicy.hitRect(
+            in: bounds,
+            arrowVisualOffsetX: 11,
+            edge: .leading,
+            protectsSharedTransitionBoundary: false
+        )
+        let sharedBoundary = NLEClipTrimArrowHitTestingPolicy.hitRect(
+            in: bounds,
+            arrowVisualOffsetX: 11,
+            edge: .leading,
+            protectsSharedTransitionBoundary: true
+        )
+        #expect(sharedBoundary == ordinary)
+        #expect(sharedBoundary.width == BoundaryHandleInteractionTuning.arrowVisibleWidth)
+
+        let transitionBounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        #expect(
+            NLEClipTransitionBoundaryHitTestingPolicy.hitRect(
+                in: transitionBounds,
+                protectingTrimEdge: .trailing
+            ) == CGRect(x: 0, y: 0, width: 22, height: 44)
+        )
+        #expect(
+            NLEClipTransitionBoundaryHitTestingPolicy.hitRect(
+                in: transitionBounds,
+                protectingTrimEdge: .leading
+            ) == CGRect(x: 22, y: 0, width: 22, height: 44)
         )
     }
 
@@ -861,9 +893,75 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(projected.allSatisfy { !$0.isSelected && !$0.deletableTrailingBoundary })
     }
 
+    @Test func transitionSnapProjectionAddsStartCenterEndAndRipplesExistingCuts() {
+        let clips = [
+            makeNLESaveClip(
+                id: "left",
+                order: 0,
+                sourcePath: "/tmp/left.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "middle",
+                order: 1,
+                sourcePath: "/tmp/middle.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right",
+                order: 2,
+                sourcePath: "/tmp/right.mov",
+                startFrame: 120,
+                endFrame: 180,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        let base = TimelineCutBoundaryCandidateStore.exact(
+            frames: [60, 90, 120],
+            totalFrames: 180
+        )
+        let projected = NLEClipTransitionSnapCandidateProjection.store(
+            base: base,
+            clips: clips,
+            transitions: [
+                NLEClipTransition(
+                    leftClipID: "left",
+                    rightClipID: "middle",
+                    durationFrames: 20
+                ),
+                NLEClipTransition(
+                    leftClipID: "middle",
+                    rightClipID: "right",
+                    durationFrames: 10
+                )
+            ]
+        )
+
+        #expect(base.exactFrames == Set([60, 90, 120]))
+        #expect(projected.totalFrames == 150)
+        #expect(Set([40, 50, 60]).isSubset(of: projected.exactFrames))
+        #expect(Set([90, 95, 100]).isSubset(of: projected.exactFrames))
+        #expect(projected.exactFrames.contains(70))
+        #expect(projected.candidates.filter { $0.frame == 50 }.count == 1)
+        #expect(projected.candidates.filter { $0.frame == 95 }.count == 1)
+    }
+
     @Test func selectedTransitionSegmentOwnsBothDurationHandlesAndPointOneSecondSnap() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         #expect(source.contains("ForEach(visibleTransitionSegments)"))
+        #expect(source.contains(".fill(Color.black.opacity(0.50))"))
+        #expect(source.contains("NLEClipTransitionBowtieShape()"))
+        #expect(source.contains("y: Self.height / 2"))
         #expect(source.contains("transitionResizeHandle(segment: segment, edge: .leading)"))
         #expect(source.contains("transitionResizeHandle(segment: segment, edge: .trailing)"))
         #expect(source.contains("FrameClockSync.frame(for: 0.1, fps: timelineFPS)"))

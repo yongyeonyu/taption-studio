@@ -503,6 +503,55 @@ struct TaptionFCPXMLProjectWriterTests {
         }
     }
 
+    @Test func externalSubtitleAssetsClipSignedTimesToTheZeroBasedDomain() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLSignedSubtitle-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/signed_subtitle.mov"),
+            duration: 2,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let result = try TaptionFCPXMLProjectWriter().write(
+            to: dir.appendingPathComponent("Signed.fcpxml"),
+            video: video,
+            subtitles: [
+                SubtitleSegment(index: 1, start: -1, end: -0.1, text: "Before zero"),
+                SubtitleSegment(
+                    index: 2,
+                    start: -0.5,
+                    end: 0.25,
+                    text: "Crosses zero",
+                    speaker: "00"
+                ),
+                SubtitleSegment(index: 3, start: 1, end: 1.5, text: "After zero")
+            ],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+
+        let srt = try String(contentsOf: result.srtSidecarURL, encoding: .utf8)
+        #expect(!srt.contains("Before zero"))
+        #expect(srt.contains("00:00:00,000 --> 00:00:00,250"))
+        #expect(srt.contains("Crosses zero"))
+        #expect(srt.contains("After zero"))
+
+        let validatedMetadata = try TaptionFCPXMLProjectAssetsReader.validatedSubtitleMetadata(
+            for: result.projectURL
+        )
+        let metadata = try #require(validatedMetadata)
+        let application = metadata.applying(to: SRTParser.parse(srt))
+        #expect(application.subtitles.count == 2)
+        #expect(application.subtitles.map(\.text) == ["Crosses zero", "After zero"])
+        #expect(application.subtitles.first?.start == 0)
+    }
+
     @Test func failedAvatarCommitRollsBackCanonicalProjectGeneration() throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory

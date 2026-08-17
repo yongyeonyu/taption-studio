@@ -2912,7 +2912,7 @@ private struct BottomMenuIconGlyph: View {
             switch descriptor {
             case .system(let name):
                 Image(systemName: name)
-                    .font(.system(size: size, weight: .semibold))
+                    .font(.system(size: size, weight: .thin))
                     .symbolRenderingMode(.monochrome)
             case .templateAsset(let name):
                 Image(name)

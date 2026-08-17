@@ -5,6 +5,37 @@ import XCTest
 @testable import Taption
 
 final class NLEMultisourceCompositionBuilderTests: XCTestCase {
+    func testDissolveVideoWeightsUseExactDiscreteFrameEndpoints() {
+        for duration in [2, 4, 5, 10, 17] {
+            let first = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+                frameOffset: 0,
+                durationFrames: duration
+            )
+            let last = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+                frameOffset: duration - 1,
+                durationFrames: duration
+            )
+            XCTAssertEqual(first.left, 1, accuracy: 0.000_001)
+            XCTAssertEqual(first.right, 0, accuracy: 0.000_001)
+            XCTAssertEqual(last.left, 0, accuracy: 0.000_001)
+            XCTAssertEqual(last.right, 1, accuracy: 0.000_001)
+        }
+
+        let oddMiddle = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+            frameOffset: 2,
+            durationFrames: 5
+        )
+        XCTAssertEqual(oddMiddle.left, 0.5, accuracy: 0.000_001)
+        XCTAssertEqual(oddMiddle.right, 0.5, accuracy: 0.000_001)
+
+        let legacySingleFrame = NLEMultisourceCompositionBuilder.dissolveVideoWeights(
+            frameOffset: 0,
+            durationFrames: 1
+        )
+        XCTAssertEqual(legacySingleFrame.left, 0.5, accuracy: 0.000_001)
+        XCTAssertEqual(legacySingleFrame.right, 0.5, accuracy: 0.000_001)
+    }
+
     func testEqualPowerEnvelopeKeepsUnitPowerAcrossTheDissolve() {
         for step in 0...100 {
             let fraction = Double(step) / 100
@@ -83,7 +114,8 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
             assetForClip: { clip in
                 try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
             },
-            timelineFPS: 30
+            timelineFPS: 30,
+            minimumTimelineFrames: 70
         )
 
         XCTAssertEqual(product.acceptedTransitions, [transition])
@@ -92,7 +124,7 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         let compositionDuration = try await product.composition.load(.duration)
         XCTAssertEqual(
             compositionDuration.seconds,
-            50.0 / 30.0,
+            70.0 / 30.0,
             accuracy: 0.001
         )
         let videoComposition = try XCTUnwrap(product.videoComposition)
@@ -105,6 +137,13 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         )
         XCTAssertEqual(overlap.timeRange.start.seconds, 20.0 / 30.0, accuracy: 0.001)
         XCTAssertEqual(overlap.timeRange.duration.seconds, 10.0 / 30.0, accuracy: 0.001)
+        let blackTail = try XCTUnwrap(
+            videoComposition.instructions
+                .compactMap { $0 as? AVMutableVideoCompositionInstruction }
+                .first(where: { $0.layerInstructions.isEmpty })
+        )
+        XCTAssertEqual(blackTail.timeRange.start.seconds, 50.0 / 30.0, accuracy: 0.001)
+        XCTAssertEqual(blackTail.timeRange.duration.seconds, 20.0 / 30.0, accuracy: 0.001)
 
         let generator = AVAssetImageGenerator(asset: product.composition)
         generator.videoComposition = videoComposition
@@ -126,6 +165,59 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertLessThan(middleValue, lastValue)
         XCTAssertLessThan(firstValue, 80)
         XCTAssertGreaterThan(lastValue, 150)
+    }
+
+    func testSubtitleTailExtendsAHardCutTimelineWithBlackSilentFrames() async throws {
+        let sourceURL = temporaryURL(filename: "subtitle-tail.mp4")
+        defer {
+            try? FileManager.default.removeItem(
+                at: sourceURL.deletingLastPathComponent()
+            )
+        }
+        try await makeTinyVideo(
+            at: sourceURL,
+            frameCount: 30,
+            constantPixelValue: 180
+        )
+        let clip = mappedClip(
+            id: "subtitle_tail",
+            sourceURL: sourceURL,
+            displayName: "subtitle-tail.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: [clip],
+            transitions: [],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30,
+            minimumTimelineFrames: 45
+        )
+
+        let compositionDuration = try await product.composition.load(.duration)
+        XCTAssertEqual(compositionDuration.seconds, 45.0 / 30.0, accuracy: 0.001)
+        let videoComposition = try XCTUnwrap(product.videoComposition)
+        let blackTail = try XCTUnwrap(
+            videoComposition.instructions
+                .compactMap { $0 as? AVMutableVideoCompositionInstruction }
+                .first(where: { $0.layerInstructions.isEmpty })
+        )
+        XCTAssertEqual(blackTail.timeRange.start.seconds, 1, accuracy: 0.001)
+        XCTAssertEqual(blackTail.timeRange.duration.seconds, 0.5, accuracy: 0.001)
+
+        let generator = AVAssetImageGenerator(asset: product.composition)
+        generator.videoComposition = videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let tailFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 40, fps: 30)
+        ).image
+        XCTAssertLessThan(try averageRGB(tailFrame), 5)
     }
 
     func testNormalizesSmallAudioClockSkewToExactVideoFrameTimeline() throws {

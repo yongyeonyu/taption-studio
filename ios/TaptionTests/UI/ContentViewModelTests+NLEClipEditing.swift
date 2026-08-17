@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import TaptionCoreEngine
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption
@@ -971,6 +972,121 @@ extension ContentViewModelTests {
         ])
         #expect(model.subtitles == subtitlesBefore)
         #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func clipReorderPreviewExcludesInvalidTransitionsUntilConfirm() {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        let sourceTransitions = [
+            NLEClipTransition(
+                leftClipID: "clip_0_first",
+                rightClipID: "clip_1_second",
+                durationFrames: 6
+            ),
+            NLEClipTransition(
+                leftClipID: "clip_1_second",
+                rightClipID: "clip_2_third",
+                durationFrames: 6
+            )
+        ]
+        model.nleClipTransitions = sourceTransitions
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first", "clip_2_third"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.nleClipTransitions == sourceTransitions)
+        #expect(NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions
+        ).acceptedTransitions.isEmpty)
+
+        model.cancelNLEClipReorder(from: snapshot)
+        #expect(model.nleTimelineClips.map(\.id) == [
+            "clip_0_first", "clip_1_second", "clip_2_third"
+        ])
+        #expect(model.nleClipTransitions == sourceTransitions)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func clipReorderConfirmRemovesInvalidTransitionsInOneUndoTransaction() {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        let sourceTransitions = [
+            NLEClipTransition(
+                leftClipID: "clip_0_first",
+                rightClipID: "clip_1_second",
+                durationFrames: 6
+            ),
+            NLEClipTransition(
+                leftClipID: "clip_1_second",
+                rightClipID: "clip_2_third",
+                durationFrames: 6
+            )
+        ]
+        model.nleClipTransitions = sourceTransitions
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first", "clip_2_third"],
+            activeClipID: "clip_1_second"
+        ))
+        #expect(model.confirmNLEClipReorder(from: snapshot))
+        #expect(model.nleClipTransitions.isEmpty)
+        #expect(model.canUndoSubtitleEdit)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleClipTransitions == sourceTransitions)
+        #expect(model.nleTimelineClips.map(\.id) == [
+            "clip_0_first", "clip_1_second", "clip_2_third"
+        ])
     }
 
     @Test func clipReorderConflictCancelPreservesNewerSubtitleInOriginalClipOrder() {

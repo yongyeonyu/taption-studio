@@ -15,6 +15,15 @@ struct SubtitleTimeEditingTests {
         #expect(SubtitleTimeEditing.parse("01:02:03") == 3723)
         #expect(SubtitleTimeEditing.parse("01:02:03.5") == 3723.5)
         #expect(SubtitleTimeEditing.parse("not a time") == nil)
+        #expect(SubtitleTimeEditing.parse("-00:01.50") == -1.5)
+        #expect(SubtitleTimeEditing.parse("frame:-45", fps: 30) == -1.5)
+    }
+
+    @Test func signedFrameFormattingAndConversionRoundTrips() {
+        #expect(SubtitleTimeEditing.displayString(for: -65.25) == "-01:05.25")
+        #expect(SubtitleTimeEditing.frameInputString(-17) == "frame:-17")
+        #expect(SubtitleTimeEditing.signedFrame(for: -1.5, fps: 30) == -45)
+        #expect(SubtitleTimeEditing.signedTime(for: -45, fps: 30) == -1.5)
     }
 
     @Test func splitsAndComposesCentiseconds() {

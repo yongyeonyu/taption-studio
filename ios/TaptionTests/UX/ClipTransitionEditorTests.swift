@@ -149,6 +149,35 @@ struct ClipTransitionEditorTests {
         #expect(!source.contains("halfSecondFrames"))
     }
 
+    @Test func popupScrimCancelsWhileTheCardConsumesInteriorTaps() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift"
+        )
+        #expect(source.contains(".onTapGesture(perform: onCancel)"))
+        #expect(source.contains(".contentShape(Rectangle())"))
+        #expect(source.contains(".onTapGesture {}"))
+    }
+
+    @Test func clipCutIsDisabledAndRejectedInsideTheHalfOpenDissolveRange() throws {
+        let commandSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PlayheadEditCommands.swift"
+        )
+        #expect(commandSource.contains("playheadTransitionPair != nil"))
+        #expect(commandSource.contains("guard playheadTransitionPair == nil else { return }"))
+        #expect(commandSource.contains("$0.timelineStartFrame <= frame"))
+        #expect(commandSource.contains("frame < $0.timelineEndFrame"))
+
+        let gestureSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+Actions.swift"
+        )
+        #expect(
+            gestureSource.contains(
+                "guard nleClipTransitionPair(at: playheadFrame) == nil else"
+            )
+        )
+        #expect(gestureSource.contains("clip_transition_overlap_noop"))
+    }
+
     @Test func resizePublishesADraftAndCommitsOneUndoableDurationChange() {
         let existing = NLEClipTransition(
             leftClipID: "left",

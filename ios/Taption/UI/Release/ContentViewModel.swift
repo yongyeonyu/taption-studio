@@ -549,6 +549,7 @@ final class ContentViewModel: ObservableObject {
     @Published var nleClipTransitionEditPresentation: ClipTransitionEditPresentation?
     var nleClipTransitionResizePreviewTimelineCache: TimelineCache?
     @Published var nleClipTransitionResizePreviewTransitions: [NLEClipTransition]?
+    @Published var subtitleTimingPreviewTimelineCache: TimelineCache?
     @Published var unsupportedTransitionImportLocations: [Int] = []
     @Published private(set) var nleRuntimeMediaRevision = 0
     @Published var selectedNLEClipID: String? {
@@ -1262,6 +1263,10 @@ final class ContentViewModel: ObservableObject {
     // (and each autosave serialization of it) without limit. reset() preserves the
     // limit, and this is the only construction site, so the bound always applies.
     var subtitleEditHistory = SubtitleEditHistory(limit: 100)
+    /// Captures the first value of a menu slider gesture while its preview is
+    /// published continuously. The release callback converts the whole input
+    /// sequence into one canvas history entry.
+    var pendingVideoCanvasDisplaySettingsUndoBefore: VideoCanvasDisplaySettings?
 
     // MARK: - Source subtitle structure: 표시 전환 + 편집 write-back state
     // (store instance + runtime flag live beside `nleWaveformSourcePeakStore`)
@@ -1707,6 +1712,7 @@ final class ContentViewModel: ObservableObject {
         self.nleClipTransitionEditPresentation = nil
         self.nleClipTransitionResizePreviewTimelineCache = nil
         self.nleClipTransitionResizePreviewTransitions = nil
+        self.subtitleTimingPreviewTimelineCache = nil
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.videoCanvasDisplaySettings = .default
@@ -2416,7 +2422,7 @@ final class ContentViewModel: ObservableObject {
             )
         }
         let rows = projectedRows.rows
-        let overlappingIDs = profiler.measure(\.overlapDetectionMilliseconds) {
+        var overlappingIDs = profiler.measure(\.overlapDetectionMilliseconds) {
             SubtitleTimelineRows.overlappingSegmentIDs(
                 for: correctedSubtitles,
                 fps: normalizedFPS,
@@ -2424,6 +2430,19 @@ final class ContentViewModel: ObservableObject {
                 assumeSortedByStartTime: sourceIsSortedByStartTime
             )
         }
+        let videoEndTime = FrameTimeQuantizer.time(
+            for: max(0, rawCanvasTotalFrames),
+            rate: frameRate
+        )
+        overlappingIDs.formUnion(
+            correctedSubtitles.compactMap { segment in
+                segment.start < 0
+                    || (rawCanvasTotalFrames > 0
+                        && segment.end > videoEndTime + 0.000_000_1)
+                    ? segment.id
+                    : nil
+            }
+        )
 
         let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
         let displayedSubtitleFrameIndex = profiler.measure(\.displayedFrameIndexMilliseconds) {

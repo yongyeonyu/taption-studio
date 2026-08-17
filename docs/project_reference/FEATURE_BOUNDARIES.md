@@ -148,16 +148,27 @@ A net-new feature is not ready to merge until:
   state change once on Apply.
 - `EditorCanvasView.swift` owns mutually exclusive clip/transition selection.
   `NLEClipStripView.swift` and `WaveformPanelView.swift` project an accepted
-  overlap as an independent dissolve segment, expose both duration handles and
-  keep the 0.1-second snapped resize draft transient. `ContentViewModel+NLEClipTransition.swift`
+  overlap as a dimmed independent dissolve segment with one center bowtie,
+  expose only its two duration handles and keep the 0.1-second snapped resize
+  draft transient. A hard-cut handle selects the boundary and immediately opens
+  a new draft; an applied segment only selects it and the special touch-widget
+  button opens the existing transition. The popup scrim follows Cancel while
+  its card consumes interior taps. `ContentViewModel+NLEClipTransition.swift`
   rebuilds paused preview composition during the drag and commits document,
-  Undo and save state once on release. The special touch-widget button opens
-  the popup for the selected pair; a boundary or segment tap only selects and
-  seeks.
+  Undo and save state once on release.
+- `Core/Engine/NLE/NLEClipTransitionEngineAdapter.swift` derives ephemeral
+  start/edit/end snap candidates from the immutable projection. They are
+  deduplicated with hard cuts taking tie priority, refresh whenever a transition
+  changes and never become cut handles or persisted cut metadata. Its subtitle
+  remap preserves cue count, UUID, text, metadata and duration; applying then
+  removing the same transition restores the exact signed frame boundaries.
 - `NLEMultisourceCompositionBuilder.swift` owns the alternating A/B video-track
-  plan, linear opacity ramps and optional equal-power audio mix used by both
-  playback and export. Preview and export must consume the same immutable build
-  product rather than reconstructing transition timing independently.
+  plan, discrete endpoint opacity (`i / (N - 1)`, with imported one-frame
+  transitions at 50/50) and optional equal-power audio mix used by both playback
+  and export. It also stretches one hidden terminal source frame so a subtitle
+  tail can extend the asset while a layer-free instruction and absent audio
+  render that interval black and silent. Preview and export must consume the
+  same immutable build product rather than reconstructing timing independently.
 - External project formats without native transition storage must render that
   same immutable A/B build through
   `BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo`. The video
@@ -174,10 +185,45 @@ A net-new feature is not ready to merge until:
 - A transition belongs to one ordered adjacent clip pair. Reorder separation
   or reversal removes it only in the final confirmed transaction. Trimming
   revalidates the affected transition without freeze frames or implicit source
-  extension. Source FPS and frame truth remain exact.
+  extension. Clip slicing is unavailable inside the half-open overlap and
+  available again at its end frame; erasing there removes the transition first.
+  Source FPS and frame truth remain exact.
 - Focused proof starts with `NLEClipTransitionTests`, composition-builder and
   project round-trip tests, ContentViewModel transaction tests, FCPXML
   import/export tests, then physical preview, trim and reorder verification.
+
+## Signed subtitle-time editing boundary
+
+- `SubtitleTimeEditing.swift` owns signed integer-frame parsing and display.
+  `TouchWidgetPopupViews.swift` owns the touch-widget-local draft controls and
+  publishes each field or stepper change immediately; `EditorCanvasView+Popups.swift`
+  keeps the card inside the measured touch-widget frame and routes Cancel back
+  to the original snapshot.
+- `ContentViewModel+SubtitleSegmentEdit.swift` owns one frame-native draft
+  calculation. Without Ripple it admits overlap and out-of-video ranges when
+  the cue remains at least one frame, allowing the existing error presentation
+  to describe the invalid state. With Ripple, the last edited start or end edge
+  supplies one delta that moves the selected cue and every following cue while
+  preserving their durations. Apply registers document, Undo and save once;
+  preview never mutates document truth.
+- `AISSProjectTimelineFrameSidecarStore.swift` stores signed subtitle frames in
+  backward-compatible schema v2. Schema v1 and missing sidecars retain their
+  prior nonnegative decode behavior. Playback, burn-in and external formats
+  clip only the portion before frame zero and omit cues ending at or before
+  zero. A final cue beyond media extends shared composition duration with black
+  video and silence; external subtitle timestamps remain valid from zero.
+
+## Video-canvas draft and Undo boundary
+
+- `VideoPlayerPanelView.swift`, `VideoPlayerPanelOverlays.swift` and
+  `EditorCanvasView+PrimaryPanelWidgets.swift` own transient canvas input.
+  Resolution, aspect, fit/fill, combined/axis scale and position buttons commit
+  one transaction per tap; sliders, pan and zoom preview every input frame and
+  commit once on release.
+- `ContentViewModel+Settings.swift` publishes the complete
+  `VideoCanvasDisplaySettings` value atomically. `SubtitleEditHistory.swift`
+  stores optional before/after canvas snapshots so Undo/Redo restores the whole
+  setting set together, while legacy history records decode without them.
 
 ## Persisted silence-segment editing boundary
 

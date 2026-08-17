@@ -11,7 +11,8 @@ extension ContentViewModel {
     nonisolated static func nleMultisourceWaveformCacheKey(
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
-        transitions: [NLEClipTransition] = []
+        transitions: [NLEClipTransition] = [],
+        minimumTimelineFrames: Int = 0
     ) -> String {
         let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
         let clipSignature = clips
@@ -31,6 +32,7 @@ extension ContentViewModel {
             "nle",
             "v3",
             "timeline_fps=\(Self.cacheInteger(normalizedTimelineFPS, scale: 1_000))",
+            "minimum_frames=\(max(0, minimumTimelineFrames))",
             clipSignature.isEmpty ? "empty" : clipSignature,
             transitions
                 .sorted {
@@ -50,6 +52,14 @@ extension ContentViewModel {
                 }
                 .joined(separator: "|")
         ].joined(separator: "|")
+    }
+
+    func nlePlaybackMinimumTimelineFrames() -> Int {
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let subtitleTail = subtitles.map {
+            SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+        }.max() ?? 0
+        return max(nleTimelineTotalFrames, subtitleTail)
     }
 
     private nonisolated static func nleMultisourceWaveformCacheComponent(

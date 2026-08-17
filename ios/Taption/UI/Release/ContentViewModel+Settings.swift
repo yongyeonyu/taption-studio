@@ -5,10 +5,40 @@ import Photos
 
 // MARK: - Extension
 extension ContentViewModel {
-        func updateVideoCanvasDisplaySettings(_ settings: VideoCanvasDisplaySettings) {
+        /// Publishes a continuous canvas-control preview without adding an
+        /// undo entry or scheduling an autosave for every input sample. The
+        /// first value is retained until the matching release commit.
+        func previewVideoCanvasDisplaySettings(_ settings: VideoCanvasDisplaySettings) {
             guard settings != videoCanvasDisplaySettings else { return }
+            if pendingVideoCanvasDisplaySettingsUndoBefore == nil {
+                pendingVideoCanvasDisplaySettingsUndoBefore = videoCanvasDisplaySettings
+            }
             videoCanvasDisplaySettings = settings
+            refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+        }
+
+        /// Commits one complete menu-slider gesture. Discrete controls also
+        /// use this seam when they have no pending preview baseline.
+        func commitVideoCanvasDisplaySettingsFromMenu(_ settings: VideoCanvasDisplaySettings) {
+            let before = pendingVideoCanvasDisplaySettingsUndoBefore
+                ?? videoCanvasDisplaySettings
+            pendingVideoCanvasDisplaySettingsUndoBefore = nil
+            guard settings != before else { return }
+            if settings != videoCanvasDisplaySettings {
+                videoCanvasDisplaySettings = settings
+            }
+            registerVideoCanvasDisplaySettingsEdit(before: before, after: settings)
             refreshVideoCanvasDisplaySettingsUnsavedChanges()
+        }
+
+        func updateVideoCanvasDisplaySettings(_ settings: VideoCanvasDisplaySettings) {
+            let before = pendingVideoCanvasDisplaySettingsUndoBefore
+                ?? videoCanvasDisplaySettings
+            guard settings != before else {
+                pendingVideoCanvasDisplaySettingsUndoBefore = nil
+                return
+            }
+            commitVideoCanvasDisplaySettingsFromMenu(settings)
             statusMessage = AppUIStrings.videoCanvasUpdatedMessage
             logAutomation(
                 "video_canvas_display_settings_updated",
@@ -26,16 +56,19 @@ extension ContentViewModel {
             )
         }
 
-        /// Adjust-gesture commits: same settings write as
-        /// `updateVideoCanvasDisplaySettings`, minus the status toast and the
-        /// per-gesture autosave schedule — each drag emits exactly one commit
-        /// on release; scheduling a full FCPXML autosave there previously added
-        /// two extra @Published writes (owner: adjustment too slow). Unsaved
-        /// tracking stays; the exit save and later autosaves cover durability.
+        /// Adjust-gesture commits publish one settings/history/autosave
+        /// transaction on release. Input previews stay local to the view, so
+        /// no intermediate gesture sample reaches the document history.
         func commitVideoCanvasDisplaySettingsFromAdjustGesture(_ settings: VideoCanvasDisplaySettings) {
-            guard settings != videoCanvasDisplaySettings else { return }
-            videoCanvasDisplaySettings = settings
-            refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+            let before = pendingVideoCanvasDisplaySettingsUndoBefore
+                ?? videoCanvasDisplaySettings
+            pendingVideoCanvasDisplaySettingsUndoBefore = nil
+            guard settings != before else { return }
+            if settings != videoCanvasDisplaySettings {
+                videoCanvasDisplaySettings = settings
+            }
+            registerVideoCanvasDisplaySettingsEdit(before: before, after: settings)
+            refreshVideoCanvasDisplaySettingsUnsavedChanges()
             logAutomation(
                 "video_canvas_display_settings_updated",
                 fields: [
@@ -74,10 +107,7 @@ extension ContentViewModel {
         }
 
         func applyVideoCanvasDisplaySettingsToAllClips(_ settings: VideoCanvasDisplaySettings) {
-            if settings != videoCanvasDisplaySettings {
-                videoCanvasDisplaySettings = settings
-                refreshVideoCanvasDisplaySettingsUnsavedChanges()
-            }
+            commitVideoCanvasDisplaySettingsFromMenu(settings)
             statusMessage = AppUIStrings.videoCanvasAppliedAllMessage
             logAutomation(
                 "video_canvas_display_settings_apply_all",

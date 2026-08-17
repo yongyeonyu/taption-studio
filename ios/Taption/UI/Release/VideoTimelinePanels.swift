@@ -13,6 +13,15 @@ struct SubtitleSplitTrackpadInteractionFramePreferenceKey: PreferenceKey {
     }
 }
 
+struct TouchWidgetTrackpadInteractionFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect?
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        guard let next = nextValue() else { return }
+        value = value.map { $0.union(next) } ?? next
+    }
+}
+
 nonisolated enum NLEClipStripTimelineLayout {
     struct ClipGeometry: Equatable, Sendable {
         let startX: CGFloat
@@ -961,13 +970,17 @@ struct SubtitleSegmentsPanelView: View {
         }
         .frame(height: touchWidgetVisibleHeight, alignment: .top)
         .background {
-            if context.subtitleSplitDraft != nil {
-                GeometryReader { trackpadProxy in
-                    Color.clear.preference(
-                        key: SubtitleSplitTrackpadInteractionFramePreferenceKey.self,
-                        value: trackpadProxy.frame(in: .global)
+            GeometryReader { trackpadProxy in
+                let frame = trackpadProxy.frame(in: .global)
+                Color.clear
+                    .preference(
+                        key: TouchWidgetTrackpadInteractionFramePreferenceKey.self,
+                        value: frame
                     )
-                }
+                    .preference(
+                        key: SubtitleSplitTrackpadInteractionFramePreferenceKey.self,
+                        value: context.subtitleSplitDraft == nil ? nil : frame
+                    )
             }
         }
         .overlay {

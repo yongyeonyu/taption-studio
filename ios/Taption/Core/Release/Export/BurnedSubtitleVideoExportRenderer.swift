@@ -925,6 +925,8 @@ enum BurnedSubtitleVideoExportRenderer {
             .enumerated()
             .compactMap { ordinal, segment -> CueTimingSource? in
                 guard !segment.isGap,
+                      segment.end.isFinite,
+                      segment.end > 0,
                       !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     return nil
                 }
@@ -942,6 +944,7 @@ enum BurnedSubtitleVideoExportRenderer {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let durationFrame = max(1, FrameClockSync.frame(for: duration, fps: normalizedFPS, mode: .ceil))
         var rawIntervals = sources.compactMap { source -> (ordinal: Int, startFrame: Int, endFrameExclusive: Int)? in
+            guard source.endTime.isFinite, source.endTime > 0 else { return nil }
             let startFrame = min(
                 durationFrame,
                 FrameClockSync.frame(for: source.startTime, fps: normalizedFPS, mode: .floor)

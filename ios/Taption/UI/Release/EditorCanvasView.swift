@@ -151,8 +151,24 @@ struct EditorCanvasView: View {
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
-    // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
-    let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
+    // Frame-native draft/apply seam. The edge identifies the final field the
+    // user changed so Ripple can preserve every row duration while shifting the
+    // selected row and all following rows by that edge's exact frame delta.
+    let onEditSubtitleTiming: (
+        UUID,
+        Int,
+        Int,
+        Bool,
+        SubtitleTimeEditedEdge
+    ) -> Void
+    var onPreviewSubtitleTiming: (
+        UUID,
+        Int,
+        Int,
+        Bool,
+        SubtitleTimeEditedEdge
+    ) -> Void = { _, _, _, _, _ in }
+    var onCancelSubtitleTimingPreview: () -> Void = {}
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
@@ -244,6 +260,7 @@ struct EditorCanvasView: View {
     let onSeekToFrame: (Int) -> Void
     var projectDisplayName: String = ""
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
+    var onPreviewVideoCanvasDisplaySettings: ((VideoCanvasDisplaySettings) -> Void)? = nil
     var onCommitCanvasAdjustment: ((VideoCanvasDisplaySettings) -> Void)? = nil
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onSelectNLEClip: (String) -> Void
@@ -445,6 +462,7 @@ struct EditorCanvasView: View {
     @State var videoCanvasSettingsInteractionFrame: CGRect?
     @State var subtitleSplitPopupInteractionFrame: CGRect?
     @State var subtitleSplitTrackpadInteractionFrame: CGRect?
+    @State var touchWidgetTrackpadInteractionFrame: CGRect?
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
@@ -1103,6 +1121,11 @@ struct EditorCanvasView: View {
                 SubtitleSplitTrackpadInteractionFramePreferenceKey.self
             ) { frame in
                 subtitleSplitTrackpadInteractionFrame = frame
+            }
+            .onPreferenceChange(
+                TouchWidgetTrackpadInteractionFramePreferenceKey.self
+            ) { frame in
+                touchWidgetTrackpadInteractionFrame = frame
             }
             .onChange(of: pendingSubtitleSplitDraft?.id) { _, draftID in
                 if draftID == nil {

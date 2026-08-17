@@ -60,6 +60,10 @@ extension EditorCanvasView {
     // Owner feature: transport "scissors" button. Cuts at the playhead — an NLE
     // clip (default) or a subtitle segment — per editorInterfaceSettings.
     var playheadSliceEnabled: Bool {
+        if editorInterfaceSettings.playheadSliceAction == .clip,
+           playheadTransitionPair != nil {
+            return false
+        }
         if playheadExactClipMergeFrame != nil {
             return true
         }
@@ -79,6 +83,7 @@ extension EditorCanvasView {
         let frame = videoState.currentFrame
         switch editorInterfaceSettings.playheadSliceAction {
         case .clip:
+            guard playheadTransitionPair == nil else { return }
             if let mergeFrame = playheadExactClipMergeFrame {
                 deleteNLEClipCutBoundary(atSeamFrame: mergeFrame, toleranceFrames: 0)
                 return
@@ -110,12 +115,16 @@ extension EditorCanvasView {
     }
 
     var playheadTransitionPair: NLEClipTransitionPair? {
+        nleClipTransitionPair(at: videoState.currentFrame)
+    }
+
+    func nleClipTransitionPair(at frame: Int) -> NLEClipTransitionPair? {
         NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
             transitions: nleClipTransitions
         ).overlaps.first(where: {
-            $0.timelineStartFrame <= videoState.currentFrame
-                && videoState.currentFrame < $0.timelineEndFrame
+            $0.timelineStartFrame <= frame
+                && frame < $0.timelineEndFrame
         })?.transition.pair
     }
 
@@ -231,9 +240,17 @@ extension EditorCanvasView {
     }
 
     private func nleClipID(spanningPlayhead frame: Int) -> String? {
-        nleTimelineClips.first {
+        guard !nleClipTransitions.isEmpty else {
+            return nleTimelineClips.first {
+                $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
+            }?.id
+        }
+        return NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        ).clips.first {
             $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
-        }?.id
+        }?.clip.id
     }
 
     private func subtitleID(spanningPlayhead frame: Int) -> UUID? {

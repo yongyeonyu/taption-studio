@@ -31,7 +31,8 @@ extension ContentViewModel {
                     fingerprint: Self.nleMultisourceWaveformCacheKey(
                         clips: clips,
                         timelineFPS: timelineFPS,
-                        transitions: nleClipTransitions
+                        transitions: nleClipTransitions,
+                        minimumTimelineFrames: nlePlaybackMinimumTimelineFrames()
                     ),
                     source: "derived_assembly"
                 )

@@ -195,6 +195,9 @@ extension ContentViewModel {
         if let subtitleStyle = restore.subtitleStyle {
             subtitleStyleSettings = subtitleStyle.normalized
         }
+        if let videoCanvasDisplaySettings = restore.videoCanvasDisplaySettings {
+            self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        }
         if usesSourceSubtitleStructure,
            let overlays = restore.sourceOverlays {
             // Undo operates at overlay-revision granularity: restore the
@@ -261,6 +264,9 @@ extension ContentViewModel {
         if let subtitleStyle = restore.subtitleStyle {
             subtitleStyleSettings = subtitleStyle.normalized
         }
+        if let videoCanvasDisplaySettings = restore.videoCanvasDisplaySettings {
+            self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        }
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")
         }
@@ -301,6 +307,26 @@ extension ContentViewModel {
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
+    }
+
+    /// Registers a canvas-only edit in the shared subtitle history. The empty
+    /// subtitle splice keeps older history consumers compatible while the
+    /// optional canvas snapshots make resolution/aspect/fit and transform
+    /// changes reversible as one atomic document action.
+    func registerVideoCanvasDisplaySettingsEdit(
+        before: VideoCanvasDisplaySettings,
+        after: VideoCanvasDisplaySettings
+    ) {
+        guard before != after else { return }
+        subtitleEditHistory.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeVideoCanvasDisplaySettings: before,
+            afterVideoCanvasDisplaySettings: after
+        )
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
     }
 
     func registerSubtitleEdit(before: [SubtitleSegment]) {

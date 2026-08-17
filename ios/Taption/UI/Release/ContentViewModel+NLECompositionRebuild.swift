@@ -28,6 +28,7 @@ nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let runtimeSourceURLs: [String: URL]
     let seekPreviewAssetsByClipID: [String: AVAsset]
     let timelineFPS: Double
+    let minimumTimelineFrames: Int
 }
 
 extension ContentViewModel {
@@ -42,7 +43,11 @@ extension ContentViewModel {
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) {
         let clips = nleTimelineClips
-        guard !clips.isEmpty, clips.count > 1 || nleMultisourceCompositionGeneration > 0 else { return }
+        let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
+        guard !clips.isEmpty,
+              clips.count > 1
+                || nleMultisourceCompositionGeneration > 0
+                || minimumTimelineFrames > nleTimelineTotalFrames else { return }
         let resolvedDefersWaveformUntilPlayerReady =
             defersWaveformUntilPlayerReady || projectOpenTraceContext != nil
         let timelineFPS = nleTimelinePrimaryFPS
@@ -51,7 +56,8 @@ extension ContentViewModel {
         let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
             clips: clips,
             timelineFPS: timelineFPS,
-            transitions: playbackTransitions
+            transitions: playbackTransitions,
+            minimumTimelineFrames: minimumTimelineFrames
         )
         // Never read, hash or decode the project waveform bundle on MainActor.
         // A 30-minute asset also builds a multi-level render cache, which made
@@ -294,7 +300,8 @@ extension ContentViewModel {
             runtimeSourceURLs: runtimeSourceURLs,
             seekPreviewAssetsByClipID:
                 seekPreviewResolution.cachedAssetsByClipID,
-            timelineFPS: timelineFPS
+            timelineFPS: timelineFPS,
+            minimumTimelineFrames: minimumTimelineFrames
         )
         nleMultisourceCompositionTask = Task { [weak self] in
             do {
@@ -318,7 +325,8 @@ extension ContentViewModel {
                                 url: detachedBuildInput.runtimeSourceURLs[clip.id] ?? sourceURL
                             )
                         },
-                        timelineFPS: detachedBuildInput.timelineFPS
+                        timelineFPS: detachedBuildInput.timelineFPS,
+                        minimumTimelineFrames: detachedBuildInput.minimumTimelineFrames
                     )
                     let playbackProduct: NLEMultisourceCompositionBuildProduct?
                     if detachedBuildInput.seekPreviewAssetsByClipID.isEmpty {
@@ -347,7 +355,8 @@ extension ContentViewModel {
                                             ?? sourceURL
                                     )
                                 },
-                                timelineFPS: detachedBuildInput.timelineFPS
+                                timelineFPS: detachedBuildInput.timelineFPS,
+                                minimumTimelineFrames: detachedBuildInput.minimumTimelineFrames
                             )
                     }
                     let composition = compositionProduct.composition

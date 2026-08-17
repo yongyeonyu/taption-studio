@@ -618,6 +618,20 @@ nonisolated enum NLEMultisourceCompositionBuilder {
 }
 
 extension NLEMultisourceCompositionBuilder {
+    /// Frame-sampled dissolve envelope. AVFoundation ramps are continuous,
+    /// while the editor contract is discrete: sample 0 is exactly 100/0 and
+    /// sample N-1 is exactly 0/100 regardless of duration. A legacy one-frame
+    /// dissolve has no direction, so it is represented as the 50/50 midpoint.
+    nonisolated static func dissolveVideoWeights(
+        frameOffset: Int,
+        durationFrames: Int
+    ) -> (left: Float, right: Float) {
+        guard durationFrames > 1 else { return (0.5, 0.5) }
+        let clampedOffset = min(max(0, frameOffset), durationFrames - 1)
+        let progress = Float(clampedOffset) / Float(durationFrames - 1)
+        return (1 - progress, progress)
+    }
+
     nonisolated static func equalPowerVolumes(
         at fraction: Double
     ) -> (left: Float, right: Float) {
@@ -635,9 +649,15 @@ extension NLEMultisourceCompositionBuilder {
         transitions: [NLEClipTransition],
         assetForClip: (AISSProjectMappedClip) async throws -> AVAsset,
         timelineFPS: Double,
+        minimumTimelineFrames: Int = 0,
         isSuperseded: () -> Bool = { Task.isCancelled }
     ) async throws -> NLEMultisourceCompositionBuildProduct {
-        guard !transitions.isEmpty else {
+        let hardCutTotalFrames = clips
+            .filter { $0.kind == .video }
+            .map(\.timelineEndFrame)
+            .max() ?? 0
+        if transitions.isEmpty,
+           minimumTimelineFrames <= hardCutTotalFrames {
             let composition = try await build(
                 clips: clips,
                 assetForClip: assetForClip,
@@ -661,7 +681,8 @@ extension NLEMultisourceCompositionBuilder {
             clips: ordered,
             transitions: transitions
         )
-        guard !projection.acceptedTransitions.isEmpty else {
+        if projection.acceptedTransitions.isEmpty,
+           minimumTimelineFrames <= projection.totalFrames {
             let composition = try await build(
                 clips: clips,
                 assetForClip: assetForClip,
@@ -689,6 +710,7 @@ extension NLEMultisourceCompositionBuilder {
         }
         let videoTracks = [videoA, videoB]
         var audioTracks: [AVMutableCompositionTrack?] = [nil, nil]
+        var durationKeeperLane: Int?
         let projectedByID = Dictionary(
             uniqueKeysWithValues: projection.clips.map { ($0.clip.id, $0) }
         )
@@ -707,6 +729,7 @@ extension NLEMultisourceCompositionBuilder {
             guard sourceRange.duration > .zero else {
                 throw BuildError.invalidSourceRange(clip.id)
             }
+            durationKeeperLane = lane
             let timelineRange = CMTimeRange(
                 start: FrameClockSync.cmTime(for: projected.timelineStartFrame, fps: fps),
                 end: FrameClockSync.cmTime(for: projected.timelineEndFrame, fps: fps)
@@ -784,11 +807,22 @@ extension NLEMultisourceCompositionBuilder {
             )
         }
 
+        let outputTotalFrames = max(projection.totalFrames, minimumTimelineFrames)
+        if outputTotalFrames > projection.totalFrames,
+           projection.totalFrames > 0,
+           let durationKeeperLane {
+            let keeperStartFrame = projection.totalFrames - 1
+            videoTracks[durationKeeperLane].scaleTimeRange(
+                frameRange(keeperStartFrame..<projection.totalFrames, fps: fps),
+                toDuration: frameRange(keeperStartFrame..<outputTotalFrames, fps: fps).duration
+            )
+        }
         let videoComposition = transitionVideoComposition(
             composition: composition,
             videoTracks: videoTracks,
             placed: placed,
             projection: projection,
+            outputTotalFrames: outputTotalFrames,
             timelineFPS: fps,
             renderSize: renderSize
         )
@@ -820,6 +854,7 @@ extension NLEMultisourceCompositionBuilder {
         videoTracks: [AVMutableCompositionTrack],
         placed: [String: TransitionPlacedClip],
         projection: NLEClipTransitionProjection,
+        outputTotalFrames: Int,
         timelineFPS: Double,
         renderSize: CGSize
     ) -> AVMutableVideoComposition {
@@ -869,22 +904,56 @@ extension NLEMultisourceCompositionBuilder {
                 assetTrack: videoTracks[left.lane]
             )
             leftLayer.setTransform(left.transform, at: instruction.timeRange.start)
-            leftLayer.setOpacityRamp(
-                fromStartOpacity: 1,
-                toEndOpacity: 0,
-                timeRange: instruction.timeRange
-            )
             let rightLayer = AVMutableVideoCompositionLayerInstruction(
                 assetTrack: videoTracks[right.lane]
             )
             rightLayer.setTransform(right.transform, at: instruction.timeRange.start)
-            rightLayer.setOpacityRamp(
-                fromStartOpacity: 0,
-                toEndOpacity: 1,
-                timeRange: instruction.timeRange
-            )
+            let duration = max(1, overlap.durationFrames)
+            if duration == 1 {
+                let midpoint = dissolveVideoWeights(
+                    frameOffset: 0,
+                    durationFrames: duration
+                )
+                leftLayer.setOpacity(midpoint.left, at: instruction.timeRange.start)
+                rightLayer.setOpacity(midpoint.right, at: instruction.timeRange.start)
+            } else {
+                let first = dissolveVideoWeights(
+                    frameOffset: 0,
+                    durationFrames: duration
+                )
+                let last = dissolveVideoWeights(
+                    frameOffset: duration - 1,
+                    durationFrames: duration
+                )
+                let sampledRange = frameRange(
+                    overlap.timelineStartFrame..<(overlap.timelineEndFrame - 1),
+                    fps: timelineFPS
+                )
+                leftLayer.setOpacityRamp(
+                    fromStartOpacity: first.left,
+                    toEndOpacity: last.left,
+                    timeRange: sampledRange
+                )
+                rightLayer.setOpacityRamp(
+                    fromStartOpacity: first.right,
+                    toEndOpacity: last.right,
+                    timeRange: sampledRange
+                )
+                let lastFrameTime = sampledRange.end
+                leftLayer.setOpacity(last.left, at: lastFrameTime)
+                rightLayer.setOpacity(last.right, at: lastFrameTime)
+            }
             instruction.layerInstructions = [rightLayer, leftLayer]
             instructions.append(instruction)
+        }
+        if outputTotalFrames > projection.totalFrames {
+            let blackTail = AVMutableVideoCompositionInstruction()
+            blackTail.timeRange = frameRange(
+                projection.totalFrames..<outputTotalFrames,
+                fps: timelineFPS
+            )
+            blackTail.layerInstructions = []
+            instructions.append(blackTail)
         }
         result.instructions = instructions.sorted { $0.timeRange.start < $1.timeRange.start }
         return result
@@ -932,10 +1001,20 @@ extension NLEMultisourceCompositionBuilder {
                 rightParameters?.setVolume(1, at: editPoint)
             case .equalPower:
                 let duration = max(1, overlap.durationFrames)
-                for offset in 0..<duration {
+                if duration == 1 {
+                    let midpoint = equalPowerVolumes(at: 0.5)
+                    let start = FrameClockSync.cmTime(
+                        for: overlap.timelineStartFrame,
+                        fps: timelineFPS
+                    )
+                    leftParameters?.setVolume(midpoint.left, at: start)
+                    rightParameters?.setVolume(midpoint.right, at: start)
+                    continue
+                }
+                for offset in 0..<(duration - 1) {
                     let nextOffset = offset + 1
-                    let startFraction = Double(offset) / Double(duration)
-                    let endFraction = Double(nextOffset) / Double(duration)
+                    let startFraction = Double(offset) / Double(duration - 1)
+                    let endFraction = Double(nextOffset) / Double(duration - 1)
                     let range = frameRange(
                         (overlap.timelineStartFrame + offset)..<(overlap.timelineStartFrame + nextOffset),
                         fps: timelineFPS
@@ -953,6 +1032,13 @@ extension NLEMultisourceCompositionBuilder {
                         timeRange: range
                     )
                 }
+                let lastFrameTime = FrameClockSync.cmTime(
+                    for: overlap.timelineEndFrame - 1,
+                    fps: timelineFPS
+                )
+                let last = equalPowerVolumes(at: 1)
+                leftParameters?.setVolume(last.left, at: lastFrameTime)
+                rightParameters?.setVolume(last.right, at: lastFrameTime)
             }
         }
         let mix = AVMutableAudioMix()
@@ -969,4 +1055,5 @@ extension NLEMultisourceCompositionBuilder {
             end: FrameClockSync.cmTime(for: frames.upperBound, fps: fps)
         )
     }
+
 }

@@ -1121,6 +1121,7 @@ extension ContentViewModel {
     
         func resetSubtitleEditHistory() {
             subtitleEditHistory.reset()
+            pendingVideoCanvasDisplaySettingsUndoBefore = nil
             canUndoSubtitleEdit = false
             canRedoSubtitleEdit = false
             subtitleEditHistoryFocusTarget = nil

@@ -3,6 +3,7 @@ import Foundation
 public enum NLEClipReorderModeFailure: Error, Equatable, Sendable {
     case emptyClipSet
     case duplicateClipIdentifier
+    case invalidPermutation
     case missingClipIdentifier
     case targetIndexOutOfRange
     case staleRevision
@@ -56,6 +57,9 @@ public enum NLEClipReorderModePolicy {
         guard expectedRevision == snapshot.revision else {
             return .failure(.staleRevision)
         }
+        guard isValidPermutation(snapshot) else {
+            return .failure(.invalidPermutation)
+        }
         guard let sourceIndex = snapshot.orderedClipIDs.firstIndex(of: clipID) else {
             return .failure(.missingClipIdentifier)
         }
@@ -82,5 +86,17 @@ public enum NLEClipReorderModePolicy {
             orderedClipIDs: snapshot.sourceClipIDs,
             revision: snapshot.revision + (snapshot.hasChanges ? 1 : 0)
         )
+    }
+
+    private static func isValidPermutation(
+        _ snapshot: NLEClipReorderModeSnapshot
+    ) -> Bool {
+        guard !snapshot.sourceClipIDs.isEmpty,
+              Set(snapshot.sourceClipIDs).count == snapshot.sourceClipIDs.count,
+              snapshot.orderedClipIDs.count == snapshot.sourceClipIDs.count,
+              Set(snapshot.orderedClipIDs) == Set(snapshot.sourceClipIDs) else {
+            return false
+        }
+        return true
     }
 }
