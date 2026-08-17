@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     @discardableResult
@@ -33,19 +34,46 @@ extension ContentViewModel {
         let previousClips = nleTimelineClips
         let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
+        cancelNLEClipTransitionDraftForTopologyMutation()
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
+        nleClipTransitions = NLEClipTransitionEngineAdapter.retargetingTransitionsAfterSplit(
+            originalClipID: result.originalClipID,
+            rightClipID: result.rightClipID,
+            transitions: editSnapshotBefore.nleClipTransitions
+        )
+        nleClipTransitionSubtitleAdjustmentByPair = Dictionary(
+            NLEClipTransitionEngineAdapter.retargetingSubtitleAdjustmentsAfterSplit(
+                originalClipID: result.originalClipID,
+                rightClipID: result.rightClipID,
+                adjustments:
+                    editSnapshotBefore.nleClipTransitionSubtitleAdjustments
+            ).map { ($0.pair, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         selectedNLEClipID = result.rightClipID
-        let speechRangeCountAfter = splitWaveformSpeechRanges(atTimelineFrame: result.splitFrame)
+        let projectedSplitFrame = NLEClipTransitionEngineAdapter.projectedFrame(
+            forCanonicalFrame: result.splitFrame,
+            clipID: result.rightClipID,
+            clips: result.clips,
+            transitions: nleClipTransitions
+        ) ?? result.splitFrame
+        let transitionProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: result.clips,
+            transitions: nleClipTransitions
+        )
+        let speechRangeCountAfter = splitWaveformSpeechRanges(
+            atTimelineFrame: projectedSplitFrame
+        )
         let subtitleAlignment = snapSubtitleEdgesToNLEClipBoundary(
-            atTimelineFrame: result.splitFrame
+            atTimelineFrame: projectedSplitFrame
         )
         if !defersExpensiveMediaRefresh {
             registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
             refreshNLETimelineUnsavedChanges()
         }
         refreshNLETimelinePresentation(
-            focusFrame: result.splitFrame,
+            focusFrame: projectedSplitFrame,
             sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
             resolution: videoState.resolution,
             details: videoState.details,
@@ -61,7 +89,7 @@ extension ContentViewModel {
             finalizeNLEClipSplitMedia(
                 previousClips: previousClips,
                 updatedClips: result.clips,
-                focusFrame: result.splitFrame,
+                focusFrame: projectedSplitFrame,
                 reason: "clip_split"
             )
         }
@@ -70,7 +98,7 @@ extension ContentViewModel {
         // touch and undo the cut. Disarm just that seam for the policy grace
         // window; every other seam stays tappable.
         NLEClipCutBoundaryDeleteArmingStore.shared.noteCutCreated(
-            seamFrame: result.splitFrame
+            seamFrame: projectedSplitFrame
         )
         logAutomation(
             "nle_clip_split",
@@ -78,8 +106,12 @@ extension ContentViewModel {
                 "clip_id": .string(result.originalClipID),
                 "right_clip_id": .string(result.rightClipID),
                 "split_frame": .int(result.splitFrame),
+                "canonical_split_frame": .int(result.splitFrame),
+                "projected_split_frame": .int(projectedSplitFrame),
+                "projection_delta_frames": .int(result.splitFrame - projectedSplitFrame),
                 "clip_count_after": .int(nleTimelineClips.count),
-                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "transition_count_after": .int(nleClipTransitions.count),
+                "timeline_total_frames": .int(transitionProjection.totalFrames),
                 "vad_reused": .bool(true),
                 "speech_range_count_before": .int(speechRangeCountBefore),
                 "speech_range_count_after": .int(speechRangeCountAfter),

@@ -947,18 +947,18 @@ extension EditorCanvasView {
             )
             return false
         }
-        let selectedSplitClipID = selectedNLEClipID.flatMap { clipID in
-            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
-        }
-        let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-            at: playheadFrame,
-            in: nleTimelineClips
+        let frameResolution = nleClipSplitFrameResolution(
+            playheadFrame: playheadFrame,
+            preferredClipID: selectedNLEClipID
         )
-        let syncedSplitClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-            at: playheadFrame,
-            in: nleTimelineClips
-        ).flatMap { clipID in
-            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
+        let syncedClipID = frameResolution?.clipID
+        let canonicalFrame = frameResolution?.canonicalFrame ?? playheadFrame
+        let selectedSplitClipID: String? = selectedNLEClipID.flatMap { clipID in
+            guard frameResolution?.clipID == clipID else { return nil }
+            return splittableNLEClipID(clipID, playheadFrame: canonicalFrame)
+        }
+        let syncedSplitClipID: String? = syncedClipID.flatMap { clipID in
+            splittableNLEClipID(clipID, playheadFrame: canonicalFrame)
         }
         guard let splitClipID = selectedSplitClipID ?? syncedSplitClipID else {
             let reason: String
@@ -1027,6 +1027,19 @@ extension EditorCanvasView {
         source: String,
         alignsSubtitleTiming: Bool = false
     ) -> Bool {
+        guard let frameResolution = nleClipSplitFrameResolution(
+            playheadFrame: playheadFrame,
+            preferredClipID: clipID
+        ), frameResolution.clipID == clipID else {
+            logNLEClipSplitIgnored(
+                playheadFrame: playheadFrame,
+                reason: "projected_frame_resolution_unavailable",
+                selectedClipID: selectedNLEClipID,
+                syncedClipID: nil,
+                source: source
+            )
+            return false
+        }
         onPausePlaybackForTimelineInteraction()
         handleTimelineUserNavigationStarted()
         pendingSubtitleSplitDraft = nil
@@ -1034,7 +1047,8 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        let didSplit = onSplitNLEClip(clipID, playheadFrame)
+        selectedNLEClipTransitionPair = nil
+        let didSplit = onSplitNLEClip(clipID, frameResolution.canonicalFrame)
         if didSplit {
             logEditorInteractionTrace(
                 action: "nle_clip_split",
@@ -1042,7 +1056,11 @@ extension EditorCanvasView {
                 source: source,
                 fields: [
                     "clip_id": .string(clipID),
-                    "split_frame": .int(playheadFrame),
+                    "projected_split_frame": .int(playheadFrame),
+                    "canonical_split_frame": .int(frameResolution.canonicalFrame),
+                    "projection_delta_frames": .int(
+                        frameResolution.canonicalFrame - playheadFrame
+                    ),
                     "slice_edit_target": .string(TimelineSliceEditTarget.clip.rawValue)
                 ],
                 flush: true
@@ -1052,6 +1070,41 @@ extension EditorCanvasView {
             }
         }
         return didSplit
+    }
+
+    private func nleClipSplitFrameResolution(
+        playheadFrame: Int,
+        preferredClipID: String?
+    ) -> NLEClipProjectedFrameResolution? {
+        if nleClipTransitions.isEmpty {
+            let clipID = preferredClipID.flatMap { preferredID in
+                nleTimelineClips.first(where: {
+                    $0.id == preferredID
+                        && $0.timelineStartFrame <= playheadFrame
+                        && playheadFrame < $0.timelineEndFrame
+                })?.id
+            } ?? NLEMulticlipTimelinePlanner.syncedClipID(
+                at: playheadFrame,
+                in: nleTimelineClips
+            )
+            guard let clipID,
+                  let clip = nleTimelineClips.first(where: { $0.id == clipID }) else {
+                return nil
+            }
+            return NLEClipProjectedFrameResolution(
+                clipID: clipID,
+                projectedFrame: playheadFrame,
+                canonicalFrame: playheadFrame,
+                projectedClipStartFrame: clip.timelineStartFrame,
+                canonicalClipStartFrame: clip.timelineStartFrame
+            )
+        }
+        return NLEClipTransitionEngineAdapter.canonicalFrameResolution(
+            atProjectedFrame: playheadFrame,
+            preferredClipID: preferredClipID,
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
     }
 
     private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {

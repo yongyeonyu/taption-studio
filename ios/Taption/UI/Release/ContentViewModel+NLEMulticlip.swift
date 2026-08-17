@@ -11,6 +11,7 @@ extension ContentViewModel {
             nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(primaryFPS)
         }
         reconcileNLERuntimeAssets(previousClips: nleTimelineClips, updatedClips: clips)
+        nleClipTransitionSubtitleAdjustmentByPair = [:]
         nleTimelineClips = clips
         nleClipTransitions = NLEClipTransitionEngineAdapter.projection(
             clips: clips,
@@ -92,6 +93,7 @@ extension ContentViewModel {
     }
 
     func clearNLETimeline() {
+        nleClipTransitionSubtitleAdjustmentByPair = [:]
         nleTimelineClips = []
         nleClipTransitions = []
         selectedNLEClipID = nil

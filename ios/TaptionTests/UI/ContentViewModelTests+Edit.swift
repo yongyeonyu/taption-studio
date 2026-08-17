@@ -822,7 +822,84 @@ extension ContentViewModelTests {
         )
         model.cancelSubtitleTimingPreview()
         #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.subtitleTimingEditPreviewDraft == nil)
         #expect(model.subtitles == [segment])
+    }
+
+    @Test func unchangedSubtitleTimeApplyClearsDraftWithoutUndoAndLogsNoOp() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "No-op")
+        model.subtitles = [segment]
+        let fps = model.videoState.normalizedFPS
+        let startFrame = SubtitleTimeEditing.signedFrame(for: segment.start, fps: fps)
+        let endFrame = SubtitleTimeEditing.signedFrame(for: segment.end, fps: fps)
+
+        model.previewSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: startFrame,
+            endFrame: endFrame,
+            movesFollowingSegments: false,
+            lastEditedEdge: .end
+        )
+        model.updateSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: startFrame,
+            endFrame: endFrame,
+            movesFollowingSegments: false,
+            lastEditedEdge: .end
+        )
+
+        #expect(model.subtitles == [segment])
+        #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.subtitleTimingEditPreviewDraft == nil)
+        #expect(!model.undoSubtitleEdit())
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_timing_edit_noop"
+                && fields["segment_id"] == .string(segment.id.uuidString)
+                && fields["status"] == .string("unchanged")
+        })
+    }
+
+    @Test func subtitleTimeApplyCommitsTheLastLiveDraftInsteadOfStalePopupArguments() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Draft")
+        model.subtitles = [segment]
+        let fps = model.videoState.normalizedFPS
+
+        model.previewSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: -12,
+            endFrame: 75,
+            movesFollowingSegments: false,
+            lastEditedEdge: .end
+        )
+        model.updateSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: 30,
+            endFrame: 60,
+            movesFollowingSegments: true,
+            lastEditedEdge: .start
+        )
+
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[0].start,
+            fps: fps
+        ) == -12)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[0].end,
+            fps: fps
+        ) == 75)
+        #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.subtitleTimingEditPreviewDraft == nil)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [segment])
+        #expect(!model.undoSubtitleEdit())
     }
 
     @Test func updateSubtitleTextOnGapConvertsItIntoManualSubtitleOnlyWhenTextIsNonBlank() {

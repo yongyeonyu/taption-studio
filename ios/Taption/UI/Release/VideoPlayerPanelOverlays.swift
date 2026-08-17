@@ -162,34 +162,51 @@ struct EditorCloseIndicatorView: View {
     }
 }
 
-/// Full-screen presentation keeps the same AVPlayer, frame truth and styled
-/// subtitle overlay as the editor surface. It owns no document or playback
-/// state; dismissing returns to the exact player instance the editor already
-/// controls.
+/// Full-screen presentation owns a separate original-resolution AVPlayer while
+/// the editor's seek-optimized player stays paused underneath. On dismissal it
+/// returns one exact project frame and the final play/pause state to the editor.
 struct VideoPlayerFullscreenPlaybackView: View {
     let player: AVPlayer
     let videoState: VideoPresentationState
+    let sourcePresentationSize: CGSize
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
-    let isPlaying: Bool
-    let activeSubtitleText: String
-    let activeSubtitleSegment: SubtitleSegment?
+    let startsPlaying: Bool
+    let subtitleFrameIndex: FrameClockSegmentIndex?
+    let fallbackActiveSubtitleText: String
+    let fallbackActiveSubtitleSegment: SubtitleSegment?
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let playTimePublisher: PassthroughSubject<
         (currentTime: TimeInterval, currentFrame: Int),
         Never
     >
-    let onTogglePlayback: () -> Void
+    let onRestoreEditorPlayback: (_ frame: Int, _ resumesPlayback: Bool) -> Void
     let onDismiss: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var currentFrame = 0
+    @State private var fullscreenIsPlaying = false
+
+    private var activeSubtitleSegment: SubtitleSegment? {
+        guard let projection = subtitleFrameIndex?.activeSegmentProjection(
+            currentFrame: currentFrame
+        ) else {
+            return fallbackActiveSubtitleSegment
+        }
+        return projection.segment.isGap ? nil : projection.segment
+    }
+
+    private var activeSubtitleText: String {
+        guard let activeSubtitleSegment else { return fallbackActiveSubtitleText }
+        return SubtitleLineDisplayPolicy.activeSubtitleText(for: activeSubtitleSegment)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let containerRect = CGRect(origin: .zero, size: proxy.size)
             let videoRect = VideoCanvasDisplayLayout.guideRect(
-                sourceSize: videoState.resolution,
+                sourceSize: sourcePresentationSize,
                 containerRect: containerRect,
                 settings: videoCanvasDisplaySettings
             )
@@ -206,19 +223,19 @@ struct VideoPlayerFullscreenPlaybackView: View {
 
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture(perform: onTogglePlayback)
+                    .onTapGesture(perform: toggleFullscreenPlayback)
 
                 VideoPlayerLocalizedSubtitleOverlay(
                     sourceName: videoState.sourceName,
-                    isPlaying: isPlaying,
+                    isPlaying: fullscreenIsPlaying,
                     videoContentRect: videoRect,
                     activeSubtitleText: activeSubtitleText,
                     activeSubtitleSegment: activeSubtitleSegment,
                     subtitleStyleSettings: subtitleStyleSettings,
-                    sourcePresentationSize: videoState.resolution,
+                    sourcePresentationSize: sourcePresentationSize,
                     compact: proxy.size.width < 760,
                     isPremiumActive: isPremiumActive,
-                    currentProjectFrame: videoState.currentFrame,
+                    currentProjectFrame: currentFrame,
                     fps: videoState.normalizedFPS,
                     playTimePublisher: playTimePublisher,
                     allowsAvatarEditing: false,
@@ -227,8 +244,8 @@ struct VideoPlayerFullscreenPlaybackView: View {
                 )
                 .allowsHitTesting(false)
 
-                Button(action: onTogglePlayback) {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                Button(action: toggleFullscreenPlayback) {
+                    Image(systemName: fullscreenIsPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.white)
                         .frame(
@@ -241,8 +258,8 @@ struct VideoPlayerFullscreenPlaybackView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(
                     appUILocalization.text(
-                        key: isPlaying ? "pauseTitle" : "playTitle",
-                        source: isPlaying ? "Pause" : "Play"
+                        key: fullscreenIsPlaying ? "pauseTitle" : "playTitle",
+                        source: fullscreenIsPlaying ? "Pause" : "Play"
                     )
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -271,8 +288,72 @@ struct VideoPlayerFullscreenPlaybackView: View {
         }
         .background(Color.black)
         .ignoresSafeArea()
+        .onAppear {
+            currentFrame = videoState.currentFrame
+            fullscreenIsPlaying = startsPlaying
+            if startsPlaying {
+                player.play()
+            } else {
+                player.pause()
+            }
+            publishFullscreenPosition()
+        }
+        .onReceive(
+            Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
+        ) { _ in
+            let observedFrame = FrameClockSync.clampedFrame(
+                FrameClockSync.frame(
+                    for: player.currentTime(),
+                    fps: videoState.normalizedFPS
+                ),
+                totalFrames: max(1, videoState.totalFrames)
+            )
+            if observedFrame != currentFrame {
+                currentFrame = observedFrame
+                publishFullscreenPosition()
+            }
+            let observedPlaying = player.timeControlStatus == .playing
+            if observedPlaying != fullscreenIsPlaying {
+                fullscreenIsPlaying = observedPlaying
+            }
+        }
+        .onDisappear {
+            let finalFrame = FrameClockSync.clampedFrame(
+                FrameClockSync.frame(
+                    for: player.currentTime(),
+                    fps: videoState.normalizedFPS
+                ),
+                totalFrames: max(1, videoState.totalFrames)
+            )
+            let resumesPlayback = fullscreenIsPlaying
+            player.pause()
+            onRestoreEditorPlayback(finalFrame, resumesPlayback)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("view.video_panel.fullscreen")
+        .accessibilityValue(
+            "\(Int(sourcePresentationSize.width.rounded()))x\(Int(sourcePresentationSize.height.rounded()))"
+        )
+    }
+
+    private func toggleFullscreenPlayback() {
+        if fullscreenIsPlaying {
+            player.pause()
+            fullscreenIsPlaying = false
+        } else {
+            player.play()
+            fullscreenIsPlaying = true
+        }
+    }
+
+    private func publishFullscreenPosition() {
+        playTimePublisher.send((
+            currentTime: FrameClockSync.time(
+                for: currentFrame,
+                fps: videoState.normalizedFPS
+            ),
+            currentFrame: currentFrame
+        ))
     }
 }
 

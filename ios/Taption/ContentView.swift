@@ -722,35 +722,6 @@ struct ContentView: View {
                 } message: {
                     Text(localizedUnsupportedMediaFormatMessage)
                 }
-                .chapterNavigationListPresentation(
-                    isPresented: $model.isChapterNavigationListPresented,
-                    entries: {
-                        model.chapterNavigationEntries(
-                            titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
-                        )
-                    },
-                    currentFrame: { model.videoState.currentFrame },
-                    onSelect: { entry in model.jumpToChapter(entry) },
-                    onEditChapter: { entry in
-                        guard let marker = model.timelineMarkers.marker(withID: entry.id) else {
-                            return
-                        }
-                        pendingChapterMarkerMemo = marker
-                    },
-                    onDeleteChapter: { entry in
-                        model.removeMarker(id: entry.id)
-                    },
-                    onAddChapterAtPlayhead: {
-                        model.createChapterMarkerAtPlayhead(
-                            titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
-                        )
-                    },
-                    onCopyChapters: {
-                        model.copyChapterNavigationListToClipboard(
-                            titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
-                        )
-                    }
-                )
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
                     isPresented: photoLibraryAccessDeniedPromptBinding
@@ -1264,6 +1235,13 @@ struct ContentView: View {
                 model.redoSubtitleEdit()
             },
             player: model.player,
+            fullscreenOriginalPlaybackSource: model.burnedSubtitleVideoExportSource,
+            onRestoreFullscreenPlayback: { frame, resumesPlayback in
+                model.restorePlaybackAfterFullscreen(
+                    frame: frame,
+                    resumesPlayback: resumesPlayback
+                )
+            },
             videoState: model.canvasVideoState,
             videoCanvasDisplaySettings: model.videoCanvasDisplaySettings,
             waveformPresentationStore: model.waveformPresentationStore,
@@ -1674,6 +1652,38 @@ struct ContentView: View {
         // surfaces, selections and popup drafts cannot display the prior
         // session after the model has cleared its document.
         .id(model.isHomeScreen)
+        // Keep the chapter panel on the same editor-local popup host used by
+        // Settings. Hosting it at ContentView root shifted its viewport by the
+        // retained shell header on iPad.
+        .chapterNavigationListPresentation(
+            isPresented: $model.isChapterNavigationListPresented,
+            entries: {
+                model.chapterNavigationEntries(
+                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                )
+            },
+            currentFrame: { model.videoState.currentFrame },
+            onSelect: { entry in model.jumpToChapter(entry) },
+            onEditChapter: { entry in
+                guard let marker = model.timelineMarkers.marker(withID: entry.id) else {
+                    return
+                }
+                pendingChapterMarkerMemo = marker
+            },
+            onDeleteChapter: { entry in
+                model.removeMarker(id: entry.id)
+            },
+            onAddChapterAtPlayhead: {
+                model.createChapterMarkerAtPlayhead(
+                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                )
+            },
+            onCopyChapters: {
+                model.copyChapterNavigationListToClipboard(
+                    titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                )
+            }
+        )
     }
 }
 

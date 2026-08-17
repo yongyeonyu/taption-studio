@@ -5473,10 +5473,24 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             textLayoutGeneration: Int
         ) {
             let scale = max(1, config.displayScale)
-            let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+            let alignedRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
                 screenRect,
                 displayScale: scale
             )
+            // A whole-move replacement inherits the already-presented
+            // vertical pixel row. During the gesture only its X geometry may
+            // change, preventing a one-device-pixel lift and release drop.
+            let rect: CGRect
+            if isLiveMoveSegment, let appliedRect {
+                rect = CGRect(
+                    x: alignedRect.minX,
+                    y: appliedRect.minY,
+                    width: alignedRect.width,
+                    height: appliedRect.height
+                )
+            } else {
+                rect = alignedRect
+            }
             // Whole-segment moves are an explicit black/red replacement, and
             // gaps retain their centered affordance, so neither may collapse
             // into a dense primitive. Every ordinary segment shares the same

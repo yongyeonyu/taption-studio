@@ -29,13 +29,16 @@
 
 ## Evidence status
 
-- The frozen app source at `2c81be78cdec3fea1c9ae8b1367cec90ec808666`
-  executes the focused app regressions `102/102`, export regressions `54/54`,
-  writer regressions `8/8`, and TaptionCoreEngine package tests `154/154`, with
-  zero failures and zero skips in the recorded result sets.
+- Candidate source `9d2ca3f93fbf265b014c5478317e67496f0a0a81` contains the
+  app behavior source validated at its immediate pre-cut revision: focused app
+  regressions `102/102`, export regressions `54/54`, writer regressions `8/8`,
+  and TaptionCoreEngine package tests `154/154`, with zero failures and zero
+  skips. The candidate cut changes only version/build owners and this note.
 - Static version, localization, documentation, and diff validation plus the
-  serialized arm64 iPad simulator build pass for the frozen app source.
-- Connected-iPad Release build, install, launch, installed identity, and
-  embedded-SHA readback are pending for this candidate.
+  serialized arm64 iPad simulator build pass.
+- The signed Release candidate builds, installs, and launches on the connected
+  12.9-inch iPad Pro running iPadOS 26.6. Built provenance and installed-app
+  readback identify candidate source `9d2ca3f93fbf265b014c5478317e67496f0a0a81`
+  and version `00.01.39 (140)`.
 - Owner-finger verification and TestFlight/App Store distribution remain
   separate, unrequested gates.

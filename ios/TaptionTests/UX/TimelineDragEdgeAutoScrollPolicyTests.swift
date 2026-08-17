@@ -132,7 +132,7 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
     }
 
-    @Test func subtitleMoveStaysActiveFromTheFingerWhenNoInsertionCursorExists() {
+    @Test func subtitleMoveAutoScrollRequiresARealFiniteFingerCoordinate() {
         #expect(
             SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: 0,
@@ -140,7 +140,7 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
             )
         )
         #expect(
-            SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+            !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: nil,
                 targetFrame: 120
             )

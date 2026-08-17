@@ -526,6 +526,11 @@ final class ContentViewModel: ObservableObject {
     @Published var nleClipTransitions: [NLEClipTransition] {
         didSet {
             guard nleClipTransitions != oldValue else { return }
+            let acceptedPairs = Set(nleClipTransitions.map(\.pair))
+            nleClipTransitionSubtitleAdjustmentByPair =
+                nleClipTransitionSubtitleAdjustmentByPair.filter {
+                    acceptedPairs.contains($0.key)
+                }
             nleClipTransitionsRevision = nleClipTransitionsRevision == Int.max
                 ? 1
                 : nleClipTransitionsRevision + 1
@@ -550,6 +555,7 @@ final class ContentViewModel: ObservableObject {
     var nleClipTransitionResizePreviewTimelineCache: TimelineCache?
     @Published var nleClipTransitionResizePreviewTransitions: [NLEClipTransition]?
     @Published var subtitleTimingPreviewTimelineCache: TimelineCache?
+    var subtitleTimingEditPreviewDraft: SubtitleTimingEditPreviewDraft?
     @Published var unsupportedTransitionImportLocations: [Int] = []
     @Published private(set) var nleRuntimeMediaRevision = 0
     @Published var selectedNLEClipID: String? {
@@ -1520,6 +1526,8 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRangesRevision = 0
     var nleTimelineClipsRevision = 0
     var nleClipTransitionsRevision = 0
+    var nleClipTransitionSubtitleAdjustmentByPair:
+        [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment] = [:]
     var nleClipTransitionEditSession: ClipTransitionEditSession?
     var nleClipTransitionResizeSession: ClipTransitionEditSession?
     var nleClipTransitionResizePair: NLEClipTransitionPair?
@@ -1709,10 +1717,12 @@ final class ContentViewModel: ObservableObject {
         self.silentVideoState = previewMode ? .preview : .empty
         self.nleTimelineClips = []
         self.nleClipTransitions = []
+        self.nleClipTransitionSubtitleAdjustmentByPair = [:]
         self.nleClipTransitionEditPresentation = nil
         self.nleClipTransitionResizePreviewTimelineCache = nil
         self.nleClipTransitionResizePreviewTransitions = nil
         self.subtitleTimingPreviewTimelineCache = nil
+        self.subtitleTimingEditPreviewDraft = nil
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.videoCanvasDisplaySettings = .default

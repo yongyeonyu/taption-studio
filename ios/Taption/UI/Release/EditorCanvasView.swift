@@ -187,6 +187,12 @@ struct EditorCanvasView: View {
     let canRedoSubtitleEdit: Bool
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
+    /// Original-resolution source used only by the fullscreen player. The
+    /// editor player may remain a seek-optimized proxy.
+    var fullscreenOriginalPlaybackSource: BurnedSubtitleVideoExportSource? = nil
+    var onRestoreFullscreenPlayback: (_ frame: Int, _ resumesPlayback: Bool) -> Void = {
+        _, _ in
+    }
     let videoState: VideoPresentationState
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let waveformPresentationStore: WaveformPresentationStore

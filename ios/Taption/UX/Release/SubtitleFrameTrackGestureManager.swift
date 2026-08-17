@@ -351,7 +351,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
-    @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
+    // The target is derived from the current physical finger coordinate on
+    // every sample. A reversal-confirmation filter made a same-gesture
+    // left→right→left move appear stuck; selection movement must respond on
+    // the first frame in the new direction.
+    @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
     var lastSelectionMoveDiagnosticSignature: String?
     var lastSelectionMoveDiagnosticUptime: TimeInterval = 0

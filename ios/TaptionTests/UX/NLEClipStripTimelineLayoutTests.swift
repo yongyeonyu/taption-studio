@@ -784,7 +784,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains(".frame(width: 44, height: 44)"))
         #expect(
             source.contains(
-                "y: Self.height - NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2"
+                "y: Self.height"
             )
         )
     }
@@ -956,18 +956,106 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(projected.candidates.filter { $0.frame == 95 }.count == 1)
     }
 
+    @Test func projectedClipFrameResolvesToCanonicalFrameAfterDissolveRipple() {
+        let clips = [
+            makeNLESaveClip(
+                id: "left",
+                order: 0,
+                sourcePath: "/tmp/left.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right",
+                order: 1,
+                sourcePath: "/tmp/right.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        let transitions = [
+            NLEClipTransition(
+                leftClipID: "left",
+                rightClipID: "right",
+                durationFrames: 20
+            )
+        ]
+
+        let resolved = NLEClipTransitionEngineAdapter.canonicalFrameResolution(
+            atProjectedFrame: 80,
+            preferredClipID: "right",
+            clips: clips,
+            transitions: transitions
+        )
+        #expect(resolved?.clipID == "right")
+        #expect(resolved?.projectedClipStartFrame == 40)
+        #expect(resolved?.canonicalClipStartFrame == 60)
+        #expect(resolved?.canonicalFrame == 100)
+        #expect(
+            NLEClipTransitionEngineAdapter.canonicalFrameResolution(
+                atProjectedFrame: 45,
+                clips: clips,
+                transitions: transitions
+            ) == nil
+        )
+    }
+
+    @Test func splitRetargetsOnlyTheOriginalOutgoingTransition() {
+        let incoming = NLEClipTransition(
+            leftClipID: "before",
+            rightClipID: "original",
+            durationFrames: 6
+        )
+        let outgoing = NLEClipTransition(
+            leftClipID: "original",
+            rightClipID: "after",
+            durationFrames: 8
+        )
+
+        let retargeted = NLEClipTransitionEngineAdapter.retargetingTransitionsAfterSplit(
+            originalClipID: "original",
+            rightClipID: "split_right",
+            transitions: [incoming, outgoing]
+        )
+
+        #expect(retargeted[0].pair == incoming.pair)
+        #expect(retargeted[1].leftClipID == "split_right")
+        #expect(retargeted[1].rightClipID == "after")
+        #expect(!retargeted.contains { transition in
+            transition.leftClipID == "original"
+                && transition.rightClipID == "split_right"
+        })
+    }
+
     @Test func selectedTransitionSegmentOwnsBothDurationHandlesAndPointOneSecondSnap() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         #expect(source.contains("ForEach(visibleTransitionSegments)"))
-        #expect(source.contains(".fill(Color.black.opacity(0.50))"))
+        #expect(source.contains(".fill(Color.green.opacity(0.50))"))
         #expect(source.contains("NLEClipTransitionBowtieShape()"))
         #expect(source.contains("y: Self.height / 2"))
+        #expect(source.contains("x: contentX(forFrame: boundary.seamFrame)"))
+        #expect(source.contains("y: Self.height"))
         #expect(source.contains("transitionResizeHandle(segment: segment, edge: .leading)"))
         #expect(source.contains("transitionResizeHandle(segment: segment, edge: .trailing)"))
         #expect(source.contains("FrameClockSync.frame(for: 0.1, fps: timelineFPS)"))
         #expect(source.contains("durationFrames > transitionMinimumDurationFrames"))
         #expect(source.contains("finished || durationFrames != session.currentDurationFrames"))
         #expect(source.contains("onResizeClipTransition(session.pair, durationFrames, finished)"))
+    }
+
+    @Test func liveSubtitleMoveRetainsTheAlreadyPresentedPixelRow() throws {
+        let source = try sourceText("Taption/UI/Release/TimelineTrackHostView.swift")
+        #expect(source.contains("if isLiveMoveSegment, let appliedRect"))
+        #expect(source.contains("y: appliedRect.minY"))
+        #expect(source.contains("height: appliedRect.height"))
+        #expect(source.contains("x: alignedRect.minX"))
+        #expect(source.contains("width: alignedRect.width"))
     }
 
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {
@@ -2306,7 +2394,10 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(editorCanvasSource.contains(
-            "let timelineSnapshot = model.nleClipTransitionResizePreviewTimelineCache"
+            "let timelineSnapshot = model.subtitleTimingPreviewTimelineCache"
+        ))
+        #expect(editorCanvasSource.contains(
+            "?? model.nleClipTransitionResizePreviewTimelineCache"
         ))
         #expect(editorCanvasSource.contains("?? model.timelineDerivedState()"))
         #expect(editorCanvasSource.contains("let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)"))

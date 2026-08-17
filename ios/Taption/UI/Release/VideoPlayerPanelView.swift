@@ -1251,7 +1251,6 @@ nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable 
 nonisolated enum VideoFullscreenHandleVisualContract {
     static let hitTargetSize: CGFloat = 44
     static let glyphSize: CGFloat = 18
-    static let strokeWidth: CGFloat = 3
 }
 
 nonisolated enum VideoCanvasAdjustmentVisualContract {
@@ -1267,6 +1266,13 @@ nonisolated enum VideoCanvasAdjustmentVisualContract {
 struct VideoPlayerPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let player: AVPlayer?
+    var fullscreenOriginalPlaybackSource: BurnedSubtitleVideoExportSource? = nil
+    var fullscreenSubtitleFrameIndex: FrameClockSegmentIndex? = nil
+    var onPauseEditorPlaybackForFullscreen: () -> Void = {}
+    var onRestoreEditorPlaybackFromFullscreen: (
+        _ frame: Int,
+        _ resumesPlayback: Bool
+    ) -> Void = { _, _ in }
     let videoState: VideoPresentationState
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let isVideoLoaded: Bool
@@ -1337,6 +1343,11 @@ struct VideoPlayerPanelView: View {
     /// while this is true. SystemVolumeBridge is unchanged.
     @State private var isPhoneVolumeSliderPresented = false
     @State private var isFullscreenPlaybackPresented = false
+    @State private var fullscreenOriginalPlayer: AVPlayer?
+    @State private var fullscreenOriginalPresentationSize = CGSize.zero
+    @State private var fullscreenStartsPlaying = false
+    @State private var fullscreenRestoresEditorPlayback = false
+    @State private var fullscreenPreparationTask: Task<Void, Never>?
     @State private var isKeyboardPreservingTouchActive = false
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
@@ -1889,6 +1900,7 @@ struct VideoPlayerPanelView: View {
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
                     isFullscreenPlaybackPresented = false
+                    cancelFullscreenPreparation()
                     endKeyboardPreservingTouchIfNeeded()
                     cancelPhoneSourceStatusVisibility()
                 }
@@ -1906,6 +1918,7 @@ struct VideoPlayerPanelView: View {
                 cancelPhoneSourceStatusVisibility()
                 isPhoneSourceStatusVisible = false
                 isFullscreenPlaybackPresented = false
+                cancelFullscreenPreparation()
             }
         }
         .onChange(of: videoState.sourceName) { _, _ in
@@ -1913,6 +1926,7 @@ struct VideoPlayerPanelView: View {
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
             isFullscreenPlaybackPresented = false
+            cancelFullscreenPreparation()
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
         .onChange(of: videoCanvasDisplaySettings) { _, _ in
@@ -1950,24 +1964,33 @@ struct VideoPlayerPanelView: View {
         .fullScreenCover(
             isPresented: $isFullscreenPlaybackPresented,
             onDismiss: {
+                fullscreenOriginalPlayer?.pause()
+                fullscreenOriginalPlayer = nil
+                fullscreenOriginalPresentationSize = .zero
                 AutomationLogger.shared.log(
                     "video_panel_fullscreen_dismissed",
                     fields: ["status": .string("closed")]
                 )
             }
         ) {
-            if let player {
+            if let fullscreenOriginalPlayer {
                 VideoPlayerFullscreenPlaybackView(
-                    player: player,
+                    player: fullscreenOriginalPlayer,
                     videoState: videoState,
+                    sourcePresentationSize: fullscreenOriginalPresentationSize,
                     videoCanvasDisplaySettings: videoCanvasDisplaySettings,
-                    isPlaying: isPlaying,
-                    activeSubtitleText: activeSubtitleText,
-                    activeSubtitleSegment: activeSubtitleSegment,
+                    startsPlaying: fullscreenStartsPlaying,
+                    subtitleFrameIndex: fullscreenSubtitleFrameIndex,
+                    fallbackActiveSubtitleText: activeSubtitleText,
+                    fallbackActiveSubtitleSegment: activeSubtitleSegment,
                     subtitleStyleSettings: subtitleStyleSettings,
                     isPremiumActive: isPremiumActive,
                     playTimePublisher: playTimePublisher,
-                    onTogglePlayback: onTogglePlayback,
+                    onRestoreEditorPlayback: { frame, resumesPlayback in
+                        guard fullscreenRestoresEditorPlayback else { return }
+                        fullscreenRestoresEditorPlayback = false
+                        onRestoreEditorPlaybackFromFullscreen(frame, resumesPlayback)
+                    },
                     onDismiss: { isFullscreenPlaybackPresented = false }
                 )
             } else {
@@ -2069,47 +2092,143 @@ struct VideoPlayerPanelView: View {
         .accessibilityValue(isPhoneVolumeSliderPresented ? "presented" : "hidden")
     }
 
-    /// The owner's requested “ㅁ” handle. Its stroke uses the exact palette
-    /// role of the existing ㄴ layout handles, while the invisible hit target
-    /// remains large enough for touch and switch-control use.
+    /// The fullscreen control reuses the bottom transport's exact chrome and
+    /// semibold SF Symbol treatment while retaining its 44pt touch target.
     private var fullscreenHandleButton: some View {
-        Button {
-            guard player != nil, isVideoLoaded else { return }
-            onPrepareNonTextPopupPresentation("video_fullscreen")
-            setCanvasControlsPresented(false)
-            isCanvasAdjustModeActive = false
-            liveCanvasAdjustmentPreview = nil
-            isFullscreenPlaybackPresented = true
+        VideoTransportButton(
+            title: appUILocalization.text(AppUIStrings.videoPanelFullscreenTitle),
+            symbolName: "rectangle",
+            accessibilityID: "button.video_panel.fullscreen",
+            isEnabled: player != nil
+                && isVideoLoaded
+                && fullscreenOriginalPlaybackSource != nil
+                && fullscreenPreparationTask == nil,
+            size: VideoFullscreenHandleVisualContract.hitTargetSize,
+            iconFontSize: VideoFullscreenHandleVisualContract.glyphSize,
+            action: presentOriginalFullscreenPlayback
+        )
+    }
+
+    private func presentOriginalFullscreenPlayback() {
+        guard player != nil,
+              isVideoLoaded,
+              let source = fullscreenOriginalPlaybackSource,
+              fullscreenPreparationTask == nil else {
             AutomationLogger.shared.log(
-                "video_panel_fullscreen_presented",
+                "video_panel_fullscreen_preparation_failed",
                 fields: [
                     "source_name": .string(videoState.sourceName),
-                    "current_frame": .int(videoState.currentFrame),
-                    "was_playing": .bool(isPlaying),
-                    "status": .string("presented")
+                    "reason": .string("original_source_unavailable"),
+                    "status": .string("editor_preserved")
                 ]
             )
-        } label: {
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .stroke(
-                    editorInterfaceSettings.palette.layoutCornerHandleStroke,
-                    lineWidth: VideoFullscreenHandleVisualContract.strokeWidth
-                )
-                .frame(
-                    width: VideoFullscreenHandleVisualContract.glyphSize,
-                    height: VideoFullscreenHandleVisualContract.glyphSize
-                )
-                .frame(
-                    width: VideoFullscreenHandleVisualContract.hitTargetSize,
-                    height: VideoFullscreenHandleVisualContract.hitTargetSize
-                )
-                .contentShape(Rectangle())
+            return
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            appUILocalization.text(AppUIStrings.videoPanelFullscreenTitle)
-        )
-        .accessibilityIdentifier("button.video_panel.fullscreen")
+
+        onPrepareNonTextPopupPresentation("video_fullscreen")
+        setCanvasControlsPresented(false)
+        isCanvasAdjustModeActive = false
+        liveCanvasAdjustmentPreview = nil
+        let requestedFrame = videoState.currentFrame
+        let requestedFPS = videoState.normalizedFPS
+        let startsPlaying = isPlaying
+        if startsPlaying {
+            // Freeze the editor at the frame captured for the original asset.
+            // Letting the proxy advance during async preparation caused a
+            // visible backwards jump when fullscreen appeared.
+            onPauseEditorPlaybackForFullscreen()
+        }
+
+        fullscreenPreparationTask = Task { @MainActor in
+            do {
+                let asset = try await source.loadAsset()
+                try Task.checkCancellation()
+                let presentationSize = try await Self.originalPresentationSize(
+                    asset: asset,
+                    videoComposition: source.runtimeVideoComposition,
+                    fallback: videoState.resolution
+                )
+                try Task.checkCancellation()
+
+                let item = AVPlayerItem(asset: asset)
+                item.videoComposition = source.runtimeVideoComposition
+                item.audioMix = source.runtimeAudioMix
+                let originalPlayer = AVPlayer(playerItem: item)
+                originalPlayer.actionAtItemEnd = .pause
+                await originalPlayer.seek(
+                    to: FrameClockSync.cmTime(for: requestedFrame, fps: requestedFPS),
+                    toleranceBefore: .zero,
+                    toleranceAfter: .zero
+                )
+
+                fullscreenOriginalPlayer = originalPlayer
+                fullscreenOriginalPresentationSize = presentationSize
+                fullscreenStartsPlaying = startsPlaying
+                fullscreenRestoresEditorPlayback = true
+                fullscreenPreparationTask = nil
+                isFullscreenPlaybackPresented = true
+                AutomationLogger.shared.log(
+                    "video_panel_fullscreen_presented",
+                    fields: [
+                        "source_name": .string(videoState.sourceName),
+                        "current_frame": .int(requestedFrame),
+                        "was_playing": .bool(startsPlaying),
+                        "presentation_width": .int(Int(presentationSize.width.rounded())),
+                        "presentation_height": .int(Int(presentationSize.height.rounded())),
+                        "source_route": .string("original_asset"),
+                        "status": .string("presented")
+                    ]
+                )
+            } catch is CancellationError {
+                fullscreenPreparationTask = nil
+            } catch {
+                fullscreenPreparationTask = nil
+                if startsPlaying {
+                    onRestoreEditorPlaybackFromFullscreen(requestedFrame, true)
+                }
+                AutomationLogger.shared.log(
+                    "video_panel_fullscreen_preparation_failed",
+                    fields: [
+                        "source_name": .string(videoState.sourceName),
+                        "reason": .string(String(describing: error)),
+                        "status": .string("editor_preserved")
+                    ]
+                )
+            }
+        }
+    }
+
+    private func cancelFullscreenPreparation() {
+        fullscreenPreparationTask?.cancel()
+        fullscreenPreparationTask = nil
+        fullscreenOriginalPlayer?.pause()
+        fullscreenOriginalPlayer = nil
+        fullscreenOriginalPresentationSize = .zero
+        fullscreenRestoresEditorPlayback = false
+    }
+
+    private static func originalPresentationSize(
+        asset: AVAsset,
+        videoComposition: AVVideoComposition?,
+        fallback: CGSize
+    ) async throws -> CGSize {
+        if let renderSize = videoComposition?.renderSize,
+           renderSize.width > 0,
+           renderSize.height > 0 {
+            return renderSize
+        }
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            return fallback
+        }
+        async let naturalSize = track.load(.naturalSize)
+        async let preferredTransform = track.load(.preferredTransform)
+        let transformed = CGRect(
+            origin: .zero,
+            size: try await naturalSize
+        ).applying(try await preferredTransform)
+        let size = CGSize(width: abs(transformed.width), height: abs(transformed.height))
+        guard size.width > 0, size.height > 0 else { return fallback }
+        return size
     }
 
     private var compactOverlay: Bool {

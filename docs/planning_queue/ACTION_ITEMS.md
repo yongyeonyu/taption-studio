@@ -5,30 +5,19 @@ current request and current-session evidence; candidate-specific gates belong in
 the active release note; proof methods belong in repository skills. Remove an
 item when its outcome is complete. Git retains completed history.
 
-## Active integration
+## Architecture
 
-### INT-001 — Land and physically verify the packaged NLE edit kernel
+### ARCH-001 — Extract clip-transition session ownership
 
-- The source implementation is complete in the `TaptionCoreEngine 01.11.00`
-  contract: frame-only NLE clip values, an immutable timeline index, fail-closed
-  single-video-track trim/split/move/delete commands and an app-model adapter.
-  Existing editor and planner entry points are compatibility seams; do not
-  recreate a second edit algorithm in the app target.
-- Before integration, inspect the isolated worktree, compare every changed path
-  with the NLE owner in `CODEMAP.md`, and rerun the package public/binary API,
-  performance, app differential and engine-import boundary tests. Preserve
-  source FPS, frame ranges, mixed-track ordering, media metadata and unchanged
-  clip identity.
-- Commit, push, PR integration and engine tagging remain explicit owner actions.
-  The source package is the canonical app dependency; emit a distributable
-  XCFramework only from the committed engine revision and matching
-  `engine-v01.11.00` tag when binary distribution is separately requested.
-- After the exact source revision is frozen, cut the next app version/build only
-  immediately before an owner-requested physical install. Install and read back
-  that exact revision on the connected iPad, then exercise representative
-  trim, split, move and delete operations plus save/reopen. The package's
-  synthetic 240 Hz work-budget result does not replace physical touch,
-  trackpad, playback or project-durability evidence.
+- `ClipTransitionEditor.swift` owns the popup presentation/session value types
+  and view, but the transient session, preview and resize lifecycle is currently
+  stored and coordinated by `ContentViewModel`. Extract that lifecycle into a
+  feature-owned coordinator so `ContentViewModel` returns to composition and
+  final result application only.
+- Preserve paused frame-exact preview, synchronous draft publication, cancellation,
+  release-only resize commit and one Apply document/Undo/save transaction. Do
+  not move transition math or persistence out of their existing engine and
+  project owners while making this boundary change.
 
 ## Release blocker
 
@@ -84,6 +73,10 @@ item when its outcome is complete. Git retains completed history.
 - On the owner's representative long project, verify direct touch and trackpad
   drag, reversal, playback, pinch/zoom, subtitle move/trim, clip trim, normal ↔
   edit transitions, software keyboard and real hardware keyboard states.
+- Exercise packaged clip trim, split, move and delete plus dissolve add, resize
+  and removal, then save/reopen. Preserve exact source/project frames, clip
+  identity/order, transition duration, subtitle identity/timing and media
+  metadata throughout the round trip.
 - Judge video, ruler, waveform, playhead, clips, subtitle blocks/text,
   selection and highlights at one canonical project frame. Confirm transient
   presentation updates per input sample and one document/undo/save commit on

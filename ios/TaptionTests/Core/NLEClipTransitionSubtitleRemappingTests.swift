@@ -92,6 +92,55 @@ struct NLEClipTransitionSubtitleRemappingTests {
         #expect(restored.map(\.index) == [4, 8])
     }
 
+    @Test func initialAdjustmentRestoresExactSubtitlesAfterDurationChanges() throws {
+        let pair = NLEClipTransitionPair(leftClipID: "left", rightClipID: "right")
+        let clips = [clip("left", order: 0, start: 0), clip("right", order: 1, start: 30)]
+        let withoutTransition = NLEClipTransitionPlanner.project(clips: clips, transitions: [])
+        let initialTransition = NLEClipTransition(
+            leftClipID: pair.leftClipID,
+            rightClipID: pair.rightClipID,
+            durationFrames: 10
+        )
+        let initialProjection = NLEClipTransitionPlanner.project(
+            clips: clips,
+            transitions: [initialTransition]
+        )
+        let resizedProjection = NLEClipTransitionPlanner.project(
+            clips: clips,
+            transitions: [initialTransition.replacing(durationFrames: 18)]
+        )
+        let original = [
+            SubtitleSegment(index: 1, start: time(10), end: time(40), text: "crossing"),
+            SubtitleSegment(index: 2, start: time(40), end: time(50), text: "following")
+        ]
+        let applied = NLEClipTransitionSubtitleRemapping.remap(
+            original,
+            pair: pair,
+            before: withoutTransition,
+            after: initialProjection,
+            fps: 30
+        )
+        let adjustment = try #require(
+            NLEClipTransitionSubtitleRemapping.adjustment(
+                from: original,
+                to: applied,
+                pair: pair,
+                before: withoutTransition,
+                after: initialProjection,
+                fps: 30
+            )
+        )
+
+        #expect(resizedProjection.totalFrames == 42)
+        #expect(adjustment.appliedShiftFrames == -10)
+        let restored = NLEClipTransitionSubtitleRemapping.restoring(
+            applied,
+            adjustment: adjustment,
+            fps: 30
+        )
+        #expect(restored == original)
+    }
+
     @Test func transitionRipplePreservesSilenceSegmentIdentityWithoutSplittingIt() {
         let pair = NLEClipTransitionPair(leftClipID: "left", rightClipID: "right")
         let clips = [clip("left", order: 0, start: 0), clip("right", order: 1, start: 30)]

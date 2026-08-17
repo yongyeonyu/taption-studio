@@ -553,7 +553,7 @@ struct NLEClipStripView: View {
         let isSelected = selectedTransitionPair == segment.pair
         return ZStack {
             Rectangle()
-                .fill(Color.black.opacity(0.50))
+                .fill(Color.green.opacity(0.50))
             ZStack {
                 Rectangle()
                     .fill(editorInterfaceSettings.palette.panelBackground)
@@ -739,9 +739,9 @@ struct NLEClipStripView: View {
         .accessibilityIdentifier("button.nle_clip.transition.\(boundary.id)")
         .position(
             x: contentX(forFrame: boundary.seamFrame),
-            // The 21pt visual is bottom-aligned to the 34pt clip bar while its
-            // surrounding tap surface remains the full accessible 44pt.
-            y: Self.height - NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+            // The clip bottom border crosses the 21pt square's center. The
+            // surrounding target remains 44pt and trim arrows stay above it.
+            y: Self.height
         )
         .zIndex(8)
     }

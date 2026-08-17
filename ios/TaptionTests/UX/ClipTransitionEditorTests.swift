@@ -80,6 +80,7 @@ struct ClipTransitionEditorTests {
         model.applyNLEClipTransitionEdit()
         #expect(model.nleClipTransitions.count == 1)
         #expect(model.nleClipTransitions.first?.durationFrames == 21)
+        #expect(model.videoState.currentFrame == 49)
         #expect(model.nleClipTransitionEditPresentation == nil)
         #expect(model.canUndoSubtitleEdit)
 
@@ -209,6 +210,174 @@ struct ClipTransitionEditorTests {
         #expect(model.canUndoSubtitleEdit)
         #expect(model.undoSubtitleEdit())
         #expect(model.nleClipTransitions == [existing])
+    }
+
+    @Test func resizeKeepsInitialSubtitleAdjustmentAndDeleteRestoresOriginal() {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 45, fps: 30),
+                end: FrameClockSync.time(for: 75, fps: 30),
+                text: "crossing"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 75, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "following"
+            )
+        ]
+        let original = model.subtitles
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.setNLEClipTransitionDuration(seconds: 0.5)
+        model.applyNLEClipTransitionEdit()
+        let initiallyAdjusted = model.subtitles
+
+        #expect(initiallyAdjusted != original)
+        #expect(initiallyAdjusted.map(\.id) == original.map(\.id))
+        #expect(model.nleTimelineTotalFrames == 105)
+
+        model.resizeNLEClipTransition(
+            pair: pair,
+            durationFrames: 24,
+            finished: false
+        )
+        #expect(model.subtitles == initiallyAdjusted)
+        model.resizeNLEClipTransition(
+            pair: pair,
+            durationFrames: 24,
+            finished: true
+        )
+
+        #expect(model.subtitles == initiallyAdjusted)
+        #expect(model.nleTimelineTotalFrames == 96)
+        model.removeNLEClipTransition(pair: pair)
+        #expect(model.subtitles == original)
+        #expect(model.nleTimelineTotalFrames == 120)
+    }
+
+    @Test func multipleDissolvesKeepIdentityAndRestoreIndependentSubtitleRipples() {
+        let leftToMiddle = NLEClipTransitionPair(
+            leftClipID: "left",
+            rightClipID: "middle"
+        )
+        let middleToRight = NLEClipTransitionPair(
+            leftClipID: "middle",
+            rightClipID: "right"
+        )
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "left",
+                order: 0,
+                sourcePath: "/tmp/left.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "middle",
+                order: 1,
+                sourcePath: "/tmp/middle.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right",
+                order: 2,
+                sourcePath: "/tmp/right.mov",
+                startFrame: 120,
+                endFrame: 180,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 45, fps: 30),
+                end: FrameClockSync.time(for: 75, fps: 30),
+                text: "first seam"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 110, fps: 30),
+                end: FrameClockSync.time(for: 135, fps: 30),
+                text: "second seam"
+            )
+        ]
+        let original = model.subtitles
+
+        model.beginNLEClipTransitionEdit(pair: leftToMiddle)
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.applyNLEClipTransitionEdit()
+        model.beginNLEClipTransitionEdit(pair: middleToRight)
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.applyNLEClipTransitionEdit()
+
+        #expect(model.nleClipTransitions.count == 2)
+        #expect(model.nleTimelineTotalFrames == 150)
+        #expect(model.subtitles.count == original.count)
+        #expect(model.subtitles.map(\.id) == original.map(\.id))
+
+        model.removeNLEClipTransition(pair: leftToMiddle)
+        model.removeNLEClipTransition(pair: middleToRight)
+        #expect(model.nleClipTransitions.isEmpty)
+        #expect(model.nleTimelineTotalFrames == 180)
+        #expect(model.subtitles == original)
+    }
+
+    @Test func splitCancelsAStaleTransitionDraftAndOnlyTheNewHandleCreatesDissolve() throws {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.setNLEClipTransitionEffect(.dissolve)
+        #expect(model.nleClipTransitionEditPresentation != nil)
+
+        #expect(model.splitNLEClip("right", atFrame: 90))
+        #expect(model.nleClipTransitionEditPresentation == nil)
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
+        #expect(model.nleClipTransitions.isEmpty)
+
+        let splitRightID = try #require(
+            model.nleTimelineClips.first(where: {
+                $0.id != "left" && $0.id != "right"
+            })?.id
+        )
+        let newBoundary = NLEClipTransitionPair(
+            leftClipID: "right",
+            rightClipID: splitRightID
+        )
+        model.beginNLEClipTransitionEdit(pair: newBoundary)
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.applyNLEClipTransitionEdit()
+
+        #expect(model.nleClipTransitions.count == 1)
+        #expect(model.nleClipTransitions.first?.pair == newBoundary)
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions
+        )
+        #expect(projection.overlaps.count == 1)
+        #expect(projection.overlaps.first?.transition.pair == newBoundary)
+        #expect(
+            projection.overlaps.first?.durationFrames
+                == model.nleClipTransitions.first?.durationFrames
+        )
     }
 
     @Test func clipEraserPrioritizesTheTransitionUnderThePlayhead() throws {

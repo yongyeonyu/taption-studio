@@ -166,7 +166,6 @@ struct ChapterNavigationListPanelView: View {
                             : editorInterfaceSettings.palette.chromeInk(0.8))
                         : editorInterfaceSettings.palette.mutedText
                 )
-                .frame(minWidth: 82)
                 .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
                 .padding(
                     .horizontal,
@@ -175,7 +174,7 @@ struct ChapterNavigationListPanelView: View {
                 .background(
                     isProminent
                         ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : editorInterfaceSettings.palette.subtleControlFill
+                        : Color.clear
                 )
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(

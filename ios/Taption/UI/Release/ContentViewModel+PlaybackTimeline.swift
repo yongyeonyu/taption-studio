@@ -281,6 +281,46 @@ extension ContentViewModel {
         )
     }
 
+    /// Returns the editor player to the exact frame and play/pause state owned
+    /// by the separate original-resolution fullscreen player. The editor stays
+    /// paused until the decoder has accepted the exact seek, so returning from
+    /// fullscreen cannot briefly play the old proxy frame.
+    func restorePlaybackAfterFullscreen(
+        frame: Int,
+        resumesPlayback: Bool
+    ) {
+        playbackController.pause()
+        setPlaybackActive(false)
+        let targetFrame = FrameClockSync.clampedFrame(
+            frame,
+            totalFrames: max(1, videoState.totalFrames, nleTimelineTotalFrames)
+        )
+        seek(
+            toFrame: targetFrame,
+            exact: true,
+            clearsSelection: false,
+            seekSettleReason: "fullscreen_original_return",
+            completionHandler: { [weak self] completed in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if resumesPlayback {
+                        self.playbackController.play()
+                        self.setPlaybackActive(true)
+                    }
+                    self.logAutomation(
+                        "video_panel_fullscreen_editor_restored",
+                        fields: [
+                            "target_frame": .int(targetFrame),
+                            "seek_completed": .bool(completed),
+                            "resumed_playback": .bool(resumesPlayback),
+                            "status": .string(completed ? "restored" : "seek_superseded")
+                        ]
+                    )
+                }
+            }
+        )
+    }
+
     func timelineInteractionAnchorFrame() -> Int {
         let state = (isPlaying || playbackController.isPlaying) ? silentVideoState : videoState
         return FrameClockSync.clampedFrame(

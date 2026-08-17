@@ -1828,6 +1828,56 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange == nil)
     }
 
+    @Test func selectionMoveReversesDirectionOnTheFirstOppositeFingerSample() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let previous = SubtitleSegment(index: 1, start: 0, end: 1, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2, end: 3, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 4, end: 5, text: "Next")
+        let subtitles = [previous, current, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 8,
+            currentFrame: 0,
+            totalFrames: 240,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "selection-direction-reversal.mp4"
+        )
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: current.id,
+            selectedSegmentIDs: [current.id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 60,
+            endFrame: 90
+        )
+
+        manager.beginSelectionMove(
+            selection,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 240
+        )
+        #expect(manager.updateSelectionMove(
+            selection,
+            targetStartFrame: 100,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 240,
+            enableMagnetSnapping: false
+        ) == 100)
+        #expect(manager.updateSelectionMove(
+            selection,
+            targetStartFrame: 99,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 240,
+            enableMagnetSnapping: false
+        ) == 99)
+        #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.startFrame == 99)
+        manager.cancelSelectionMove()
+    }
+
     @Test func selectionMovePreparesForEditableTimelineLongerThanVideoPresentation() throws {
         let manager = SubtitleFrameTrackGestureManager()
         let previous = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Previous")

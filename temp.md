@@ -1,3 +1,9 @@
-# Active documentation batch
+# Remaining physical-device gate
 
-- [ ] `DOC8M4K2Q7` 00.01.38 기준 개발문서 현행성·중복·소유 경계 감사 및 필요한 문서 업데이트
+- [ ] `LOG6P4N8Q2` After an explicitly approved version/build bump and iPad
+  install, reproduce dissolve-aware clip cut, hard-cut-only split, new-boundary
+  dissolve creation, subtitle-time Apply/no-op, same-gesture move reversal,
+  chapter popup geometry, centered time popup, and original-source fullscreen.
+  Read the current app container afterward and verify projected/canonical cut
+  frames, transition input source/topology revision, subtitle timing commit, and
+  drag-direction events separately from build/install evidence.

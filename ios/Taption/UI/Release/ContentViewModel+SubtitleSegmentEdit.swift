@@ -1,5 +1,13 @@
 import Foundation
 
+nonisolated struct SubtitleTimingEditPreviewDraft: Equatable, Sendable {
+    let segmentID: UUID
+    let startFrame: Int
+    let endFrame: Int
+    let movesFollowingSegments: Bool
+    let lastEditedEdge: SubtitleTimeEditedEdge
+}
+
 // MARK: - Subtitle Segment Edit Extension
 extension ContentViewModel {
     func presentSubtitleWarningDetails(
@@ -224,14 +232,22 @@ extension ContentViewModel {
         movesFollowingSegments: Bool,
         lastEditedEdge: SubtitleTimeEditedEdge
     ) {
+        let resolvedEndFrame = max(startFrame + 1, endFrame)
         guard let preview = subtitleTimingEditResult(
             source: subtitles,
             segmentID: segmentID,
             startFrame: startFrame,
-            endFrame: endFrame,
+            endFrame: resolvedEndFrame,
             movesFollowingSegments: movesFollowingSegments,
             lastEditedEdge: lastEditedEdge
         ) else { return }
+        subtitleTimingEditPreviewDraft = SubtitleTimingEditPreviewDraft(
+            segmentID: segmentID,
+            startFrame: startFrame,
+            endFrame: resolvedEndFrame,
+            movesFollowingSegments: movesFollowingSegments,
+            lastEditedEdge: lastEditedEdge
+        )
         let fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
         let totalFrames = max(
             1,
@@ -257,6 +273,7 @@ extension ContentViewModel {
 
     func cancelSubtitleTimingPreview() {
         subtitleTimingPreviewTimelineCache = nil
+        subtitleTimingEditPreviewDraft = nil
     }
 
     func updateSubtitleTimingFrames(
@@ -266,25 +283,67 @@ extension ContentViewModel {
         movesFollowingSegments: Bool,
         lastEditedEdge: SubtitleTimeEditedEdge
     ) {
-        guard let index = subtitleIndex(for: segmentID),
-              let updated = subtitleTimingEditResult(
+        let finalDraft = subtitleTimingEditPreviewDraft.flatMap { draft in
+            draft.segmentID == segmentID ? draft : nil
+        } ?? SubtitleTimingEditPreviewDraft(
+            segmentID: segmentID,
+            startFrame: startFrame,
+            endFrame: max(startFrame + 1, endFrame),
+            movesFollowingSegments: movesFollowingSegments,
+            lastEditedEdge: lastEditedEdge
+        )
+        guard let index = subtitleIndex(for: segmentID) else {
+            subtitleTimingPreviewTimelineCache = nil
+            subtitleTimingEditPreviewDraft = nil
+            logAutomation(
+                "subtitle_timing_update_failed",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "status": .string("segment_not_found")
+                ]
+            )
+            return
+        }
+        guard let updated = subtitleTimingEditResult(
                 source: subtitles,
                 segmentID: segmentID,
-                startFrame: startFrame,
-                endFrame: endFrame,
-                movesFollowingSegments: movesFollowingSegments,
-                lastEditedEdge: lastEditedEdge
-              ),
-              updated != subtitles else {
+                startFrame: finalDraft.startFrame,
+                endFrame: finalDraft.endFrame,
+                movesFollowingSegments: finalDraft.movesFollowingSegments,
+                lastEditedEdge: finalDraft.lastEditedEdge
+              ) else {
             subtitleTimingPreviewTimelineCache = nil
+            subtitleTimingEditPreviewDraft = nil
+            logAutomation(
+                "subtitle_timing_update_failed",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "status": .string("draft_resolution_failed")
+                ]
+            )
+            return
+        }
+        guard updated != subtitles else {
+            subtitleTimingPreviewTimelineCache = nil
+            subtitleTimingEditPreviewDraft = nil
+            logAutomation(
+                "subtitle_timing_edit_noop",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "start_frame": .int(finalDraft.startFrame),
+                    "end_frame": .int(finalDraft.endFrame),
+                    "status": .string("unchanged")
+                ]
+            )
             return
         }
         let before = subtitles
         subtitleTimingPreviewTimelineCache = nil
+        subtitleTimingEditPreviewDraft = nil
         pendingSubtitleTimelineEditScript = .unsupported
         subtitles = updated
         selectedSubtitleID = segmentID
-        let changedRange = movesFollowingSegments
+        let changedRange = finalDraft.movesFollowingSegments
             ? index..<before.count
             : index..<(index + 1)
         registerSubtitleEdit(
@@ -306,7 +365,7 @@ extension ContentViewModel {
                     for: updated[index].end,
                     fps: videoState.normalizedFPS
                 )),
-                "ripple_shift_applied": .bool(movesFollowingSegments),
+                "ripple_shift_applied": .bool(finalDraft.movesFollowingSegments),
                 "status": .string("ok")
             ]
         )

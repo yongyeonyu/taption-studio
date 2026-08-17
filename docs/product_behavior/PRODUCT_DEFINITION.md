@@ -55,6 +55,8 @@ service, generative feature, media track or compatibility format is a separate
 product scope and cannot silently alter subtitle, project or export truth.
 
 Taption does not compete as a full multicam, color-grading, transition-library
-or cloud-publishing NLE. Its owned advantage is local Korean spoken-content
-analysis, precise review and correction, text-driven non-destructive cleanup,
-word-level caption presentation and professional-editor handoff.
+or cloud-publishing NLE. Its transition surface starts with a frame-exact
+dissolve; that single owned effect does not imply a general transition library.
+Its owned advantage is local Korean spoken-content analysis, precise review and
+correction, text-driven non-destructive cleanup, word-level caption presentation
+and professional-editor handoff.

@@ -96,6 +96,9 @@ A net-new feature is not ready to merge until:
 - `Packages/TaptionCoreEngine/NLE/NLEClipReorderModePolicy.swift` owns UI-free
   stable-ID validation and permutation. It never imports UI frameworks, decodes
   media or mutates a project.
+- `Core/Engine/NLE/NLEClipReorderModeEngineAdapter.swift` is the app-facing
+  conversion seam. It forwards packaged snapshots and revision-checked moves
+  without duplicating permutation policy.
 - `ContentViewModel+NLEClipReorderMode.swift` converts a session order into the
   existing single-video-track NLE result. Each changed drop target publishes
   its thumbnail permutation before the input callback returns; a scene-shared
@@ -141,11 +144,15 @@ A net-new feature is not ready to merge until:
   pair, exact frame duration, dissolve/audio mode, adjacent-transition budget,
   overlap projection and deterministic frame rounding. It is UI-free and does
   not mutate a project.
-- `UI/Release/Features/ClipTransition/` owns one transient popup session and its
-  `begin -> preview -> apply/cancel` lifecycle. Draft duration, effect and
-  audio choice publish synchronously at the edit point while playback remains
-  paused and the preview-loop range remains empty. The document, Undo and save
-  state change once on Apply.
+- `UI/Release/Features/ClipTransition/ClipTransitionEditor.swift` owns the popup
+  presentation/session value types and popup view. The current compatibility
+  seam stores the transient session and preview/resize state in
+  `ContentViewModel.swift`, with the `begin -> preview -> apply/cancel`
+  lifecycle in `ContentViewModel+NLEClipTransition.swift`; `ARCH-001` tracks
+  extracting that lifecycle into a feature-owned coordinator. Draft duration,
+  effect and audio choice publish synchronously at the edit point while
+  playback remains paused and the preview-loop range remains empty. The
+  document, Undo and save state change once on Apply.
 - `EditorCanvasView.swift` owns mutually exclusive clip/transition selection.
   `NLEClipStripView.swift` and `WaveformPanelView.swift` project an accepted
   overlap as a dimmed independent dissolve segment with one center bowtie,
@@ -178,10 +185,11 @@ A net-new feature is not ready to merge until:
   records and standard FCPXML transition interchange. Missing transition data
   decodes as an empty list. Unsupported imported effects remain hard cuts and
   are reported at the presentation boundary.
-- `ContentViewModel+NLEClipTransition.swift` composes current clip, subtitle and
-  media snapshots, applies one explicit result transaction and routes rebuilds.
-  It does not own the feature state machine, transition math or persistence
-  schema.
+- `ContentViewModel+NLEClipTransition.swift` currently coordinates the transient
+  session while composing clip, subtitle and media snapshots, applying one
+  explicit result transaction and routing rebuilds. It does not own transition
+  math or persistence schema; after `ARCH-001`, it must retain only composition
+  and result application.
 - A transition belongs to one ordered adjacent clip pair. Reorder separation
   or reversal removes it only in the final confirmed transaction. Trimming
   revalidates the affected transition without freeze frames or implicit source

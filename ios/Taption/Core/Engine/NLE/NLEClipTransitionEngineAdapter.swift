@@ -1,6 +1,14 @@
 import Foundation
 import TaptionCoreEngine
 
+nonisolated struct NLEClipProjectedFrameResolution: Equatable, Sendable {
+    let clipID: String
+    let projectedFrame: Int
+    let canonicalFrame: Int
+    let projectedClipStartFrame: Int
+    let canonicalClipStartFrame: Int
+}
+
 /// App-model seam for the UI-free transition planner. Canonical mapped clips
 /// stay non-overlapping; only this projection is consumed by playback/export.
 nonisolated enum NLEClipTransitionEngineAdapter {
@@ -26,6 +34,103 @@ nonisolated enum NLEClipTransitionEngineAdapter {
             in: transitions,
             clips: clips.map(packageClip)
         )
+    }
+
+    /// Resolves a visible/project frame back into the canonical non-overlap
+    /// clip domain used by the single-track editor. Transition overlap frames
+    /// are intentionally unavailable because a dissolve cannot be cut again.
+    nonisolated static func canonicalFrameResolution(
+        atProjectedFrame projectedFrame: Int,
+        preferredClipID: String? = nil,
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition]
+    ) -> NLEClipProjectedFrameResolution? {
+        guard projectedFrame >= 0 else { return nil }
+        let projection = projection(clips: clips, transitions: transitions)
+        guard !projection.overlaps.contains(where: {
+            $0.timelineStartFrame <= projectedFrame
+                && projectedFrame < $0.timelineEndFrame
+        }) else {
+            return nil
+        }
+        let spanning = projection.clips.filter {
+            $0.timelineStartFrame <= projectedFrame
+                && projectedFrame < $0.timelineEndFrame
+        }
+        let projectedClip = preferredClipID.flatMap { preferredID in
+            spanning.first(where: { $0.clip.id == preferredID })
+        } ?? spanning.first
+        guard let projectedClip else { return nil }
+        return NLEClipProjectedFrameResolution(
+            clipID: projectedClip.clip.id,
+            projectedFrame: projectedFrame,
+            canonicalFrame: projectedClip.clip.timelineStartFrame
+                + (projectedFrame - projectedClip.timelineStartFrame),
+            projectedClipStartFrame: projectedClip.timelineStartFrame,
+            canonicalClipStartFrame: projectedClip.clip.timelineStartFrame
+        )
+    }
+
+    /// Maps a canonical clip-local frame back to the presentation projection.
+    /// The inclusive end is useful for a newly-created hard-cut seam.
+    nonisolated static func projectedFrame(
+        forCanonicalFrame canonicalFrame: Int,
+        clipID: String,
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition]
+    ) -> Int? {
+        let projection = projection(clips: clips, transitions: transitions)
+        guard let projectedClip = projection.clips.first(where: {
+            $0.clip.id == clipID
+        }), canonicalFrame >= projectedClip.clip.timelineStartFrame,
+        canonicalFrame <= projectedClip.clip.timelineEndFrame else {
+            return nil
+        }
+        return projectedClip.timelineStartFrame
+            + (canonicalFrame - projectedClip.clip.timelineStartFrame)
+    }
+
+    /// A split keeps the original ID on the left half and assigns a stable new
+    /// ID to the right half. Incoming transitions therefore stay attached to
+    /// the original ID, while an outgoing transition follows the new right
+    /// half. No transition is ever synthesized for the new internal seam.
+    nonisolated static func retargetingTransitionsAfterSplit(
+        originalClipID: String,
+        rightClipID: String,
+        transitions: [NLEClipTransition]
+    ) -> [NLEClipTransition] {
+        transitions.map { transition in
+            guard transition.leftClipID == originalClipID else {
+                return transition
+            }
+            return NLEClipTransition(
+                leftClipID: rightClipID,
+                rightClipID: transition.rightClipID,
+                kind: transition.kind,
+                audioMode: transition.audioMode,
+                durationFrames: transition.durationFrames
+            )
+        }
+    }
+
+    nonisolated static func retargetingSubtitleAdjustmentsAfterSplit(
+        originalClipID: String,
+        rightClipID: String,
+        adjustments: [NLEClipTransitionSubtitleAdjustment]
+    ) -> [NLEClipTransitionSubtitleAdjustment] {
+        adjustments.map { adjustment in
+            guard adjustment.pair.leftClipID == originalClipID else {
+                return adjustment
+            }
+            return NLEClipTransitionSubtitleAdjustment(
+                pair: NLEClipTransitionPair(
+                    leftClipID: rightClipID,
+                    rightClipID: adjustment.pair.rightClipID
+                ),
+                appliedShiftFrames: adjustment.appliedShiftFrames,
+                affectedSubtitleIDs: adjustment.affectedSubtitleIDs
+            )
+        }
     }
 
     private nonisolated static func packageClip(
@@ -184,6 +289,83 @@ nonisolated enum NLEClipTransitionSubtitleRemapping {
         }
     }
 
+    nonisolated static func adjustment(
+        from source: [SubtitleSegment],
+        to remapped: [SubtitleSegment],
+        pair: NLEClipTransitionPair,
+        before: NLEClipTransitionProjection,
+        after: NLEClipTransitionProjection,
+        fps: Double
+    ) -> NLEClipTransitionSubtitleAdjustment? {
+        guard source.count == remapped.count,
+              let oldRightStart = before.clips.first(where: {
+                  $0.clip.id == pair.rightClipID
+              })?.timelineStartFrame,
+              let newRightStart = after.clips.first(where: {
+                  $0.clip.id == pair.rightClipID
+              })?.timelineStartFrame else {
+            return nil
+        }
+        let appliedShiftFrames = newRightStart - oldRightStart
+        guard appliedShiftFrames != 0 else { return nil }
+        let remappedByID = Dictionary(
+            remapped.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let affectedIDs = source.compactMap { segment -> UUID? in
+            guard let updated = remappedByID[segment.id] else { return nil }
+            let sourceStart = signedFrame(for: segment.start, fps: fps)
+            let sourceEnd = signedFrame(for: segment.end, fps: fps)
+            let updatedStart = signedFrame(for: updated.start, fps: fps)
+            let updatedEnd = signedFrame(for: updated.end, fps: fps)
+            return updatedStart - sourceStart == appliedShiftFrames
+                    && updatedEnd - sourceEnd == appliedShiftFrames
+                ? segment.id
+                : nil
+        }
+        guard !affectedIDs.isEmpty else { return nil }
+        return NLEClipTransitionSubtitleAdjustment(
+            pair: pair,
+            appliedShiftFrames: appliedShiftFrames,
+            affectedSubtitleIDs: affectedIDs.sorted {
+                $0.uuidString < $1.uuidString
+            }
+        )
+    }
+
+    nonisolated static func restoring(
+        _ source: [SubtitleSegment],
+        adjustment: NLEClipTransitionSubtitleAdjustment,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let affectedIDs = Set(adjustment.affectedSubtitleIDs)
+        guard adjustment.appliedShiftFrames != 0, !affectedIDs.isEmpty else {
+            return source
+        }
+        return source.map { segment in
+            guard affectedIDs.contains(segment.id) else { return segment }
+            let start = signedFrame(for: segment.start, fps: fps)
+                - adjustment.appliedShiftFrames
+            let end = max(
+                start + 1,
+                signedFrame(for: segment.end, fps: fps)
+                    - adjustment.appliedShiftFrames
+            )
+            return SubtitleSegment(
+                id: segment.id,
+                index: segment.index,
+                start: signedTime(for: start, fps: fps),
+                end: signedTime(for: end, fps: fps),
+                text: segment.text,
+                speaker: segment.speaker,
+                speakerLineAssignments: segment.speakerLineAssignments,
+                speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
+                isGap: segment.isGap,
+                source: segment.source
+            )
+        }
+    }
+
     private nonisolated static func signedFrame(
         for time: TimeInterval,
         fps: Double
@@ -201,4 +383,10 @@ nonisolated enum NLEClipTransitionSubtitleRemapping {
             ? -FrameClockSync.time(for: -frame, fps: fps)
             : FrameClockSync.time(for: frame, fps: fps)
     }
+}
+
+nonisolated struct NLEClipTransitionSubtitleAdjustment: Codable, Equatable, Sendable {
+    let pair: NLEClipTransitionPair
+    let appliedShiftFrames: Int
+    let affectedSubtitleIDs: [UUID]
 }

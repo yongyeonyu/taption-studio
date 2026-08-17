@@ -131,8 +131,8 @@ struct ChapterMenuDiscoverabilityTests {
         let contentView = try sourceText("Taption/ContentView.swift")
         let presentation = try sourceSlice(
             in: contentView,
-            from: ".chapterNavigationListPresentation(",
-            to: ".alert("
+            from: "// Keep the chapter panel on the same editor-local popup host",
+            to: "    }\n}"
         )
         #expect(presentation.contains(
             "titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)"
@@ -140,9 +140,9 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(presentation.contains("model.chapterNavigationEntries("))
         #expect(presentation.contains("model.copyChapterNavigationListToClipboard("))
 
-        // The chapter presentation modifier is outside `mainViewContent`, so
-        // the root stack must publish the custom localization environment too.
-        // SwiftUI's Locale alone does not populate AppUILocalization.
+        // The presentation is attached to `editorCanvasView`, the same local
+        // viewport that owns Settings, rather than the retained root shell.
+        #expect(presentation.contains(".chapterNavigationListPresentation("))
         let body = try sourceSlice(
             in: contentView,
             from: "var body: some View {",
@@ -170,6 +170,8 @@ struct ChapterMenuDiscoverabilityTests {
             to: "@ViewBuilder"
         )
         #expect(helper.contains(".disabled(!isEnabled)"))
+        #expect(!helper.contains(".frame(minWidth: 82)"))
+        #expect(!helper.contains("palette.subtleControlFill"))
         #expect(footer.contains("isProminent: true"))
         #expect(!footer.contains("entries.isEmpty ?"))
         #expect(!footer.contains("Color(red:"))

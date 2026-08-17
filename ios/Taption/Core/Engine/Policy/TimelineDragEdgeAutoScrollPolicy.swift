@@ -19,10 +19,8 @@ nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
         dragScreenX: CGFloat?,
         targetFrame: Int?
     ) -> Bool {
-        if let dragScreenX, dragScreenX.isFinite {
-            return true
-        }
-        return targetFrame != nil
+        _ = targetFrame
+        return dragScreenX?.isFinite == true
     }
 }
 

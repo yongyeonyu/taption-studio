@@ -6,6 +6,13 @@ extension ContentViewModel {
         NLETimelineEditSnapshot(
             nleTimelineClips: nleTimelineClips,
             nleClipTransitions: nleClipTransitions,
+            nleClipTransitionSubtitleAdjustments:
+                nleClipTransitionSubtitleAdjustmentByPair.values.sorted {
+                    if $0.pair.leftClipID != $1.pair.leftClipID {
+                        return $0.pair.leftClipID < $1.pair.leftClipID
+                    }
+                    return $0.pair.rightClipID < $1.pair.rightClipID
+                },
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             waveformSpeechRanges: waveformSpeechRanges
@@ -26,6 +33,12 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: snapshot.nleTimelineClips)
         nleTimelineClips = snapshot.nleTimelineClips
         nleClipTransitions = snapshot.nleClipTransitions
+        nleClipTransitionSubtitleAdjustmentByPair = Dictionary(
+            snapshot.nleClipTransitionSubtitleAdjustments.map {
+                ($0.pair, $0)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
         selectedNLEClipID = snapshot.selectedNLEClipID
         waveformSpeechRanges = snapshot.waveformSpeechRanges
         resetWaveformSpeechRegionDisplayProgress()

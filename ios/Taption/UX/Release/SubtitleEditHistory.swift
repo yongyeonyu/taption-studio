@@ -4,6 +4,7 @@ import TaptionCoreEngine
 struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]
     let nleClipTransitions: [NLEClipTransition]
+    let nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
@@ -11,12 +12,15 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     init(
         nleTimelineClips: [AISSProjectMappedClip],
         nleClipTransitions: [NLEClipTransition] = [],
+        nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment] = [],
         selectedNLEClipID: String?,
         nleTimelinePrimaryFPS: Double,
         waveformSpeechRanges: [WaveformSpeechRange]
     ) {
         self.nleTimelineClips = nleTimelineClips
         self.nleClipTransitions = nleClipTransitions
+        self.nleClipTransitionSubtitleAdjustments =
+            nleClipTransitionSubtitleAdjustments
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
         self.waveformSpeechRanges = waveformSpeechRanges
@@ -25,6 +29,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     private enum CodingKeys: String, CodingKey {
         case nleTimelineClips
         case nleClipTransitions
+        case nleClipTransitionSubtitleAdjustments
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
         case waveformSpeechRanges
@@ -39,6 +44,10 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
         nleClipTransitions = try container.decodeIfPresent(
             [NLEClipTransition].self,
             forKey: .nleClipTransitions
+        ) ?? []
+        nleClipTransitionSubtitleAdjustments = try container.decodeIfPresent(
+            [NLEClipTransitionSubtitleAdjustment].self,
+            forKey: .nleClipTransitionSubtitleAdjustments
         ) ?? []
         selectedNLEClipID = try container.decodeIfPresent(
             String.self,

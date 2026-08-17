@@ -3,6 +3,7 @@ import Foundation
 #if DEBUG
 import AVFoundation
 import CoreGraphics
+import TaptionCoreEngine
 import UIKit
 
 extension ContentViewModel {
@@ -104,6 +105,15 @@ extension ContentViewModel {
         if nleTimelineClips.contains(where: { $0.id == closeSelectedBefore }) {
             failures.append("close_selected_not_deleted")
         }
+
+        // Sub-case 4: a real multisource player item must share one frame
+        // projection with subtitle ripple for add, resize, delete and multiple
+        // adjacent dissolves.
+        await verifyDissolveSubtitleProjectionRuntime(
+            configuration: configuration,
+            proofLogger: proofLogger,
+            failures: &failures
+        )
 
         if configuration.mediaURL.pathExtension.lowercased() == "fcpxml" {
             await verifySavedFCPXMLCutAndTrimRoundTrip(
@@ -408,6 +418,330 @@ extension ContentViewModel {
               ProcessInfo.processInfo.systemUptime < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
+    }
+
+    private func verifyDissolveSubtitleProjectionRuntime(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        failures: inout [String]
+    ) async {
+        let fps: Double = 30
+        seedForcedNLEMulticlipFixture(configuration: configuration)
+        await waitForNLECompositionWorkToSettle(timeoutSeconds: 5)
+        let initialClips = nleTimelineClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard initialClips.count == 2 else {
+            failures.append("dissolve_fixture_clip_count")
+            return
+        }
+
+        let pair = NLEClipTransitionPair(
+            leftClipID: initialClips[0].id,
+            rightClipID: initialClips[1].id
+        )
+        let canonicalTotalFrames = initialClips.map(\.timelineEndFrame).max() ?? 0
+        let seamFrame = initialClips[0].timelineEndFrame
+        subtitles = dissolveAssertionSubtitles(
+            seamFrames: [seamFrame],
+            totalFrames: canonicalTotalFrames,
+            fps: fps
+        )
+        let originalSubtitles = subtitles
+        let originalIDs = originalSubtitles.map(\.id)
+
+        beginNLEClipTransitionEdit(pair: pair)
+        setNLEClipTransitionEffect(.dissolve)
+        setNLEClipTransitionDuration(seconds: 0.5)
+        applyNLEClipTransitionEdit()
+        let subtitlesAfterAdd = subtitles
+        let addProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+        let addRuntime = await waitForDissolveRuntime(
+            expectedTotalFrames: addProjection.totalFrames,
+            fps: fps,
+            timeoutSeconds: 8
+        )
+        let addDurationFrames = nleClipTransitions.first(where: {
+            $0.pair == pair
+        })?.durationFrames ?? 0
+        let addExpectedTotalFrames = canonicalTotalFrames - addDurationFrames
+        let addEditPoint = addProjection.overlaps.first(where: {
+            $0.transition.pair == pair
+        })?.editPointFrame
+        let addActiveSubtitleSynced = addEditPoint.map {
+            dissolveActiveSubtitleContains(frame: $0, fps: fps)
+        } ?? false
+        let addSubtitlesChanged = subtitlesAfterAdd != originalSubtitles
+        let addIDsPreserved = subtitlesAfterAdd.map(\.id) == originalIDs
+        let addProjectionValid = addProjection.totalFrames == addExpectedTotalFrames
+            && videoState.totalFrames == addExpectedTotalFrames
+            && addProjection.overlaps.count == 1
+        let addPlayheadCentered = addEditPoint == videoState.currentFrame
+
+        let requestedResizeFrames = min(
+            24,
+            max(addDurationFrames + 1, addDurationFrames * 2)
+        )
+        resizeNLEClipTransition(
+            pair: pair,
+            durationFrames: requestedResizeFrames,
+            finished: false
+        )
+        let resizePreviewPreserved = subtitles == subtitlesAfterAdd
+        resizeNLEClipTransition(
+            pair: pair,
+            durationFrames: requestedResizeFrames,
+            finished: true
+        )
+        let resizeProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+        let resizeRuntime = await waitForDissolveRuntime(
+            expectedTotalFrames: resizeProjection.totalFrames,
+            fps: fps,
+            timeoutSeconds: 8
+        )
+        let committedResizeFrames = nleClipTransitions.first(where: {
+            $0.pair == pair
+        })?.durationFrames ?? 0
+        let resizeExpectedTotalFrames = canonicalTotalFrames - committedResizeFrames
+        let resizeSubtitlesPreserved = subtitles == subtitlesAfterAdd
+        let resizeProjectionValid = resizeProjection.totalFrames == resizeExpectedTotalFrames
+            && videoState.totalFrames == resizeExpectedTotalFrames
+
+        removeNLEClipTransition(pair: pair)
+        let deleteProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+        let deleteRuntime = await waitForDissolveRuntime(
+            expectedTotalFrames: deleteProjection.totalFrames,
+            fps: fps,
+            timeoutSeconds: 8
+        )
+        let deleteRestored = subtitles == originalSubtitles
+            && nleClipTransitions.isEmpty
+            && deleteProjection.totalFrames == canonicalTotalFrames
+            && videoState.totalFrames == canonicalTotalFrames
+
+        let roundTripOK = addSubtitlesChanged
+            && addIDsPreserved
+            && addProjectionValid
+            && addPlayheadCentered
+            && addActiveSubtitleSynced
+            && addRuntime.matchesExpectedDuration
+            && resizePreviewPreserved
+            && resizeSubtitlesPreserved
+            && resizeProjectionValid
+            && resizeRuntime.matchesExpectedDuration
+            && deleteRestored
+            && deleteRuntime.matchesExpectedDuration
+        if !roundTripOK { failures.append("dissolve_subtitle_round_trip") }
+        let roundTripFields: [String: AutomationLogValue] = [
+            "workflow": .string("nle_clip_editing_assertions"),
+            "add_duration_frames": .int(addDurationFrames),
+            "add_total_frames": .int(addProjection.totalFrames),
+            "add_player_duration_frames": .int(addRuntime.playerDurationFrames ?? -1),
+            "add_subtitles_changed": .bool(addSubtitlesChanged),
+            "add_subtitle_ids_preserved": .bool(addIDsPreserved),
+            "add_playhead_centered": .bool(addPlayheadCentered),
+            "add_active_subtitle_synced": .bool(addActiveSubtitleSynced),
+            "resize_duration_frames": .int(committedResizeFrames),
+            "resize_total_frames": .int(resizeProjection.totalFrames),
+            "resize_player_duration_frames": .int(resizeRuntime.playerDurationFrames ?? -1),
+            "resize_preview_subtitles_unchanged": .bool(resizePreviewPreserved),
+            "resize_commit_subtitles_unchanged": .bool(resizeSubtitlesPreserved),
+            "delete_total_frames": .int(deleteProjection.totalFrames),
+            "delete_player_duration_frames": .int(deleteRuntime.playerDurationFrames ?? -1),
+            "delete_subtitles_restored": .bool(deleteRestored),
+            "status": .string(roundTripOK ? "ok" : "failed")
+        ]
+        logAutomation("nle_dissolve_subtitle_round_trip", fields: roundTripFields)
+        proofLogger.log("nle_dissolve_subtitle_round_trip", fields: roundTripFields)
+
+        seedForcedNLEMulticlipFixture(configuration: configuration)
+        await waitForNLECompositionWorkToSettle(timeoutSeconds: 5)
+        subtitles = []
+        let twoClips = nleTimelineClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard let clipToSplit = twoClips.last else {
+            failures.append("multiple_dissolve_split_fixture")
+            return
+        }
+        let splitFrame = (clipToSplit.timelineStartFrame + clipToSplit.timelineEndFrame) / 2
+        guard splitNLEClip(clipToSplit.id, atFrame: splitFrame) else {
+            failures.append("multiple_dissolve_split")
+            return
+        }
+        let threeClips = nleTimelineClips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard threeClips.count == 3 else {
+            failures.append("multiple_dissolve_clip_count")
+            return
+        }
+        let multipleCanonicalTotal = threeClips.map(\.timelineEndFrame).max() ?? 0
+        let pairs = [
+            NLEClipTransitionPair(
+                leftClipID: threeClips[0].id,
+                rightClipID: threeClips[1].id
+            ),
+            NLEClipTransitionPair(
+                leftClipID: threeClips[1].id,
+                rightClipID: threeClips[2].id
+            )
+        ]
+        subtitles = dissolveAssertionSubtitles(
+            seamFrames: [
+                threeClips[0].timelineEndFrame,
+                threeClips[1].timelineEndFrame
+            ],
+            totalFrames: multipleCanonicalTotal,
+            fps: fps
+        )
+        let multipleOriginalSubtitles = subtitles
+        let multipleOriginalIDs = subtitles.map(\.id)
+        for transitionPair in pairs {
+            beginNLEClipTransitionEdit(pair: transitionPair)
+            setNLEClipTransitionEffect(.dissolve)
+            setNLEClipTransitionDuration(seconds: 0.5)
+            applyNLEClipTransitionEdit()
+        }
+        let multipleProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+        let multipleRuntime = await waitForDissolveRuntime(
+            expectedTotalFrames: multipleProjection.totalFrames,
+            fps: fps,
+            timeoutSeconds: 8
+        )
+        let totalTransitionFrames = nleClipTransitions.reduce(0) {
+            $0 + $1.durationFrames
+        }
+        let multipleExpectedTotal = multipleCanonicalTotal - totalTransitionFrames
+        let multipleEditPoint = multipleProjection.overlaps.last?.editPointFrame
+        let multipleActiveSubtitleSynced = multipleEditPoint.map {
+            dissolveActiveSubtitleContains(frame: $0, fps: fps)
+        } ?? false
+        let multipleIDsPreserved = subtitles.map(\.id) == multipleOriginalIDs
+        let multipleApplied = nleClipTransitions.count == 2
+            && multipleProjection.overlaps.count == 2
+            && multipleProjection.totalFrames == multipleExpectedTotal
+            && videoState.totalFrames == multipleExpectedTotal
+            && subtitles.count == multipleOriginalSubtitles.count
+            && multipleIDsPreserved
+            && multipleActiveSubtitleSynced
+            && multipleRuntime.matchesExpectedDuration
+
+        for transitionPair in pairs.reversed() {
+            removeNLEClipTransition(pair: transitionPair)
+        }
+        let multipleDeleteProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+        let multipleDeleteRuntime = await waitForDissolveRuntime(
+            expectedTotalFrames: multipleDeleteProjection.totalFrames,
+            fps: fps,
+            timeoutSeconds: 8
+        )
+        let multipleRestored = nleClipTransitions.isEmpty
+            && subtitles == multipleOriginalSubtitles
+            && multipleDeleteProjection.totalFrames == multipleCanonicalTotal
+            && videoState.totalFrames == multipleCanonicalTotal
+            && multipleDeleteRuntime.matchesExpectedDuration
+        let multipleOK = multipleApplied && multipleRestored
+        if !multipleOK { failures.append("multiple_dissolve_projection") }
+        let multipleFields: [String: AutomationLogValue] = [
+            "workflow": .string("nle_clip_editing_assertions"),
+            "transition_count": .int(multipleProjection.acceptedTransitions.count),
+            "total_transition_frames": .int(totalTransitionFrames),
+            "projected_total_frames": .int(multipleProjection.totalFrames),
+            "expected_total_frames": .int(multipleExpectedTotal),
+            "player_duration_frames": .int(multipleRuntime.playerDurationFrames ?? -1),
+            "subtitle_count": .int(multipleOriginalSubtitles.count),
+            "subtitle_ids_preserved": .bool(multipleIDsPreserved),
+            "active_subtitle_synced": .bool(multipleActiveSubtitleSynced),
+            "delete_subtitles_restored": .bool(multipleRestored),
+            "status": .string(multipleOK ? "ok" : "failed")
+        ]
+        logAutomation("nle_multiple_dissolve_projection", fields: multipleFields)
+        proofLogger.log("nle_multiple_dissolve_projection", fields: multipleFields)
+    }
+
+    private func dissolveAssertionSubtitles(
+        seamFrames: [Int],
+        totalFrames: Int,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        seamFrames.enumerated().map { index, seamFrame in
+            let startFrame = max(0, seamFrame - 20)
+            let endFrame = max(
+                startFrame + 1,
+                min(totalFrames, seamFrame + 10)
+            )
+            return SubtitleSegment(
+                index: index + 1,
+                start: FrameClockSync.time(for: startFrame, fps: fps),
+                end: FrameClockSync.time(for: endFrame, fps: fps),
+                text: "Dissolve assertion \(index + 1)",
+                source: "Beta Device Test"
+            )
+        }
+    }
+
+    private func dissolveActiveSubtitleContains(
+        frame: Int,
+        fps: Double
+    ) -> Bool {
+        let cache = timelineDerivedState()
+        guard let activeID = activeSubtitleID(using: cache),
+              let active = subtitles.first(where: { $0.id == activeID }) else {
+            return false
+        }
+        return FrameClockSync.segmentFrameRange(for: active, fps: fps)
+            .contains(frame)
+    }
+
+    private func waitForDissolveRuntime(
+        expectedTotalFrames: Int,
+        fps: Double,
+        timeoutSeconds: TimeInterval
+    ) async -> (matchesExpectedDuration: Bool, playerDurationFrames: Int?) {
+        let deadline = ProcessInfo.processInfo.systemUptime
+            + max(0, timeoutSeconds)
+        repeat {
+            if nleMultisourceCompositionTask == nil,
+               player?.currentItem?.status == .readyToPlay,
+               let durationSeconds = player?.currentItem?.duration.seconds,
+               durationSeconds.isFinite,
+               durationSeconds > 0 {
+                let durationFrames = FrameClockSync.frame(
+                    for: durationSeconds,
+                    fps: fps
+                )
+                if abs(durationFrames - expectedTotalFrames) <= 1 {
+                    return (true, durationFrames)
+                }
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+
+        let durationSeconds = player?.currentItem?.duration.seconds
+        let durationFrames = durationSeconds.flatMap { seconds -> Int? in
+            guard seconds.isFinite, seconds > 0 else { return nil }
+            return FrameClockSync.frame(for: seconds, fps: fps)
+        }
+        return (
+            durationFrames.map { abs($0 - expectedTotalFrames) <= 1 } ?? false,
+            durationFrames
+        )
     }
 
     /// Frame fields are the persisted editing authority. FCPXML rational

@@ -363,21 +363,27 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
-    @Test func squareHandleUsesLayoutHandleColorAndPresentsSharedPlayerFullscreen() throws {
+    @Test func fullscreenUsesTransportChromeAndOriginalAssetPlayer() throws {
         #expect(VideoFullscreenHandleVisualContract.hitTargetSize >= 44)
         #expect(VideoFullscreenHandleVisualContract.glyphSize == 18)
-        #expect(VideoFullscreenHandleVisualContract.strokeWidth == 3)
 
         let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlays = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let playerSurface = try sourceText("Taption/UI/Release/LightweightVideoPlayerView.swift")
         #expect(panel.contains("button.video_panel.fullscreen"))
-        #expect(panel.contains("palette.layoutCornerHandleStroke"))
+        #expect(panel.contains("VideoTransportButton("))
+        #expect(panel.contains("symbolName: \"rectangle\""))
         #expect(panel.contains("if !isPhone {\n                                fullscreenHandleButton"))
         #expect(panel.contains(".fullScreenCover("))
         #expect(panel.contains("VideoPlayerFullscreenPlaybackView("))
+        #expect(panel.contains("let asset = try await source.loadAsset()"))
+        #expect(panel.contains("item.videoComposition = source.runtimeVideoComposition"))
+        #expect(panel.contains("source_route\": .string(\"original_asset\")"))
+        #expect(panel.contains("onRestoreEditorPlaybackFromFullscreen"))
         #expect(overlays.contains("playTimePublisher: playTimePublisher"))
         #expect(overlays.contains("VideoPlayerLocalizedSubtitleOverlay("))
+        #expect(overlays.contains("sourceSize: sourcePresentationSize"))
+        #expect(overlays.contains("onRestoreEditorPlayback(finalFrame, resumesPlayback)"))
         #expect(overlays.contains("LocalizedActiveSubtitlePresentation("))
         #expect(overlays.contains("localizedActiveSubtitlePresentation != presentation"))
         #expect(overlays.contains(".onChange(of: activeSubtitleSegment)"))

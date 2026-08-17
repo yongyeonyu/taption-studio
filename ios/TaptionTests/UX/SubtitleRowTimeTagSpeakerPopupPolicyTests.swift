@@ -91,6 +91,21 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(overlaySource.contains("SubtitleTimeEditPopupView("))
     }
 
+    @Test func subtitleTimePopupUsesThePreviousCenteredLayout() throws {
+        let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let overlaySource = try sourceSlice(
+            popupsSource,
+            from: "if let draft = pendingSubtitleTimeEditDraft {",
+            to: "if let speakerSavePrompt = subtitleSpeakerSavePrompt {"
+        )
+
+        #expect(overlaySource.contains("ZStack {"))
+        #expect(overlaySource.contains(".padding(.horizontal, 24)"))
+        #expect(overlaySource.contains(".padding(.vertical, 18)"))
+        #expect(!overlaySource.contains("touchWidgetTrackpadInteractionFrame"))
+        #expect(!overlaySource.contains("trackpadFrame.midY"))
+    }
+
     // MARK: - A: editing-gate regression (root cause of the dead popup)
 
     /// Root cause of the owner 538 report: project open seeds the triangle
