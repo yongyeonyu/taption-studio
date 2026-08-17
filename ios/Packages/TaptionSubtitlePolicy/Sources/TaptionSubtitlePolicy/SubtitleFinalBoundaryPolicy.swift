@@ -79,7 +79,7 @@ public struct SubtitleBoundaryModelCandidate: Equatable, Sendable {
 public enum SubtitleProvisionalBoundarySource: String, Equatable, Sendable {
     case boundaryModel = "boundary_model"
     case vadRatioFallback = "vad_ratio_30_70"
-    /// Source compatibility for evidence produced before the 30:70 rule.
+    /// Source compatibility for evidence produced before the midpoint rule.
     case midpointFallback = "midpoint_50_50"
 }
 
@@ -96,7 +96,7 @@ public struct SubtitleProvisionalBoundaryResolution: Equatable, Sendable {
 ///
 /// This owner deliberately knows nothing about app documents or model SDKs.
 /// It validates immutable candidate metadata, selects a provisional model or
-/// deterministic 30:70 VAD-gap frame, then exposes the separate exact-cut
+/// deterministic 50:50 VAD-gap midpoint, then exposes the separate exact-cut
 /// override used by the app's final timing mutation.
 public enum SubtitleFinalBoundaryPolicy: Sendable {
     public static let boundaryModelPurpose = "subtitle_boundary_dl"
@@ -166,20 +166,17 @@ public enum SubtitleFinalBoundaryPolicy: Sendable {
         }
 
         let gapDuration = rightStartFrame - leftEndFrame
-        // Extend the previous cue through 30% of the VAD gap and pull the
-        // incoming cue back through the complementary 70%. Integer-frame truth
-        // floors from the left with a one-frame minimum. Split the arithmetic
-        // before multiplying so every valid nonnegative Int frame domain stays
-        // overflow-safe.
-        let ratioOffset = (gapDuration / 10) * 3
-            + ((gapDuration % 10) * 3) / 10
-        let ratioFrame = min(
+        // Put both cues at the exact integer-frame midpoint of the VAD gap.
+        // Odd gaps floor from the left; a one-frame minimum gives a one-frame
+        // gap its only valid canonical meeting boundary.
+        let midpointOffset = max(1, gapDuration / 2)
+        let midpointFrame = min(
             rightStartFrame,
-            leftEndFrame + max(1, ratioOffset)
+            leftEndFrame + midpointOffset
         )
         return SubtitleProvisionalBoundaryResolution(
-            boundaryFrame: ratioFrame,
-            source: .vadRatioFallback,
+            boundaryFrame: midpointFrame,
+            source: .midpointFallback,
             modelStatus: fallbackStatus(for: candidates),
             selectedCandidateID: nil,
             modelStrategyID: candidates.first?.strategyID,

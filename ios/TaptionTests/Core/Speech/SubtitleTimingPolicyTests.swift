@@ -329,7 +329,7 @@ struct SubtitleTimingPolicyTests {
 
     // MARK: Final Auto Caption boundary owner
 
-    @Test func finalBoundaryUsesThirtySeventyVADRatioWhenNoVerifiedDLValueExists() throws {
+    @Test func finalBoundaryUsesIntegerMidpointWhenNoVerifiedDLValueExists() throws {
         let leftID = UUID()
         let rightID = UUID()
         let input = [
@@ -358,25 +358,25 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 29)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 29)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 33)
         #expect(result.segments.map(\.id) == input.map(\.id))
         #expect(result.segments.map(\.text) == input.map(\.text))
         #expect(result.segments.map(\.speaker) == input.map(\.speaker))
         #expect(result.metrics.boundaryCandidateGapCount == 1)
         #expect(result.metrics.boundaryDLAlignedGapCount == 0)
         #expect(result.metrics.boundaryDLFallbackGapCount == 1)
-        #expect(result.metrics.ratioFallbackGapCount == 1)
-        #expect(result.metrics.midpointFallbackGapCount == 0)
+        #expect(result.metrics.ratioFallbackGapCount == 0)
+        #expect(result.metrics.midpointFallbackGapCount == 1)
         let decision = try #require(result.boundaryDecisions.first)
-        #expect(decision.source == .vadRatioFallback)
+        #expect(decision.source == .midpointFallback)
         #expect(decision.boundaryDLStatus == .notRun)
         #expect(decision.leftEndFrameBeforeResolution == 24)
         #expect(decision.rightStartFrameBeforeResolution == 42)
-        #expect(decision.resolvedBoundaryFrame == 29)
+        #expect(decision.resolvedBoundaryFrame == 33)
     }
 
-    @Test func invalidLearnedProfileCannotDisableTheRatioFallback() throws {
+    @Test func invalidLearnedProfileCannotDisableTheMidpointFallback() throws {
         let invalidProfile = SubtitleDLTimingProfile(
             profileID: "invalid",
             policyVersion: "test",
@@ -411,9 +411,9 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(try #require(result.boundaryDecisions.first).resolvedBoundaryFrame == 33)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 33)
+        #expect(try #require(result.boundaryDecisions.first).resolvedBoundaryFrame == 36)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
         #expect(result.metrics.profileApplied == false)
     }
 
@@ -436,17 +436,17 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 34)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 34)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 37)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 37)
         let decision = try #require(result.boundaryDecisions.first)
         #expect(decision.leftEndFrameBeforeResolution == 30)
         #expect(decision.rightStartFrameBeforeResolution == 45)
-        #expect(decision.resolvedBoundaryFrame == 34)
+        #expect(decision.resolvedBoundaryFrame == 37)
         #expect(decision.boundaryDLStatus == .notRun)
         #expect(result.metrics.boundaryDLRuntimeStatus == "not_run")
         #expect(result.metrics.boundaryDLInputDecisionCount == 0)
         #expect(result.metrics.boundaryDecisionCount == 1)
-        #expect(result.metrics.boundaryEvidence == "30/45/34/4/vad_ratio_30_70/not_run")
+        #expect(result.metrics.boundaryEvidence == "30/45/37/7/midpoint_50_50/not_run")
     }
 
     @Test func packagedCueBoundaryAssociatesWithNearbyAuthoritativeVADSilence() throws {
@@ -468,13 +468,13 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 35)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 35)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 37)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 37)
         let decision = try #require(result.boundaryDecisions.first)
         #expect(decision.leftEndFrameBeforeResolution == 33)
         #expect(decision.rightStartFrameBeforeResolution == 42)
-        #expect(decision.resolvedBoundaryFrame == 35)
-        #expect(result.metrics.boundaryEvidence == "33/42/35/2/vad_ratio_30_70/not_run")
+        #expect(decision.resolvedBoundaryFrame == 37)
+        #expect(result.metrics.boundaryEvidence == "33/42/37/4/midpoint_50_50/not_run")
     }
 
     @Test func distantAuthoritativeVADSilenceCannotMovePackagedCueBoundary() {
@@ -528,7 +528,7 @@ struct SubtitleTimingPolicyTests {
         }
     }
 
-    @Test func finalBoundaryUsesVerifiedLocalDLFrameInsteadOfRatioFallback() throws {
+    @Test func finalBoundaryUsesVerifiedLocalDLFrameInsteadOfMidpointFallback() throws {
         let leftID = UUID()
         let rightID = UUID()
         let provenance = boundaryDLProvenance()
@@ -628,7 +628,7 @@ struct SubtitleTimingPolicyTests {
         )
     }
 
-    @Test func restrictedOrUnapprovedBoundaryLicensesFailClosedToRatio() throws {
+    @Test func restrictedOrUnapprovedBoundaryLicensesFailClosedToMidpoint() throws {
         let leftID = UUID()
         let rightID = UUID()
         for (codeLicense, modelLicense) in [
@@ -667,15 +667,15 @@ struct SubtitleTimingPolicyTests {
                 totalFrames: 300
             )
 
-            #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
-            #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 33)
+            #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+            #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
             let decision = try #require(result.boundaryDecisions.first)
-            #expect(decision.source == .vadRatioFallback)
+            #expect(decision.source == .midpointFallback)
             #expect(decision.boundaryDLStatus == .invalid)
         }
     }
 
-    @Test func unverifiedBoundaryArtifactFailsClosedToRatio() throws {
+    @Test func unverifiedBoundaryArtifactFailsClosedToMidpoint() throws {
         let leftID = UUID()
         let rightID = UUID()
         let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
@@ -705,10 +705,10 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 33)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 33)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 36)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 36)
         let decision = try #require(result.boundaryDecisions.first)
-        #expect(decision.source == .vadRatioFallback)
+        #expect(decision.source == .midpointFallback)
         #expect(decision.boundaryDLStatus == .invalid)
     }
 
@@ -754,7 +754,7 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.exactCutOverrideGapCount == 1)
     }
 
-    @Test func oddFrameGapRatioIsDeterministicAndLongSilenceRemainsVisible() throws {
+    @Test func oddFrameGapMidpointIsDeterministicAndLongSilenceRemainsVisible() throws {
         let short = SubtitleAutoCaptionFinalTimingPipeline.finalized(
             [
                 SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
@@ -772,9 +772,9 @@ struct SubtitleTimingPolicyTests {
             vadAnalysisStatus: "complete",
             totalFrames: 300
         )
-        #expect(FrameClockSync.segmentFrameRange(for: short.segments[0], fps: 30).upperBound == 33)
-        #expect(FrameClockSync.segmentFrameRange(for: short.segments[1], fps: 30).lowerBound == 33)
-        #expect(try #require(short.boundaryDecisions.first).resolvedBoundaryFrame == 33)
+        #expect(FrameClockSync.segmentFrameRange(for: short.segments[0], fps: 30).upperBound == 35)
+        #expect(FrameClockSync.segmentFrameRange(for: short.segments[1], fps: 30).lowerBound == 35)
+        #expect(try #require(short.boundaryDecisions.first).resolvedBoundaryFrame == 35)
 
         let longInput = [
             SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
@@ -798,7 +798,7 @@ struct SubtitleTimingPolicyTests {
         #expect(long.boundaryDecisions.isEmpty)
     }
 
-    @Test func oneFrameVADGapUsesTheOneFrameRatioMinimum() throws {
+    @Test func oneFrameVADGapUsesTheOneFrameMidpointMinimum() throws {
         let input = [
             SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
             SubtitleSegment(index: 2, start: 31.0 / 30.0, end: 2.0, text: "뒤")
@@ -820,7 +820,7 @@ struct SubtitleTimingPolicyTests {
 
         #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 31)
         #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 31)
-        #expect(try #require(result.boundaryDecisions.first).source == .vadRatioFallback)
+        #expect(try #require(result.boundaryDecisions.first).source == .midpointFallback)
         #expect(result.metrics.boundaryCandidateGapCount == 1)
     }
 

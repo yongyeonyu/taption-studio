@@ -198,8 +198,87 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         #expect(selective.replacedRowCount == 1)
         #expect(selective.insertedRowCount == 1)
         #expect(selective.stt2SelectedRowIDs == [primaryID, missing.id])
+        #expect(selective.diagnostics.stt1InputRowCount == 1)
+        #expect(selective.diagnostics.stt1RetainedRowCount == 1)
+        #expect(selective.diagnostics.stt1DroppedRowCount == 0)
+        #expect(selective.diagnostics.stt2ValidCandidateRowCount == 2)
+        #expect(selective.diagnostics.finalRowCount == 2)
+        #expect(selective.diagnostics.finalCoverageSeconds == 3)
         #expect(full.finalRows == [primary])
         #expect(full.replacedRowCount == 0)
+    }
+
+    @Test func emptySTT2RetainsEverySTT1CueAndCoverage() {
+        let first = row(start: 1, end: 2, text: "first", confidence: 0.42)
+        let second = row(start: 4, end: 5.5, text: "second", confidence: 0.88)
+        let baseline = WhisperRecognitionSelectiveSTT2AssemblyPolicy.baselineDiagnostics(
+            stt1Rows: [first, second]
+        )
+        let result = WhisperRecognitionSelectiveSTT2AssemblyPolicy.assemble(
+            stt1Rows: [first, second],
+            stt2Rows: [],
+            recheckPlan: emptyPlan,
+            mode: .selective
+        )
+
+        #expect(result.finalRows == [first, second])
+        #expect(result.replacedRowCount == 0)
+        #expect(result.insertedRowCount == 0)
+        #expect(result.diagnostics.stt1RetainedRowCount == 2)
+        #expect(result.diagnostics.stt1DroppedRowCount == 0)
+        #expect(result.diagnostics.stt1InputCoverageSeconds == 2.5)
+        #expect(result.diagnostics.finalCoverageSeconds == 2.5)
+        #expect(baseline.stt1InputRowCount == 2)
+        #expect(baseline.stt1RetainedRowCount == 2)
+        #expect(baseline.stt1DroppedRowCount == 0)
+        #expect(baseline.stt2CandidateRowCount == 0)
+        #expect(baseline.finalCoverageSeconds == 2.5)
+    }
+
+    @Test func partialSTT2OverlapCannotReplaceOrDeleteSTT1Cue() {
+        let primaryID = UUID()
+        let primary = row(id: primaryID, start: 10, end: 12, text: "primary", confidence: 0.40)
+        let partial = row(start: 11.7, end: 12.4, text: "partial", confidence: 0.99)
+        let plan = WhisperRecognitionSTT2RecheckPlan(
+            ranges: [WhisperRecognitionSTT2RecheckRange(
+                start: 9.5,
+                end: 12.5,
+                reasons: [.lowConfidence],
+                sourceRowIDs: [primaryID],
+                primaryConfidence: 0.40
+            )],
+            rawRangeCount: 1,
+            totalAudioDuration: 3
+        )
+
+        let result = WhisperRecognitionSelectiveSTT2AssemblyPolicy.assemble(
+            stt1Rows: [primary],
+            stt2Rows: [partial],
+            recheckPlan: plan,
+            mode: .selective
+        )
+
+        #expect(result.finalRows == [primary])
+        #expect(result.replacedRowCount == 0)
+        #expect(result.diagnostics.stt1RetainedRowCount == 1)
+        #expect(result.diagnostics.stt1DroppedRowCount == 0)
+    }
+
+    @Test func invalidSTT2IntervalsAreRejectedWithoutChangingSTT1() {
+        let primary = row(start: 2, end: 3, text: "primary", confidence: 0.40)
+        let invalid = row(start: 3, end: 2, text: "invalid", confidence: 0.99)
+        let result = WhisperRecognitionSelectiveSTT2AssemblyPolicy.assemble(
+            stt1Rows: [primary],
+            stt2Rows: [invalid],
+            recheckPlan: emptyPlan,
+            mode: .selective
+        )
+
+        #expect(result.finalRows == [primary])
+        #expect(result.diagnostics.stt2CandidateRowCount == 1)
+        #expect(result.diagnostics.stt2ValidCandidateRowCount == 0)
+        #expect(result.diagnostics.stt2RejectedCandidateRowCount == 1)
+        #expect(result.diagnostics.stt1DroppedRowCount == 0)
     }
 
     @Test func selectiveAssemblySplicesRawWordEvidenceByExclusiveSTT2Ownership() {
@@ -287,6 +366,14 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             start: start,
             end: end,
             probability: 0.9
+        )
+    }
+
+    private var emptyPlan: WhisperRecognitionSTT2RecheckPlan {
+        WhisperRecognitionSTT2RecheckPlan(
+            ranges: [],
+            rawRangeCount: 0,
+            totalAudioDuration: 0
         )
     }
 }

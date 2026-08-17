@@ -89,20 +89,20 @@ item when its outcome is complete. Git retains completed history.
 - Confirm the processing record is exactly `VAD -> Whisper using VAD
   boundaries -> language packaging once -> word/speech-edge refinement ->
   learned readability timing -> short-gap resolution (verified local boundary
-  model, otherwise deterministic 30:70 integer-frame VAD-gap boundary) ->
+  model, otherwise deterministic 50:50 integer-frame VAD-gap midpoint) ->
   exact-cut finalizer once -> publish`;
   there must be no second model, timing or snap pass hidden in a post-publish
   callback.
 - For each selected utterance, compare the previous speech end and next speech
   start from VAD with the final subtitle frames. Prove that the previous cue end
   and incoming cue start meet at the verified model frame or, when no verified
-  value exists, the deterministic 30:70 VAD-gap fallback; long silence remains
+  value exists, the deterministic 50:50 VAD-gap midpoint; long silence remains
   unchanged.
 - For every claimed neural result, require `boundary_dl`/`value`,
   `actual_neural_inference=true`, model version `1.0.0` and the bundled artifact
   SHA in runtime metrics and persisted provenance. Separately exercise one
   unavailable or invalid model result and prove the recorded source switches to
-  `vad_ratio_30_70` rather than claiming neural inference.
+  `midpoint_50_50` rather than claiming neural inference.
 - Check exact-cut sovereignty, final frame boundaries and visible subtitle
   timing. Record each boundary source/status plus the model/VAD/packaging identifiers,
   candidate SHA/build and representative media so a later run can be compared

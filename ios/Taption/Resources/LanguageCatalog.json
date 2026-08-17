@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "3793a289bcd207201b4fa02b",
+  "signature": "8815c117b111c8a76ca211e9",
   "languageFields": [
     "eng",
     "kor",
@@ -3236,9 +3236,9 @@
     },
     {
       "variable": "help-speech-analysis-slide-6.description",
-      "source": "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps leaves the final exact cut in control. Without a verified local boundary-model value, an eligible short VAD gap uses a deterministic 30:70 boundary: the previous caption extends 30% into the gap and the next caption pulls back by the complementary 70%. Segmentation applies Taption's language packaging policy; Timing applies the learned timing profile. Detailed progress and device logs distinguish those policies from an actually executed boundary model.",
-      "eng": "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps leaves the final exact cut in control. Without a verified local boundary-model value, an eligible short VAD gap uses a deterministic 30:70 boundary: the previous caption extends 30% into the gap and the next caption pulls back by the complementary 70%. Segmentation applies Taption's language packaging policy; Timing applies the learned timing profile. Detailed progress and device logs distinguish those policies from an actually executed boundary model.",
-      "kor": "자동 컷 경계를 켜면 컷 감지가 VAD를 따라가고, 자막 자동 스냅을 켜면 가까운 자막이 그 경계에 정렬됩니다. 컷·공백 정렬에서는 마지막의 정확한 컷이 우선합니다. 검증된 로컬 경계 모델 값이 없으면 짧은 VAD 무음 구간은 결정적인 30:70 경계를 사용합니다. 앞 자막은 무음 구간의 30%만큼 연장되고 다음 자막은 나머지 70%만큼 앞당겨져 같은 프레임에서 만납니다. 자막 분할은 Taption의 언어 패키징 정책을 적용하고, 타이밍은 학습된 타이밍 프로필을 적용합니다. 상세 진행과 기기 로그는 이 정책들을 실제 경계 모델 실행과 구분해 표시합니다.",
+      "source": "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps leaves the final exact cut in control. Without a verified local boundary-model value, an eligible short VAD gap uses its deterministic integer-frame midpoint: the previous caption end and next caption start meet at the same 50:50 boundary. Segmentation applies Taption's language packaging policy; Timing applies the learned timing profile. Detailed progress and device logs distinguish those policies from an actually executed boundary model.",
+      "eng": "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps leaves the final exact cut in control. Without a verified local boundary-model value, an eligible short VAD gap uses its deterministic integer-frame midpoint: the previous caption end and next caption start meet at the same 50:50 boundary. Segmentation applies Taption's language packaging policy; Timing applies the learned timing profile. Detailed progress and device logs distinguish those policies from an actually executed boundary model.",
+      "kor": "자동 컷 경계를 켜면 컷 감지가 VAD를 따라가고, 자막 자동 스냅을 켜면 가까운 자막이 그 경계에 정렬됩니다. 컷·공백 정렬에서는 마지막의 정확한 컷이 우선합니다. 검증된 로컬 경계 모델 값이 없으면 짧은 VAD 무음 구간의 결정적인 정수 프레임 중간값을 사용합니다. 앞 자막 끝과 다음 자막 시작은 같은 50:50 경계 프레임에서 만납니다. 자막 분할은 Taption의 언어 패키징 정책을 적용하고, 타이밍은 학습된 타이밍 프로필을 적용합니다. 상세 진행과 기기 로그는 이 정책들을 실제 경계 모델 실행과 구분해 표시합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

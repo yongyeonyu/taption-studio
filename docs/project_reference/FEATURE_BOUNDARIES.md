@@ -344,12 +344,12 @@ word/speech-edge refinement -> learned readability timing -> short-gap boundary
 resolution -> exact-cut finalizer once -> publish`.
 
 - `TaptionSubtitlePolicy/SubtitleFinalBoundaryPolicy.swift` owns the pure,
-  runtime-independent model validation, deterministic 30:70 VAD-gap fallback
+  runtime-independent model validation, deterministic 50:50 VAD-gap midpoint
   and exact-cut priority policy. `SubtitleTimingRefinementPipeline.swift` owns
   the immutable boundary-DL strategy request/result types and the app adapter.
   A usable, pair-matched DL frame wins; absence, cancellation, invalid output
   or an unverified model retains its explicit status and falls back to the
-  deterministic integer-frame ratio.
+  deterministic integer-frame midpoint.
 - `TaptionSubtitlePolicy/PolicyArtifacts/subtitle_boundary_mlp_v1.json` is the
   promoted first-party dense-network artifact. `SubtitleBoundaryMLPModel.swift`
   validates its schema, licenses, held-out metrics and exact layer shape before
@@ -359,11 +359,12 @@ resolution -> exact-cut finalizer once -> publish`.
   resources. When DL timing is enabled, the final owner runs this bundled model
   after STT2 assembly and before fallback or the exact-cut finalizer.
 - A resolved short gap has one canonical shared boundary. A verified local
-  boundary-model frame wins; otherwise the previous cue extends through 30% of
-  the authoritative VAD gap and the incoming cue is pulled back through the
-  complementary 70%. Integer-frame fallback floors from the left with a
-  one-frame minimum. Both cue edges meet at that frame, and provenance states
-  whether the source was model, `vad_ratio_30_70`, or exact cut.
+  boundary-model frame wins; otherwise both cue edges meet at the 50:50
+  integer-frame midpoint of the authoritative VAD gap. Odd-frame gaps floor
+  from the left and a one-frame minimum preserves the only valid meeting frame.
+  Provenance states
+  whether the source was model, `midpoint_50_50`, or exact cut. Legacy
+  `vad_ratio_30_70` evidence remains decodable for project reopen.
 - The exact-cut finalizer is the last timing mutation and has the highest
   priority. No DL, VAD, readability or gap pass may run after it.
 - `WhisperRecognitionProgressiveSnapshotPacket` is the immutable runtime seam

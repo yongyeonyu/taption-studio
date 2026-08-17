@@ -2682,15 +2682,11 @@ extension ContentViewModel {
     /// Names the pipeline stage that took a recognition run's cue count to its
     /// final value, so a zero is never an unexplained zero.
     ///
-    /// 664 needed a human to read three separate records to learn that the
-    /// Whisper lane's single decoded cue survived the timing policy
-    /// (`input_cue_count=1 → output_cue_count=1`) and was then dropped by the
-    /// R2 silence/hallucination filter (`dropped_row_count=1, kept_row_count=0`)
-    /// — a DEFENSIBLE drop over a near-silent synthetic fixture, not a loss
-    /// bug. The filter record carries no job id and did not amend the window
-    /// probe, so nothing in the log connected the drop to the empty result.
-    /// This record states the attribution directly; it does not change any
-    /// product behaviour, and a legitimate drop stays a legitimate drop.
+    /// Older builds could drop a decoded cue at the R2 VAD filter. Current
+    /// builds retain every STT1 cue and report the R2 candidate count without
+    /// deleting it, so a zero after a nonzero timing output is now correctly
+    /// attributed to publication/application rather than explained as a VAD
+    /// deletion. This record keeps both legacy and current evidence readable.
     func logBetaDeviceTestSTTCueAttrition(
         workflow: String,
         modelID: WhisperRecognitionModelID,
@@ -2717,6 +2713,7 @@ extension ContentViewModel {
         let timingInput = intValue(timing, "input_cue_count")
         let timingOutput = intValue(timing, "output_cue_count")
         let timingMergedAway = intValue(timing, "merged_away_cue_count")
+        let filterCandidates = intValue(filter, "candidate_row_count")
         let filterDropped = intValue(filter, "dropped_row_count")
         let filterKept = intValue(filter, "kept_row_count")
 
@@ -2740,14 +2737,14 @@ extension ContentViewModel {
             "timing_policy_input_cue_count": .int(timingInput),
             "timing_policy_output_cue_count": .int(timingOutput),
             "timing_policy_merged_away_cue_count": .int(timingMergedAway),
+            "r2_filter_candidate_row_count": .int(filterCandidates),
             "r2_filter_dropped_row_count": .int(filterDropped),
             "r2_filter_kept_row_count": .int(filterKept),
             "r2_filter_record_present": .bool(filter != nil),
             "final_subtitle_count": .int(finalSubtitleCount),
             "zero_result_attributed_stage": .string(attribution),
-            // A drop by the silence filter over a fixture with no real speech
-            // is the filter working, so it is reported as an explained zero
-            // rather than a failure.
+            // Legacy R2 drops remain explainable when reading an old log. New
+            // runs emit dropped=0, so a post-STT1 zero remains an actual gap.
             "zero_result_is_explained": .bool(attribution != "post_filter_publish_or_apply"),
             "status": .string(finalSubtitleCount > 0 ? "ok" : "zero_result_attributed")
         ]

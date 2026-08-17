@@ -804,8 +804,9 @@ nonisolated struct SubtitleDLFinalTimingMetrics: Equatable, Sendable {
     var boundaryDLModelID: String?
     var boundaryDLModelVersion: String?
     var boundaryDLArtifactSHA256: String?
+    /// Retained for diagnostics and project evidence written by the former
+    /// 30:70 policy. New runs emit zero and increment the midpoint count below.
     var ratioFallbackGapCount = 0
-    /// Retained for old diagnostics and project evidence. New runs emit zero.
     var midpointFallbackGapCount = 0
     var boundaryDecisionCount = 0
     var boundaryEvidence = ""
@@ -1371,7 +1372,7 @@ nonisolated struct SubtitleBoundaryDLDecision: Codable, Equatable, Sendable {
 nonisolated enum SubtitleFinalBoundarySource: String, Codable, Equatable, Sendable {
     case boundaryDL = "boundary_dl"
     case vadRatioFallback = "vad_ratio_30_70"
-    /// Reopen compatibility for evidence produced before the 30:70 rule.
+    /// Reopen compatibility for evidence produced before the midpoint rule.
     case midpointFallback = "midpoint_50_50"
     case exactCut = "cut_exact"
 }
@@ -1422,7 +1423,7 @@ nonisolated struct SubtitleAutoCaptionFinalTimingResult: Equatable, Sendable {
 
 /// The one Auto Caption publication owner. Language packaging and word/speech
 /// alignment have already finished when this runs. A verified boundary-model
-/// value wins; otherwise the owner-specified 30:70 VAD-gap frame is used. Both
+/// value wins; otherwise the owner-specified 50:50 VAD-gap midpoint is used. Both
 /// adjacent cue edges meet at that one canonical frame. The exact-cut mutation
 /// runs last and returns immutable output.
 nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
@@ -1516,7 +1517,7 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
             : (speechRangeCount: 0, gaps: [])
         // These counts describe the authoritative VAD evidence consumed by the
         // final boundary owner. They must remain truthful when no learned
-        // timing profile is installed and the deterministic 30:70 fallback is
+        // timing profile is installed and the deterministic midpoint fallback is
         // the active path.
         metrics.vadSpeechRangeCount = vadEvidence.speechRangeCount
         metrics.vadSilenceGapCount = vadEvidence.gaps.count
@@ -1642,22 +1643,22 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                     }
                 } else {
                     selectedFrame = resolution.boundaryFrame
-                    source = .vadRatioFallback
+                    source = .midpointFallback
                     effectiveDLStatus = SubtitleBoundaryDLDecisionStatus(
                         policyStatus: resolution.modelStatus
                     )
                     selectedDLStrategyID = resolution.modelStrategyID
                     selectedConfidence = nil
-                    selectedProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryRatioFallback(
+                    selectedProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryMidpointFallback(
                         sourceFPS: fps,
                         boundaryDLStatus: effectiveDLStatus.rawValue
                     )
                     flags = [
                         "boundary_dl_\(effectiveDLStatus.rawValue)",
-                        "deterministic_integer_frame_vad_ratio_30_70"
+                        "deterministic_integer_frame_midpoint"
                     ]
                     metrics.boundaryDLFallbackGapCount += 1
-                    metrics.ratioFallbackGapCount += 1
+                    metrics.midpointFallbackGapCount += 1
                 }
                 guard vadGap.start > leftRange.lowerBound,
                       selectedFrame > vadGap.start,

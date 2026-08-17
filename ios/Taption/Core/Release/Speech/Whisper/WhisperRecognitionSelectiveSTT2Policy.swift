@@ -360,6 +360,27 @@ nonisolated struct WhisperRecognitionSelectiveSTT2AssemblyResult: Equatable, Sen
     let replacedRowCount: Int
     let insertedRowCount: Int
     let candidateRowCount: Int
+    let diagnostics: WhisperRecognitionSelectiveSTT2AssemblyDiagnostics
+}
+
+/// Stable, text-free evidence for the two-pass merge. Row identity and unioned
+/// time coverage make this useful in device logs without leaking transcript
+/// content or depending on decoder ordering.
+nonisolated struct WhisperRecognitionSelectiveSTT2AssemblyDiagnostics: Equatable, Sendable {
+    let stt1InputRowCount: Int
+    let stt1RetainedRowCount: Int
+    let stt1DroppedRowCount: Int
+    let stt2CandidateRowCount: Int
+    let stt2ValidCandidateRowCount: Int
+    let stt2RejectedCandidateRowCount: Int
+    let finalRowCount: Int
+    let stt1InputCoverageSeconds: TimeInterval
+    let stt1RetainedCoverageSeconds: TimeInterval
+    let finalCoverageSeconds: TimeInterval
+
+    var stt2AddedCoverageSeconds: TimeInterval {
+        max(0, finalCoverageSeconds - stt1RetainedCoverageSeconds)
+    }
 }
 
 /// Applies only demonstrably better selective candidates. Full comparison is
@@ -369,6 +390,17 @@ nonisolated struct WhisperRecognitionSelectiveSTT2AssemblyResult: Equatable, Sen
 nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
     static let minimumOverlapRatio = 0.60
 
+    static func baselineDiagnostics(
+        stt1Rows: [WhisperRecognitionDraftRow]
+    ) -> WhisperRecognitionSelectiveSTT2AssemblyDiagnostics {
+        diagnostics(
+            stt1Rows: stt1Rows,
+            finalRows: stt1Rows,
+            stt2Rows: [],
+            validCandidateCount: 0
+        )
+    }
+
     static func assemble(
         stt1Rows: [WhisperRecognitionDraftRow],
         stt2Rows: [WhisperRecognitionDraftRow],
@@ -376,15 +408,22 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
         mode: WhisperRecognitionSTT2ExecutionMode
     ) -> WhisperRecognitionSelectiveSTT2AssemblyResult {
         guard mode == .selective else {
+            let diagnostics = diagnostics(
+                stt1Rows: stt1Rows,
+                finalRows: stt1Rows,
+                stt2Rows: stt2Rows,
+                validCandidateCount: stt2Rows.filter(isValidCandidate).count
+            )
             return .init(
                 finalRows: stt1Rows,
                 stt2SelectedRowIDs: [],
                 replacedRowCount: 0,
                 insertedRowCount: 0,
-                candidateRowCount: stt2Rows.count
+                candidateRowCount: stt2Rows.count,
+                diagnostics: diagnostics
             )
         }
-        let orderedCandidates = stt2Rows.sorted(by: rowOrder)
+        let orderedCandidates = stt2Rows.filter(isValidCandidate).sorted(by: rowOrder)
         var consumedCandidateIDs: Set<UUID> = []
         var stt2SelectedRowIDs: Set<UUID> = []
         var replacedCount = 0
@@ -441,12 +480,28 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
             insertedCount += 1
         }
         finalRows.sort(by: rowOrder)
+        // This is a hard preservation guard. STT2 may replace the payload of
+        // a stable STT1 identity or add a new cue, but it can never remove the
+        // baseline identity silently (including if future merge logic changes).
+        let finalIDs = Set(finalRows.map(\.id))
+        let missingBaselineRows = stt1Rows.filter { !finalIDs.contains($0.id) }
+        if !missingBaselineRows.isEmpty {
+            finalRows.append(contentsOf: missingBaselineRows)
+            finalRows.sort(by: rowOrder)
+        }
+        let diagnostics = diagnostics(
+            stt1Rows: stt1Rows,
+            finalRows: finalRows,
+            stt2Rows: stt2Rows,
+            validCandidateCount: orderedCandidates.count
+        )
         return .init(
             finalRows: finalRows,
             stt2SelectedRowIDs: stt2SelectedRowIDs,
             replacedRowCount: replacedCount,
             insertedRowCount: insertedCount,
-            candidateRowCount: stt2Rows.count
+            candidateRowCount: stt2Rows.count,
+            diagnostics: diagnostics
         )
     }
 
@@ -503,6 +558,65 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
                 }
                 return overlapRatio(row, lhs) < overlapRatio(row, rhs)
             }
+    }
+
+    private static func isValidCandidate(_ row: WhisperRecognitionDraftRow) -> Bool {
+        row.state != .failedRange
+            && row.state != .recognizing
+            && row.start.isFinite
+            && row.end.isFinite
+            && row.end > row.start
+            && !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (row.confidence?.isFinite ?? true)
+    }
+
+    private static func diagnostics(
+        stt1Rows: [WhisperRecognitionDraftRow],
+        finalRows: [WhisperRecognitionDraftRow],
+        stt2Rows: [WhisperRecognitionDraftRow],
+        validCandidateCount: Int
+    ) -> WhisperRecognitionSelectiveSTT2AssemblyDiagnostics {
+        let inputIDs = Set(stt1Rows.map(\.id))
+        let retainedIDs = inputIDs.intersection(Set(finalRows.map(\.id)))
+        return WhisperRecognitionSelectiveSTT2AssemblyDiagnostics(
+            stt1InputRowCount: stt1Rows.count,
+            stt1RetainedRowCount: retainedIDs.count,
+            stt1DroppedRowCount: max(0, inputIDs.count - retainedIDs.count),
+            stt2CandidateRowCount: stt2Rows.count,
+            stt2ValidCandidateRowCount: validCandidateCount,
+            stt2RejectedCandidateRowCount: max(0, stt2Rows.count - validCandidateCount),
+            finalRowCount: finalRows.count,
+            stt1InputCoverageSeconds: unionCoverage(stt1Rows),
+            stt1RetainedCoverageSeconds: unionCoverage(finalRows.filter { inputIDs.contains($0.id) }),
+            finalCoverageSeconds: unionCoverage(finalRows)
+        )
+    }
+
+    private static func unionCoverage(_ rows: [WhisperRecognitionDraftRow]) -> TimeInterval {
+        let intervals = rows.compactMap { row -> (TimeInterval, TimeInterval)? in
+            guard row.start.isFinite, row.end.isFinite, row.end > row.start else { return nil }
+            return (row.start, row.end)
+        }.sorted { lhs, rhs in
+            lhs.0 == rhs.0 ? lhs.1 < rhs.1 : lhs.0 < rhs.0
+        }
+        var coverage: TimeInterval = 0
+        var current: (TimeInterval, TimeInterval)?
+        for interval in intervals {
+            guard let active = current else {
+                current = interval
+                continue
+            }
+            if interval.0 <= active.1 {
+                current = (active.0, max(active.1, interval.1))
+            } else {
+                coverage += active.1 - active.0
+                current = interval
+            }
+        }
+        if let active = current {
+            coverage += active.1 - active.0
+        }
+        return coverage
     }
 
     private static func overlaps(

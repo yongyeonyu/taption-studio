@@ -40,15 +40,15 @@ import Testing
         )
     }
 
-    @Test func noModelUsesDeterministicIntegerThirtySeventyRatio() throws {
+    @Test func noModelUsesDeterministicIntegerMidpoint() throws {
         let even = try #require(SubtitleFinalBoundaryPolicy.provisionalResolution(
             leftEndFrame: 30,
             rightStartFrame: 42,
             sourceFPS: 30,
             candidates: []
         ))
-        #expect(even.boundaryFrame == 33)
-        #expect(even.source == .vadRatioFallback)
+        #expect(even.boundaryFrame == 36)
+        #expect(even.source == .midpointFallback)
         #expect(even.modelStatus == .notRun)
 
         let odd = try #require(SubtitleFinalBoundaryPolicy.provisionalResolution(
@@ -57,7 +57,8 @@ import Testing
             sourceFPS: 30,
             candidates: []
         ))
-        #expect(odd.boundaryFrame == 33)
+        #expect(odd.boundaryFrame == 35)
+        #expect(odd.source == .midpointFallback)
     }
 
     @Test func highestConfidenceVerifiedLocalCandidateWinsDeterministically() throws {
@@ -80,7 +81,7 @@ import Testing
         #expect(result.confidence == 0.9)
     }
 
-    @Test func restrictedOrUnverifiedCandidateFailsClosedToThirtySeventyRatio() throws {
+    @Test func restrictedOrUnverifiedCandidateFailsClosedToMidpoint() throws {
         let blocked = [
             candidate(codeLicense: "AGPL-3.0"),
             candidate(modelLicense: "GPL-3.0"),
@@ -101,8 +102,8 @@ import Testing
                 sourceFPS: 30,
                 candidates: [value]
             ))
-            #expect(result.boundaryFrame == 33)
-            #expect(result.source == .vadRatioFallback)
+            #expect(result.boundaryFrame == 36)
+            #expect(result.source == .midpointFallback)
             #expect(result.modelStatus == .invalid)
         }
     }
@@ -163,7 +164,7 @@ import Testing
             candidates: []
         ))
         #expect(oneFrame.boundaryFrame == 31)
-        #expect(oneFrame.source == .vadRatioFallback)
+        #expect(oneFrame.source == .midpointFallback)
 
         let modelAtLeftEdge = SubtitleFinalBoundaryPolicy.provisionalResolution(
             leftEndFrame: 30,
@@ -171,22 +172,22 @@ import Testing
             sourceFPS: 30,
             candidates: [candidate(frame: 30)]
         )
-        #expect(modelAtLeftEdge?.source == .vadRatioFallback)
-        #expect(modelAtLeftEdge?.boundaryFrame == 33)
+        #expect(modelAtLeftEdge?.source == .midpointFallback)
+        #expect(modelAtLeftEdge?.boundaryFrame == 36)
         #expect(modelAtLeftEdge?.modelStatus == .invalid)
     }
 
-    @Test func thirtySeventyRatioIsOverflowSafeAcrossTheFullFrameDomain() throws {
+    @Test func midpointIsOverflowSafeAcrossTheFullFrameDomain() throws {
         let result = try #require(SubtitleFinalBoundaryPolicy.provisionalResolution(
             leftEndFrame: 0,
             rightStartFrame: Int.max,
             sourceFPS: 30,
             candidates: []
         ))
-        let expected = (Int.max / 10) * 3 + ((Int.max % 10) * 3) / 10
+        let expected = Int.max / 2
 
         #expect(result.boundaryFrame == expected)
-        #expect(result.source == .vadRatioFallback)
+        #expect(result.source == .midpointFallback)
     }
 
     @Test func invalidFrameDomainHasNoResolution() {

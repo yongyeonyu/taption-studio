@@ -1326,52 +1326,31 @@ extension ContentViewModel {
                 progress: packet.progress.fraction
             )
         }
-        // R2 — silence-hallucination filter. Runs on every build (the STT2
-        // post-pass below is internal-only), removing rows that never overlap
-        // VAD speech before the final rows are handed onward. Republishing the
-        // smaller final snapshot removes the phantom rows from the timeline.
+        // R2 — silence-hallucination filter. Keep this as a diagnostic on the
+        // STT1 baseline: VAD can miss real speech (for example when the audio
+        // track is unavailable), and deleting those rows before STT2 makes a
+        // later pass unable to recover the utterance. STT1 rows are therefore
+        // canonical until an explicit valid STT2 replacement/addition exists.
         if let finalPacket = lastPacket {
             let filtered = WhisperRecognitionHallucinationFilterPolicy.filter(
                 rows: finalPacket.snapshot.rows,
                 vadSpeechRanges: vadPlan.speechRanges
             )
-            if filtered.didDropAny {
-                let correctedPacket = Self.whisperPacket(finalPacket, replacingRows: filtered.keptRows)
-                lastPacket = correctedPacket
-                let publishedPacket = Self.whisperPacket(
-                    correctedPacket,
-                    replacingRows: correctedPacket.snapshot.rows,
-                    isFinal: false
-                )
-                await applyWhisperProgressiveSnapshotPreparingOffMain(
-                    publishedPacket,
-                    recognitionRequestID: requestID
-                )
-                try checkWhisperRecognitionRequest(requestID)
-                // Attribute the removed phantom rows back to the windows that
-                // produced them, so `stt_window_accuracy_probe` reports the
-                // final truth per window instead of the pre-filter counts.
-                let amended = STTWindowAccuracyProbe.shared.noteHallucinationFiltered(
-                    jobID: finalPacket.jobID,
-                    droppedCues: filtered.droppedRows.map {
-                        STTWindowAccuracyProbeCue(
-                            start: $0.start,
-                            end: $0.end,
-                            text: $0.text,
-                            confidence: $0.confidence
-                        )
-                    }
-                )
-                logAutomation(
-                    "whisper_r2_hallucination_filter",
-                    fields: [
-                        "dropped_row_count": .int(filtered.droppedRows.count),
-                        "kept_row_count": .int(filtered.keptRows.count),
-                        "vad_speech_range_count": .int(vadPlan.speechRanges.count),
-                        "window_accuracy_probe_amended_window_count": .int(amended.count)
-                    ]
-                )
-            }
+            // Record candidates only. No probe amendment is made because
+            // nothing was removed from the STT1 baseline. Emit the zero case
+            // too so a device log can distinguish "no candidate" from an
+            // older build that never measured this stage.
+            logAutomation(
+                "whisper_r2_hallucination_filter",
+                fields: [
+                    "candidate_row_count": .int(filtered.droppedRows.count),
+                    "dropped_row_count": .int(0),
+                    "kept_row_count": .int(finalPacket.snapshot.rows.count),
+                    "preserved_stt1_row_count": .int(finalPacket.snapshot.rows.count),
+                    "publication": .string("stt1_baseline_preserved"),
+                    "vad_speech_range_count": .int(vadPlan.speechRanges.count)
+                ]
+            )
             STTWindowAccuracyProbe.shared.finish(jobID: finalPacket.jobID)
         }
         if !defersFinalPublication, let finalPacket = lastPacket {
@@ -1390,8 +1369,8 @@ extension ContentViewModel {
     }
 
     /// Rebuilds a progressive snapshot packet with a replacement row set,
-    /// preserving all other packet/snapshot metadata. Used by the R2 filter to
-    /// republish a final packet with the silence hallucinations removed.
+    /// preserving all other packet/snapshot metadata. Used to expose a final
+    /// decoder packet as an interim progressive publication.
     private nonisolated static func whisperPacket(
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         replacingRows rows: [WhisperRecognitionDraftRow],
@@ -1519,6 +1498,28 @@ extension ContentViewModel {
             "battery_state": .string(battery.state),
             "battery_level": .double(battery.level ?? -1)
         ]
+        func applySTT2AssemblyDiagnostics(
+            _ diagnostics: WhisperRecognitionSelectiveSTT2AssemblyDiagnostics
+        ) {
+            fields["stt2_stt1_input_row_count"] = .int(diagnostics.stt1InputRowCount)
+            fields["stt2_stt1_retained_row_count"] = .int(diagnostics.stt1RetainedRowCount)
+            fields["stt2_stt1_dropped_row_count"] = .int(diagnostics.stt1DroppedRowCount)
+            fields["stt2_candidate_row_count"] = .int(diagnostics.stt2CandidateRowCount)
+            fields["stt2_valid_candidate_row_count"] = .int(diagnostics.stt2ValidCandidateRowCount)
+            fields["stt2_rejected_candidate_row_count"] = .int(diagnostics.stt2RejectedCandidateRowCount)
+            fields["stt2_final_row_count"] = .int(diagnostics.finalRowCount)
+            fields["stt2_stt1_input_coverage_sec"] = .double(diagnostics.stt1InputCoverageSeconds)
+            fields["stt2_stt1_retained_coverage_sec"] = .double(diagnostics.stt1RetainedCoverageSeconds)
+            fields["stt2_final_coverage_sec"] = .double(diagnostics.finalCoverageSeconds)
+            fields["stt2_added_coverage_sec"] = .double(diagnostics.stt2AddedCoverageSeconds)
+        }
+        if let stt1FinalPacket {
+            applySTT2AssemblyDiagnostics(
+                WhisperRecognitionSelectiveSTT2AssemblyPolicy.baselineDiagnostics(
+                    stt1Rows: stt1FinalPacket.snapshot.rows
+                )
+            )
+        }
         guard decision.isAllowed else {
             fields["stt2_runtime_status"] = .string("blocked")
             let laneStatus: WhisperRecognitionEnsembleLaneStatus = decision.reason == "user_disabled"
@@ -1538,7 +1539,6 @@ extension ContentViewModel {
                 fields: fields
             )
         }
-
         guard stt2ModelID != primaryModelID else {
             fields["stt2_runtime_status"] = .string("same_model_as_stt1")
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
@@ -1803,6 +1803,7 @@ extension ContentViewModel {
             fields["stt2_candidate_row_count"] = .int(assembly.candidateRowCount)
             fields["stt2_replaced_row_count"] = .int(assembly.replacedRowCount)
             fields["stt2_inserted_row_count"] = .int(assembly.insertedRowCount)
+            applySTT2AssemblyDiagnostics(assembly.diagnostics)
             fields["stt2_final_publish_count"] = .int(
                 assembly.replacedRowCount > 0 || assembly.insertedRowCount > 0 ? 1 : 0
             )
