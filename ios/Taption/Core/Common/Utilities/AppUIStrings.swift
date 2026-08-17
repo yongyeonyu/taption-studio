@@ -841,6 +841,7 @@ enum AppUIStrings {
     static let subtitleVideoExportProgressTitle = "Rendering Subtitle Video"
     static let subtitleVideoExportProgressDetail = "Please wait. The save sheet opens automatically when rendering is complete."
     static let videoWithSubtitlesExportPreparingMessage = "Rendering video with subtitles."
+    static let videoWithSubtitlesSoftwareEncodingFallbackMessage = "Hardware video encoding is unavailable. Continuing with software encoding."
     static let videoWithSubtitlesExportProgressTitle = "Rendering Video with Subtitles"
     static let videoWithSubtitlesExportProgressDetail = "Please wait. The save sheet opens automatically when the video render is complete."
     static let subtitleVideoExportProgressFormatTitle = "Format"

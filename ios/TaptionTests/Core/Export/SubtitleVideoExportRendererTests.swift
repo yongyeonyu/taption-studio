@@ -438,7 +438,7 @@ struct SubtitleVideoExportRendererTests {
         #expect(abs(frame.maxY - expectedMaxY) <= 0.5)
     }
 
-    @Test func burnedOverlayFrameScalesSubtitleStripWithRenderHeight() {
+    @Test func burnedOverlayFrameDoesNotScaleSubtitleStripWithRenderHeight() {
         let settings = SubtitleStyleSettings.desktopDefault
         let standardHeightFrame = BurnedSubtitleVideoExportRenderer.subtitleOverlayFrame(
             renderWidth: 1280,
@@ -451,7 +451,7 @@ struct SubtitleVideoExportRendererTests {
             settings: settings
         )
 
-        #expect(tallerFrame.height > standardHeightFrame.height)
+        #expect(tallerFrame.height == standardHeightFrame.height)
         #expect(tallerFrame.maxY < 1440)
     }
 
@@ -1237,12 +1237,11 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.outputFormat == .mp4)
     }
 
-    /// P2: force the AVAssetWriter reader→burn→writer path (no session fallback)
-    /// and prove — on the iOS Simulator — that it produces a controllable-HEVC
-    /// video (via HEVCExportSettingsBuilder), muxes the source audio, and keeps
-    /// the source duration (CFR, frame-locked). hvc1-strict sample entry and HDR
-    /// color remain Dex device-confirm items; the owner's 30 s on-device check
-    /// (Fixtures/BurnedExport/burned_export_sample_30s.*) covers visual burn-in.
+    /// Force the reader→burn→direct-encode→mux path (no export-session fallback)
+    /// and prove that the selected codec, source audio and source duration remain
+    /// intact. Hardware-required VideoToolbox is used on supported devices; the
+    /// Simulator exercises the software-capable direct attempt or the final
+    /// AVAssetWriter safety net.
     @Test func burnedWriterExportProducesControllableHEVCWithMuxedAudio() async throws {
         let sourceURL = try #require(
             Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
@@ -1300,6 +1299,29 @@ struct SubtitleVideoExportRendererTests {
         let naturalSize = try await videoTrack.load(.naturalSize)
         #expect(Int(naturalSize.width.rounded()) == plan.renderWidth)
         #expect(Int(naturalSize.height.rounded()) == plan.renderHeight)
+
+        #expect(
+            [
+                "VideoToolbox.hardware",
+                "VideoToolbox.software",
+                "AVAssetWriter.unverified"
+            ].contains(plan.encodingBackend)
+        )
+        #expect(["CoreImage/Metal", "CoreImage/CPU"].contains(plan.compositorBackend))
+        for stage in [
+            "decode",
+            "subtitle_raster",
+            "compositing",
+            "pixel_buffer_conversion",
+            "audio_copy",
+            "encode_mux"
+        ] {
+            #expect(plan.stageTimingsMilliseconds[stage] != nil)
+        }
+        #if targetEnvironment(simulator)
+        #expect(!plan.hardwareEncoderUsed)
+        #expect(plan.softwareFallbackReason?.contains("hardware_encoder_unavailable_on_simulator") == true)
+        #endif
     }
 
     @Test func flattenedVideoRendererKeepsVideoAndAudioWithoutRequiringSubtitleCues() async throws {

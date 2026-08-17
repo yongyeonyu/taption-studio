@@ -17,6 +17,14 @@ actor SubtitleVideoExportProgressRelay {
 
 // MARK: - Export Video Extension
 extension ContentViewModel {
+    private static func jsonString(from timings: [String: Double]) -> String {
+        let entries = timings.keys.sorted().compactMap { key -> String? in
+            guard let value = timings[key] else { return nil }
+            return "\(key)=\(String(format: "%.2f", value))"
+        }
+        return entries.joined(separator: ",")
+    }
+
     @discardableResult
     func beginSubtitleVideoExportSession() -> UUID {
         let sessionID = UUID()
@@ -350,6 +358,13 @@ extension ContentViewModel {
                     canvasSettings: canvasSettings,
                     reportProgress: { progress in
                         await progressRelay.report(progress)
+                    },
+                    reportEncodingNotice: { [weak self] message in
+                        await MainActor.run {
+                            guard let self,
+                                  self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                            self.statusMessage = message
+                        }
                     }
                 )
 
@@ -382,6 +397,12 @@ extension ContentViewModel {
                                 "device_tier": .string(exportResult.1.deviceTier),
                                 "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
                                 "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|")),
+                                "encoding_backend": .string(exportResult.1.encodingBackend),
+                                "hardware_encoder_used": .bool(exportResult.1.hardwareEncoderUsed),
+                                "effective_encoder_id": .string(exportResult.1.effectiveEncoderID ?? "unknown"),
+                                "compositor_backend": .string(exportResult.1.compositorBackend),
+                                "stage_timings_ms": .string(Self.jsonString(from: exportResult.1.stageTimingsMilliseconds)),
+                                "software_fallback_reason": .string(exportResult.1.softwareFallbackReason ?? ""),
                                 "elapsed_ms": .double(renderElapsedSeconds * 1000),
                                 "output_bytes": .int(Int(renderedBytes))
                             ],
@@ -579,9 +600,10 @@ extension ContentViewModel {
                     self.subtitleVideoExportPreparedURL = nil
                     self.subtitleVideoExportOperation = nil
                     self.subtitleVideoExportProgress = 0
-                    self.statusMessage = operation == .videoWithSubtitles
+                    let savedMessage = operation == .videoWithSubtitles
                         ? AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(completedFilename)
                         : AppUIStrings.subtitleVideoExportSavedToPhotosMessage(completedFilename)
+                    self.statusMessage = savedMessage
                     self.logAutomation(
                         operation == .videoWithSubtitles
                             ? "video_with_subtitles_export_saved_to_photos"

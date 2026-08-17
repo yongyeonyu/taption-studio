@@ -540,17 +540,18 @@ enum SubtitleVideoExportRenderer {
         let backgroundExtraWidth: CGFloat
         let backgroundFitFraction: CGFloat?
         let iconAlignmentMode: SubtitleIconAlignmentMode
+        let avatarSize: CGFloat
         let renderWidth: CGFloat
         let renderHeight: CGFloat
         /// The container the presentation metrics were scaled against, kept so a
         /// prefix span can be scaled through the same functions as the caption.
         let metricsContainerWidth: CGFloat
         let metricsContainerHeight: CGFloat?
-        /// The synthetic metrics canvas used only for authored font points in a
-        /// player raster. Other style dimensions keep their source-canvas
-        /// projection so export and layout remain unchanged.
-        let fontMetricsContainerWidth: CGFloat
-        let fontMetricsContainerHeight: CGFloat?
+        /// Width used as the fullscreen reference for all scalable style
+        /// metrics. Export uses the canonical 3840px width; the player passes
+        /// the active scene's fullscreen video-content width so its raster
+        /// scales down with the editor widget.
+        let metricsReferenceWidth: CGFloat
     }
 
     /// Everything the CoreText passes need to draw one styled prefix span.
@@ -1018,7 +1019,9 @@ enum SubtitleVideoExportRenderer {
             return cue.lines.reduce(into: 0) { count, line in
                 let hasAvatar = line.avatarToken?.isEmpty == false
                 let avatarSize = resolvedAvatarSize(hasAvatar: hasAvatar, style: style)
-                let avatarGap = hasAvatar ? max(6, avatarSize * 0.22) : 0
+                let avatarGap = hasAvatar
+                    ? SubtitleOverlayPresentationMetrics.roundedPixel(avatarSize * 0.22)
+                    : 0
                 let textWidth = max(24, style.maxTextWidth - avatarSize - avatarGap)
                 count += physicalLineCount(
                     NSAttributedString(string: line.text, attributes: attributes),
@@ -1116,14 +1119,14 @@ enum SubtitleVideoExportRenderer {
         height: Int,
         settings: SubtitleStyleSettings,
         referenceHeight: CGFloat? = nil,
-        screenPointScale: CGFloat? = nil
+        presentationReferenceWidth: CGFloat? = nil
     ) throws -> SubtitleVideoExportOverlayFrame {
         let renderStyle = makeRenderStyle(
             settings: settings.normalized,
             width: width,
             height: height,
             referenceHeight: referenceHeight,
-            screenPointScale: screenPointScale
+            presentationReferenceWidth: presentationReferenceWidth
         )
         var regions: [SubtitleVideoExportAvatarRegion] = []
         let image = try makeFrameImage(
@@ -1254,34 +1257,21 @@ enum SubtitleVideoExportRenderer {
         width: Int,
         height: Int,
         referenceHeight: CGFloat? = nil,
-        screenPointScale: CGFloat? = nil
+        presentationReferenceWidth: CGFloat? = nil
     ) -> RenderStyle {
         let normalized = settings.normalized
         let sourceContainerWidth = CGFloat(width)
         let sourceContainerHeight = referenceHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        // Export keeps the authored 720px-short-edge projection. The player
-        // raster is drawn in source pixels and then displayed at a smaller
-        // point width, so its metrics canvas must be synthetic: one authored
-        // point becomes `screenPointScale` source pixels regardless of source
-        // aspect ratio. This keeps 16:9, 9:16 and 1:1 on-screen sizes equal.
-        let fontMetricsContainerWidth: CGFloat
-        let fontMetricsContainerHeight: CGFloat?
-        if let screenPointScale,
-           screenPointScale.isFinite,
-           screenPointScale > 0 {
-            let scaledBaseline = 720 * screenPointScale
-            fontMetricsContainerWidth = scaledBaseline
-            fontMetricsContainerHeight = scaledBaseline
-        } else {
-            fontMetricsContainerWidth = sourceContainerWidth
-            fontMetricsContainerHeight = sourceContainerHeight
-        }
+        let metricsReferenceWidth = presentationReferenceWidth.flatMap {
+            $0.isFinite && $0 > 0 ? $0 : nil
+        } ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
         let metricsContainerWidth = sourceContainerWidth
         let metricsContainerHeight = sourceContainerHeight
         let fontSize = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: normalized.fontSize,
-            containerWidth: fontMetricsContainerWidth,
-            containerHeight: fontMetricsContainerHeight
+            containerWidth: metricsContainerWidth,
+            containerHeight: metricsContainerHeight,
+            referenceWidth: metricsReferenceWidth
         )
         let font = makeFont(family: normalized.fontFamily, size: fontSize, isBold: normalized.isBold)
         return RenderStyle(
@@ -1290,7 +1280,8 @@ enum SubtitleVideoExportRenderer {
             lineSpacing: SubtitleOverlayPresentationMetrics.lineSpacing(
                 baseLineSpacing: normalized.lineSpacing,
                 containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             ),
             maxTextWidth: CGFloat(width) * 0.92,
             textColor: color(from: normalized.textColorHex, alpha: 1),
@@ -1298,7 +1289,8 @@ enum SubtitleVideoExportRenderer {
             borderWidth: SubtitleOverlayPresentationMetrics.borderWidth(
                 baseBorderWidth: normalized.borderWidth,
                 containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             ),
             shadowColor: normalized.isShadowEnabled
                 ? color(from: normalized.shadowColorHex, alpha: 0.78)
@@ -1307,22 +1299,26 @@ enum SubtitleVideoExportRenderer {
                 width: SubtitleOverlayPresentationMetrics.shadowOffset(
                     baseOffset: normalized.shadowOffsetX,
                     containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
                 ),
                 height: SubtitleOverlayPresentationMetrics.shadowOffset(
                     baseOffset: normalized.shadowOffsetY,
                     containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
                 )
             ),
             verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: normalized.verticalOffset,
                 containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight ?? CGFloat(height)
+                containerHeight: metricsContainerHeight ?? CGFloat(height),
+                referenceWidth: metricsReferenceWidth
             ),
             bottomInset: SubtitleOverlayPresentationMetrics.bottomInset(
                 containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             ),
             backgroundColor: normalized.isBackgroundEnabled
                 ? color(
@@ -1333,30 +1329,38 @@ enum SubtitleVideoExportRenderer {
             backgroundCornerRadius: SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
                 baseCornerRadius: normalized.backgroundCornerRadius,
                 containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             ),
             backgroundMargin: SubtitleOverlayPresentationMetrics.backgroundMargin(
                 baseMargin: normalized.backgroundMargin,
                 containerWidth: metricsContainerWidth,
-                containerHeight: metricsContainerHeight
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             ),
             backgroundExtraWidth: normalized.backgroundWidthMode == .manual
                 ? SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
                     baseWidth: normalized.backgroundWidth,
                     containerWidth: metricsContainerWidth,
-                    containerHeight: metricsContainerHeight
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
                 )
                 : 0,
             backgroundFitFraction: normalized.backgroundWidthMode == .fit
                 ? normalized.backgroundFitFraction
                 : nil,
             iconAlignmentMode: normalized.iconAlignmentMode,
+            avatarSize: SubtitleOverlayPresentationMetrics.avatarSize(
+                baseFontSize: normalized.fontSize,
+                containerWidth: metricsContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
+            ),
             renderWidth: CGFloat(width),
             renderHeight: CGFloat(height),
             metricsContainerWidth: metricsContainerWidth,
             metricsContainerHeight: metricsContainerHeight,
-            fontMetricsContainerWidth: fontMetricsContainerWidth,
-            fontMetricsContainerHeight: fontMetricsContainerHeight
+            metricsReferenceWidth: metricsReferenceWidth
         )
     }
 
@@ -1389,8 +1393,9 @@ enum SubtitleVideoExportRenderer {
         if prefixStyle.hasCustomFont {
             let size = SubtitleOverlayPresentationMetrics.fontSize(
                 baseFontSize: prefixStyle.fontSize,
-                containerWidth: style.fontMetricsContainerWidth,
-                containerHeight: style.fontMetricsContainerHeight
+                containerWidth: style.metricsContainerWidth,
+                containerHeight: style.metricsContainerHeight,
+                referenceWidth: style.metricsReferenceWidth
             )
             font = makeFont(
                 family: prefixStyle.fontFamily,
@@ -1410,7 +1415,8 @@ enum SubtitleVideoExportRenderer {
         let scaledMargin = SubtitleOverlayPresentationMetrics.backgroundMargin(
             baseMargin: prefixStyle.backgroundMargin,
             containerWidth: style.metricsContainerWidth,
-            containerHeight: style.metricsContainerHeight
+            containerHeight: style.metricsContainerHeight,
+            referenceWidth: style.metricsReferenceWidth
         )
         return PrefixSpanPlan(
             range: NSRange(location: 0, length: prefixLength),
@@ -1419,16 +1425,20 @@ enum SubtitleVideoExportRenderer {
                 ? color(from: prefixStyle.textColorHex, alpha: 1)
                 : nil,
             boxColor: boxColor,
-            boxPaddingX: boxColor == nil ? 0 : max(2, scaledMargin * 0.42),
-            boxPaddingY: boxColor == nil ? 0 : max(1, scaledMargin * 0.2),
+            boxPaddingX: boxColor == nil
+                ? 0
+                : SubtitleOverlayPresentationMetrics.roundedPixel(scaledMargin * 0.42),
+            boxPaddingY: boxColor == nil
+                ? 0
+                : SubtitleOverlayPresentationMetrics.roundedPixel(scaledMargin * 0.2),
             boxCornerRadius: boxColor == nil
                 ? 0
-                : max(
-                    0,
+                : SubtitleOverlayPresentationMetrics.roundedPixel(
                     SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
                         baseCornerRadius: prefixStyle.backgroundCornerRadius,
                         containerWidth: style.metricsContainerWidth,
-                        containerHeight: style.metricsContainerHeight
+                        containerHeight: style.metricsContainerHeight,
+                        referenceWidth: style.metricsReferenceWidth
                     ) * 0.6
                 )
         )
@@ -1607,7 +1617,9 @@ enum SubtitleVideoExportRenderer {
         let marginX = style.backgroundMargin
         let avatarImage = exportAvatarImage(for: cue.avatarToken, cache: avatarCache)
         let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
-        let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
+        let avatarGap = avatarImage == nil
+            ? 0
+            : SubtitleOverlayPresentationMetrics.roundedPixel(avatarSize * 0.22)
         let avatarBlockWidth = avatarImage == nil ? 0 : avatarSize + avatarGap
         let textMeasurementWidth = max(24, style.maxTextWidth - avatarBlockWidth)
         let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
@@ -1670,7 +1682,7 @@ enum SubtitleVideoExportRenderer {
         ).integral
 
         if let backgroundColor = style.backgroundColor {
-            let marginY = max(4, style.backgroundMargin / 2)
+            let marginY = max(1, SubtitleOverlayPresentationMetrics.roundedPixel(style.backgroundMargin / 2))
             let rawBackgroundRect: CGRect
             if let fitBackgroundWidth {
                 rawBackgroundRect = CGRect(
@@ -1760,7 +1772,9 @@ enum SubtitleVideoExportRenderer {
             .map { line -> RenderedLineLayout in
                 let avatarImage = exportAvatarImage(for: line.avatarToken, cache: avatarCache)
                 let avatarSize = resolvedAvatarSize(hasAvatar: avatarImage != nil, style: style)
-                let avatarGap = avatarImage == nil ? 0 : max(6, avatarSize * 0.22)
+                let avatarGap = avatarImage == nil
+                    ? 0
+                    : SubtitleOverlayPresentationMetrics.roundedPixel(avatarSize * 0.22)
                 let textMeasurementWidth = max(24, style.maxTextWidth - (avatarSize + avatarGap))
                 let prefixSpan = prefixSpanPlan(for: line, style: style)
                 let lineFillAttributes = attributes(
@@ -1835,7 +1849,7 @@ enum SubtitleVideoExportRenderer {
         let contentX = max(0, x)
 
         if let backgroundColor = style.backgroundColor {
-            let marginY = max(4, style.backgroundMargin / 2)
+            let marginY = max(1, SubtitleOverlayPresentationMetrics.roundedPixel(style.backgroundMargin / 2))
             let rawBackgroundRect: CGRect
             if let fitBackgroundWidth {
                 rawBackgroundRect = CGRect(
@@ -2277,9 +2291,9 @@ enum SubtitleVideoExportRenderer {
         style: RenderStyle
     ) -> CGFloat {
         guard hasAvatar else { return 0 }
-        return max(
-            18,
-            min(CTFontGetSize(style.font) * 1.48, style.renderHeight * 0.42)
+        return SubtitleOverlayPresentationMetrics.roundedPixel(
+            min(style.avatarSize, style.renderHeight * 0.42),
+            minimum: 1
         )
     }
 

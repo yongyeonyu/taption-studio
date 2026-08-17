@@ -229,6 +229,7 @@ struct VideoPlayerFullscreenPlaybackView: View {
                     sourceName: videoState.sourceName,
                     isPlaying: fullscreenIsPlaying,
                     videoContentRect: videoRect,
+                    fullscreenReferenceVideoContentWidth: videoRect.width,
                     activeSubtitleText: activeSubtitleText,
                     activeSubtitleSegment: activeSubtitleSegment,
                     subtitleStyleSettings: subtitleStyleSettings,
@@ -361,6 +362,9 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     let sourceName: String
     let isPlaying: Bool
     let videoContentRect: CGRect
+    /// Fullscreen video-content width in the active scene. The normal editor
+    /// supplies its scene width; fullscreen supplies its own content width.
+    var fullscreenReferenceVideoContentWidth: CGFloat? = nil
     let activeSubtitleText: String
     let activeSubtitleSegment: SubtitleSegment?
     let subtitleStyleSettings: SubtitleStyleSettings
@@ -399,6 +403,7 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
                 RasterizedVideoSubtitleOverlayView(
                     videoContentRect: videoContentRect,
                     sourceVideoSize: sourcePresentationSize,
+                    fullscreenReferenceVideoWidth: fullscreenReferenceVideoContentWidth,
                     text: displayedActiveSubtitleText,
                     segment: displayedActiveSubtitleSegment,
                     settings: subtitleStyleSettings,

@@ -545,6 +545,7 @@ struct SubtitleStylePopupView: View {
                         backgroundFitReferenceWidth: max(0, proxy.size.width - 44),
                         presentationContainerWidth: max(0, proxy.size.width - 44),
                         presentationContainerHeight: max(0, proxy.size.height - 12),
+                        presentationUsesFullscreenReference: true,
                         avatarTokensByLine: [
                             previewAvatarToken(
                                 for: selectedSpeakerIndex,

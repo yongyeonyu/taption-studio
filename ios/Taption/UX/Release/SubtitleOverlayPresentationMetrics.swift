@@ -1,39 +1,50 @@
 import CoreGraphics
 
 enum SubtitleOverlayPresentationMetrics {
-    private nonisolated static let baselineWidth: CGFloat = 1280
-    private nonisolated static let baselineHeight: CGFloat = 720
+    /// Authored values are SwiftUI/Xcode points at 100% fullscreen on the
+    /// 4K 16:9 reference canvas. Every other canvas is resolved from its
+    /// horizontal width; height never applies a second aspect-ratio scale.
+    nonisolated static let referenceVideoWidth: CGFloat = 3840
+    nonisolated static let referenceVideoHeight: CGFloat = 2160
 
-    nonisolated static func widthScale(for containerWidth: CGFloat) -> CGFloat {
-        guard containerWidth.isFinite, containerWidth > 0 else { return 1 }
-        return max(0.24, containerWidth / baselineWidth)
+    /// Resolve a scalable authored measurement to a whole physical pixel.
+    /// The minimum is explicit so signed offsets and zero-sized decorations
+    /// keep their original sign/zero instead of being coerced to one pixel.
+    nonisolated static func roundedPixel(
+        _ value: CGFloat,
+        minimum: CGFloat? = nil
+    ) -> CGFloat {
+        guard value.isFinite else { return minimum ?? 0 }
+        let rounded = value.rounded()
+        return minimum.map { max($0, rounded) } ?? rounded
+    }
+
+    nonisolated static func widthScale(
+        for containerWidth: CGFloat,
+        referenceWidth: CGFloat = referenceVideoWidth
+    ) -> CGFloat {
+        guard containerWidth.isFinite,
+              containerWidth > 0,
+              referenceWidth.isFinite,
+              referenceWidth > 0 else { return 1 }
+        return containerWidth / referenceWidth
     }
 
     nonisolated static func heightScale(for containerHeight: CGFloat) -> CGFloat {
         guard containerHeight.isFinite, containerHeight > 0 else { return 1 }
-        return max(0.24, containerHeight / baselineHeight)
+        return containerHeight / referenceVideoHeight
     }
 
     nonisolated static func presentationScale(
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight _: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        guard let containerHeight else {
-            return widthScale(for: containerWidth)
-        }
-        guard containerWidth.isFinite,
-              containerHeight.isFinite,
-              containerWidth > 0,
-              containerHeight > 0 else {
-            return 1
-        }
-        // Authored subtitle dimensions are resolution-scaled from a 720px
-        // short edge. Aspect-ratio changes alone never change the value.
-        return max(0.24, min(containerWidth, containerHeight) / baselineHeight)
+        widthScale(for: containerWidth, referenceWidth: referenceWidth)
     }
 
     nonisolated static func screenPointFontSize(baseFontSize: Int) -> CGFloat {
-        max(1, CGFloat(baseFontSize))
+        roundedPixel(CGFloat(baseFontSize), minimum: 1)
     }
 
     nonisolated static func aspectFitRect(
@@ -68,91 +79,137 @@ enum SubtitleOverlayPresentationMetrics {
     nonisolated static func fontSize(
         baseFontSize: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        max(
-            1.0,
+        roundedPixel(
             CGFloat(baseFontSize) * presentationScale(
                 containerWidth: containerWidth,
-                containerHeight: containerHeight
-            )
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            ),
+            minimum: 1
         )
     }
 
     nonisolated static func lineSpacing(
         baseLineSpacing: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        CGFloat(baseLineSpacing) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+        roundedPixel(
+            CGFloat(baseLineSpacing) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
         )
     }
 
     nonisolated static func borderWidth(
         baseBorderWidth: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        CGFloat(baseBorderWidth) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+        roundedPixel(
+            CGFloat(baseBorderWidth) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
         )
     }
 
     nonisolated static func shadowOffset(
         baseOffset: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        CGFloat(baseOffset) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+        roundedPixel(
+            CGFloat(baseOffset) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
         )
     }
 
     nonisolated static func verticalOffset(
         baseOffset: Int,
-        containerWidth: CGFloat,
-        containerHeight: CGFloat
+        containerWidth _: CGFloat,
+        containerHeight: CGFloat,
+        referenceWidth _: CGFloat = referenceVideoWidth
     ) -> CGFloat {
         guard containerHeight.isFinite, containerHeight > 0 else {
             return CGFloat(baseOffset)
         }
-        return CGFloat(baseOffset) * (containerHeight / baselineHeight)
+        // Position is a fraction of the video height, not a glyph metric.
+        // Preserve the existing full-range travel contract while rounding the
+        // resolved output position to a physical pixel.
+        return roundedPixel(CGFloat(baseOffset) * (containerHeight / 720))
     }
 
     nonisolated static func backgroundMargin(
         baseMargin: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        CGFloat(baseMargin) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+        roundedPixel(
+            CGFloat(baseMargin) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
         )
     }
 
     nonisolated static func backgroundCornerRadius(
         baseCornerRadius: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        CGFloat(baseCornerRadius) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+        roundedPixel(
+            CGFloat(baseCornerRadius) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
         )
     }
 
     nonisolated static func manualBackgroundExtraWidth(
         baseWidth: Int,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        CGFloat(baseWidth) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
+        roundedPixel(
+            CGFloat(baseWidth) * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
+        )
+    }
+
+    nonisolated static func avatarSize(
+        baseFontSize: Int,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
+    ) -> CGFloat {
+        roundedPixel(
+            CGFloat(baseFontSize) * 1.48 * presentationScale(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            ),
+            minimum: 1
         )
     }
 
@@ -177,44 +234,39 @@ enum SubtitleOverlayPresentationMetrics {
 
     nonisolated static func bottomInset(
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        max(
-            12,
+        roundedPixel(
             26 * presentationScale(
                 containerWidth: containerWidth,
-                containerHeight: containerHeight
-            )
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            ),
+            minimum: 1
         )
     }
 
     nonisolated static func outerHorizontalInset(
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> CGFloat {
-        max(
-            12,
+        roundedPixel(
             26 * presentationScale(
                 containerWidth: containerWidth,
-                containerHeight: containerHeight
-            )
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            ),
+            minimum: 1
         )
     }
 
     nonisolated static func textHorizontalMargin(
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight _: CGFloat? = nil
     ) -> CGFloat {
-        max(
-            0,
-            0.04 * containerWidth * min(
-                1.0,
-                presentationScale(
-                    containerWidth: containerWidth,
-                    containerHeight: containerHeight
-                ) / max(widthScale(for: containerWidth), 0.001)
-            )
-        )
+        max(0, (0.04 * containerWidth).rounded())
     }
 
     nonisolated static func bottomAlignedTextOriginY(
@@ -223,7 +275,7 @@ enum SubtitleOverlayPresentationMetrics {
         backgroundMargin: CGFloat,
         verticalOffset: CGFloat
     ) -> CGFloat {
-        let marginY = max(4, backgroundMargin / 2)
+        let marginY = max(1, roundedPixel(backgroundMargin / 2))
         let restingY = renderHeight - textHeight - marginY
         // Positive values move toward the top of the video. Do not clamp the
         // origin to the render bounds: the style control must keep moving the

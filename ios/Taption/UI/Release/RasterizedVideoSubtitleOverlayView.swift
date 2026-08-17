@@ -21,6 +21,7 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         sourceVideoSize: CGSize,
         minimumRasterSize: CGSize? = nil,
         displayedVideoWidth: CGFloat? = nil,
+        fullscreenReferenceVideoWidth: CGFloat? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) throws -> VideoPlayerSubtitleRasterizedFrame {
@@ -63,9 +64,10 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
             height: plan.renderHeight,
             settings: settings,
             referenceHeight: CGFloat(plan.referenceVideoHeight),
-            screenPointScale: displayedVideoWidth.flatMap { width in
-                guard width.isFinite, width > 0 else { return nil }
-                return CGFloat(plan.renderWidth) / width
+            presentationReferenceWidth: fullscreenReferenceVideoWidth.flatMap {
+                $0.isFinite && $0 > 0 ? $0 : nil
+            } ?? displayedVideoWidth.flatMap {
+                $0.isFinite && $0 > 0 ? $0 : nil
             }
         )
         return VideoPlayerSubtitleRasterizedFrame(
@@ -136,15 +138,18 @@ struct VideoPlayerStyledSubtitleFallbackView: View {
     let settings: SubtitleStyleSettings
     let compact: Bool
     let isPremiumActive: Bool
+    var fullscreenReferenceVideoWidth: CGFloat? = nil
 
     var body: some View {
         let horizontalInset = SubtitleOverlayPresentationMetrics.outerHorizontalInset(
             containerWidth: videoContentRect.width,
-            containerHeight: videoContentRect.height
+            containerHeight: videoContentRect.height,
+            referenceWidth: fullscreenReferenceVideoWidth ?? videoContentRect.width
         )
         let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
             containerWidth: videoContentRect.width,
-            containerHeight: videoContentRect.height
+            containerHeight: videoContentRect.height,
+            referenceWidth: fullscreenReferenceVideoWidth ?? videoContentRect.width
         )
         VStack {
             Spacer()
@@ -160,7 +165,8 @@ struct VideoPlayerStyledSubtitleFallbackView: View {
                     videoContentRect.width - (horizontalInset * 2)
                 ),
                 presentationContainerWidth: videoContentRect.width,
-                presentationContainerHeight: videoContentRect.height
+                presentationContainerHeight: videoContentRect.height,
+                presentationReferenceWidth: fullscreenReferenceVideoWidth
             )
             .padding(.horizontal, horizontalInset)
             .padding(.bottom, bottomInset)
@@ -184,6 +190,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
 
     let videoContentRect: CGRect
     let sourceVideoSize: CGSize
+    var fullscreenReferenceVideoWidth: CGFloat? = nil
     let text: String
     let segment: SubtitleSegment?
     let settings: SubtitleStyleSettings
@@ -240,6 +247,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
         sourceVideoSize: CGSize,
         minimumRasterSize: CGSize? = nil,
         displayedVideoWidth: CGFloat? = nil,
+        fullscreenReferenceVideoWidth: CGFloat? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) -> String {
@@ -260,7 +268,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
             cueSignature,
             String(reflecting: settings),
             "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))",
-            displayedVideoWidth.map { String(format: "%.3f", $0) } ?? "default"
+            displayedVideoWidth.map { String(format: "%.3f", $0) } ?? "default",
+            fullscreenReferenceVideoWidth.map { String(format: "%.3f", $0) } ?? "fullscreen-default"
         ].joined(separator: "|")
     }
 
@@ -272,6 +281,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
             sourceVideoSize: sourceVideoSize,
             minimumRasterSize: minimumRasterSize,
             displayedVideoWidth: videoContentRect.width,
+            fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth,
             projectFrame: projectFrame,
             fps: fps
         )
@@ -369,7 +379,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     segment: segment,
                     settings: settings,
                     compact: compact,
-                    isPremiumActive: isPremiumActive
+                    isPremiumActive: isPremiumActive,
+                    fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth
                 )
             }
         }
@@ -409,6 +420,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     sourceVideoSize: sourceVideoSize,
                     minimumRasterSize: minimumRasterSize,
                     displayedVideoWidth: videoContentRect.width,
+                    fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth,
                     projectFrame: projectFrame,
                     fps: fps
                 )

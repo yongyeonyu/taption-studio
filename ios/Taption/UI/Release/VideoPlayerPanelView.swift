@@ -8,6 +8,48 @@ import os
 
 let videoPlayerPanelLogger = Logger(subsystem: "com.taption.studio", category: "VideoPlayerPanel")
 
+private final class ActiveSceneWindowBoundsProbe: UIView {
+    var onChange: ((CGSize) -> Void)?
+    private var lastPublishedSize = CGSize.zero
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        publishWindowSizeIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        publishWindowSizeIfNeeded()
+    }
+
+    func publishWindowSizeIfNeeded() {
+        guard let window,
+              window.bounds.width > 0,
+              window.bounds.height > 0 else { return }
+        let size = window.bounds.size
+        guard size != lastPublishedSize else { return }
+        lastPublishedSize = size
+        DispatchQueue.main.async { [weak self] in
+            self?.onChange?(size)
+        }
+    }
+}
+
+private struct ActiveSceneWindowBoundsReader: UIViewRepresentable {
+    let onChange: (CGSize) -> Void
+
+    func makeUIView(context: Context) -> ActiveSceneWindowBoundsProbe {
+        let view = ActiveSceneWindowBoundsProbe(frame: .zero)
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ view: ActiveSceneWindowBoundsProbe, context: Context) {
+        view.onChange = onChange
+        view.publishWindowSizeIfNeeded()
+    }
+}
+
 nonisolated enum VideoPlayerPanelHorizontalAlignment: Equatable, Sendable {
     case leading
     case center
@@ -1360,10 +1402,26 @@ struct VideoPlayerPanelView: View {
         snappedVertical: false
     )
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
+    @State private var activeSceneWindowSize = CGSize.zero
+
+    /// Resolve the width the same scene would use when fullscreen presents the
+    /// source. This uses the active window rather than `UIScreen.main`, so
+    /// Stage Manager and split windows keep their own authored-point scale.
+    private func activeSceneFullscreenVideoContentWidth() -> CGFloat? {
+        guard activeSceneWindowSize.width > 0, activeSceneWindowSize.height > 0 else {
+            return nil
+        }
+        return VideoCanvasDisplayLayout.guideRect(
+            sourceSize: videoState.resolution,
+            containerRect: CGRect(origin: .zero, size: activeSceneWindowSize),
+            settings: videoCanvasDisplaySettings
+        ).width
+    }
 
     var body: some View {
         BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
+                let fullscreenReferenceVideoContentWidth = activeSceneFullscreenVideoContentWidth()
                 let compact = proxy.size.width < 520
                 let isPhone = UIDevice.current.userInterfaceIdiom == .phone
                 let usesLightPlayerRailAppearance = editorInterfaceSettings.accentTheme.prefersLightAppearance
@@ -1437,6 +1495,14 @@ struct VideoPlayerPanelView: View {
                 )
 
                 ZStack {
+                    ActiveSceneWindowBoundsReader { size in
+                        if activeSceneWindowSize != size {
+                            activeSceneWindowSize = size
+                        }
+                    }
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+
                     VideoWidgetEditingDismissOverlay(
                         isActive: shouldInterceptEditingDismiss,
                         onDismiss: onDismissEditingTouch
@@ -1510,6 +1576,7 @@ struct VideoPlayerPanelView: View {
                             // changes the presets that feed guideRect, and a live-preview
                             // input re-laid the styled subtitle text out at 60Hz.
                             videoContentRect: committedCanvasGuideRect,
+                            fullscreenReferenceVideoContentWidth: fullscreenReferenceVideoContentWidth,
                             activeSubtitleText: activeSubtitleText,
                             activeSubtitleSegment: activeSubtitleSegment,
                             subtitleStyleSettings: subtitleStyleSettings,
@@ -2252,7 +2319,10 @@ struct VideoPlayerPanelView: View {
     }
 
     private var compactOverlay: Bool {
-        UIScreen.main.bounds.width < 760
+        let width = activeSceneWindowSize.width > 0
+            ? activeSceneWindowSize.width
+            : 760
+        return width < 760
     }
 
     private var canvasControlsPresentedBinding: Binding<Bool> {

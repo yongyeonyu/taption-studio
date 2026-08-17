@@ -12,6 +12,15 @@ struct StyledSubtitleTextView: View {
     var backgroundFitReferenceWidth: CGFloat? = nil
     var presentationContainerWidth: CGFloat? = nil
     var presentationContainerHeight: CGFloat? = nil
+    /// Width of the active scene's fullscreen video content. The editor
+    /// player scales its authored fullscreen points by
+    /// `displayedWidth / presentationReferenceWidth`; fullscreen and the
+    /// style preview pass their own width as the reference and therefore stay
+    /// at the authored value.
+    var presentationReferenceWidth: CGFloat? = nil
+    /// The style preview represents a full-width fullscreen canvas even though
+    /// its checkerboard is physically smaller on screen.
+    var presentationUsesFullscreenReference = false
     var avatarTokensByLine: [String?]? = nil
 
     @State private var measuredLineWidths: [Int: CGFloat] = [:]
@@ -22,6 +31,30 @@ struct StyledSubtitleTextView: View {
 
     private var effectiveAlignment: SubtitleStyleAlignment {
         usesFitBackgroundWidth ? .center : settings.normalized.alignment
+    }
+
+    private var metricsContainerWidth: CGFloat? {
+        guard presentationContainerWidth != nil else { return nil }
+        if presentationUsesFullscreenReference {
+            return SubtitleOverlayPresentationMetrics.referenceVideoWidth
+        }
+        return presentationContainerWidth
+    }
+
+    private var metricsContainerHeight: CGFloat? {
+        guard presentationContainerWidth != nil else { return nil }
+        if presentationUsesFullscreenReference {
+            return SubtitleOverlayPresentationMetrics.referenceVideoHeight
+        }
+        return presentationContainerHeight
+    }
+
+    private var metricsReferenceWidth: CGFloat {
+        if presentationUsesFullscreenReference {
+            return SubtitleOverlayPresentationMetrics.referenceVideoWidth
+        }
+        return presentationReferenceWidth ?? presentationContainerWidth ??
+            SubtitleOverlayPresentationMetrics.referenceVideoWidth
     }
 
     private func speakerColor(for speakerID: String?) -> Color {
@@ -135,8 +168,11 @@ struct StyledSubtitleTextView: View {
 
     private func overlayFontSize(baseFontSize: Int) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return SubtitleOverlayPresentationMetrics.screenPointFontSize(
-                baseFontSize: baseFontSize
+            return SubtitleOverlayPresentationMetrics.fontSize(
+                baseFontSize: baseFontSize,
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             )
         }
         let scale = compact ? 0.28 : 0.34
@@ -152,21 +188,24 @@ struct StyledSubtitleTextView: View {
         style: ResolvedSubtitlePrefixStyle
     ) -> some View {
         let padding = prefixBackgroundPadding(for: style)
+        let borderWidth = resolvedBorderWidth(style.borderWidth)
+        let shadowX = resolvedShadowOffset(style.shadowOffsetX)
+        let shadowY = resolvedShadowOffset(style.shadowOffsetY)
         Text(prefixText + SubtitlePrefixStylePresentation.trailingGapText(for: style))
             .font(font(family: style.fontFamily, baseSize: style.fontSize, isBold: style.isBold))
             .foregroundStyle(SpeakerPalette.color(hex: style.textColorHex))
             .fixedSize(horizontal: true, vertical: false)
             .subtitleTextOutline(
                 color: SpeakerPalette.color(hex: style.borderColorHex),
-                width: style.borderWidth
+                width: borderWidth
             )
             .shadow(
                 color: style.isShadowEnabled
                     ? SpeakerPalette.color(hex: style.shadowColorHex).opacity(0.78)
                     : .clear,
                 radius: 0,
-                x: CGFloat(style.shadowOffsetX) * 0.28,
-                y: CGFloat(style.shadowOffsetY) * 0.28
+                x: shadowX,
+                y: shadowY
             )
             .padding(.horizontal, padding.horizontal)
             .padding(.vertical, padding.vertical)
@@ -189,17 +228,20 @@ struct StyledSubtitleTextView: View {
     ) -> (horizontal: CGFloat, vertical: CGFloat) {
         guard style.isBackgroundEnabled else { return (0, 0) }
         let scaled = scaledBackgroundMargin(style.backgroundMargin)
-        return (max(2, scaled * 0.42), max(1, scaled * 0.2))
+        return (
+            SubtitleOverlayPresentationMetrics.roundedPixel(scaled * 0.42),
+            SubtitleOverlayPresentationMetrics.roundedPixel(scaled * 0.2)
+        )
     }
 
     private func prefixBackgroundCornerRadius(for style: ResolvedSubtitlePrefixStyle) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return max(
-                0,
+            return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
-                    baseCornerRadius: style.backgroundCornerRadius,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
+                baseCornerRadius: style.backgroundCornerRadius,
+                    containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
                 ) * 0.6
             )
         }
@@ -213,25 +255,40 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.backgroundMargin(
                 baseMargin: baseMargin,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             )
         }
         return min(28, CGFloat(baseMargin) * 0.7)
     }
 
     private func avatarSize(for settings: SubtitleStyleSettings) -> CGFloat {
-        max(compact ? 14 : 18, overlayFontSize(for: settings) * (compact ? 0.92 : 1.04))
+        if let presentationContainerWidth, presentationContainerWidth > 0 {
+            return SubtitleOverlayPresentationMetrics.avatarSize(
+                baseFontSize: settings.fontSize,
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
+            )
+        }
+        return max(compact ? 14 : 18, overlayFontSize(for: settings) * (compact ? 0.92 : 1.04))
+    }
+
+    private func resolvedAvatarGap(for settings: SubtitleStyleSettings) -> CGFloat {
+        let base = avatarSize(for: settings) * 0.22
+        guard presentationContainerWidth != nil else { return compact ? 6 : 8 }
+        return SubtitleOverlayPresentationMetrics.roundedPixel(base)
     }
 
     private func backgroundHorizontalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return max(
-                8,
+            return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
-                    baseMargin: settings.backgroundMargin,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
+                baseMargin: settings.backgroundMargin,
+                    containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
                 ) * 0.7
             ) + manualBackgroundAdditionalInset(for: settings)
         }
@@ -241,12 +298,12 @@ struct StyledSubtitleTextView: View {
 
     private func backgroundVerticalPadding(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return max(
-                5,
+            return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundMargin(
-                    baseMargin: settings.backgroundMargin,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
+                baseMargin: settings.backgroundMargin,
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
                 ) * 0.5
             )
         }
@@ -255,12 +312,12 @@ struct StyledSubtitleTextView: View {
 
     private func backgroundCornerRadius(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
-            return max(
-                0,
+            return SubtitleOverlayPresentationMetrics.roundedPixel(
                 SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
-                    baseCornerRadius: settings.backgroundCornerRadius,
-                    containerWidth: presentationContainerWidth,
-                    containerHeight: presentationContainerHeight
+                baseCornerRadius: settings.backgroundCornerRadius,
+                    containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
                 )
             )
         }
@@ -278,10 +335,11 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             let totalAdditionalWidth = SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
                 baseWidth: settings.backgroundWidth,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             )
-            return max(0, totalAdditionalWidth / 2)
+            return SubtitleOverlayPresentationMetrics.roundedPixel(totalAdditionalWidth / 2)
         }
         let totalAdditionalWidthScale: CGFloat = compact ? 0.62 : 0.78
         let totalAdditionalWidth = min(
@@ -295,19 +353,53 @@ struct StyledSubtitleTextView: View {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.lineSpacing(
                 baseLineSpacing: settings.lineSpacing,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
             )
         }
         return CGFloat(settings.lineSpacing) * (compact ? 0.08 : 0.14)
+    }
+
+    private func resolvedBorderWidth(_ baseWidth: Int) -> Int {
+        guard presentationContainerWidth != nil else { return baseWidth }
+        return Int(SubtitleOverlayPresentationMetrics.borderWidth(
+            baseBorderWidth: baseWidth,
+            containerWidth: metricsContainerWidth ?? presentationContainerWidth ?? 0,
+            containerHeight: metricsContainerHeight,
+            referenceWidth: metricsReferenceWidth
+        ))
+    }
+
+    private func resolvedShadowOffset(_ baseOffset: Int) -> CGFloat {
+        guard presentationContainerWidth != nil else { return CGFloat(baseOffset) * 0.28 }
+        return SubtitleOverlayPresentationMetrics.shadowOffset(
+            baseOffset: baseOffset,
+            containerWidth: metricsContainerWidth ?? presentationContainerWidth ?? 0,
+            containerHeight: metricsContainerHeight,
+            referenceWidth: metricsReferenceWidth
+        )
+    }
+
+    private func resolvedInlineSpacing() -> CGFloat {
+        let baseSpacing: CGFloat = 8
+        guard presentationContainerWidth != nil else { return compact ? 6 : baseSpacing }
+        return SubtitleOverlayPresentationMetrics.roundedPixel(
+            baseSpacing * SubtitleOverlayPresentationMetrics.presentationScale(
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth ?? 0,
+                containerHeight: metricsContainerHeight,
+                referenceWidth: metricsReferenceWidth
+            )
+        )
     }
 
     private func resolvedVerticalOffset(for settings: SubtitleStyleSettings) -> CGFloat {
         if let presentationContainerWidth, presentationContainerWidth > 0 {
             return SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: settings.verticalOffset,
-                containerWidth: presentationContainerWidth,
-                containerHeight: presentationContainerHeight ?? presentationContainerWidth
+                containerWidth: metricsContainerWidth ?? presentationContainerWidth,
+                containerHeight: metricsContainerHeight ?? presentationContainerHeight ?? presentationContainerWidth,
+                referenceWidth: metricsReferenceWidth
             )
         }
         return CGFloat(settings.verticalOffset) * (compact ? 0.08 : 0.12) * 5.0
@@ -353,7 +445,7 @@ struct StyledSubtitleTextView: View {
         let fontSize = overlayFontSize(for: settings)
         let textCharacterCount = max(1, line.text.count + (line.prefixText?.count ?? 0))
         let textWidth = CGFloat(textCharacterCount) * fontSize * 0.56
-        let avatarWidth = line.avatarToken == nil ? 0 : avatarSize(for: settings) + (compact ? 6 : 8)
+        let avatarWidth = line.avatarToken == nil ? 0 : avatarSize(for: settings) + resolvedAvatarGap(for: settings)
         let prefixGap = line.prefixText == nil ? 0 : fontSize * 0.34
         return ceil(textWidth + avatarWidth + prefixGap)
     }
@@ -370,7 +462,7 @@ struct StyledSubtitleTextView: View {
         _ line: SpeakerDecoratedTextLine,
         settings: SubtitleStyleSettings
     ) -> some View {
-        HStack(alignment: .center, spacing: compact ? 6 : 8) {
+        HStack(alignment: .center, spacing: resolvedInlineSpacing()) {
             if let avatarToken = line.avatarToken {
                 SpeakerAvatarBadgeView(
                     token: avatarToken,
@@ -404,9 +496,14 @@ struct StyledSubtitleTextView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .subtitleTextOutline(
                     color: SpeakerPalette.color(hex: settings.borderColorHex),
-                    width: settings.borderWidth
+                    width: resolvedBorderWidth(settings.borderWidth)
                 )
-                .subtitleTextShadow(settings: settings)
+                .subtitleTextShadow(
+                    settings: settings,
+                    containerWidth: metricsContainerWidth,
+                    containerHeight: metricsContainerHeight,
+                    referenceWidth: metricsReferenceWidth
+                )
         }
     }
 
@@ -457,8 +554,18 @@ extension View {
         modifier(SubtitleTextOutlineModifier(color: color, width: width))
     }
 
-    func subtitleTextShadow(settings: SubtitleStyleSettings) -> some View {
-        modifier(SubtitleTextShadowModifier(settings: settings))
+    func subtitleTextShadow(
+        settings: SubtitleStyleSettings,
+        containerWidth: CGFloat? = nil,
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = SubtitleOverlayPresentationMetrics.referenceVideoWidth
+    ) -> some View {
+        modifier(SubtitleTextShadowModifier(
+            settings: settings,
+            containerWidth: containerWidth,
+            containerHeight: containerHeight,
+            referenceWidth: referenceWidth
+        ))
     }
 }
 
@@ -467,7 +574,7 @@ struct SubtitleTextOutlineModifier: ViewModifier {
     let width: Int
 
     func body(content: Content) -> some View {
-        let offset = CGFloat(max(0, min(4, width))) * 0.45
+        let offset = CGFloat(max(0, width)) * 0.45
         content
             .shadow(color: width > 0 ? color.opacity(0.72) : .clear, radius: 0, x: offset, y: 0)
             .shadow(color: width > 0 ? color.opacity(0.72) : .clear, radius: 0, x: -offset, y: 0)
@@ -478,13 +585,32 @@ struct SubtitleTextOutlineModifier: ViewModifier {
 
 struct SubtitleTextShadowModifier: ViewModifier {
     let settings: SubtitleStyleSettings
+    let containerWidth: CGFloat?
+    let containerHeight: CGFloat?
+    let referenceWidth: CGFloat
 
     func body(content: Content) -> some View {
-        content.shadow(
+        let shadowX = containerWidth.map {
+            SubtitleOverlayPresentationMetrics.shadowOffset(
+                baseOffset: settings.shadowOffsetX,
+                containerWidth: $0,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
+        } ?? CGFloat(settings.shadowOffsetX) * 0.28
+        let shadowY = containerWidth.map {
+            SubtitleOverlayPresentationMetrics.shadowOffset(
+                baseOffset: settings.shadowOffsetY,
+                containerWidth: $0,
+                containerHeight: containerHeight,
+                referenceWidth: referenceWidth
+            )
+        } ?? CGFloat(settings.shadowOffsetY) * 0.28
+        return content.shadow(
             color: settings.isShadowEnabled ? SpeakerPalette.color(hex: settings.shadowColorHex).opacity(0.78) : .clear,
             radius: 0,
-            x: CGFloat(settings.shadowOffsetX) * 0.28,
-            y: CGFloat(settings.shadowOffsetY) * 0.28
+            x: shadowX,
+            y: shadowY
         )
     }
 }

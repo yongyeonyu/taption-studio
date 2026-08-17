@@ -14,35 +14,36 @@ struct SubtitleOverlayPresentationMetricsTests {
             containerWidth: 860
         )
 
-        #expect(small >= 12)
+        #expect(small == 5)
         #expect(large > small)
     }
 
-    @Test func outputPresentationScaleUsesTheShortEdgeForVideoParity() {
+    @Test func outputPresentationScaleUsesThe4KReferenceWidth() {
         let baseline = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: 42,
-            containerWidth: 1280,
-            containerHeight: 720
+            containerWidth: 3840,
+            containerHeight: 2160
         )
         let sameWidthTaller = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: 42,
-            containerWidth: 1280,
-            containerHeight: 1440
+            containerWidth: 3840,
+            containerHeight: 4320
         )
         let landscape = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: 42,
             containerWidth: 1920,
             containerHeight: 1080
         )
-        let portraitSamePixelArea = SubtitleOverlayPresentationMetrics.fontSize(
+        let portrait = SubtitleOverlayPresentationMetrics.fontSize(
             baseFontSize: 42,
             containerWidth: 1080,
             containerHeight: 1920
         )
 
         #expect(baseline == 42)
-        #expect(sameWidthTaller > baseline)
-        #expect(abs(landscape - portraitSamePixelArea) < 0.001)
+        #expect(sameWidthTaller == baseline)
+        #expect(landscape == 21)
+        #expect(portrait == 12)
     }
 
     @Test func screenPointFontSizeDoesNotChangeWithAspectRatio() {
@@ -62,19 +63,18 @@ struct SubtitleOverlayPresentationMetricsTests {
         }
     }
 
-    @Test func playerRasterMapsAuthoredPointsBackToTheSameDisplayedPoints() {
+    @Test func playerRasterScalesAuthoredPointsByDisplayedToFullscreenWidth() {
         let authoredSize: CGFloat = 42
-        let cases: [(renderWidth: CGFloat, displayedWidth: CGFloat)] = [
-            (1280, 800),
-            (720, 500),
-            (1080, 600)
+        let cases: [(renderWidth: CGFloat, displayedWidth: CGFloat, fullscreenWidth: CGFloat, expected: CGFloat)] = [
+            (3840, 640, 1024, 26),
+            (2160, 540, 1024, 22),
+            (1920, 600, 1280, 20)
         ]
 
         for item in cases {
-            let sourcePixelsPerPoint = item.renderWidth / item.displayedWidth
-            let rasterFontSize = authoredSize * sourcePixelsPerPoint
-            let displayedFontSize = rasterFontSize / sourcePixelsPerPoint
-            #expect(abs(displayedFontSize - authoredSize) < 0.001)
+            let rasterFontSize = (authoredSize * item.renderWidth / item.fullscreenWidth).rounded()
+            let displayedFontSize = (rasterFontSize * item.displayedWidth / item.renderWidth).rounded()
+            #expect(displayedFontSize == item.expected)
         }
     }
 
@@ -95,19 +95,19 @@ struct SubtitleOverlayPresentationMetricsTests {
             encoding: .utf8
         )
 
-        #expect(rasterSource.contains("screenPointScale: displayedVideoWidth.flatMap"))
+        #expect(rasterSource.contains("fullscreenReferenceVideoWidth"))
         #expect(rasterSource.contains("displayedVideoWidth: videoContentRect.width"))
-        #expect(rendererSource.contains("screenPointScale: CGFloat? = nil"))
-        #expect(rendererSource.contains("let scaledBaseline = 720 * screenPointScale"))
+        #expect(rendererSource.contains("presentationReferenceWidth: CGFloat? = nil"))
+        #expect(rendererSource.contains("referenceVideoWidth"))
     }
 
-    @Test func build137ScaleUsesTheSourceCanvasAreaAgainstThe1280By720Baseline() {
+    @Test func authoredMetricsRoundAgainstThe4KReferenceWidth() {
         let canvases: [(CGFloat, CGFloat, CGFloat)] = [
-            (1280, 720, 40),
-            (720, 1280, 40),
-            (720, 720, 40),
-            (1920, 1080, 60),
-            (1080, 1920, 60)
+            (3840, 2160, 40),
+            (2160, 3840, 23),
+            (2160, 2160, 23),
+            (1920, 1080, 20),
+            (1080, 1920, 11)
         ]
 
         for (width, height, expected) in canvases {
@@ -116,7 +116,7 @@ struct SubtitleOverlayPresentationMetricsTests {
                 containerWidth: width,
                 containerHeight: height
             )
-            #expect(abs(actual - expected) < 0.001)
+            #expect(actual == expected)
         }
     }
 
@@ -132,8 +132,8 @@ struct SubtitleOverlayPresentationMetricsTests {
             containerHeight: 1080
         )
 
-        #expect(abs(previewOffset - 90) < 0.001)
-        #expect(abs(fullHDOffset - 1080) < 0.001)
+        #expect(previewOffset == 90)
+        #expect(fullHDOffset == 1080)
     }
 
     @Test func textHeightControlMovesUpWhenItsDisplayedValueIncreases() {
@@ -157,6 +157,69 @@ struct SubtitleOverlayPresentationMetricsTests {
         #expect(storedAtZero == 0)
         #expect(storedAfterIncrease == 5)
         #expect(increasedVisualOffset < zeroVisualOffset)
+    }
+
+    @Test func scalableMetricsRoundWholePixelsWithoutDestroyingZeroOrSignedOffsets() {
+        #expect(
+            SubtitleOverlayPresentationMetrics.borderWidth(
+                baseBorderWidth: 0,
+                containerWidth: 1920
+            ) == 0
+        )
+        #expect(
+            SubtitleOverlayPresentationMetrics.shadowOffset(
+                baseOffset: -17,
+                containerWidth: 1920
+            ) == -9
+        )
+        #expect(
+            SubtitleOverlayPresentationMetrics.verticalOffset(
+                baseOffset: -17,
+                containerWidth: 1920,
+                containerHeight: 1080
+            ) == -26
+        )
+        #expect(
+            SubtitleOverlayPresentationMetrics.backgroundMargin(
+                baseMargin: 0,
+                containerWidth: 1920
+            ) == 0
+        )
+    }
+
+    @Test func portrait2160WidthRoundsEveryAuthoredStyleMetricFromThe4KReference() {
+        #expect(SubtitleOverlayPresentationMetrics.fontSize(
+            baseFontSize: 42,
+            containerWidth: 2160
+        ) == 24)
+        #expect(SubtitleOverlayPresentationMetrics.lineSpacing(
+            baseLineSpacing: 10,
+            containerWidth: 2160
+        ) == 6)
+        #expect(SubtitleOverlayPresentationMetrics.borderWidth(
+            baseBorderWidth: 4,
+            containerWidth: 2160
+        ) == 2)
+        #expect(SubtitleOverlayPresentationMetrics.shadowOffset(
+            baseOffset: 5,
+            containerWidth: 2160
+        ) == 3)
+        #expect(SubtitleOverlayPresentationMetrics.backgroundMargin(
+            baseMargin: 12,
+            containerWidth: 2160
+        ) == 7)
+        #expect(SubtitleOverlayPresentationMetrics.backgroundCornerRadius(
+            baseCornerRadius: 8,
+            containerWidth: 2160
+        ) == 5)
+        #expect(SubtitleOverlayPresentationMetrics.manualBackgroundExtraWidth(
+            baseWidth: 40,
+            containerWidth: 2160
+        ) == 23)
+        #expect(SubtitleOverlayPresentationMetrics.avatarSize(
+            baseFontSize: 42,
+            containerWidth: 2160
+        ) == 35)
     }
 
     @Test func textHeightControlExposesTheFullBaselineVideoTravel() {
