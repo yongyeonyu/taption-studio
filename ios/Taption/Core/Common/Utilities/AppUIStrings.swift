@@ -466,6 +466,9 @@ enum AppUIStrings {
     static let clipTransitionAudioDissolveTitle = "Audio Dissolve"
     static let clipTransitionAudioUnavailableMessage =
         "Neither adjacent clip contains audio."
+    static let clipTransitionSpecialButtonTitle =
+        "Edit selected clip transition"
+    static let mergeClipsAtPlayheadTitle = "Merge clips at playhead"
     static let unsupportedTransitionImportTitle = "Unsupported transitions replaced"
     static let unsupportedTransitionImportMessage =
         "{count} unsupported transition(s) were replaced with hard cuts at {locations}."

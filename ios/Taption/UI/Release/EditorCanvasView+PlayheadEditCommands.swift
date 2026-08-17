@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 nonisolated enum NLEClipKeyboardEditPolicy {
     nonisolated struct TrimResolution: Equatable, Sendable {
@@ -45,10 +46,24 @@ nonisolated enum NLEClipKeyboardEditPolicy {
 }
 
 extension EditorCanvasView {
+    var playheadExactClipMergeFrame: Int? {
+        guard editorInterfaceSettings.playheadSliceAction == .clip else {
+            return nil
+        }
+        return NLEClipCutBoundaryMergeDisplayPolicy.exactMergeEligibleSeamFrame(
+            at: videoState.currentFrame,
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        )
+    }
+
     // Owner feature: transport "scissors" button. Cuts at the playhead — an NLE
     // clip (default) or a subtitle segment — per editorInterfaceSettings.
     var playheadSliceEnabled: Bool {
-        EditorPlayheadSliceActionPolicy.resolve(
+        if playheadExactClipMergeFrame != nil {
+            return true
+        }
+        return EditorPlayheadSliceActionPolicy.resolve(
             configuredTarget: editorInterfaceSettings.playheadSliceAction,
             isVideoLoaded: isVideoLoaded,
             hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
@@ -64,6 +79,10 @@ extension EditorCanvasView {
         let frame = videoState.currentFrame
         switch editorInterfaceSettings.playheadSliceAction {
         case .clip:
+            if let mergeFrame = playheadExactClipMergeFrame {
+                deleteNLEClipCutBoundary(atSeamFrame: mergeFrame, toleranceFrames: 0)
+                return
+            }
             guard let clipID = nleClipID(spanningPlayhead: frame) else { return }
             _ = requestNLEClipSplitFromPlayhead(
                 clipID: clipID,
@@ -90,10 +109,25 @@ extension EditorCanvasView {
         )
     }
 
+    var playheadTransitionPair: NLEClipTransitionPair? {
+        NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: nleClipTransitions
+        ).overlaps.first(where: {
+            $0.timelineStartFrame <= videoState.currentFrame
+                && videoState.currentFrame < $0.timelineEndFrame
+        })?.transition.pair
+    }
+
     func performPlayheadEraseClip() {
         // Same modal guard as the scissors: the split scrim leaves the
         // transport hittable, so an erase must not fire under the modal.
         guard pendingSubtitleSplitDraft == nil else { return }
+        if let pair = playheadTransitionPair {
+            selectedNLEClipTransitionPair = nil
+            onDeleteNLEClipTransition(pair)
+            return
+        }
         let frame = videoState.currentFrame
         guard playheadEraseResolution.isClipDeleteEnabled,
               nleClipID(spanningPlayhead: frame) != nil else { return }

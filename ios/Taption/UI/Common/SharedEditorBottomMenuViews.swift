@@ -191,6 +191,7 @@ struct BottomMenuBarView: View {
     let onJumpForward: () -> Void
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
+    var isSliceMergeAction = false
     var onToggleSliceTarget: (() -> Void)? = nil
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
@@ -258,6 +259,7 @@ struct BottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
+                    isSliceMergeAction: isSliceMergeAction,
                     onToggleSliceTarget: onToggleSliceTarget,
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
@@ -307,6 +309,7 @@ struct BottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
+                    isSliceMergeAction: isSliceMergeAction,
                     onToggleSliceTarget: onToggleSliceTarget,
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
@@ -1994,6 +1997,7 @@ struct FooterVideoTransportControlsView: View {
     let onJumpForward: () -> Void
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
+    var isSliceMergeAction = false
     var onToggleSliceTarget: (() -> Void)? = nil
     /// Owner (08-02, KEYBOARD_INPUT_SCENES.md): the pencil is the only
     /// bidirectional edit control — tap to edit the playhead segment, tap again
@@ -2116,7 +2120,9 @@ struct FooterVideoTransportControlsView: View {
                 action: onStepBackwardFrame
             )
             VideoTransportButton(
-                title: "✂",
+                title: isSliceMergeAction
+                    ? appUILocalization.text(AppUIStrings.mergeClipsAtPlayheadTitle)
+                    : "✂",
                 symbolName: "scissors",
                 accessibilityID: "button.video.slice",
                 isEnabled: isSliceEnabled,
@@ -2127,6 +2133,7 @@ struct FooterVideoTransportControlsView: View {
                 // re-renders regardless of which ancestor re-evaluated.
                 showsAccent: true,
                 tintFollowsPlayheadSliceAction: true,
+                showsClipMergeIcon: isSliceMergeAction,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
@@ -2522,6 +2529,7 @@ struct VideoTransportButton: View {
     /// two-action control follows its theme-authored contrasting pair even
     /// when an ancestor's body did not re-evaluate.
     var tintFollowsPlayheadSliceAction = false
+    var showsClipMergeIcon = false
     var eraserTarget: TimelineSliceEditTarget? = nil
     let size: CGFloat
     let iconFontSize: CGFloat
@@ -2557,7 +2565,10 @@ struct VideoTransportButton: View {
             }
         } label: {
             Group {
-                if tintFollowsPlayheadSliceAction {
+                if showsClipMergeIcon {
+                    Image(systemName: "rectangle.stack.badge.plus")
+                        .font(.system(size: iconFontSize * iconScale, weight: .semibold))
+                } else if tintFollowsPlayheadSliceAction {
                     TransportScissorsModeIcon(
                         target: editorInterfaceSettings.playheadSliceAction,
                         size: iconFontSize * iconScale
@@ -2863,27 +2874,27 @@ enum BottomMenuIconCatalog {
     ) -> BottomMenuIconDescriptor {
         switch itemID {
         case .exit:
-            return .system(isSelected ? "house.fill" : "house")
+            return .system("house")
         case .openFiles:
-            return .system(isSelected ? "folder.fill" : "folder")
+            return .system("folder")
         case .openVideo:
             return .system("photo")
         case .openProject:
-            return .templateAsset("BottomMenuProjectTimeline")
+            return .system("rectangle.stack.badge.play")
         case .save:
-            return .system(isSelected ? "externaldrive.fill" : "externaldrive")
+            return .system("externaldrive")
         case .voice:
-            return .system(isSelected ? "person.wave.2.fill" : "person.wave.2")
+            return .system("person.wave.2")
         case .youTubeChapters:
-            return .system(isSelected ? "flag.fill" : "flag")
+            return .system("flag")
         case .style:
             return .system("textformat")
         case .stt:
             return .templateAsset("BottomMenuAutoCaption")
         case .settings:
-            return .system(isSelected ? "gearshape.fill" : "gearshape")
+            return .system("gearshape")
         case .help:
-            return .system(isSelected ? "questionmark.circle.fill" : "questionmark.circle")
+            return .system("questionmark.circle")
         case .fcpxml:
             return .system("doc.badge.gearshape")
         case .luma:

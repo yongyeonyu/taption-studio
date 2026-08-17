@@ -149,6 +149,7 @@ struct TimelinePresentationContext {
 
     /// Video clip manifest for the NLE timeline strip.
     let nleTimelineClips: [AISSProjectMappedClip]
+    let selectedNLEClipTransitionPair: NLEClipTransitionPair?
 
     /// Transient thumbnail-order mode. The feature coordinator owns this value;
     /// the timeline only renders it and routes intents back to that owner.
@@ -307,6 +308,7 @@ extension TimelinePresentationContext: Equatable {
             lhs.selectionFollowBehavior == rhs.selectionFollowBehavior &&
             lhs.navigationFocusFrame == rhs.navigationFocusFrame &&
             lhs.selectedNLEClipID == rhs.selectedNLEClipID &&
+            lhs.selectedNLEClipTransitionPair == rhs.selectedNLEClipTransitionPair &&
             lhs.subtitleSelectionActionState == rhs.subtitleSelectionActionState &&
             lhs.subtitleSelectionMoveState == rhs.subtitleSelectionMoveState
     }
@@ -467,6 +469,7 @@ struct TimelineInteractionCallbacks {
     /// the landscape editing controls — compile and stay opted out.
     var onCommitTrackpadToolColumnSide: (EditorInterfaceSettings.TrackpadToolColumnSide) -> Void = { _ in }
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onEditSelectedNLEClipTransition: () -> Void = {}
     var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
     var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}

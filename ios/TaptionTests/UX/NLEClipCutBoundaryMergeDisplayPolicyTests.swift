@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import struct TaptionCoreEngine.NLEClipTransition
 import Testing
 @testable import Taption
 
@@ -485,29 +486,76 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         )
     }
 
-    @Test func deleteControlExclusionRectIsCenteredOnSeamAtRailTop() {
-        let rect = NLEClipCutBoundaryMergeDisplayPolicy.deleteControlExclusionRect(
-            seamCenterX: 200,
-            clipRailTopY: 60
-        )
-
-        #expect(rect.midX == 200)
+    @Test func transportMergeRequiresTheExactEligibleSeamFrame() {
+        let clips = threeClipUncutTimeline()
         #expect(
-            rect.midY == 60 + NLEClipCutBoundaryMergeDisplayPolicy.deleteControlCenterYOffset
+            NLEClipCutBoundaryMergeDisplayPolicy.exactMergeEligibleSeamFrame(
+                at: 120,
+                clips: clips,
+                transitions: []
+            ) == 120
         )
-        #expect(rect.width == NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize)
-        #expect(rect.height == NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize)
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.exactMergeEligibleSeamFrame(
+                at: 119,
+                clips: clips,
+                transitions: []
+            ) == nil
+        )
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.exactMergeEligibleSeamFrame(
+                at: 121,
+                clips: clips,
+                transitions: []
+            ) == nil
+        )
     }
 
-    // MARK: - Owner regression (07-25): "클립 경계에서 플레이헤드의 빨콩이
-    // 올라가지 않음". `video_jump_next/previous_boundary` parks the playhead
-    // EXACTLY on the seam frame, where the strict-interior clip scan is false
-    // for both neighbours — the upward raise died before the boundary-delete
-    // detent could arm. The joinable-boundary term reopens exactly that frame.
+    @Test func transportMergeIsSuppressedAtADissolveBoundary() {
+        let transition = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "b",
+            durationFrames: 15
+        )
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.exactMergeEligibleSeamFrame(
+                at: 120,
+                clips: threeClipUncutTimeline(),
+                transitions: [transition]
+            ) == nil
+        )
+    }
 
-    /// Requirement 2: with the playhead exactly on a merge-eligible seam, the
-    /// clip-direction raise must stay available so the slice grip can rise and
-    /// arm the boundary delete.
+    @Test func exactSeamSwapsTheScissorsToTheLocalizedMergeCommand() throws {
+        let releaseRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Taption/UI/Release")
+        let commandSource = try String(
+            contentsOf: releaseRoot.appendingPathComponent(
+                "EditorCanvasView+PlayheadEditCommands.swift"
+            ),
+            encoding: .utf8
+        )
+        let menuSource = try String(
+            contentsOf: releaseRoot
+                .deletingLastPathComponent()
+                .appendingPathComponent("Common/SharedEditorBottomMenuViews.swift"),
+            encoding: .utf8
+        )
+
+        #expect(commandSource.contains("if let mergeFrame = playheadExactClipMergeFrame"))
+        #expect(commandSource.contains("toleranceFrames: 0"))
+        #expect(menuSource.contains("AppUIStrings.mergeClipsAtPlayheadTitle"))
+        #expect(menuSource.contains("Image(systemName: \"rectangle.stack.badge.plus\")"))
+    }
+
+    // The retained playhead-up and two-finger merge paths still need the
+    // joinable-boundary term when the playhead is parked exactly on the seam.
+
+    /// With the playhead exactly on a merge-eligible seam, the clip-direction
+    /// raise remains available for the retained merge gesture.
     @Test func exactSeamPlayheadKeepsClipRaiseAvailable() {
         let clips = threeClipUncutTimeline()
         let index = TimelinePlayheadClipIndex(clips: clips)
@@ -613,112 +661,4 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         )
     }
 
-    // MARK: - Owner (07-25) seam ✕ vs slice grip geometry. Requirement 1 (X
-    // tap merges) and requirement 2 (grip raise arms) must hold TOGETHER when
-    // the playhead parks on the seam. The handle's local coordinate space
-    // mirrors `PlayheadInteractiveSliceOverlay.localHandleTouchHoles`.
-
-    private func handleRect(
-        playheadX: CGFloat,
-        layout: PlayheadInteractiveSliceLayout
-    ) -> CGRect {
-        CGRect(
-            x: playheadX - CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize) / 2,
-            y: layout.ovalHandleCenterY - layout.ovalHandleTouchHeight / 2,
-            width: CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
-            height: layout.ovalHandleTouchHeight
-        )
-    }
-
-    /// Regular (iPad-tier) timeline: the ✕'s 26pt hit region at the rail top
-    /// and the handle's touch rect are vertically disjoint, so the ✕ tap never
-    /// needed the handle's permission and the carve is provably inert for the
-    /// slice grip. Matches device session B626744A (rail 514.67/525.67, clip
-    /// rail ≈ 76pt tall).
-    @Test func regularLayoutSeamExclusionStaysClearOfHandleTouchRect() {
-        var settings = EditorInterfaceSettings()
-        settings.playbackWidgetPosition = .bottomOfTouchpad
-        let waveformFrame = CGRect(x: 0, y: 100, width: 900, height: 110)
-        let segmentsFrame = CGRect(x: 0, y: waveformFrame.maxY + 8, width: 900, height: 140)
-        let layout = PlayheadInteractiveSliceLayout.resolve(
-            waveformWidgetFrame: waveformFrame,
-            subtitleSegmentsWidgetFrame: segmentsFrame,
-            editorInterfaceSettings: settings
-        )
-        let playheadX: CGFloat = 450
-        let handle = handleRect(playheadX: playheadX, layout: layout)
-        let exclusion = NLEClipCutBoundaryMergeDisplayPolicy.deleteControlExclusionRect(
-            seamCenterX: playheadX,
-            clipRailTopY: layout.clipTopY
-        )
-
-        // Requirement 1: the ✕ region lies fully outside the handle rect.
-        #expect(!handle.intersects(exclusion))
-
-        // Requirement 2: the carve (clipped to the handle rect) removes
-        // nothing — the resting grip grab point stays owned by the handle.
-        let shape = PlayheadHandleTouchShape(
-            holes: [exclusion.offsetBy(dx: -handle.minX, dy: -handle.minY)]
-        )
-        let local = CGRect(origin: .zero, size: handle.size)
-        let path = shape.path(in: local)
-        #expect(
-            path.contains(
-                CGPoint(x: local.midX, y: layout.gripRestingCenterY - handle.minY)
-            )
-        )
-    }
-
-    /// Compact (short waveform panel) timeline: here the handle's top fringe
-    /// genuinely covers the ✕ region, and the carve must free exactly that
-    /// intersection — the ✕ tap falls through — while the resting grip and an
-    /// off-seam start inside the same fringe stay with the handle.
-    @Test func compactLayoutCarveFreesSeamTapAndKeepsGripGrabbable() {
-        var settings = EditorInterfaceSettings()
-        settings.playbackWidgetPosition = .bottomOfTouchpad
-        let waveformFrame = CGRect(x: 0, y: 100, width: 400, height: 72)
-        let segmentsFrame = CGRect(x: 0, y: waveformFrame.maxY + 8, width: 400, height: 120)
-        let layout = PlayheadInteractiveSliceLayout.resolve(
-            waveformWidgetFrame: waveformFrame,
-            subtitleSegmentsWidgetFrame: segmentsFrame,
-            editorInterfaceSettings: settings
-        )
-        let playheadX: CGFloat = 200
-        let handle = handleRect(playheadX: playheadX, layout: layout)
-        let exclusion = NLEClipCutBoundaryMergeDisplayPolicy.deleteControlExclusionRect(
-            seamCenterX: playheadX,
-            clipRailTopY: layout.clipTopY
-        )
-        let overlap = handle.intersection(exclusion)
-
-        // The conflict actually exists in this layout tier.
-        #expect(!overlap.isNull && !overlap.isEmpty)
-
-        let shape = PlayheadHandleTouchShape(
-            holes: [exclusion.offsetBy(dx: -handle.minX, dy: -handle.minY)]
-        )
-        let local = CGRect(origin: .zero, size: handle.size)
-        let path = shape.path(in: local)
-
-        // Requirement 1: a tap starting inside the covered ✕ region falls
-        // through to the ✕ button.
-        #expect(
-            !path.contains(
-                CGPoint(x: overlap.midX - handle.minX, y: overlap.midY - handle.minY)
-            )
-        )
-        // Requirement 2: the resting grip grab point stays with the handle.
-        #expect(
-            path.contains(
-                CGPoint(x: local.midX, y: layout.gripRestingCenterY - handle.minY)
-            )
-        )
-        // Requirement 3: an off-seam start at the same height (outside the
-        // 26pt ✕ column) still belongs to the handle — scrub/slice unchanged.
-        #expect(
-            path.contains(
-                CGPoint(x: local.midX - 18, y: overlap.midY - handle.minY)
-            )
-        )
-    }
 }

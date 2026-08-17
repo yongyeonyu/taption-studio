@@ -114,9 +114,9 @@ A net-new feature is not ready to merge until:
   coordinator's expected revision is preserved while the transient permutation
   is projected back to the source clip order, then the mode is cancelled. A
   replaced document likewise never receives the old snapshot.
-- `NLEClipStripView.swift` may enter the mode from a clip-body hold, and the
-  lower-left control in `TrackpadSpecialTouchAreaView.swift` may enter it from
-  the touch widget. Thumbnail drag/drop is owned entirely by the touch-widget
+- `NLEClipStripView.swift` limits clip-body input to selection and seek. Only
+  the lower-left control in the last `TrackpadSpecialTouchAreaView.swift` row
+  may enter reorder mode. Thumbnail drag/drop is owned entirely by the touch-widget
   overlay in `VideoTimelinePanels.swift`; all other touch-widget input is
   suppressed while the mode is active. The absolute landscape-editing frame
   uses the same overlay and suppression contract through
@@ -133,7 +133,7 @@ A net-new feature is not ready to merge until:
 - Focused proof starts with package permutation tests, coordinator lifecycle
   tests, one-transaction ContentViewModel tests, touch-widget suppression and
   layout tests, input-callback visibility tests, then physical portrait and
-  landscape long-press, drag, cancel, confirm and save/reopen verification.
+  landscape special-button entry, drag, cancel, confirm and save/reopen verification.
 
 ## Clip transition boundary
 
@@ -141,10 +141,19 @@ A net-new feature is not ready to merge until:
   pair, exact frame duration, dissolve/audio mode, adjacent-transition budget,
   overlap projection and deterministic frame rounding. It is UI-free and does
   not mutate a project.
-- `UI/Release/Features/ClipTransition/` owns one transient editor session and
-  its `begin -> preview -> apply/cancel` lifecycle. Draft duration, effect,
-  audio choice and preview-loop range are published synchronously, while the
-  document, Undo and save state change once on Apply.
+- `UI/Release/Features/ClipTransition/` owns one transient popup session and its
+  `begin -> preview -> apply/cancel` lifecycle. Draft duration, effect and
+  audio choice publish synchronously at the edit point while playback remains
+  paused and the preview-loop range remains empty. The document, Undo and save
+  state change once on Apply.
+- `EditorCanvasView.swift` owns mutually exclusive clip/transition selection.
+  `NLEClipStripView.swift` and `WaveformPanelView.swift` project an accepted
+  overlap as an independent dissolve segment, expose both duration handles and
+  keep the 0.1-second snapped resize draft transient. `ContentViewModel+NLEClipTransition.swift`
+  rebuilds paused preview composition during the drag and commits document,
+  Undo and save state once on release. The special touch-widget button opens
+  the popup for the selected pair; a boundary or segment tap only selects and
+  seeks.
 - `NLEMultisourceCompositionBuilder.swift` owns the alternating A/B video-track
   plan, linear opacity ramps and optional equal-power audio mix used by both
   playback and export. Preview and export must consume the same immutable build

@@ -1,5 +1,7 @@
 import Foundation
 import SwiftUI
+import struct TaptionCoreEngine.NLEClipTransition
+import struct TaptionCoreEngine.NLEClipTransitionPair
 import Testing
 @testable import Taption
 
@@ -502,9 +504,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 2, clipCount: 3, offset: 1) == nil)
     }
 
-    @Test func clipStripSourceKeepsTrimHandlesAndRoutesBodyHoldOnlyToReorderModal() throws {
+    @Test func clipStripBodyOnlySelectsAndSeeksWhileReorderStaysOnTheSpecialButton() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let specialSource = try sourceText(
+            "Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"
+        )
 
         // The UIKit scrub overlay yields the selected edge column. The handle
         // then owns one high-priority SwiftUI drag and its accessibility node.
@@ -519,22 +524,25 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("clipMoveDragGesture("))
         #expect(!source.contains("onMoveClip:"))
         #expect(!source.contains("onMovePreviewChanged"))
-        #expect(source.contains("LongPressGesture(minimumDuration: 0.35, maximumDistance: 12)"))
-        #expect(source.contains(".exclusively(before: SpatialTapGesture())"))
-        #expect(source.contains("onBeginClipReorderMode(block.id)"))
         let bodyGestureSource = try sourceSlice(
             in: source,
             from: "private func clipBodyGesture(",
             to: "private func handleClipBodyTap("
         )
-        #expect(!bodyGestureSource.contains("onSelectClip("))
-        let waveformReorderEntrySource = try sourceSlice(
-            in: waveformSource,
-            from: "onBeginClipReorderMode: { clipID in",
-            to: "onAdjustClip: { edge, direction, frameDelta in"
+        #expect(bodyGestureSource.contains("SpatialTapGesture()"))
+        #expect(!bodyGestureSource.contains("LongPressGesture"))
+        #expect(!bodyGestureSource.contains("onBeginClipReorderMode"))
+        let bodyTapSource = try sourceSlice(
+            in: source,
+            from: "private func handleClipBodyTap(",
+            to: "nonisolated static func interactionWidth("
         )
-        #expect(waveformReorderEntrySource.contains("onBeginNLEClipReorderMode(clipID)"))
-        #expect(!waveformReorderEntrySource.contains("onClipSliceEditTargetActivated()"))
+        #expect(bodyTapSource.contains("onSelectClip(block.id)"))
+        #expect(bodyTapSource.contains("NLEClipTapSeekPolicy.targetFrame("))
+        #expect(!source.contains("onBeginClipReorderMode"))
+        #expect(!waveformSource.contains("onBeginNLEClipReorderMode"))
+        #expect(specialSource.contains("button.trackpad.clip_reorder.begin"))
+        #expect(specialSource.contains("action: onBeginClipReorderMode"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains("x: leadingPlacement.touchTargetCenterX"))
         #expect(source.contains("x: trailingPlacement.touchTargetCenterX"))
@@ -766,30 +774,102 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("height: availableHeight"))
     }
 
-    @Test func sharedTransitionTapAndExteriorTrimHitRegionsDoNotOverlap() {
-        let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
-        let leftExteriorLocal = NLEClipTrimArrowHitTestingPolicy.hitRect(
-            in: bounds,
-            arrowVisualOffsetX: 11,
-            edge: .leading,
-            protectsSharedTransitionBoundary: true
+    @Test func transitionBoundaryKeepsA44PointTapTargetAndBottomAligned14PointVisual() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
+        #expect(NLEClipTransitionBoundaryHitTestingPolicy.hitRect(in: bounds) == bounds)
+        #expect(NLEClipTransitionBoundaryHitTestingPolicy.visualSize == 14)
+
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        #expect(source.contains(".frame(width: 14, height: 14)"))
+        #expect(source.contains(".frame(width: 44, height: 44)"))
+        #expect(
+            source.contains(
+                "y: Self.height - NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2"
+            )
         )
-        let rightExteriorLocal = NLEClipTrimArrowHitTestingPolicy.hitRect(
-            in: bounds,
-            arrowVisualOffsetX: -11,
-            edge: .trailing,
-            protectsSharedTransitionBoundary: true
+    }
+
+    @Test func transitionProjectionCreatesTheOverlappingClipAndSegmentGeometry() {
+        let blocks = [
+            NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: "left",
+                displayName: "left",
+                timelineStartFrame: 0,
+                timelineEndFrame: 60,
+                leadingFraction: 0,
+                widthFraction: 0.5,
+                isSelected: true
+            ),
+            NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: "right",
+                displayName: "right",
+                timelineStartFrame: 60,
+                timelineEndFrame: 120,
+                leadingFraction: 0.5,
+                widthFraction: 0.5,
+                isSelected: false
+            )
+        ]
+        let clips = [
+            makeNLESaveClip(
+                id: "left",
+                order: 0,
+                sourcePath: "/tmp/left.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right",
+                order: 1,
+                sourcePath: "/tmp/right.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        let pair = NLEClipTransitionPair(
+            leftClipID: "left",
+            rightClipID: "right"
         )
-        let transitionLocal = NLEClipTransitionBoundaryHitTestingPolicy.hitRect(
-            in: CGRect(x: 0, y: 0, width: 44, height: 44)
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: [
+                NLEClipTransition(
+                    leftClipID: "left",
+                    rightClipID: "right",
+                    durationFrames: 20
+                )
+            ]
+        )
+        let projected = NLEClipTransitionStripProjection.blocks(
+            blocks,
+            projection: projection,
+            selectedTransitionPair: pair
         )
 
-        // Translate each exterior 52pt target to a seam-centred coordinate.
-        let leftGlobal = leftExteriorLocal.offsetBy(dx: -52, dy: 0)
-        let rightGlobal = rightExteriorLocal
-        let transitionGlobal = transitionLocal.offsetBy(dx: -22, dy: 4)
-        #expect(leftGlobal.maxX < transitionGlobal.minX)
-        #expect(rightGlobal.minX > transitionGlobal.maxX)
+        #expect(projection.totalFrames == 100)
+        #expect(projection.overlaps.first?.durationFrames == 20)
+        #expect(projected.map(\.timelineStartFrame) == [0, 40])
+        #expect(projected.map(\.timelineEndFrame) == [60, 100])
+        #expect(projected.map(\.leadingFraction) == [0, 0.4])
+        #expect(projected.map(\.widthFraction) == [0.6, 0.6])
+        #expect(projected.allSatisfy { !$0.isSelected && !$0.deletableTrailingBoundary })
+    }
+
+    @Test func selectedTransitionSegmentOwnsBothDurationHandlesAndPointOneSecondSnap() throws {
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        #expect(source.contains("ForEach(visibleTransitionSegments)"))
+        #expect(source.contains("transitionResizeHandle(segment: segment, edge: .leading)"))
+        #expect(source.contains("transitionResizeHandle(segment: segment, edge: .trailing)"))
+        #expect(source.contains("FrameClockSync.frame(for: 0.1, fps: timelineFPS)"))
+        #expect(source.contains("durationFrames > transitionMinimumDurationFrames"))
+        #expect(source.contains("finished || durationFrames != session.currentDurationFrames"))
+        #expect(source.contains("onResizeClipTransition(session.pair, durationFrames, finished)"))
     }
 
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {
@@ -940,8 +1020,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth"))
         #expect(waveformSource.contains("dash: TimelineDestinationGuideVisual.dash"))
         #expect(!waveformSource.contains("lineWidth: 2.2"))
-        #expect(waveformSource.contains("onBeginClipReorderMode: { clipID in"))
-        #expect(waveformSource.contains("onBeginNLEClipReorderMode(clipID)"))
+        #expect(waveformSource.contains("onSelectClipTransition: onSelectNLEClipTransition"))
+        #expect(waveformSource.contains("onResizeClipTransition: onResizeNLEClipTransition"))
+        #expect(!waveformSource.contains("onBeginNLEClipReorderMode"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))
         #expect(!timelineSource.contains("nleClipStrip(viewportWidth: timelineContentWidth)"))
         #expect(waveformSource.contains("onCloseSelectedNLEClipPreviousGap"))
@@ -2126,7 +2207,10 @@ struct NLEClipStripTimelineLayoutTests {
             to: "onOpenFiles: { model.presentFilePicker() }"
         )
 
-        #expect(editorCanvasSource.contains("let timelineSnapshot = model.timelineDerivedState()"))
+        #expect(editorCanvasSource.contains(
+            "let timelineSnapshot = model.nleClipTransitionResizePreviewTimelineCache"
+        ))
+        #expect(editorCanvasSource.contains("?? model.timelineDerivedState()"))
         #expect(editorCanvasSource.contains("let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)"))
         #expect(editorCanvasSource.contains("let activeSubtitleText = model.activeSubtitleText("))
         #expect(editorCanvasSource.contains("let activeSubtitleSegment = model.activeSubtitleSegment("))

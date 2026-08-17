@@ -44,6 +44,7 @@ struct PadBottomMenuBarView: View {
     let onJumpForward: () -> Void
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
+    var isSliceMergeAction = false
     var onToggleSliceTarget: (() -> Void)? = nil
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
@@ -224,6 +225,7 @@ struct PadBottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
+                    isSliceMergeAction: isSliceMergeAction,
                     onToggleSliceTarget: onToggleSliceTarget,
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,

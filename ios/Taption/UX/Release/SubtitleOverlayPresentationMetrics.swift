@@ -21,16 +21,9 @@ enum SubtitleOverlayPresentationMetrics {
         guard let containerHeight else {
             return widthScale(for: containerWidth)
         }
-        guard containerWidth.isFinite,
-              containerWidth > 0,
-              containerHeight.isFinite,
-              containerHeight > 0 else {
-            return 1
-        }
-        // Export style values are authored against a 720 px short edge. This
-        // keeps 16:9, 9:16 and 1:1 outputs identical at the same short-edge
-        // resolution instead of scaling by aspect ratio or pixel area.
-        return min(containerWidth, containerHeight) / baselineHeight
+        let widthScale = widthScale(for: containerWidth)
+        let heightScale = heightScale(for: containerHeight)
+        return max(0.24, sqrt(widthScale * heightScale))
     }
 
     nonisolated static func aspectFitRect(
@@ -114,10 +107,10 @@ enum SubtitleOverlayPresentationMetrics {
         containerWidth: CGFloat,
         containerHeight: CGFloat
     ) -> CGFloat {
-        CGFloat(baseOffset) * presentationScale(
-            containerWidth: containerWidth,
-            containerHeight: containerHeight
-        )
+        guard containerHeight.isFinite, containerHeight > 0 else {
+            return CGFloat(baseOffset)
+        }
+        return CGFloat(baseOffset) * (containerHeight / baselineHeight)
     }
 
     nonisolated static func backgroundMargin(

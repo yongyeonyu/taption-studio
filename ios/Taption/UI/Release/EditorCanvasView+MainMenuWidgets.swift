@@ -166,6 +166,7 @@ extension EditorCanvasView {
             },
             onSlice: performPlayheadSlice,
             isSliceEnabled: playheadSliceEnabled,
+            isSliceMergeAction: playheadExactClipMergeFrame != nil,
             onToggleSliceTarget: {
                 let nextAction = editorInterfaceSettings.playheadSliceAction.toggled
                 if let onTogglePlayheadSliceAction {

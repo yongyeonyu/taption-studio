@@ -260,6 +260,8 @@ struct TrackpadSpecialTouchAreaView: View {
     var isClipReorderModeActive = false
     var canBeginClipReorderMode = false
     var onBeginClipReorderMode: () -> Void = {}
+    var canEditSelectedClipTransition = false
+    var onEditSelectedClipTransition: () -> Void = {}
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
@@ -367,16 +369,16 @@ struct TrackpadSpecialTouchAreaView: View {
                 diagnosticsAction: "clip_reorder_begin",
                 action: onBeginClipReorderMode
             )
-            Rectangle()
-                .fill(specialBackgroundFill)
-                .overlay(
-                    Rectangle()
-                        .stroke(
-                            editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
-                            lineWidth: 0.5
-                        )
-                )
-                .accessibilityHidden(true)
+            clipReorderControlButton(
+                systemName: "rectangle.split.2x1",
+                enabled: isEnabled
+                    && canEditSelectedClipTransition
+                    && !isClipReorderModeActive,
+                accessibilityID: "button.trackpad.clip_transition.edit",
+                accessibilityLabel: AppUIStrings.clipTransitionSpecialButtonTitle,
+                diagnosticsAction: "clip_transition_edit",
+                action: onEditSelectedClipTransition
+            )
         }
         .frame(height: rowHeight)
     }

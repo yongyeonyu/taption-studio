@@ -84,6 +84,7 @@ struct TimelinePresentationContextEquatableTests {
             speechRanges: [],
             cutBoundaryCandidates: .empty,
             nleTimelineClips: [],
+            selectedNLEClipTransitionPair: nil,
             trackpadSegmentBoundaryIndex: .init(
                 subtitleFrames: [],
                 clipFrames: []

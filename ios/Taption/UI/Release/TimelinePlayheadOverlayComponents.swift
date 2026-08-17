@@ -374,28 +374,6 @@ func resolvePlayheadSliceTargets(
         .targets(playheadFrame: playheadFrame)
 }
 
-nonisolated enum NLEClipCutBoundaryPriorityVisualPolicy {
-    /// The clip strip already paints the canonical ✕ at the seam. The
-    /// playhead overlay may duplicate that paint only while both frame truths
-    /// are identical; keeping the duplicate alive throughout the wider touch
-    /// exclusion radius makes it look as if the ✕ follows the playhead while
-    /// a slow scrub crosses the seam.
-    static func showsPriorityCopy(
-        seamFrame: Int,
-        playheadFrame: Int
-    ) -> Bool {
-        seamFrame == playheadFrame
-    }
-}
-
-private struct CutBoundaryDeletePriorityTarget: Identifiable {
-    let seamFrame: Int
-    let center: CGPoint
-    let exclusionRect: CGRect
-
-    var id: Int { seamFrame }
-}
-
 struct TimelinePlayheadOverlayView: View {
     let playheadBridge: TimelinePlayheadBridge
     let waveformWidgetFrame: CGRect
@@ -702,16 +680,6 @@ struct TimelinePlayheadOverlayView: View {
                 )
             )
         )
-        let priorityBoundaryTargets = cutBoundaryDeletePriorityTargets(
-            playheadX: positionBridge.xPosition,
-            layout: layout
-        )
-        let priorityBoundaryVisualTargets = priorityBoundaryTargets.filter {
-            NLEClipCutBoundaryPriorityVisualPolicy.showsPriorityCopy(
-                seamFrame: $0.seamFrame,
-                playheadFrame: positionFrame
-            )
-        }
         ZStack(alignment: .topLeading) {
             PlayheadInteractiveSliceOverlay(
                 xPosition: positionBridge.xPosition,
@@ -772,85 +740,9 @@ struct TimelinePlayheadOverlayView: View {
                 },
                 onSliceDragOffsetChanged: onSliceDragOffsetChanged,
                 onKnobLongPress: onPlayheadKnobLongPress,
-                touchExclusionRects: priorityBoundaryTargets.map(\.exclusionRect)
+                touchExclusionRects: []
             )
-
-            // The regular clip-rail ✕ remains the source of truth everywhere
-            // else. Only the seam exactly under the fixed playhead gets this
-            // visual copy above it, so the ✕ stays VISIBLE over the handle
-            // without appearing to follow the playhead through a slow scrub.
-            // Nearby seams still contribute touch-exclusion rects above; that
-            // preserves tap routing without duplicating their paint.
-            //
-            // Build 664: this copy is paint only. The touch itself falls
-            // through the handle's exclusion hole to the clip rail, which owns
-            // the whole gesture and splits tap (merge) from drag (timeline).
-            // A copy that captured touches here could only ever swallow the
-            // drag — it has no timeline gesture of its own to continue into.
-            ForEach(priorityBoundaryVisualTargets) { target in
-                NLEClipCutBoundaryDeleteControl(
-                    seamFrame: target.seamFrame,
-                    action: requestNLEClipBoundaryDelete
-                )
-                .position(target.center)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .zIndex(100)
-            }
         }
-    }
-
-    /// Owner (07-25, "경계 사이 X를 눌러 합치기가 ... 플레이헤드가 있으면 안
-    /// 눌린다"): rects (overlay space) around the clip strip's seam ✕ merge
-    /// controls that sit close enough to the playhead for the handle's touch
-    /// rectangle to cover them. They are carved out of the handle's content
-    /// shape so the tap falls through to the ✕ button; the scrub/slice
-    /// gesture everywhere else is untouched. Only merge-eligible seams
-    /// (exact same-source continuation) qualify — mirroring where the ✕
-    /// actually renders.
-    private func cutBoundaryDeletePriorityTargets(
-        playheadX: CGFloat,
-        layout: PlayheadInteractiveSliceLayout
-    ) -> [CutBoundaryDeletePriorityTarget] {
-        guard !nleTimelineClips.isEmpty else { return [] }
-        let handleHalfWidth = CGFloat(
-            PlayheadVisualState.subtitleTrackHandleTouchTargetSize
-        ) / 2
-        let reach = handleHalfWidth
-            + NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize
-        return resolvedClipIndex
-            .mergeEligibleSeamFrames()
-            .compactMap { seamFrame in
-                // Build 663: the seam a cut JUST created sits exactly under the
-                // fixed-center playhead. Mounting its ✕ copy there (and carving
-                // the handle's touch shape for it) made the next grab undo the
-                // cut, so the just-created seam gets neither the priority copy
-                // nor the exclusion hole until its grace window expires. The
-                // clip strip's own ✕ still paints below (disarmed look).
-                guard NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed(
-                    seamFrame: seamFrame
-                ) else { return nil }
-                let seamX = waveformWidgetFrame.minX
-                    + playheadScrubLayout.viewportX(
-                        frame: seamFrame,
-                        totalFrames: timelineTotalFrames
-                    )
-                guard abs(seamX - playheadX) <= reach else { return nil }
-                return CutBoundaryDeletePriorityTarget(
-                    seamFrame: seamFrame,
-                    center: CGPoint(
-                        x: seamX,
-                        y: layout.clipTopY
-                            + NLEClipCutBoundaryMergeDisplayPolicy
-                                .deleteControlCenterYOffset
-                    ),
-                    exclusionRect: NLEClipCutBoundaryMergeDisplayPolicy
-                        .deleteControlExclusionRect(
-                            seamCenterX: seamX,
-                            clipRailTopY: layout.clipTopY
-                        )
-                )
-            }
     }
 
     /// Anchor for the "초록콩" (green bean): the actionable target of the

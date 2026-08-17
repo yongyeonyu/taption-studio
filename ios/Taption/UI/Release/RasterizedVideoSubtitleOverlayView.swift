@@ -19,30 +19,26 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
         sourceVideoSize: CGSize,
-        previewCanvasSize: CGSize? = nil,
+        minimumRasterSize: CGSize? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) throws -> VideoPlayerSubtitleRasterizedFrame {
-        let renderSize = previewCanvasSize ?? sourceVideoSize
+        let renderSize = resolvedRenderSize(
+            sourceVideoSize: sourceVideoSize,
+            minimumRasterSize: minimumRasterSize
+        )
         let sourceWidth = renderSize.width.isFinite && renderSize.width > 0
             ? Int(renderSize.width.rounded())
             : 1280
         let sourceHeight = renderSize.height.isFinite && renderSize.height > 0
             ? Int(renderSize.height.rounded())
             : 720
-        let plan = if previewCanvasSize != nil {
-            SubtitleOverlayLayoutPlan.fixedPointPreview(
-                settings: settings,
-                canvasSize: CGSize(width: sourceWidth, height: sourceHeight)
-            )
-        } else {
-            SubtitleOverlayLayoutPlan.make(
-                settings: settings,
-                renderWidth: sourceWidth,
-                sourceVideoWidth: sourceWidth,
-                sourceVideoHeight: sourceHeight
-            )
-        }
+        let plan = SubtitleOverlayLayoutPlan.make(
+            settings: settings,
+            renderWidth: sourceWidth,
+            sourceVideoWidth: sourceWidth,
+            sourceVideoHeight: sourceHeight
+        )
         let cue: SubtitleVideoExportRenderedCue
         if let segment {
             cue = SubtitleVideoExportRenderer.renderedCue(
@@ -65,13 +61,46 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
             width: plan.renderWidth,
             height: plan.renderHeight,
             settings: settings,
-            referenceHeight: CGFloat(plan.referenceVideoHeight),
-            usesFixedPointMetrics: previewCanvasSize != nil
+            referenceHeight: CGFloat(plan.referenceVideoHeight)
         )
         return VideoPlayerSubtitleRasterizedFrame(
             image: overlayFrame.image,
             plan: plan,
             avatarRegions: overlayFrame.avatarRegions
+        )
+    }
+
+    /// Keeps the authored source/project canvas as the only layout reference
+    /// while allowing a uniformly scaled higher-resolution raster for Retina
+    /// presentation. The aspect ratio never follows the preview viewport, so
+    /// changing the project crop cannot rewrap or reposition subtitle content.
+    nonisolated static func resolvedRenderSize(
+        sourceVideoSize: CGSize,
+        minimumRasterSize: CGSize?
+    ) -> CGSize {
+        let sourceWidth = sourceVideoSize.width.isFinite && sourceVideoSize.width > 0
+            ? sourceVideoSize.width
+            : 1280
+        let sourceHeight = sourceVideoSize.height.isFinite && sourceVideoSize.height > 0
+            ? sourceVideoSize.height
+            : 720
+        guard let minimumRasterSize,
+              minimumRasterSize.width.isFinite,
+              minimumRasterSize.height.isFinite,
+              minimumRasterSize.width > 0,
+              minimumRasterSize.height > 0 else {
+            return CGSize(width: sourceWidth, height: sourceHeight)
+        }
+        let scale = max(
+            1,
+            max(
+                minimumRasterSize.width / sourceWidth,
+                minimumRasterSize.height / sourceHeight
+            )
+        )
+        return CGSize(
+            width: ceil(sourceWidth * scale),
+            height: ceil(sourceHeight * scale)
         )
     }
 
@@ -167,6 +196,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
     ) -> Void = { _, _, _, _ in }
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.displayScale) private var displayScale
 
     /// Owner C-2 (remaining): the video preview DOES own a static/dynamic
     /// split — this rasterized cue bitmap is its static surface. One process
@@ -205,7 +235,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
         segment: SubtitleSegment?,
         settings: SubtitleStyleSettings,
         sourceVideoSize: CGSize,
-        previewCanvasSize: CGSize? = nil,
+        minimumRasterSize: CGSize? = nil,
         projectFrame: Int = 0,
         fps: Double = 30
     ) -> String {
@@ -217,13 +247,15 @@ struct RasterizedVideoSubtitleOverlayView: View {
                 fps: fps
             ).renderSignature
         } ?? text
-        let renderSize = previewCanvasSize ?? sourceVideoSize
+        let renderSize = VideoPlayerSubtitleOverlayRasterizer.resolvedRenderSize(
+            sourceVideoSize: sourceVideoSize,
+            minimumRasterSize: minimumRasterSize
+        )
         return [
             text,
             cueSignature,
             String(reflecting: settings),
-            "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))",
-            previewCanvasSize == nil ? "export_metrics" : "fixed_point_metrics"
+            "\(Int(renderSize.width.rounded()))x\(Int(renderSize.height.rounded()))"
         ].joined(separator: "|")
     }
 
@@ -233,7 +265,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
             segment: segment,
             settings: settings,
             sourceVideoSize: sourceVideoSize,
-            previewCanvasSize: videoContentRect.size,
+            minimumRasterSize: minimumRasterSize,
             projectFrame: projectFrame,
             fps: fps
         )
@@ -244,8 +276,15 @@ struct RasterizedVideoSubtitleOverlayView: View {
             text,
             String(reflecting: segment),
             String(reflecting: settings),
-            "\(Int(videoContentRect.width.rounded()))x\(Int(videoContentRect.height.rounded()))"
+            "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
         ].joined(separator: "|")
+    }
+
+    private var minimumRasterSize: CGSize {
+        CGSize(
+            width: max(0, videoContentRect.width * displayScale),
+            height: max(0, videoContentRect.height * displayScale)
+        )
     }
 
     var body: some View {
@@ -361,7 +400,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     segment: segment,
                     settings: settings,
                     sourceVideoSize: sourceVideoSize,
-                    previewCanvasSize: videoContentRect.size,
+                    minimumRasterSize: minimumRasterSize,
                     projectFrame: projectFrame,
                     fps: fps
                 )

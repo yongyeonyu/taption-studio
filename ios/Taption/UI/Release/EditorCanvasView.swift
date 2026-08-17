@@ -195,6 +195,8 @@ struct EditorCanvasView: View {
     var clipReorderModePresentation: ClipReorderModePresentation = .idle
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
+    var onDeleteNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
+    var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
     var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
     var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
@@ -412,6 +414,7 @@ struct EditorCanvasView: View {
     @State var pendingSubtitleSelectionAction: SubtitleSegmentSelectionActionState?
     @State var pendingPlayheadSliceAction: PlayheadSliceActionState?
     @State var pendingNLEClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
+    @State var selectedNLEClipTransitionPair: NLEClipTransitionPair?
     @State var activeSubtitleSelectionMove: SubtitleSegmentSelectionActionState?
     @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
     @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?

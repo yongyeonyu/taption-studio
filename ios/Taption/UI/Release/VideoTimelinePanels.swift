@@ -889,7 +889,11 @@ struct SubtitleSegmentsPanelView: View {
                         context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
                     onBeginClipReorderMode: {
                         callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-                    }
+                    },
+                    canEditSelectedClipTransition:
+                        context.selectedNLEClipTransitionPair != nil,
+                    onEditSelectedClipTransition:
+                        callbacks.onEditSelectedNLEClipTransition
                 )
             }
             .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialAreaHeight)
@@ -1147,7 +1151,11 @@ struct SubtitleSegmentsPanelView: View {
                 context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
             onBeginClipReorderMode: {
                 callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-            }
+            },
+            canEditSelectedClipTransition:
+                context.selectedNLEClipTransitionPair != nil,
+            onEditSelectedClipTransition:
+                callbacks.onEditSelectedNLEClipTransition
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 

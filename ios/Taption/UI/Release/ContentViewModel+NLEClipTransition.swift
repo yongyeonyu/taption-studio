@@ -45,7 +45,7 @@ extension ContentViewModel {
                 (existing?.durationFrames ?? defaultFrames)
                     > mutation.maximumDurationFrames
         )
-        publishNLEClipTransitionDraftPreview(restartsLoop: true)
+        publishNLEClipTransitionDraftPreview()
         Task { [weak self] in
             await self?.resolveNLEClipTransitionAudioAvailability(pair: pair)
         }
@@ -59,7 +59,7 @@ extension ContentViewModel {
         }
         presentation.preservesImportedExactDurationUntilEdited = false
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview(restartsLoop: false)
+        publishNLEClipTransitionDraftPreview()
     }
 
     func setNLEClipTransitionDuration(seconds requestedSeconds: Double) {
@@ -86,7 +86,7 @@ extension ContentViewModel {
             requestedFrames > presentation.maximumDurationFrames
         presentation.preservesImportedExactDurationUntilEdited = false
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview(restartsLoop: false)
+        publishNLEClipTransitionDraftPreview()
     }
 
     func setNLEClipTransitionAudioEnabled(_ enabled: Bool) {
@@ -95,7 +95,7 @@ extension ContentViewModel {
             ? .equalPower
             : .none
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview(restartsLoop: false)
+        publishNLEClipTransitionDraftPreview()
     }
 
     func cancelNLEClipTransitionEdit() {
@@ -189,6 +189,177 @@ extension ContentViewModel {
         scheduleAutosaveBackupIfNeeded()
     }
 
+    func removeNLEClipTransition(pair: NLEClipTransitionPair) {
+        guard nleClipTransitions.contains(where: { $0.pair == pair }) else {
+            return
+        }
+        let beforeTimeline = currentNLETimelineEditSnapshot()
+        let beforeSubtitles = subtitles
+        let beforeProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: beforeTimeline.nleClipTransitions
+        )
+        let mutation = NLEClipTransitionEngineAdapter.mutation(
+            requested: nil,
+            pair: pair,
+            transitions: beforeTimeline.nleClipTransitions,
+            clips: nleTimelineClips
+        )
+        let afterProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: mutation.transitions
+        )
+        let updatedSubtitles = NLEClipTransitionSubtitleRemapping.remap(
+            beforeSubtitles,
+            pair: pair,
+            before: beforeProjection,
+            after: afterProjection,
+            fps: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        )
+        let stopFrame = beforeProjection.overlaps.first(where: {
+            $0.transition.pair == pair
+        })?.editPointFrame ?? videoState.currentFrame
+
+        nleClipTransitions = mutation.transitions
+        if subtitles != updatedSubtitles {
+            pendingSubtitleTimelineEditScript = .unsupported
+            subtitles = updatedSubtitles
+        }
+        registerNLETimelineEdit(
+            before: beforeTimeline,
+            beforeSubtitles: beforeSubtitles
+        )
+        refreshNLETimelineUnsavedChanges()
+        playbackController.pause()
+        setPlaybackActive(false)
+        refreshNLETimelinePresentation(
+            focusFrame: stopFrame,
+            sourceName: videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_transition_erase",
+            focusFrame: stopFrame,
+            preservesExistingSpeechRanges: true
+        )
+        scheduleAutosaveBackupIfNeeded()
+    }
+
+    func resizeNLEClipTransition(
+        pair: NLEClipTransitionPair,
+        durationFrames: Int,
+        finished: Bool
+    ) {
+        guard durationFrames > 0,
+              let original = nleClipTransitions.first(where: { $0.pair == pair })
+                ?? nleClipTransitionResizeSession?.beforeTimeline.nleClipTransitions
+                    .first(where: { $0.pair == pair }) else {
+            return
+        }
+        if nleClipTransitionResizeSession == nil
+            || nleClipTransitionResizePair != pair {
+            nleClipTransitionResizeSession = ClipTransitionEditSession(
+                beforeTimeline: currentNLETimelineEditSnapshot(),
+                beforeSubtitles: subtitles,
+                originalPlayheadFrame: videoState.currentFrame
+            )
+            nleClipTransitionResizePair = pair
+        }
+        guard let session = nleClipTransitionResizeSession else { return }
+        let mutation = NLEClipTransitionEngineAdapter.mutation(
+            requested: original.replacing(durationFrames: durationFrames),
+            pair: pair,
+            transitions: session.beforeTimeline.nleClipTransitions,
+            clips: nleTimelineClips
+        )
+        let beforeProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: session.beforeTimeline.nleClipTransitions
+        )
+        let afterProjection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: mutation.transitions
+        )
+        let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let previewSubtitles = NLEClipTransitionSubtitleRemapping.remap(
+            session.beforeSubtitles,
+            pair: pair,
+            before: beforeProjection,
+            after: afterProjection,
+            fps: normalizedFPS
+        )
+        let previewTotalFrames = max(1, afterProjection.totalFrames)
+        nleClipTransitionResizePreviewTimelineCache = Self.buildTimelineCache(
+            sourceSubtitles: previewSubtitles,
+            signature: TimelineCacheSignature(
+                sourceFingerprint: Self.timelineSourceFingerprint(
+                    for: previewSubtitles
+                ),
+                fpsMilliframe: Int((normalizedFPS * 1_000).rounded()),
+                totalFrames: previewTotalFrames
+            ),
+            normalizedFPS: normalizedFPS,
+            rawCanvasTotalFrames: previewTotalFrames,
+            quantizationCorrectionFPS: normalizedFPS
+        )
+        nleClipTransitionResizePreviewTransitions = mutation.transitions
+        nleClipTransitionPreviewTransitions = mutation.transitions
+        nleClipTransitionPreviewLoopRange = nil
+        let focusFrame = nleClipTransitionEditPointFrame(
+            pair: pair,
+            transitions: mutation.transitions
+        ) ?? session.originalPlayheadFrame
+        playbackController.pause()
+        setPlaybackActive(false)
+
+        guard finished else {
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: "clip_transition_resize_preview",
+                focusFrame: focusFrame,
+                preservesExistingSpeechRanges: true,
+                startsPlaybackWhenReady: false
+            )
+            return
+        }
+
+        defer {
+            nleClipTransitionResizePreviewTimelineCache = nil
+            nleClipTransitionResizePreviewTransitions = nil
+            nleClipTransitionPreviewTransitions = nil
+            nleClipTransitionResizeSession = nil
+            nleClipTransitionResizePair = nil
+        }
+        guard mutation.transitions != session.beforeTimeline.nleClipTransitions else {
+            return
+        }
+        nleClipTransitions = mutation.transitions
+        if subtitles != previewSubtitles {
+            pendingSubtitleTimelineEditScript = .unsupported
+            subtitles = previewSubtitles
+        }
+        registerNLETimelineEdit(
+            before: session.beforeTimeline,
+            beforeSubtitles: session.beforeSubtitles
+        )
+        refreshNLETimelineUnsavedChanges()
+        refreshNLETimelinePresentation(
+            focusFrame: focusFrame,
+            sourceName: videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_transition_resize_commit",
+            focusFrame: focusFrame,
+            preservesExistingSpeechRanges: true,
+            startsPlaybackWhenReady: false
+        )
+        scheduleAutosaveBackupIfNeeded()
+    }
+
     private func clearNLEClipTransitionEditSession() {
         nleClipTransitionPreviewTransitions = nil
         nleClipTransitionPreviewLoopRange = nil
@@ -196,7 +367,7 @@ extension ContentViewModel {
         nleClipTransitionEditSession = nil
     }
 
-    private func publishNLEClipTransitionDraftPreview(restartsLoop: Bool) {
+    private func publishNLEClipTransitionDraftPreview() {
         guard let presentation = nleClipTransitionEditPresentation,
               let session = nleClipTransitionEditSession else { return }
         let requested: NLEClipTransition? = presentation.effect == .dissolve
@@ -214,31 +385,18 @@ extension ContentViewModel {
             clips: nleTimelineClips
         )
         nleClipTransitionPreviewTransitions = mutation.transitions
+        nleClipTransitionPreviewLoopRange = nil
         let editPointFrame = nleClipTransitionEditPointFrame(
             pair: presentation.pair,
             transitions: mutation.transitions
         ) ?? session.originalPlayheadFrame
-        let halfSecondFrames = max(
-            1,
-            FrameClockSync.frame(for: 0.5, fps: presentation.timelineFPS)
-        )
-        let startFrame = max(0, editPointFrame - halfSecondFrames)
-        let endFrame = min(
-            max(startFrame + 1, NLEClipTransitionEngineAdapter.projection(
-                clips: nleTimelineClips,
-                transitions: mutation.transitions
-            ).totalFrames),
-            editPointFrame + halfSecondFrames
-        )
-        nleClipTransitionPreviewLoopRange = FrameClockSync.time(
-            for: startFrame,
-            fps: presentation.timelineFPS
-        )...FrameClockSync.time(for: endFrame, fps: presentation.timelineFPS)
+        playbackController.pause()
+        setPlaybackActive(false)
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_transition_preview",
-            focusFrame: restartsLoop ? startFrame : nil,
+            focusFrame: editPointFrame,
             preservesExistingSpeechRanges: true,
-            startsPlaybackWhenReady: restartsLoop
+            startsPlaybackWhenReady: false
         )
     }
 
@@ -273,7 +431,7 @@ extension ContentViewModel {
             presentation.audioMode = .none
         }
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview(restartsLoop: false)
+        publishNLEClipTransitionDraftPreview()
     }
 
     private func nleClipHasAudio(id: String) async -> Bool {

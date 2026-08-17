@@ -241,7 +241,7 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(source.components(separatedBy: ".disabled(!enabled)").count - 1 == 2)
     }
 
-    @Test func clipReorderControlsOccupyTheFourthTwoColumnRow() throws {
+    @Test func clipReorderAndTransitionEditOccupyTheLastTwoColumnRow() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -254,6 +254,8 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(source.contains("let rowCount = max(rows.count + 1, 1)"))
         #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
         #expect(source.contains("button.trackpad.clip_reorder.begin"))
+        #expect(source.contains("button.trackpad.clip_transition.edit"))
+        #expect(source.contains("systemName: \"rectangle.split.2x1\""))
         #expect(!source.contains("button.trackpad.clip_reorder.cancel"))
         #expect(!source.contains("button.trackpad.clip_reorder.confirm"))
         #expect(source.contains("&& !isClipReorderModeActive"))

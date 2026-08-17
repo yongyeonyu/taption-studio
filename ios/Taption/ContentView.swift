@@ -1035,7 +1035,8 @@ struct ContentView: View {
 
     @ViewBuilder
     private var editorCanvasView: some View {
-        let timelineSnapshot = model.timelineDerivedState()
+        let timelineSnapshot = model.nleClipTransitionResizePreviewTimelineCache
+            ?? model.timelineDerivedState()
         let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
         let activeSubtitleText = model.activeSubtitleText(
             using: timelineSnapshot,
@@ -1282,7 +1283,10 @@ struct ContentView: View {
                 model.deleteCutBoundary(atFrame: frame)
             },
             nleTimelineClips: model.nleTimelineClips,
-            nleClipTransitions: model.nleClipTransitions,
+            nleClipTransitions:
+                model.nleClipTransitionResizePreviewTransitions
+                ?? model.nleClipTransitionPreviewTransitions
+                ?? model.nleClipTransitions,
             clipReorderModePresentation: isClipReorderModeActive
                 ? clipReorderModeCoordinator.presentation
                 : .idle,
@@ -1306,6 +1310,16 @@ struct ContentView: View {
             },
             onEditNLEClipTransition: { pair in
                 model.beginNLEClipTransitionEdit(pair: pair)
+            },
+            onDeleteNLEClipTransition: { pair in
+                model.removeNLEClipTransition(pair: pair)
+            },
+            onResizeNLEClipTransition: { pair, durationFrames, finished in
+                model.resizeNLEClipTransition(
+                    pair: pair,
+                    durationFrames: durationFrames,
+                    finished: finished
+                )
             },
             onSelectNLEClipReorderThumbnail: { clipID in
                 _ = clipReorderModeCoordinator.select(clipID: clipID)

@@ -61,6 +61,7 @@ extension EditorCanvasView {
             },
             nleTimelineClips: nleTimelineClips,
             nleClipTransitions: nleClipTransitions,
+            selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
             timelineMarkers: timelineMarkers,
             onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
             onEditTimelineMarkerMemo: { marker in
@@ -101,9 +102,17 @@ extension EditorCanvasView {
             onCutBoundaryAdd: onCutBoundaryAdd,
             onCutBoundaryDelete: onCutBoundaryDelete,
             selectedNLEClipID: selectedNLEClipID,
-            onSelectNLEClip: onSelectNLEClip,
-            onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
-            onEditNLEClipTransition: onEditNLEClipTransition,
+            onSelectNLEClip: { clipID in
+                selectedNLEClipTransitionPair = nil
+                onSelectNLEClip(clipID)
+            },
+            onSelectNLEClipTransition: { pair, frame in
+                onClearNLEClipSelection()
+                selectedNLEClipTransitionPair = pair
+                activateClipSliceEditTarget(source: "nle_clip_transition")
+                scrubGlobalCanvasTimelineNavigation(toFrame: frame, finished: true)
+            },
+            onResizeNLEClipTransition: onResizeNLEClipTransition,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onClipTrimLivePreviewEvent: { event in
                 if case .began = event {
@@ -116,7 +125,6 @@ extension EditorCanvasView {
             },
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
-            onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },
             clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates
         )
         .overlay {

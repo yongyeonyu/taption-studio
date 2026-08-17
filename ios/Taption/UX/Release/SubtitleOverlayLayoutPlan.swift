@@ -89,58 +89,6 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         )
     }
 
-    /// Player preview geometry uses screen points as its raster coordinates.
-    /// Style metrics are evaluated against the canonical 1280x720 metric
-    /// container, so one authored style unit remains one visible point while
-    /// the actual preview width still controls wrapping and clipping.
-    nonisolated static func fixedPointPreview(
-        settings: SubtitleStyleSettings,
-        canvasSize: CGSize
-    ) -> SubtitleOverlayLayoutPlan {
-        let safeWidth = evenDimension(max(2, Int(canvasSize.width.rounded())))
-        let referenceHeight = evenDimension(
-            max(2, Int(canvasSize.height.rounded()))
-        )
-        let normalized = settings.normalized
-        let metricWidth: CGFloat = 1_280
-        let metricHeight: CGFloat = 720
-        let contentHeight = SubtitleOverlayPresentationMetrics.overlayRenderHeight(
-            settings: normalized,
-            containerWidth: metricWidth,
-            containerHeight: metricHeight
-        )
-        let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
-            containerWidth: metricWidth,
-            containerHeight: metricHeight
-        )
-        let borderSafety = SubtitleOverlayPresentationMetrics.borderWidth(
-            baseBorderWidth: normalized.borderWidth,
-            containerWidth: metricWidth,
-            containerHeight: metricHeight
-        )
-        let shadowSafety = max(
-            abs(SubtitleOverlayPresentationMetrics.shadowOffset(
-                baseOffset: normalized.shadowOffsetX,
-                containerWidth: metricWidth,
-                containerHeight: metricHeight
-            )),
-            abs(SubtitleOverlayPresentationMetrics.shadowOffset(
-                baseOffset: normalized.shadowOffsetY,
-                containerWidth: metricWidth,
-                containerHeight: metricHeight
-            ))
-        )
-        let stripHeight = evenDimension(max(
-            2,
-            contentHeight + Int(ceil(bottomInset + borderSafety + shadowSafety))
-        ))
-        return SubtitleOverlayLayoutPlan(
-            renderWidth: safeWidth,
-            referenceVideoHeight: referenceHeight,
-            renderHeight: min(referenceHeight, stripHeight)
-        )
-    }
-
     private nonisolated static func resolvedReferenceVideoHeight(
         renderWidth: Int,
         sourceVideoWidth: Int?,

@@ -2360,6 +2360,10 @@
 "Timeline Range" = "타임라인 범위";
 "videoTransportEraserMenuTitle" = "지우개";
 "Eraser" = "지우개";
+"clipTransitionSpecialButtonTitle" = "선택한 클립 전환 편집";
+"Edit selected clip transition" = "선택한 클립 전환 편집";
+"mergeClipsAtPlayheadTitle" = "플레이헤드에서 클립 합치기";
+"Merge clips at playhead" = "플레이헤드에서 클립 합치기";
 "waveformFallbackMessage" = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 "No audio waveform. Edit with ruler and subtitle segments." = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 

@@ -6,22 +6,29 @@ import Testing
 
 struct BottomMenuPresentationTests {
     @Test func bottomMenuCatalogUsesTemplateVectorsAndSemanticThemeTokens() throws {
-        #expect(
-            BottomMenuIconCatalog.descriptor(for: .exit, isSelected: false)
-                == .system("house")
-        )
-        #expect(
-            BottomMenuIconCatalog.descriptor(for: .exit, isSelected: true)
-                == .system("house.fill")
-        )
-        #expect(
-            BottomMenuIconCatalog.descriptor(for: .openProject, isSelected: false)
-                == .templateAsset("BottomMenuProjectTimeline")
-        )
-        #expect(
-            BottomMenuIconCatalog.descriptor(for: .stt, isSelected: false)
-                == .templateAsset("BottomMenuAutoCaption")
-        )
+        let expected: [(BottomMenuItemID, BottomMenuIconDescriptor)] = [
+            (.exit, .system("house")),
+            (.openFiles, .system("folder")),
+            (.openVideo, .system("photo")),
+            (.openProject, .system("rectangle.stack.badge.play")),
+            (.save, .system("externaldrive")),
+            (.voice, .system("person.wave.2")),
+            (.youTubeChapters, .system("flag")),
+            (.style, .system("textformat")),
+            (.stt, .templateAsset("BottomMenuAutoCaption")),
+            (.settings, .system("gearshape")),
+            (.help, .system("questionmark.circle"))
+        ]
+        for (itemID, descriptor) in expected {
+            #expect(
+                BottomMenuIconCatalog.descriptor(for: itemID, isSelected: false)
+                    == descriptor
+            )
+            #expect(
+                BottomMenuIconCatalog.descriptor(for: itemID, isSelected: true)
+                    == descriptor
+            )
+        }
 
         let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
         #expect(shared.contains(".renderingMode(.template)"))
@@ -30,7 +37,7 @@ struct BottomMenuPresentationTests {
         #expect(shared.contains("palette.bottomMenuIconDisabled"))
         #expect(shared.contains("palette.bottomMenuIconProgress"))
 
-        for asset in ["BottomMenuProjectTimeline", "BottomMenuAutoCaption"] {
+        for asset in ["BottomMenuAutoCaption"] {
             let contents = try Self.sourceText(
                 "Taption/Assets.xcassets/\(asset).imageset/Contents.json"
             )

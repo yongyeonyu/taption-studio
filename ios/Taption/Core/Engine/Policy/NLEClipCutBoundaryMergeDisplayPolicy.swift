@@ -1,11 +1,9 @@
 import Foundation
-import CoreGraphics
+import TaptionCoreEngine
 
-/// Owner (07-25): the cut-boundary ✕ (merge/heal-join) control must (a) be
-/// tappable even when the fixed-center playhead overlay sits on top of it and
-/// (b) appear ONLY at seams where the merge is a pure un-cut — the two clips
-/// come from the same source instance and the left clip's source range ends
-/// exactly where the right clip's begins, with no retime.
+/// Resolves seams where merging is a pure un-cut: both clips come from the
+/// same source instance and the left source range ends exactly where the right
+/// one begins, with no retime.
 ///
 /// This is display/hit policy only: it reads clip fields, never mutates them,
 /// and the actual merge commit keeps flowing through the existing join engine.
@@ -16,7 +14,7 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
     /// video (instance lineage or legacy `_cut_` derived id), identical fps
     /// (no retime), and `left.sourceEndFrame == right.sourceStartFrame` with
     /// the clips timeline-contiguous. Mirrors the planner's heal-join
-    /// requirements so a shown ✕ can always commit.
+    /// requirements so every exposed merge route can commit.
     static func isExactSourceContinuationSeam(
         left: AISSProjectMappedClip,
         right: AISSProjectMappedClip
@@ -27,7 +25,7 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
         // timeline was cut. The direct `a` -> `a_cut_n` prefix test did: cutting
         // `a` again renames the left piece's neighbour to a sibling
         // (`a_cut_150` next to `a_cut_300`), and the untouched seam between them
-        // silently lost its ✕. Comparing cut-lineage ROOTS is the same evidence
+        // silently lost eligibility. Comparing cut-lineage ROOTS is the same evidence
         // read order-independently.
         let sharesCutLineageRoot = cutLineageRoot(of: left.id)
             == cutLineageRoot(of: right.id)
@@ -78,13 +76,41 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
         Set(eligibleSeams(in: clips).map(\.leftClipID))
     }
 
-    /// Seam frames (a left clip's `timelineEndFrame`) where the ✕ merge
-    /// control is allowed. Frame-keyed variant for geometry only (the playhead
-    /// hit-exclusion rects); display gating uses `mergeEligibleSeamClipIDs`.
+    /// Seam frames used by the retained playhead-up and two-finger merge paths.
     static func mergeEligibleSeamFrames(
         in clips: [AISSProjectMappedClip]
     ) -> [Int] {
         eligibleSeams(in: clips).map(\.seamFrame)
+    }
+
+    /// Exact transport-button merge target. Unlike the retained two-finger and
+    /// playhead-up gestures, this route has zero tolerance and is suppressed at
+    /// a dissolve boundary.
+    static func exactMergeEligibleSeamFrame(
+        at playheadFrame: Int,
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition]
+    ) -> Int? {
+        let blockedPairs = Set(transitions.map(\.pair))
+        let videoClips = clips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        for (index, left) in videoClips.enumerated() {
+            guard left.timelineEndFrame == playheadFrame,
+                  let right = videoClips[(index + 1)...].first(where: {
+                      $0.timelineTrackID == left.timelineTrackID
+                  }),
+                  right.timelineStartFrame == playheadFrame,
+                  isExactSourceContinuationSeam(left: left, right: right) else {
+                continue
+            }
+            let pair = NLEClipTransitionPair(
+                leftClipID: left.id,
+                rightClipID: right.id
+            )
+            return blockedPairs.contains(pair) ? nil : playheadFrame
+        }
+        return nil
     }
 
     private static func eligibleSeams(
@@ -104,59 +130,4 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
         }
     }
 
-    /// The ✕ control's hit region in shared-overlay coordinates. The control
-    /// renders inside `NLEClipStripView` at the top of the clip rail
-    /// (strip-local y = 8, 15pt glyph); `clipRailTopY` is the overlay-space
-    /// rail top (`PlayheadInteractiveSliceLayout.clipTopY`).
-    static let deleteControlCenterYOffset: CGFloat = 8
-    static let deleteControlHitSize: CGFloat = 26
-
-    static func deleteControlExclusionRect(
-        seamCenterX: CGFloat,
-        clipRailTopY: CGFloat
-    ) -> CGRect {
-        CGRect(
-            x: seamCenterX - deleteControlHitSize / 2,
-            y: clipRailTopY + deleteControlCenterYOffset - deleteControlHitSize / 2,
-            width: deleteControlHitSize,
-            height: deleteControlHitSize
-        )
-    }
-
-    /// Build 664: which seam a CLIP-RAIL tap landed on.
-    ///
-    /// The ✕ glyph is paint only — a `UIControl` that accepted the touch owned
-    /// the whole gesture and could never hand a drag back to the timeline. The
-    /// clip rail underneath now owns the touch and asks this for the tap
-    /// verdict, so tap → merge and drag → timeline come from one arbiter.
-    ///
-    /// `localX`/`localY` are in the tapped clip button's local space (origin at
-    /// the rail's top-leading corner, width `visualWidth`, the rail's height).
-    /// Both boundaries are considered because the 26pt ✕ box straddles the
-    /// seam: its left half lies on the left clip, its right half on the right
-    /// clip. Returns `nil` for a clip-body tap, which keeps select/seek.
-    ///
-    /// Pure geometry: the post-cut grace gate stays with the arming store.
-    static func tappedSeamFrame(
-        localX: CGFloat,
-        localY: CGFloat,
-        visualWidth: CGFloat,
-        timelineStartFrame: Int,
-        timelineEndFrame: Int,
-        hasLeadingSeamControl: Bool,
-        hasTrailingSeamControl: Bool
-    ) -> Int? {
-        guard localX.isFinite, localY.isFinite, visualWidth.isFinite else {
-            return nil
-        }
-        let half = deleteControlHitSize / 2
-        guard abs(localY - deleteControlCenterYOffset) <= half else { return nil }
-        if hasTrailingSeamControl, abs(localX - visualWidth) <= half {
-            return timelineEndFrame
-        }
-        if hasLeadingSeamControl, localX >= -half, localX <= half {
-            return timelineStartFrame
-        }
-        return nil
-    }
 }

@@ -378,7 +378,11 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                 context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
             onBeginClipReorderMode: {
                 callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-            }
+            },
+            canEditSelectedClipTransition:
+                context.selectedNLEClipTransitionPair != nil,
+            onEditSelectedClipTransition:
+                callbacks.onEditSelectedNLEClipTransition
         )
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)

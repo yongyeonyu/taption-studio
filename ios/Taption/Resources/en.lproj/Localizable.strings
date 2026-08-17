@@ -2563,6 +2563,10 @@
 "Timeline Range" = "Timeline Range";
 "videoTransportEraserMenuTitle" = "Eraser";
 "Eraser" = "Eraser";
+"clipTransitionSpecialButtonTitle" = "Edit selected clip transition";
+"Edit selected clip transition" = "Edit selected clip transition";
+"mergeClipsAtPlayheadTitle" = "Merge clips at playhead";
+"Merge clips at playhead" = "Merge clips at playhead";
 "waveformFallbackMessage" = "No audio waveform. Edit with ruler and subtitle segments.";
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
 

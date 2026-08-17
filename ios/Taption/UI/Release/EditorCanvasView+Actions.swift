@@ -795,8 +795,11 @@ extension EditorCanvasView {
 
     /// Delete the same-source cut boundary at a clip-strip seam frame (owner 350).
     /// Shared by the clip-strip ✕ wiring; mirrors the playhead-drag join tolerance.
-    func deleteNLEClipCutBoundary(atSeamFrame frame: Int) {
-        let toleranceFrames = max(
+    func deleteNLEClipCutBoundary(
+        atSeamFrame frame: Int,
+        toleranceFrames: Int? = nil
+    ) {
+        let resolvedToleranceFrames = toleranceFrames ?? max(
             6,
             FrameTimeQuantizer.frame(
                 for: 0.75,
@@ -804,7 +807,11 @@ extension EditorCanvasView {
                 mode: .nearest
             )
         )
-        _ = onJoinNLEClipBoundaryNearPlayhead(frame, toleranceFrames, "clip_strip_seam")
+        _ = onJoinNLEClipBoundaryNearPlayhead(
+            frame,
+            resolvedToleranceFrames,
+            "clip_strip_seam"
+        )
     }
 
     private func logTrackpadTwoFingerSliceIgnored(

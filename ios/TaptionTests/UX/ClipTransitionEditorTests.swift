@@ -128,8 +128,118 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitionEditPresentation == nil)
     }
 
+    @Test func popupDraftPausesAtTheEditPointWithoutCreatingALoop() throws {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.setPlaybackActive(true)
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        #expect(!model.isPlaying)
+        #expect(model.nleClipTransitionPreviewLoopRange == nil)
+
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.setNLEClipTransitionDuration(seconds: 0.7)
+        #expect(!model.isPlaying)
+        #expect(model.nleClipTransitionPreviewLoopRange == nil)
+
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+NLEClipTransition.swift")
+        #expect(source.contains("playbackController.pause()"))
+        #expect(source.contains("startsPlaybackWhenReady: false"))
+        #expect(!source.contains("halfSecondFrames"))
+    }
+
+    @Test func resizePublishesADraftAndCommitsOneUndoableDurationChange() {
+        let existing = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            durationFrames: 15
+        )
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.nleClipTransitions = [existing]
+
+        model.resizeNLEClipTransition(
+            pair: pair,
+            durationFrames: 18,
+            finished: false
+        )
+        #expect(model.nleClipTransitions == [existing])
+        #expect(model.nleClipTransitionResizePreviewTimelineCache != nil)
+        #expect(model.nleClipTransitionResizePreviewTransitions?.first?.durationFrames == 18)
+
+        model.resizeNLEClipTransition(
+            pair: pair,
+            durationFrames: 18,
+            finished: true
+        )
+        #expect(model.nleClipTransitions.first?.durationFrames == 18)
+        #expect(model.nleClipTransitionResizePreviewTimelineCache == nil)
+        #expect(model.nleClipTransitionResizePreviewTransitions == nil)
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleClipTransitions == [existing])
+    }
+
+    @Test func clipEraserPrioritizesTheTransitionUnderThePlayhead() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PlayheadEditCommands.swift"
+        )
+        let eraseStart = try #require(source.range(of: "func performPlayheadEraseClip()"))
+        let eraseEnd = try #require(
+            source.range(
+                of: "func performPlayheadEraseSubtitle()",
+                range: eraseStart.upperBound..<source.endIndex
+            )
+        )
+        let eraseSource = source[eraseStart.lowerBound..<eraseEnd.lowerBound]
+        #expect(eraseSource.contains("if let pair = playheadTransitionPair"))
+        #expect(eraseSource.contains("onDeleteNLEClipTransition(pair)"))
+        #expect(
+            eraseSource.range(of: "if let pair = playheadTransitionPair")!.lowerBound
+                < eraseSource.range(of: "playheadEraseResolution.isClipDeleteEnabled")!.lowerBound
+        )
+    }
+
     private var pair: NLEClipTransitionPair {
         NLEClipTransitionPair(leftClipID: "left", rightClipID: "right")
+    }
+
+    private var transitionClips: [AISSProjectMappedClip] {
+        [
+            makeNLESaveClip(
+                id: "left",
+                order: 0,
+                sourcePath: "/tmp/left.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right",
+                order: 1,
+                sourcePath: "/tmp/right.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
     }
 
     private func makePresentation(

@@ -1724,6 +1724,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "clipTransitionSpecialButtonTitle",
+      "source": "Edit selected clip transition",
+      "eng": "Edit selected clip transition",
+      "kor": "선택한 클립 전환 편집",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "mergeClipsAtPlayheadTitle",
+      "source": "Merge clips at playhead",
+      "eng": "Merge clips at playhead",
+      "kor": "플레이헤드에서 클립 합치기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "waveformFallbackMessage",
       "source": "No audio waveform. Edit with ruler and subtitle segments.",
       "eng": "No audio waveform. Edit with ruler and subtitle segments.",

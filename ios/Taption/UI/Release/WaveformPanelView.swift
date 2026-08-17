@@ -44,6 +44,7 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
     var nleClipTransitions: [NLEClipTransition] = []
+    var selectedNLEClipTransitionPair: NLEClipTransitionPair?
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
     var onCreateTimelineMarker: (_ frame: Int) -> TimelineMarker? = { _ in nil }
@@ -60,8 +61,8 @@ struct WaveformPanelView: View {
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
-    var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
-    var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
+    var onSelectNLEClipTransition: (NLEClipTransitionPair, Int) -> Void = { _, _ in }
+    var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
     var onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -180,8 +181,17 @@ struct WaveformPanelView: View {
                     selectedClipID: selectedNLEClipID,
                     showsBlocks: showsTimelineBlocks
                 )
-                let displayNLEClipBlocks =
-                    mergeDisplayGatedBlocks(nleClipBlocks)
+                let transitionProjection = nleClipTransitions.isEmpty
+                    ? nil
+                    : NLEClipTransitionEngineAdapter.projection(
+                        clips: nleTimelineClips,
+                        transitions: nleClipTransitions
+                    )
+                let displayNLEClipBlocks = NLEClipTransitionStripProjection.blocks(
+                    nleClipBlocks,
+                    projection: transitionProjection,
+                    selectedTransitionPair: selectedNLEClipTransitionPair
+                )
                 let spineClips = displayNLEClipBlocks.map { block in
                     TimelineSnapshot.Clip(
                         id: block.id,
@@ -1289,7 +1299,13 @@ struct WaveformPanelView: View {
         waveformHeight: CGFloat
     ) -> some View {
         if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
-            let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
+            let resolvedTotalFrames = max(totalFrames, 1)
+            let transitionProjection = nleClipTransitions.isEmpty
+                ? nil
+                : NLEClipTransitionEngineAdapter.projection(
+                    clips: nleTimelineClips,
+                    transitions: nleClipTransitions
+                )
             let availability = nleClipAvailabilityCache.availability(
                 for: nleTimelineClips,
                 selectedClipID: selectedNLEClipID,
@@ -1298,8 +1314,10 @@ struct WaveformPanelView: View {
             )
             ZStack(alignment: .topLeading) {
                 NLEClipStripView(
-                    blocks: mergeDisplayGatedBlocks(blocks),
+                    blocks: blocksWithoutCutBoundaryDeleteControls(blocks),
                     transitions: nleClipTransitions,
+                    transitionOverlaps: transitionProjection?.overlaps ?? [],
+                    selectedTransitionPair: selectedNLEClipTransitionPair,
                     selectedAvailability: availability.selectedAvailability,
                     totalFrames: resolvedTotalFrames,
                     layout: layout,
@@ -1307,6 +1325,7 @@ struct WaveformPanelView: View {
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
                     currentFrame: videoState.currentFrame,
                     isPlaying: isPlaying,
+                    timelineFPS: videoState.normalizedFPS,
                     usesRetainedVectorBase:
                         TimelineClipSurfaceLayerPolicy.isEnabled,
                     trimHandleSurfaceHeight: waveformHeight,
@@ -1318,10 +1337,22 @@ struct WaveformPanelView: View {
                         onClipSliceEditTargetActivated()
                         onSelectNLEClip(clipID)
                     },
-                    onBeginClipReorderMode: { clipID in
-                        onBeginNLEClipReorderMode(clipID)
+                    onSelectClipTransition: onSelectNLEClipTransition,
+                    resolveClipTransitionMaximumDuration: { pair in
+                        let existing = nleClipTransitions.first { $0.pair == pair }
+                        let requested = (existing ?? NLEClipTransition(
+                            leftClipID: pair.leftClipID,
+                            rightClipID: pair.rightClipID,
+                            durationFrames: 1
+                        )).replacing(durationFrames: Int.max)
+                        return NLEClipTransitionEngineAdapter.mutation(
+                            requested: requested,
+                            pair: pair,
+                            transitions: nleClipTransitions,
+                            clips: nleTimelineClips
+                        ).maximumDurationFrames
                     },
-                    onEditClipTransition: onEditNLEClipTransition,
+                    onResizeClipTransition: onResizeNLEClipTransition,
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()
                         return onAdjustSelectedNLEClip(edge, direction, frameDelta)
@@ -1348,21 +1379,6 @@ struct WaveformPanelView: View {
                         onClipTrimLivePreviewEvent,
                     resolveClipTrimContext: { clipID, edge in
                         resolveClipTrimInteractionContext(clipID: clipID, edge: edge)
-                    },
-                    onDeleteCutBoundary: { frame in
-                        // Owner regression (07-25): route diagnostic — the seam
-                        // ✕ tap and the playhead handle gestures share one
-                        // field so a device log shows which surface took the
-                        // touch when the playhead parks on the boundary.
-                        AutomationLogger.shared.log(
-                            "playhead_handle_touch_route",
-                            fields: [
-                                "boundary_x_touch_route": .string("tap"),
-                                "boundary_frame": .int(frame)
-                            ]
-                        )
-                        onClipSliceEditTargetActivated()
-                        onDeleteNLEClipCutBoundary(frame)
                     }
                 )
                 .frame(width: layout.contentWidth, height: waveformHeight)
@@ -1373,37 +1389,13 @@ struct WaveformPanelView: View {
         }
     }
 
-    /// Owner (07-25): the seam ✕ merge control may only show where the two
-    /// clips are an exact same-source continuation (pure un-cut, no retime).
-    /// UI-layer display gate over the planner's `deletableTrailingBoundary`
-    /// flag — pure clip-field predicate, commit path untouched.
-    ///
-    /// Owner (07-25, "나와 상관 없는 경계 이동에서는 'x'가 유지되어야 함"): the
-    /// verdict is keyed by CLIP IDENTITY, never by the seam's timeline frame.
-    /// A trim anywhere earlier ripples every later boundary to a new frame, so
-    /// a frame-keyed lookup let an edit at one boundary decide another's ✕. The
-    /// gate also fails OPEN: a block whose clip is not in this clip list is left
-    /// exactly as the planner decided rather than silently hidden.
-    private func mergeDisplayGatedBlocks(
+    private func blocksWithoutCutBoundaryDeleteControls(
         _ blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
-        guard blocks.contains(where: \.deletableTrailingBoundary) else {
-            return blocks
-        }
-        let eligibleSeamClipIDs = NLEClipCutBoundaryMergeDisplayPolicy
-            .mergeEligibleSeamClipIDs(in: nleTimelineClips)
-        let gatedClipIDs = Set(
-            nleTimelineClips.lazy.filter(\.isVideoTimelineClip).map(\.id)
-        )
         return blocks.map { block in
-            guard block.deletableTrailingBoundary,
-                  gatedClipIDs.contains(block.id),
-                  !eligibleSeamClipIDs.contains(block.id) else {
-                return block
-            }
-            var gated = block
-            gated.deletableTrailingBoundary = false
-            return gated
+            var copy = block
+            copy.deletableTrailingBoundary = false
+            return copy
         }
     }
 

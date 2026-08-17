@@ -151,6 +151,7 @@ extension EditorCanvasView {
             speechRanges: waveformSpeechRanges,
             cutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
             clipReorderModePresentation: clipReorderModePresentation,
             trackpadSegmentBoundaryIndex: trackpadSegmentBoundaryIndex,
             selectedNLEClipID: selectedNLEClipID,
@@ -295,7 +296,10 @@ extension EditorCanvasView {
             onSubtitleSplitHandleCursorScrub: updateSubtitleSplitCursorFromTrackpad,
             onHomeRecentHighlightScrub: moveHomeRecentHighlight(toIndex:),
             onHomeRecentOpenHighlighted: openHighlightedHomeRecentProject,
-            onSelectNLEClip: onSelectNLEClip,
+            onSelectNLEClip: { clipID in
+                selectedNLEClipTransitionPair = nil
+                onSelectNLEClip(clipID)
+            },
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onClipTrimLivePreviewEvent: onClipTrimLivePreviewEvent,
@@ -324,6 +328,10 @@ extension EditorCanvasView {
                 )
             },
             onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
+            onEditSelectedNLEClipTransition: {
+                guard let selectedNLEClipTransitionPair else { return }
+                onEditNLEClipTransition(selectedNLEClipTransitionPair)
+            },
             onSelectNLEClipReorderThumbnail: onSelectNLEClipReorderThumbnail,
             onMoveNLEClipReorderThumbnail: onMoveNLEClipReorderThumbnail,
             onEndNLEClipReorderThumbnailDrag: onEndNLEClipReorderThumbnailDrag,

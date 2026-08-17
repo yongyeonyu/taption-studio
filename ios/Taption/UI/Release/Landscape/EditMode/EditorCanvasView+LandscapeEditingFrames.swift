@@ -472,6 +472,7 @@ extension EditorCanvasView {
                     },
                     nleTimelineClips: context.nleTimelineClips,
                     nleClipTransitions: nleClipTransitions,
+                    selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
                     timelineMarkers: context.timelineMarkers,
                     onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
                     onEditTimelineMarkerMemo: { marker in
@@ -496,8 +497,17 @@ extension EditorCanvasView {
                     markerSnappingEnabled: editorInterfaceSettings.enableMagnetSnapping,
                     markerSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
                     selectedNLEClipID: context.selectedNLEClipID,
-                    onSelectNLEClip: callbacks.onSelectNLEClip,
-                    onEditNLEClipTransition: onEditNLEClipTransition,
+                    onSelectNLEClip: { clipID in
+                        selectedNLEClipTransitionPair = nil
+                        callbacks.onSelectNLEClip(clipID)
+                    },
+                    onSelectNLEClipTransition: { pair, frame in
+                        onClearNLEClipSelection()
+                        selectedNLEClipTransitionPair = pair
+                        activateClipSliceEditTarget(source: "nle_clip_transition")
+                        scrubGlobalCanvasTimelineNavigation(toFrame: frame, finished: true)
+                    },
+                    onResizeNLEClipTransition: onResizeNLEClipTransition,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
                     onClipTrimLivePreviewEvent: { event in
                         if case .began = event {
@@ -509,7 +519,6 @@ extension EditorCanvasView {
                         callbacks.onClipTrimLivePreviewEvent(event)
                     },
                     onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal,
-                    onDeleteNLEClipCutBoundary: callbacks.onDeleteNLEClipCutBoundary,
                     clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates
                 )
                 .frame(height: waveformHeight)
@@ -643,6 +652,7 @@ extension EditorCanvasView {
                 },
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
+                isSliceMergeAction: playheadExactClipMergeFrame != nil,
                 onToggleSliceTarget: {
                     let nextAction = editorInterfaceSettings.playheadSliceAction.toggled
                     if let onTogglePlayheadSliceAction {
