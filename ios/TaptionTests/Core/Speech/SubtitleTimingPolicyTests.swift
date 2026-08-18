@@ -409,6 +409,77 @@ struct SubtitleTimingPolicyTests {
         #expect(decision.resolvedBoundaryFrame == 33)
     }
 
+    @Test func boundaryFallbackUsesSharedCutGapAlignmentWindowBeyondTwoSeconds() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 3.4, end: 4.4, text: "뒤")
+            ],
+            profile: dlProfile(),
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 3.4, end: 4.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 66)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 66)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .midpointFallback)
+        #expect(decision.leftEndFrameBeforeResolution == 30)
+        #expect(decision.rightStartFrameBeforeResolution == 102)
+        #expect(decision.resolvedBoundaryFrame == 66)
+        #expect(result.metrics.boundaryDLFallbackGapCount == 1)
+        #expect(result.metrics.midpointFallbackGapCount == 1)
+    }
+
+    @Test func boundaryDLUsesSharedCutGapAlignmentWindowBeyondTwoSeconds() throws {
+        let leftID = UUID()
+        let rightID = UUID()
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(id: leftID, index: 1, start: 0.2, end: 1.0, text: "앞"),
+                SubtitleSegment(id: rightID, index: 2, start: 3.4, end: 4.4, text: "뒤")
+            ],
+            profile: dlProfile(),
+            boundaryDLDecisions: [
+                SubtitleBoundaryDLDecision(
+                    leftSegmentID: leftID,
+                    rightSegmentID: rightID,
+                    status: .value,
+                    boundaryFrame: 75,
+                    confidence: 0.91,
+                    provenance: boundaryDLProvenance()
+                )
+            ],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 3.4, end: 4.4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 300
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 75)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 75)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.source == .boundaryDL)
+        #expect(decision.resolvedBoundaryFrame == 75)
+        #expect(result.metrics.boundaryDLAlignedGapCount == 1)
+        #expect(result.metrics.midpointFallbackGapCount == 0)
+    }
+
     @Test func invalidLearnedProfileCannotDisableTheMidpointFallback() throws {
         let invalidProfile = SubtitleDLTimingProfile(
             profileID: "invalid",
@@ -787,7 +858,7 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.exactCutOverrideGapCount == 1)
     }
 
-    @Test func oddFrameGapMidpointIsDeterministicAndLongSilenceRemainsVisible() throws {
+    @Test func oddFrameGapMidpointIsDeterministicAndSilenceBeyondSharedWindowRemainsVisible() throws {
         let short = SubtitleAutoCaptionFinalTimingPipeline.finalized(
             [
                 SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
@@ -811,7 +882,7 @@ struct SubtitleTimingPolicyTests {
 
         let longInput = [
             SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
-            SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "뒤")
+            SubtitleSegment(index: 2, start: 4.2, end: 5.2, text: "뒤")
         ]
         let long = SubtitleAutoCaptionFinalTimingPipeline.finalized(
             longInput,
@@ -822,7 +893,7 @@ struct SubtitleTimingPolicyTests {
             cutSnapThresholdFrames: 6,
             vadSpeechRanges: [
                 RecognitionTimeRange(start: 0.2, end: 1.0),
-                RecognitionTimeRange(start: 2.0, end: 3.0)
+                RecognitionTimeRange(start: 4.2, end: 5.2)
             ],
             vadAnalysisStatus: "complete",
             totalFrames: 300

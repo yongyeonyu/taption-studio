@@ -44,7 +44,7 @@ struct SubtitleCutGapAlignmentResult: Equatable, Sendable {
 /// gap are already attached to different exact cuts the policy leaves the gap
 /// untouched rather than moving either authoritative edge.
 enum SubtitleCutGapAlignmentPolicy {
-    static let maximumShortGapSeconds: TimeInterval = 3.0
+    nonisolated static let maximumShortGapSeconds: TimeInterval = 3.0
 
     private enum NearbyCutEdge: Int, Hashable {
         case start

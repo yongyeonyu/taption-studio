@@ -1459,7 +1459,7 @@ nonisolated struct SubtitleAutoCaptionFinalTimingResult: Equatable, Sendable {
 /// adjacent cue edges meet at that one canonical frame. The exact-cut mutation
 /// runs last and returns immutable output.
 nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
-    static let defaultMaximumShortGapSeconds: TimeInterval = 0.65
+    static let defaultMaximumVADGapDistanceSeconds: TimeInterval = 0.65
 
     private struct CutFinalizationResult {
         let segments: [SubtitleSegment]
@@ -1506,20 +1506,33 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         }
 
         let fps = FrameClockSync.normalizeFPS(framesPerSecond)
-        let maximumShortGapSeconds: TimeInterval
+        // Boundary DL and its deterministic midpoint fallback must use the
+        // same eligible silence window as explicit cut/gap alignment.
+        let maximumShortGapSeconds = SubtitleCutGapAlignmentPolicy.maximumShortGapSeconds
+        let maximumVADGapDistanceSeconds: TimeInterval
         if let profile, profile.isStructurallyValid {
-            maximumShortGapSeconds = min(
+            maximumVADGapDistanceSeconds = min(
                 profile.wordGapBreakSec,
                 profile.maximumGapBridgeSec
             )
         } else {
-            maximumShortGapSeconds = defaultMaximumShortGapSeconds
+            maximumVADGapDistanceSeconds = defaultMaximumVADGapDistanceSeconds
         }
         let maximumShortGapFrames = maximumShortGapSeconds > 0
             ? max(
                 1,
                 FrameClockSync.frame(
                     for: maximumShortGapSeconds,
+                    fps: fps,
+                    mode: .ceil
+                )
+            )
+            : 0
+        let maximumVADGapDistanceFrames = maximumVADGapDistanceSeconds > 0
+            ? max(
+                1,
+                FrameClockSync.frame(
+                    for: maximumVADGapDistanceSeconds,
                     fps: fps,
                     mode: .ceil
                 )
@@ -1583,7 +1596,7 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                         } else {
                             distance = 0
                         }
-                        guard distance <= maximumShortGapFrames else { return nil }
+                        guard distance <= maximumVADGapDistanceFrames else { return nil }
                         return (index, distance)
                     }
                     .min { lhs, rhs in
