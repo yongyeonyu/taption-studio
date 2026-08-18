@@ -368,6 +368,14 @@ A net-new feature is not ready to merge until:
   own quality selection, layer composition, HDR/color/alpha, audio, thermal
   response and positive hardware confirmation; no Taption Encoder UI, ads,
   software codec or third-party binary enters this boundary.
+- Burned and flattened final H.264/HEVC output use one immutable internal
+  `fast_hardware` performance mode. The direct encoder must have Apple's
+  speed-priority property accepted before any output workspace is created;
+  failure remains a blocking hardware-unavailable result. The mode does not
+  change the selected canvas, project FPS, source-derived codec/profile/bit
+  depth/bitrate/color or audio path, and it has no project persistence or UI
+  state. Transparent HEVC-alpha subtitle output remains on the existing
+  quality-preserving mode.
 - Focused proof starts with overlay ordering/activation and canvas tests,
   adaptive mixed-source policy tests, required-hardware failure tests and
   subtitle preview/export parity, followed by physical H.264, HEVC and

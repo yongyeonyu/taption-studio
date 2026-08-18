@@ -321,6 +321,7 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
     var maximumDurationClampCount = 0
     var cpsRepairCount = 0
     var overlapRepairCount = 0
+    var windowBoundaryClampCount = 0
     var shiftRejectedEdgeCount = 0
     var totalEdgeShiftSeconds: TimeInterval = 0
     var maximumEdgeShiftSeconds: TimeInterval = 0
@@ -361,6 +362,7 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
             "max_duration_clamp_count": .int(maximumDurationClampCount),
             "cps_repair_count": .int(cpsRepairCount),
             "overlap_repair_count": .int(overlapRepairCount),
+            "window_boundary_clamp_count": .int(windowBoundaryClampCount),
             "shift_rejected_edge_count": .int(shiftRejectedEdgeCount),
             "moved_edge_count": .int(movedEdgeCount),
             "total_edge_shift_sec": .double(totalEdgeShiftSeconds),
@@ -632,8 +634,38 @@ nonisolated enum SubtitleTimingRefinementPipeline {
         var refined: [RecognitionDraftSubtitlePacket] = []
         refined.reserveCapacity(ordered.count)
         for (index, packet) in ordered.enumerated() {
-            let start = edges[index].start
-            let end = max(start, edges[index].end)
+            var start = edges[index].start
+            var end = max(start, edges[index].end)
+            if let windowRange = context.windowRange {
+                var windowStart = max(0, windowRange.start)
+                var windowEnd = max(windowStart, windowRange.end)
+                if let fps = context.framesPerSecond {
+                    let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+                    let startFrame = FrameClockSync.frame(
+                        for: windowStart,
+                        fps: normalizedFPS,
+                        mode: .ceil
+                    )
+                    let endFrame = FrameClockSync.frame(
+                        for: windowEnd,
+                        fps: normalizedFPS,
+                        mode: .floor
+                    )
+                    windowStart = FrameClockSync.time(for: startFrame, fps: normalizedFPS)
+                    windowEnd = FrameClockSync.time(
+                        for: max(startFrame, endFrame),
+                        fps: normalizedFPS
+                    )
+                }
+                let boundedStart = min(windowEnd, max(windowStart, start))
+                let boundedEnd = min(windowEnd, max(boundedStart, end))
+                if boundedStart != start || boundedEnd != end {
+                    metrics.windowBoundaryClampCount += 1
+                }
+                start = boundedStart
+                end = boundedEnd
+                guard end > start else { continue }
+            }
             for shift in [abs(start - max(0, packet.start)), abs(end - max(max(0, packet.start), packet.end))]
             where shift > 1e-9 {
                 metrics.movedEdgeCount += 1

@@ -135,6 +135,7 @@ nonisolated struct WhisperRecognitionSharedClipAudioCacheLease: Sendable {
     let cache: WhisperRecognitionSharedClipAudioCache
     let cacheHit: Bool
     let referenceCountAfterAcquire: Int
+    fileprivate let entryID: UUID
 }
 
 nonisolated struct WhisperRecognitionSharedClipAudioCacheReleaseResult: Sendable {
@@ -148,6 +149,7 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
     static let shared = WhisperRecognitionSharedClipAudioCacheStore()
 
     private struct Entry {
+        let id: UUID
         var cache: WhisperRecognitionSharedClipAudioCache
         var referenceCount: Int
         var generation: Int
@@ -164,20 +166,12 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
 
     func acquire(
         key: String,
+        validate: @escaping @Sendable (WhisperRecognitionSharedClipAudioCache) async -> Bool = { _ in true },
         create: @escaping @Sendable () async throws -> WhisperRecognitionSharedClipAudioCache
     ) async throws -> WhisperRecognitionSharedClipAudioCacheLease {
         let resolvedKey = key.isEmpty ? "unknown" : key
-        if var entry = entries[resolvedKey] {
-            entry.cleanupTask?.cancel()
-            entry.cleanupTask = nil
-            entry.referenceCount += 1
-            entries[resolvedKey] = entry
-            return WhisperRecognitionSharedClipAudioCacheLease(
-                key: resolvedKey,
-                cache: entry.cache,
-                cacheHit: true,
-                referenceCountAfterAcquire: entry.referenceCount
-            )
+        if let lease = await cachedLease(key: resolvedKey, validate: validate) {
+            return lease
         }
 
         let inFlightID: UUID
@@ -198,19 +192,12 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
             if inFlight[resolvedKey]?.id == inFlightID {
                 inFlight.removeValue(forKey: resolvedKey)
             }
-            if var entry = entries[resolvedKey] {
-                entry.cleanupTask?.cancel()
-                entry.cleanupTask = nil
-                entry.referenceCount += 1
-                entries[resolvedKey] = entry
-                return WhisperRecognitionSharedClipAudioCacheLease(
-                    key: resolvedKey,
-                    cache: entry.cache,
-                    cacheHit: true,
-                    referenceCountAfterAcquire: entry.referenceCount
-                )
+            if let lease = await cachedLease(key: resolvedKey, validate: validate) {
+                return lease
             }
+            let entryID = UUID()
             entries[resolvedKey] = Entry(
+                id: entryID,
                 cache: cache,
                 referenceCount: 1,
                 generation: 0,
@@ -220,7 +207,8 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
                 key: resolvedKey,
                 cache: cache,
                 cacheHit: false,
-                referenceCountAfterAcquire: 1
+                referenceCountAfterAcquire: 1,
+                entryID: entryID
             )
         } catch {
             if inFlight[resolvedKey]?.id == inFlightID {
@@ -234,7 +222,7 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
         _ lease: WhisperRecognitionSharedClipAudioCacheLease,
         ttl: TimeInterval
     ) -> WhisperRecognitionSharedClipAudioCacheReleaseResult {
-        guard var entry = entries[lease.key] else {
+        guard var entry = entries[lease.key], entry.id == lease.entryID else {
             return WhisperRecognitionSharedClipAudioCacheReleaseResult(
                 key: lease.key,
                 referenceCountAfterRelease: 0,
@@ -275,6 +263,39 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
             ContentViewModel.removeWhisperRecognitionTemporaryAudio(entry.cache.audioResult)
         }
         entries.removeAll()
+    }
+
+    private func cachedLease(
+        key: String,
+        validate: @escaping @Sendable (WhisperRecognitionSharedClipAudioCache) async -> Bool
+    ) async -> WhisperRecognitionSharedClipAudioCacheLease? {
+        while let snapshot = entries[key] {
+            let isValid = await validate(snapshot.cache)
+            guard let current = entries[key] else { continue }
+            guard current.id == snapshot.id else { continue }
+            if !isValid {
+                current.cleanupTask?.cancel()
+                entries.removeValue(forKey: key)
+                ContentViewModel.removeWhisperRecognitionTemporaryAudio(
+                    current.cache.audioResult
+                )
+                continue
+            }
+
+            guard var entry = entries[key] else { continue }
+            entry.cleanupTask?.cancel()
+            entry.cleanupTask = nil
+            entry.referenceCount += 1
+            entries[key] = entry
+            return WhisperRecognitionSharedClipAudioCacheLease(
+                key: key,
+                cache: entry.cache,
+                cacheHit: true,
+                referenceCountAfterAcquire: entry.referenceCount,
+                entryID: entry.id
+            )
+        }
+        return nil
     }
 
     private func expire(key: String, generation: Int) {
@@ -1482,14 +1503,20 @@ extension ContentViewModel {
             fps: fps,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
-        let finalTiming = packet.isFinal
+        // STT1's decoder-final packet is deliberately republished as
+        // non-final while an optional STT2 pass runs. Resolve its authoritative
+        // VAD boundary immediately so the visible timeline does not sit at the
+        // old 0:100 edge during that wait. Learned duration/CPS timing, exact
+        // cuts and Transcript persistence remain final-publication-only.
+        let resolvesCompletedRecognitionBoundaries = packet.isFinal || packet.progress.isComplete
+        let finalTiming = resolvesCompletedRecognitionBoundaries
             ? SubtitleAutoCaptionFinalTimingPipeline.finalized(
                 generatedSegments,
-                profile: packet.dlTimingProfile,
+                profile: packet.isFinal ? packet.dlTimingProfile : nil,
                 boundaryDLDecisions: packet.boundaryDLDecisions,
                 runsBundledBoundaryModel: packet.dlTimingProfile != nil,
                 framesPerSecond: fps,
-                exactCutFrames: appliesCutBoundaryMagnet
+                exactCutFrames: packet.isFinal && appliesCutBoundaryMagnet
                     ? Set(cutCandidates.exactFrames)
                     : [],
                 cutSnapThresholdFrames: cutSnapThresholdFrames,

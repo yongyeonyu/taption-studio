@@ -90,6 +90,15 @@ enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
     }
 }
 
+nonisolated enum BurnedSubtitleVideoEncoderPerformanceMode: String, Equatable, Sendable {
+    case qualityPreserving = "quality_preserving"
+    case fastHardware = "fast_hardware"
+
+    var prioritizesEncodingSpeedOverQuality: Bool {
+        self == .fastHardware
+    }
+}
+
 struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let outputFormat: EditorInterfaceSettings.VideoExportFormat
     let renderWidth: Int
@@ -113,6 +122,7 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let sourceAudioTrackCount: Int
     let sourceAudioPreservationPolicy: String
     let deviceTier: String
+    let encoderPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode
     let presetCandidates: [String]
     let allowsMultiPass: Bool
     let progressPollNanoseconds: UInt64
@@ -122,6 +132,7 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var encodingBackend: String = "unknown"
     var hardwareEncoderUsed: Bool = false
     var effectiveEncoderID: String? = nil
+    var prioritizeEncodingSpeedOverQualityApplied = false
     var compositorBackend: String = "unknown"
     var stageTimingsMilliseconds: [String: Double] = [:]
 }
@@ -134,6 +145,7 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     let encodingBackend: String
     let hardwareEncoderUsed: Bool
     let effectiveEncoderID: String?
+    let prioritizeEncodingSpeedOverQualityApplied: Bool
     let compositorBackend: String
     let stageTimingsMilliseconds: [String: Double]
 }
@@ -158,15 +170,18 @@ private nonisolated final class BurnedSubtitleVideoStageAccumulator: @unchecked 
 
 /// First-party scheduling values adopted from Taption Encoder
 /// `main@1fab2e446ce2d0f6a19774bc8c4568fe9226925a`. The imported boundary is
-/// intentionally limited to pipeline depth, source-count signalling and the
-/// cooperative writer wait. Studio remains the owner of codec/profile, HDR,
-/// alpha, audio, layered composition and hardware confirmation.
+/// intentionally limited to pipeline depth, source-count signalling, the
+/// cooperative writer wait and the owner's selected final-output speed mode.
+/// Studio remains the owner of codec/profile, HDR, alpha, audio, layered
+/// composition and hardware confirmation.
 nonisolated enum TaptionEncoderHardwarePipelinePolicy {
     static let sourceRepository = "yongyeonyu/taption-encoder"
     static let sourceRevision = "1fab2e446ce2d0f6a19774bc8c4568fe9226925a"
     static let maximumQueuedFrameCount = 6
     static let writerBackpressureNanoseconds: UInt64 = 100_000
     static let maximumWriterStallNanoseconds: UInt64 = 60_000_000_000
+    static let finalOutputPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode = .fastHardware
+    static let transparentAlphaPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode = .qualityPreserving
 
     static func maximumWriterIdleSpins(
         waitNanoseconds: UInt64 = writerBackpressureNanoseconds
@@ -206,6 +221,7 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
     private let profileLevel: String
     private let colorSpace: HEVCEncodeParameters.ColorSpace
     private let sourceImageBufferAttributes: CFDictionary
+    private let performanceMode: BurnedSubtitleVideoEncoderPerformanceMode
     private let pixelFormat: OSType
     private let preservesAlpha: Bool
     private let sourceFrameCount: Int?
@@ -213,6 +229,7 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
 
     private(set) var encoderID: String?
     private(set) var usingHardware = false
+    private(set) var prioritizeEncodingSpeedOverQualityApplied = false
     private(set) var formatDescription: CMFormatDescription?
 
     init(
@@ -224,6 +241,8 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         profileLevel: String,
         colorSpace: HEVCEncodeParameters.ColorSpace,
         sourceImageBufferAttributes: CFDictionary,
+        performanceMode: BurnedSubtitleVideoEncoderPerformanceMode =
+            TaptionEncoderHardwarePipelinePolicy.transparentAlphaPerformanceMode,
         pixelFormat: OSType = kCVPixelFormatType_32BGRA,
         preservesAlpha: Bool = false,
         sourceFrameCount: Int? = nil,
@@ -237,6 +256,7 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         self.profileLevel = profileLevel
         self.colorSpace = colorSpace
         self.sourceImageBufferAttributes = sourceImageBufferAttributes
+        self.performanceMode = performanceMode
         self.pixelFormat = pixelFormat
         self.preservesAlpha = preservesAlpha
         self.sourceFrameCount = sourceFrameCount.flatMap { $0 > 0 ? $0 : nil }
@@ -447,6 +467,7 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
     }
 
     private func configureSession() throws {
+        prioritizeEncodingSpeedOverQualityApplied = false
         try setRequiredProperty(kVTCompressionPropertyKey_RealTime, value: kCFBooleanFalse, name: "real-time")
         try setRequiredProperty(kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse, name: "frame-reordering")
         try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
@@ -458,6 +479,14 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         // codec, profile or bitrate request; unsupported optional hints are
         // ignored while the required-hardware confirmation below stays strict.
         #if !targetEnvironment(simulator)
+            if performanceMode.prioritizesEncodingSpeedOverQuality {
+                try setRequiredProperty(
+                    kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+                    value: kCFBooleanTrue,
+                    name: "prioritize-encoding-speed-over-quality"
+                )
+                prioritizeEncodingSpeedOverQualityApplied = true
+            }
             if let sourceFrameCount {
                 _ = setOptionalProperty(
                     kVTCompressionPropertyKey_SourceFrameCount,
@@ -672,6 +701,7 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.encodingBackend = diagnostics.encodingBackend
         renderedPlan.hardwareEncoderUsed = diagnostics.hardwareEncoderUsed
         renderedPlan.effectiveEncoderID = diagnostics.effectiveEncoderID
+        renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
         return (outputURL, renderedPlan)
@@ -722,6 +752,7 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.encodingBackend = diagnostics.encodingBackend
         renderedPlan.hardwareEncoderUsed = diagnostics.hardwareEncoderUsed
         renderedPlan.effectiveEncoderID = diagnostics.effectiveEncoderID
+        renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
         return (outputURL, renderedPlan)
@@ -824,6 +855,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 ? "copy_source_audio_tracks"
                 : "no_audio_fallback",
             deviceTier: deviceProfile.tierLabel,
+            encoderPerformanceMode: TaptionEncoderHardwarePipelinePolicy.finalOutputPerformanceMode,
             presetCandidates: sessionPolicy.presetCandidates,
             allowsMultiPass: sessionPolicy.allowsMultiPass,
             progressPollNanoseconds: sessionPolicy.progressPollNanoseconds
@@ -922,6 +954,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 profileLevel: plan.outputProfileLevel,
                 colorSpace: plan.outputColorSpace,
                 sourceImageBufferAttributes: sourcePixelBufferAttributes as CFDictionary,
+                performanceMode: plan.encoderPerformanceMode,
                 pixelFormat: plan.outputBitDepth > 8
                     ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
                     : kCVPixelFormatType_32BGRA,
@@ -1348,6 +1381,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 encodingBackend: "VideoToolbox.hardware",
                 hardwareEncoderUsed: true,
                 effectiveEncoderID: directEncoder.encoderID,
+                prioritizeEncodingSpeedOverQualityApplied: directEncoder.prioritizeEncodingSpeedOverQualityApplied,
                 compositorBackend: compositorBackend,
                 stageTimingsMilliseconds: stageTimings
             )

@@ -24,6 +24,18 @@ nonisolated enum WhisperRecognitionLanguagePinPolicy {
     /// unrecognized device locale is unchanged.
     static let fallbackLocaleIdentifier = "ko-KR"
 
+    /// `Locale.current` follows the device region and can stay `ko_KR` even
+    /// after the user changes the iPad's primary language to English. Speech
+    /// recognition's Automatic setting follows that primary language instead.
+    static func deviceLocaleIdentifier(
+        preferredLanguageIdentifiers: [String],
+        currentLocaleIdentifier: String?
+    ) -> String? {
+        preferredLanguageIdentifiers.first(where: {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) ?? currentLocaleIdentifier
+    }
+
     static func resolve(
         projectLocaleIdentifier: String?,
         systemLocaleIdentifier: String?,

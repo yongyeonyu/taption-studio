@@ -456,6 +456,13 @@ extension ContentViewModel {
                                 "encoding_backend": .string(exportResult.1.encodingBackend),
                                 "hardware_encoder_used": .bool(exportResult.1.hardwareEncoderUsed),
                                 "effective_encoder_id": .string(exportResult.1.effectiveEncoderID ?? "unknown"),
+                                "encoder_performance_mode": .string(exportResult.1.encoderPerformanceMode.rawValue),
+                                "prioritize_encoding_speed_over_quality_requested": .bool(
+                                    exportResult.1.encoderPerformanceMode.prioritizesEncodingSpeedOverQuality
+                                ),
+                                "prioritize_encoding_speed_over_quality_applied": .bool(
+                                    exportResult.1.prioritizeEncodingSpeedOverQualityApplied
+                                ),
                                 "compositor_backend": .string(exportResult.1.compositorBackend),
                                 "stage_timings_ms": .string(Self.jsonString(from: exportResult.1.stageTimingsMilliseconds)),
                                 "encoding_policy": .string("hardware_required"),

@@ -1852,6 +1852,156 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test func whisperProgressiveCompletedSTT1PreviewUsesVADMidpointBeforeFinalPublish() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        let firstID = UUID()
+        let secondID = UUID()
+        let windowID = UUID()
+        let packet = WhisperRecognitionProgressiveSnapshotPacket(
+            jobID: UUID(),
+            windowID: windowID,
+            windowRange: RecognitionTimeRange(start: 0, end: 3),
+            snapshot: WhisperRecognitionDraftTimelineSnapshot(
+                rows: [
+                    WhisperRecognitionDraftRow(
+                        id: firstID,
+                        start: 0.2,
+                        end: 1.0,
+                        text: "앞 자막",
+                        state: .stableDraft,
+                        sourceWindowID: windowID
+                    ),
+                    WhisperRecognitionDraftRow(
+                        id: secondID,
+                        start: 1.0,
+                        end: 2.4,
+                        text: "뒤 자막",
+                        state: .stableDraft,
+                        sourceWindowID: windowID
+                    )
+                ],
+                dirtyRanges: [WhisperRecognitionDirtyRange(start: 0, end: 3)],
+                generatedThrough: 3
+            ),
+            progress: WhisperRecognitionProgressState(
+                stage: .packaging,
+                fraction: 1,
+                isComplete: true
+            ),
+            sequence: 1,
+            isFinal: false,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete"
+        )
+
+        model.applyWhisperProgressiveSnapshot(packet)
+
+        let first = try #require(model.subtitles.first { $0.id == firstID })
+        let second = try #require(model.subtitles.first { $0.id == secondID })
+        let midpointBoundary = FrameClockSync.time(for: 37, fps: 30)
+        #expect(first.end == midpointBoundary)
+        #expect(second.start == midpointBoundary)
+        #expect(model.transcriptStore.snapshot.analysis == nil)
+        #expect(reviewFields.last?["is_final"] == .bool(false))
+        #expect(reviewFields.last?["dl_final_timing_applied"] == .bool(false))
+        #expect(reviewFields.last?["dl_final_boundary_candidate_gap_count"] == .int(1))
+        #expect(reviewFields.last?["dl_final_midpoint_fallback_gap_count"] == .int(1))
+    }
+
+    @Test func whisperProgressiveCompletedSTT1PreviewUsesVerifiedDLBeforeMidpoint() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        let firstID = UUID()
+        let secondID = UUID()
+        let windowID = UUID()
+        let learned = try #require(SubtitleDLTimingProfile.forLanguageTag("ko-KR"))
+        let packet = WhisperRecognitionProgressiveSnapshotPacket(
+            jobID: UUID(),
+            windowID: windowID,
+            windowRange: RecognitionTimeRange(start: 0, end: 3),
+            snapshot: WhisperRecognitionDraftTimelineSnapshot(
+                rows: [
+                    WhisperRecognitionDraftRow(
+                        id: firstID,
+                        start: 0.2,
+                        end: 1.0,
+                        text: "왼쪽 문장",
+                        state: .stableDraft,
+                        sourceWindowID: windowID
+                    ),
+                    WhisperRecognitionDraftRow(
+                        id: secondID,
+                        start: 1.0,
+                        end: 2.4,
+                        text: "오른쪽 문장",
+                        state: .stableDraft,
+                        sourceWindowID: windowID
+                    )
+                ],
+                dirtyRanges: [WhisperRecognitionDirtyRange(start: 0, end: 3)],
+                generatedThrough: 3
+            ),
+            progress: WhisperRecognitionProgressState(
+                stage: .packaging,
+                fraction: 1,
+                isComplete: true
+            ),
+            sequence: 1,
+            isFinal: false,
+            dlTimingProfile: learned,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 1.0),
+                RecognitionTimeRange(start: 1.5, end: 2.4)
+            ],
+            vadAnalysisStatus: "complete"
+        )
+
+        model.applyWhisperProgressiveSnapshot(packet)
+
+        let first = try #require(model.subtitles.first { $0.id == firstID })
+        let second = try #require(model.subtitles.first { $0.id == secondID })
+        let boundaryFrame = FrameClockSync.frame(for: first.end, fps: 30, mode: .nearest)
+        #expect(first.end == second.start)
+        #expect(boundaryFrame > 30 && boundaryFrame <= 45)
+        #expect(model.transcriptStore.snapshot.analysis == nil)
+        #expect(reviewFields.last?["dl_final_timing_applied"] == .bool(false))
+        #expect(reviewFields.last?["dl_final_boundary_model_aligned_gap_count"] == .int(1))
+        #expect(
+            reviewFields.last?["dl_final_boundary_model_actual_neural_inference_count"] == .int(1)
+        )
+        #expect(reviewFields.last?["dl_final_midpoint_fallback_gap_count"] == .int(0))
+    }
+
     @Test func whisperProgressiveCutBoundaryMagnetOffLeavesDLEdgesUnsnapped() throws {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -1953,12 +2103,18 @@ extension ContentViewModelTests {
         #expect(source.contains("nonisolated private struct WhisperProgressiveSnapshotRowStats"))
         #expect(source.contains("nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats"))
         #expect(planSource.contains("let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)"))
-        #expect(planSource.contains("let finalTiming = packet.isFinal"))
+        #expect(
+            planSource.contains(
+                "let resolvesCompletedRecognitionBoundaries = packet.isFinal || packet.progress.isComplete"
+            )
+        )
+        #expect(planSource.contains("let finalTiming = resolvesCompletedRecognitionBoundaries"))
         #expect(planSource.contains("? SubtitleAutoCaptionFinalTimingPipeline.finalized("))
         #expect(planSource.contains(": SubtitleAutoCaptionFinalTimingResult("))
+        #expect(planSource.contains("profile: packet.isFinal ? packet.dlTimingProfile : nil"))
         #expect(planSource.contains("boundaryDLDecisions: packet.boundaryDLDecisions"))
         #expect(planSource.contains("runsBundledBoundaryModel: packet.dlTimingProfile != nil"))
-        #expect(planSource.contains("exactCutFrames: appliesCutBoundaryMagnet"))
+        #expect(planSource.contains("exactCutFrames: packet.isFinal && appliesCutBoundaryMagnet"))
         #expect(planSource.contains("let visibleGeneratedSegments = finalTiming.segments"))
         #expect(planSource.contains("let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce"))
         #expect(planSource.contains("finalTiming.cutSnappedEdgeCountsByID[segment.id]"))
@@ -1978,7 +2134,7 @@ extension ContentViewModelTests {
         #expect(!planSource.contains("longDurationRowCount(in: generatedSegments)"))
         #expect(!planSource.contains("Set(packet.snapshot.rows.compactMap"))
         let finalTimingRange = try #require(
-            planSource.range(of: "let finalTiming = packet.isFinal")
+            planSource.range(of: "let finalTiming = resolvesCompletedRecognitionBoundaries")
         )
         let publishInputRange = try #require(
             planSource.range(of: "let visibleGeneratedSegments = finalTiming.segments")

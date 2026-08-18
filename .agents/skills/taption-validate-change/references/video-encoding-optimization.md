@@ -1,6 +1,6 @@
 # Video encoding optimization audit
 
-Snapshot: 2026-08-18. This is a provenance and validation record, not a
+Snapshot: 2026-08-19. This is a provenance and validation record, not a
 dependency allowlist. Recheck upstream revisions and licenses before reuse.
 
 ## First-party behavior used by Taption
@@ -24,9 +24,15 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
   `HW_AppleHEVCCodecAlgorithm.swift`. The repository has no root license file,
   so this same-owner reuse is recorded as first-party source rather than a
   redistributable dependency. Its FFmpeg/libVLC bridges, ads, UI and software
-  fallback are not imported. Studio also does not adopt the optional
-  `PrioritizeEncodingSpeedOverQuality` hint because the highest-fidelity source
-  quality contract remains authoritative.
+  fallback are not imported. Following the owner's explicit fast-mode choice,
+  Studio also adopts Taption Encoder's
+  `PrioritizeEncodingSpeedOverQuality` request only for final burned or
+  flattened H.264/HEVC output. VideoToolbox must accept that property before an
+  output workspace exists. The selected canvas, exact FPS and source-derived
+  codec/profile/bit-depth/bitrate/color requests remain unchanged, while Apple
+  may trade marginal compression quality for speed at that same request.
+  Transparent HEVC-alpha subtitle output remains quality-preserving and does
+  not receive the speed-priority property.
 
 ## Current MIT candidates reviewed
 
@@ -40,7 +46,7 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
 ## Excluded copyleft routes
 
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg), reviewed at
-  `89153eb701d3`: LGPL/GPL configuration-sensitive distribution obligations;
+  `21bbd98e7b05`: LGPL/GPL configuration-sensitive distribution obligations;
   not approved for this paid closed-source app.
 - [OBS Studio](https://github.com/obsproject/obs-studio), reviewed at
   `1bf1379faa8b`: GPL-2.0; excluded.

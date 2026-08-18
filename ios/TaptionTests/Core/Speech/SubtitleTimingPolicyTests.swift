@@ -39,7 +39,8 @@ struct SubtitleTimingPolicyTests {
         dlProfile: SubtitleDLTimingProfile? = nil,
         words: [SubtitleWordTiming] = [],
         speechRanges: [RecognitionTimeRange] = [],
-        fps: Double? = nil
+        fps: Double? = nil,
+        windowRange: RecognitionTimeRange = RecognitionTimeRange(start: 0, end: 60)
     ) -> SubtitleTimingRefinementContext {
         SubtitleTimingRefinementContext(
             policy: policy,
@@ -50,7 +51,7 @@ struct SubtitleTimingPolicyTests {
             framesPerSecond: fps,
             jobID: jobID,
             windowID: windowID,
-            windowRange: RecognitionTimeRange(start: 0, end: 60)
+            windowRange: windowRange
         )
     }
 
@@ -185,6 +186,38 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.minimumDurationRepairCount == 1)
         #expect(result.metrics.dlTimingProfileID == "kor_dl")
         #expect(result.metrics.dlTimingPolicyVersion == "test")
+    }
+
+    @Test func progressivePackagingCannotExtendPastTheMediaWindow() {
+        let result = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: [packet(7.1, 8.733_3, "Welcome to Taption")],
+            profile: .genericInitial,
+            bridgesShortGapsBeforeFinalization: false,
+            timing: context(
+                fps: 30,
+                windowRange: RecognitionTimeRange(start: 0, end: 7.866_7)
+            )
+        )
+
+        #expect(!result.packets.isEmpty)
+        #expect(result.packets.allSatisfy { $0.start >= 0 && $0.end <= 7.866_7 })
+        #expect(result.packets.last?.end == FrameClockSync.time(for: 236, fps: 30))
+        #expect(result.metrics.windowBoundaryClampCount > 0)
+    }
+
+    @Test func progressivePackagingDropsCueWhollyOutsideTheMediaWindow() {
+        let result = SubtitleTimingRefinementPipeline.refined(
+            [packet(8.2, 9.0, "outside")],
+            profile: .genericInitial,
+            context: context(
+                fps: 30,
+                windowRange: RecognitionTimeRange(start: 0, end: 7.866_7)
+            )
+        )
+
+        #expect(result.packets.isEmpty)
+        #expect(result.metrics.outputCueCount == 0)
+        #expect(result.metrics.windowBoundaryClampCount == 1)
     }
 
     @Test func bundledKoreanDLPayloadResolvesFromThePinnedArtifact() throws {

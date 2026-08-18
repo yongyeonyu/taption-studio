@@ -33,6 +33,21 @@ struct SubtitleVideoExportRendererTests {
         #expect(TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds == 100_000)
     }
 
+    @Test func taptionEncoderFinalOutputUsesFastHardwareMode() {
+        let mode = TaptionEncoderHardwarePipelinePolicy.finalOutputPerformanceMode
+
+        #expect(mode == .fastHardware)
+        #expect(mode.rawValue == "fast_hardware")
+        #expect(mode.prioritizesEncodingSpeedOverQuality)
+    }
+
+    @Test func taptionEncoderTransparentAlphaKeepsQualityPreservingMode() {
+        let mode = TaptionEncoderHardwarePipelinePolicy.transparentAlphaPerformanceMode
+
+        #expect(mode == .qualityPreserving)
+        #expect(!mode.prioritizesEncodingSpeedOverQuality)
+    }
+
     @Test func taptionEncoderHardwarePipelinePreservesSixtySecondStallCeiling() {
         #expect(TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins() == 600_000)
         #expect(

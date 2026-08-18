@@ -72,6 +72,48 @@ extension ContentViewModelTests {
         await store.removeAll()
     }
 
+    @Test func sharedClipAudioCacheRejectsUnreadableCAFAndRecreatesIt() async throws {
+        let store = WhisperRecognitionSharedClipAudioCacheStore()
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("shared-clip-audio-recovery-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let creationCounter = SharedClipAudioCacheCreationCounter()
+        let firstLease = try await store.acquire(
+            key: "clip-recovery",
+            validate: ContentViewModel.whisperRecognitionSharedClipAudioCacheIsReusable
+        ) {
+            let count = await creationCounter.increment()
+            return try makeSharedClipAudioCache(root: root, name: "created-\(count)")
+        }
+        #expect(await ContentViewModel.whisperRecognitionSharedClipAudioCacheIsReusable(firstLease.cache))
+
+        // Match Stop -> immediate Start: the old lease can still be active
+        // while its temporary CAF has already become unreadable.
+        try Data("not-a-caf".utf8).write(to: firstLease.cache.audioResult.audioURL)
+        #expect(!(await ContentViewModel.whisperRecognitionSharedClipAudioCacheIsReusable(firstLease.cache)))
+
+        let replacementLease = try await store.acquire(
+            key: "clip-recovery",
+            validate: ContentViewModel.whisperRecognitionSharedClipAudioCacheIsReusable
+        ) {
+            let count = await creationCounter.increment()
+            return try makeSharedClipAudioCache(root: root, name: "created-\(count)")
+        }
+
+        #expect(await creationCounter.value() == 2)
+        #expect(replacementLease.cacheHit == false)
+        #expect(await ContentViewModel.whisperRecognitionSharedClipAudioCacheIsReusable(replacementLease.cache))
+        let staleRelease = await store.release(firstLease, ttl: 0)
+        #expect(staleRelease.referenceCountAfterRelease == 0)
+        let replacementRelease = await store.release(replacementLease, ttl: 0)
+        #expect(replacementRelease.referenceCountAfterRelease == 0)
+        #expect(replacementRelease.scheduledForRemoval)
+        await store.removeAll()
+    }
+
     @Test func waveformLoadingStateCommitsAsyncCacheWithoutBlockingEditor() async {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
@@ -1784,8 +1826,8 @@ private func makeSharedClipAudioCache(
 ) throws -> WhisperRecognitionSharedClipAudioCache {
     let rawURL = root.appendingPathComponent("\(name)-raw.caf")
     let processedURL = root.appendingPathComponent("\(name)-processed.caf")
-    try Data("raw-\(name)".utf8).write(to: rawURL)
-    try Data("processed-\(name)".utf8).write(to: processedURL)
+    try writeSilentSharedClipAudioCAF(to: rawURL)
+    try writeSilentSharedClipAudioCAF(to: processedURL)
     return WhisperRecognitionSharedClipAudioCache(
         audioResult: WhisperRecognitionAudioExtractionResult(
             sourceMediaURL: root.appendingPathComponent("\(name).mp4"),
@@ -1814,4 +1856,24 @@ private func makeSharedClipAudioCache(
         ),
         elapsed: 0.01
     )
+}
+
+private func writeSilentSharedClipAudioCAF(to url: URL) throws {
+    let format = try #require(
+        AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 16_000,
+            channels: 1,
+            interleaved: false
+        )
+    )
+    let file = try AVAudioFile(
+        forWriting: url,
+        settings: format.settings,
+        commonFormat: .pcmFormatFloat32,
+        interleaved: false
+    )
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_600))
+    buffer.frameLength = 1_600
+    try file.write(from: buffer)
 }

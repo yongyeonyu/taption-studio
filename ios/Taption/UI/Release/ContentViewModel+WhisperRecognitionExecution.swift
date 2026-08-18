@@ -277,6 +277,7 @@ extension ContentViewModel {
         let usesDL = editorInterfaceSettings.autoCaptionUsesDL
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
+        let recognitionLanguage = whisperRecognitionLanguageResolution()
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -342,6 +343,16 @@ extension ContentViewModel {
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
             "auto_caption_uses_lora": .bool(usesLoRA),
             "auto_caption_uses_dl": .bool(usesDL),
+            "recognition_language_setting": .string(
+                editorInterfaceSettings.voiceInputLocaleIdentifier ?? "automatic"
+            ),
+            "recognition_device_primary_language": .string(
+                Locale.preferredLanguages.first ?? ""
+            ),
+            "recognition_resolved_locale": .string(recognitionLanguage.localeIdentifier),
+            "recognition_language_source": .string(
+                recognitionLanguage.isPinned ? "explicit_setting" : "ipad_primary_language"
+            ),
             "status": .string("started")
         ]
         let vadPreflightStatus = startWhisperRecognitionWaveformVADPreflightIfNeeded(
@@ -799,7 +810,10 @@ extension ContentViewModel {
                 ]
             )
             let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
-                try await Self.whisperSharedClipAudioCacheStore.acquire(key: sharedClipAudioCacheKey) {
+                try await Self.whisperSharedClipAudioCacheStore.acquire(
+                    key: sharedClipAudioCacheKey,
+                    validate: Self.whisperRecognitionSharedClipAudioCacheIsReusable
+                ) {
                     try await Self.prepareWhisperRecognitionSharedClipAudioCache(
                         mediaURL: mediaURL,
                         sourceAsset: recognitionSource.playerAsset,
@@ -1298,13 +1312,21 @@ extension ContentViewModel {
     }
 
     /// R4 — the locale WhisperKit recognition is pinned to. An explicit project
-    /// language wins; "Automatic" prefers the device language over a blind
-    /// Korean default. Any downstream queue (Batch Studio) should inherit this.
-    func whisperRecognitionResolvedLocaleIdentifier() -> String {
-        WhisperRecognitionLanguagePinPolicy.resolve(
+    /// language wins; "Automatic" follows the iPad's primary language rather
+    /// than its region locale. Any downstream queue (Batch Studio) inherits it.
+    func whisperRecognitionLanguageResolution() -> WhisperRecognitionLanguagePinResolution {
+        let deviceLocaleIdentifier = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
+            preferredLanguageIdentifiers: Locale.preferredLanguages,
+            currentLocaleIdentifier: Locale.current.identifier
+        )
+        return WhisperRecognitionLanguagePinPolicy.resolve(
             projectLocaleIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier,
-            systemLocaleIdentifier: Locale.current.identifier
-        ).localeIdentifier
+            systemLocaleIdentifier: deviceLocaleIdentifier
+        )
+    }
+
+    func whisperRecognitionResolvedLocaleIdentifier() -> String {
+        whisperRecognitionLanguageResolution().localeIdentifier
     }
 
     private func consumeWhisperMenuSTT1ProgressiveStream(
@@ -2063,6 +2085,29 @@ extension ContentViewModel {
             audioResult: result,
             elapsed: ProcessInfo.processInfo.systemUptime - startedAt
         )
+    }
+
+    /// A cancelled run may leave an in-memory cache entry after its temporary
+    /// CAF has been purged or become unreadable. Validate the exact AVAsset
+    /// track load used by the next recognition window before reusing it.
+    nonisolated static func whisperRecognitionSharedClipAudioCacheIsReusable(
+        _ cache: WhisperRecognitionSharedClipAudioCache
+    ) async -> Bool {
+        let audioURL = cache.audioResult.audioURL
+        guard FileManager.default.fileExists(atPath: audioURL.path),
+              let values = try? audioURL.resourceValues(forKeys: [.fileSizeKey]),
+              (values.fileSize ?? 0) > 0 else {
+            return false
+        }
+        do {
+            let asset = AVURLAsset(url: audioURL)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            guard !tracks.isEmpty else { return false }
+            let duration = try await asset.load(.duration)
+            return duration.isValid && duration.isNumeric && duration.seconds > 0
+        } catch {
+            return false
+        }
     }
 
     nonisolated static func removeWhisperRecognitionTemporaryAudio(

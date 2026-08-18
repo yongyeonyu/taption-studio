@@ -3,6 +3,48 @@ import Testing
 @testable import Taption
 
 struct WhisperRecognitionLanguagePinPolicyTests {
+    @Test func automaticUsesPrimaryIPadLanguageInsteadOfRegionLocale() {
+        let deviceLocale = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
+            preferredLanguageIdentifiers: ["en-US", "ko-KR"],
+            currentLocaleIdentifier: "ko_KR"
+        )
+        let resolution = WhisperRecognitionLanguagePinPolicy.resolve(
+            projectLocaleIdentifier: nil,
+            systemLocaleIdentifier: deviceLocale
+        )
+
+        #expect(resolution.localeIdentifier == "en-US")
+        #expect(!resolution.isPinned)
+    }
+
+    @Test func explicitSettingWinsOverPrimaryIPadLanguage() {
+        let deviceLocale = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
+            preferredLanguageIdentifiers: ["en-US", "ko-KR"],
+            currentLocaleIdentifier: "ko_KR"
+        )
+        let resolution = WhisperRecognitionLanguagePinPolicy.resolve(
+            projectLocaleIdentifier: "ja-JP",
+            systemLocaleIdentifier: deviceLocale
+        )
+
+        #expect(resolution.localeIdentifier == "ja-JP")
+        #expect(resolution.isPinned)
+    }
+
+    @Test func automaticFallsBackToRegionLocaleWhenPreferredLanguagesAreUnavailable() {
+        let deviceLocale = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
+            preferredLanguageIdentifiers: [],
+            currentLocaleIdentifier: "en_GB"
+        )
+        let resolution = WhisperRecognitionLanguagePinPolicy.resolve(
+            projectLocaleIdentifier: nil,
+            systemLocaleIdentifier: deviceLocale
+        )
+
+        #expect(resolution.localeIdentifier == "en-US")
+        #expect(!resolution.isPinned)
+    }
+
     @Test func explicitProjectLanguageIsPinned() {
         let resolution = WhisperRecognitionLanguagePinPolicy.resolve(
             projectLocaleIdentifier: "ja-JP",

@@ -1,3 +1,12 @@
+# Main candidate and iPad handoff
+
+- [ ] `REL18IPD01` Freeze the currently approved encoding and Auto Caption
+  changes as the next patch/build candidate, validate the admitted scope,
+  commit and push it directly on `main`, then build, install, launch and read
+  back that exact clean candidate on the dynamically connected iPad. Finish
+  with `main` clean and synchronized; keep unobserved interaction and 4K
+  performance items as separate physical gates.
+
 # Build 148 video-export thermal regression
 
 - [ ] `EN18HOT148` The matching iCloud log proves build `148`, version
@@ -36,6 +45,20 @@
 
 # Auto Caption power physical gate
 
+- [ ] `VAD18MID50` and `VAD18DLMID` source work is complete: the completed STT1
+  preview and final publication now use a verified DL boundary inside the two
+  VAD lines first, otherwise their canonical integer-frame midpoint (`50:50`).
+  Generic learned duration/CPS timing and exact-cut snapping remain final-only,
+  and 78 focused/regression simulator tests pass. After an approved install,
+  verify the shared boundary, persistence and DL/midpoint provenance on a real
+  physical-iPad VAD gap.
+- [ ] `AC18LOGBUG` The current source now routes an explicit speech-language
+  setting as a hard pin and Automatic from the iPad primary language, rebuilds
+  an unreadable shared CAF on an immediate restart, and clamps generated cues
+  to the media window. Focused and timing regression tests pass. After an
+  approved install, verify the 8-second English `Welcome to Taption` fixture in
+  Automatic with English first in iPad Languages, an explicit Korean override,
+  stop/immediate restart, and a final cue that never exceeds the media end.
 - [ ] `AC18POWER0` Implementation and focused source/simulator tests are
   complete. After an approved install, verify the localized prompt appears
   before Auto Caption creates a job on battery and unknown power, Continue on
@@ -74,3 +97,45 @@
   no encode or output file starts. Compare against the build 143 baseline of
   551,936ms for a 3840x2160 HEVC source/output. Build `151` has only the smaller
   640x360 HEVC hardware/export/cancellation proof described under `TE18ENGIN1`.
+
+# Special-button subtitle move-mode redesign
+
+- [ ] `SP18CHORD1` Disconnect the current per-button long-press entry path and
+  rebuild the Special `<<` / `>>` interaction as one explicit mode. Pressing
+  both buttons simultaneously enters subtitle move mode and changes both button
+  backgrounds using the active theme color. The currently highlighted real
+  subtitle becomes the move target and is rendered with a black background,
+  blue border and white text. While the mode is active, tapping `<<` or `>>`
+  moves that subtitle's actual timeline time by exactly one previous/next
+  subtitle position; holding repeats the same real move and accelerates up to
+  `x2`. Preserve exact frame timing, live timeline visibility and a single
+  document/undo/save commit per completed interaction.
+  Pressing `<<` and `>>` simultaneously again exits the mode. A hold repeats at
+  one subtitle per `0.5` seconds, then after one second accelerates to one
+  subtitle per `0.25` seconds (`x2`); releasing resets the acceleration.
+
+# Subtitle ripple timing and black-tail waveform resynchronization
+
+- [ ] `ST18RIPBLK` Reproduce the attached 3840x2160 59.94fps project where a
+  subtitle time-tag edit with `Move All Following Subtitles` extends the
+  timeline beyond the original media end. Commit the edited subtitle and every
+  following subtitle at one shared canonical frame delta, rebuild the extended
+  project duration, and immediately publish matching subtitle rows, timeline
+  blocks, player time, playhead frame and overlap validation. Save/reopen must
+  retain that exact synchronized result with one document/Undo/save
+  transaction.
+- [ ] `ST18BOUND0` When moving all following subtitles, translate every later
+  subtitle by the same canonical frame delta while preserving each original
+  start/end boundary, duration and inter-subtitle gap. Do not independently
+  clamp or round later boundaries into overlaps; reject or resolve the edited
+  anchor at the canonical-frame layer before publishing a result with crossed
+  or overlapping subtitle boundaries.
+- [ ] `ST18RIPBLK` Treat the generated black video tail as silent media. The
+  waveform must end at the last real source-audio frame and remain empty across
+  every appended black frame; it must not stretch, repeat or extrapolate source
+  peaks to the extended duration. `ST18BOUND0` requires every displayed
+  waveform sample in the generated black tail to be an explicit zero. Rebuild
+  the ruler, waveform coverage,
+  playhead limits and subtitle projection against the new total frame count,
+  then validate the exact screenshot scenario on physical iPad after a future
+  explicit execution approval.
