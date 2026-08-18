@@ -47,7 +47,14 @@
   validation pass. The Korean authored-string report covers 1,485 of 1,644
   source entries, with 159 entries explicitly marked `N/A`; internal-only
   TestFlight may proceed, but a paid Korean public release remains gated.
-- Release archive, exported IPA and TestFlight processing are pending for this
-  candidate.
+- The signed Release archive embeds candidate source
+  `1f8b3d9ecc975a54e834ea6ff9fa767550f9e3cd` and reports `00.01.49 (150)`.
+  Its App Store Connect export is Apple Distribution signed with
+  `get-task-allow=false` and `beta-reports-active=true`.
+- The 48,499,182-byte IPA has SHA-256
+  `cf73c71d908373124c4c64037f32e7f5fdf71567c0fb197d2c636355a3295480`.
+  App Store Connect accepted delivery
+  `503e0b2a-6b74-4811-a3e0-c183ef9d1bb1`; build and import status are `VALID`
+  for the `INTERNAL_ONLY` TestFlight audience.
 - Physical-device interaction and performance gates remain queued under
   `LOG6P4N8Q2` and `ENC7H3M9Q2` in root `temp.md`.

@@ -1,13 +1,3 @@
-# Main release and TestFlight handoff
-
-- [ ] `TF18MAINC1` After explicit `ㄱㄱ` approval, reconcile the complete current
-  batch, cut the next app version/build and active release note, run the required
-  package/app/localization/documentation/version and Release validation, inspect
-  every staged path, commit directly to `main`, push and verify matching local and
-  remote SHAs plus a clean worktree, then archive/export/upload the exact candidate
-  to TestFlight and report upload acceptance and App Store Connect processing as
-  separate gates. Preserve the existing physical-device gates below.
-
 # Encoded-video optimization physical gate
 
 - [ ] `GH18ENCOPT` The current GitHub revision/license audit and the narrow
