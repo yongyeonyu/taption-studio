@@ -523,7 +523,17 @@ extension ContentViewModel {
                                 displayName: exportDisplayName,
                                 asset: composition,
                                 videoComposition: buildProduct.videoComposition,
-                                audioMix: buildProduct.audioMix
+                                audioMix: buildProduct.audioMix,
+                                qualitySourceAssets: clips.compactMap { clip in
+                                    if let runtimeAsset = detachedBuildInput.runtimeAssets[clip.id] {
+                                        return runtimeAsset
+                                    }
+                                    guard let sourceURL = detachedBuildInput.runtimeSourceURLs[clip.id]
+                                        ?? clip.sourceURL else {
+                                        return nil
+                                    }
+                                    return AVURLAsset(url: sourceURL)
+                                }
                             )
                         ),
                         waveformSourceID: "nle_multisource_composition",

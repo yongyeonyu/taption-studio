@@ -424,8 +424,8 @@
 "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow." = "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow.";
 "help-style-export-slide-3.description" = "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting.";
 "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting." = "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting.";
-"help-style-export-slide-4.description" = "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. If hardware video encoding is unavailable, Taption informs you and continues with software encoding.";
-"In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. If hardware video encoding is unavailable, Taption informs you and continues with software encoding." = "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. If hardware video encoding is unavailable, Taption informs you and continues with software encoding.";
+"help-style-export-slide-4.description" = "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. These exports require hardware video encoding; if it is unavailable, Taption stops without creating an output file.";
+"In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. These exports require hardware video encoding; if it is unavailable, Taption stops without creating an output file." = "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. These exports require hardware video encoding; if it is unavailable, Taption stops without creating an output file.";
 "help-style-export-slide-5.description" = "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors.";
 "help-style-export.summary" = "Style captions and speaker avatars, then export the result. Files › Taption Studio › Avatars contains Templates and BuiltIn sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.";
@@ -843,8 +843,8 @@
 "Load a video before exporting video with subtitles." = "Load a video before exporting video with subtitles.";
 "videoWithSubtitlesExportPreparingMessage" = "Rendering video with subtitles.";
 "Rendering video with subtitles." = "Rendering video with subtitles.";
-"videoWithSubtitlesSoftwareEncodingFallbackMessage" = "Hardware video encoding is unavailable. Continuing with software encoding.";
-"Hardware video encoding is unavailable. Continuing with software encoding." = "Hardware video encoding is unavailable. Continuing with software encoding.";
+"videoHardwareEncoderUnavailableMessage" = "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created.";
+"This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created." = "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created.";
 "videoWithSubtitlesExportProgressDetail" = "Please wait. The save sheet opens automatically when the video render is complete.";
 "Please wait. The save sheet opens automatically when the video render is complete." = "Please wait. The save sheet opens automatically when the video render is complete.";
 "videoWithSubtitlesExportProgressTitle" = "Rendering Video with Subtitles";
@@ -3063,6 +3063,15 @@
 "Clears existing cut splits and re-detects from scratch." = "Clears existing cut splits and re-detects from scratch.";
 "vadStartFreshTitle" = "Start Fresh (Full Reset)";
 "Start Fresh (Full Reset)" = "Start Fresh (Full Reset)";
+"autoCaptionPowerPromptTitle" = "Connect to Power";
+"Connect to Power" = "Connect to Power";
+"autoCaptionPowerBatteryMessage" = "Connect this device to power for Auto Caption. You can continue on battery.";
+"Connect this device to power for Auto Caption. You can continue on battery." = "Connect this device to power for Auto Caption. You can continue on battery.";
+"autoCaptionPowerBatteryClampMessageTemplate" = "Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run.";
+"Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run." = "Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run.";
+"autoCaptionPowerContinueButtonTitle" = "Continue on Battery";
+"Continue on Battery" = "Continue on Battery";
+"autoCaptionPowerCancelButtonTitle" = "Cancel";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

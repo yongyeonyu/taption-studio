@@ -286,6 +286,13 @@ enum AppUIStrings {
     /// Per-tab start for Auto Caption only, next to the merged menu's combined
     /// 시작 / 정지 bar.
     static let autoCaptionStartButtonTitle = "Start Auto Caption"
+    static let autoCaptionPowerPromptTitle = "Connect to Power"
+    static let autoCaptionPowerBatteryMessage =
+        "Connect this device to power for Auto Caption. You can continue on battery."
+    static let autoCaptionPowerBatteryClampMessageTemplate =
+        "Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run."
+    static let autoCaptionPowerContinueButtonTitle = "Continue on Battery"
+    static let autoCaptionPowerCancelButtonTitle = "Cancel"
     /// Per-tab descriptions of the merged Auto Caption menu (owner 2026-08-05
     /// "각 탭별로 설명을 추가"). 컷 분석 already shipped one; these give the
     /// other tabs the same plain title + detail introduction.
@@ -842,7 +849,8 @@ enum AppUIStrings {
     static let subtitleVideoExportProgressTitle = "Rendering Subtitle Video"
     static let subtitleVideoExportProgressDetail = "Please wait. The save sheet opens automatically when rendering is complete."
     static let videoWithSubtitlesExportPreparingMessage = "Rendering video with subtitles."
-    static let videoWithSubtitlesSoftwareEncodingFallbackMessage = "Hardware video encoding is unavailable. Continuing with software encoding."
+    static let videoHardwareEncoderUnavailableMessage =
+        "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created."
     static let videoWithSubtitlesExportProgressTitle = "Rendering Video with Subtitles"
     static let videoWithSubtitlesExportProgressDetail = "Please wait. The save sheet opens automatically when the video render is complete."
     static let subtitleVideoExportProgressFormatTitle = "Format"

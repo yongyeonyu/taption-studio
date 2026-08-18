@@ -6,6 +6,7 @@ import ImageIO
 import OSLog
 import TaptionSubtitlePolicy
 import UIKit
+import VideoToolbox
 
 struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     let lineIndex: Int
@@ -167,6 +168,7 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
     let renderWidth: Int
     let renderHeight: Int
     let referenceVideoHeight: Int
+    let canvasSettings: VideoCanvasDisplaySettings
     let fps: Double
     let duration: TimeInterval
     let totalFrames: Int
@@ -178,6 +180,7 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
         renderWidth: Int,
         renderHeight: Int,
         referenceVideoHeight: Int? = nil,
+        canvasSettings: VideoCanvasDisplaySettings = .default,
         fps: Double,
         duration: TimeInterval,
         totalFrames: Int,
@@ -192,6 +195,7 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
                 renderWidth: renderWidth,
                 renderHeight: renderHeight
             ).referenceVideoHeight
+        self.canvasSettings = canvasSettings
         self.fps = fps
         self.duration = duration
         self.totalFrames = totalFrames
@@ -217,6 +221,7 @@ enum SubtitleVideoExportValidationError: LocalizedError, Equatable, Sendable {
 }
 
 enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
+    case hardwareEncoderUnavailable(String)
     case writerUnavailable
     case writerInputUnavailable
     case unsupportedVideoCodec
@@ -228,6 +233,8 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
 
     var errorDescription: String? {
         switch self {
+        case .hardwareEncoderUnavailable:
+            return AppUIStrings.videoHardwareEncoderUnavailableMessage
         case .writerUnavailable:
             return "AVAssetWriter unavailable."
         case .writerInputUnavailable:
@@ -246,6 +253,13 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
             return AppUIStrings.subtitleVideoExportCancelledMessage
         }
     }
+}
+
+struct SubtitleVideoExportDiagnostics: Equatable, Sendable {
+    let encodingBackend: String
+    let hardwareEncoderUsed: Bool
+    let effectiveEncoderID: String?
+    let codec: String
 }
 
 /// Per-export cache of decoded speaker-avatar bitmaps, keyed by avatar token.
@@ -367,6 +381,7 @@ enum SubtitleVideoExportRenderer {
         loadedVideoWidth: Int?,
         loadedVideoHeight: Int? = nil,
         loadedVideoDuration: TimeInterval? = nil,
+        canvasSettings: VideoCanvasDisplaySettings? = nil,
         sourceDisplayName: String?,
         fallbackBaseName: String,
         fps: Double,
@@ -377,7 +392,7 @@ enum SubtitleVideoExportRenderer {
             throw SubtitleVideoExportValidationError.noSubtitles
         }
 
-        let resolvedWidth = try resolveRenderWidth(
+        let legacyResolvedWidth = try resolveRenderWidth(
             widthMode: widthMode,
             customWidth: customWidth,
             loadedVideoWidth: loadedVideoWidth,
@@ -385,12 +400,26 @@ enum SubtitleVideoExportRenderer {
         )
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let layoutPlan = SubtitleOverlayLayoutPlan.make(
-            settings: settings.normalized,
-            renderWidth: resolvedWidth,
-            sourceVideoWidth: loadedVideoWidth,
-            sourceVideoHeight: loadedVideoHeight
-        )
+        let layoutPlan: SubtitleOverlayLayoutPlan
+        if let canvasSettings {
+            let sourceSize = CGSize(
+                width: max(loadedVideoWidth ?? legacyResolvedWidth, 1),
+                height: max(loadedVideoHeight ?? Int((Double(legacyResolvedWidth) * 9 / 16).rounded()), 1)
+            )
+            let canvasSize = canvasSettings.canvasSize(sourceSize: sourceSize)
+            layoutPlan = SubtitleOverlayLayoutPlan.fullCanvas(
+                renderWidth: even(Int(canvasSize.width.rounded())),
+                renderHeight: even(Int(canvasSize.height.rounded()))
+            )
+        } else {
+            layoutPlan = SubtitleOverlayLayoutPlan.make(
+                settings: settings.normalized,
+                renderWidth: legacyResolvedWidth,
+                sourceVideoWidth: loadedVideoWidth,
+                sourceVideoHeight: loadedVideoHeight
+            )
+        }
+        let resolvedWidth = layoutPlan.renderWidth
         let renderHeight = layoutPlan.renderHeight
         // The subtitle-only track is a transparent overlay meant to be composited
         // over its source video in an NLE, so it must span the full video length —
@@ -420,7 +449,7 @@ enum SubtitleVideoExportRenderer {
         // is the default `videoExportFormat` — has no alpha channel, so it bakes
         // an opaque (black) background into the overlay and defeats its purpose.
         // Promote any requested container to the alpha-capable path (MOV +
-        // HEVC-with-alpha, ProRes 4444 fallback) so the exported overlay is
+        // required-hardware HEVC-with-alpha) so the exported overlay is
         // genuinely transparent regardless of the user's MP4/MOV toggle.
         let transparentOverlayFormat = alphaCapableOverlayFormat(for: outputFormat)
 
@@ -430,6 +459,7 @@ enum SubtitleVideoExportRenderer {
             renderWidth: resolvedWidth,
             renderHeight: renderHeight,
             referenceVideoHeight: layoutPlan.referenceVideoHeight,
+            canvasSettings: canvasSettings ?? .default,
             fps: normalizedFPS,
             duration: duration,
             totalFrames: totalFrames,
@@ -439,8 +469,8 @@ enum SubtitleVideoExportRenderer {
 
     /// The subtitle-only overlay must be encoded with an alpha-capable codec so
     /// its transparent background survives compression. On Apple platforms only
-    /// the MOV container carries alpha (HEVC-with-alpha, or ProRes 4444 as a
-    /// fallback); H.264/MP4 cannot, so a requested MP4 is promoted to MOV.
+    /// the MOV container carries the required hardware HEVC-with-alpha stream;
+    /// H.264/MP4 cannot, so a requested MP4 is promoted to MOV.
     nonisolated static func alphaCapableOverlayFormat(
         for requested: EditorInterfaceSettings.VideoExportFormat
     ) -> EditorInterfaceSettings.VideoExportFormat {
@@ -460,7 +490,52 @@ enum SubtitleVideoExportRenderer {
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         forceActualRenderInTests: Bool = false
     ) async throws -> URL {
+        try await renderWithDiagnostics(
+            plan: plan,
+            subtitles: subtitles,
+            settings: settings,
+            reportProgress: reportProgress,
+            forceActualRenderInTests: forceActualRenderInTests
+        ).0
+    }
+
+    nonisolated static func renderWithDiagnostics(
+        plan: SubtitleVideoExportPlan,
+        subtitles: [SubtitleSegment],
+        settings: SubtitleStyleSettings,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
+        forceActualRenderInTests: Bool = false
+    ) async throws -> (URL, SubtitleVideoExportDiagnostics) {
         logger.debug("renderSync entry")
+        let isRunningTests = NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if isRunningTests && !forceActualRenderInTests {
+            let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
+                in: TaptionTemporaryWorkspace.exportDirectory(),
+                prefix: "subtitle-video-export-test"
+            )
+            let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
+            try? Data([0x00, 0x01]).write(to: outputURL)
+            await reportProgress(1.0)
+            return (
+                outputURL,
+                SubtitleVideoExportDiagnostics(
+                    encodingBackend: "test_stub",
+                    hardwareEncoderUsed: false,
+                    effectiveEncoderID: nil,
+                    codec: "HEVCWithAlpha"
+                )
+            )
+        }
+
+        let encoder: BurnedSubtitleVideoDirectEncoder
+        do {
+            encoder = try makeHardwareAlphaEncoder(plan: plan)
+        } catch {
+            throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
+                error.localizedDescription
+            )
+        }
         let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
             in: TaptionTemporaryWorkspace.exportDirectory(),
             prefix: "subtitle-video-export"
@@ -468,59 +543,67 @@ enum SubtitleVideoExportRenderer {
         logger.debug("scoped export directory created")
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
-
-        let isRunningTests = NSClassFromString("XCTestCase") != nil
-            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        if isRunningTests && !forceActualRenderInTests {
-            try? Data([0x00, 0x01]).write(to: outputURL)
-            await reportProgress(1.0)
-            return outputURL
-        }
-
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps)
         logger.debug("cues created count=\(cues.count)")
-        do {
-            try await render(
-                plan: plan,
-                cues: cues,
-                settings: settings.normalized,
-                outputURL: outputURL,
-                fileType: fileType(for: plan.outputFormat),
-                outputSettings: preferredWriterOutputSettings(
-                    format: plan.outputFormat,
-                    size: CGSize(width: plan.renderWidth, height: plan.renderHeight)
-                ),
-                reportProgress: reportProgress
+        try await render(
+            plan: plan,
+            cues: cues,
+            settings: settings.normalized,
+            outputURL: outputURL,
+            fileType: fileType(for: plan.outputFormat),
+            encoder: encoder,
+            reportProgress: reportProgress
+        )
+        return (
+            outputURL,
+            SubtitleVideoExportDiagnostics(
+                encodingBackend: "VideoToolbox.hardware",
+                hardwareEncoderUsed: true,
+                effectiveEncoderID: encoder.encoderID,
+                codec: "HEVCWithAlpha"
             )
-            return outputURL
-        } catch let error as SubtitleVideoExportRenderError {
-            if error == .cancelled || plan.outputFormat == .mp4 {
-                throw error
-            }
-            try await render(
-                plan: plan,
-                cues: cues,
-                settings: settings.normalized,
-                outputURL: outputURL,
-                fileType: fileType(for: plan.outputFormat),
-                outputSettings: fallbackWriterOutputSettings(
-                    format: plan.outputFormat,
-                    size: CGSize(width: plan.renderWidth, height: plan.renderHeight)
-                ),
-                reportProgress: reportProgress
-            )
-            return outputURL
-        }
+        )
+    }
+
+    private nonisolated static func makeHardwareAlphaEncoder(
+        plan: SubtitleVideoExportPlan
+    ) throws -> BurnedSubtitleVideoDirectEncoder {
+        var attributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
+            width: plan.renderWidth,
+            height: plan.renderHeight
+        )
+        attributes[kCVPixelBufferMetalCompatibilityKey as String] = true
+        let parameters = HEVCExportBitratePolicy.parameters(
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            fps: plan.fps,
+            tier: .high,
+            isHDR: false
+        )
+        let encoder = try BurnedSubtitleVideoDirectEncoder(
+            codec: kCMVideoCodecType_HEVCWithAlpha,
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            averageBitRate: parameters.averageBitRateBitsPerSecond,
+            frameRate: plan.fps,
+            profileLevel: kVTProfileLevel_HEVC_Main_AutoLevel as String,
+            colorSpace: .bt709,
+            sourceImageBufferAttributes: attributes as CFDictionary,
+            pixelFormat: kCVPixelFormatType_32BGRA,
+            preservesAlpha: true
+        )
+        try encoder.prepareFormatHint(
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            sourceImageBufferAttributes: attributes as CFDictionary
+        )
+        return encoder
     }
 
     private struct Cue {
         let startFrame: Int
         let endFrameExclusive: Int
         let segment: SubtitleSegment
-
-        nonisolated func contains(_ frame: Int) -> Bool {
-            frame >= startFrame && frame < endFrameExclusive
-        }
     }
 
     private struct RenderStyle {
@@ -631,7 +714,7 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         outputURL: URL,
         fileType: AVFileType,
-        outputSettings: [String: Any],
+        encoder: BurnedSubtitleVideoDirectEncoder,
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws {
         logger.debug("render entry")
@@ -639,27 +722,35 @@ enum SubtitleVideoExportRenderer {
         guard let writer = try? AVAssetWriter(outputURL: outputURL, fileType: fileType) else {
             throw SubtitleVideoExportRenderError.writerUnavailable
         }
-        guard writer.canApply(outputSettings: outputSettings, forMediaType: .video) else {
+        guard let formatDescription = encoder.formatDescription else {
             throw SubtitleVideoExportRenderError.unsupportedVideoCodec
         }
 
-        let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: outputSettings)
+        let writerInput = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: nil,
+            sourceFormatHint: formatDescription
+        )
         writerInput.expectsMediaDataInRealTime = false
-        // Match AI Subtitle Studio's transparent ProRes overlay contract: pixels
-        // are already rendered in display orientation, so the MOV track must not
-        // carry an additional rotation or mirror transform.
+        // Pixels are already rendered in display orientation, so the hardware
+        // HEVC-alpha MOV track must not carry another rotation or mirror transform.
         writerInput.transform = .identity
         guard writer.canAdd(writerInput) else {
             throw SubtitleVideoExportRenderError.writerInputUnavailable
         }
         writer.add(writerInput)
 
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: writerInput,
-            sourcePixelBufferAttributes: SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
-                width: plan.renderWidth,
-                height: plan.renderHeight
-            )
+        var pool: CVPixelBufferPool?
+        var pixelBufferAttributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
+            width: plan.renderWidth,
+            height: plan.renderHeight
+        )
+        pixelBufferAttributes[kCVPixelBufferMetalCompatibilityKey as String] = true
+        CVPixelBufferPoolCreate(
+            kCFAllocatorDefault,
+            nil,
+            pixelBufferAttributes as CFDictionary,
+            &pool
         )
 
         guard writer.startWriting() else {
@@ -667,7 +758,7 @@ enum SubtitleVideoExportRenderer {
         }
         writer.startSession(atSourceTime: .zero)
 
-        guard let pool = adaptor.pixelBufferPool else {
+        guard let pool else {
             writer.cancelWriting()
             throw SubtitleVideoExportRenderError.pixelBufferPoolUnavailable
         }
@@ -681,7 +772,33 @@ enum SubtitleVideoExportRenderer {
         // Decode each speaker avatar once for the whole export instead of once
         // per distinct cue that carries it (same token recurs across cues).
         let avatarImageCache = ExportAvatarImageCache()
-        var activeCueIndex = 0
+        let compositionPlan = ExportOverlayCompositionPlan(
+            canvasWidth: plan.renderWidth,
+            canvasHeight: plan.renderHeight,
+            fps: plan.fps,
+            layers: cues.enumerated().map { index, cue in
+                let renderedCue = SubtitleVideoExportRenderer.renderedCue(
+                    for: cue.segment,
+                    settings: settings
+                )
+                return SubtitleExportOverlayAdapter.layer(
+                    stableID: "subtitle-\(index)",
+                    startFrame: cue.startFrame,
+                    endFrameExclusive: cue.endFrameExclusive,
+                    canvasFrame: CGRect(
+                        x: 0,
+                        y: 0,
+                        width: CGFloat(plan.renderWidth),
+                        height: CGFloat(plan.renderHeight)
+                    ),
+                    renderedCue: renderedCue,
+                    includesBackground: settings.isBackgroundEnabled
+                )
+            }
+        )
+        let cueIndexByLayerID = Dictionary(
+            uniqueKeysWithValues: cues.indices.map { ("subtitle-\($0)", $0) }
+        )
         var activeCueSignature = ""
         var activeCueImage: CGImage?
         var lastReportedPercent = -1
@@ -713,20 +830,21 @@ enum SubtitleVideoExportRenderer {
                 throw SubtitleVideoExportRenderError.cancelled
             }
 
-            while activeCueIndex < cues.count && frame >= cues[activeCueIndex].endFrameExclusive {
-                activeCueIndex += 1
-                activeCueSignature = ""
-                activeCueImage = nil
-            }
-
-            if activeCueIndex < cues.count, cues[activeCueIndex].contains(frame) {
+            let activeLayer = compositionPlan.activeLayers(at: frame).last
+            if let activeLayer,
+               let activeCueIndex = cueIndexByLayerID[activeLayer.stableID] {
                 let renderedCue = renderedCue(
                     for: cues[activeCueIndex].segment,
                     settings: settings,
                     projectFrame: frame,
                     fps: plan.fps
                 )
-                if renderedCue.renderSignature != activeCueSignature {
+                let layerSignature = [
+                    renderedCue.renderSignature,
+                    String(format: "%.3f,%.3f,%.3f,%.3f", activeLayer.canvasFrame.minX, activeLayer.canvasFrame.minY, activeLayer.canvasFrame.width, activeLayer.canvasFrame.height),
+                    String(format: "%.4f", activeLayer.opacity)
+                ].joined(separator: "|")
+                if layerSignature != activeCueSignature {
                     activeCueImage = try autoreleasepool {
                         try makeFrameImage(
                             cue: renderedCue,
@@ -736,7 +854,7 @@ enum SubtitleVideoExportRenderer {
                             avatarCache: avatarImageCache
                         )
                     }
-                    activeCueSignature = renderedCue.renderSignature
+                    activeCueSignature = layerSignature
                 }
             } else {
                 activeCueSignature = ""
@@ -771,7 +889,25 @@ enum SubtitleVideoExportRenderer {
                     for: frame,
                     fps: plan.fps
                 )
-                guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
+                CVBufferSetAttachment(
+                    pixelBuffer,
+                    kCVImageBufferAlphaChannelModeKey,
+                    kCVImageBufferAlphaChannelMode_PremultipliedAlpha,
+                    .shouldPropagate
+                )
+                let compressedSample: CMSampleBuffer
+                do {
+                    compressedSample = try encoder.encode(
+                        pixelBuffer: pixelBuffer,
+                        presentationTime: presentationTime,
+                        duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps)
+                    )
+                } catch {
+                    writerInput.markAsFinished()
+                    writer.cancelWriting()
+                    throw SubtitleVideoExportRenderError.finalizeFailed(error.localizedDescription)
+                }
+                guard writerInput.append(compressedSample) else {
                     writerInput.markAsFinished()
                     writer.cancelWriting()
                     throw SubtitleVideoExportRenderError.appendFailed
@@ -837,7 +973,19 @@ enum SubtitleVideoExportRenderer {
                 for: plan.totalFrames - 1,
                 fps: plan.fps
             )
-            guard adaptor.append(pixelBuffer, withPresentationTime: finalPresentationTime) else {
+            let compressedSample: CMSampleBuffer
+            do {
+                compressedSample = try encoder.encode(
+                    pixelBuffer: pixelBuffer,
+                    presentationTime: finalPresentationTime,
+                    duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps)
+                )
+            } catch {
+                writerInput.markAsFinished()
+                writer.cancelWriting()
+                throw SubtitleVideoExportRenderError.finalizeFailed(error.localizedDescription)
+            }
+            guard writerInput.append(compressedSample) else {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.appendFailed
@@ -858,6 +1006,13 @@ enum SubtitleVideoExportRenderer {
                 fps: plan.fps
             )
             writer.endSession(atSourceTime: endTime)
+        }
+        do {
+            try encoder.completeFrames()
+        } catch {
+            writerInput.markAsFinished()
+            writer.cancelWriting()
+            throw SubtitleVideoExportRenderError.finalizeFailed(error.localizedDescription)
         }
         writerInput.markAsFinished()
         await writer.finishWriting()
@@ -2377,52 +2532,6 @@ enum SubtitleVideoExportRenderer {
             return .mp4
         case .mov:
             return .mov
-        }
-    }
-
-    private nonisolated static func preferredWriterOutputSettings(
-        format: EditorInterfaceSettings.VideoExportFormat,
-        size: CGSize
-    ) -> [String: Any] {
-        switch format {
-        case .mp4:
-            return [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
-        case .mov:
-            return [
-                // AI Subtitle Studio writes transparent subtitle MOVs as ProRes
-                // 4444 with alpha. Keep that as the canonical path so the encoded
-                // frame orientation matches the top-left raster contract across
-                // Photos, Files and NLE consumers.
-                AVVideoCodecKey: AVVideoCodecType.proRes4444,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
-        }
-    }
-
-    private nonisolated static func fallbackWriterOutputSettings(
-        format: EditorInterfaceSettings.VideoExportFormat,
-        size: CGSize
-    ) -> [String: Any] {
-        switch format {
-        case .mp4:
-            return [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
-        case .mov:
-            return [
-                // Retain HEVC-with-alpha only as the compatibility fallback when
-                // ProRes 4444 cannot be applied on a particular device.
-                AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha,
-                AVVideoWidthKey: Int(size.width),
-                AVVideoHeightKey: Int(size.height)
-            ]
         }
     }
 

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionSpeechPolicy
 import Testing
 @testable import Taption
 
@@ -8,6 +9,27 @@ import Testing
 /// to every later enabled stage without a hidden speaker-recognition arm.
 @MainActor
 struct AutoCaptionCombinedRunLifecycleTests {
+    @Test func batteryAuthorizationIsRunScopedAndDoesNotMutateStoredCutPrecision() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.clipAnalysisPrecisionStep = 7
+        let authorization = AutoCaptionPowerRunPolicy.authorization(
+            route: .battery,
+            requestedCutPrecisionStep: 7
+        )
+
+        model.startCombinedAutoCaptionMenuRun(powerAuthorization: authorization)
+
+        #expect(model.clipAnalysisPrecisionStep == 7)
+        let start = recorder.events.first { $0.0 == "auto_caption_menu_combined_run_started" }
+        #expect(start?.1["power_route"] == .string("battery"))
+        #expect(start?.1["requested_cut_precision_step"] == .int(7))
+        #expect(start?.1["effective_cut_precision_step"] == .int(0))
+        model.stopCombinedAutoCaptionMenuRun(reason: "unit_test")
+    }
+
     @Test func startPublishesTheOwnerOrderedPlanBeforeAsyncWork() {
         let model = ContentViewModel(previewMode: false)
 

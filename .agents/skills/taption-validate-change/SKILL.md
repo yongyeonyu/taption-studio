@@ -7,6 +7,9 @@ description: Select, run, and classify evidence for Taption source, documentatio
 
 ## Select the proof surface
 
+For video-encoding performance or dependency research, also read
+`references/video-encoding-optimization.md` and refresh its upstream snapshot.
+
 Read `docs/quality_validation/VALIDATION.md`, then choose the smallest surface
 that can establish the changed owner's claim:
 

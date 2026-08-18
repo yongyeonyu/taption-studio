@@ -96,6 +96,7 @@ extension ContentViewModel {
                 loadedVideoWidth: subtitleVideoExportLoadedVideoWidth,
                 loadedVideoHeight: subtitleVideoExportLoadedVideoHeight,
                 loadedVideoDuration: videoState.duration > 0 ? videoState.duration : nil,
+                canvasSettings: videoCanvasDisplaySettings,
                 sourceDisplayName: subtitleVideoExportSourceDisplayName,
                 fallbackBaseName: subtitleVideoExportBaseName,
                 fps: normalizedFPS
@@ -158,7 +159,7 @@ extension ContentViewModel {
                     self.reportBurnedVideoExportProgress(progress)
                 }
                 let renderStartedUptime = ProcessInfo.processInfo.systemUptime
-                let outputURL = try await SubtitleVideoExportRenderer.renderSync(
+                let renderResult = try await SubtitleVideoExportRenderer.renderWithDiagnostics(
                     plan: plan,
                     subtitles: exportSubtitles,
                     settings: normalizedSettings,
@@ -166,6 +167,7 @@ extension ContentViewModel {
                         await progressRelay.report(progress)
                     }
                 )
+                let outputURL = renderResult.0
 
                 await MainActor.run {
                     guard let self,
@@ -192,7 +194,11 @@ extension ContentViewModel {
                             "total_frames": .int(plan.totalFrames),
                             "elapsed_ms": .double(renderElapsedSeconds * 1000),
                             "frames_per_second": .double(renderFramesPerSecond),
-                            "output_bytes": .int(Int(renderedBytes))
+                            "output_bytes": .int(Int(renderedBytes)),
+                            "encoding_backend": .string(renderResult.1.encodingBackend),
+                            "hardware_encoder_used": .bool(renderResult.1.hardwareEncoderUsed),
+                            "effective_encoder_id": .string(renderResult.1.effectiveEncoderID ?? "unknown"),
+                            "codec": .string(renderResult.1.codec)
                         ]
                     )
                     self.logAutomation(
@@ -218,11 +224,19 @@ extension ContentViewModel {
                     switch error {
                     case .cancelled:
                         self.statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+                    case .hardwareEncoderUnavailable:
+                        self.statusMessage = AppUIStrings.videoHardwareEncoderUnavailableMessage
                     default:
                         self.statusMessage = AppUIStrings.subtitleVideoExportFailed(
                             error.localizedDescription
                         )
                         self.isSubtitleVideoExportPickerPresented = true
+                    }
+                    let failureReason: String
+                    if case .hardwareEncoderUnavailable(let technicalReason) = error {
+                        failureReason = technicalReason
+                    } else {
+                        failureReason = error.localizedDescription
                     }
                     self.logAutomation(
                         "subtitle_video_export_failed",
@@ -230,7 +244,7 @@ extension ContentViewModel {
                             "status": .string(error == .cancelled ? "cancelled" : "error"),
                             "output_format": .string(plan.outputFormat.rawValue),
                             "output_filename": .string(plan.outputFilename),
-                            "reason": .string(error.localizedDescription)
+                            "reason": .string(failureReason)
                         ]
                     )
                 }
@@ -392,6 +406,13 @@ extension ContentViewModel {
                                 "source_bitrate": .int(exportResult.1.sourceBitrate ?? 0),
                                 "source_color_primaries": .string(exportResult.1.sourceColorPrimaries ?? "unknown"),
                                 "source_transfer_function": .string(exportResult.1.sourceTransferFunction ?? "unknown"),
+                                "output_codec": .string(exportResult.1.outputCodec.rawValue),
+                                "output_profile_level": .string(exportResult.1.outputProfileLevel),
+                                "output_bit_depth": .int(exportResult.1.outputBitDepth),
+                                "output_color_space": .string(exportResult.1.outputColorSpace.rawValue),
+                                "output_average_bitrate": .int(exportResult.1.outputAverageBitRate),
+                                "highest_fidelity_source_index": .int(exportResult.1.highestFidelitySourceIndex),
+                                "inspected_source_count": .int(exportResult.1.inspectedSourceCount),
                                 "source_audio_track_count": .int(exportResult.1.sourceAudioTrackCount),
                                 "source_audio_preservation_policy": .string(exportResult.1.sourceAudioPreservationPolicy),
                                 "device_tier": .string(exportResult.1.deviceTier),
@@ -402,7 +423,7 @@ extension ContentViewModel {
                                 "effective_encoder_id": .string(exportResult.1.effectiveEncoderID ?? "unknown"),
                                 "compositor_backend": .string(exportResult.1.compositorBackend),
                                 "stage_timings_ms": .string(Self.jsonString(from: exportResult.1.stageTimingsMilliseconds)),
-                                "software_fallback_reason": .string(exportResult.1.softwareFallbackReason ?? ""),
+                                "encoding_policy": .string("hardware_required"),
                                 "elapsed_ms": .double(renderElapsedSeconds * 1000),
                                 "output_bytes": .int(Int(renderedBytes))
                             ],

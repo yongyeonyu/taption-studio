@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import TaptionSpeechPolicy
 import Translation
 import UIKit
 import UniformTypeIdentifiers
@@ -1135,13 +1136,13 @@ struct ContentView: View {
             onSetAutoCaptionAlignsCutsAndGapsOnStart: { enabled in
                 model.updateAutoCaptionAlignsCutsAndGapsOnStart(enabled)
             },
-            onStartWhisperRecognition: {
-                model.startWhisperRecognition()
+            onStartWhisperRecognition: { authorization in
+                model.startWhisperRecognition(powerAuthorization: authorization)
             },
             // The menu's 정지 stops every lane the run started, so the
             // recognition-only stop is reached through it.
-            onStartCombinedAutoCaptionRun: {
-                model.startCombinedAutoCaptionMenuRun()
+            onStartCombinedAutoCaptionRun: { authorization in
+                model.startCombinedAutoCaptionMenuRun(powerAuthorization: authorization)
             },
             onStopCombinedAutoCaptionRun: {
                 model.stopCombinedAutoCaptionMenuRun()

@@ -1368,6 +1368,72 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionPowerPromptTitle",
+      "source": "Connect to Power",
+      "eng": "Connect to Power",
+      "kor": "전원에 연결",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionPowerBatteryMessage",
+      "source": "Connect this device to power for Auto Caption. You can continue on battery.",
+      "eng": "Connect this device to power for Auto Caption. You can continue on battery.",
+      "kor": "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로도 계속할 수 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionPowerBatteryClampMessageTemplate",
+      "source": "Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run.",
+      "eng": "Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run.",
+      "kor": "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로 계속하면 이번 실행의 컷 분석 정밀도가 {value1} 대신 {value2}(으)로 적용됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "autoCaptionPowerContinueButtonTitle",
+      "source": "Continue on Battery",
+      "eng": "Continue on Battery",
+      "kor": "배터리로 계속",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionPowerCancelButtonTitle",
+      "source": "Cancel",
+      "eng": "Cancel",
+      "kor": "취소",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

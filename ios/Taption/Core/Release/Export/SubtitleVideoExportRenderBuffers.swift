@@ -4,14 +4,22 @@ import Darwin
 import Foundation
 
 enum SubtitleVideoExportRenderBuffers {
-    nonisolated static func pixelBufferAttributes(width: Int, height: Int) -> [String: Any] {
-        [
-            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+    nonisolated static func pixelBufferAttributes(
+        width: Int,
+        height: Int,
+        pixelFormat: OSType = kCVPixelFormatType_32BGRA
+    ) -> [String: Any] {
+        var attributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(pixelFormat),
             kCVPixelBufferWidthKey as String: width,
             kCVPixelBufferHeightKey as String: height,
-            kCVPixelBufferCGImageCompatibilityKey as String: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:]
         ]
+        if pixelFormat == kCVPixelFormatType_32BGRA {
+            attributes[kCVPixelBufferCGImageCompatibilityKey as String] = true
+            attributes[kCVPixelBufferCGBitmapContextCompatibilityKey as String] = true
+        }
+        return attributes
     }
 
     nonisolated static func makePixelBuffer(from pool: CVPixelBufferPool) -> CVPixelBuffer? {

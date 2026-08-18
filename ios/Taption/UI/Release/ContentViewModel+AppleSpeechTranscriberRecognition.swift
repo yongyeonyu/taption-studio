@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionSpeechPolicy
 
 extension ContentViewModel {
     /// Owner 2026-07-30: any model may be assigned to STT2, but this entry
@@ -10,7 +11,13 @@ extension ContentViewModel {
         whisperRecognitionMenuState.stt2ModelID == nil ? .off : .blocked
     }
 
-    func startAppleSpeechTranscriberRecognition() {
+    func startAppleSpeechTranscriberRecognition(
+        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil
+    ) {
+        let powerAuthorization = powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
+            route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
+            requestedCutPrecisionStep: clipAnalysisPrecisionStep
+        )
         let modelID = WhisperRecognitionModelID.appleSpeechTranscriber
         guard whisperMenuModelIsReadyForRecognition(modelID) else {
             rejectWhisperMenuAction(
@@ -55,7 +62,9 @@ extension ContentViewModel {
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
             && startVideoClipAnalysisDetection(
                 intent: .automaticConcurrent,
-                restartActiveScan: true
+                restartActiveScan: true,
+                precisionStepOverride: powerAuthorization.effectiveCutPrecisionStep,
+                powerRoute: powerAuthorization.route
             )
         if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(
@@ -86,7 +95,10 @@ extension ContentViewModel {
                 "source_revision": .string(sourceRevision),
                 "cut_analysis_requested": .bool(cutAnalysisRequested),
                 "cut_analysis_active": .bool(concurrentCutAnalysisActive),
-                "lifecycle": .string(cutAnalysisLifecycle)
+                "lifecycle": .string(cutAnalysisLifecycle),
+                "power_route": .string(powerAuthorization.route.rawValue),
+                "requested_cut_precision_step": .int(powerAuthorization.requestedCutPrecisionStep),
+                "effective_cut_precision_step": .int(powerAuthorization.effectiveCutPrecisionStep)
             ]
         )
 

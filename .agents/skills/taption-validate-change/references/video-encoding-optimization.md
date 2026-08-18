@@ -1,0 +1,47 @@
+# Video encoding optimization audit
+
+Snapshot: 2026-08-18. This is a provenance and validation record, not a
+dependency allowlist. Recheck upstream revisions and licenses before reuse.
+
+## First-party behavior used by Taption
+
+- Apple `VTCompressionSession` documentation: submitted frames produce samples
+  through the compression callback; `VTCompressionSessionCompleteFrames` forces
+  pending frames to complete. Taption therefore does not force-complete the
+  session after every submitted frame and flushes once at end-of-stream.
+  <https://developer.apple.com/documentation/videotoolbox/vtcompressionsession-api-collection>
+- Taption creates VideoToolbox sessions with
+  `kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder`, reads
+  `kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder` and the
+  encoder ID, and fails before creating an output workspace unless the exact
+  codec/profile/pixel-format/alpha session is confirmed. This is a narrow
+  first-party implementation; no source from the projects below is copied.
+
+## Current MIT candidates reviewed
+
+| Project | Revision reviewed | License | Finding |
+|---|---|---|---|
+| [OxideAV VideoToolbox](https://github.com/OxideAV/oxideav-videotoolbox) | v0.0.3 `a8ef4c4314593`; HEAD `a86345c85f92` | MIT | Useful typed hardware-required and profile/rate-control reference. Its encoder forces `CompleteFrames` after every frame, so that synchronization shape was explicitly rejected for Taption's offline export. |
+| [MetalPetal VideoIO](https://github.com/MetalPetal/VideoIO) | 2.3.1 `22f7c00083b7`; HEAD `1623b3d597d8` | MIT | Confirms a configurable reader/compositor/writer architecture. Taption already owns the required frame/color/alpha semantics, so adding the dependency has no demonstrated benefit. |
+| [MetalPetal](https://github.com/MetalPetal/MetalPetal) | 1.25.2 `f9b78897bd42` | MIT; examples separately licensed | Render-graph fusion and context reuse are credible future experiments. No dependency or renderer replacement is accepted without same-fixture time, peak-memory, thermal and pixel/color comparisons. |
+| [Maya](https://github.com/ronaldo-avalos/Maya) | v1.1 `ac51b3885b00`; HEAD `2e2541e775c7` | MIT | Current native transparent HEVC-alpha and multi-aspect export reference. Its product path does not prove a faster Taption encode, so no code was adopted. |
+
+## Excluded copyleft routes
+
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg), reviewed at
+  `89153eb701d3`: LGPL/GPL configuration-sensitive distribution obligations;
+  not approved for this paid closed-source app.
+- [OBS Studio](https://github.com/obsproject/obs-studio), reviewed at
+  `1bf1379faa8b`: GPL-2.0; excluded.
+- AGPL and unapproved LGPL implementations remain excluded even when their
+  benchmark numbers look favorable.
+
+## Acceptance gate
+
+The code records `decode`, `subtitle_raster`, `compositing`,
+`pixel_buffer_conversion`, `audio_copy`, and `encode_mux` stage times plus the
+effective encoder ID/hardware flag. Accept an optimization only when repeated
+runs of the same H.264, HEVC, HDR/10-bit and alpha fixtures improve total time
+or the named target stage without increasing peak memory, thermal severity or
+output mismatch. The build-143 4K HEVC baseline is 551,936 ms. Simulator builds
+cannot satisfy this gate because they do not expose the iPad hardware encoder.

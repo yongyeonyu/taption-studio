@@ -12,6 +12,47 @@ struct SubtitleVideoExportRendererTests {
         SubtitleSegment(index: 2, start: 1.4, end: 2.1, text: "World")
     ]
 
+    private var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+    private func expectSubtitleHardwareOnlyRejection(
+        _ operation: () async throws -> Void
+    ) async {
+        do {
+            try await operation()
+            Issue.record("The simulator must not create a subtitle video through software encoding.")
+        } catch let error as SubtitleVideoExportRenderError {
+            guard case .hardwareEncoderUnavailable = error else {
+                Issue.record("Unexpected subtitle-video error: \(error)")
+                return
+            }
+        } catch {
+            Issue.record("Unexpected subtitle-video error: \(error)")
+        }
+    }
+
+    private func expectBurnedHardwareOnlyRejection(
+        _ operation: () async throws -> Void
+    ) async {
+        do {
+            try await operation()
+            Issue.record("The simulator must not create a burned video through software encoding.")
+        } catch let error as BurnedSubtitleVideoExportRenderError {
+            guard case .hardwareEncoderUnavailable(let reason) = error,
+                  !reason.isEmpty else {
+                Issue.record("Unexpected burned-video error: \(error)")
+                return
+            }
+        } catch {
+            Issue.record("Unexpected burned-video error: \(error)")
+        }
+    }
+
     @Test func physicalLineCountUsesCanvasRasterWidthAndStyle() {
         let settings = SubtitleStyleSettings.desktopDefault
         let short = SubtitleSegment(index: 1, start: 0, end: 2, text: "짧은 자막")
@@ -66,6 +107,32 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.renderHeight > 0)
         #expect(plan.totalFrames > 0)
         #expect(plan.outputFilename == "Interview_자막.mov")
+    }
+
+    @Test func configuredCanvasProducesFullResolutionTransparentTrackPlan() throws {
+        let canvas = VideoCanvasDisplaySettings(
+            resolutionPreset: .fullHD1080,
+            aspectRatioPreset: .ratio9x16
+        )
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mp4,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: 3840,
+            loadedVideoHeight: 2160,
+            canvasSettings: canvas,
+            sourceDisplayName: "Interview.MP4",
+            fallbackBaseName: "fallback",
+            fps: 30
+        )
+
+        #expect(plan.outputFormat == .mov)
+        #expect(plan.renderWidth == 1080)
+        #expect(plan.renderHeight == 1920)
+        #expect(plan.referenceVideoHeight == 1920)
+        #expect(plan.canvasSettings == canvas)
     }
 
     @Test func customWidthPlanUsesUserWidthWhenProvided() throws {
@@ -495,18 +562,6 @@ struct SubtitleVideoExportRendererTests {
         #expect(abs(transformedRect.height - naturalSize.height) <= 0.001)
     }
 
-    @Test func burnedExportProgressStreamKeepsVisibleProgressWithinCompletionHeadroom() {
-        #expect(
-            BurnedSubtitleVideoExportRenderer.streamedProgressValue(rawProgress: 0) == 0.01
-        )
-        #expect(
-            BurnedSubtitleVideoExportRenderer.streamedProgressValue(rawProgress: 0.5) == 0.5
-        )
-        #expect(
-            BurnedSubtitleVideoExportRenderer.streamedProgressValue(rawProgress: 1) == 0.98
-        )
-    }
-
     @Test func burnedCueTimingQuantizationUsesHalfOpenAdjacentFrameIntervals() {
         let subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "First"),
@@ -686,15 +741,21 @@ struct SubtitleVideoExportRendererTests {
             outputFilename: "actual-render-test.mp4"
         )
 
-        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
-            plan: plan,
-            subtitles: [
-                SubtitleSegment(index: 1, start: 0, end: 1, text: "Actual render")
-            ],
-            settings: settings,
-            forceActualRenderInTests: true
-        )
-        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+        let render = {
+            try await SubtitleVideoExportRenderer.renderSync(
+                plan: plan,
+                subtitles: [
+                    SubtitleSegment(index: 1, start: 0, end: 1, text: "Actual render")
+                ],
+                settings: settings,
+                forceActualRenderInTests: true
+            )
+        }
+        if isSimulator {
+            await expectSubtitleHardwareOnlyRejection { _ = try await render() }
+            return
+        }
+        let outputURL = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
@@ -702,7 +763,7 @@ struct SubtitleVideoExportRendererTests {
         #expect(size.intValue > 2)
     }
 
-    @Test func subtitleMOVUsesAISSProRes4444AndDecodesUprightWithoutMirroring() async throws {
+    @Test func subtitleMOVUsesHardwareHEVCAlphaAndDecodesUprightWithoutMirroring() async throws {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.alignment = .left
         settings.isBackgroundEnabled = false
@@ -725,14 +786,22 @@ struct SubtitleVideoExportRendererTests {
             outputFilename: "aiss-prores-orientation-test.mov"
         )
 
-        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
-            plan: plan,
-            subtitles: [
-                SubtitleSegment(index: 1, start: 0, end: 1, text: "L")
-            ],
-            settings: settings,
-            forceActualRenderInTests: true
-        )
+        let render = {
+            try await SubtitleVideoExportRenderer.renderSync(
+                plan: plan,
+                subtitles: [
+                    SubtitleSegment(index: 1, start: 0, end: 1, text: "L")
+                ],
+                settings: settings,
+                forceActualRenderInTests: true
+            )
+        }
+        if isSimulator {
+            await expectSubtitleHardwareOnlyRejection { _ = try await render() }
+            return
+        }
+        let outputURL = try await render()
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         let asset = AVURLAsset(url: outputURL)
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
@@ -751,10 +820,7 @@ struct SubtitleVideoExportRendererTests {
         let formatDescriptions = try await videoTrack.load(.formatDescriptions)
         let formatDescription = try #require(formatDescriptions.first)
         let codec = CMFormatDescriptionGetMediaSubType(formatDescription)
-        #expect(
-            codec == kCMVideoCodecType_AppleProRes4444
-                || codec == kCMVideoCodecType_HEVC
-        )
+        #expect(codec == kCMVideoCodecType_HEVC)
 
         let reader = try AVAssetReader(asset: asset)
         let trackOutput = AVAssetReaderTrackOutput(
@@ -824,12 +890,19 @@ struct SubtitleVideoExportRendererTests {
             outputFilename: "player-export-parity-frame-exact.mov"
         )
 
-        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
-            plan: plan,
-            subtitles: subtitles,
-            settings: settings,
-            forceActualRenderInTests: true
-        )
+        let render = {
+            try await SubtitleVideoExportRenderer.renderSync(
+                plan: plan,
+                subtitles: subtitles,
+                settings: settings,
+                forceActualRenderInTests: true
+            )
+        }
+        if isSimulator {
+            await expectSubtitleHardwareOnlyRejection { _ = try await render() }
+            return
+        }
+        let outputURL = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         let asset = AVURLAsset(url: outputURL)
@@ -1220,14 +1293,21 @@ struct SubtitleVideoExportRendererTests {
             )
         }
 
-        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
-            source: .fileURL(sourceURL),
-            subtitles: subtitles,
-            settings: .desktopDefault,
-            outputFormat: .mp4,
-            fallbackBaseName: "burned-lru-test",
-            fps: 30
-        )
+        let render = {
+            try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                source: .fileURL(sourceURL),
+                subtitles: subtitles,
+                settings: .desktopDefault,
+                outputFormat: .mp4,
+                fallbackBaseName: "burned-lru-test",
+                fps: 30
+            )
+        }
+        #if targetEnvironment(simulator)
+        await expectBurnedHardwareOnlyRejection { _ = try await render() }
+        return
+        #else
+        let (outputURL, plan) = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
@@ -1235,14 +1315,14 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.renderWidth > 0)
         #expect(plan.renderHeight > 0)
         #expect(plan.outputFormat == .mp4)
+        #endif
     }
 
-    /// Force the reader→burn→direct-encode→mux path (no export-session fallback)
-    /// and prove that the selected codec, source audio and source duration remain
-    /// intact. Hardware-required VideoToolbox is used on supported devices; the
-    /// Simulator exercises the software-capable direct attempt or the final
-    /// AVAssetWriter safety net.
-    @Test func burnedWriterExportProducesControllableHEVCWithMuxedAudio() async throws {
+    /// Prove that the reader→burn→required-hardware-encode→mux path keeps
+    /// the selected codec, source audio and source duration intact. The simulator
+    /// must reject the request before producing an output.
+    @MainActor
+    @Test func burnedWriterExportUsesSelectedHardwareCodecWithMuxedAudio() async throws {
         let sourceURL = try #require(
             Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
         )
@@ -1256,15 +1336,21 @@ struct SubtitleVideoExportRendererTests {
             )
         }
 
-        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
-            source: .fileURL(sourceURL),
-            subtitles: subtitles,
-            settings: .desktopDefault,
-            outputFormat: .mov,
-            fallbackBaseName: "burned-writer-hevc-test",
-            fps: 30,
-            allowExportSessionFallback: false
-        )
+        let render = {
+            try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                source: .fileURL(sourceURL),
+                subtitles: subtitles,
+                settings: .desktopDefault,
+                outputFormat: .mov,
+                fallbackBaseName: "burned-writer-hevc-test",
+                fps: 30
+            )
+        }
+        if isSimulator {
+            await expectBurnedHardwareOnlyRejection { _ = try await render() }
+            return
+        }
+        let (outputURL, plan) = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
@@ -1275,21 +1361,12 @@ struct SubtitleVideoExportRendererTests {
         let duration = try await asset.load(.duration).seconds
         #expect(duration > 7)
 
-        // Adaptive codec: HEVC when the host exposes a real HEVC encoder (device),
-        // H.264 fallback otherwise (the iOS Simulator has none) — the renderer picks
-        // via the same probe asserted here. Either way the reader→CIFilter burn→
-        // writer→mux pipeline ran end to end and produced a controllable-bitrate
-        // stream. HEVC-strict verification (hvc1 sample entry, bt709 color) is the
-        // Dex device-confirm item; the owner's 30 s on-device check covers visual
-        // burn-in (Fixtures/BurnedExport/burned_export_sample_30s.*).
+        // The output codec comes from the highest-fidelity contributing source.
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         let videoTrack = try #require(videoTracks.first)
         let formatDescription = try #require(try await videoTrack.load(.formatDescriptions).first)
         let codec = CMFormatDescriptionGetMediaSubType(formatDescription)
-        let expectedCodec = BurnedSubtitleVideoExportRenderer.isHEVCEncoderAvailable()
-            ? kCMVideoCodecType_HEVC
-            : kCMVideoCodecType_H264
-        #expect(codec == expectedCodec)
+        #expect(codec == plan.outputCodec.codecType)
 
         // Source audio is muxed through by the writer path.
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
@@ -1300,13 +1377,9 @@ struct SubtitleVideoExportRendererTests {
         #expect(Int(naturalSize.width.rounded()) == plan.renderWidth)
         #expect(Int(naturalSize.height.rounded()) == plan.renderHeight)
 
-        #expect(
-            [
-                "VideoToolbox.hardware",
-                "VideoToolbox.software",
-                "AVAssetWriter.unverified"
-            ].contains(plan.encodingBackend)
-        )
+        #expect(plan.encodingBackend == "VideoToolbox.hardware")
+        #expect(plan.hardwareEncoderUsed)
+        #expect(plan.effectiveEncoderID?.isEmpty == false)
         #expect(["CoreImage/Metal", "CoreImage/CPU"].contains(plan.compositorBackend))
         for stage in [
             "decode",
@@ -1318,23 +1391,26 @@ struct SubtitleVideoExportRendererTests {
         ] {
             #expect(plan.stageTimingsMilliseconds[stage] != nil)
         }
-        #if targetEnvironment(simulator)
-        #expect(!plan.hardwareEncoderUsed)
-        #expect(plan.softwareFallbackReason?.contains("hardware_encoder_unavailable_on_simulator") == true)
-        #endif
     }
 
+    @MainActor
     @Test func flattenedVideoRendererKeepsVideoAndAudioWithoutRequiringSubtitleCues() async throws {
         let sourceURL = try #require(
             Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
         )
-        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer
-            .prepareAndRenderFlattenedVideo(
+        let render = {
+            try await BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo(
                 source: .fileURL(sourceURL),
                 outputFormat: .mp4,
                 fallbackBaseName: "transition-package",
                 fps: 30
             )
+        }
+        if isSimulator {
+            await expectBurnedHardwareOnlyRejection { _ = try await render() }
+            return
+        }
+        let (outputURL, plan) = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))

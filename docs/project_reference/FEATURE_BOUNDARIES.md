@@ -336,6 +336,48 @@ A net-new feature is not ready to merge until:
   consume the projected background width and height so preview, player,
   fullscreen and burned output preserve the same authored appearance.
 
+## Ordered export-overlay and hardware-encoding boundary
+
+- `Core/Release/Export/ExportOverlayComposition.swift` owns one immutable
+  canvas plus ordered timed layers. Every layer carries stable identity, a
+  half-open frame range, canvas geometry, opacity and z-order. The initial
+  subtitle adapter declares text, background and avatar components; adding a
+  sticker, free-text or video adapter may add layer payloads but must not
+  replace the composition coordinator or alter canonical subtitle timing.
+- Subtitle-only export starts with a transparent canvas at the selected project
+  resolution and aspect ratio. Burned export starts with the transformed video
+  frame at that same canvas. Both consume the same subtitle raster geometry and
+  ordered-layer plan, so alpha output, preview, fullscreen and burned placement
+  cannot derive separate coordinates.
+- `BurnedSubtitleVideoEncodingPolicy.swift` scans every contributing source and
+  derives one effective codec/profile/bit-depth/color/rate-control request from
+  the highest-fidelity evidence. The selected canvas and frame-exact project FPS
+  remain authoritative; missing source evidence cannot promote SDR to HDR,
+  eight-bit to ten-bit or a low-resolution source to higher source quality.
+- The final encoder is a required-hardware VideoToolbox session. The exact
+  codec, profile, color and alpha configuration is prepared and its effective
+  hardware flag and encoder identifier are read before an output file is
+  created. An unsupported configuration is a localized blocking result; there
+  is no software-capable encoder, AVAssetWriter codec fallback or
+  AVAssetExportSession fallback.
+- Focused proof starts with overlay ordering/activation and canvas tests,
+  adaptive mixed-source policy tests, required-hardware failure tests and
+  subtitle preview/export parity, followed by physical H.264, HEVC and
+  HEVC-with-alpha output evidence.
+
+## Auto Caption start-power boundary
+
+- `TaptionSpeechPolicy/AutoCaptionPowerRunPolicy.swift` owns the UI-free power
+  route and effective cut-analysis precision. Charging/full starts immediately;
+  unplugged and unknown require an explicit continuation before a recognition
+  job exists. On continuation only a requested positive precision is clamped to
+  zero; `-10...0` remains unchanged.
+- Popup adapters own the localized prompt and cancel/continue interaction.
+  Recognition and combined-run coordinators receive the immutable authorization
+  and log requested/effective precision plus power route. The persisted
+  precision preference and existing canonical cut boundaries are never mutated
+  by this runtime gate.
+
 ## Persisted silence-segment editing boundary
 
 - `TaptionCoreEngine/SubtitleEditing/SubtitleSegmentInteractionPolicy.swift`

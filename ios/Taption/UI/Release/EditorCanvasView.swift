@@ -3,6 +3,7 @@ import GameController
 import SwiftUI
 import TaptionBottomMenuKit
 import TaptionCoreEngine
+import TaptionSpeechPolicy
 
 nonisolated struct BetaDeviceTestEditModeProbeEvidence: Sendable {
     let keyboardHeight: Double
@@ -114,11 +115,11 @@ struct EditorCanvasView: View {
     /// and consumed by the recognition start path — not a one-shot command.
     let autoCaptionAlignsCutsAndGapsOnStart: Bool
     let onSetAutoCaptionAlignsCutsAndGapsOnStart: (Bool) -> Void
-    let onStartWhisperRecognition: () -> Void
+    let onStartWhisperRecognition: (AutoCaptionPowerRunAuthorization) -> Void
     /// The merged menu's 시작: one run across 자동 자막 + VAD + 컷 분석 +
     /// 화자 인식, each through its existing execution entry point. Defaulted so
     /// preview and test construction sites stay unchanged.
-    var onStartCombinedAutoCaptionRun: () -> Void = {}
+    var onStartCombinedAutoCaptionRun: (AutoCaptionPowerRunAuthorization?) -> Void = { _ in }
     /// The merged menu's 정지: stops whatever that run started.
     var onStopCombinedAutoCaptionRun: () -> Void = {}
     /// The merged menu's 적용: commits the whole menu's configuration in one

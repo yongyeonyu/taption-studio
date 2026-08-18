@@ -10,6 +10,9 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
             colorPrimaries: "BT.2020",
             transferFunction: "PQ",
             hdrSummary: "HDR",
+            bitDepth: 10,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "x420",
             resolutionWidth: 3840,
             resolutionHeight: 2160,
             fps: 59.94
@@ -40,6 +43,9 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
             colorPrimaries: "BT.709",
             transferFunction: "BT.709",
             hdrSummary: nil,
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
             resolutionWidth: 1920,
             resolutionHeight: 1080,
             fps: 29.97
@@ -71,6 +77,9 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
             colorPrimaries: "BT.709",
             transferFunction: "BT.709",
             hdrSummary: nil,
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
             resolutionWidth: 1920,
             resolutionHeight: 1080,
             fps: 30
@@ -101,5 +110,79 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
                     renderHeight: 1080
                 )
         )
+    }
+
+    @Test func mixedSourcesSelectHighestFidelityWithoutPromotingCanvas() {
+        let profiles = [
+            BurnedSubtitleVideoSourceProfile(
+                codec: "H.264",
+                bitrate: 8_000_000,
+                colorPrimaries: "BT.709",
+                transferFunction: "BT.709",
+                hdrSummary: nil,
+                bitDepth: 8,
+                chromaSubsampling: "4:2:0",
+                pixelFormat: "420v",
+                resolutionWidth: 1920,
+                resolutionHeight: 1080,
+                fps: 30
+            ),
+            BurnedSubtitleVideoSourceProfile(
+                codec: "HEVC / H.265",
+                bitrate: 42_000_000,
+                colorPrimaries: "BT.2020",
+                transferFunction: "HLG",
+                hdrSummary: "HDR",
+                bitDepth: 10,
+                chromaSubsampling: "4:2:0",
+                pixelFormat: "x420",
+                resolutionWidth: 3840,
+                resolutionHeight: 2160,
+                fps: 59.94
+            )
+        ]
+
+        let quality = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: profiles,
+            outputFormat: .mov,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            fps: 30
+        )
+
+        #expect(quality.highestFidelitySourceIndex == 1)
+        #expect(quality.codec == .hevc)
+        #expect(quality.bitDepth == 10)
+        #expect(quality.colorSpace == .bt2020HLG)
+        #expect(quality.inspectedSourceCount == 2)
+        #expect(quality.averageBitRate <= 42_000_000)
+    }
+
+    @Test func sdrH264TimelineStaysH264EightBit() {
+        let source = BurnedSubtitleVideoSourceProfile(
+            codec: "H.264",
+            bitrate: 20_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: nil,
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 1920,
+            resolutionHeight: 1080,
+            fps: 30
+        )
+
+        let quality = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: [source],
+            outputFormat: .mp4,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            fps: 30
+        )
+
+        #expect(quality.codec == .h264)
+        #expect(quality.bitDepth == 8)
+        #expect(quality.colorSpace == .bt709)
     }
 }

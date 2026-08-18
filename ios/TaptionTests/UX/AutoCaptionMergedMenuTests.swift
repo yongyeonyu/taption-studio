@@ -101,7 +101,7 @@ struct AutoCaptionMergedMenuTests {
 
     @Test func combinedRunUsesTheOwnerOrderAndContinuesAfterAStageFailure() throws {
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
-        #expect(run.contains("func startCombinedAutoCaptionMenuRun()"))
+        #expect(run.contains("func startCombinedAutoCaptionMenuRun("))
         #expect(
             AutoCaptionMenuRunStage.plan(for: EditorInterfaceSettings())
                 == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
@@ -116,7 +116,7 @@ struct AutoCaptionMergedMenuTests {
         // records a failure instead of returning, so later enabled stages run.
         #expect(run.contains("for stage in stages"))
         #expect(run.contains("startManualWaveformSpeechRegionDetection("))
-        #expect(run.contains("startWhisperRecognition()"))
+        #expect(run.contains("startWhisperRecognition(powerAuthorization:"))
         #expect(run.contains("startVideoClipAnalysisDetection("))
         #expect(run.contains("startSpeakerDiarization()"))
         #expect(run.contains("autoCaptionMenuRunState.failures.append("))
@@ -137,6 +137,23 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("waveformSpeechRegionLoadState = .cancelled(requestID: requestID)"))
         // The coordinator owns sequencing only; no new detector was introduced.
         #expect(!run.contains("Detector"))
+    }
+
+    @Test func autoCaptionStartRequiresPowerAuthorizationAndClampsBatteryCutPrecision() throws {
+        let menu = try sourceFile(Self.menuPath)
+        let panel = try sourceFile(Self.panelPath)
+        let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
+        let cut = try sourceFile("Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift")
+
+        #expect(menu.contains("requestAuthorizedCombinedRunStart()"))
+        #expect(menu.contains("configuredRunStages.contains(.autoCaption)"))
+        #expect(menu.contains("pendingCombinedPowerAuthorization = authorization"))
+        #expect(panel.contains("requestAuthorizedRecognitionStart()"))
+        #expect(panel.contains("guidance = .batteryAuthorization(authorization)"))
+        #expect(panel.contains("case .continueOnBattery(let authorization):"))
+        #expect(run.contains("precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep"))
+        #expect(cut.contains("precisionStepOverride ?? requestedPrecisionStep"))
+        #expect(!cut.contains("clipAnalysisPrecisionStep = precisionStep"))
     }
 
     /// An unavailable Auto Caption stage is reported by the coordinator; it
@@ -301,11 +318,11 @@ struct AutoCaptionMergedMenuTests {
 
         // Each individual start still calls exactly its own model entry point.
         let canvas = try sourceFile(Self.canvasPopupsPath)
-        #expect(canvas.contains("onStartWhisperRecognition()"))
+        #expect(canvas.contains("onStartWhisperRecognition(authorization)"))
         #expect(canvas.contains("onStartWaveformVADDetection()"))
         #expect(canvas.contains("onStartVideoClipAnalysis()"))
         #expect(canvas.contains("onStartSpeakerDiarization()"))
-        #expect(canvas.contains("onStartCombinedAutoCaptionRun()"))
+        #expect(canvas.contains("onStartCombinedAutoCaptionRun(authorization)"))
         #expect(canvas.contains("onStopRun: onStopCombinedAutoCaptionRun"))
     }
 

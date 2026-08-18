@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechPolicy
 
 nonisolated enum AutoCaptionMenuRunStage: String, CaseIterable, Codable, Hashable, Sendable {
     case vad
@@ -83,7 +84,9 @@ extension ContentViewModel {
 
     /// Runs enabled functions in the owner-defined order. A failed stage is
     /// recorded and the next enabled stage still starts.
-    func startCombinedAutoCaptionMenuRun() {
+    func startCombinedAutoCaptionMenuRun(
+        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil
+    ) {
         guard combinedAutoCaptionMenuRunTask == nil,
               !autoCaptionMenuRunState.isRunning else { return }
         let stages = AutoCaptionMenuRunStage.plan(for: editorInterfaceSettings)
@@ -91,6 +94,12 @@ extension ContentViewModel {
             autoCaptionMenuRunState = .idle
             return
         }
+        let resolvedPowerAuthorization = stages.contains(.autoCaption)
+            ? (powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
+                route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
+                requestedCutPrecisionStep: clipAnalysisPrecisionStep
+            ))
+            : nil
 
         autoCaptionMenuRunState = AutoCaptionMenuRunState(
             plannedStages: stages,
@@ -101,6 +110,13 @@ extension ContentViewModel {
             fields: [
                 "stage_order": .string(stages.map(\.rawValue).joined(separator: ",")),
                 "stage_count": .int(stages.count),
+                "power_route": .string(resolvedPowerAuthorization?.route.rawValue ?? "not_applicable"),
+                "requested_cut_precision_step": .int(
+                    resolvedPowerAuthorization?.requestedCutPrecisionStep ?? clipAnalysisPrecisionStep
+                ),
+                "effective_cut_precision_step": .int(
+                    resolvedPowerAuthorization?.effectiveCutPrecisionStep ?? clipAnalysisPrecisionStep
+                ),
                 "status": .string("started")
             ]
         )
@@ -110,7 +126,10 @@ extension ContentViewModel {
             for stage in stages {
                 guard !Task.isCancelled else { break }
                 self.autoCaptionMenuRunState.activeStage = stage
-                let outcome = await self.runCombinedAutoCaptionMenuStage(stage)
+                let outcome = await self.runCombinedAutoCaptionMenuStage(
+                    stage,
+                    powerAuthorization: resolvedPowerAuthorization
+                )
                 guard !Task.isCancelled else { break }
                 switch outcome {
                 case .completed:
@@ -201,7 +220,8 @@ extension ContentViewModel {
     }
 
     private func runCombinedAutoCaptionMenuStage(
-        _ stage: AutoCaptionMenuRunStage
+        _ stage: AutoCaptionMenuRunStage,
+        powerAuthorization: AutoCaptionPowerRunAuthorization?
     ) async -> CombinedStageOutcome {
         switch stage {
         case .vad:
@@ -229,7 +249,7 @@ extension ContentViewModel {
             ) == .startRecognition else {
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)
             }
-            startWhisperRecognition()
+            startWhisperRecognition(powerAuthorization: powerAuthorization)
             guard whisperRecognitionMenuState.isRecognitionRunning
                     || whisperUserRecognitionTask != nil else {
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)
@@ -254,7 +274,9 @@ extension ContentViewModel {
         case .cutAnalysis:
             guard startVideoClipAnalysisDetection(
                 intent: .combinedExplicitStage,
-                restartActiveScan: true
+                restartActiveScan: true,
+                precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep,
+                powerRoute: powerAuthorization?.route
             ) else {
                 return .failed(.unavailable, statusMessage)
             }

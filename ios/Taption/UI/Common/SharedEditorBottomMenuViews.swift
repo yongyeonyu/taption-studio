@@ -1,6 +1,7 @@
 import SwiftUI
 import TaptionBottomMenuKit
 import TaptionCoreEngine
+import TaptionSpeechPolicy
 import UIKit
 
 struct BottomMenuStatusLogView: View {
@@ -831,9 +832,10 @@ struct STTRecognitionPopupView: View {
     /// Auto Caption reads when it starts, not a one-shot command button.
     var alignsCutsAndGapsOnStart = false
     var onSetAlignCutsAndGapsOnStart: (Bool) -> Void = { _ in }
+    var cutAnalysisPrecisionStep = 0
     /// Individual start for THIS function only (the merged menu's bottom bar
     /// owns the combined 시작 across all four functions).
-    let onStartRecognition: () -> Void
+    let onStartRecognition: (AutoCaptionPowerRunAuthorization) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -857,8 +859,15 @@ struct STTRecognitionPopupView: View {
         .alert(item: $guidance) { guidance in
             Alert(
                 title: Text(appUILocalization.text(guidance.title)),
-                message: Text(appUILocalization.text(guidance.message)),
-                primaryButton: .default(Text(appUILocalization.text("OK"))) {
+                message: Text(appUILocalization.text(
+                    guidance.message,
+                    replacements: guidance.replacements
+                )),
+                primaryButton: .default(Text(appUILocalization.text(
+                    guidance.action.isBatteryContinuation
+                        ? AppUIStrings.autoCaptionPowerContinueButtonTitle
+                        : "OK"
+                ))) {
                     switch guidance.action {
                     case .downloadSTT1:
                         onDownloadModel()
@@ -866,11 +875,17 @@ struct STTRecognitionPopupView: View {
                         downloadModel(modelID)
                     case .acknowledge:
                         break
+                    case .continueOnBattery(let authorization):
+                        onStartRecognition(authorization)
                     }
                 },
                 secondaryButton: guidance.action == .acknowledge
                     ? .cancel(Text(appUILocalization.text("Close")))
-                    : .cancel()
+                    : .cancel(Text(appUILocalization.text(
+                        guidance.action.isBatteryContinuation
+                            ? AppUIStrings.autoCaptionPowerCancelButtonTitle
+                            : "Cancel"
+                    )))
             )
         }
     }
@@ -983,7 +998,7 @@ struct STTRecognitionPopupView: View {
                 action: {
                     switch STTRecognitionPopupInteractionPolicy.startTap(state: state) {
                     case .startRecognition:
-                        onStartRecognition()
+                        requestAuthorizedRecognitionStart()
                     case .promptSTT1Download:
                         guidance = .missingSTT1(selectedModelName: selectedDescriptor?.displayName ?? "Whisper")
                     case .promptModelSelection:
@@ -995,6 +1010,18 @@ struct STTRecognitionPopupView: View {
             )
             .accessibilityIdentifier("button.stt_popup.start")
             .frame(maxWidth: 220)
+        }
+    }
+
+    private func requestAuthorizedRecognitionStart() {
+        let authorization = AutoCaptionPowerRunPolicy.authorization(
+            route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
+            requestedCutPrecisionStep: cutAnalysisPrecisionStep
+        )
+        if authorization.requiresConfirmation {
+            guidance = .batteryAuthorization(authorization)
+        } else {
+            onStartRecognition(authorization)
         }
     }
 
@@ -1282,12 +1309,19 @@ private struct STTPopupGuidance: Identifiable {
         case downloadSTT1
         case downloadModel(WhisperRecognitionModelID)
         case acknowledge
+        case continueOnBattery(AutoCaptionPowerRunAuthorization)
+
+        var isBatteryContinuation: Bool {
+            if case .continueOnBattery = self { return true }
+            return false
+        }
     }
 
     let id: String
     let title: String
     let message: String
     let action: Action
+    var replacements: [String: String] = [:]
 
     static func missingSTT1(selectedModelName: String) -> Self {
         Self(
@@ -1334,6 +1368,24 @@ private struct STTPopupGuidance: Identifiable {
             title: AppUIStrings.sttSTT2CrossValidationUnavailableTitle,
             message: reason,
             action: .acknowledge
+        )
+    }
+
+    static func batteryAuthorization(
+        _ authorization: AutoCaptionPowerRunAuthorization
+    ) -> Self {
+        let message = authorization.didClampCutPrecision
+            ? AppUIStrings.autoCaptionPowerBatteryClampMessageTemplate
+            : AppUIStrings.autoCaptionPowerBatteryMessage
+        return Self(
+            id: "auto_caption_battery_authorization",
+            title: AppUIStrings.autoCaptionPowerPromptTitle,
+            message: message,
+            action: .continueOnBattery(authorization),
+            replacements: [
+                "{value1}": "+\(authorization.requestedCutPrecisionStep)",
+                "{value2}": "\(authorization.effectiveCutPrecisionStep)"
+            ]
         )
     }
 }

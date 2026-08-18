@@ -1,4 +1,6 @@
 import SwiftUI
+import TaptionSpeechPolicy
+import UIKit
 
 extension Notification.Name {
     static let betaDeviceTestVideoAnalysisTabRequested = Notification.Name(
@@ -56,7 +58,11 @@ struct WaveformVADRunPopupView: View {
     let onStart: (EditorInterfaceSettings, Bool) -> Void
     /// Apply the VAD tab's settings and start the COMBINED run across
     /// 자동 자막 + VAD + 컷 분석 + 화자 인식.
-    let onStartCombinedRun: (EditorInterfaceSettings, Bool) -> Void
+    let onStartCombinedRun: (
+        EditorInterfaceSettings,
+        Bool,
+        AutoCaptionPowerRunAuthorization?
+    ) -> Void
     /// Stops whatever is running, from any tab.
     let onStopRun: () -> Void
     let onChangePrecision: (Int) -> Void
@@ -90,6 +96,7 @@ struct WaveformVADRunPopupView: View {
     @State private var speakerEngineDownloadTask: Task<Void, Never>?
     @State private var speakerEngineDownloadProgress: Double?
     @State private var speakerEngineErrorText: String?
+    @State private var pendingCombinedPowerAuthorization: AutoCaptionPowerRunAuthorization?
 
     init(
         settings: EditorInterfaceSettings,
@@ -112,7 +119,11 @@ struct WaveformVADRunPopupView: View {
         onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
         onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool) -> Void = { _, _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
-        onStartCombinedRun: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
+        onStartCombinedRun: @escaping (
+            EditorInterfaceSettings,
+            Bool,
+            AutoCaptionPowerRunAuthorization?
+        ) -> Void = { _, _, _ in },
         onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
@@ -285,6 +296,31 @@ struct WaveformVADRunPopupView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.waveform_vad_run")
         .accessibilityValue(loadState.accessibilityValue)
+        .onAppear {
+            UIDevice.current.isBatteryMonitoringEnabled = true
+        }
+        .alert(
+            uiText(AppUIStrings.autoCaptionPowerPromptTitle),
+            isPresented: Binding(
+                get: { pendingCombinedPowerAuthorization != nil },
+                set: { if !$0 { pendingCombinedPowerAuthorization = nil } }
+            ),
+            presenting: pendingCombinedPowerAuthorization
+        ) { authorization in
+            Button(uiText(AppUIStrings.autoCaptionPowerContinueButtonTitle)) {
+                onStartCombinedRun(
+                    appliedSettings,
+                    hasExistingClipSplits && draftStartFresh,
+                    authorization
+                )
+                pendingCombinedPowerAuthorization = nil
+            }
+            Button(uiText(AppUIStrings.autoCaptionPowerCancelButtonTitle), role: .cancel) {
+                pendingCombinedPowerAuthorization = nil
+            }
+        } message: { authorization in
+            Text(powerPromptMessage(for: authorization))
+        }
         .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestVideoAnalysisTabRequested)) { notification in
             guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST_PLAN"] == "video_analysis",
                   let rawTab = notification.userInfo?["tab"] as? String,
@@ -410,10 +446,7 @@ struct WaveformVADRunPopupView: View {
                     isEnabled: canStartCombinedRun
                 ) {
                     guard canStartCombinedRun else { return }
-                    onStartCombinedRun(
-                        appliedSettings,
-                        hasExistingClipSplits && draftStartFresh
-                    )
+                    requestAuthorizedCombinedRunStart()
                 }
                 footerButton(
                     title: uiText(AppUIStrings.autoCaptionStopAllButtonTitle),
@@ -436,6 +469,45 @@ struct WaveformVADRunPopupView: View {
                 }
             }
         }
+    }
+
+    private func requestAuthorizedCombinedRunStart() {
+        guard configuredRunStages.contains(.autoCaption) else {
+            onStartCombinedRun(
+                appliedSettings,
+                hasExistingClipSplits && draftStartFresh,
+                nil
+            )
+            return
+        }
+        let authorization = AutoCaptionPowerRunPolicy.authorization(
+            route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
+            requestedCutPrecisionStep: precisionStep
+        )
+        if authorization.requiresConfirmation {
+            pendingCombinedPowerAuthorization = authorization
+        } else {
+            onStartCombinedRun(
+                appliedSettings,
+                hasExistingClipSplits && draftStartFresh,
+                authorization
+            )
+        }
+    }
+
+    private func powerPromptMessage(
+        for authorization: AutoCaptionPowerRunAuthorization
+    ) -> String {
+        if authorization.didClampCutPrecision {
+            return appUILocalization.text(
+                AppUIStrings.autoCaptionPowerBatteryClampMessageTemplate,
+                replacements: [
+                    "{value1}": "+\(authorization.requestedCutPrecisionStep)",
+                    "{value2}": "\(authorization.effectiveCutPrecisionStep)"
+                ]
+            )
+        }
+        return uiText(AppUIStrings.autoCaptionPowerBatteryMessage)
     }
 
     private var configuredRunStages: [AutoCaptionMenuRunStage] {

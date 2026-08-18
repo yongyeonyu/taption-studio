@@ -1577,8 +1577,9 @@ extension EditorCanvasView {
                         },
                         alignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
                         onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
-                        onStartRecognition: {
-                            onStartWhisperRecognition()
+                        cutAnalysisPrecisionStep: clipAnalysisPrecisionStep,
+                        onStartRecognition: { authorization in
+                            onStartWhisperRecognition(authorization)
                             dismissAutoCaptionMenu()
                         }
                     ),
@@ -1607,7 +1608,7 @@ extension EditorCanvasView {
                         onStartWaveformVADDetection()
                         dismissAutoCaptionMenu()
                     },
-                    onStartCombinedRun: { settings, startFresh in
+                    onStartCombinedRun: { settings, startFresh, authorization in
                         // The combined run applies all four tabs' configured
                         // settings: the VAD draft lands here, and the cut,
                         // speaker and Auto Caption settings are already
@@ -1616,7 +1617,7 @@ extension EditorCanvasView {
                         if startFresh {
                             onResetNLETimelineForFreshVAD()
                         }
-                        onStartCombinedAutoCaptionRun()
+                        onStartCombinedAutoCaptionRun(authorization)
                     },
                     onStopRun: onStopCombinedAutoCaptionRun,
                     onChangePrecision: onChangeClipAnalysisPrecision,

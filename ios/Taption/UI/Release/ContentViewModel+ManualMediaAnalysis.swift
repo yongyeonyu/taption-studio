@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import TaptionCutAnalysisKit
+import TaptionSpeechPolicy
 
 nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
     case standaloneManual = "standalone_manual"
@@ -339,12 +340,18 @@ extension ContentViewModel {
         @discardableResult
         func startVideoClipAnalysisDetection(
             intent: VideoClipAnalysisRunIntent,
-            restartActiveScan: Bool = false
+            restartActiveScan: Bool = false,
+            precisionStepOverride: Int? = nil,
+            powerRoute: AutoCaptionPowerRoute? = nil
         ) -> Bool {
             let detectionSource = "clip_analysis_precise_detection"
             let analysisRunID = UUID()
             let sourceRevision = metadataRequestID.uuidString
             let requestedRoute = intent.rawValue
+            let requestedPrecisionStep = clipAnalysisPrecisionStep
+            let precisionStep = ClipAnalysisSettingsStore.clampedPrecisionStep(
+                precisionStepOverride ?? requestedPrecisionStep
+            )
             let effectiveRoute = intent.usesSealedV1_1Runtime
                 ? "sealed_v1_1"
                 : "legacy_precise_detector"
@@ -368,6 +375,9 @@ extension ContentViewModel {
                     "source_revision": .string(sourceRevision),
                     "had_active_scan": .bool(hadActiveScan),
                     "restart_active_scan": .bool(restartActiveScan),
+                    "requested_precision_step": .int(requestedPrecisionStep),
+                    "effective_precision_step": .int(precisionStep),
+                    "power_route": .string(powerRoute?.rawValue ?? "not_applicable"),
                     "lifecycle": .string("requested")
                 ]
             )
@@ -440,7 +450,10 @@ extension ContentViewModel {
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
                     "did_reset_existing_splits": .bool(didResetSplits),
-                    "precision_step": .int(clipAnalysisPrecisionStep),
+                    "precision_step": .int(precisionStep),
+                    "requested_precision_step": .int(requestedPrecisionStep),
+                    "effective_precision_step": .int(precisionStep),
+                    "power_route": .string(powerRoute?.rawValue ?? "not_applicable"),
                     "run_intent": .string(intent.rawValue),
                     "analysis_engine": .string(
                         intent.usesSealedV1_1Runtime
@@ -456,7 +469,6 @@ extension ContentViewModel {
                     "lifecycle": .string("started")
                 ]
             )
-            let precisionStep = clipAnalysisPrecisionStep
             let analysisStartedAt = ProcessInfo.processInfo.systemUptime
             ContinuedAnalysisTaskCoordinator.shared.begin(components: [.videoCutAnalysis])
             clipAnalysisProgress = 0

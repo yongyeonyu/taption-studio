@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionSpeechPolicy
 import UIKit
 
 nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
@@ -120,8 +121,24 @@ extension ContentViewModel {
         )
     }
 
-    func startWhisperRecognition() {
+    func startWhisperRecognition(
+        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil
+    ) {
         guard canRunWhisperMenuModelOperation else { return }
+        let authorization = powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
+            route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
+            requestedCutPrecisionStep: clipAnalysisPrecisionStep
+        )
+        logAutomation(
+            "auto_caption_power_authorized",
+            fields: [
+                "power_route": .string(authorization.route.rawValue),
+                "requested_cut_precision_step": .int(authorization.requestedCutPrecisionStep),
+                "effective_cut_precision_step": .int(authorization.effectiveCutPrecisionStep),
+                "cut_precision_clamped": .bool(authorization.didClampCutPrecision),
+                "status": .string("authorized")
+            ]
+        )
         // Owner 2026-08-05: the run starts on the engine the menu resolved, so
         // a pick whose model disappeared between menu open and start lands on
         // the Apple engine here instead of failing the pass.
@@ -138,7 +155,7 @@ extension ContentViewModel {
             return
         }
         if modelID == .appleSpeechTranscriber {
-            startAppleSpeechTranscriberRecognition()
+            startAppleSpeechTranscriberRecognition(powerAuthorization: authorization)
             return
         }
         guard whisperMenuModelIsReadyForRecognition(modelID) || whisperMenuModelCanDownload(modelID) else {
@@ -181,7 +198,9 @@ extension ContentViewModel {
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
             && startVideoClipAnalysisDetection(
                 intent: .automaticConcurrent,
-                restartActiveScan: true
+                restartActiveScan: true,
+                precisionStepOverride: authorization.effectiveCutPrecisionStep,
+                powerRoute: authorization.route
             )
         if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
             ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
@@ -209,7 +228,10 @@ extension ContentViewModel {
                 "source_revision": .string(sourceRevision),
                 "cut_analysis_requested": .bool(cutAnalysisRequested),
                 "cut_analysis_active": .bool(concurrentCutAnalysisActive),
-                "lifecycle": .string(cutAnalysisLifecycle)
+                "lifecycle": .string(cutAnalysisLifecycle),
+                "power_route": .string(authorization.route.rawValue),
+                "requested_cut_precision_step": .int(authorization.requestedCutPrecisionStep),
+                "effective_cut_precision_step": .int(authorization.effectiveCutPrecisionStep)
             ]
         )
 
@@ -299,6 +321,9 @@ extension ContentViewModel {
             "cut_analysis_effective_route": .string(effectiveCutAnalysisRoute),
             "cut_analysis_source_revision": .string(sourceRevision),
             "cut_analysis_lifecycle": .string(cutAnalysisLifecycle),
+            "power_route": .string(authorization.route.rawValue),
+            "requested_cut_precision_step": .int(authorization.requestedCutPrecisionStep),
+            "effective_cut_precision_step": .int(authorization.effectiveCutPrecisionStep),
             "combined_analysis_priority": .string("cut_exact_then_subtitle_packaging"),
             "combined_analysis_performance_mode": .string(
                 concurrentCutAnalysisActive ? "foreground_concurrent_max" : "recognition_only"

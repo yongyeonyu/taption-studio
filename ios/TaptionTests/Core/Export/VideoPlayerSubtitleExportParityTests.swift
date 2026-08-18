@@ -7,6 +7,30 @@ import Testing
 @testable import Taption
 
 struct VideoPlayerSubtitleExportParityTests {
+    private var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
+    private func expectHardwareOnlyRejection(
+        _ operation: () async throws -> Void
+    ) async {
+        do {
+            try await operation()
+            Issue.record("The simulator must not create a subtitle video through software encoding.")
+        } catch let error as SubtitleVideoExportRenderError {
+            guard case .hardwareEncoderUnavailable = error else {
+                Issue.record("Unexpected subtitle-video error: \(error)")
+                return
+            }
+        } catch {
+            Issue.record("Unexpected subtitle-video error: \(error)")
+        }
+    }
+
     @Test func canonicalPlanKeepsGeometryIdenticalAcrossSubtitleSurfaces() {
         var settings = paritySettings
         settings.fontSize = 30
@@ -468,12 +492,19 @@ struct VideoPlayerSubtitleExportParityTests {
             )
             #expect(exportPlan.duration == 3)
             #expect(exportPlan.totalFrames == 90)
-            let subtitleMovieURL = try await SubtitleVideoExportRenderer.renderSync(
-                plan: exportPlan,
-                subtitles: [subtitle],
-                settings: settings,
-                forceActualRenderInTests: true
-            )
+            let render = {
+                try await SubtitleVideoExportRenderer.renderSync(
+                    plan: exportPlan,
+                    subtitles: [subtitle],
+                    settings: settings,
+                    forceActualRenderInTests: true
+                )
+            }
+            if isSimulator {
+                await expectHardwareOnlyRejection { _ = try await render() }
+                continue
+            }
+            let subtitleMovieURL = try await render()
             let subtitleMovieFrame = try await firstDecodedFrame(from: subtitleMovieURL)
             defer {
                 try? FileManager.default.removeItem(
@@ -716,12 +747,19 @@ struct VideoPlayerSubtitleExportParityTests {
             fallbackBaseName: "player-export-parity",
             fps: 30
         )
-        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
-            plan: plan,
-            subtitles: [subtitle],
-            settings: settings,
-            forceActualRenderInTests: true
-        )
+        let render = {
+            try await SubtitleVideoExportRenderer.renderSync(
+                plan: plan,
+                subtitles: [subtitle],
+                settings: settings,
+                forceActualRenderInTests: true
+            )
+        }
+        if isSimulator {
+            await expectHardwareOnlyRejection { _ = try await render() }
+            return
+        }
+        let outputURL = try await render()
         defer {
             try? FileManager.default.removeItem(
                 at: outputURL.deletingLastPathComponent()

@@ -14,19 +14,25 @@ nonisolated struct BurnedSubtitleVideoExportRuntimeAsset: Equatable, @unchecked 
     let asset: AVAsset
     let videoComposition: AVVideoComposition?
     let audioMix: AVAudioMix?
+    /// Original clip assets that contribute pixels to `asset`. A composed asset
+    /// no longer exposes the codecs/bit depths of those sources, so quality
+    /// derivation must inspect this retained list instead of the composition.
+    let qualitySourceAssets: [AVAsset]
 
     init(
         sourceID: String,
         displayName: String,
         asset: AVAsset,
         videoComposition: AVVideoComposition? = nil,
-        audioMix: AVAudioMix? = nil
+        audioMix: AVAudioMix? = nil,
+        qualitySourceAssets: [AVAsset] = []
     ) {
         self.sourceID = sourceID
         self.displayName = displayName
         self.asset = asset
         self.videoComposition = videoComposition
         self.audioMix = audioMix
+        self.qualitySourceAssets = qualitySourceAssets
     }
 
     static func == (
@@ -74,6 +80,14 @@ enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
         guard case .runtimeAsset(let runtimeAsset) = self else { return nil }
         return runtimeAsset.audioMix
     }
+
+    nonisolated func qualitySourceAssets(fallback: AVAsset) -> [AVAsset] {
+        guard case .runtimeAsset(let runtimeAsset) = self,
+              !runtimeAsset.qualitySourceAssets.isEmpty else {
+            return [fallback]
+        }
+        return runtimeAsset.qualitySourceAssets
+    }
 }
 
 struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
@@ -88,6 +102,13 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let sourceBitrate: Int?
     let sourceColorPrimaries: String?
     let sourceTransferFunction: String?
+    let outputCodec: BurnedSubtitleVideoOutputCodec
+    let outputProfileLevel: String
+    let outputBitDepth: Int
+    let outputColorSpace: HEVCEncodeParameters.ColorSpace
+    let outputAverageBitRate: Int
+    let highestFidelitySourceIndex: Int
+    let inspectedSourceCount: Int
     let sourceAudioTrackCount: Int
     let sourceAudioPreservationPolicy: String
     let deviceTier: String
@@ -102,7 +123,6 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var effectiveEncoderID: String? = nil
     var compositorBackend: String = "unknown"
     var stageTimingsMilliseconds: [String: Double] = [:]
-    var softwareFallbackReason: String? = nil
 }
 
 /// Runtime evidence for one burned-video export. Capability catalogs are not
@@ -115,14 +135,6 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     let effectiveEncoderID: String?
     let compositorBackend: String
     let stageTimingsMilliseconds: [String: Double]
-    let softwareFallbackReason: String?
-}
-
-nonisolated struct BurnedSubtitleVideoEncoderProbe: Sendable {
-    let codecName: String
-    let usingHardware: Bool
-    let encoderID: String?
-    let failureReason: String?
 }
 
 private nonisolated final class BurnedSubtitleVideoStageAccumulator: @unchecked Sendable {
@@ -143,16 +155,17 @@ private nonisolated final class BurnedSubtitleVideoStageAccumulator: @unchecked 
     }
 }
 
-/// Owns a VideoToolbox session and returns compressed samples in presentation
-/// order. The first attempt can require hardware; the fallback attempt uses the
-/// same direct path without that requirement so the effective encoder remains
-/// queryable. AVAssetWriter receives the samples in passthrough mode and only
-/// owns container muxing and audio.
-private nonisolated final class BurnedSubtitleVideoEncoderCallbackBox: @unchecked Sendable {
+/// Owns the callback bridge for one required-hardware VideoToolbox session.
+/// AVAssetWriter receives compressed samples in passthrough mode and owns only
+/// container muxing and audio.
+nonisolated final class BurnedSubtitleVideoEncoderCallbackBox: @unchecked Sendable {
     var receive: ((OSStatus, CMSampleBuffer?) -> Void)?
 }
 
-private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
+/// Shared final-output encoder. Session creation always requires a hardware
+/// encoder and `configureSession` positively reads the effective hardware flag;
+/// callers never receive an encoder that could silently route to software.
+nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
     private var session: VTCompressionSession!
     private let semaphore = DispatchSemaphore(value: 0)
     private let lock = NSLock()
@@ -167,7 +180,8 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
     private let profileLevel: String
     private let colorSpace: HEVCEncodeParameters.ColorSpace
     private let sourceImageBufferAttributes: CFDictionary
-    private let requiresHardware: Bool
+    private let pixelFormat: OSType
+    private let preservesAlpha: Bool
 
     private(set) var encoderID: String?
     private(set) var usingHardware = false
@@ -182,7 +196,8 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
         profileLevel: String,
         colorSpace: HEVCEncodeParameters.ColorSpace,
         sourceImageBufferAttributes: CFDictionary,
-        requiresHardware: Bool
+        pixelFormat: OSType = kCVPixelFormatType_32BGRA,
+        preservesAlpha: Bool = false
     ) throws {
         self.codec = codec
         self.width = width
@@ -192,7 +207,8 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
         self.profileLevel = profileLevel
         self.colorSpace = colorSpace
         self.sourceImageBufferAttributes = sourceImageBufferAttributes
-        self.requiresHardware = requiresHardware
+        self.pixelFormat = pixelFormat
+        self.preservesAlpha = preservesAlpha
         self.callbackBox = BurnedSubtitleVideoEncoderCallbackBox()
         var createdSession: VTCompressionSession?
         let status = VTCompressionSessionCreate(
@@ -248,15 +264,10 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
                 "\(encoderModeLabel) rejected frame (\(status))"
             )
         }
-        let waitStatus = VTCompressionSessionCompleteFrames(
-            session,
-            untilPresentationTimeStamp: CMTime.invalid
-        )
-        guard waitStatus == noErr else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) wait failed (\(waitStatus))"
-            )
-        }
+        // VideoToolbox delivers the callback asynchronously. Flushing the whole
+        // session here serialized every frame and discarded the hardware
+        // encoder's internal pipeline; wait only for this callback and flush once
+        // at end-of-stream via `completeFrames()`.
         let callbackDeadline = DispatchTime.now().uptimeNanoseconds + 10_000_000_000
         while semaphore.wait(timeout: .now() + .milliseconds(50)) == .timedOut {
             if Task.isCancelled {
@@ -288,6 +299,18 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
         return sample
     }
 
+    func completeFrames() throws {
+        let status = VTCompressionSessionCompleteFrames(
+            session,
+            untilPresentationTimeStamp: CMTime.invalid
+        )
+        guard status == noErr else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "\(encoderModeLabel) completion failed (\(status))"
+            )
+        }
+    }
+
     func prepareFormatHint(width: Int, height: Int, sourceImageBufferAttributes: CFDictionary) throws {
         guard formatDescription == nil else { return }
         var pixelBuffer: CVPixelBuffer?
@@ -295,7 +318,7 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
             kCFAllocatorDefault,
             max(16, width),
             max(16, height),
-            kCVPixelFormatType_32BGRA,
+            pixelFormat,
             sourceImageBufferAttributes,
             &pixelBuffer
         )
@@ -343,6 +366,18 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
         try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ExpectedFrameRate, value: frameRate as CFNumber, name: "frame-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ProfileLevel, value: profileLevel as CFString, name: "profile")
+        if preservesAlpha {
+            try setRequiredProperty(
+                kVTCompressionPropertyKey_PreserveAlphaChannel,
+                value: kCFBooleanTrue,
+                name: "preserve-alpha"
+            )
+            try setRequiredProperty(
+                kVTCompressionPropertyKey_AlphaChannelMode,
+                value: kVTAlphaChannelMode_PremultipliedAlpha,
+                name: "alpha-mode"
+            )
+        }
         let colorProperties = HEVCExportSettingsBuilder.colorProperties(colorSpace)
         if let primaries = colorProperties[AVVideoColorPrimariesKey] as? String {
             try setRequiredProperty(kVTCompressionPropertyKey_ColorPrimaries, value: primaries as CFString, name: "color-primaries")
@@ -369,7 +404,7 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
             valueOut: &hardwareValue
         )
         usingHardware = (hardwareValue as? NSNumber)?.boolValue == true
-        if requiresHardware, !usingHardware {
+        if !usingHardware {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
                 "required hardware encoder property was not confirmed"
             )
@@ -395,14 +430,13 @@ private nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sen
     }
 
     private var encoderSpecification: CFDictionary? {
-        guard requiresHardware else { return nil }
         return [
             kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
         ] as CFDictionary
     }
 
     private var encoderModeLabel: String {
-        requiresHardware ? "required hardware encoder" : "software-capable encoder"
+        "required hardware encoder"
     }
 
     private func receive(status: OSStatus, sampleBuffer: CMSampleBuffer?) {
@@ -460,16 +494,16 @@ enum BurnedSubtitleVideoExportValidationError: LocalizedError, Equatable, Sendab
 
 enum BurnedSubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
     case missingVideoTrack
-    case exportSessionUnavailable
-    case unsupportedFileType
-    case videoCompositionUnavailable
+    case hardwareEncoderUnavailable(String)
     case exportFailed(String)
     case cancelled
 
     var errorDescription: String? {
         switch self {
-        case .missingVideoTrack, .videoCompositionUnavailable, .exportSessionUnavailable, .unsupportedFileType:
+        case .missingVideoTrack:
             return AppUIStrings.videoWithSubtitlesExportUnavailableMessage
+        case .hardwareEncoderUnavailable:
+            return AppUIStrings.videoHardwareEncoderUnavailableMessage
         case .exportFailed(let reason):
             return reason
         case .cancelled:
@@ -488,7 +522,6 @@ enum BurnedSubtitleVideoExportRenderer {
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fallbackBaseName: String,
         fps: Double,
-        allowExportSessionFallback: Bool = true,
         canvasSettings: VideoCanvasDisplaySettings = .default,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
@@ -502,8 +535,9 @@ enum BurnedSubtitleVideoExportRenderer {
         }
 
         let asset = try await source.loadAsset()
-        let metadata = await VideoFileMetadata.load(from: asset)
-        let sourceProfile = BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: metadata)
+        let sourceProfiles = await loadSourceProfiles(
+            from: source.qualitySourceAssets(fallback: asset)
+        )
         let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
         let plan = try await makePlan(
             asset: asset,
@@ -511,7 +545,7 @@ enum BurnedSubtitleVideoExportRenderer {
             fallbackBaseName: fallbackBaseName,
             outputFormat: outputFormat,
             fps: fps,
-            sourceProfile: sourceProfile,
+            sourceProfiles: sourceProfiles,
             deviceProfile: deviceProfile,
             canvasSettings: canvasSettings
         )
@@ -526,7 +560,6 @@ enum BurnedSubtitleVideoExportRenderer {
             plan: plan,
             cues: cues,
             settings: settings.normalized,
-            allowExportSessionFallback: allowExportSessionFallback,
             reportProgress: reportProgress,
             reportEncodingNotice: reportEncodingNotice
         )
@@ -536,7 +569,6 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.effectiveEncoderID = diagnostics.effectiveEncoderID
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
-        renderedPlan.softwareFallbackReason = diagnostics.softwareFallbackReason
         return (outputURL, renderedPlan)
     }
 
@@ -557,8 +589,9 @@ enum BurnedSubtitleVideoExportRenderer {
         }
 
         let asset = try await source.loadAsset()
-        let metadata = await VideoFileMetadata.load(from: asset)
-        let sourceProfile = BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: metadata)
+        let sourceProfiles = await loadSourceProfiles(
+            from: source.qualitySourceAssets(fallback: asset)
+        )
         let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
         let plan = try await makePlan(
             asset: asset,
@@ -566,7 +599,7 @@ enum BurnedSubtitleVideoExportRenderer {
             fallbackBaseName: fallbackBaseName,
             outputFormat: outputFormat,
             fps: fps,
-            sourceProfile: sourceProfile,
+            sourceProfiles: sourceProfiles,
             deviceProfile: deviceProfile,
             canvasSettings: canvasSettings,
             outputFilenameSuffix: "flattened"
@@ -578,7 +611,6 @@ enum BurnedSubtitleVideoExportRenderer {
             plan: plan,
             cues: [],
             settings: .desktopDefault,
-            allowExportSessionFallback: true,
             reportProgress: reportProgress
         )
         var renderedPlan = plan
@@ -587,7 +619,6 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.effectiveEncoderID = diagnostics.effectiveEncoderID
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
-        renderedPlan.softwareFallbackReason = diagnostics.softwareFallbackReason
         return (outputURL, renderedPlan)
     }
 
@@ -615,7 +646,7 @@ enum BurnedSubtitleVideoExportRenderer {
         fallbackBaseName: String,
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fps: Double,
-        sourceProfile: BurnedSubtitleVideoSourceProfile,
+        sourceProfiles: [BurnedSubtitleVideoSourceProfile],
         deviceProfile: BurnedSubtitleVideoDeviceProfile,
         canvasSettings: VideoCanvasDisplaySettings,
         outputFilenameSuffix: String = "자막입힘"
@@ -643,6 +674,16 @@ enum BurnedSubtitleVideoExportRenderer {
                 ? fallbackBaseName
                 : URL(fileURLWithPath: sourceDisplayName).deletingPathExtension().lastPathComponent
         )
+        let outputQuality = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: sourceProfiles,
+            outputFormat: outputFormat,
+            renderWidth: even(Int(renderSize.width.rounded())),
+            renderHeight: even(Int(renderSize.height.rounded())),
+            fps: normalizedFPS
+        )
+        let sourceProfile = sourceProfiles.indices.contains(outputQuality.highestFidelitySourceIndex)
+            ? sourceProfiles[outputQuality.highestFidelitySourceIndex]
+            : BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: .empty)
         let sessionPolicy = BurnedSubtitleVideoEncodingPolicy.sessionPolicy(
             sourceProfile: sourceProfile,
             deviceProfile: deviceProfile,
@@ -664,6 +705,13 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceBitrate: sourceProfile.bitrate,
             sourceColorPrimaries: sourceProfile.colorPrimaries,
             sourceTransferFunction: sourceProfile.transferFunction,
+            outputCodec: outputQuality.codec,
+            outputProfileLevel: outputQuality.profileLevel,
+            outputBitDepth: outputQuality.bitDepth,
+            outputColorSpace: outputQuality.colorSpace,
+            outputAverageBitRate: outputQuality.averageBitRate,
+            highestFidelitySourceIndex: outputQuality.highestFidelitySourceIndex,
+            inspectedSourceCount: outputQuality.inspectedSourceCount,
             sourceAudioTrackCount: sourceAudioTrackCount,
             sourceAudioPreservationPolicy: sourceAudioTrackCount > 0
                 ? "copy_source_audio_tracks"
@@ -675,12 +723,21 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
-    /// P2: prefer the `AVAssetWriter` reader→burn→writer path, which controls the
-    /// HEVC bitrate/profile/color (via `HEVCExportSettingsBuilder`) that the
-    /// `AVAssetExportSession` preset could not, and exposes a per-frame thermal
-    /// hook. Any non-cancel failure falls back to the proven session path, which
-    /// stays intact until the writer path is device-proven (hvc1 sample entry, HDR
-    /// color are the remaining Dex device-confirm items).
+    private nonisolated static func loadSourceProfiles(
+        from assets: [AVAsset]
+    ) async -> [BurnedSubtitleVideoSourceProfile] {
+        var profiles: [BurnedSubtitleVideoSourceProfile] = []
+        profiles.reserveCapacity(max(assets.count, 1))
+        for asset in assets {
+            let metadata = await VideoFileMetadata.load(from: asset)
+            profiles.append(BurnedSubtitleVideoEncodingPolicy.sourceProfile(from: metadata))
+        }
+        return profiles
+    }
+
+    /// Final output has one route: reader → Metal/CoreImage compositor → a
+    /// positively confirmed required-hardware VideoToolbox encoder → writer mux.
+    /// A failure is surfaced before a second encoder can silently lower quality.
     private nonisolated static func render(
         asset: AVAsset,
         sourceVideoComposition: AVVideoComposition?,
@@ -688,7 +745,6 @@ enum BurnedSubtitleVideoExportRenderer {
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
         settings: SubtitleStyleSettings,
-        allowExportSessionFallback: Bool = true,
         reportProgress: @escaping @Sendable (Double) async -> Void,
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportDiagnostics) {
@@ -708,133 +764,15 @@ enum BurnedSubtitleVideoExportRenderer {
         } catch is CancellationError {
             throw BurnedSubtitleVideoExportRenderError.cancelled
         } catch {
-            // Writer path failed for a non-cancel reason — fall back to the proven
-            // AVAssetExportSession path so a P2 regression never blocks an export.
-            // Tests pass `allowExportSessionFallback: false` to force the writer
-            // path so a writer-path failure surfaces instead of being masked.
-            // A runtime A/B composition must never silently fall back to the
-            // legacy single-track exporter: doing so would produce a valid file
-            // with missing transition frames or unmixed audio.
-            guard allowExportSessionFallback,
-                  sourceVideoComposition == nil,
-                  sourceAudioMix == nil else { throw error }
-            await reportEncodingNotice(AppUIStrings.videoWithSubtitlesSoftwareEncodingFallbackMessage)
-            return try await renderViaExportSession(
-                asset: asset,
-                plan: plan,
-                cues: cues,
-                settings: settings,
-                reportProgress: reportProgress
-            )
+            throw error
         }
     }
 
-    private nonisolated static func renderViaExportSession(
-        asset: AVAsset,
-        plan: BurnedSubtitleVideoExportPlan,
-        cues: [Cue],
-        settings: SubtitleStyleSettings,
-        reportProgress: @escaping @Sendable (Double) async -> Void
-    ) async throws -> (URL, BurnedSubtitleVideoExportDiagnostics) {
-        let exportAsset = await AVAssetExportSessionFeasibility.makeExportComposition(from: asset) ?? asset
-        let tracks = try? await exportAsset.load(.tracks)
-        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
-            throw BurnedSubtitleVideoExportRenderError.missingVideoTrack
-        }
-        guard let videoComposition = await makeVideoComposition(
-            asset: exportAsset,
-            videoTrack: videoTrack,
-            plan: plan,
-            cues: cues,
-            settings: settings
-        ) else {
-            throw BurnedSubtitleVideoExportRenderError.videoCompositionUnavailable
-        }
-
-        let outputFileType = fileType(for: plan.outputFormat)
-        guard let session = exportSession(
-            asset: exportAsset,
-            presetCandidates: plan.presetCandidates,
-            outputFileType: outputFileType
-        ) else {
-            throw BurnedSubtitleVideoExportRenderError.exportSessionUnavailable
-        }
-
-        let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
-            in: TaptionTemporaryWorkspace.exportDirectory(),
-            prefix: "burned-subtitle-video-export"
-        )
-        let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
-        try? FileManager.default.removeItem(at: outputURL)
-
-        session.outputURL = outputURL
-        session.outputFileType = outputFileType
-        session.shouldOptimizeForNetworkUse = false
-        session.canPerformMultiplePassesOverSourceMediaData = plan.allowsMultiPass
-        session.videoComposition = videoComposition
-        session.metadata = await copiedMetadata(from: asset)
-
-        await reportProgress(0)
-        // Use the async state stream instead of deprecated status polling while export(to:as:) runs.
-        let progressTask = Task {
-            var lastReportedProgress = 0.0
-            var lastReportedPercent = 0
-            for await state in session.states(updateInterval: max(0.05, Double(plan.progressPollNanoseconds) / 1_000_000_000)) {
-                guard !Task.isCancelled else { break }
-                guard case .exporting(let exportProgress) = state else {
-                    continue
-                }
-                let progress = max(
-                    lastReportedProgress,
-                    streamedProgressValue(rawProgress: exportProgress.fractionCompleted)
-                )
-                let percent = Int((progress * 100).rounded(.down))
-                if percent != lastReportedPercent {
-                    lastReportedPercent = percent
-                    lastReportedProgress = progress
-                    await reportProgress(progress)
-                }
-            }
-        }
-
-        do {
-            try await session.export(to: outputURL, as: outputFileType)
-        } catch is CancellationError {
-            progressTask.cancel()
-            _ = await progressTask.result
-            throw BurnedSubtitleVideoExportRenderError.cancelled
-        } catch {
-            progressTask.cancel()
-            _ = await progressTask.result
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(error.localizedDescription)
-        }
-        progressTask.cancel()
-        _ = await progressTask.result
-
-        guard outputFileIsUsable(outputURL) else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
-        }
-
-        await reportProgress(1)
-        return (
-            outputURL,
-            BurnedSubtitleVideoExportDiagnostics(
-                encodingBackend: "AVAssetExportSession",
-                hardwareEncoderUsed: false,
-                effectiveEncoderID: nil,
-                compositorBackend: "AVFoundation",
-                stageTimingsMilliseconds: [:],
-                softwareFallbackReason: "writer_path_failed"
-            )
-        )
-    }
-
-    /// P2 encode: `AVAssetReader` (source video BGRA + audio passthrough) →
+    /// Hardware-only encode: `AVAssetReader` (source video + audio passthrough) →
     /// per-frame CIFilter subtitle burn-in (shared `compositeSourceFrame`) →
-    /// `AVAssetWriter` HEVC output built from `HEVCExportSettingsBuilder` (bitrate/
-    /// profile/color). CFR: every decoded source frame is appended at its own PTS,
-    /// so video stays frame-locked to the passthrough audio. Runs on the iOS
-    /// Simulator (SDR/bt709); hvc1-strict + HDR color are Dex device-confirm items.
+    /// a required-hardware VideoToolbox encoder → `AVAssetWriter` mux. CFR:
+    /// every decoded source frame keeps its own PTS, so video stays frame-locked
+    /// to audio. The simulator must reject this route before creating an output.
     private nonisolated static func renderViaAVAssetWriter(
         asset: AVAsset,
         sourceVideoComposition: AVVideoComposition?,
@@ -856,126 +794,53 @@ enum BurnedSubtitleVideoExportRenderer {
         let width = plan.renderWidth
         let height = plan.renderHeight
 
-        let transferFunction = (plan.sourceTransferFunction ?? "").lowercased()
-        let primaries = (plan.sourceColorPrimaries ?? "").lowercased()
-        let hdrIsHLG = transferFunction.contains("hlg")
-        let isHDR = hdrIsHLG
-            || transferFunction.contains("pq")
-            || transferFunction.contains("2084")
-            || primaries.contains("2020")
-        // Keep the source color intent in the direct VT session and in the
-        // AVAssetWriter fallback settings. The compositor remains in the source
-        // pixel format; only the encoder metadata/profile changes here.
-        let parameters = HEVCExportBitratePolicy.parameters(
-            width: width,
-            height: height,
-            fps: plan.fps,
-            tier: .balanced,
-            isHDR: isHDR,
-            hdrIsHLG: hdrIsHLG
-        )
-        // Adaptive codec: HEVC when a real encoder exists (device), graceful H.264
-        // fallback when it does not (the iOS Simulator has no HEVC encoder — the
-        // writer input would otherwise never become ready and the export stalls).
-        // The reader→CIFilter burn→writer→mux pipeline is identical either way;
-        // only the codec byte differs, so the whole path stays device-free testable.
-        let codec = isHEVCEncoderAvailable() ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264
-        var encoderProbe = hardwareEncoderProbe(
-            codec: codec,
-            width: width,
-            height: height
-        )
-        let useHEVC = codec == kCMVideoCodecType_HEVC
+        let codec = plan.outputCodec.codecType
         var sourcePixelBufferAttributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
             width: width,
-            height: height
+            height: height,
+            pixelFormat: plan.outputBitDepth > 8
+                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                : kCVPixelFormatType_32BGRA
         )
         sourcePixelBufferAttributes[kCVPixelBufferMetalCompatibilityKey as String] = true
-        let profileLevel = useHEVC
-            ? HEVCExportSettingsBuilder.profileLevel(parameters.profile)
-            : AVVideoProfileLevelH264HighAutoLevel
 
-        func makeDirectEncoder(requiresHardware: Bool) throws -> BurnedSubtitleVideoDirectEncoder {
+        let directEncoder: BurnedSubtitleVideoDirectEncoder
+        do {
             let candidate = try BurnedSubtitleVideoDirectEncoder(
                 codec: codec,
                 width: width,
                 height: height,
-                averageBitRate: parameters.averageBitRateBitsPerSecond,
-                frameRate: Double(parameters.expectedFrameRate),
-                profileLevel: profileLevel,
-                colorSpace: parameters.colorSpace,
+                averageBitRate: plan.outputAverageBitRate,
+                frameRate: plan.fps,
+                profileLevel: plan.outputProfileLevel,
+                colorSpace: plan.outputColorSpace,
                 sourceImageBufferAttributes: sourcePixelBufferAttributes as CFDictionary,
-                requiresHardware: requiresHardware
+                pixelFormat: plan.outputBitDepth > 8
+                    ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                    : kCVPixelFormatType_32BGRA
             )
             try candidate.prepareFormatHint(
                 width: width,
                 height: height,
                 sourceImageBufferAttributes: sourcePixelBufferAttributes as CFDictionary
             )
-            return candidate
-        }
-
-        var directEncoder: BurnedSubtitleVideoDirectEncoder?
-        if encoderProbe.usingHardware {
-            do {
-                let candidate = try makeDirectEncoder(requiresHardware: true)
-                directEncoder = candidate
-                encoderProbe = BurnedSubtitleVideoEncoderProbe(
-                    codecName: encoderProbe.codecName,
-                    usingHardware: true,
-                    encoderID: candidate.encoderID,
-                    failureReason: nil
-                )
-            } catch {
-                directEncoder = nil
-                encoderProbe = BurnedSubtitleVideoEncoderProbe(
-                    codecName: encoderProbe.codecName,
-                    usingHardware: false,
-                    encoderID: nil,
-                    failureReason: "hardware_encoder_runtime_creation_failed"
+            guard candidate.usingHardware else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "hardware_encoder_property_not_confirmed"
                 )
             }
-        }
-        if directEncoder == nil {
-            let hardwareFailureReason = encoderProbe.failureReason
-                ?? "hardware_encoder_unavailable"
-            await reportEncodingNotice(AppUIStrings.videoWithSubtitlesSoftwareEncodingFallbackMessage)
-            do {
-                // Keep compressed output on the direct VideoToolbox path even
-                // when hardware cannot be required. This is the only fallback
-                // that still lets us report the effective encoder instead of
-                // inferring it from AVAssetWriter settings.
-                let candidate = try makeDirectEncoder(requiresHardware: false)
-                directEncoder = candidate
-                encoderProbe = BurnedSubtitleVideoEncoderProbe(
-                    codecName: encoderProbe.codecName,
-                    usingHardware: candidate.usingHardware,
-                    encoderID: candidate.encoderID,
-                    failureReason: candidate.usingHardware ? nil : hardwareFailureReason
-                )
-            } catch {
-                encoderProbe = BurnedSubtitleVideoEncoderProbe(
-                    codecName: encoderProbe.codecName,
-                    usingHardware: false,
-                    encoderID: nil,
-                    failureReason: "\(hardwareFailureReason);software_capable_encoder_creation_failed"
-                )
+            directEncoder = candidate
+        } catch {
+            await reportEncodingNotice(AppUIStrings.videoHardwareEncoderUnavailableMessage)
+            let reason: String
+            if let renderError = error as? BurnedSubtitleVideoExportRenderError,
+               case .exportFailed(let detail) = renderError {
+                reason = detail
+            } else {
+                reason = error.localizedDescription
             }
+            throw BurnedSubtitleVideoExportRenderError.hardwareEncoderUnavailable(reason)
         }
-        let videoOutputSettings: [String: Any] = useHEVC
-            ? (directEncoder == nil
-                ? HEVCExportSettingsBuilder.videoOutputSettings(
-                width: width,
-                height: height,
-                parameters: parameters
-                ) : [:])
-            : (directEncoder == nil
-                ? h264FallbackVideoOutputSettings(
-                    width: width,
-                    height: height,
-                    parameters: parameters
-                )
-                : [:])
 
         let outputFileType = fileType(for: plan.outputFormat)
         let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
@@ -987,19 +852,14 @@ enum BurnedSubtitleVideoExportRenderer {
 
         let metalDevice = MTLCreateSystemDefaultDevice()
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: outputFileType)
-        guard directEncoder != nil || writer.canApply(outputSettings: videoOutputSettings, forMediaType: .video) else {
-            throw BurnedSubtitleVideoExportRenderError.unsupportedFileType
+        guard let formatDescription = directEncoder.formatDescription else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
-        let videoInput: AVAssetWriterInput
-        if let directEncoder, let formatDescription = directEncoder.formatDescription {
-            videoInput = AVAssetWriterInput(
-                mediaType: .video,
-                outputSettings: nil,
-                sourceFormatHint: formatDescription
-            )
-        } else {
-            videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoOutputSettings)
-        }
+        let videoInput = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: nil,
+            sourceFormatHint: formatDescription
+        )
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = .identity
         guard writer.canAdd(videoInput) else {
@@ -1008,21 +868,14 @@ enum BurnedSubtitleVideoExportRenderer {
         writer.add(videoInput)
         var pixelBufferAttributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
             width: width,
-            height: height
+            height: height,
+            pixelFormat: plan.outputBitDepth > 8
+                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                : kCVPixelFormatType_32BGRA
         )
         if metalDevice != nil {
             pixelBufferAttributes[kCVPixelBufferMetalCompatibilityKey as String] = true
         }
-        let adaptor: AVAssetWriterInputPixelBufferAdaptor?
-        if directEncoder == nil {
-            adaptor = AVAssetWriterInputPixelBufferAdaptor(
-                assetWriterInput: videoInput,
-                sourcePixelBufferAttributes: pixelBufferAttributes
-            )
-        } else {
-            adaptor = nil
-        }
-
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
         if let sourceAudioMix, !audioTracks.isEmpty {
@@ -1066,7 +919,9 @@ enum BurnedSubtitleVideoExportRenderer {
 
         let reader = try AVAssetReader(asset: asset)
         let videoSettings: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            kCVPixelBufferPixelFormatTypeKey as String: plan.outputBitDepth > 8
+                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                : kCVPixelFormatType_32BGRA
         ]
         let videoOutput: AVAssetReaderOutput
         if let sourceVideoComposition {
@@ -1127,16 +982,12 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         let stageAccumulator = BurnedSubtitleVideoStageAccumulator()
         var pixelBufferPool: CVPixelBufferPool?
-        if let adaptor {
-            pixelBufferPool = adaptor.pixelBufferPool
-        } else {
-            CVPixelBufferPoolCreate(
-                kCFAllocatorDefault,
-                nil,
-                pixelBufferAttributes as CFDictionary,
-                &pixelBufferPool
-            )
-        }
+        CVPixelBufferPoolCreate(
+            kCFAllocatorDefault,
+            nil,
+            pixelBufferAttributes as CFDictionary,
+            &pixelBufferPool
+        )
         guard let pool = pixelBufferPool else {
             reader.cancelReading()
             writer.cancelWriting()
@@ -1213,27 +1064,31 @@ enum BurnedSubtitleVideoExportRenderer {
                             .cropped(to: timeline.renderRect)
                         stageAccumulator.add("compositing", startedAt: compositingStartedAt)
                         let pixelBufferConversionStartedAt = ProcessInfo.processInfo.systemUptime
-                        ciContext.render(composited, to: destinationPixelBuffer)
+                        applyColorAttachments(
+                            to: destinationPixelBuffer,
+                            colorSpace: plan.outputColorSpace
+                        )
+                        ciContext.render(
+                            composited,
+                            to: destinationPixelBuffer,
+                            bounds: timeline.renderRect,
+                            colorSpace: outputCGColorSpace(for: plan.outputColorSpace)
+                        )
                         stageAccumulator.add("pixel_buffer_conversion", startedAt: pixelBufferConversionStartedAt)
                         let encodeStartedAt = ProcessInfo.processInfo.systemUptime
-                        if let directEncoder {
-                            let sourceDuration = CMSampleBufferGetDuration(sampleBuffer)
-                            let frameDuration = sourceDuration.isValid && sourceDuration.value > 0
-                                ? sourceDuration
-                                : CMTime(
-                                    seconds: 1.0 / max(plan.fps, 1),
-                                    preferredTimescale: 60_000
-                                )
-                            let compressedSample = try directEncoder.encode(
-                                pixelBuffer: destinationPixelBuffer,
-                                presentationTime: presentationTime,
-                                duration: frameDuration
+                        let sourceDuration = CMSampleBufferGetDuration(sampleBuffer)
+                        let frameDuration = sourceDuration.isValid && sourceDuration.value > 0
+                            ? sourceDuration
+                            : CMTime(
+                                seconds: 1.0 / max(plan.fps, 1),
+                                preferredTimescale: 60_000
                             )
-                            guard videoInput.append(compressedSample) else {
-                                throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
-                            }
-                        } else if let adaptor,
-                                  !adaptor.append(destinationPixelBuffer, withPresentationTime: presentationTime) {
+                        let compressedSample = try directEncoder.encode(
+                            pixelBuffer: destinationPixelBuffer,
+                            presentationTime: presentationTime,
+                            duration: frameDuration
+                        )
+                        guard videoInput.append(compressedSample) else {
                             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
                         }
                         stageAccumulator.add("encode_mux", startedAt: encodeStartedAt)
@@ -1264,6 +1119,7 @@ enum BurnedSubtitleVideoExportRenderer {
                         )
                         await reportProgress(progress)
                     } else {
+                        try directEncoder.completeFrames()
                         videoInput.markAsFinished()
                         videoFinished = true
                         didWork = true
@@ -1312,9 +1168,7 @@ enum BurnedSubtitleVideoExportRenderer {
             // A cooperative cancel raised by any `Task.sleep` in the thermal/idle
             // paths surfaces here as CancellationError. It MUST map to `.cancelled`,
             // not `.exportFailed`: otherwise `render` treats it as a writer failure
-            // and restarts the whole export via the AVAssetExportSession fallback
-            // instead of terminating it (a user cancel during throttling/backpressure
-            // would relaunch the encode).
+            // instead of reporting a generic writer failure.
             reader.cancelReading()
             writer.cancelWriting()
             throw BurnedSubtitleVideoExportRenderError.cancelled
@@ -1349,143 +1203,69 @@ enum BurnedSubtitleVideoExportRenderer {
         return (
             outputURL,
             BurnedSubtitleVideoExportDiagnostics(
-                encodingBackend: directEncoder == nil
-                    ? "AVAssetWriter.unverified"
-                    : (encoderProbe.usingHardware
-                        ? "VideoToolbox.hardware"
-                        : "VideoToolbox.software"),
-                hardwareEncoderUsed: encoderProbe.usingHardware,
-                effectiveEncoderID: encoderProbe.encoderID,
+                encodingBackend: "VideoToolbox.hardware",
+                hardwareEncoderUsed: true,
+                effectiveEncoderID: directEncoder.encoderID,
                 compositorBackend: compositorBackend,
-                stageTimingsMilliseconds: stageTimings,
-                softwareFallbackReason: encoderProbe.failureReason
+                stageTimingsMilliseconds: stageTimings
             )
         )
     }
 
-    /// True when this host can actually *instantiate* an HEVC encode session.
-    /// Returns false on the iOS Simulator, which drives the H.264 fallback so the
-    /// burned export never stalls on an encoder it cannot create.
-    /// `internal` (not `private`) so the export test asserts against the same
-    /// decision the renderer makes.
-    ///
-    /// NOTE: `VTCopyVideoEncoderList` is a *capability catalog* — the Simulator
-    /// lists an HEVC entry but fails to create the session (Fig err -12900), which
-    /// stalls the writer input forever. The only reliable signal is trying to
-    /// create the session; the simulator is additionally short-circuited so the
-    /// device-free path is deterministic.
-    nonisolated static func isHEVCEncoderAvailable() -> Bool {
-        hardwareEncoderProbe(codec: kCMVideoCodecType_HEVC, width: 1280, height: 720).usingHardware
+    private nonisolated static func outputCGColorSpace(
+        for colorSpace: HEVCEncodeParameters.ColorSpace
+    ) -> CGColorSpace? {
+        switch colorSpace {
+        case .bt709:
+            return CGColorSpace(name: CGColorSpace.itur_709)
+        case .bt2020PQ, .bt2020HLG:
+            return CGColorSpace(name: CGColorSpace.itur_2020)
+        }
     }
 
-    /// A required-hardware VideoToolbox creation is the only capability check
-    /// used by the burned writer. `VTCopyVideoEncoderList` and AVAssetWriter
-    /// settings describe possibilities, not the encoder actually selected.
-    nonisolated static func hardwareEncoderProbe(
-        codec: CMVideoCodecType,
-        width: Int,
-        height: Int
-    ) -> BurnedSubtitleVideoEncoderProbe {
-        #if targetEnvironment(simulator)
-        return BurnedSubtitleVideoEncoderProbe(
-            codecName: codec == kCMVideoCodecType_HEVC ? "HEVC" : "H.264",
-            usingHardware: false,
-            encoderID: nil,
-            failureReason: "hardware_encoder_unavailable_on_simulator"
-        )
-        #else
-        guard #available(iOS 17.4, *) else {
-            return BurnedSubtitleVideoEncoderProbe(
-                codecName: codec == kCMVideoCodecType_HEVC ? "HEVC" : "H.264",
-                usingHardware: false,
-                encoderID: nil,
-                failureReason: "hardware_encoder_requirement_unavailable"
+    private nonisolated static func applyColorAttachments(
+        to pixelBuffer: CVPixelBuffer,
+        colorSpace: HEVCEncodeParameters.ColorSpace
+    ) {
+        let values: (CFString, CFString, CFString)
+        switch colorSpace {
+        case .bt709:
+            values = (
+                kCVImageBufferColorPrimaries_ITU_R_709_2,
+                kCVImageBufferTransferFunction_ITU_R_709_2,
+                kCVImageBufferYCbCrMatrix_ITU_R_709_2
+            )
+        case .bt2020PQ:
+            values = (
+                kCVImageBufferColorPrimaries_ITU_R_2020,
+                kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ,
+                kCVImageBufferYCbCrMatrix_ITU_R_2020
+            )
+        case .bt2020HLG:
+            values = (
+                kCVImageBufferColorPrimaries_ITU_R_2020,
+                kCVImageBufferTransferFunction_ITU_R_2100_HLG,
+                kCVImageBufferYCbCrMatrix_ITU_R_2020
             )
         }
-        let specification = [
-            kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
-        ] as CFDictionary
-        var session: VTCompressionSession?
-        let status = VTCompressionSessionCreate(
-            allocator: kCFAllocatorDefault,
-            width: Int32(max(16, width)),
-            height: Int32(max(16, height)),
-            codecType: codec,
-            encoderSpecification: specification,
-            imageBufferAttributes: nil,
-            compressedDataAllocator: nil,
-            outputCallback: nil,
-            refcon: nil,
-            compressionSessionOut: &session
+        CVBufferSetAttachment(
+            pixelBuffer,
+            kCVImageBufferColorPrimariesKey,
+            values.0,
+            .shouldPropagate
         )
-        guard status == noErr, let session else {
-            return BurnedSubtitleVideoEncoderProbe(
-                codecName: codec == kCMVideoCodecType_HEVC ? "HEVC" : "H.264",
-                usingHardware: false,
-                encoderID: nil,
-                failureReason: "required_hardware_encoder_creation_failed_\(status)"
-            )
-        }
-        defer { VTCompressionSessionInvalidate(session) }
-
-        let prepareStatus = VTCompressionSessionPrepareToEncodeFrames(session)
-        guard prepareStatus == noErr else {
-            return BurnedSubtitleVideoEncoderProbe(
-                codecName: codec == kCMVideoCodecType_HEVC ? "HEVC" : "H.264",
-                usingHardware: false,
-                encoderID: nil,
-                failureReason: "required_hardware_encoder_preparation_failed_\(prepareStatus)"
-            )
-        }
-
-        var hardwareValue: CFTypeRef?
-        let hardwareStatus = VTSessionCopyProperty(
-            session,
-            key: kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
-            allocator: nil,
-            valueOut: &hardwareValue
+        CVBufferSetAttachment(
+            pixelBuffer,
+            kCVImageBufferTransferFunctionKey,
+            values.1,
+            .shouldPropagate
         )
-        var encoderIDValue: CFTypeRef?
-        _ = VTSessionCopyProperty(
-            session,
-            key: kVTCompressionPropertyKey_EncoderID,
-            allocator: nil,
-            valueOut: &encoderIDValue
+        CVBufferSetAttachment(
+            pixelBuffer,
+            kCVImageBufferYCbCrMatrixKey,
+            values.2,
+            .shouldPropagate
         )
-        let usingHardware = hardwareStatus == noErr
-            && (hardwareValue as? NSNumber)?.boolValue == true
-        let encoderID = (encoderIDValue as? String)
-            ?? (encoderIDValue as? NSString).map(String.init)
-        return BurnedSubtitleVideoEncoderProbe(
-            codecName: codec == kCMVideoCodecType_HEVC ? "HEVC" : "H.264",
-            usingHardware: usingHardware,
-            encoderID: encoderID,
-            failureReason: usingHardware ? nil : "hardware_encoder_property_not_confirmed"
-        )
-        #endif
-    }
-
-    /// H.264 mirror of `HEVCExportSettingsBuilder.videoOutputSettings` — same
-    /// controllable bitrate / frame-rate / color, swapped codec + H.264 profile.
-    /// Used only when no HEVC encoder is available.
-    private nonisolated static func h264FallbackVideoOutputSettings(
-        width: Int,
-        height: Int,
-        parameters: HEVCEncodeParameters
-    ) -> [String: Any] {
-        let compression: [String: Any] = [
-            AVVideoAverageBitRateKey: parameters.averageBitRateBitsPerSecond,
-            AVVideoExpectedSourceFrameRateKey: parameters.expectedFrameRate,
-            AVVideoAllowFrameReorderingKey: parameters.allowFrameReordering,
-            AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
-        ]
-        return [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: max(2, width),
-            AVVideoHeightKey: max(2, height),
-            AVVideoCompressionPropertiesKey: compression,
-            AVVideoColorPropertiesKey: HEVCExportSettingsBuilder.colorProperties(parameters.colorSpace)
-        ]
     }
 
     private nonisolated static func makeCues(
@@ -1649,16 +1429,15 @@ enum BurnedSubtitleVideoExportRenderer {
         let renderSize: CGSize
         let renderRect: CGRect
         let canvasSettings: VideoCanvasDisplaySettings
+        let compositionPlan: ExportOverlayCompositionPlan
 
         private let signatures: [String]
         private let renderedCues: [SubtitleVideoExportRenderedCue]
         private let segments: [SubtitleSegment]?
         private let settings: SubtitleStyleSettings?
         private let renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer
-        // Constant transform that scales an overlay bitmap and positions it into the
-        // render frame's (bottom-left origin) CoreImage space. Every overlay shares
-        // the same source dimensions, so the caller computes this once.
-        private let placement: CGAffineTransform
+        private let cueIndexByLayerID: [String: Int]
+        private let legacyPlacement: CGAffineTransform?
 
         // Signature-keyed LRU of positioned overlays. A cached value may be `nil`
         // (a cue that failed to rasterize) so the failure is not retried every
@@ -1681,9 +1460,10 @@ enum BurnedSubtitleVideoExportRenderer {
             segments: [SubtitleSegment]? = nil,
             settings: SubtitleStyleSettings? = nil,
             renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer,
-            placement: CGAffineTransform,
+            placement: CGAffineTransform? = nil,
             renderSize: CGSize,
             canvasSettings: VideoCanvasDisplaySettings = .default,
+            compositionPlan: ExportOverlayCompositionPlan? = nil,
             capacity: Int
         ) {
             self.startTimes = startTimes
@@ -1696,10 +1476,19 @@ enum BurnedSubtitleVideoExportRenderer {
             self.segments = segments
             self.settings = settings
             self.renderer = renderer
-            self.placement = placement
+            self.legacyPlacement = placement
             self.renderSize = renderSize
             self.renderRect = CGRect(origin: .zero, size: renderSize)
             self.canvasSettings = canvasSettings
+            self.compositionPlan = compositionPlan ?? ExportOverlayCompositionPlan(
+                canvasWidth: Int(renderSize.width.rounded()),
+                canvasHeight: Int(renderSize.height.rounded()),
+                fps: fps,
+                layers: []
+            )
+            self.cueIndexByLayerID = Dictionary(
+                uniqueKeysWithValues: renderedCues.indices.map { ("subtitle-\($0)", $0) }
+            )
             self.capacity = max(1, capacity)
         }
 
@@ -1731,20 +1520,17 @@ enum BurnedSubtitleVideoExportRenderer {
                   endFramesExclusive.count == endTimes.count else {
                 return overlay(at: FrameTimeQuantizer.seconds(from: time))
             }
-            guard let candidate = BurnedSubtitleVideoExportRenderer.activeCueIndex(
-                frame: frame,
-                startFrames: startFrames,
-                endFramesExclusive: endFramesExclusive
-            ) else {
-                return nil
-            }
-            return positionedOverlay(forCueAt: candidate, frame: frame)
+            return compositedOverlay(atFrame: frame)
         }
 
         /// Cues are sorted by start time and resolved to be non-overlapping, so the
         /// active cue at `time` is the last one whose start is `<= time` — found by
         /// binary search and then validated against its exclusive end.
         func overlay(at time: TimeInterval) -> CIImage? {
+            if fps > 0 {
+                let frame = max(0, FrameClockSync.frame(for: time, fps: fps, mode: .floor))
+                return compositedOverlay(atFrame: frame)
+            }
             guard !startTimes.isEmpty else { return nil }
             var low = 0
             var high = startTimes.count - 1
@@ -1759,10 +1545,27 @@ enum BurnedSubtitleVideoExportRenderer {
                 }
             }
             guard candidate >= 0, time < endTimes[candidate] else { return nil }
-            let frame = fps > 0
-                ? max(0, FrameClockSync.frame(for: time, fps: fps, mode: .floor))
-                : nil
-            return positionedOverlay(forCueAt: candidate, frame: frame)
+            return positionedOverlay(forCueAt: candidate, frame: nil, layer: nil)
+        }
+
+        /// Orders and composites every layer active on this frame. The current
+        /// adapter contributes one subtitle visual, but the coordinator already
+        /// supports overlapping future payloads without changing frame lookup or
+        /// source-over ordering.
+        private func compositedOverlay(atFrame frame: Int) -> CIImage? {
+            var result: CIImage?
+            for layer in compositionPlan.activeLayers(at: frame) {
+                guard let cueIndex = cueIndexByLayerID[layer.stableID],
+                      let image = positionedOverlay(
+                        forCueAt: cueIndex,
+                        frame: frame,
+                        layer: layer
+                      ) else {
+                    continue
+                }
+                result = result.map { image.composited(over: $0) } ?? image
+            }
+            return result
         }
 
         #if DEBUG
@@ -1777,7 +1580,11 @@ enum BurnedSubtitleVideoExportRenderer {
         /// first use. A cache hit returns immediately; a miss rasterizes OUTSIDE
         /// `lock` (so different cues can render in parallel) and then inserts under
         /// the lock, reusing whatever a racing frame may have inserted first.
-        private func positionedOverlay(forCueAt index: Int, frame: Int?) -> CIImage? {
+        private func positionedOverlay(
+            forCueAt index: Int,
+            frame: Int?,
+            layer: ExportOverlayLayerDescriptor?
+        ) -> CIImage? {
             let renderedCue: SubtitleVideoExportRenderedCue
             if let frame,
                let segments,
@@ -1793,7 +1600,13 @@ enum BurnedSubtitleVideoExportRenderer {
             } else {
                 renderedCue = renderedCues[index]
             }
-            let signature = renderedCue.renderSignature
+            let layerFrame = layer?.canvasFrame ?? renderRect
+            let opacity = layer?.opacity ?? 1
+            let signature = [
+                renderedCue.renderSignature,
+                String(format: "%.3f,%.3f,%.3f,%.3f", layerFrame.minX, layerFrame.minY, layerFrame.width, layerFrame.height),
+                String(format: "%.4f", opacity)
+            ].joined(separator: "|")
             lock.lock()
             if let cached = cache[signature] {
                 touch(signature)
@@ -1802,8 +1615,42 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             lock.unlock()
 
-            let positioned: CIImage? = renderer.image(for: renderedCue).map {
-                CIImage(cgImage: $0).transformed(by: placement)
+            let positioned: CIImage? = renderer.image(for: renderedCue).map { image in
+                let source = CIImage(cgImage: image)
+                if layer == nil, let legacyPlacement {
+                    return source.transformed(by: legacyPlacement)
+                }
+                let extent = source.extent
+                let scaleX = extent.width > 0 ? layerFrame.width / extent.width : 1
+                let scaleY = extent.height > 0 ? layerFrame.height / extent.height : 1
+                let verticalFlip = CGAffineTransform(
+                    a: 1,
+                    b: 0,
+                    c: 0,
+                    d: -1,
+                    tx: 0,
+                    ty: extent.maxY + extent.minY
+                )
+                var output = source
+                    .transformed(by: verticalFlip)
+                    .transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+                    .transformed(by: CGAffineTransform(
+                        translationX: layerFrame.minX,
+                        y: renderSize.height - layerFrame.maxY
+                    ))
+                if opacity < 1 {
+                    let scalar = CGFloat(opacity)
+                    output = output.applyingFilter(
+                        "CIColorMatrix",
+                        parameters: [
+                            "inputRVector": CIVector(x: scalar, y: 0, z: 0, w: 0),
+                            "inputGVector": CIVector(x: 0, y: scalar, z: 0, w: 0),
+                            "inputBVector": CIVector(x: 0, y: 0, z: scalar, w: 0),
+                            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: scalar)
+                        ]
+                    )
+                }
+                return output
             }
 
             lock.lock()
@@ -1892,12 +1739,8 @@ enum BurnedSubtitleVideoExportRenderer {
         return candidate
     }
 
-    /// Builds the on-demand subtitle `OverlayTimeline` + the constant placement
-    /// transform shared by BOTH export paths: the `AVAssetExportSession`
-    /// composition handler (`makeVideoComposition`) and the `AVAssetWriter`
-    /// reader loop (`renderViaAVAssetWriter`). Extracted so the writer path reuses
-    /// the exact same compositing (LRU rasterization, DEX-001 flip, placement)
-    /// as the proven session path — only the encode differs.
+    /// Builds the on-demand subtitle adapter and generic ordered/timed overlay
+    /// composition consumed by every export surface.
     private nonisolated static func makeOverlayTimeline(
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
@@ -1916,23 +1759,21 @@ enum BurnedSubtitleVideoExportRenderer {
             settings: settings,
             referenceHeight: CGFloat(plan.renderHeight)
         )
-        let overlayExtent = CGRect(
-            x: 0,
-            y: 0,
-            width: CGFloat(plan.renderWidth),
-            height: CGFloat(overlayImageHeight)
+        let compositionPlan = ExportOverlayCompositionPlan(
+            canvasWidth: plan.renderWidth,
+            canvasHeight: plan.renderHeight,
+            fps: plan.fps,
+            layers: cues.enumerated().map { index, cue in
+                SubtitleExportOverlayAdapter.layer(
+                    stableID: "subtitle-\(index)",
+                    startFrame: cue.timing.startFrame,
+                    endFrameExclusive: cue.timing.endFrameExclusive,
+                    canvasFrame: overlayFrame,
+                    renderedCue: cue.renderedCue,
+                    includesBackground: settings.isBackgroundEnabled
+                )
+            }
         )
-        let scaleX = overlayExtent.width > 0 ? overlayFrame.width / overlayExtent.width : 1
-        let scaleY = overlayExtent.height > 0 ? overlayFrame.height / overlayExtent.height : 1
-        // DEX-001 vertical flip: CoreImage y grows upward, the overlay bitmap is
-        // drawn top-left; flip it inside its own extent so it composites upright.
-        let verticalFlip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: overlayExtent.maxY + overlayExtent.minY)
-        let placement = verticalFlip
-            .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
-            .concatenating(CGAffineTransform(
-                translationX: overlayFrame.minX,
-                y: renderSize.height - overlayFrame.maxY
-            ))
         return OverlayTimeline(
             startTimes: cues.map(\.timing.startTime),
             endTimes: cues.map(\.timing.endTime),
@@ -1946,9 +1787,9 @@ enum BurnedSubtitleVideoExportRenderer {
             segments: cues.map(\.segment),
             settings: settings,
             renderer: overlayRenderer,
-            placement: placement,
             renderSize: renderSize,
             canvasSettings: plan.canvasSettings,
+            compositionPlan: compositionPlan,
             capacity: 24
         )
     }
@@ -2056,45 +1897,6 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
-    private nonisolated static func makeVideoComposition(
-        asset: AVAsset,
-        videoTrack: AVAssetTrack,
-        plan: BurnedSubtitleVideoExportPlan,
-        cues: [Cue],
-        settings: SubtitleStyleSettings
-    ) async -> AVMutableVideoComposition? {
-        let renderSize = CGSize(width: plan.renderWidth, height: plan.renderHeight)
-        let nominalFrameRate = (try? await videoTrack.load(.nominalFrameRate)) ?? 0
-
-        // Shared on-demand LRU compositing (see makeOverlayTimeline): the overlay
-        // is rasterized on first active use and kept behind a small signature-keyed
-        // cache; the handler composites just the single active cue.
-        let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
-
-        guard let composition = try? await AVMutableVideoComposition.videoComposition(
-            with: asset,
-            applyingCIFiltersWithHandler: { request in
-                autoreleasepool {
-                    let composited = compositeSourceFrame(
-                        request.sourceImage,
-                        overlayTimeline: timeline,
-                        presentationTime: request.compositionTime
-                    )
-                    request.finish(with: composited, context: nil)
-                }
-            }
-        ) else {
-            return nil
-        }
-
-        composition.renderSize = renderSize
-        composition.frameDuration = frameDuration(
-            requestedFPS: plan.fps,
-            trackFPS: Double(nominalFrameRate)
-        )
-        return composition
-    }
-
     nonisolated static func subtitleOverlayFrame(
         renderWidth: Int,
         renderHeight: Int,
@@ -2127,11 +1929,6 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
-    nonisolated static func streamedProgressValue(rawProgress: Double) -> Double {
-        let clampedProgress = max(0, min(1, rawProgress.isFinite ? rawProgress : 0))
-        return min(0.98, max(0.01, clampedProgress))
-    }
-
     nonisolated static func outputFileIsUsable(_ url: URL) -> Bool {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               let fileSize = attributes[.size] as? NSNumber else {
@@ -2153,22 +1950,6 @@ enum BurnedSubtitleVideoExportRenderer {
         let visibleEnd = max(start, end - epsilon)
 
         return [0, before, start, visibleEnd, end, 1]
-    }
-
-    private nonisolated static func exportSession(
-        asset: AVAsset,
-        presetCandidates: [String],
-        outputFileType: AVFileType
-    ) -> AVAssetExportSession? {
-        for preset in presetCandidates {
-            guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
-                continue
-            }
-            if session.supportedFileTypes.contains(outputFileType) {
-                return session
-            }
-        }
-        return nil
     }
 
     nonisolated static func normalizedRenderSize(
@@ -2215,15 +1996,6 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
-    private nonisolated static func frameDuration(
-        requestedFPS: Double,
-        trackFPS: Double
-    ) -> CMTime {
-        let fps = [requestedFPS, trackFPS, 30]
-            .first { $0.isFinite && $0 > 0 } ?? 30
-        return CMTime(value: 1, timescale: CMTimeScale(max(fps.rounded(), 1)))
-    }
-
     private nonisolated static func validDuration(_ duration: CMTime) -> CMTime {
         guard FrameTimeQuantizer.seconds(from: duration) > 0 else {
             return FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
@@ -2240,10 +2012,6 @@ enum BurnedSubtitleVideoExportRenderer {
         case .mov:
             return .mov
         }
-    }
-
-    private nonisolated static func copiedMetadata(from asset: AVAsset) async -> [AVMetadataItem] {
-        (try? await asset.load(.commonMetadata)) ?? []
     }
 
     private nonisolated static func even(_ value: Int) -> Int {

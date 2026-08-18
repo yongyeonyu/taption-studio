@@ -978,10 +978,10 @@
       "zho": "N/A"
     },
     {
-      "variable": "videoWithSubtitlesSoftwareEncodingFallbackMessage",
-      "source": "Hardware video encoding is unavailable. Continuing with software encoding.",
-      "eng": "Hardware video encoding is unavailable. Continuing with software encoding.",
-      "kor": "하드웨어 영상 인코딩을 사용할 수 없습니다. 소프트웨어 인코딩으로 계속 진행합니다.",
+      "variable": "videoHardwareEncoderUnavailableMessage",
+      "source": "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created.",
+      "eng": "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created.",
+      "kor": "이 출력은 하드웨어 영상 인코딩이 필요하지만, 이 기기에서는 선택한 코덱이나 품질을 유지할 수 없습니다. 출력 파일을 만들지 않았습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

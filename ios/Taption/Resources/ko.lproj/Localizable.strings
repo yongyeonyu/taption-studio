@@ -394,8 +394,8 @@
 "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow." = "배경 탭에서 배경 박스의 표시 여부와 색상·투명도를, 효과 탭에서 테두리와 그림자를 설정합니다.";
 "help-style-export-slide-3.description" = "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다.";
 "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting." = "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다.";
-"help-style-export-slide-4.description" = "자막 패널의 내보내기 탭에서 자막만 담은 비디오나 자막을 입힌 비디오(MP4·MOV)를 렌더링해 최종 결과물을 만듭니다. 하드웨어 영상 인코딩을 사용할 수 없으면 안내를 표시하고 소프트웨어 인코딩으로 계속 진행합니다.";
-"In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. If hardware video encoding is unavailable, Taption informs you and continues with software encoding." = "자막 패널의 내보내기 탭에서 자막만 담은 비디오나 자막을 입힌 비디오(MP4·MOV)를 렌더링해 최종 결과물을 만듭니다. 하드웨어 영상 인코딩을 사용할 수 없으면 안내를 표시하고 소프트웨어 인코딩으로 계속 진행합니다.";
+"help-style-export-slide-4.description" = "자막 패널의 내보내기 탭에서 자막만 담은 비디오나 자막을 입힌 비디오(MP4·MOV)를 렌더링해 최종 결과물을 만듭니다. 이 출력은 하드웨어 영상 인코딩이 필요하며, 사용할 수 없으면 출력 파일을 만들지 않고 중단합니다.";
+"In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output. These exports require hardware video encoding; if it is unavailable, Taption stops without creating an output file." = "자막 패널의 내보내기 탭에서 자막만 담은 비디오나 자막을 입힌 비디오(MP4·MOV)를 렌더링해 최종 결과물을 만듭니다. 이 출력은 하드웨어 영상 인코딩이 필요하며, 사용할 수 없으면 출력 파일을 만들지 않고 중단합니다.";
 "help-style-export-slide-5.description" = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "help-style-export.summary" = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Avatars에는 Templates와 BuiltIn 시트가 있습니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.";
@@ -757,8 +757,8 @@
 "Load a video before exporting video with subtitles." = "자막 입힌 영상을 출력하려면 먼저 영상을 불러오세요.";
 "videoWithSubtitlesExportPreparingMessage" = "자막 입힌 영상 렌더링 중입니다.";
 "Rendering video with subtitles." = "자막 입힌 영상 렌더링 중입니다.";
-"videoWithSubtitlesSoftwareEncodingFallbackMessage" = "하드웨어 영상 인코딩을 사용할 수 없습니다. 소프트웨어 인코딩으로 계속 진행합니다.";
-"Hardware video encoding is unavailable. Continuing with software encoding." = "하드웨어 영상 인코딩을 사용할 수 없습니다. 소프트웨어 인코딩으로 계속 진행합니다.";
+"videoHardwareEncoderUnavailableMessage" = "이 출력은 하드웨어 영상 인코딩이 필요하지만, 이 기기에서는 선택한 코덱이나 품질을 유지할 수 없습니다. 출력 파일을 만들지 않았습니다.";
+"This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created." = "이 출력은 하드웨어 영상 인코딩이 필요하지만, 이 기기에서는 선택한 코덱이나 품질을 유지할 수 없습니다. 출력 파일을 만들지 않았습니다.";
 "videoWithSubtitlesExportProgressDetail" = "잠시만 기다리세요. 영상 렌더링이 끝나면 저장 화면이 자동으로 열립니다.";
 "Please wait. The save sheet opens automatically when the video render is complete." = "잠시만 기다리세요. 영상 렌더링이 끝나면 저장 화면이 자동으로 열립니다.";
 "videoWithSubtitlesExportProgressTitle" = "자막 입힌 영상 렌더링";
@@ -2810,6 +2810,15 @@
 "Clears existing cut splits and re-detects from scratch." = "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.";
 "vadStartFreshTitle" = "새로 시작 (전체 초기화)";
 "Start Fresh (Full Reset)" = "새로 시작 (전체 초기화)";
+"autoCaptionPowerPromptTitle" = "전원에 연결";
+"Connect to Power" = "전원에 연결";
+"autoCaptionPowerBatteryMessage" = "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로도 계속할 수 있습니다.";
+"Connect this device to power for Auto Caption. You can continue on battery." = "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로도 계속할 수 있습니다.";
+"autoCaptionPowerBatteryClampMessageTemplate" = "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로 계속하면 이번 실행의 컷 분석 정밀도가 {value1} 대신 {value2}(으)로 적용됩니다.";
+"Connect this device to power for Auto Caption. Continuing on battery will use Cut Analysis precision {value2} instead of {value1} for this run." = "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로 계속하면 이번 실행의 컷 분석 정밀도가 {value1} 대신 {value2}(으)로 적용됩니다.";
+"autoCaptionPowerContinueButtonTitle" = "배터리로 계속";
+"Continue on Battery" = "배터리로 계속";
+"autoCaptionPowerCancelButtonTitle" = "취소";
 
 /* Screen: voice */
 "voiceInputLiveVADCancelledMessage" = "음성 캡처를 취소했습니다.";

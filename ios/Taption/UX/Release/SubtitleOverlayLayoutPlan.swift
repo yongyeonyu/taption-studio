@@ -3,10 +3,10 @@ import TaptionSubtitlePolicy
 
 /// Canonical pixel geometry shared by player preview and subtitle-video export.
 ///
-/// The exported alpha movie remains a bottom-aligned strip for fast rendering,
-/// but every style metric is evaluated against `referenceVideoHeight`, the full
-/// destination-video height. Placing the strip at the bottom of a same-width
-/// video therefore reproduces the player overlay without a second scale model.
+/// Every style metric is evaluated against `referenceVideoHeight`, the full
+/// destination-video height. Legacy callers may still request a compact strip;
+/// final subtitle-video export uses `fullCanvas` so its alpha track has the same
+/// resolution/aspect and absolute geometry as the configured output canvas.
 struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
     nonisolated let renderWidth: Int
     nonisolated let referenceVideoHeight: Int
@@ -69,6 +69,19 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
             renderWidth: safeWidth,
             referenceVideoHeight: fallbackReferenceHeight,
             renderHeight: safeRenderHeight
+        )
+    }
+
+    nonisolated static func fullCanvas(
+        renderWidth: Int,
+        renderHeight: Int
+    ) -> SubtitleOverlayLayoutPlan {
+        let safeWidth = safeEvenDimension(renderWidth)
+        let safeHeight = safeEvenDimension(renderHeight)
+        return SubtitleOverlayLayoutPlan(
+            renderWidth: safeWidth,
+            referenceVideoHeight: safeHeight,
+            renderHeight: safeHeight
         )
     }
 
