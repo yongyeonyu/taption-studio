@@ -20,8 +20,12 @@
   backpressure. Studio retains strict hardware confirmation, cancellation,
   color/HDR/alpha, audio, layered composition and project/frame ownership. The
   repository has no root license file, so provenance is recorded as same-owner
-  first-party reuse. Require same-fixture physical-iPad parity, elapsed time,
-  peak-memory and thermal evidence before accepting the migration.
+  first-party reuse. Build `151` passed a 640x360 physical-iPad HEVC export with
+  the effective Apple hardware encoder, audio/duration/cancellation parity,
+  nominal thermal state and all new stage keys. Its `831.5 MB` peak RSS and
+  `8,937 ms` render time are not comparable to the missing 4K fixture. Require
+  same-fixture physical-iPad parity, elapsed time, peak-memory and thermal
+  evidence before accepting the migration.
 
 - [ ] `GH18ENCOPT` The current GitHub revision/license audit and the narrow
   first-party VideoToolbox change are recorded under
@@ -45,13 +49,17 @@
 
 # Remaining physical-device interaction gate
 
-- [ ] `LOG6P4N8Q2` After an explicitly approved version/build bump and iPad
-  install, reproduce dissolve-aware clip cut, hard-cut-only split, new-boundary
-  dissolve creation, subtitle-time Apply/no-op, same-gesture move reversal,
-  chapter popup geometry, centered time popup, and original-source fullscreen.
-  Read the current app container afterward and verify projected/canonical cut
-  frames, transition input source/topology revision, subtitle timing commit, and
-  drag-direction events separately from build/install evidence.
+- [ ] `LOG6P4N8Q2` Build `151` is installed and independently read back on the
+  iPad. Its automated model fixture passed boundary resize and whole-segment
+  move, while the overall fixture remains a harness failure in unrelated
+  legacy L-handle and gap-index checks. Physically reproduce dissolve-aware clip
+  cut, hard-cut-only split, new-boundary dissolve creation, subtitle-time
+  Apply/no-op, same-gesture move reversal, Special-button hold movement,
+  chapter popup geometry, centered time popup, fullscreen seek and
+  original-source fullscreen. Read the current app container afterward and
+  verify projected/canonical cut frames, transition input source/topology
+  revision, subtitle timing commit and drag-direction events separately from
+  build/install evidence.
 
 # Encoded-video physical-device performance gate
 
@@ -64,4 +72,5 @@
   aspect/resolution and fullscreen placement parity. Force the
   hardware-unavailable route once and confirm the localized notice is shown and
   no encode or output file starts. Compare against the build 143 baseline of
-  551,936ms for a 3840x2160 HEVC source/output.
+  551,936ms for a 3840x2160 HEVC source/output. Build `151` has only the smaller
+  640x360 HEVC hardware/export/cancellation proof described under `TE18ENGIN1`.
