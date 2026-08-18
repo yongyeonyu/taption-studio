@@ -24,10 +24,25 @@
 ## Evidence status
 
 - Static version, documentation, localization and whitespace validation passed.
-- `TaptionCoreEngine` passed 171 tests and `TaptionSubtitlePolicy` passed 28
-  tests with no failures.
-- The focused iPad simulator run passed 669 tests with 0 failures and 0 skips,
-  covering transition, subtitle-time, player-overlay and timeline-gesture
-  owners.
-- Connected-iPad Release build, install, launch and version/SHA readback are the
-  requested handoff gate; owner-finger interaction remains separate.
+- At clean candidate SHA `deb68b6ee505`, `TaptionCoreEngine` passed 171 tests
+  and `TaptionSubtitlePolicy` passed 28 tests with no failures.
+- At the same clean candidate SHA, the focused iPad simulator run passed 669
+  tests with 0 failures and 0 skips, covering transition, subtitle-time,
+  player-overlay and timeline-gesture owners.
+- The connected-iPad Release build produced `00.01.47 (148)` with provenance
+  `main@deb68b6ee505` and full commit
+  `deb68b6ee50561538f6bc3b785b96147c288a527`.
+- The clean distribution archive and exported IPA retained that exact
+  version/build/SHA and used Apple Distribution signing with
+  `get-task-allow=false` and `beta-reports-active=true`.
+- TestFlight delivery `38e52ed8-948a-4d7c-bf1f-b03982fa8302` completed with
+  build, import and processing state `VALID`, audience `INTERNAL_ONLY`,
+  App Store Connect presence confirmed and non-exempt encryption disabled.
+- The subsequent install did not complete: CoreDevice acquired the device
+  tunnel, then reported that the iPad disconnected immediately. No launch or
+  installed-app version/SHA readback exists for this candidate. Reconnect and
+  unlock the iPad, install this same candidate, then perform readback before
+  any physical behavior verdict.
+- Owner-finger interaction and encoded-video performance remain separate gates
+  after install and readback; their live definitions remain queued as
+  `LOG6P4N8Q2` and `ENC7H3M9Q2` in root `temp.md`.

@@ -24,7 +24,8 @@
 - Queue successive Taption change requests until the user says
   `한 번에 실행해` or `전체 진행`; then deduplicate and execute the batch.
 - In a fresh chat, `Taption 이어서`, `새 채팅 이어서` or
-  `이어가기 프로토콜 실행` invokes `$taption-resume-work`. Recover from the
+  `이어가기 프로토콜 실행` invokes `$taption-resume-work`. Read `temp.md`
+  first when it exists, then recover durable work and current facts from the
   repository and live evidence; do not require a pasted chat summary or create
   a per-chat handoff file.
 

@@ -16,13 +16,17 @@ description: Resume unfinished Taption work from repository truth, live trackers
    stale instead of treating it as current.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
-4. Treat the current request and current-session evidence as immediate shift
+4. If root `temp.md` exists, read it as the current pending queue. Keep its
+   unproved items separate from durable `ACTION_ITEMS.md` outcomes, and remove
+   an item only after its requested proof passes. If the file is absent, do not
+   recreate it unless the current request adds a queued item.
+5. Treat the current request and current-session evidence as immediate shift
    work and version-label risk; do not require or create a separate handoff
    directive file.
-5. Read `docs/planning_queue/ACTION_ITEMS.md` only for durable unfinished work.
-6. Read only the selected owner's section and focused tests in
+6. Read `docs/planning_queue/ACTION_ITEMS.md` only for durable unfinished work.
+7. Read only the selected owner's section and focused tests in
    `docs/project_reference/CODEMAP.md`.
-7. Read only the proof needed from
+8. Read only the proof needed from
    `docs/quality_validation/VALIDATION.md` and the release note matching the
    live version.
 
@@ -36,7 +40,9 @@ item is unfinished; completed items should already be absent.
   cycle without its final summary as incomplete. If no completed handoff cycle
   exists, use the matching release note and newest
   `ios/Reports/*device-app-readback.json` instead; do not recreate historical
-  handoff folders.
+  handoff folders. A successful device build plus an interrupted install does
+  not establish install, launch or readback; report the first unproved device
+  gate and use the newest build/install logs only as separate evidence.
 - For current device logs, use the collection rule in `VALIDATION.md`.
 - Treat filenames, remembered counts and older reports as routing hints only.
 - Keep source/build, install, readback, named-test execution and visible
@@ -48,7 +54,7 @@ State, in one short update:
 
 - branch and dirty scope;
 - live version/build;
-- selected unfinished item;
+- selected `temp.md` item and any durable `ACTION_ITEMS.md` dependency;
 - newest evidence path;
 - next distinguishing check.
 
