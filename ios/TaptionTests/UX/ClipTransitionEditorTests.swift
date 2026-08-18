@@ -138,6 +138,58 @@ struct ClipTransitionEditorTests {
         )
     }
 
+    @Test func applyKeepsFollowingCueRightOfCenterWhenCurrentCueStartsNearPlayhead() throws {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 0, fps: 30),
+                end: FrameClockSync.time(for: 59, fps: 30),
+                text: "previous"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 59, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "current"
+            ),
+            SubtitleSegment(
+                index: 3,
+                start: FrameClockSync.time(for: 90, fps: 30),
+                end: FrameClockSync.time(for: 110, fps: 30),
+                text: "following"
+            )
+        ]
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.setNLEClipTransitionEffect(.dissolve)
+        model.setNLEClipTransitionDuration(seconds: 10.0 / 30.0)
+        model.applyNLEClipTransitionEdit()
+
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions
+        )
+        let center = try #require(projection.overlaps.first?.editPointFrame)
+        let ranges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        let projectedRightStart = try #require(
+            projection.clips.first(where: { $0.clip.id == pair.rightClipID })?
+                .timelineStartFrame
+        )
+        let ordinaryRippleStart = 90 + (projectedRightStart - 60)
+        #expect(center == 55)
+        #expect(ranges[0].upperBound == center)
+        #expect(ranges[1].lowerBound == center)
+        // Only the ordinary transition ripple moves the following cue. It
+        // must not be selected as the seam's right cue and pulled to center.
+        #expect(ranges[2].lowerBound == ordinaryRippleStart)
+        #expect(ranges[2].lowerBound > center)
+    }
+
     @Test func cancelDiscardsRemovalDraftAndKeepsExistingTransition() {
         let existing = NLEClipTransition(
             leftClipID: "left",

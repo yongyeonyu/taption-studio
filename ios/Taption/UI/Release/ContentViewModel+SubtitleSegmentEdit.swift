@@ -283,9 +283,10 @@ extension ContentViewModel {
         movesFollowingSegments: Bool,
         lastEditedEdge: SubtitleTimeEditedEdge
     ) {
-        let finalDraft = subtitleTimingEditPreviewDraft.flatMap { draft in
-            draft.segmentID == segmentID ? draft : nil
-        } ?? SubtitleTimingEditPreviewDraft(
+        // Apply owns the submitted popup state. The preview cache can trail the
+        // checkbox or final stepper input by one SwiftUI update and must never
+        // override the values delivered by the Apply action.
+        let finalDraft = SubtitleTimingEditPreviewDraft(
             segmentID: segmentID,
             startFrame: startFrame,
             endFrame: max(startFrame + 1, endFrame),

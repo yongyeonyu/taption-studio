@@ -239,15 +239,40 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
             }
             return lhsRange.lowerBound < rhsRange.lowerBound
         }
-        guard ordered.count >= 2,
-              let leftOffset = ordered.lastIndex(where: {
-                FrameClockSync.segmentFrameRange(for: $0, fps: fps).lowerBound
-                    < referenceFrame
-              }),
-              leftOffset + 1 < ordered.count else {
+        guard ordered.count >= 2 else {
             return nil
         }
-        return (ordered[leftOffset].id, ordered[leftOffset + 1].id)
+        let ranges = ordered.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        // Match the frame-native `I` action's containing-cue decision: choose
+        // the subtitle boundary nearest the edit point. The former start-only
+        // lookup treated a cue beginning one frame before the playhead as the
+        // left cue, then pulled the *following* cue all the way back to the
+        // dissolve center. A start-near-playhead cue must instead stay on the
+        // right side of the selected seam.
+        guard referenceFrame > ranges[0].lowerBound,
+              referenceFrame <= ranges[ranges.count - 1].lowerBound else {
+            return nil
+        }
+
+        var bestLeftOffset: Int?
+        var bestDistance = Int.max
+        for leftOffset in 0..<(ordered.count - 1) {
+            let distance = min(
+                abs(ranges[leftOffset].upperBound - referenceFrame),
+                abs(ranges[leftOffset + 1].lowerBound - referenceFrame)
+            )
+            if distance < bestDistance {
+                bestDistance = distance
+                bestLeftOffset = leftOffset
+            }
+        }
+        guard let bestLeftOffset else { return nil }
+        return (
+            ordered[bestLeftOffset].id,
+            ordered[bestLeftOffset + 1].id
+        )
     }
 
     private nonisolated static func signedFrame(

@@ -866,23 +866,28 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func subtitleTimeApplyCommitsTheLastLiveDraftInsteadOfStalePopupArguments() {
+    @Test func subtitleTimeApplyCommitsSubmittedRippleDraftInsteadOfStalePreview() {
         let model = ContentViewModel(previewMode: false)
-        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Draft")
-        model.subtitles = [segment]
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        model.subtitles = [first, second]
         let fps = model.videoState.normalizedFPS
+        let firstStart = SubtitleTimeEditing.signedFrame(for: first.start, fps: fps)
+        let firstEnd = SubtitleTimeEditing.signedFrame(for: first.end, fps: fps)
+        let secondStart = SubtitleTimeEditing.signedFrame(for: second.start, fps: fps)
+        let secondEnd = SubtitleTimeEditing.signedFrame(for: second.end, fps: fps)
 
         model.previewSubtitleTimingFrames(
-            for: segment.id,
+            for: first.id,
             startFrame: -12,
             endFrame: 75,
             movesFollowingSegments: false,
             lastEditedEdge: .end
         )
         model.updateSubtitleTimingFrames(
-            for: segment.id,
-            startFrame: 30,
-            endFrame: 60,
+            for: first.id,
+            startFrame: firstStart + 30,
+            endFrame: firstEnd + 30,
             movesFollowingSegments: true,
             lastEditedEdge: .start
         )
@@ -890,15 +895,23 @@ extension ContentViewModelTests {
         #expect(SubtitleTimeEditing.signedFrame(
             for: model.subtitles[0].start,
             fps: fps
-        ) == -12)
+        ) == firstStart + 30)
         #expect(SubtitleTimeEditing.signedFrame(
             for: model.subtitles[0].end,
             fps: fps
-        ) == 75)
+        ) == firstEnd + 30)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[1].start,
+            fps: fps
+        ) == secondStart + 30)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[1].end,
+            fps: fps
+        ) == secondEnd + 30)
         #expect(model.subtitleTimingPreviewTimelineCache == nil)
         #expect(model.subtitleTimingEditPreviewDraft == nil)
         #expect(model.undoSubtitleEdit())
-        #expect(model.subtitles == [segment])
+        #expect(model.subtitles == [first, second])
         #expect(!model.undoSubtitleEdit())
     }
 

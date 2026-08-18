@@ -19,17 +19,27 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentLongPressCorrelationID = UUID().uuidString
         activeSegmentLongPressUpdateCount = 0
         activeSegmentLongPressStartedUptime = ProcessInfo.processInfo.systemUptime
-        let resolvedDragScreenX = dragScreenX.flatMap { value in
+        // Gesture adapters report the touch in timeline-content coordinates.
+        // Convert it once to viewport coordinates so the center 60% remains a
+        // fixed no-scroll zone regardless of the current pan position.
+        let resolvedDragContentX = dragScreenX.flatMap { value in
             value.isFinite ? value : nil
         }
-        segmentMoveInitialDragScreenX = resolvedDragScreenX
-        activeSegmentMoveDragScreenX = resolvedDragScreenX
+        let resolvedContentOffsetX = contentOffsetX.isFinite
+            ? contentOffsetX
+            : 0
+        let resolvedDragViewportX = resolvedDragContentX.flatMap { value in
+            let viewportX = value + resolvedContentOffsetX
+            return viewportX.isFinite ? viewportX : nil
+        }
+        segmentMoveInitialDragScreenX = resolvedDragViewportX
+        activeSegmentMoveDragScreenX = resolvedDragViewportX
         segmentMoveHasPhysicalHorizontalMovement = false
         segmentMoveGrabOffsetFrames = nil
         segmentMoveFingerContentWidth = nil
         segmentMoveInitialContentOffsetX = nil
         segmentMoveUsesFingerAnchoredGeometry = false
-        if let resolvedDragScreenX,
+        if let resolvedDragContentX,
            let contentWidth,
            contentWidth.isFinite,
            contentWidth > 0,
@@ -40,11 +50,11 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames
             )
             let touchedFrame = transform.contentFrame(
-                atContentX: resolvedDragScreenX
+                atContentX: resolvedDragContentX
             )
             segmentMoveGrabOffsetFrames = touchedFrame - selectionRange.startFrame
             segmentMoveFingerContentWidth = contentWidth
-            segmentMoveInitialContentOffsetX = contentOffsetX
+            segmentMoveInitialContentOffsetX = resolvedContentOffsetX
             segmentMoveUsesFingerAnchoredGeometry = true
         }
         var transaction = Transaction(animation: nil)
@@ -337,16 +347,17 @@ extension SubtitleFrameTrackGestureManager {
               let screenX = activeSegmentMoveDragScreenX,
               let grabOffsetFrames = segmentMoveGrabOffsetFrames,
               let contentWidth = segmentMoveFingerContentWidth,
-              let initialContentOffsetX = segmentMoveInitialContentOffsetX,
-              let contentOffsetX else {
+              let contentOffsetX,
+              contentOffsetX.isFinite else {
             return fallback
         }
         let transform = TimelineFrameXTransform(
             contentWidth: contentWidth,
             totalFrames: totalFrames
         )
-        let touchedFrame = transform.contentFrame(
-            atContentX: screenX + (contentOffsetX - initialContentOffsetX)
+        let touchedFrame = transform.viewportFrame(
+            atViewportX: screenX,
+            contentOffsetX: contentOffsetX
         )
         // A fresh finger sample already incorporates the viewport's current
         // transform. Discard the delta accumulated by prior auto-scroll ticks

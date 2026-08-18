@@ -20,7 +20,8 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         settings: SubtitleStyleSettings,
         renderWidth: Int,
         sourceVideoWidth: Int?,
-        sourceVideoHeight: Int?
+        sourceVideoHeight: Int?,
+        presentationReferenceWidth: CGFloat? = nil
     ) -> SubtitleOverlayLayoutPlan {
         let safeWidth = safeEvenDimension(renderWidth)
         let referenceHeight = resolvedReferenceVideoHeight(
@@ -30,10 +31,14 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         )
         let containerWidth = CGFloat(safeWidth)
         let containerHeight = CGFloat(referenceHeight)
+        let referenceWidth = presentationReferenceWidth.flatMap {
+            $0.isFinite && $0 > 0 ? $0 : nil
+        } ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
         let sharedRenderPlan = SubtitleOverlayPresentationMetrics.renderPlan(
             settings: settings,
             containerWidth: containerWidth,
             containerHeight: containerHeight,
+            referenceWidth: referenceWidth,
             surface: .subtitleVideo,
             includesSpeakerDecoration: true
         )

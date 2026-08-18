@@ -35,11 +35,17 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         let sourceHeight = renderSize.height.isFinite && renderSize.height > 0
             ? Int(renderSize.height.rounded())
             : 720
+        let presentationReferenceWidth = fullscreenReferenceVideoWidth.flatMap {
+            $0.isFinite && $0 > 0 ? $0 : nil
+        } ?? displayedVideoWidth.flatMap {
+            $0.isFinite && $0 > 0 ? $0 : nil
+        }
         let plan = SubtitleOverlayLayoutPlan.make(
             settings: settings,
             renderWidth: sourceWidth,
             sourceVideoWidth: sourceWidth,
-            sourceVideoHeight: sourceHeight
+            sourceVideoHeight: sourceHeight,
+            presentationReferenceWidth: presentationReferenceWidth
         )
         let cue: SubtitleVideoExportRenderedCue
         if let segment {
@@ -64,11 +70,7 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
             height: plan.renderHeight,
             settings: settings,
             referenceHeight: CGFloat(plan.referenceVideoHeight),
-            presentationReferenceWidth: fullscreenReferenceVideoWidth.flatMap {
-                $0.isFinite && $0 > 0 ? $0 : nil
-            } ?? displayedVideoWidth.flatMap {
-                $0.isFinite && $0 > 0 ? $0 : nil
-            }
+            presentationReferenceWidth: presentationReferenceWidth
         )
         return VideoPlayerSubtitleRasterizedFrame(
             image: overlayFrame.image,
