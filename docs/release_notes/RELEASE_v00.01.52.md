@@ -35,7 +35,8 @@
   p95 and `0.1169 ms` maximum while retaining one subtitle node; the 1,288-clip
   pinch proxy measured `0.0038 ms` p95 with one compound-path rebuild. The
   focused xcresult is recorded with request `PK9R4M2Q7L`.
-- The connected-iPad signed Release install, launch and independent version/SHA
-  readback are post-commit gates and are not claimed by this source snapshot.
+- The signed Release candidate `54e19f20cc510b9fb5be6fb3ee47723c762c2584`
+  was installed and launched on the connected iPad; device bundle readback
+  confirmed `00.01.52 (153)` and generated provenance confirmed the full SHA.
 - Direct physical trackpad smoothness remains a separate observation from the
   deterministic 240 Hz proxy and install/readback evidence.
